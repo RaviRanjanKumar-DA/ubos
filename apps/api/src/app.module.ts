@@ -91,6 +91,8 @@ import { DealsController } from './modules/deals.controller';
 import { DeveloperController } from './modules/developer.controller';
 import { HooksController, PublicApiController, PublicFormsController } from './modules/public.controller';
 import { IntakeService, WebhookDispatcher } from './modules/integration-runtime';
+import { ChatAppsController, MyChatLinksController, PublicChatCommandController } from './modules/chat-apps/chat-apps.controller';
+import { ChatDispatcher } from './modules/chat-apps/chat-dispatcher';
 import { CallsController } from './modules/calling/calls.controller';
 import { TicketsController } from './modules/support/tickets.controller';
 import { KbController } from './modules/support/kb.controller';
@@ -142,7 +144,7 @@ class HealthController {
     HealthController, AuthController, WorkspacesController, LeadsController,
     IntegrationsController, AuditController, DashboardController, PlatformController,
     SecurityController, OAuthController, UsersController, RolesController, OrgController,
-    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
+    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
     CustomActionsController, BillingController, SalesController, ProcessController, DealsController, DeveloperController, HooksController, PublicFormsController, PublicApiController, CallsController, CampaignsController, TicketsController, KbController, MobileController, WhatsAppController, MessagingController, UnsubscribeController, AutomationController,
   ],
   providers: [AiService, CampaignSender, SocialInboxService, 
@@ -156,6 +158,7 @@ class HealthController {
     SchedulerService,
     IntakeService,
     WebhookDispatcher,
+    ChatDispatcher,
     CallingService,
     WhatsAppService,
     MessagingService,

@@ -1,12 +1,13 @@
 import type { Tx } from '@ubos/database';
 import type { WebhookEvent } from '@ubos/shared';
 import { contextStore } from './context';
+import { queueChatAlerts } from './chat-alerts';
 
 const MAX_RULE_CHAIN = 3;
 
 /**
  * Queues what should happen because of this event: an outgoing webhook per subscription, and an event for automation
- * rules. Written in the same transaction as the change, so a rolled-back change never notifies anyone or fires a rule;
+ * rules, and Slack / Teams channel alerts. Written in the same transaction as the change, so a rolled-back change never notifies anyone or fires a rule;
  * the WebhookDispatcher and the automation worker pick them up right after.
  */
 export async function emitEvent(tx: Tx, tenantId: string, workspaceId: string | null, event: WebhookEvent, data: Record<string, unknown>) {
@@ -17,6 +18,7 @@ export async function emitEvent(tx: Tx, tenantId: string, workspaceId: string | 
   if (depth < MAX_RULE_CHAIN && (scored || (await listening()))) {
     await tx.automationEvent.create({ data: { tenantId, workspaceId, event, data: JSON.parse(JSON.stringify(data)), depth } });
   }
+  await queueChatAlerts(tx, tenantId, workspaceId, event, data);
   const subs = await tx.webhookSubscription.findMany({
     where: { isActive: true, events: { has: event }, ...(workspaceId ? { OR: [{ workspaceId: null }, { workspaceId }] } : { workspaceId: null }) },
     select: { id: true },
