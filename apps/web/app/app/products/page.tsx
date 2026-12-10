@@ -5,7 +5,7 @@ import { PickWorkspace } from '@/components/PickWorkspace';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
-import { inr, toPaise } from '@/lib/money';
+import { amountText, inr, money, toAmount, toPaise, type CurrencyInfo } from '@/lib/money';
 import type { PriceList, Product, Tier } from '@/components/deals/DealsPanel';
 
 type Tab = 'products' | 'prices' | 'bundles' | 'rules' | 'quotes';
@@ -75,9 +75,9 @@ export default function ProductsPage() {
 type Act = (fn: () => Promise<unknown>, text: string) => Promise<boolean>;
 const blank = { name: '', code: '', category: '', unit: 'unit', mrp: '', gstRate: '18', description: '', accessKind: 'none', validityDays: '', renewBeforeDays: '30', remindCustomer: false, tiers: [] as TierRow[], suggestIds: [] as string[] };
 type TierRow = { qty: string; price: string };
-const toRows = (t?: Tier[]): TierRow[] => (t ?? []).map((x) => ({ qty: String(x.minQty), price: String(x.pricePaise / 100) }));
-const fromRows = (r: TierRow[]): Tier[] => r.filter((x) => x.qty && x.price).map((x) => ({ minQty: Number(x.qty), pricePaise: toPaise(x.price) ?? 0 }));
-const tierText = (t?: Tier[]) => (t ?? []).map((x) => `${x.minQty}+ ${inr(x.pricePaise)}`).join(' · ');
+const toRows = (t?: Tier[], cur = 'INR'): TierRow[] => (t ?? []).map((x) => ({ qty: String(x.minQty), price: amountText(x.pricePaise, cur) }));
+const fromRows = (r: TierRow[], cur = 'INR'): Tier[] => r.filter((x) => x.qty && x.price).map((x) => ({ minQty: Number(x.qty), pricePaise: toAmount(x.price, cur) ?? 0 }));
+const tierText = (t?: Tier[], cur = 'INR') => (t ?? []).map((x) => `${x.minQty}+ ${money(x.pricePaise, cur)}`).join(' · ');
 
 /** Volume prices: from this many units, this price per unit. */
 function TierRows({ rows, onChange, disabled }: { rows: TierRow[]; onChange: (r: TierRow[]) => void; disabled?: boolean }) {
@@ -178,16 +178,19 @@ function ProductsTab({ products, archived, manage, act }: { products: Product[];
 }
 
 function PriceListsTab({ lists, products, manage, act }: { lists: PriceList[]; products: Product[]; manage: boolean; act: Act }) {
-  const [edit, setEdit] = useState<{ id?: string; name: string; isDefault: boolean; validFrom: string; validTo: string; customerGroup: string; items: Record<string, { price: string; min: string; tiers: TierRow[] }> } | null>(null);
+  const [currencies, setCurrencies] = useState<string[]>(['INR']);
+  useEffect(() => { api<CurrencyInfo>('/api/v1/currencies').then((c) => setCurrencies(c.enabled)).catch(() => undefined); }, []);
+  const [edit, setEdit] = useState<{ id?: string; currency: string; name: string; isDefault: boolean; validFrom: string; validTo: string; customerGroup: string; items: Record<string, { price: string; min: string; tiers: TierRow[] }> } | null>(null);
   const [tiersFor, setTiersFor] = useState<string | null>(null);
   const open = (l?: PriceList) => setEdit(l
-    ? { id: l.id, name: l.name, isDefault: l.isDefault, validFrom: l.validFrom?.slice(0, 10) ?? '', validTo: l.validTo?.slice(0, 10) ?? '', customerGroup: l.customerGroup ?? '', items: Object.fromEntries(l.items.map((i) => [i.packageId, { price: String(i.pricePaise / 100), min: i.minPricePaise == null ? '' : String(i.minPricePaise / 100), tiers: toRows(i.tiers) }])) }
-    : { name: '', isDefault: !lists.length, validFrom: '', validTo: '', customerGroup: '', items: {} });
+    ? { id: l.id, currency: l.currency ?? 'INR', name: l.name, isDefault: l.isDefault, validFrom: l.validFrom?.slice(0, 10) ?? '', validTo: l.validTo?.slice(0, 10) ?? '', customerGroup: l.customerGroup ?? '', items: Object.fromEntries(l.items.map((i) => [i.packageId, { price: amountText(i.pricePaise, l.currency ?? 'INR'), min: i.minPricePaise == null ? '' : amountText(i.minPricePaise, l.currency ?? 'INR'), tiers: toRows(i.tiers, l.currency ?? 'INR') }])) }
+    : { currency: 'INR', name: '', isDefault: !lists.length, validFrom: '', validTo: '', customerGroup: '', items: {} });
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!edit) return;
-    const items = Object.entries(edit.items).filter(([, v]) => v.price !== '').map(([packageId, v]) => ({ packageId, pricePaise: toPaise(v.price) ?? 0, minPricePaise: v.min === '' ? null : toPaise(v.min), tiers: fromRows(v.tiers) }));
-    const body = { name: edit.name, isDefault: edit.isDefault, customerGroup: edit.customerGroup.trim() || null, validFrom: edit.validFrom ? new Date(edit.validFrom).toISOString() : null, validTo: edit.validTo ? new Date(`${edit.validTo}T23:59:00`).toISOString() : null, items };
+    const cur = edit.currency;
+    const items = Object.entries(edit.items).filter(([, v]) => v.price !== '').map(([packageId, v]) => ({ packageId, pricePaise: toAmount(v.price, cur) ?? 0, minPricePaise: v.min === '' ? null : toAmount(v.min, cur), tiers: fromRows(v.tiers, cur) }));
+    const body = { currency: cur, name: edit.name, isDefault: edit.isDefault, customerGroup: edit.customerGroup.trim() || null, validFrom: edit.validFrom ? new Date(edit.validFrom).toISOString() : null, validTo: edit.validTo ? new Date(`${edit.validTo}T23:59:00`).toISOString() : null, items };
     act(() => api(edit.id ? `/api/v1/price-lists/${edit.id}` : '/api/v1/price-lists', { method: edit.id ? 'PUT' : 'POST', body }), 'Price list saved.').then((ok) => ok && setEdit(null));
   };
   return (
@@ -200,7 +203,7 @@ function PriceListsTab({ lists, products, manage, act }: { lists: PriceList[]; p
       {lists.map((l) => (
         <div key={l.id} className="run-card" style={{ marginTop: 10 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span><b>{l.name}</b> {l.isDefault && <span className="badge ok">Default</span>} {l.customerGroup && <span className="badge grey">Group: {l.customerGroup}</span>} <span className="small muted">{l.validFrom || l.validTo ? `${l.validFrom ? new Date(l.validFrom).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'} – ${l.validTo ? new Date(l.validTo).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'}` : 'Always valid'}</span></span>
+            <span><b>{l.name}</b> {l.currency && l.currency !== 'INR' && <span className="badge">{l.currency}</span>} {l.isDefault && <span className="badge ok">Default</span>} {l.customerGroup && <span className="badge grey">Group: {l.customerGroup}</span>} <span className="small muted">{l.validFrom || l.validTo ? `${l.validFrom ? new Date(l.validFrom).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'} – ${l.validTo ? new Date(l.validTo).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'}` : 'Always valid'}</span></span>
             <span className="row" style={{ gap: 6 }}>
               {manage && <button className="btn sm ghost" onClick={() => open(l)}>Edit</button>}
               {manage && !l.isDefault && <button className="btn sm ghost" onClick={() => act(() => api(`/api/v1/price-lists/${l.id}`, { method: 'PUT', body: { isDefault: true } }), `${l.name} is now the default.`)}>Make default</button>}
@@ -208,7 +211,7 @@ function PriceListsTab({ lists, products, manage, act }: { lists: PriceList[]; p
             </span>
           </div>
           <div className="small" style={{ marginTop: 6 }}>
-            {l.items.map((i) => { const p = products.find((x) => x.id === i.packageId); return p ? <span key={i.packageId} className="badge grey" style={{ marginRight: 6, marginBottom: 4 }}>{p.name}: {inr(i.pricePaise)}{i.minPricePaise != null ? ` (lowest ${inr(i.minPricePaise)})` : ''}{i.tiers?.length ? ` · ${tierText(i.tiers)}` : ''}</span> : null; })}
+            {l.items.map((i) => { const p = products.find((x) => x.id === i.packageId); return p ? <span key={i.packageId} className="badge grey" style={{ marginRight: 6, marginBottom: 4 }}>{p.name}: {money(i.pricePaise, l.currency)}{i.minPricePaise != null ? ` (lowest ${money(i.minPricePaise, l.currency)})` : ''}{i.tiers?.length ? ` · ${tierText(i.tiers, l.currency)}` : ''}</span> : null; })}
             {!l.items.length && <span className="muted">No prices set — MRP applies.</span>}
           </div>
         </div>
@@ -225,11 +228,13 @@ function PriceListsTab({ lists, products, manage, act }: { lists: PriceList[]; p
             <div className="grid cols-2">
               <div className="field"><label>Customer group <span className="muted">(optional)</span></label><input className="input" list="price-groups" value={edit.customerGroup} onChange={(e) => setEdit({ ...edit, customerGroup: e.target.value })} placeholder="e.g. Dealer, Wholesale" maxLength={40} />
                 <div className="small muted">Customers in this group get this list on new quotes.</div></div>
-              <label className="row small" style={{ alignSelf: 'center' }}><input type="checkbox" checked={edit.isDefault} onChange={(e) => setEdit({ ...edit, isDefault: e.target.checked })} /> Default for new quotes</label>
+              <label className="row small" style={{ alignSelf: 'center' }}><input type="checkbox" checked={edit.isDefault} onChange={(e) => setEdit({ ...edit, isDefault: e.target.checked })} /> Default for new quotes{edit.currency !== 'INR' ? ` in ${edit.currency}` : ''}</label>
+              {currencies.length > 1 && <div className="field"><label htmlFor="pl-cur">Currency</label><select id="pl-cur" className="input" value={edit.currency} onChange={(e) => setEdit({ ...edit, currency: e.target.value })}>{currencies.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                <div className="small muted">{edit.currency === 'INR' ? 'Rupees, with GST.' : `Quotes from this list are in ${edit.currency}, without GST (export). Products without a price here use the MRP at the day's rate.`}</div></div>}
             </div>
             <datalist id="price-groups">{[...new Set(lists.map((x) => x.customerGroup).filter(Boolean))].map((g) => <option key={g!} value={g!} />)}</datalist>
             <table className="table quote-lines">
-              <thead><tr><th>Product</th><th>MRP</th><th>Price (₹)</th><th>Lowest without approval (₹)</th><th>Volume prices</th></tr></thead>
+              <thead><tr><th>Product</th><th>MRP</th><th>Price ({edit.currency})</th><th>Lowest without approval ({edit.currency})</th><th>Volume prices</th></tr></thead>
               <tbody>
                 {products.map((p) => {
                   const v = edit.items[p.id] ?? { price: '', min: '', tiers: [] };

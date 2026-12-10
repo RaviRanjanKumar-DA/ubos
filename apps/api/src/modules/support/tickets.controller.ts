@@ -10,6 +10,10 @@ import { coveredUserIds, scopeFilter, ticketScope } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { notify } from '../../common/notify';
 import { Mailer } from '../../auth/mailer';
+import { CALENDAR_CLOCK, slaClock, type SlaClock } from '../../common/support-clock';
+import { intakeLead } from '../../common/lead-intake';
+import { webBase } from '../connected/providers';
+import { cleanWeekHours, DEFAULT_WEEK_HOURS, hoursSummary, type WeekHours } from '@ubos/shared';
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -26,21 +30,26 @@ const Create = z.object({
 const Update = z.object({ subject: z.string().trim().min(3).max(160).optional(), status: z.enum(['open', 'pending', 'resolved', 'closed']).optional(), priority: z.enum(PRIORITIES).optional(), category: z.string().trim().max(60).nullable().optional(), assigneeId: z.string().uuid().nullable().optional() });
 const Message = z.object({ kind: z.enum(['reply', 'note']), body: z.string().trim().min(1).max(5000), email: z.boolean().default(true) });
 const ListQuery = z.object({ view: z.enum(['open', 'mine', 'unassigned', 'overdue', 'all']).default('open'), status: z.enum(['open', 'pending', 'resolved', 'closed']).optional(), priority: z.enum(PRIORITIES).optional(), q: z.string().trim().max(100).optional(), customerId: z.string().uuid().optional() });
+const Settings = z.object({
+  businessHoursOnly: z.boolean().optional(), hours: z.record(z.array(z.tuple([z.number().int(), z.number().int()])).max(3)).optional(), skipHolidays: z.boolean().optional(),
+  helpCentre: z.boolean().optional(), helpTitle: z.string().trim().max(80).nullable().optional(), helpIntro: z.string().trim().max(500).nullable().optional(), ticketForm: z.boolean().optional(),
+});
+const Handoff = z.object({ workspaceId: z.string().uuid(), remark: z.string().trim().max(2000).optional() });
 const Sla = z.object({ policies: z.array(z.object({ priority: z.enum(PRIORITIES), firstResponseMin: z.number().int().min(1).max(100_000), resolutionMin: z.number().int().min(1).max(200_000) })).min(1).max(4) });
 
 export type SlaRow = { status: string; firstResponseDueAt: Date; resolutionDueAt: Date; firstRespondedAt: Date | null; resolvedAt: Date | null; pausedAt: Date | null; createdAt: Date };
 
-/** Where a ticket stands against its targets. Waiting on the customer stops the clock. */
 /** Status fields, stopping the clock while waiting on the customer and moving the targets on when it restarts. */
-export function ticketStatusChange(t: SlaRow & { closedAt: Date | null }, to: string): Prisma.TicketUpdateInput {
+export function ticketStatusChange(t: SlaRow & { closedAt: Date | null }, to: string, clock: SlaClock = CALENDAR_CLOCK): Prisma.TicketUpdateInput {
   const now = new Date();
   const data: Prisma.TicketUpdateInput = { status: to };
   if (to === 'pending') data.pausedAt = now;
   if (t.status === 'pending' && t.pausedAt) {
-    const waited = now.getTime() - t.pausedAt.getTime();
+    // The wait (in working minutes when the clock follows business hours) moves the targets on.
+    const waited = clock.between(t.pausedAt, now);
     data.pausedAt = null;
-    data.resolutionDueAt = new Date(t.resolutionDueAt.getTime() + waited);
-    if (!t.firstRespondedAt) data.firstResponseDueAt = new Date(t.firstResponseDueAt.getTime() + waited);
+    data.resolutionDueAt = clock.add(t.resolutionDueAt, waited);
+    if (!t.firstRespondedAt) data.firstResponseDueAt = clock.add(t.firstResponseDueAt, waited);
   }
   if (to === 'resolved') data.resolvedAt = t.resolvedAt ?? now;
   if (to === 'closed') { data.closedAt = now; data.resolvedAt = t.resolvedAt ?? now; }
@@ -48,6 +57,7 @@ export function ticketStatusChange(t: SlaRow & { closedAt: Date | null }, to: st
   return data;
 }
 
+/** Where a ticket stands against its targets. Waiting on the customer stops the clock. */
 export function slaState(t: SlaRow, now = new Date()) {
   const first = t.firstRespondedAt ? (t.firstRespondedAt <= t.firstResponseDueAt ? 'met' : 'missed') : t.status === 'pending' ? 'paused' : now > t.firstResponseDueAt ? 'breached' : 'running';
   let resolution: string;
@@ -117,6 +127,48 @@ export class TicketsController {
     });
   }
 
+  /** 6.6: business hours for the SLA clock and the public help centre of this business line. */
+  @Get('tickets/settings')
+  @RequirePermission('support.ticket.view')
+  settings() {
+    const ws = this.ws();
+    return this.db.tenant(async (tx) => {
+      const s = await tx.supportSetting.findUnique({ where: { workspaceId: ws } });
+      const hours = (s?.hours ?? DEFAULT_WEEK_HOURS) as WeekHours;
+      const holidays = await tx.holiday.count({ where: { isArchived: false, day: { gte: new Date().toISOString().slice(0, 10) } } });
+      return {
+        businessHoursOnly: s?.businessHoursOnly ?? false, hours, hoursText: hoursSummary(hours), skipHolidays: s?.skipHolidays ?? true, upcomingHolidays: holidays,
+        helpCentre: s?.helpCentre ?? false, helpTitle: s?.helpTitle ?? null, helpIntro: s?.helpIntro ?? null, ticketForm: s?.ticketForm ?? true,
+        helpUrl: `${webBase()}/help/${ctx().tenant!.slug}`, canManage: this.canManage(ws),
+      };
+    });
+  }
+
+  @Put('tickets/settings')
+  @RequirePermission('support.manage')
+  saveSettings(@Body() body: unknown) {
+    const input = parse(Settings, body);
+    const ws = this.ws();
+    this.assertManage(ws);
+    let hours: WeekHours | undefined;
+    if (input.hours !== undefined) {
+      try { hours = cleanWeekHours(input.hours); } catch (e) { throw new BadRequestException({ code: 'INVALID_HOURS', message: (e as Error).message }); }
+    }
+    return this.db.tenant(async (tx) => {
+      const data = { ...input, ...(hours ? { hours: hours as Prisma.InputJsonValue } : {}), helpTitle: input.helpTitle === undefined ? undefined : input.helpTitle || null, helpIntro: input.helpIntro === undefined ? undefined : input.helpIntro || null };
+      await tx.supportSetting.upsert({ where: { workspaceId: ws }, create: { tenantId: tenantId(), workspaceId: ws, ...data } as Prisma.SupportSettingUncheckedCreateInput, update: data as Prisma.SupportSettingUpdateInput });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'support_settings', entityId: ws, action: 'support.settings_updated', newValue: data as Prisma.InputJsonValue });
+      return { ok: true };
+    });
+  }
+
+  /** Business lines a ticket can be handed to as a sales lead (any active one of the organization). */
+  @Get('tickets/handoff-lines')
+  @RequirePermission('support.ticket.work')
+  handoffLines() {
+    return this.db.tenant(async (tx) => (await tx.workspace.findMany({ where: { isArchived: false }, select: { id: true, name: true }, orderBy: { name: 'asc' } })));
+  }
+
   @Get('tickets/summary')
   @RequirePermission('support.ticket.view')
   summary() {
@@ -178,11 +230,12 @@ export class TicketsController {
       const target = await this.target(tx, ws, input.priority);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ticket-number:' || current_setting('app.tenant_id')))`;
       const number = ((await tx.ticket.aggregate({ _max: { number: true } }))._max.number ?? 0) + 1;
-      const now = Date.now();
+      const now = new Date();
+      const clock = await slaClock(tx, ws);
       const t = await tx.ticket.create({
         data: {
           tenantId: tenantId(), workspaceId: ws, number, customerId: input.customerId, leadId: input.leadId ?? null, subject: input.subject, description: input.description ?? null, priority: input.priority, category: input.category || null, source: input.source,
-          assigneeId: input.assigneeId ?? null, createdById: auth().userId, firstResponseDueAt: new Date(now + target.firstResponseMin * MIN), resolutionDueAt: new Date(now + target.resolutionMin * MIN),
+          assigneeId: input.assigneeId ?? null, createdById: auth().userId, firstResponseDueAt: clock.add(now, target.firstResponseMin), resolutionDueAt: clock.add(now, target.resolutionMin),
         },
       });
       await this.db.audit(tx, { workspaceId: ws, entity: 'ticket', entityId: t.id, action: 'ticket.created', newValue: { number, priority: t.priority, customerId: t.customerId } });
@@ -201,6 +254,7 @@ export class TicketsController {
       const canWork = !!(await tx.ticket.findFirst({ where: { AND: [await this.scope(tx, 'support.ticket.work'), { id }] }, select: { id: true } }));
       return {
         id: t.id, number: t.number, subject: t.subject, description: t.description, status: t.status, priority: t.priority, category: t.category, source: t.source, workspaceId: t.workspaceId, leadId: t.leadId, assigneeId: t.assigneeId, assignee: t.assigneeId ? names.get(t.assigneeId) ?? '' : null, createdBy: t.source === 'portal' ? `${customer.name} (portal)` : names.get(t.createdById) ?? '',
+        handoffLeadId: t.handoffLeadId,
         createdAt: t.createdAt, firstResponseDueAt: t.firstResponseDueAt, resolutionDueAt: t.resolutionDueAt, firstRespondedAt: t.firstRespondedAt, resolvedAt: t.resolvedAt, sla: slaState(t), canWork,
         customer: { id: customer.id, code: customer.code, name: customer.name, mobile: contact(fa, 'mobile', customer.mobile), email: contact(fa, 'email', customer.email), hasEmail: !!customer.email },
         messages: messages.map((m) => ({ id: m.id, kind: m.kind, body: m.body, emailStatus: m.emailStatus, createdAt: m.createdAt, author: m.kind === 'customer' ? customer.name : m.authorId ? names.get(m.authorId) ?? '' : 'System' })),
@@ -231,15 +285,15 @@ export class TicketsController {
       if (input.priority && input.priority !== t.priority) {
         const target = await this.target(tx, t.workspaceId, input.priority);
         // New targets count from when the ticket was raised, keeping any time it spent waiting on the customer.
-        const pausedMs = t.resolutionDueAt.getTime() - t.createdAt.getTime() - (await this.target(tx, t.workspaceId, t.priority as Priority)).resolutionMin * MIN;
-        const shift = Math.max(0, pausedMs);
+        const clock = await slaClock(tx, t.workspaceId);
+        const shift = Math.max(0, clock.between(t.createdAt, t.resolutionDueAt) - (await this.target(tx, t.workspaceId, t.priority as Priority)).resolutionMin);
         data.priority = input.priority;
-        data.resolutionDueAt = new Date(t.createdAt.getTime() + target.resolutionMin * MIN + shift);
-        if (!t.firstRespondedAt) data.firstResponseDueAt = new Date(t.createdAt.getTime() + target.firstResponseMin * MIN + shift);
+        data.resolutionDueAt = clock.add(t.createdAt, target.resolutionMin + shift);
+        if (!t.firstRespondedAt) data.firstResponseDueAt = clock.add(t.createdAt, target.firstResponseMin + shift);
         data.breachNotifiedAt = null;
         events.push(`Priority set to ${input.priority}`);
       }
-      if (input.status && input.status !== t.status) Object.assign(data, ticketStatusChange(t, input.status));
+      if (input.status && input.status !== t.status) Object.assign(data, ticketStatusChange(t, input.status, await slaClock(tx, t.workspaceId)));
       if (input.status && input.status !== t.status) events.push(`Status set to ${STATUS_LABEL[input.status]}`);
       if (!Object.keys(data).length) return { ok: true };
       await tx.ticket.update({ where: { id }, data });
@@ -271,6 +325,30 @@ export class TicketsController {
     try { await this.mailer.send(r.sendTo, `[Ticket #${r.number}] ${r.subject}`, `${input.body}\n\n${org} support`); } catch (e) { emailStatus = 'failed'; this.log.warn(`Ticket reply email failed: ${e instanceof Error ? e.message : e}`); }
     await this.db.tenant((tx) => tx.ticketMessage.update({ where: { id: r.messageId }, data: { emailStatus } }));
     return { id: r.messageId, emailStatus };
+  }
+
+  /**
+   * 6.6: the customer on this ticket wants to buy something. Makes (or adds to) a lead in a sales business line through
+   * the usual lead intake (its assignment rules pick the owner), and notes it on the ticket and the lead.
+   */
+  @Post('tickets/:id/handoff')
+  @RequirePermission('support.ticket.work')
+  handoff(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(Handoff, body);
+    return this.db.tenant(async (tx) => {
+      const t = await this.ticket(tx, id, 'support.ticket.work');
+      const ws = await tx.workspace.findFirst({ where: { id: input.workspaceId, isArchived: false }, select: { id: true, name: true } });
+      if (!ws) throw new BadRequestException({ code: 'INVALID_WORKSPACE', message: 'Choose an active business line' });
+      const c = await tx.customer.findUniqueOrThrow({ where: { id: t.customerId } });
+      const me = auth();
+      const remark = `From support ticket #${t.number} (${t.subject}), passed on by ${me.name}${input.remark ? `: ${input.remark}` : ''}`;
+      const out = await intakeLead(tx, tenantId(), ws.id, { name: c.name, mobile: c.mobile, email: c.email, city: c.city, source: 'support_handoff', remark }, 'add_remark', `support ticket #${t.number}`);
+      if (out.outcome === 'rejected' || !out.leadId) throw new BadRequestException({ code: 'HANDOFF_FAILED', message: out.errors.join('. ') || 'The lead could not be made' });
+      await tx.ticket.update({ where: { id }, data: { handoffLeadId: out.leadId } });
+      await tx.ticketMessage.create({ data: { tenantId: tenantId(), ticketId: id, authorId: me.userId, kind: 'event', body: `Passed to sales (${ws.name})${input.remark ? `: ${input.remark}` : ''}` } });
+      await this.db.audit(tx, { workspaceId: t.workspaceId, entity: 'ticket', entityId: id, action: 'ticket.handed_off', newValue: { leadId: out.leadId, workspaceId: ws.id, outcome: out.outcome } });
+      return { leadId: out.leadId, outcome: out.outcome, workspace: ws.name };
+    });
   }
 
   // ── Helpers ──

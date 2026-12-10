@@ -6,8 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 
-interface Row { id: string; title: string; category: string | null; status: string; updatedAt: string; excerpt: string }
-interface Full { id: string; title: string; body: string; category: string | null; status: string }
+interface Row { id: string; title: string; category: string | null; status: string; updatedAt: string; excerpt: string; isPublic?: boolean; views?: number; helpfulYes?: number; helpfulNo?: number }
+interface Full { id: string; title: string; body: string; category: string | null; status: string; isPublic?: boolean; views?: number; helpfulYes?: number; helpfulNo?: number }
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' });
 
 /** Answers for the support team of a business line. */
@@ -27,7 +27,7 @@ export default function KnowledgePage() {
   const open = async (id: string) => { setErr(''); try { setReading(await api<Full>(`/api/v1/kb/${id}`)); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not open this article'); } };
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); if (!editing) return; setErr('');
-    const body = { title: editing.title, body: editing.body, category: editing.category || null, status: editing.status ?? 'draft' };
+    const body = { title: editing.title, body: editing.body, category: editing.category || null, status: editing.status ?? 'draft', isPublic: !!editing.isPublic };
     try {
       if (editing.id) await api(`/api/v1/kb/${editing.id}`, { method: 'PATCH', body }); else await api('/api/v1/kb', { method: 'POST', body });
       setEditing(null); setReading(null); load();
@@ -49,9 +49,9 @@ export default function KnowledgePage() {
         <div className="camp-grid">
           {data.articles.map((a) => (
             <button type="button" className="card kb-card" key={a.id} onClick={() => open(a.id)}>
-              <span className="camp-top"><b className="kb-title">{a.title}</b>{a.status === 'draft' && <span className="badge grey">Draft</span>}</span>
+              <span className="camp-top"><b className="kb-title">{a.title}</b>{a.status === 'draft' && <span className="badge grey">Draft</span>}{a.isPublic && <span className="badge ok">Help centre</span>}</span>
               <span className="small muted kb-excerpt">{a.excerpt}</span>
-              <span className="small muted">{[a.category, `Updated ${day(a.updatedAt)}`].filter(Boolean).join(' · ')}</span>
+              <span className="small muted">{[a.category, `Updated ${day(a.updatedAt)}`, a.isPublic && a.views ? `${a.views} views · ${a.helpfulYes ?? 0} 👍 ${a.helpfulNo ?? 0} 👎` : null].filter(Boolean).join(' · ')}</span>
             </button>
           ))}
         </div>
@@ -78,6 +78,7 @@ export default function KnowledgePage() {
             <div className="field"><label htmlFor="kb-c">Category</label><input id="kb-c" className="input" maxLength={60} value={editing.category ?? ''} onChange={(e) => setEditing({ ...editing, category: e.target.value })} /></div>
             <div className="field"><label htmlFor="kb-b">Answer</label><textarea id="kb-b" className="input" rows={10} required maxLength={50000} value={editing.body ?? ''} onChange={(e) => setEditing({ ...editing, body: e.target.value })} /></div>
             <div className="field"><label htmlFor="kb-s">Status</label><select id="kb-s" className="input" value={editing.status ?? 'draft'} onChange={(e) => setEditing({ ...editing, status: e.target.value })}><option value="draft">Draft (managers only)</option><option value="published">Published (whole team)</option></select></div>
+            <label className="row small"><input type="checkbox" checked={!!editing.isPublic} onChange={(e) => setEditing({ ...editing, isPublic: e.target.checked })} /> Show on the public help centre when published (customers can read it)</label>
             <div className="row modal-actions"><button type="button" className="btn ghost" onClick={() => setEditing(null)}>Cancel</button><button className="btn">Save</button></div>
           </form>
         </div>

@@ -15,7 +15,8 @@ import { asTenant, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { MessagingService } from '../messaging/messaging.service';
 import { portalPaymentLink } from '../finance/payment-links';
-import { DEFAULT_SLA, ticketStatusChange, type Priority } from '../support/tickets.controller';
+import { ticketStatusChange } from '../support/tickets.controller';
+import { raiseTicket, slaClock } from '../../common/support-clock';
 
 const Login = z.object({ identifier: z.string().trim().min(3).max(160) });
 const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), z.object({ token: z.string().min(20).max(100) })]);
@@ -267,17 +268,8 @@ export class PortalController {
         ? (leads.some((l) => l.workspaceId === input.workspaceId) ? input.workspaceId : null)
         : leads[0]?.workspaceId ?? me.settings.ticketWorkspaceId;
       if (!ws) throw new BadRequestException({ code: 'NO_BUSINESS_LINE', message: 'Choose what your question is about' });
-      const priority: Priority = 'normal';
-      const target = (await tx.ticketSla.findUnique({ where: { workspaceId_priority: { workspaceId: ws, priority } } })) ?? DEFAULT_SLA[priority];
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ticket-number:' || current_setting('app.tenant_id')))`;
-      const number = ((await tx.ticket.aggregate({ _max: { number: true } }))._max.number ?? 0) + 1;
-      const now = Date.now();
-      const t = await tx.ticket.create({
-        data: {
-          tenantId: ctx().tenant!.id, workspaceId: ws, number, customerId: me.customerId, leadId: leads.find((l) => l.workspaceId === ws)?.id ?? null, subject: input.subject, description: input.description,
-          priority, source: 'portal', createdById: me.customerId, firstResponseDueAt: new Date(now + target.firstResponseMin * MIN), resolutionDueAt: new Date(now + target.resolutionMin * MIN),
-        },
-      });
+      const t = await raiseTicket(tx, { tenantId: ctx().tenant!.id, workspaceId: ws, customerId: me.customerId, leadId: leads.find((l) => l.workspaceId === ws)?.id ?? null, subject: input.subject, description: input.description, source: 'portal', createdById: me.customerId });
+      const number = t.number;
       await this.db.audit(tx, { workspaceId: ws, entity: 'ticket', entityId: t.id, action: 'ticket.created', newValue: { number, via: 'portal', ip }, actorType: 'customer', actorId: me.customerId });
       return { id: t.id, number };
     });
@@ -294,7 +286,7 @@ export class PortalController {
       if (t.status === 'closed') throw new BadRequestException({ code: 'TICKET_CLOSED', message: 'This ticket is closed. Please raise a new one.' });
       const m = await tx.ticketMessage.create({ data: { tenantId: ctx().tenant!.id, ticketId: id, authorId: null, kind: 'customer', body: input.body } });
       if (t.status === 'pending' || t.status === 'resolved') {
-        await tx.ticket.update({ where: { id }, data: ticketStatusChange(t, 'open') });
+        await tx.ticket.update({ where: { id }, data: ticketStatusChange(t, 'open', await slaClock(tx, t.workspaceId)) });
         await tx.ticketMessage.create({ data: { tenantId: ctx().tenant!.id, ticketId: id, authorId: null, kind: 'event', body: `Customer replied — ticket reopened (was ${t.status})` } });
       } else await tx.ticket.update({ where: { id }, data: { updatedAt: new Date() } });
       if (t.assigneeId) await notify(tx, [t.assigneeId], { type: 'ticket', title: `Customer replied on ticket #${t.number}`, body: input.body.slice(0, 140), link: `/app/tickets/${id}` });

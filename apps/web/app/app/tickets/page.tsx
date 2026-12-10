@@ -25,6 +25,7 @@ export default function TicketsPage() {
   const [priority, setPriority] = useState('');
   const [creating, setCreating] = useState<{ id: string; name: string } | true | null>(null);
   const [slaOpen, setSlaOpen] = useState(false);
+  const [setOpen, setSetOpen] = useState(false);
   const [notice, setNotice] = useState('');
 
   const load = useCallback(() => {
@@ -49,7 +50,7 @@ export default function TicketsPage() {
         <div><h1>Tickets</h1><p className="muted small page-note">Customer problems and requests, each with a target time.</p></div>
         <div className="row">
           {can('support.ticket.work') && ws && <button className="btn" onClick={() => setCreating(true)}>+ New ticket</button>}
-          <Menu items={[{ label: 'Target times (SLA)', icon: 'clock', onClick: () => setSlaOpen(true), hidden: !ws }]} />
+          <Menu items={[{ label: 'Target times (SLA)', icon: 'clock', onClick: () => setSlaOpen(true), hidden: !ws }, { label: 'Working hours & help centre', icon: 'calendar', onClick: () => setSetOpen(true), hidden: !ws }]} />
         </div>
       </div>
       {notice && <div className="notice">{notice}</div>}
@@ -81,6 +82,7 @@ export default function TicketsPage() {
         )}
       </div>
       {creating && opts && <NewTicket opts={opts} preset={creating === true ? null : creating} onClose={() => setCreating(null)} onDone={(id) => router.push(`/app/tickets/${id}`)} />}
+      {setOpen && <SupportSettingsDialog onClose={() => setSetOpen(false)} onDone={(t) => { setSetOpen(false); setNotice(t); }} />}
       {slaOpen && <SlaDialog canManage={!!opts?.canManage} onClose={() => setSlaOpen(false)} onDone={() => { setSlaOpen(false); setNotice('Target times saved. They apply to new tickets.'); }} />}
     </>
   );
@@ -141,7 +143,7 @@ function SlaDialog({ canManage, onClose, onDone }: { canManage: boolean; onClose
     <div className="modal-bg" onClick={onClose}>
       <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <h2>Target times</h2>
-        <p className="small muted">In hours, counted around the clock. The clock stops while a ticket is waiting on the customer.</p>
+        <p className="small muted">In hours. They count around the clock, or only in working hours when that is switched on (Working hours & help centre). The clock stops while a ticket is waiting on the customer.</p>
         {err && <div className="error">{err}</div>}
         {!rows ? <div className="muted">Loading…</div> : (
           <div className="sla-grid">
@@ -156,6 +158,73 @@ function SlaDialog({ canManage, onClose, onDone }: { canManage: boolean; onClose
           </div>
         )}
         <div className="row modal-actions"><button type="button" className="btn ghost" onClick={onClose}>Close</button>{canManage && <button className="btn" disabled={!rows}>Save</button>}</div>
+      </form>
+    </div>
+  );
+}
+
+interface SupportSettings { businessHoursOnly: boolean; hours: Record<string, [number, number][]>; hoursText: string; skipHolidays: boolean; upcomingHolidays: number; helpCentre: boolean; helpTitle: string | null; helpIntro: string | null; ticketForm: boolean; helpUrl: string; canManage: boolean }
+const DAYS = [['1', 'Monday'], ['2', 'Tuesday'], ['3', 'Wednesday'], ['4', 'Thursday'], ['5', 'Friday'], ['6', 'Saturday'], ['0', 'Sunday']] as const;
+const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+
+/** 6.6: SLA in working hours (with the organization's holidays) and the public help centre of this business line. */
+function SupportSettingsDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
+  const [s, setS] = useState<SupportSettings | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api<SupportSettings>('/api/v1/tickets/settings').then(setS).catch((e) => setErr(e instanceof ApiError ? e.message : 'Could not load')); }, []);
+  const setDay = (d: string, open: boolean, from?: string, to?: string) => {
+    if (!s) return;
+    const cur = s.hours[d]?.[0] ?? [600, 1140];
+    setS({ ...s, hours: { ...s.hours, [d]: open ? [[from !== undefined ? mins(from) : cur[0], to !== undefined ? mins(to) : cur[1]]] : [] } });
+  };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!s) return; setErr('');
+    try {
+      await api('/api/v1/tickets/settings', { method: 'PUT', body: { businessHoursOnly: s.businessHoursOnly, hours: s.hours, skipHolidays: s.skipHolidays, helpCentre: s.helpCentre, helpTitle: s.helpTitle, helpIntro: s.helpIntro, ticketForm: s.ticketForm } });
+      onDone('Saved. New tickets use these settings.');
+    } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); }
+  };
+  const ro = !s?.canManage;
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <form className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()} onSubmit={save}>
+        <h2>Working hours & help centre</h2>
+        {err && <div className="error">{err}</div>}
+        {!s ? <div className="muted">Loading…</div> : (
+          <>
+            <label className="row small"><input type="checkbox" disabled={ro} checked={s.businessHoursOnly} onChange={(e) => setS({ ...s, businessHoursOnly: e.target.checked })} /> <b>Count target times only in working hours</b></label>
+            {s.businessHoursOnly && (
+              <div className="hours-grid">
+                {DAYS.map(([d, name]) => {
+                  const w = s.hours[d]?.[0];
+                  return (
+                    <div className="hours-row" key={d}>
+                      <label className="row small"><input type="checkbox" disabled={ro} checked={!!w} onChange={(e) => setDay(d, e.target.checked)} /> {name}</label>
+                      {w ? <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                        <input className="input" type="time" disabled={ro} aria-label={`${name} from`} value={hm(w[0])} onChange={(e) => setDay(d, true, e.target.value)} />
+                        <span className="small muted">to</span>
+                        <input className="input" type="time" disabled={ro} aria-label={`${name} to`} value={hm(w[1])} onChange={(e) => setDay(d, true, undefined, e.target.value)} />
+                      </span> : <span className="small muted">Closed</span>}
+                    </div>
+                  );
+                })}
+                <label className="row small"><input type="checkbox" disabled={ro} checked={s.skipHolidays} onChange={(e) => setS({ ...s, skipHolidays: e.target.checked })} /> Holidays stop the clock too ({s.upcomingHolidays} coming, from HR → Holidays)</label>
+              </div>
+            )}
+            <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '14px 0' }} />
+            <label className="row small"><input type="checkbox" disabled={ro} checked={s.helpCentre} onChange={(e) => setS({ ...s, helpCentre: e.target.checked })} /> <b>Public help centre</b></label>
+            <div className="small muted" style={{ margin: '4px 0 8px' }}>Shows this business line’s published articles marked “Show on the public help centre” at <a href={s.helpUrl} target="_blank" rel="noreferrer">{s.helpUrl.replace(/^https?:\/\//, '')}</a>.</div>
+            {s.helpCentre && (
+              <>
+                <div className="field"><label htmlFor="hc-t">Title</label><input id="hc-t" className="input" disabled={ro} maxLength={80} value={s.helpTitle ?? ''} onChange={(e) => setS({ ...s, helpTitle: e.target.value })} placeholder="e.g. Vastu help" /></div>
+                <div className="field"><label htmlFor="hc-i">Short introduction</label><textarea id="hc-i" className="input" rows={2} disabled={ro} maxLength={500} value={s.helpIntro ?? ''} onChange={(e) => setS({ ...s, helpIntro: e.target.value })} /></div>
+                <label className="row small"><input type="checkbox" disabled={ro} checked={s.ticketForm} onChange={(e) => setS({ ...s, ticketForm: e.target.checked })} /> Visitors can ask a question (it becomes a ticket and they get an email)</label>
+              </>
+            )}
+          </>
+        )}
+        <div className="row modal-actions"><button type="button" className="btn ghost" onClick={onClose}>Close</button>{s?.canManage && <button className="btn">Save</button>}</div>
       </form>
     </div>
   );

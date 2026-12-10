@@ -9,7 +9,7 @@ import { SlaBadge, PRIORITY, STATUS, when, type Sla } from '@/components/support
 
 interface Msg { id: string; kind: string; body: string; emailStatus: string; createdAt: string; author: string }
 interface Ticket {
-  id: string; number: number; subject: string; description: string | null; status: string; priority: string; category: string | null; source: string; workspaceId: string; leadId: string | null; assigneeId: string | null; assignee: string | null; createdBy: string; createdAt: string;
+  id: string; number: number; subject: string; description: string | null; status: string; priority: string; category: string | null; source: string; workspaceId: string; leadId: string | null; handoffLeadId: string | null; assigneeId: string | null; assignee: string | null; createdBy: string; createdAt: string;
   firstResponseDueAt: string; resolutionDueAt: string; firstRespondedAt: string | null; resolvedAt: string | null; sla: Sla; canWork: boolean;
   customer: { id: string; code: string; name: string; mobile: string | null; email: string | null; hasEmail: boolean }; messages: Msg[];
 }
@@ -29,6 +29,7 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
   const [busy, setBusy] = useState(false);
   const [kbQ, setKbQ] = useState('');
   const [kb, setKb] = useState<Article[]>([]);
+  const [handoff, setHandoff] = useState(false);
 
   const load = useCallback(() => api<Ticket>(`/api/v1/tickets/${id}`).then(setT).catch((e) => setErr(e instanceof ApiError ? e.message : 'Could not load this ticket')), [id]);
   useEffect(() => { load(); api<Options>('/api/v1/tickets/options').then(setOpts).catch(() => setOpts(null)); }, [load, version]);
@@ -118,6 +119,8 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
             {t.customer.mobile && <p className="small ticket-cust">{t.customer.mobile}</p>}
             {t.customer.email && <p className="small ticket-cust">{t.customer.email}</p>}
             {t.leadId && <p className="small ticket-cust"><Link href={`/app/leads/${t.leadId}`}>Open the lead</Link></p>}
+            {t.handoffLeadId && <p className="small ticket-cust"><span className="badge ok">Sent to sales</span> <Link href={`/app/leads/${t.handoffLeadId}`}>Open the sales lead</Link></p>}
+            {t.canWork && <button type="button" className="btn sm outline" onClick={() => setHandoff(true)}>{t.handoffLeadId ? 'Send to sales again' : 'Send to sales'}</button>}
           </div>
           {t.canWork && !closed && (
             <div className="card">
@@ -129,6 +132,35 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
           )}
         </aside>
       </div>
+      {handoff && <HandoffDialog ticket={t} onClose={() => setHandoff(false)} onDone={() => { setHandoff(false); load(); }} />}
     </>
+  );
+}
+
+function HandoffDialog({ ticket, onClose, onDone }: { ticket: Ticket; onClose: () => void; onDone: () => void }) {
+  const [lines, setLines] = useState<{ id: string; name: string }[]>([]);
+  const [ws, setWs] = useState('');
+  const [remark, setRemark] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    api<{ id: string; name: string }[]>('/api/v1/tickets/handoff-lines').then((l) => { setLines(l); setWs(l.find((x) => x.id === ticket.workspaceId)?.id ?? l[0]?.id ?? ''); }).catch(() => setErr('Could not load business lines'));
+  }, [ticket.workspaceId]);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await api(`/api/v1/tickets/${ticket.id}/handoff`, { method: 'POST', body: { workspaceId: ws, remark: remark.trim() || undefined } }); onDone(); }
+    catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); setBusy(false); }
+  };
+  return (
+    <div className="modal-bg" role="dialog" aria-modal="true" aria-labelledby="ho-h">
+      <form className="modal" onSubmit={save}>
+        <h2 id="ho-h">Send to sales</h2>
+        <p className="small muted">{ticket.customer.name} becomes a sales lead (or gets a remark on their open lead) in the business line you choose. The ticket stays open here.</p>
+        {err && <div className="error">{err}</div>}
+        <div className="field"><label htmlFor="ho-ws">Business line</label><select id="ho-ws" className="input" required value={ws} onChange={(e) => setWs(e.target.value)}>{lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></div>
+        <div className="field"><label htmlFor="ho-r">What does the customer want? (optional)</label><textarea id="ho-r" className="input" rows={3} maxLength={500} value={remark} onChange={(e) => setRemark(e.target.value)} /></div>
+        <div className="row"><button className="btn" disabled={busy || !ws}>{busy ? 'Sending…' : 'Send to sales'}</button><button type="button" className="btn ghost" onClick={onClose}>Cancel</button></div>
+      </form>
+    </div>
   );
 }

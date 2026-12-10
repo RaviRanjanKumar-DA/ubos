@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { FieldInput } from '@/components/FieldInput';
 import { useShell } from '@/components/AppShell';
-import { inr, QUOTE_STATUS, toPaise } from '@/lib/money';
+import { amountText, inr, money, QUOTE_STATUS, toAmount, toPaise, type CurrencyInfo } from '@/lib/money';
 import { ReasonDialog } from './ReasonDialog';
 import { LeadWhatsApp } from '@/components/whatsapp/Chat';
 import { LeadOutreach } from '@/components/messaging/LeadOutreach';
@@ -15,12 +15,12 @@ import { LeadOutreach } from '@/components/messaging/LeadOutreach';
 interface QuoteItem { id?: string; packageId: string | null; name: string; qty: number; listPricePaise: number; pricePaise: number; gstRate: number; rulePricePaise?: number | null; ruleNote?: string | null }
 export interface Quote {
   id: string; number: string; status: string; subtotalPaise: number; discountPaise: number; ruleDiscountPaise?: number; taxPaise: number; totalPaise: number; needsApproval: boolean;
-  validUntil: string | null; notes: string | null; terms: string | null; priceListId: string | null; createdAt: string; sentAt: string | null; items: QuoteItem[];
+  validUntil: string | null; notes: string | null; terms: string | null; priceListId: string | null; createdAt: string; sentAt: string | null; items: QuoteItem[]; currency?: string; fxRate?: number; totalInrPaise?: number;
   approval: { status: string; decisionNote: string | null } | null;
 }
 export interface Tier { minQty: number; pricePaise: number }
 export interface Product { id: string; name: string; code: string | null; category: string | null; unit: string; mrpPaise: number; gstRate: number; isArchived: boolean; description: string | null; priceTiers?: Tier[]; suggestIds?: string[] }
-export interface PriceList { id: string; name: string; isDefault: boolean; validFrom: string | null; validTo: string | null; customerGroup?: string | null; items: { packageId: string; pricePaise: number; minPricePaise: number | null; tiers?: Tier[] }[] }
+export interface PriceList { id: string; name: string; isDefault: boolean; validFrom: string | null; validTo: string | null; customerGroup?: string | null; currency?: string; items: { packageId: string; pricePaise: number; minPricePaise: number | null; tiers?: Tier[] }[] }
 interface StepField { key: string; label: string; type: string; options?: string[]; required?: boolean }
 interface StepRow {
   id: string; position: number; name: string; instructions: string | null; status: string; locked: boolean; assigneeName: string | null; dueAt: string | null;
@@ -292,7 +292,7 @@ function QuotesTab({ quotes, lead, canQuote, act, call }: { quotes: Quote[]; lea
                   <tr key={q.id}>
                     <td><b>{q.number}</b><div className="small muted">{new Date(q.createdAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}{q.validUntil ? ` · valid till ${new Date(q.validUntil).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}` : ''}</div></td>
                     <td className="small">{q.items.map((i) => `${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`).join(', ')}</td>
-                    <td style={{ textAlign: 'right' }}><b>{inr(q.totalPaise)}</b>{q.discountPaise > 0 && <div className="small muted">−{inr(q.discountPaise)} discount</div>}</td>
+                    <td style={{ textAlign: 'right' }}><b>{money(q.totalPaise, q.currency)}</b>{q.currency && q.currency !== 'INR' && <div className="small muted">{inr(q.totalInrPaise)}</div>}{q.discountPaise > 0 && <div className="small muted">−{money(q.discountPaise, q.currency)} discount</div>}</td>
                     <td><span className={`badge ${st.tone}`}>{st.label}</span>{q.approval?.status === 'rejected' && q.status === 'draft' && <div className="small" style={{ color: 'var(--bad)' }}>Discount rejected: {q.approval.decisionNote}</div>}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                       <Link className="btn sm ghost" href={`/print/quote/${q.id}`} target="_blank">Print / PDF</Link>
@@ -326,9 +326,9 @@ function QuotesTab({ quotes, lead, canQuote, act, call }: { quotes: Quote[]; lea
 }
 
 interface Preview {
-  priceListId: string | null; priceListName: string | null; needsApproval: boolean; reasons: string[]; ownDiscountPct: number; limitPct: number;
+  priceListId: string | null; priceListName: string | null; currency: string; fxRate: number; needsApproval: boolean; reasons: string[]; ownDiscountPct: number; limitPct: number;
   items: { packageId: string | null; listPricePaise: number; rulePricePaise: number | null; ruleNote: string | null; pricePaise: number }[];
-  totals: { subtotalPaise: number; ruleDiscountPaise: number; discountPaise: number; taxPaise: number; totalPaise: number };
+  totals: { subtotalPaise: number; ruleDiscountPaise: number; discountPaise: number; taxPaise: number; totalPaise: number; totalInrPaise: number };
   bundles: { id: string; name: string; discountPct: number }[];
   suggestions: { kind: 'bundle' | 'tier' | 'suggested' | 'together'; packageId: string; qty: number; text: string }[];
 }
@@ -341,8 +341,10 @@ export function QuoteDialog({ lead, quote, onClose, onSaved }: { lead: { id: str
   const [products, setProducts] = useState<Product[]>([]);
   const [lists, setLists] = useState<PriceList[]>([]);
   const [priceListId, setPriceListId] = useState<string>(quote?.priceListId ?? '');
+  const [currency, setCurrency] = useState<string>(quote && quote.currency && !quote.priceListId ? quote.currency : '');
+  const [currencies, setCurrencies] = useState<string[]>(['INR']);
   const [lines, setLines] = useState<Line[]>(
-    quote?.items.map((i) => ({ packageId: i.packageId ?? '', name: i.name, qty: i.qty, price: String(i.pricePaise / 100), gstRate: i.gstRate, auto: !!i.packageId && i.rulePricePaise != null && i.rulePricePaise === i.pricePaise })) ?? [],
+    quote?.items.map((i) => ({ packageId: i.packageId ?? '', name: i.name, qty: i.qty, price: amountText(i.pricePaise, quote.currency ?? 'INR'), gstRate: i.gstRate, auto: !!i.packageId && i.rulePricePaise != null && i.rulePricePaise === i.pricePaise })) ?? [],
   );
   const [validUntil, setValidUntil] = useState(quote?.validUntil?.slice(0, 10) ?? new Date(Date.now() + 15 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
   const [notes, setNotes] = useState(quote?.notes ?? '');
@@ -352,19 +354,22 @@ export function QuoteDialog({ lead, quote, onClose, onSaved }: { lead: { id: str
   useEffect(() => {
     api<Product[]>('/api/v1/products', { workspace: ws }).then(setProducts).catch(() => setProducts([]));
     api<PriceList[]>('/api/v1/price-lists', { workspace: ws }).then(setLists).catch(() => setLists([]));
+    api<CurrencyInfo>('/api/v1/currencies', { workspace: ws }).then((c) => setCurrencies(c.enabled)).catch(() => undefined);
     api<{ quoteTerms: string | null }>(`/api/v1/workspaces/${ws}/quote-settings`, { workspace: ws }).then((s) => { if (!quote && s.quoteTerms) setTerms(s.quoteTerms); }).catch(() => {});
   }, [ws, quote]);
 
+  // 6.5: amounts are in the quote's currency (from the list, the choice here, the customer's, else rupees).
+  const cur = pv?.currency ?? lists.find((l) => l.id === priceListId)?.currency ?? (currency || quote?.currency || 'INR');
   const items = useMemo(() => lines.map((l) => (l.packageId
-    ? { packageId: l.packageId, qty: l.qty, name: l.name, ...(l.auto ? {} : { pricePaise: toPaise(l.price) ?? 0 }) }
-    : { name: l.name || 'Item', qty: l.qty, pricePaise: toPaise(l.price) ?? 0, gstRate: l.gstRate })), [lines]);
+    ? { packageId: l.packageId, qty: l.qty, name: l.name, ...(l.auto ? {} : { pricePaise: toAmount(l.price, cur) ?? 0 }) }
+    : { name: l.name || 'Item', qty: l.qty, pricePaise: toAmount(l.price, cur) ?? 0, gstRate: l.gstRate })), [lines, cur]);
   // Ask the server how the rules price this quote, a moment after the last change.
   useEffect(() => {
     const t = setTimeout(() => {
-      api<Preview>(`/api/v1/leads/${lead.id}/quotes/preview`, { method: 'POST', body: { priceListId: priceListId || null, items }, workspace: ws }).then(setPv).catch(() => setPv(null));
+      api<Preview>(`/api/v1/leads/${lead.id}/quotes/preview`, { method: 'POST', body: { priceListId: priceListId || null, ...(currency && !priceListId ? { currency } : {}), items }, workspace: ws }).then(setPv).catch((x) => { setPv(null); if (x instanceof ApiError) setErr(x.message); });
     }, 250);
     return () => clearTimeout(t);
-  }, [items, priceListId, lead.id, ws]);
+  }, [items, priceListId, currency, lead.id, ws]);
 
   const shown = (i: number) => pv?.items[i];
   const addProduct = (pid: string, qty = 1) => {
@@ -378,7 +383,7 @@ export function QuoteDialog({ lead, quote, onClose, onSaved }: { lead: { id: str
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
-    const body = { priceListId: priceListId || null, validUntil: validUntil ? new Date(`${validUntil}T23:59:00`).toISOString() : null, notes: notes || null, terms: terms || null, items };
+    const body = { priceListId: priceListId || null, ...(currency && !priceListId ? { currency } : {}), validUntil: validUntil ? new Date(`${validUntil}T23:59:00`).toISOString() : null, notes: notes || null, terms: terms || null, items };
     try {
       const r = await api<Quote>(quote ? `/api/v1/quotes/${quote.id}` : `/api/v1/leads/${lead.id}/quotes`, { method: quote ? 'PUT' : 'POST', body, workspace: ws });
       onSaved(r.needsApproval ? `Quote ${r.number} saved — it needs a manager’s approval before it goes out.` : `Quote ${r.number} saved.`);
@@ -393,41 +398,49 @@ export function QuoteDialog({ lead, quote, onClose, onSaved }: { lead: { id: str
         {err && <div className="error">{err}</div>}
         <div className="grid cols-3">
           <div className="field"><label>Price list</label>
-            <select className="input" value={priceListId} onChange={(e) => setPriceListId(e.target.value)}>
+            <select className="input" value={priceListId} onChange={(e) => { setPriceListId(e.target.value); setErr(''); }}>
               <option value="">Automatic{!priceListId && pv ? `: ${pv.priceListName ?? 'MRP'}` : ' (customer group, else default)'}</option>
-              {lists.map((l) => <option key={l.id} value={l.id}>{l.name}{l.isDefault ? ' (default)' : ''}{l.customerGroup ? ` · ${l.customerGroup}` : ''}</option>)}
+              {lists.map((l) => <option key={l.id} value={l.id}>{l.name}{l.currency && l.currency !== 'INR' ? ` · ${l.currency}` : ''}{l.isDefault ? ' (default)' : ''}{l.customerGroup ? ` · ${l.customerGroup}` : ''}</option>)}
             </select>
           </div>
+          {currencies.length > 1 && (
+            <div className="field"><label htmlFor="q-cur">Currency</label>
+              <select id="q-cur" className="input" value={priceListId ? '' : currency} disabled={!!priceListId} onChange={(e) => { setCurrency(e.target.value); setErr(''); }}>
+                <option value="">{priceListId ? `From the price list (${cur})` : `Automatic${pv ? `: ${pv.currency}` : ''}`}</option>
+                {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          )}
           <div className="field"><label>Valid until</label><input className="input" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></div>
           <div className="field"><label>Add product</label>
             <select className="input" value="" onChange={(e) => addProduct(e.target.value)}>
               <option value="">{products.length ? 'Choose a product…' : 'No products yet'}</option>
-              {products.map((p) => <option key={p.id} value={p.id}>{p.name} · {inr(p.mrpPaise)}</option>)}
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name} · MRP {inr(p.mrpPaise)}</option>)}
             </select>
           </div>
         </div>
         <div className="table-wrap">
           <table className="table quote-lines">
-            <thead><tr><th>Item</th><th style={{ width: 70 }}>Qty</th><th style={{ width: 150 }}>Price (₹)</th><th style={{ width: 70 }}>GST %</th><th style={{ textAlign: 'right' }}>Amount</th><th /></tr></thead>
+            <thead><tr><th>Item</th><th style={{ width: 70 }}>Qty</th><th style={{ width: 150 }}>Price ({cur})</th><th style={{ width: 70 }}>GST %</th><th style={{ textAlign: 'right' }}>Amount</th><th /></tr></thead>
             <tbody>
               {lines.map((l, i) => {
                 const r = shown(i);
                 const set = (patch: Partial<Line>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-                const price = l.auto ? (r?.rulePricePaise ?? null) : (toPaise(l.price) ?? 0);
+                const price = l.auto ? (r?.rulePricePaise ?? null) : (toAmount(l.price, cur) ?? 0);
                 return (
                   <tr key={i}>
                     <td>{l.packageId ? <b>{l.name}</b> : <input className="input" value={l.name} onChange={(e) => set({ name: e.target.value })} placeholder="Description" required />}
-                      {l.packageId && r && <div className="small muted">List {inr(r.listPricePaise)}{r.rulePricePaise != null && r.rulePricePaise !== r.listPricePaise ? <> · <span className="q-rule">{inr(r.rulePricePaise)} {r.ruleNote}</span></> : ''}</div>}</td>
+                      {l.packageId && r && <div className="small muted">List {money(r.listPricePaise, cur)}{r.rulePricePaise != null && r.rulePricePaise !== r.listPricePaise ? <> · <span className="q-rule">{money(r.rulePricePaise, cur)} {r.ruleNote}</span></> : ''}</div>}</td>
                     <td><input className="input" type="number" min={1} value={l.qty} onChange={(e) => set({ qty: Math.max(1, Number(e.target.value) || 1) })} aria-label="Quantity" /></td>
                     <td>
                       <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                        <input className="input" type="number" min={0} step="0.01" value={l.auto ? (price == null ? '' : String(price / 100)) : l.price} placeholder={l.auto ? 'Auto' : ''}
+                        <input className="input" type="number" min={0} step="0.01" value={l.auto ? (price == null ? '' : amountText(price, cur)) : l.price} placeholder={l.auto ? 'Auto' : ''}
                           onChange={(e) => set({ price: e.target.value, auto: false })} aria-label="Price" required={!l.auto} />
                         {l.packageId && !l.auto && <button type="button" className="btn sm ghost" title="Back to the rule price" aria-label="Back to the rule price" onClick={() => set({ auto: true, price: '' })}>↺</button>}
                       </div>
                     </td>
-                    <td>{l.packageId ? <span className="small">{l.gstRate}%</span> : <input className="input" type="number" min={0} max={28} value={l.gstRate} onChange={(e) => set({ gstRate: Number(e.target.value) || 0 })} aria-label="GST" />}</td>
-                    <td style={{ textAlign: 'right' }}>{price == null ? '…' : inr(price * l.qty)}</td>
+                    <td>{cur !== 'INR' ? <span className="small">0%</span> : l.packageId ? <span className="small">{l.gstRate}%</span> : <input className="input" type="number" min={0} max={28} value={l.gstRate} onChange={(e) => set({ gstRate: Number(e.target.value) || 0 })} aria-label="GST" />}</td>
+                    <td style={{ textAlign: 'right' }}>{price == null ? '…' : money(price * l.qty, cur)}</td>
                     <td><button type="button" className="btn sm ghost" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</button></td>
                   </tr>
                 );
@@ -449,11 +462,12 @@ export function QuoteDialog({ lead, quote, onClose, onSaved }: { lead: { id: str
           </div>
         )}
         <div className="quote-totals">
-          <div><span>List value</span><b>{t ? inr(t.subtotalPaise) : '…'}</b></div>
-          {t && t.ruleDiscountPaise > 0 && <div><span>Volume & bundle prices{pv?.bundles.length ? ` (${pv.bundles.map((b) => b.name).join(', ')})` : ''}</span><b>−{inr(t.ruleDiscountPaise)}</b></div>}
-          {t && t.discountPaise - t.ruleDiscountPaise > 0 && <div><span>Your discount ({pv!.ownDiscountPct}% · your limit {pv!.limitPct}%)</span><b>−{inr(t.discountPaise - t.ruleDiscountPaise)}</b></div>}
-          <div><span>GST</span><b>{t ? inr(t.taxPaise) : '…'}</b></div>
-          <div className="grand"><span>Total</span><b>{t ? inr(t.totalPaise) : '…'}</b></div>
+          <div><span>List value</span><b>{t ? money(t.subtotalPaise, cur) : '…'}</b></div>
+          {t && t.ruleDiscountPaise > 0 && <div><span>Volume & bundle prices{pv?.bundles.length ? ` (${pv.bundles.map((b) => b.name).join(', ')})` : ''}</span><b>−{money(t.ruleDiscountPaise, cur)}</b></div>}
+          {t && t.discountPaise - t.ruleDiscountPaise > 0 && <div><span>Your discount ({pv!.ownDiscountPct}% · your limit {pv!.limitPct}%)</span><b>−{money(t.discountPaise - t.ruleDiscountPaise, cur)}</b></div>}
+          <div><span>{cur === 'INR' ? 'GST' : 'GST (export, zero-rated)'}</span><b>{t ? money(t.taxPaise, cur) : '…'}</b></div>
+          <div className="grand"><span>Total</span><b>{t ? money(t.totalPaise, cur) : '…'}</b></div>
+          {t && cur !== 'INR' && pv && <div className="small muted"><span>In rupees at ₹{pv.fxRate} per {cur}</span><b>{inr(t.totalInrPaise)}</b></div>}
         </div>
         {pv?.needsApproval && <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>Needs a manager’s approval before sending: {pv.reasons.join('; ')}.</div>}
         <div className="grid cols-2">

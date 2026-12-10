@@ -6,9 +6,9 @@ import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 
-const Fields = { title: z.string().trim().min(3).max(160), body: z.string().trim().min(1).max(50_000), category: z.string().trim().max(60).nullable().optional(), status: z.enum(['draft', 'published']).default('draft') };
+const Fields = { title: z.string().trim().min(3).max(160), body: z.string().trim().min(1).max(50_000), category: z.string().trim().max(60).nullable().optional(), status: z.enum(['draft', 'published']).default('draft'), isPublic: z.boolean().default(false) };
 const Create = z.object(Fields);
-const Update = z.object({ title: Fields.title.optional(), body: Fields.body.optional(), category: Fields.category, status: z.enum(['draft', 'published']).optional(), archived: z.literal(true).optional() });
+const Update = z.object({ title: Fields.title.optional(), body: Fields.body.optional(), category: Fields.category, status: z.enum(['draft', 'published']).optional(), archived: z.literal(true).optional(), isPublic: z.boolean().optional() });
 const ListQuery = z.object({ q: z.string().trim().max(100).optional(), category: z.string().trim().max(60).optional() });
 
 /** Knowledge base of a business line: everyone on the desk reads published answers, managers write them. */
@@ -31,7 +31,7 @@ export class KbController {
         },
         orderBy: { updatedAt: 'desc' }, take: 200,
       });
-      return { canManage: manage, articles: rows.map((a) => ({ id: a.id, title: a.title, category: a.category, status: a.status, updatedAt: a.updatedAt, excerpt: a.body.slice(0, 180) })), categories: [...new Set(rows.map((a) => a.category).filter(Boolean))] };
+      return { canManage: manage, articles: rows.map((a) => ({ id: a.id, title: a.title, category: a.category, status: a.status, isPublic: a.isPublic, views: a.views, helpfulYes: a.helpfulYes, helpfulNo: a.helpfulNo, updatedAt: a.updatedAt, excerpt: a.body.slice(0, 180) })), categories: [...new Set(rows.map((a) => a.category).filter(Boolean))] };
     });
   }
 
@@ -41,7 +41,7 @@ export class KbController {
     return this.db.tenant(async (tx) => {
       const a = await this.article(tx, id);
       if (a.status !== 'published' && !this.canManage(a.workspaceId)) throw new NotFoundException({ code: 'ARTICLE_NOT_FOUND', message: 'Article not found' });
-      return { id: a.id, title: a.title, body: a.body, category: a.category, status: a.status, updatedAt: a.updatedAt };
+      return { id: a.id, title: a.title, body: a.body, category: a.category, status: a.status, isPublic: a.isPublic, views: a.views, helpfulYes: a.helpfulYes, helpfulNo: a.helpfulNo, updatedAt: a.updatedAt };
     });
   }
 
@@ -52,7 +52,7 @@ export class KbController {
     const ws = this.ws();
     this.assertManage(ws);
     return this.db.tenant(async (tx) => {
-      const a = await tx.kbArticle.create({ data: { tenantId: tenantId(), workspaceId: ws, title: input.title, body: input.body, category: input.category || null, status: input.status, createdById: auth().userId, updatedById: auth().userId } });
+      const a = await tx.kbArticle.create({ data: { tenantId: tenantId(), workspaceId: ws, title: input.title, body: input.body, category: input.category || null, status: input.status, isPublic: input.isPublic, createdById: auth().userId, updatedById: auth().userId } });
       await this.db.audit(tx, { workspaceId: ws, entity: 'kb_article', entityId: a.id, action: 'kb.created', newValue: { title: a.title, status: a.status } });
       return { id: a.id };
     });
@@ -67,7 +67,7 @@ export class KbController {
       this.assertManage(a.workspaceId);
       const { archived, category, ...rest } = input;
       await tx.kbArticle.update({ where: { id }, data: { ...rest, ...(category !== undefined ? { category: category || null } : {}), ...(archived ? { isArchived: true } : {}), updatedById: auth().userId, updatedAt: new Date() } });
-      await this.db.audit(tx, { workspaceId: a.workspaceId, entity: 'kb_article', entityId: id, action: archived ? 'kb.archived' : 'kb.updated', oldValue: { title: a.title, status: a.status }, newValue: { title: input.title, status: input.status } });
+      await this.db.audit(tx, { workspaceId: a.workspaceId, entity: 'kb_article', entityId: id, action: archived ? 'kb.archived' : 'kb.updated', oldValue: { title: a.title, status: a.status }, newValue: { title: input.title, status: input.status, isPublic: input.isPublic } });
       return { ok: true };
     });
   }

@@ -10,11 +10,11 @@ export type StepAccess = 'edit' | 'view' | 'none';
 type LeadRow = { id: string; tenantId: string; workspaceId: string; customerId: string; ownerId: string | null; customFields: unknown };
 type StepDef = { id: string; name: string; position: number; assignTo: string; assigneeUserId: string | null; ownerRoleId: string | null; dueDays: number | null };
 
-/** Deal value in paise: the accepted quote total, else the business line's value field on the lead. */
+/** Deal value in rupee paise: the accepted quote total (in rupees), else the business line's value field on the lead. */
 export async function dealValueOf(tx: Tx, lead: LeadRow, quoteId?: string | null) {
   if (quoteId) {
-    const q = await tx.quote.findUnique({ where: { id: quoteId }, select: { totalPaise: true } });
-    if (q) return q.totalPaise;
+    const q = await tx.quote.findUnique({ where: { id: quoteId }, select: { totalInrPaise: true } });
+    if (q) return q.totalInrPaise; // 6.5: reports and commissions count in rupees
   }
   const ws = await tx.workspace.findUnique({ where: { id: lead.workspaceId }, select: { valueFieldKey: true } });
   const v = ws?.valueFieldKey && lead.customFields && typeof lead.customFields === 'object' ? Number((lead.customFields as Record<string, unknown>)[ws.valueFieldKey]) : NaN;

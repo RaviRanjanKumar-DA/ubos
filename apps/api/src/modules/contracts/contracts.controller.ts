@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { CONTRACT_FIELDS, CONTRACT_KINDS, fillContract, SIGNER_ROLES, STARTER_CONTRACTS, unfilledFields, type ContractKind, type SignerRole } from '@ubos/shared';
+import { formatMoney, CONTRACT_FIELDS, CONTRACT_KINDS, fillContract, SIGNER_ROLES, STARTER_CONTRACTS, unfilledFields, type ContractKind, type SignerRole } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { RequireFeature, RequirePermission } from '../../common/auth.guard';
@@ -115,17 +115,19 @@ export class ContractsController {
       const profile = await tx.billingProfile.findUnique({ where: { workspaceId: lead.workspaceId } });
       const owner = lead.ownerId ? await tx.user.findUnique({ where: { id: lead.ownerId }, select: { name: true } }) : null;
       const cf = (lead.customFields ?? {}) as Record<string, unknown>;
+      const foreign = !!quote && quote.currency !== 'INR'; // 6.5: other currencies carry their own symbol
       const values: Record<string, string | null> = {
         'customer.name': lead.customer.name, 'customer.code': lead.customer.code, 'customer.email': lead.customer.email, 'customer.mobile': lead.customer.mobile,
         'customer.city': lead.customer.city, 'customer.address': lead.customer.billingAddress ?? lead.customer.city, 'customer.gstin': lead.customer.gstin,
         'lead.owner': owner?.name ?? null, 'lead.source': lead.source, 'lead.business_line': lead.workspace.name,
         'org.name': ctx().tenant!.name, 'org.legal_name': profile?.legalName ?? ctx().tenant!.name, 'org.gstin': profile?.gstin ?? null, 'org.address': profile?.address ?? null,
-        'quote.number': quote?.number ?? null, 'quote.total': quote ? rupees(quote.totalPaise) : null, 'quote.valid_until': quote?.validUntil ? istDay(quote.validUntil) : null,
-        'quote.items': quote ? quote.items.map((i) => `- ${i.name} × ${i.qty} — ₹${rupees(i.pricePaise * i.qty)}`).join('\n') : null,
+        'quote.number': quote?.number ?? null, 'quote.total': quote ? (foreign ? formatMoney(quote.totalPaise, quote.currency) : rupees(quote.totalPaise)) : null, 'quote.valid_until': quote?.validUntil ? istDay(quote.validUntil) : null,
+        'quote.items': quote ? quote.items.map((i) => `- ${i.name} × ${i.qty} — ${foreign ? formatMoney(i.pricePaise * i.qty, quote.currency) : `₹${rupees(i.pricePaise * i.qty)}`}`).join('\n') : null,
         'contract.number': number, today: istDay(),
         ...Object.fromEntries(Object.entries(cf).map(([k, v]) => [`lead.${k.toLowerCase()}`, Array.isArray(v) ? v.join(', ') : v === null || v === undefined ? null : String(v)])),
       };
-      const filled = fillContract(tpl?.body ?? starter!.body, values);
+      const body = tpl?.body ?? starter!.body;
+      const filled = fillContract(foreign ? body.replace(/₹\s*\{\{\s*quote\.total\s*\}\}/g, '{{quote.total}}') : body, values);
       const c = await tx.contract.create({
         data: {
           tenantId: tenantId(), workspaceId: lead.workspaceId, number, title: input.title ?? `${tpl?.name ?? starter!.name} — ${lead.customer.name}`, kind: tpl?.kind ?? starter!.kind,
