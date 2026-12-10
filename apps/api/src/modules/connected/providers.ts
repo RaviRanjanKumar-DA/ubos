@@ -39,6 +39,15 @@ export const MAIL: Record<MailProvider, {
 export const isMailProvider = (p: string): p is MailProvider => p === 'google' || p === 'microsoft';
 export const mailConfigured = (p: MailProvider) => !!MAIL[p].clientId() && !!MAIL[p].clientSecret();
 
+/** Calendar sync (5.16) uses the same Google and Microsoft sign-in apps as the mailbox, with calendar permission. Provider keys: gcal, mscal. */
+export type CalProvider = 'gcal' | 'mscal';
+export const CAL: Record<CalProvider, { base: MailProvider; scope: string; api: () => string }> = {
+  gcal: { base: 'google', scope: 'openid email https://www.googleapis.com/auth/calendar.events', api: () => (standin() ? `${standin()}/gcal` : 'https://www.googleapis.com/calendar/v3') },
+  mscal: { base: 'microsoft', scope: 'openid email offline_access https://graph.microsoft.com/Calendars.ReadWrite', api: () => (standin() ? `${standin()}/mscal` : 'https://graph.microsoft.com/v1.0') },
+};
+export const isCalProvider = (p: string): p is CalProvider => p === 'gcal' || p === 'mscal';
+export const calConfigured = (p: CalProvider) => mailConfigured(CAL[p].base);
+
 /** Calls Facebook's Graph API (or the test stand-in) with a page or user token. */
 export async function graph<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${META.graph()}${path}`, { ...init, signal: AbortSignal.timeout(15_000), headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });

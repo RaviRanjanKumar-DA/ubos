@@ -16,9 +16,11 @@ import { scopeFilter } from '../../common/scope';
 import { decrypt, encrypt, randomToken } from '../../auth/crypto';
 import { asTenant, IntakeService } from '../integration-runtime';
 import { clickSignature, MailService } from './mail.service';
-import { connectCallback, graph, isMailProvider, MAIL, mailConfigured, META, webBase, type MailProvider } from './providers';
+import { connectCallback, graph, isCalProvider, isMailProvider, MAIL, mailConfigured, META, webBase, type MailProvider } from './providers';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { AccountingService } from '../finance/accounting/accounting.service';
+import { CalendarService } from './calendar.service';
+import { connectCalendar } from './calendar.controller';
 
 const COOKIE = 'ubos_connect';
 const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -235,11 +237,11 @@ export class ConnectedController {
 @Controller('connect')
 export class ConnectCallbackController {
   private readonly log = new Logger('Connect');
-  constructor(private db: DbService, private jwt: JwtService, private intake: IntakeService, private accounting: AccountingService, private social: SocialInboxService) {}
+  constructor(private db: DbService, private jwt: JwtService, private intake: IntakeService, private accounting: AccountingService, private social: SocialInboxService, private cal: CalendarService) {}
 
   @Get(':provider/callback')
   async callback(@Param('provider') provider: string, @Query() q: Record<string, string>, @Req() req: Request, @Res() res: Response) {
-    const done = (outcome: string) => res.redirect(`${webBase()}/app/${provider === 'zoho' ? 'accounting' : 'connected'}?result=${encodeURIComponent(outcome)}`);
+    const done = (outcome: string) => res.redirect(`${webBase()}/app/${provider === 'zoho' ? 'accounting' : isCalProvider(provider) ? 'calendar' : 'connected'}?result=${encodeURIComponent(outcome)}`);
     try {
       const cookie = req.cookies?.[COOKIE] as string | undefined;
       res.clearCookie(COOKIE, { path: '/connect' });
@@ -253,6 +255,7 @@ export class ConnectCallbackController {
       ctx().auth = await authFor(this.db, info, st.userId, 'connect');
       if (provider === 'facebook') return done(await this.connectFacebook(q.code));
       if (isMailProvider(provider)) return done(await this.connectMail(provider, q.code, st.verifier));
+      if (isCalProvider(provider)) return done(await connectCalendar(this.db, this.cal, provider, q.code, String(st.verifier)));
       if (provider === 'zoho') return done(await this.accounting.connectZoho(q.code, String(st.verifier), st.userId));
       return done('STATE_INVALID');
     } catch (e) {

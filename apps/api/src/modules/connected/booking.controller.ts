@@ -58,13 +58,16 @@ export function buildSlots(r: SlotRules, busy: Busy[], now: Date) {
 async function busyFor(tx: Tx, hostId: string, now: Date, horizonDays: number): Promise<Busy[]> {
   const until = new Date(now.getTime() + (horizonDays + 2) * 86_400_000);
   const since = new Date(now.getTime() - 86_400_000);
-  const [tasks, bookings] = await Promise.all([
+  const [tasks, bookings, outside] = await Promise.all([
     tx.task.findMany({ where: { assigneeId: hostId, type: 'meeting', doneAt: null, dueAt: { gte: since, lte: until } }, select: { dueAt: true, durationMin: true } }),
     tx.booking.findMany({ where: { hostId, status: 'booked', startAt: { gte: since, lte: until } }, select: { startAt: true, endAt: true } }),
+    // Busy times from the host's Google or Outlook calendar (5.16).
+    tx.calendarBusy.findMany({ where: { userId: hostId, startAt: { lte: until }, endAt: { gte: since } }, select: { startAt: true, endAt: true } }),
   ]);
   return [
     ...tasks.map((t) => ({ start: t.dueAt.getTime(), end: t.dueAt.getTime() + (t.durationMin ?? 30) * 60_000 })),
     ...bookings.map((b) => ({ start: b.startAt.getTime(), end: b.endAt.getTime() })),
+    ...outside.map((b) => ({ start: b.startAt.getTime(), end: b.endAt.getTime() })),
   ];
 }
 
@@ -188,7 +191,7 @@ export class PublicBookingController {
         await tx.booking.update({ where: { id: b.id }, data: { status: 'cancelled', cancelledAt: new Date() } });
         if (b.taskId) {
           const task = await tx.task.findUnique({ where: { id: b.taskId } });
-          if (task) await tx.task.update({ where: { id: task.id }, data: { title: `Cancelled: ${task.title}`.slice(0, 200), doneAt: new Date() } });
+          if (task) await tx.task.update({ where: { id: task.id }, data: { title: `Cancelled: ${task.title}`.slice(0, 200), doneAt: new Date(), cancelledAt: new Date() } });
         }
         if (b.leadId) {
           const lead = await tx.lead.findUnique({ where: { id: b.leadId } });

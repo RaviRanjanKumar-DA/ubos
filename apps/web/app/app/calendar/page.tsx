@@ -8,10 +8,11 @@ import { istDay, istDayStart } from '@/lib/ist';
 import { useShell } from '@/components/AppShell';
 import { TaskDialog, TaskRow } from '@/components/TaskDialog';
 import { relTime } from '@/lib/workspace';
+import { CalendarSyncCard } from '@/components/calendar/CalendarSyncCard';
 
-interface CalEvent { kind: 'task' | 'meeting' | 'call' | 'follow_up'; id: string; title: string; at: string; durationMin: number | null; done: boolean; assignee: string | null; leadId: string | null; leadName: string | null; location: string | null; meetingUrl?: string | null }
+interface CalEvent { kind: 'task' | 'meeting' | 'call' | 'follow_up' | 'busy'; id: string; title: string; at: string; durationMin: number | null; done: boolean; assignee: string | null; leadId: string | null; leadName: string | null; location: string | null; meetingUrl?: string | null }
 type Person = { id: string; name: string };
-const KIND: Record<CalEvent['kind'], [string, string]> = { meeting: ['leads', 'Meeting'], task: ['tick', 'Task'], call: ['calls', 'Call'], follow_up: ['clock', 'Follow-up'] };
+const KIND: Record<CalEvent['kind'], [string, string]> = { meeting: ['leads', 'Meeting'], task: ['tick', 'Task'], call: ['calls', 'Call'], follow_up: ['clock', 'Follow-up'], busy: ['lock', 'Busy (your calendar)'] };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** A square on the grid, as a date (the same form as istDay). */
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -123,6 +124,8 @@ export default function CalendarPage() {
           <div className="small muted" style={{ marginTop: 6 }}>Double-click a day to plan something on it.</div>
         </div>
 
+        <div>
+        <CalendarSyncCard onSynced={load} />
         <div className="card">
           <h2>Open tasks {overdue.length > 0 && <span className="badge bad">{overdue.length} overdue</span>}</h2>
           {!tasks.length && <p className="small muted">Nothing open.</p>}
@@ -140,6 +143,7 @@ export default function CalendarPage() {
             </div>
           ))}
         </div>
+        </div>
       </div>
 
       {picked && (
@@ -151,10 +155,11 @@ export default function CalendarPage() {
             {picked.meetingUrl && <p className="small"><a className="btn sm" href={picked.meetingUrl} target="_blank" rel="noreferrer">Join video meeting</a></p>}
             {picked.location && <p className="small"><Icon name="pin" className="ic" /> {/^https?:/.test(picked.location) ? <a href={picked.location} target="_blank" rel="noreferrer">{picked.location}</a> : picked.location}</p>}
             {picked.assignee && <p className="small muted">Assigned to {picked.assignee}</p>}
-            <div className="row end">
+            {picked.kind === 'busy' && <p className="small muted">Taken by an event in your Google or Outlook calendar. Booking links skip this time.</p>}
+            {picked.kind !== 'busy' && <div className="row end">
               {picked.leadId && <Link className="btn outline" href={`/app/leads/${picked.leadId}`}>Open {picked.leadName ?? 'lead'}</Link>}
               {!(picked.kind === 'follow_up' && picked.done) && <button className="btn" onClick={() => complete(picked)}>{picked.done ? 'Mark not done' : 'Mark done'}</button>}
-            </div>
+            </div>}
           </div>
         </div>
       )}

@@ -36,6 +36,20 @@ Reuses `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET`.
 1. In the Azure app registration add the redirect address `https://<api address>/connect/microsoft/callback`.
 2. Add delegated permissions `Mail.Read`, `Mail.Send` and `offline_access`.
 
+## Google Calendar and Outlook calendar (slice 5.16)
+
+Each person connects their own calendar on the Calendar & Tasks page. Reuses the same Google and Microsoft IDs.
+
+- **Google:** enable the **Google Calendar API**, add the redirect address `https://<api address>/connect/gcal/callback` and the scope `calendar.events` to the consent screen. Google lists calendar scopes as *sensitive* (not restricted): your own Workspace can stay Internal; selling to other companies needs app verification but not the paid security assessment.
+- **Microsoft:** add the redirect address `https://<api address>/connect/mscal/callback` and the delegated permission `Calendars.ReadWrite` (plus `offline_access`).
+
+What it does, every 5 minutes (`CALENDAR_SYNC_MINUTES`) and on "Sync now":
+
+- Meetings and calls assigned to the person, from a week back to two months ahead, are created or updated in their calendar. Plain to-do tasks go only if the person ticks that option. Task notes never leave UBOS; the event carries a link back.
+- Moving or renaming the event in Google or Outlook moves the task in UBOS (lead timeline and audit log say so). Deleting the event cancels the task.
+- Every other event blocks its time: shown as "Busy" (no title, no guests stored) on the UBOS calendar and skipped by the person's booking links. All-day events and events marked free do not block time.
+- A cancelled or reassigned task is removed from the calendar. Disconnecting removes UBOS's own events and forgets the busy times; the tasks stay in UBOS.
+
 ## What the mailbox sync does
 
 - Every 5 minutes (`MAIL_SYNC_MINUTES`) UBOS reads message headers from the last check. The first check goes back 14 days and reads up to 300 messages.

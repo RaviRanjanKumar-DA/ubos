@@ -215,7 +215,10 @@ export class ViewsTasksController {
         }),
       ]);
       const names = new Map((await tx.user.findMany({ where: { id: { in: [...tasks.map((t) => t.assigneeId), ...followUps.map((f) => f.userId)] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      // Times taken in the person's own Google or Outlook calendar: shown as "Busy", never with the outside title.
+      const busy = await tx.calendarBusy.findMany({ where: { userId: q.assigneeId ?? auth().userId, startAt: { lt: q.to }, endAt: { gt: q.from } }, orderBy: { startAt: 'asc' }, take: 500 });
       return [
+        ...busy.map((b) => ({ kind: 'busy', id: b.id, title: 'Busy', at: b.startAt, durationMin: Math.round((b.endAt.getTime() - b.startAt.getTime()) / 60_000), done: false, assignee: null, leadId: null, leadName: null, location: null })),
         ...(await this.out(tx, tasks)).map((t) => ({ kind: t.type, id: t.id, title: t.title, at: t.dueAt, durationMin: t.durationMin, done: !!t.doneAt, assignee: t.assignee, leadId: t.leadId, leadName: t.leadName, location: t.location, meetingUrl: t.meetingUrl })),
         ...followUps.map((f) => ({ kind: 'follow_up', id: f.id, title: f.note || 'Follow-up call', at: f.dueAt, durationMin: null, done: !!f.doneAt, assignee: names.get(f.userId) ?? null, leadId: f.lead.id, leadName: f.lead.customer.name, location: null })),
       ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());

@@ -1894,6 +1894,56 @@ model MailAccount {
   @@index([status, lastSyncAt])
 }
 
+/** A person's Google or Outlook calendar (5.16). Meetings and calls go out; changes and other busy times come back. */
+model CalendarAccount {
+  id              String    @id @default(uuid())
+  tenantId        String
+  userId          String
+  provider        String    // gcal (Google) | mscal (Outlook)
+  email           String
+  tokensEncrypted String?
+  status          String    @default("active") // active | error | disconnected
+  pushTasks       Boolean   @default(false) // plain to-do tasks too, not only meetings and calls
+  connectedAt     DateTime  @default(now())
+  lastSyncAt      DateTime?
+  lastError       String?
+  pushed          Int       @default(0)
+  pulled          Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([tenantId, userId, provider])
+  @@index([status, lastSyncAt])
+}
+
+model CalendarLink {
+  id         String    @id @default(uuid())
+  tenantId   String
+  accountId  String
+  taskId     String
+  externalId String
+  pushedAt   DateTime  @default(now())
+  pulledAt   DateTime?
+
+  @@unique([accountId, taskId])
+  @@unique([accountId, externalId])
+  @@index([tenantId, taskId])
+}
+
+/** Time taken by an outside event. Only the time is kept. */
+model CalendarBusy {
+  id         String   @id @default(uuid())
+  tenantId   String
+  accountId  String
+  userId     String
+  externalId String
+  startAt    DateTime
+  endAt      DateTime
+
+  @@unique([accountId, externalId])
+  @@index([tenantId, userId, startAt])
+}
+
 /** Territory and field rules: the first match picks the owner, in turn among its people. */
 model RoutingRule {
   id          String   @id @default(uuid())
