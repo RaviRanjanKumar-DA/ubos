@@ -10,6 +10,7 @@ import { activity, applyStageChange } from '../common/lead-ops';
 import { notify } from '../common/notify';
 import { Mailer } from '../auth/mailer';
 import { emitEvent } from '../common/events';
+import { applyBundles, approvalLimit, cleanTiers, discountLimit, nextTier, ownDiscountPct, priceByRules, MAX_BUNDLE_ITEMS, type BundleRule, type PriceTier } from '@ubos/shared';
 
 const Paise = z.number().int().min(0).max(10_000_000_000);
 const ProductBody = z.object({
@@ -17,13 +18,22 @@ const ProductBody = z.object({
   category: z.string().trim().max(40).nullable().optional(), unit: z.string().trim().min(1).max(20).default('unit'),
   mrpPaise: Paise, gstRate: z.number().min(0).max(28).default(18),
   accessKind: z.enum(['none', 'course', 'software', 'service']).default('none'), validityDays: z.number().int().min(1).max(3660).nullable().optional(), renewBeforeDays: z.number().int().min(1).max(180).default(30), remindCustomer: z.boolean().default(false),
+  priceTiers: z.array(z.object({ minQty: z.number().int(), pricePaise: Paise })).max(10).optional(),
+  suggestIds: z.array(z.string().uuid()).max(10).optional(),
 });
 const ProductPatch = ProductBody.partial().extend({ isArchived: z.boolean().optional() });
 const PriceListBody = z.object({
   name: z.string().trim().min(2).max(60), isDefault: z.boolean().default(false),
   validFrom: z.coerce.date().nullable().optional(), validTo: z.coerce.date().nullable().optional(),
-  items: z.array(z.object({ packageId: z.string().uuid(), pricePaise: Paise, minPricePaise: Paise.nullable().optional() })).max(500).default([]),
+  customerGroup: z.string().trim().max(40).nullable().optional(),
+  items: z.array(z.object({ packageId: z.string().uuid(), pricePaise: Paise, minPricePaise: Paise.nullable().optional(), tiers: z.array(z.object({ minQty: z.number().int(), pricePaise: Paise })).max(10).optional() })).max(500).default([]),
 });
+const BundleBody = z.object({
+  name: z.string().trim().min(2).max(80), description: z.string().trim().max(500).nullable().optional(),
+  items: z.array(z.object({ packageId: z.string().uuid(), qty: z.number().int().min(1).max(1000).default(1) })).min(2).max(MAX_BUNDLE_ITEMS),
+  discountPct: z.number().min(0.5).max(90), validFrom: z.coerce.date().nullable().optional(), validTo: z.coerce.date().nullable().optional(), isActive: z.boolean().default(true),
+});
+const BundlePatch = BundleBody.partial().extend({ isArchived: z.boolean().optional() });
 const PriceListPatch = PriceListBody.partial().extend({ isArchived: z.boolean().optional() });
 const QuoteItemIn = z.object({
   packageId: z.string().uuid().nullable().optional(), name: z.string().trim().min(1).max(120).optional(), qty: z.number().int().min(1).max(10_000).default(1),
@@ -39,6 +49,12 @@ const Reason = z.object({ reason: z.string().trim().min(3).max(500) });
 const Accept = z.object({ markWon: z.boolean().default(true) });
 const Send = z.object({ email: z.boolean().default(false) });
 const ByWs = z.object({ workspaceId: z.string().uuid().optional(), archived: z.enum(['true', 'false']).default('false') });
+
+/** Tier errors become a plain 400. */
+function tiersOrThrow(raw: unknown, listPricePaise: number) {
+  try { return cleanTiers(raw, listPricePaise); }
+  catch (e) { throw new BadRequestException({ code: 'INVALID_TIERS', message: e instanceof Error ? e.message : 'Check the tier prices' }); }
+}
 
 const rupees = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
@@ -70,7 +86,8 @@ export class SalesController {
     return this.db.tenant(async (tx) => {
       const dup = await tx.package.findFirst({ where: { workspaceId: ws, name: { equals: input.name, mode: 'insensitive' }, isArchived: false } });
       if (dup) throw new BadRequestException({ code: 'DUPLICATE_PRODUCT', message: 'A product with this name already exists in this business line' });
-      const p = await tx.package.create({ data: { tenantId: tenantId(), workspaceId: ws, ...input } });
+      const extra = await this.productExtras(tx, ws, input, input.mrpPaise, null, []);
+      const p = await tx.package.create({ data: { tenantId: tenantId(), workspaceId: ws, ...input, ...extra } });
       await this.db.audit(tx, { workspaceId: ws, entity: 'product', entityId: p.id, action: 'product.created', newValue: input });
       return { ...p, gstRate: Number(p.gstRate) };
     });
@@ -84,11 +101,12 @@ export class SalesController {
       const p = await tx.package.findUnique({ where: { id } });
       if (!p) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found' });
       this.assertManage(p.workspaceId);
-      const updated = await tx.package.update({ where: { id }, data: input });
+      const extra = await this.productExtras(tx, p.workspaceId, input, input.mrpPaise ?? p.mrpPaise, id, p.priceTiers);
+      const updated = await tx.package.update({ where: { id }, data: { ...input, ...extra } });
       await this.db.audit(tx, {
         workspaceId: p.workspaceId, entity: 'product', entityId: id,
         action: input.isArchived === true ? 'product.archived' : input.isArchived === false ? 'product.restored' : 'product.updated',
-        oldValue: { name: p.name, mrpPaise: p.mrpPaise, gstRate: Number(p.gstRate) }, newValue: input,
+        oldValue: { name: p.name, mrpPaise: p.mrpPaise, gstRate: Number(p.gstRate), priceTiers: p.priceTiers, suggestIds: p.suggestIds }, newValue: input,
       });
       return { ...updated, gstRate: Number(updated.gstRate) };
     });
@@ -111,12 +129,12 @@ export class SalesController {
     const ws = this.ws();
     this.assertManage(ws);
     return this.db.tenant(async (tx) => {
-      await this.checkItems(tx, ws, input.items);
+      const items = await this.checkItems(tx, ws, input.items);
       if (input.isDefault) await tx.priceList.updateMany({ where: { workspaceId: ws }, data: { isDefault: false } });
       const pl = await tx.priceList.create({
         data: {
-          tenantId: tenantId(), workspaceId: ws, name: input.name, isDefault: input.isDefault, validFrom: input.validFrom ?? null, validTo: input.validTo ?? null,
-          items: { create: input.items.map((i) => ({ tenantId: tenantId(), packageId: i.packageId, pricePaise: i.pricePaise, minPricePaise: i.minPricePaise ?? null })) },
+          tenantId: tenantId(), workspaceId: ws, name: input.name, isDefault: input.isDefault, validFrom: input.validFrom ?? null, validTo: input.validTo ?? null, customerGroup: input.customerGroup || null,
+          items: { create: items.map((i) => ({ tenantId: tenantId(), packageId: i.packageId, pricePaise: i.pricePaise, minPricePaise: i.minPricePaise ?? null, tiers: i.tiers as never })) },
         },
         include: { items: true },
       });
@@ -135,18 +153,57 @@ export class SalesController {
       this.assertManage(pl.workspaceId);
       if (input.isDefault) await tx.priceList.updateMany({ where: { workspaceId: pl.workspaceId, id: { not: id } }, data: { isDefault: false } });
       const { items, ...rest } = input;
-      await tx.priceList.update({ where: { id }, data: rest });
+      await tx.priceList.update({ where: { id }, data: { ...rest, ...(rest.customerGroup !== undefined ? { customerGroup: rest.customerGroup || null } : {}) } });
       if (items) {
         // Prices are configuration: the new list replaces the old one (quotes keep the prices they were made with).
-        await this.checkItems(tx, pl.workspaceId, items);
+        const clean = await this.checkItems(tx, pl.workspaceId, items);
         await tx.priceListItem.deleteMany({ where: { priceListId: id } });
-        await tx.priceListItem.createMany({ data: items.map((i) => ({ tenantId: tenantId(), priceListId: id, packageId: i.packageId, pricePaise: i.pricePaise, minPricePaise: i.minPricePaise ?? null })) });
+        await tx.priceListItem.createMany({ data: clean.map((i) => ({ tenantId: tenantId(), priceListId: id, packageId: i.packageId, pricePaise: i.pricePaise, minPricePaise: i.minPricePaise ?? null, tiers: i.tiers as never })) });
       }
       await this.db.audit(tx, {
         workspaceId: pl.workspaceId, entity: 'price_list', entityId: id, action: input.isArchived ? 'price_list.archived' : 'price_list.updated',
-        oldValue: { name: pl.name, items: pl.items.map((i) => ({ packageId: i.packageId, pricePaise: i.pricePaise, minPricePaise: i.minPricePaise })) }, newValue: input,
+        oldValue: { name: pl.name, customerGroup: pl.customerGroup, items: pl.items.map((i) => ({ packageId: i.packageId, pricePaise: i.pricePaise, minPricePaise: i.minPricePaise, tiers: i.tiers })) }, newValue: input,
       });
       return tx.priceList.findUnique({ where: { id }, include: { items: true } });
+    });
+  }
+
+  // ── Bundles (5.17) ──
+
+  @Get('bundles')
+  @RequirePermission('crm.lead.view')
+  bundles(@Query() query: unknown) {
+    const q = parse(ByWs, query);
+    const ws = this.ws(q.workspaceId);
+    return this.db.tenant((tx) => tx.bundle.findMany({ where: { workspaceId: ws, isArchived: q.archived === 'true' }, orderBy: { name: 'asc' } }));
+  }
+
+  @Post('bundles')
+  @RequirePermission('crm.product.manage')
+  createBundle(@Body() body: unknown) {
+    const input = parse(BundleBody, body);
+    const ws = this.ws();
+    this.assertManage(ws);
+    return this.db.tenant(async (tx) => {
+      await this.checkBundle(tx, ws, input.items, input.validFrom, input.validTo);
+      const b = await tx.bundle.create({ data: { tenantId: tenantId(), workspaceId: ws, ...input, description: input.description ?? null, validFrom: input.validFrom ?? null, validTo: input.validTo ?? null, createdById: auth().userId } });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'bundle', entityId: b.id, action: 'bundle.created', newValue: input });
+      return b;
+    });
+  }
+
+  @Patch('bundles/:id')
+  @RequirePermission('crm.product.manage')
+  updateBundle(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(BundlePatch, body);
+    return this.db.tenant(async (tx) => {
+      const b = await tx.bundle.findUnique({ where: { id } });
+      if (!b) throw new NotFoundException({ code: 'BUNDLE_NOT_FOUND', message: 'Bundle not found' });
+      this.assertManage(b.workspaceId);
+      await this.checkBundle(tx, b.workspaceId, input.items ?? (b.items as { packageId: string; qty: number }[]), input.validFrom === undefined ? b.validFrom : input.validFrom, input.validTo === undefined ? b.validTo : input.validTo);
+      const updated = await tx.bundle.update({ where: { id }, data: input });
+      await this.db.audit(tx, { workspaceId: b.workspaceId, entity: 'bundle', entityId: id, action: input.isArchived ? 'bundle.archived' : 'bundle.updated', oldValue: { name: b.name, items: b.items, discountPct: b.discountPct, isActive: b.isActive }, newValue: input });
+      return updated;
     });
   }
 
@@ -170,7 +227,7 @@ export class SalesController {
     return this.db.tenant(async (tx) => {
       const ws = await tx.workspace.findUnique({ where: { id }, select: { quoteMaxDiscountPct: true, quoteTerms: true } });
       if (!ws) throw new NotFoundException({ code: 'WORKSPACE_NOT_FOUND', message: 'Business line not found' });
-      return { ...ws, canManage: this.canManage(id) };
+      return { ...ws, canManage: this.canManage(id), myLimitPct: await this.myLimit(tx, id) };
     });
   }
 
@@ -211,14 +268,14 @@ export class SalesController {
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'crm.quote.manage');
       const ws = await tx.workspace.findUniqueOrThrow({ where: { id: lead.workspaceId } });
-      const calc = await this.compute(tx, lead.workspaceId, input, ws.quoteMaxDiscountPct);
+      const calc = await this.compute(tx, lead, input);
       const year = new Date().getFullYear();
       const count = await tx.quote.count({ where: { number: { startsWith: `Q-${year}-` } } });
       const q = await tx.quote.create({
         data: {
           tenantId: tenantId(), workspaceId: lead.workspaceId, leadId, customerId: lead.customerId, number: `Q-${year}-${String(count + 1).padStart(4, '0')}`,
           priceListId: calc.priceListId, validUntil: input.validUntil ?? new Date(Date.now() + 15 * 86_400_000), notes: input.notes ?? null,
-          terms: input.terms ?? ws.quoteTerms ?? null, createdById: auth().userId, ...calc.totals, needsApproval: calc.needsApproval,
+          terms: input.terms ?? ws.quoteTerms ?? null, createdById: auth().userId, ...calc.totals, needsApproval: calc.needsApproval, ownDiscountPct: calc.ownPct, limitPct: calc.limitPct,
           items: { create: calc.items.map((i) => ({ tenantId: tenantId(), ...i })) },
         },
         include: { items: true },
@@ -229,14 +286,28 @@ export class SalesController {
     });
   }
 
+  /** The quote editor asks this while you type: prices by the rules, whether approval is needed, and what to suggest. Saves nothing. */
+  @Post('leads/:id/quotes/preview')
+  @RequirePermission('crm.quote.manage')
+  previewQuote(@Param('id') leadId: string, @Body() body: unknown) {
+    const input = parse(QuoteBody.extend({ items: z.array(QuoteItemIn).max(100) }), body);
+    return this.db.tenant(async (tx) => {
+      const lead = await this.lead(tx, leadId, 'crm.quote.manage');
+      const calc = await this.compute(tx, lead, input);
+      return {
+        priceListId: calc.priceListId, priceListName: calc.priceListName, items: calc.items, totals: calc.totals, needsApproval: calc.needsApproval, reasons: calc.reasons,
+        ownDiscountPct: Math.round(calc.ownPct * 10) / 10, limitPct: calc.limitPct, bundles: calc.bundlesApplied, suggestions: await this.suggestions(tx, lead.workspaceId, calc),
+      };
+    });
+  }
+
   @Put('quotes/:id')
   @RequirePermission('crm.quote.manage')
   updateQuote(@Param('id') id: string, @Body() body: unknown) {
     const input = parse(QuoteBody, body);
     return this.db.tenant(async (tx) => {
       const q = await this.editableQuote(tx, id);
-      const ws = await tx.workspace.findUniqueOrThrow({ where: { id: q.workspaceId } });
-      const calc = await this.compute(tx, q.workspaceId, input, ws.quoteMaxDiscountPct);
+      const calc = await this.compute(tx, { workspaceId: q.workspaceId, customerId: q.customerId }, input);
       // Any change after approval needs a fresh approval; a pending request is withdrawn.
       if (q.approvalId) await tx.approvalRequest.updateMany({ where: { id: q.approvalId, status: 'pending' }, data: { status: 'cancelled', decidedAt: new Date() } });
       await tx.quoteItem.deleteMany({ where: { quoteId: id } });
@@ -244,7 +315,7 @@ export class SalesController {
         where: { id },
         data: {
           status: 'draft', approvalId: null, priceListId: calc.priceListId, validUntil: input.validUntil ?? q.validUntil, notes: input.notes ?? null, terms: input.terms ?? null,
-          ...calc.totals, needsApproval: calc.needsApproval, items: { create: calc.items.map((i) => ({ tenantId: tenantId(), ...i })) },
+          ...calc.totals, needsApproval: calc.needsApproval, ownDiscountPct: calc.ownPct, limitPct: calc.limitPct, items: { create: calc.items.map((i) => ({ tenantId: tenantId(), ...i })) },
         },
         include: { items: true },
       });
@@ -266,12 +337,12 @@ export class SalesController {
         const ap = await tx.approvalRequest.create({
           data: {
             tenantId: tenantId(), workspaceId: q.workspaceId, leadId: q.leadId, kind: 'quote_discount', entityId: q.id, requestedById: auth().userId,
-            title: `Discount on ${q.number}: ${rupees(q.discountPaise)} off ${rupees(q.subtotalPaise)}`,
-            details: { number: q.number, subtotalPaise: q.subtotalPaise, discountPaise: q.discountPaise, totalPaise: q.totalPaise },
+            title: `Discount on ${q.number}: ${rupees(q.discountPaise)} off ${rupees(q.subtotalPaise)}${q.ownDiscountPct > 0 ? ` (own discount ${Math.round(q.ownDiscountPct * 10) / 10}%)` : ''}`,
+            details: { number: q.number, subtotalPaise: q.subtotalPaise, discountPaise: q.discountPaise, ruleDiscountPaise: q.ruleDiscountPaise, ownDiscountPct: Math.round(q.ownDiscountPct * 10) / 10, limitPct: q.limitPct, totalPaise: q.totalPaise },
           },
         });
         await tx.quote.update({ where: { id }, data: { status: 'pending_approval', approvalId: ap.id } });
-        await notify(tx, await this.approvers(tx, q.workspaceId), { type: 'approval', title: `Approval needed: ${ap.title}`, link: '/app/approvals' });
+        await notify(tx, await this.approvers(tx, q.workspaceId, q.ownDiscountPct), { type: 'approval', title: `Approval needed: ${ap.title}`, link: '/app/approvals' });
         await this.db.audit(tx, { workspaceId: q.workspaceId, entity: 'quote', entityId: id, action: 'quote.approval_requested', newValue: { approvalId: ap.id } });
         return { status: 'pending_approval', approvalId: ap.id };
       }
@@ -372,53 +443,150 @@ export class SalesController {
     return q;
   }
 
-  /** People who may approve in this business line (for the notification). */
-  private async approvers(tx: Tx, workspaceId: string) {
+  /**
+   * People who may approve in this business line (for the notification). With a discount, only those whose own approval
+   * limit covers it; if nobody's does, all approvers are told (an organization-wide approver can still decide).
+   */
+  private async approvers(tx: Tx, workspaceId: string, pct = 0) {
     const now = new Date();
-    const users = await tx.user.findMany({
-      where: { isActive: true, roles: { some: { OR: [{ workspaceId }, { workspaceId: null }], AND: [{ OR: [{ validTo: null }, { validTo: { gt: now } }] }], role: { permissions: { some: { isDeny: false, permission: { key: 'process.approve' } } } } } } },
-      select: { id: true },
+    const rows = await tx.userRole.findMany({
+      where: { OR: [{ workspaceId }, { workspaceId: null }], AND: [{ OR: [{ validTo: null }, { validTo: { gt: now } }] }], user: { isActive: true }, role: { permissions: { some: { isDeny: false, permission: { key: 'process.approve' } } } } },
+      select: { userId: true, role: { select: { maxDiscountPct: true } } },
     });
-    return users.map((u) => u.id);
+    const limits = new Map<string, (number | null)[]>();
+    for (const r of rows) limits.set(r.userId, [...(limits.get(r.userId) ?? []), r.role.maxDiscountPct]);
+    const all = [...limits.keys()];
+    const able = all.filter((u) => approvalLimit(limits.get(u)!) >= pct);
+    return able.length ? able : all;
   }
 
-  private async checkItems(tx: Tx, workspaceId: string, items: { packageId: string; pricePaise: number; minPricePaise?: number | null }[]) {
+  /** The signed-in person's own discount limit in a business line. */
+  private async myLimit(tx: Tx, workspaceId: string) {
+    const w = await tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { quoteMaxDiscountPct: true } });
+    const names = auth().assignments.filter((a) => a.workspaceId === null || a.workspaceId === workspaceId).map((a) => a.roleName);
+    const roles = names.length ? await tx.role.findMany({ where: { name: { in: names } }, select: { maxDiscountPct: true } }) : [];
+    return discountLimit(roles.map((r) => r.maxDiscountPct), w.quoteMaxDiscountPct);
+  }
+
+  private async checkBundle(tx: Tx, workspaceId: string, items: { packageId: string; qty: number }[], from?: Date | null, to?: Date | null) {
+    const ids = [...new Set(items.map((i) => i.packageId))];
+    if (ids.length !== items.length) throw new BadRequestException({ code: 'DUPLICATE_ITEM', message: 'Each product can appear once in a bundle' });
+    if (ids.length < 2) throw new BadRequestException({ code: 'BUNDLE_TOO_SMALL', message: 'A bundle needs at least two products' });
+    if ((await tx.package.count({ where: { id: { in: ids }, workspaceId, isArchived: false } })) !== ids.length) throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Choose active products of this business line' });
+    if (from && to && to <= from) throw new BadRequestException({ code: 'INVALID_DATES', message: 'The end date must be after the start date' });
+  }
+
+  private async checkItems(tx: Tx, workspaceId: string, items: { packageId: string; pricePaise: number; minPricePaise?: number | null; tiers?: PriceTier[] }[]) {
     const ids = [...new Set(items.map((i) => i.packageId))];
     if (ids.length !== items.length) throw new BadRequestException({ code: 'DUPLICATE_ITEM', message: 'Each product can appear once in a price list' });
     const found = await tx.package.count({ where: { id: { in: ids }, workspaceId } });
     if (found !== ids.length) throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Choose products of this business line' });
     if (items.some((i) => i.minPricePaise != null && i.minPricePaise > i.pricePaise)) throw new BadRequestException({ code: 'INVALID_MIN_PRICE', message: 'The lowest price cannot be above the list price' });
+    return items.map((i) => ({ ...i, tiers: tiersOrThrow(i.tiers, i.pricePaise) }));
   }
 
-  /** Prices each line (price list → MRP), totals with GST, and whether a manager must approve the discount. */
-  private async compute(tx: Tx, workspaceId: string, input: z.infer<typeof QuoteBody>, maxDiscountPct: number) {
+  /** Tier prices checked against the MRP; suggested products must be other products of the same business line. */
+  private async productExtras(tx: Tx, workspaceId: string, input: { priceTiers?: PriceTier[]; suggestIds?: string[] }, mrpPaise: number, selfId: string | null, oldTiers: unknown) {
+    const out: { priceTiers?: PriceTier[]; suggestIds?: string[] } = {};
+    out.priceTiers = tiersOrThrow(input.priceTiers ?? (oldTiers as PriceTier[]), mrpPaise);
+    if (input.suggestIds) {
+      const ids = [...new Set(input.suggestIds)].filter((x) => x !== selfId);
+      if (ids.length && (await tx.package.count({ where: { id: { in: ids }, workspaceId } })) !== ids.length) throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Suggest products of this business line' });
+      out.suggestIds = ids;
+    }
+    return out;
+  }
+
+  /**
+   * Prices each line: price list (the one picked, else the customer's group list, else the default) or MRP; then the
+   * automatic rules (tier for the quantity, bundles); then the offered price. Only the salesperson's own discount below
+   * the rule price is checked against their limit. Lines below a price list's lowest price also need approval.
+   */
+  private async compute(tx: Tx, lead: { workspaceId: string; customerId: string }, input: z.infer<typeof QuoteBody>) {
+    const workspaceId = lead.workspaceId;
     const now = new Date();
-    const pl = input.priceListId
-      ? await tx.priceList.findFirst({ where: { id: input.priceListId, workspaceId, isArchived: false }, include: { items: true } })
-      : await tx.priceList.findFirst({ where: { workspaceId, isDefault: true, isArchived: false, AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }, { OR: [{ validTo: null }, { validTo: { gt: now } }] }] }, include: { items: true } });
+    const live = { isArchived: false, AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }, { OR: [{ validTo: null }, { validTo: { gt: now } }] }] };
+    let pl = input.priceListId ? await tx.priceList.findFirst({ where: { id: input.priceListId, workspaceId, isArchived: false }, include: { items: true } }) : null;
     if (input.priceListId && !pl) throw new BadRequestException({ code: 'INVALID_PRICE_LIST', message: 'Choose a price list of this business line' });
+    if (!pl) {
+      const c = await tx.customer.findUnique({ where: { id: lead.customerId }, select: { priceGroup: true } });
+      if (c?.priceGroup) pl = await tx.priceList.findFirst({ where: { workspaceId, customerGroup: { equals: c.priceGroup, mode: 'insensitive' }, ...live }, include: { items: true }, orderBy: { createdAt: 'desc' } });
+    }
+    if (!pl) pl = await tx.priceList.findFirst({ where: { workspaceId, isDefault: true, ...live }, include: { items: true } });
     const productIds = input.items.map((i) => i.packageId).filter(Boolean) as string[];
-    const products = await tx.package.findMany({ where: { id: { in: productIds }, workspaceId, isArchived: false } });
+    const [products, bundleRows, limitPct] = await Promise.all([
+      tx.package.findMany({ where: { id: { in: productIds }, workspaceId, isArchived: false } }),
+      tx.bundle.findMany({ where: { workspaceId, isActive: true, ...live } }),
+      this.myLimit(tx, workspaceId),
+    ]);
+    const bundles: BundleRule[] = bundleRows.map((b) => ({ id: b.id, name: b.name, discountPct: b.discountPct, items: b.items as { packageId: string; qty: number }[] }));
+    const base = input.items.map((i) => {
+      if (!i.packageId) {
+        if (!i.name || i.pricePaise === undefined) throw new BadRequestException({ code: 'INVALID_ITEM', message: 'A custom line needs a name and a price' });
+        return { packageId: null, qty: i.qty, listPricePaise: i.pricePaise, tiers: [] as PriceTier[], product: null, pi: null };
+      }
+      const p = products.find((x) => x.id === i.packageId);
+      if (!p) throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Choose active products of this business line' });
+      const pi = pl?.items.find((x) => x.packageId === p.id) ?? null;
+      return { packageId: p.id, qty: i.qty, listPricePaise: pi?.pricePaise ?? p.mrpPaise, tiers: ((pi ? pi.tiers : p.priceTiers) ?? []) as unknown as PriceTier[], product: p, pi };
+    });
+    const ruled = priceByRules(base, bundles);
     const reasons: string[] = [];
     const items = input.items.map((i, position) => {
-      if (i.packageId) {
-        const p = products.find((x) => x.id === i.packageId);
-        if (!p) throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Choose active products of this business line' });
-        const pi = pl?.items.find((x) => x.packageId === p.id);
-        const list = pi?.pricePaise ?? p.mrpPaise;
-        const price = i.pricePaise ?? list;
-        if (pi?.minPricePaise != null && price < pi.minPricePaise) reasons.push(`${p.name} is below its lowest allowed price (${rupees(pi.minPricePaise)})`);
-        return { packageId: p.id, name: i.name ?? p.name, qty: i.qty, listPricePaise: list, pricePaise: price, gstRate: i.gstRate ?? Number(p.gstRate), position };
-      }
-      if (!i.name || i.pricePaise === undefined) throw new BadRequestException({ code: 'INVALID_ITEM', message: 'A custom line needs a name and a price' });
-      return { packageId: null, name: i.name, qty: i.qty, listPricePaise: i.pricePaise, pricePaise: i.pricePaise, gstRate: i.gstRate ?? 0, position };
+      const b = base[position], r = ruled[position];
+      if (!b.product) return { packageId: null, name: i.name!, qty: i.qty, listPricePaise: b.listPricePaise, rulePricePaise: null, ruleNote: null, pricePaise: i.pricePaise!, gstRate: i.gstRate ?? 0, position };
+      const price = i.pricePaise ?? r.rulePricePaise;
+      const floor = b.pi?.minPricePaise;
+      if (floor != null && price < Math.min(floor, r.rulePricePaise)) reasons.push(`${b.product.name} is below its lowest allowed price (${rupees(floor)})`);
+      return { packageId: b.product.id, name: i.name ?? b.product.name, qty: i.qty, listPricePaise: b.listPricePaise, rulePricePaise: r.rulePricePaise, ruleNote: r.note, pricePaise: price, gstRate: i.gstRate ?? Number(b.product.gstRate), position };
     });
     const subtotalPaise = items.reduce((s, i) => s + i.listPricePaise * i.qty, 0);
+    const ruleDiscountPaise = items.reduce((s, i) => s + (i.rulePricePaise === null ? 0 : (i.listPricePaise - i.rulePricePaise) * i.qty), 0);
     const netPaise = items.reduce((s, i) => s + i.pricePaise * i.qty, 0);
     const discountPaise = Math.max(0, subtotalPaise - netPaise);
     const taxPaise = Math.round(items.reduce((s, i) => s + (i.pricePaise * i.qty * i.gstRate) / 100, 0));
-    const pct = subtotalPaise ? (discountPaise * 100) / subtotalPaise : 0;
-    if (pct > maxDiscountPct) reasons.push(`Discount ${pct.toFixed(1)}% is above the ${maxDiscountPct}% limit`);
-    return { items, priceListId: pl?.id ?? null, totals: { subtotalPaise, discountPaise, taxPaise, totalPaise: netPaise + taxPaise }, needsApproval: reasons.length > 0, reasons };
+    const ownPct = ownDiscountPct(items.map((i) => ({ packageId: i.packageId, qty: i.qty, rulePricePaise: i.rulePricePaise ?? i.pricePaise, pricePaise: i.pricePaise })));
+    if (ownPct > limitPct + 1e-9) reasons.push(`Your own discount ${ownPct.toFixed(1)}% is above your ${limitPct}% limit`);
+    const { applied, nearly } = applyBundles(base, bundles);
+    return {
+      items, priceListId: pl?.id ?? null, priceListName: pl?.name ?? null, base, bundles, nearly, limitPct, ownPct,
+      bundlesApplied: applied.map((a) => ({ id: a.bundle.id, name: a.bundle.name, discountPct: a.bundle.discountPct })),
+      totals: { subtotalPaise, ruleDiscountPaise, discountPaise, taxPaise, totalPaise: netPaise + taxPaise }, needsApproval: reasons.length > 0, reasons,
+    };
+  }
+
+  /** What else to offer: a bundle one product away, the next volume price, products set to go with these, and what accepted quotes paired them with. */
+  private async suggestions(tx: Tx, workspaceId: string, calc: Awaited<ReturnType<SalesController['compute']>>) {
+    type S = { kind: 'bundle' | 'tier' | 'suggested' | 'together'; packageId: string; qty: number; text: string };
+    const inQuote = new Set(calc.items.map((i) => i.packageId).filter(Boolean) as string[]);
+    const out: S[] = [];
+    const names = new Map<string, string>();
+    const name = async (ids: string[]) => {
+      const need = ids.filter((x) => !names.has(x));
+      if (need.length) for (const p of await tx.package.findMany({ where: { id: { in: need }, workspaceId, isArchived: false }, select: { id: true, name: true } })) names.set(p.id, p.name);
+    };
+    for (const n of calc.nearly) {
+      await name(n.missing.map((m) => m.packageId));
+      const m = n.missing.find((x) => names.has(x.packageId));
+      if (m) out.push({ kind: 'bundle', packageId: m.packageId, qty: m.qty, text: `Add ${n.missing.map((x) => `${x.qty > 1 ? `${x.qty} × ` : ''}${names.get(x.packageId) ?? 'a product'}`).join(' and ')} to get ${n.bundle.name} (−${n.bundle.discountPct}%)` });
+    }
+    for (const b of calc.base) {
+      if (!b.product) continue;
+      const t = nextTier(b.tiers, b.qty);
+      if (t) out.push({ kind: 'tier', packageId: b.product.id, qty: t.minQty, text: `${t.minQty} or more ${b.product.name}: ${rupees(t.pricePaise)} each (now ${b.qty})` });
+    }
+    const wanted = [...new Set(calc.base.flatMap((b) => b.product?.suggestIds ?? []))].filter((x) => !inQuote.has(x));
+    await name(wanted);
+    for (const id of wanted) if (names.has(id)) out.push({ kind: 'suggested', packageId: id, qty: 1, text: `Often sold with ${calc.base.find((b) => b.product?.suggestIds.includes(id))?.product?.name}: ${names.get(id)}` });
+    if (inQuote.size) {
+      const past = await tx.quote.findMany({ where: { workspaceId, status: 'accepted', createdAt: { gte: new Date(Date.now() - 365 * 86_400_000) }, items: { some: { packageId: { in: [...inQuote] } } } }, select: { items: { select: { packageId: true } } }, take: 500, orderBy: { createdAt: 'desc' } });
+      const count = new Map<string, number>();
+      for (const q of past) for (const id of new Set(q.items.map((i) => i.packageId).filter(Boolean) as string[])) if (!inQuote.has(id)) count.set(id, (count.get(id) ?? 0) + 1);
+      const top = [...count.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      await name(top.map(([id]) => id));
+      for (const [id, n] of top) if (names.has(id)) out.push({ kind: 'together', packageId: id, qty: 1, text: `${names.get(id)}: bought together in ${n} accepted quotes` });
+    }
+    const seen = new Set<string>();
+    return out.filter((x) => { const k = `${x.kind === 'tier' ? 'tier' : 'add'}:${x.packageId}`; if (seen.has(k) || (x.kind !== 'tier' && inQuote.has(x.packageId))) return false; seen.add(k); return true; }).slice(0, 6);
   }
 }

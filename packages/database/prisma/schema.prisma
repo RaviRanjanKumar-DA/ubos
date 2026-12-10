@@ -401,6 +401,7 @@ model Role {
   tenantId    String
   name        String           // any custom name, e.g. "Content Creator"
   isTemplate  Boolean          @default(false)
+  maxDiscountPct Int?             // own discount allowed on quotes without approval; null = business line default (5.17)
   permissions RolePermission[]
   fieldRules  FieldRule[]
   users       UserRole[]
@@ -477,6 +478,7 @@ model Customer {
   panHash      String?           // keyed hash, lets us find the same PAN without decrypting
   aadhaarLast4 String?           // full number never stored by default
   primaryRmId  String?
+  priceGroup   String?           // price group (e.g. Dealer); picks the matching price list on quotes (5.17)
   customFields Json?
   erasedAt     DateTime? // personal data removed on an erasure request (DPDP); the record stays for counts and legal documents
   erasedById   String?
@@ -659,6 +661,8 @@ model Package {
   photoKey        String?
   photoType       String?
   brochureUrl     String?
+  priceTiers      Json    @default("[]") // volume prices on the MRP: [{ minQty, pricePaise }] (5.17)
+  suggestIds      String[] @default([]) // products to suggest on a quote with this one
   priceItems  PriceListItem[]
 }
 
@@ -671,6 +675,7 @@ model PriceList {
   isDefault   Boolean         @default(false)
   validFrom   DateTime?
   validTo     DateTime?
+  customerGroup String?   // customers in this group get this list on new quotes (5.17)
   isArchived  Boolean         @default(false)
   createdAt   DateTime        @default(now())
   items       PriceListItem[]
@@ -687,8 +692,29 @@ model PriceListItem {
   package       Package   @relation(fields: [packageId], references: [id])
   pricePaise    Int
   minPricePaise Int?      // lowest price a rep may offer without approval
+  tiers         Json      @default("[]") // volume prices: [{ minQty, pricePaise }]
 
   @@unique([priceListId, packageId])
+}
+
+// Products sold together for a percentage off (5.17). items: [{ packageId, qty }].
+model Bundle {
+  id          String    @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  name        String
+  description String?
+  items       Json      @default("[]")
+  discountPct Float
+  validFrom   DateTime?
+  validTo     DateTime?
+  isActive    Boolean   @default(true)
+  isArchived  Boolean   @default(false)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, workspaceId])
 }
 
 // Quote / proposal made from a lead.
@@ -704,6 +730,9 @@ model Quote {
   validUntil    DateTime?
   subtotalPaise Int         @default(0) // list value before discount
   discountPaise Int         @default(0)
+  ruleDiscountPaise Int    @default(0) // part of the discount from automatic rules (5.17)
+  ownDiscountPct Float     @default(0) // the salesperson's own discount, % of the rule value
+  limitPct      Int?        // the limit it was checked against
   taxPaise      Int         @default(0)
   totalPaise    Int         @default(0)
   notes         String?
@@ -731,6 +760,8 @@ model QuoteItem {
   qty            Int     @default(1)
   listPricePaise Int     // price-list / MRP unit price
   pricePaise     Int     // offered unit price
+  rulePricePaise Int?    // price after automatic rules (tier, bundle) (5.17)
+  ruleNote       String?
   gstRate        Float   @default(0)
   position       Int     @default(0)
 }

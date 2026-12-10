@@ -2,13 +2,14 @@
 
 import { Icon } from '@/components/Icon';
 import { PickWorkspace } from '@/components/PickWorkspace';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { inr, toPaise } from '@/lib/money';
-import type { PriceList, Product } from '@/components/deals/DealsPanel';
+import type { PriceList, Product, Tier } from '@/components/deals/DealsPanel';
 
-type Tab = 'products' | 'prices' | 'rules' | 'quotes';
+type Tab = 'products' | 'prices' | 'bundles' | 'rules' | 'quotes';
+interface Bundle { id: string; name: string; description: string | null; items: { packageId: string; qty: number }[]; discountPct: number; validFrom: string | null; validTo: string | null; isActive: boolean }
 interface Rule { name: string; minAmountPaise: number | null; maxAmountPaise: number | null; packageIds: string[]; action: 'new_sale' | 'instalment' }
 
 /** Products & packages of the business line, its price lists, payment rules and quote settings. */
@@ -20,17 +21,19 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [archived, setArchived] = useState<Product[]>([]);
   const [lists, setLists] = useState<PriceList[]>([]);
+  const [bundles, setBundles] = useState<Bundle[]>([]);
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
   const manage = can('crm.product.manage');
 
   const load = useCallback(async () => {
     if (!ws) return;
-    const [p, a, l] = await Promise.all([
+    const [p, a, l, b] = await Promise.all([
       api<Product[]>('/api/v1/products').catch(() => []),
       api<Product[]>('/api/v1/products?archived=true').catch(() => []),
       api<PriceList[]>('/api/v1/price-lists').catch(() => []),
+      api<Bundle[]>('/api/v1/bundles').catch(() => []),
     ]);
-    setProducts(p); setArchived(a); setLists(l);
+    setProducts(p); setArchived(a); setLists(l); setBundles(b);
   }, [ws]);
   useEffect(() => { load(); }, [load, version]);
 
@@ -55,13 +58,14 @@ export default function ProductsPage() {
         </div>
       </div>
       <div className="dash-tabs" role="tablist">
-        {([['products', `Products & packages (${products.length})`], ['prices', `Price lists (${lists.length})`], ['rules', 'Payment rules'], ['quotes', 'Quote settings']] as [Tab, string][]).map(([k, l]) => (
+        {([['products', `Products & packages (${products.length})`], ['prices', `Price lists (${lists.length})`], ['bundles', `Bundles (${bundles.length})`], ['rules', 'Payment rules'], ['quotes', 'Quote settings']] as [Tab, string][]).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`dash-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
       {msg && <div className={msg.type}>{msg.text}</div>}
       {tab === 'products' && <ProductsTab products={products} archived={archived} manage={manage} act={act} />}
       {tab === 'prices' && <PriceListsTab lists={lists} products={products} manage={manage} act={act} />}
+      {tab === 'bundles' && <BundlesTab bundles={bundles} products={products} manage={manage} act={act} />}
       {tab === 'rules' && <RulesTab ws={ws} products={products} act={act} />}
       {tab === 'quotes' && <QuoteSettingsTab ws={ws} act={act} />}
     </>
@@ -69,16 +73,36 @@ export default function ProductsPage() {
 }
 
 type Act = (fn: () => Promise<unknown>, text: string) => Promise<boolean>;
-const blank = { name: '', code: '', category: '', unit: 'unit', mrp: '', gstRate: '18', description: '', accessKind: 'none', validityDays: '', renewBeforeDays: '30', remindCustomer: false };
+const blank = { name: '', code: '', category: '', unit: 'unit', mrp: '', gstRate: '18', description: '', accessKind: 'none', validityDays: '', renewBeforeDays: '30', remindCustomer: false, tiers: [] as TierRow[], suggestIds: [] as string[] };
+type TierRow = { qty: string; price: string };
+const toRows = (t?: Tier[]): TierRow[] => (t ?? []).map((x) => ({ qty: String(x.minQty), price: String(x.pricePaise / 100) }));
+const fromRows = (r: TierRow[]): Tier[] => r.filter((x) => x.qty && x.price).map((x) => ({ minQty: Number(x.qty), pricePaise: toPaise(x.price) ?? 0 }));
+const tierText = (t?: Tier[]) => (t ?? []).map((x) => `${x.minQty}+ ${inr(x.pricePaise)}`).join(' · ');
+
+/** Volume prices: from this many units, this price per unit. */
+function TierRows({ rows, onChange, disabled }: { rows: TierRow[]; onChange: (r: TierRow[]) => void; disabled?: boolean }) {
+  return (
+    <div className="tier-rows">
+      {rows.map((r, i) => (
+        <div key={i} className="row" style={{ gap: 6, flexWrap: 'nowrap', marginBottom: 4 }}>
+          <input className="input" type="number" min={2} placeholder="From qty" value={r.qty} disabled={disabled} aria-label="From quantity" onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+          <input className="input" type="number" min={0} step="0.01" placeholder="₹ each" value={r.price} disabled={disabled} aria-label="Price each" onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
+          <button type="button" className="btn sm ghost" disabled={disabled} aria-label="Remove tier" onClick={() => onChange(rows.filter((_, j) => j !== i))}>✕</button>
+        </div>
+      ))}
+      {!disabled && rows.length < 10 && <button type="button" className="btn sm ghost" onClick={() => onChange([...rows, { qty: '', price: '' }])}>+ Volume price</button>}
+    </div>
+  );
+}
 type AccessFields = { accessKind?: string; validityDays?: number | null; renewBeforeDays?: number; remindCustomer?: boolean };
 
 function ProductsTab({ products, archived, manage, act }: { products: Product[]; archived: Product[]; manage: boolean; act: Act }) {
   const [form, setForm] = useState<typeof blank & { id?: string }>(blank);
   const [showArchived, setShowArchived] = useState(false);
-  const edit = (p: Product) => setForm({ id: p.id, name: p.name, code: p.code ?? '', category: p.category ?? '', unit: p.unit, mrp: String(p.mrpPaise / 100), gstRate: String(p.gstRate), description: p.description ?? '', accessKind: (p as Product & AccessFields).accessKind ?? 'none', validityDays: (p as Product & AccessFields).validityDays ? String((p as Product & AccessFields).validityDays) : '', renewBeforeDays: String((p as Product & AccessFields).renewBeforeDays ?? 30), remindCustomer: (p as Product & AccessFields).remindCustomer ?? false });
+  const edit = (p: Product) => setForm({ id: p.id, name: p.name, code: p.code ?? '', category: p.category ?? '', unit: p.unit, mrp: String(p.mrpPaise / 100), gstRate: String(p.gstRate), description: p.description ?? '', accessKind: (p as Product & AccessFields).accessKind ?? 'none', validityDays: (p as Product & AccessFields).validityDays ? String((p as Product & AccessFields).validityDays) : '', renewBeforeDays: String((p as Product & AccessFields).renewBeforeDays ?? 30), remindCustomer: (p as Product & AccessFields).remindCustomer ?? false, tiers: toRows(p.priceTiers), suggestIds: p.suggestIds ?? [] });
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const body = { name: form.name, code: form.code || null, category: form.category || null, unit: form.unit || 'unit', mrpPaise: toPaise(form.mrp) ?? 0, gstRate: Number(form.gstRate), description: form.description || null, accessKind: form.accessKind, validityDays: form.validityDays ? Number(form.validityDays) : null, renewBeforeDays: Number(form.renewBeforeDays) || 30, remindCustomer: form.remindCustomer };
+    const body = { name: form.name, code: form.code || null, category: form.category || null, unit: form.unit || 'unit', mrpPaise: toPaise(form.mrp) ?? 0, gstRate: Number(form.gstRate), description: form.description || null, accessKind: form.accessKind, validityDays: form.validityDays ? Number(form.validityDays) : null, renewBeforeDays: Number(form.renewBeforeDays) || 30, remindCustomer: form.remindCustomer, priceTiers: fromRows(form.tiers), suggestIds: form.suggestIds };
     act(() => api(form.id ? `/api/v1/products/${form.id}` : '/api/v1/products', { method: form.id ? 'PATCH' : 'POST', body }), form.id ? 'Product saved.' : 'Product added.').then((ok) => ok && setForm(blank));
   };
   const rows = showArchived ? archived : products;
@@ -98,7 +122,7 @@ function ProductsTab({ products, archived, manage, act }: { products: Product[];
                   <tr key={p.id}>
                     <td><b>{p.name}</b>{p.code && <span className="small muted"> · {p.code}</span>}{p.description && <div className="small muted">{p.description}</div>}</td>
                     <td className="small">{p.category ?? '—'}</td>
-                    <td style={{ textAlign: 'right' }}>{inr(p.mrpPaise)}<span className="small muted"> / {p.unit}</span></td>
+                    <td style={{ textAlign: 'right' }}>{inr(p.mrpPaise)}<span className="small muted"> / {p.unit}</span>{!!p.priceTiers?.length && <div className="small muted">{tierText(p.priceTiers)}</div>}</td>
                     <td className="small">{p.gstRate}%</td>
                     <td className="small">{(p as Product & { soldCount?: number }).soldCount ?? 0}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
@@ -127,6 +151,12 @@ function ProductsTab({ products, archived, manage, act }: { products: Product[];
             <div className="field"><label>Unit</label><input className="input" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="unit / visit / month" /></div>
           </div>
           <div className="field"><label>Description</label><textarea className="input" style={{ height: 60, paddingTop: 8 }} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+          <div className="field"><label>Volume prices on the MRP <span className="muted">(optional)</span></label><TierRows rows={form.tiers} onChange={(tiers) => setForm({ ...form, tiers })} /></div>
+          {products.filter((p) => p.id !== form.id).length > 0 && (
+            <div className="field"><label>Suggest on quotes with this product</label>
+              <div className="chips">{products.filter((p) => p.id !== form.id).map((p) => <button type="button" key={p.id} className={`chip ${form.suggestIds.includes(p.id) ? 'on' : ''}`} onClick={() => setForm({ ...form, suggestIds: form.suggestIds.includes(p.id) ? form.suggestIds.filter((x) => x !== p.id) : [...form.suggestIds, p.id].slice(0, 10) })}>{p.name}</button>)}</div>
+            </div>
+          )}
           <div className="field"><label htmlFor="p-ak">Gives access to</label><select id="p-ak" className="input" value={form.accessKind} onChange={(e) => setForm({ ...form, accessKind: e.target.value })}><option value="none">Nothing (one-off sale)</option><option value="course">A course</option><option value="software">Software</option><option value="service">A service plan</option></select></div>
           {form.accessKind !== 'none' && (
             <>
@@ -148,28 +178,29 @@ function ProductsTab({ products, archived, manage, act }: { products: Product[];
 }
 
 function PriceListsTab({ lists, products, manage, act }: { lists: PriceList[]; products: Product[]; manage: boolean; act: Act }) {
-  const [edit, setEdit] = useState<{ id?: string; name: string; isDefault: boolean; validFrom: string; validTo: string; items: Record<string, { price: string; min: string }> } | null>(null);
+  const [edit, setEdit] = useState<{ id?: string; name: string; isDefault: boolean; validFrom: string; validTo: string; customerGroup: string; items: Record<string, { price: string; min: string; tiers: TierRow[] }> } | null>(null);
+  const [tiersFor, setTiersFor] = useState<string | null>(null);
   const open = (l?: PriceList) => setEdit(l
-    ? { id: l.id, name: l.name, isDefault: l.isDefault, validFrom: l.validFrom?.slice(0, 10) ?? '', validTo: l.validTo?.slice(0, 10) ?? '', items: Object.fromEntries(l.items.map((i) => [i.packageId, { price: String(i.pricePaise / 100), min: i.minPricePaise == null ? '' : String(i.minPricePaise / 100) }])) }
-    : { name: '', isDefault: !lists.length, validFrom: '', validTo: '', items: {} });
+    ? { id: l.id, name: l.name, isDefault: l.isDefault, validFrom: l.validFrom?.slice(0, 10) ?? '', validTo: l.validTo?.slice(0, 10) ?? '', customerGroup: l.customerGroup ?? '', items: Object.fromEntries(l.items.map((i) => [i.packageId, { price: String(i.pricePaise / 100), min: i.minPricePaise == null ? '' : String(i.minPricePaise / 100), tiers: toRows(i.tiers) }])) }
+    : { name: '', isDefault: !lists.length, validFrom: '', validTo: '', customerGroup: '', items: {} });
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!edit) return;
-    const items = Object.entries(edit.items).filter(([, v]) => v.price !== '').map(([packageId, v]) => ({ packageId, pricePaise: toPaise(v.price) ?? 0, minPricePaise: v.min === '' ? null : toPaise(v.min) }));
-    const body = { name: edit.name, isDefault: edit.isDefault, validFrom: edit.validFrom ? new Date(edit.validFrom).toISOString() : null, validTo: edit.validTo ? new Date(`${edit.validTo}T23:59:00`).toISOString() : null, items };
+    const items = Object.entries(edit.items).filter(([, v]) => v.price !== '').map(([packageId, v]) => ({ packageId, pricePaise: toPaise(v.price) ?? 0, minPricePaise: v.min === '' ? null : toPaise(v.min), tiers: fromRows(v.tiers) }));
+    const body = { name: edit.name, isDefault: edit.isDefault, customerGroup: edit.customerGroup.trim() || null, validFrom: edit.validFrom ? new Date(edit.validFrom).toISOString() : null, validTo: edit.validTo ? new Date(`${edit.validTo}T23:59:00`).toISOString() : null, items };
     act(() => api(edit.id ? `/api/v1/price-lists/${edit.id}` : '/api/v1/price-lists', { method: edit.id ? 'PUT' : 'POST', body }), 'Price list saved.').then((ok) => ok && setEdit(null));
   };
   return (
     <div className="card">
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <div><h2 style={{ margin: 0 }}>Price lists</h2><p className="small muted" style={{ margin: '4px 0 0' }}>Quotes use the default list (or MRP). A “lowest price” means anything below it needs a manager’s approval.</p></div>
+        <div><h2 style={{ margin: 0 }}>Price lists</h2><p className="small muted" style={{ margin: '4px 0 0' }}>Quotes use the customer’s group list, else the default list (or MRP). Volume prices apply by quantity. A “lowest price” means anything below it needs a manager’s approval.</p></div>
         {manage && products.length > 0 && <button className="btn sm" onClick={() => open()}>+ New price list</button>}
       </div>
       {!lists.length && <p className="small muted">No price list yet — quotes use the MRP.</p>}
       {lists.map((l) => (
         <div key={l.id} className="run-card" style={{ marginTop: 10 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span><b>{l.name}</b> {l.isDefault && <span className="badge ok">Default</span>} <span className="small muted">{l.validFrom || l.validTo ? `${l.validFrom ? new Date(l.validFrom).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'} – ${l.validTo ? new Date(l.validTo).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'}` : 'Always valid'}</span></span>
+            <span><b>{l.name}</b> {l.isDefault && <span className="badge ok">Default</span>} {l.customerGroup && <span className="badge grey">Group: {l.customerGroup}</span>} <span className="small muted">{l.validFrom || l.validTo ? `${l.validFrom ? new Date(l.validFrom).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'} – ${l.validTo ? new Date(l.validTo).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'}` : 'Always valid'}</span></span>
             <span className="row" style={{ gap: 6 }}>
               {manage && <button className="btn sm ghost" onClick={() => open(l)}>Edit</button>}
               {manage && !l.isDefault && <button className="btn sm ghost" onClick={() => act(() => api(`/api/v1/price-lists/${l.id}`, { method: 'PUT', body: { isDefault: true } }), `${l.name} is now the default.`)}>Make default</button>}
@@ -177,7 +208,7 @@ function PriceListsTab({ lists, products, manage, act }: { lists: PriceList[]; p
             </span>
           </div>
           <div className="small" style={{ marginTop: 6 }}>
-            {l.items.map((i) => { const p = products.find((x) => x.id === i.packageId); return p ? <span key={i.packageId} className="badge grey" style={{ marginRight: 6, marginBottom: 4 }}>{p.name}: {inr(i.pricePaise)}{i.minPricePaise != null ? ` (lowest ${inr(i.minPricePaise)})` : ''}</span> : null; })}
+            {l.items.map((i) => { const p = products.find((x) => x.id === i.packageId); return p ? <span key={i.packageId} className="badge grey" style={{ marginRight: 6, marginBottom: 4 }}>{p.name}: {inr(i.pricePaise)}{i.minPricePaise != null ? ` (lowest ${inr(i.minPricePaise)})` : ''}{i.tiers?.length ? ` · ${tierText(i.tiers)}` : ''}</span> : null; })}
             {!l.items.length && <span className="muted">No prices set — MRP applies.</span>}
           </div>
         </div>
@@ -191,24 +222,100 @@ function PriceListsTab({ lists, products, manage, act }: { lists: PriceList[]; p
               <div className="field"><label>Valid from</label><input className="input" type="date" value={edit.validFrom} onChange={(e) => setEdit({ ...edit, validFrom: e.target.value })} /></div>
               <div className="field"><label>Valid to</label><input className="input" type="date" value={edit.validTo} onChange={(e) => setEdit({ ...edit, validTo: e.target.value })} /></div>
             </div>
-            <label className="row small" style={{ marginBottom: 10 }}><input type="checkbox" checked={edit.isDefault} onChange={(e) => setEdit({ ...edit, isDefault: e.target.checked })} /> Default for new quotes</label>
+            <div className="grid cols-2">
+              <div className="field"><label>Customer group <span className="muted">(optional)</span></label><input className="input" list="price-groups" value={edit.customerGroup} onChange={(e) => setEdit({ ...edit, customerGroup: e.target.value })} placeholder="e.g. Dealer, Wholesale" maxLength={40} />
+                <div className="small muted">Customers in this group get this list on new quotes.</div></div>
+              <label className="row small" style={{ alignSelf: 'center' }}><input type="checkbox" checked={edit.isDefault} onChange={(e) => setEdit({ ...edit, isDefault: e.target.checked })} /> Default for new quotes</label>
+            </div>
+            <datalist id="price-groups">{[...new Set(lists.map((x) => x.customerGroup).filter(Boolean))].map((g) => <option key={g!} value={g!} />)}</datalist>
             <table className="table quote-lines">
-              <thead><tr><th>Product</th><th>MRP</th><th>Price (₹)</th><th>Lowest without approval (₹)</th></tr></thead>
+              <thead><tr><th>Product</th><th>MRP</th><th>Price (₹)</th><th>Lowest without approval (₹)</th><th>Volume prices</th></tr></thead>
               <tbody>
                 {products.map((p) => {
-                  const v = edit.items[p.id] ?? { price: '', min: '' };
+                  const v = edit.items[p.id] ?? { price: '', min: '', tiers: [] };
                   const set = (patch: Partial<typeof v>) => setEdit({ ...edit, items: { ...edit.items, [p.id]: { ...v, ...patch } } });
                   return (
-                    <tr key={p.id}>
-                      <td>{p.name}</td><td className="small">{inr(p.mrpPaise)}</td>
-                      <td><input className="input" type="number" min={0} step="0.01" placeholder="MRP" value={v.price} onChange={(e) => set({ price: e.target.value })} aria-label={`Price of ${p.name}`} /></td>
-                      <td><input className="input" type="number" min={0} step="0.01" placeholder="No limit" value={v.min} onChange={(e) => set({ min: e.target.value })} disabled={v.price === ''} aria-label={`Lowest price of ${p.name}`} /></td>
-                    </tr>
+                    <Fragment key={p.id}>
+                      <tr>
+                        <td>{p.name}</td><td className="small">{inr(p.mrpPaise)}</td>
+                        <td><input className="input" type="number" min={0} step="0.01" placeholder="MRP" value={v.price} onChange={(e) => set({ price: e.target.value })} aria-label={`Price of ${p.name}`} /></td>
+                        <td><input className="input" type="number" min={0} step="0.01" placeholder="No limit" value={v.min} onChange={(e) => set({ min: e.target.value })} disabled={v.price === ''} aria-label={`Lowest price of ${p.name}`} /></td>
+                        <td><button type="button" className="btn sm ghost" disabled={v.price === ''} onClick={() => setTiersFor(tiersFor === p.id ? null : p.id)}>{v.tiers.length ? `${v.tiers.length} set` : 'Add'}</button></td>
+                      </tr>
+                      {tiersFor === p.id && v.price !== '' && <tr><td colSpan={5}><TierRows rows={v.tiers} onChange={(tiers) => set({ tiers })} /></td></tr>}
+                    </Fragment>
                   );
                 })}
               </tbody>
             </table>
             <div className="row end" style={{ marginTop: 12 }}><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn">Save</button></div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BundlesTab({ bundles, products, manage, act }: { bundles: Bundle[]; products: Product[]; manage: boolean; act: Act }) {
+  const empty = { name: '', description: '', discountPct: '10', validFrom: '', validTo: '', items: [] as { packageId: string; qty: number }[] };
+  const [edit, setEdit] = useState<(typeof empty & { id?: string }) | null>(null);
+  const name = (id: string) => products.find((p) => p.id === id)?.name ?? 'Archived product';
+  const listValue = (items: { packageId: string; qty: number }[]) => items.reduce((s, i) => s + (products.find((p) => p.id === i.packageId)?.mrpPaise ?? 0) * i.qty, 0);
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!edit) return;
+    const body = { name: edit.name, description: edit.description || null, discountPct: Number(edit.discountPct), items: edit.items, validFrom: edit.validFrom ? new Date(edit.validFrom).toISOString() : null, validTo: edit.validTo ? new Date(`${edit.validTo}T23:59:00`).toISOString() : null };
+    act(() => api(edit.id ? `/api/v1/bundles/${edit.id}` : '/api/v1/bundles', { method: edit.id ? 'PATCH' : 'POST', body }), 'Bundle saved.').then((ok) => ok && setEdit(null));
+  };
+  return (
+    <div className="card">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div><h2 style={{ margin: 0 }}>Bundles</h2><p className="small muted" style={{ margin: '4px 0 0' }}>When a quote has every product of a bundle, its percentage comes off those products by itself. Quotes one product short suggest adding it.</p></div>
+        {manage && products.length > 1 && <button className="btn sm" onClick={() => setEdit({ ...empty })}>+ New bundle</button>}
+      </div>
+      {!bundles.length && <p className="small muted">No bundles yet.</p>}
+      {bundles.map((b) => {
+        const lv = listValue(b.items);
+        return (
+          <div key={b.id} className="run-card" style={{ marginTop: 10 }}>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span><b>{b.name}</b> <span className="badge ok">−{b.discountPct}%</span> {!b.isActive && <span className="badge grey">Off</span>} <span className="small muted">{b.validFrom || b.validTo ? `${b.validFrom ? new Date(b.validFrom).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'} – ${b.validTo ? new Date(b.validTo).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '…'}` : ''}</span></span>
+              {manage && <span className="row" style={{ gap: 6 }}>
+                <button className="btn sm ghost" onClick={() => setEdit({ id: b.id, name: b.name, description: b.description ?? '', discountPct: String(b.discountPct), validFrom: b.validFrom?.slice(0, 10) ?? '', validTo: b.validTo?.slice(0, 10) ?? '', items: b.items })}>Edit</button>
+                <button className="btn sm ghost" onClick={() => act(() => api(`/api/v1/bundles/${b.id}`, { method: 'PATCH', body: { isActive: !b.isActive } }), b.isActive ? 'Bundle turned off.' : 'Bundle turned on.')}>{b.isActive ? 'Turn off' : 'Turn on'}</button>
+                <button className="btn sm ghost" onClick={() => act(() => api(`/api/v1/bundles/${b.id}`, { method: 'PATCH', body: { isArchived: true } }), 'Bundle archived.')}>Archive</button>
+              </span>}
+            </div>
+            <div className="small" style={{ marginTop: 6 }}>{b.items.map((i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${name(i.packageId)}`).join(' + ')}{lv > 0 && <span className="muted"> · MRP {inr(lv)} → {inr(Math.round((lv * (100 - b.discountPct)) / 100))}</span>}</div>
+            {b.description && <div className="small muted">{b.description}</div>}
+          </div>
+        );
+      })}
+      {edit && (
+        <div className="modal-bg" onClick={() => setEdit(null)}>
+          <form className="modal" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()} onSubmit={save}>
+            <h2>{edit.id ? 'Edit bundle' : 'New bundle'}</h2>
+            <div className="grid cols-2">
+              <div className="field"><label>Name</label><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required minLength={2} placeholder="e.g. Audit + site visit" /></div>
+              <div className="field"><label>Discount %</label><input className="input" type="number" min={0.5} max={90} step="0.5" value={edit.discountPct} onChange={(e) => setEdit({ ...edit, discountPct: e.target.value })} required /></div>
+              <div className="field"><label>Valid from</label><input className="input" type="date" value={edit.validFrom} onChange={(e) => setEdit({ ...edit, validFrom: e.target.value })} /></div>
+              <div className="field"><label>Valid to</label><input className="input" type="date" value={edit.validTo} onChange={(e) => setEdit({ ...edit, validTo: e.target.value })} /></div>
+            </div>
+            <div className="field"><label>Products in the bundle (at least two)</label>
+              {edit.items.map((it, i) => (
+                <div key={it.packageId} className="row" style={{ gap: 6, marginBottom: 4, flexWrap: 'nowrap' }}>
+                  <span style={{ flex: 1 }}>{name(it.packageId)}</span>
+                  <input className="input" style={{ width: 80 }} type="number" min={1} value={it.qty} aria-label={`Quantity of ${name(it.packageId)}`} onChange={(e) => setEdit({ ...edit, items: edit.items.map((x, j) => (j === i ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x)) })} />
+                  <button type="button" className="btn sm ghost" aria-label="Remove" onClick={() => setEdit({ ...edit, items: edit.items.filter((_, j) => j !== i) })}>✕</button>
+                </div>
+              ))}
+              <select className="input" value="" onChange={(e) => e.target.value && setEdit({ ...edit, items: [...edit.items, { packageId: e.target.value, qty: 1 }] })}>
+                <option value="">Add a product…</option>
+                {products.filter((p) => !edit.items.some((i) => i.packageId === p.id)).map((p) => <option key={p.id} value={p.id}>{p.name} · {inr(p.mrpPaise)}</option>)}
+              </select>
+            </div>
+            <div className="field"><label>Description <span className="muted">(optional)</span></label><input className="input" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} maxLength={500} /></div>
+            <div className="row end"><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn" disabled={edit.items.length < 2}>Save</button></div>
           </form>
         </div>
       )}
@@ -305,6 +412,7 @@ function QuoteSettingsTab({ ws, act }: { ws: string; act: Act }) {
       <h2>Quote settings</h2>
       <div className="field" style={{ maxWidth: 280 }}><label>Discount allowed without approval (%)</label>
         <input className="input" type="number" min={0} max={100} value={s.quoteMaxDiscountPct} onChange={(e) => setS({ ...s, quoteMaxDiscountPct: Number(e.target.value) })} disabled={!s.canManage} />
+        <div className="small muted">This is the salesperson’s own discount, on top of volume and bundle prices (those never need approval). A role can have its own limit under Roles; approvers can approve up to their role’s limit.</div>
       </div>
       <div className="field"><label>Default terms printed on quotes</label>
         <textarea className="input" style={{ height: 110, paddingTop: 8 }} value={s.quoteTerms ?? ''} onChange={(e) => setS({ ...s, quoteTerms: e.target.value })} disabled={!s.canManage} placeholder="e.g. 50% advance to start; balance before delivery. Prices exclude GST." />

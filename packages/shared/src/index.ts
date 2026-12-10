@@ -32,3 +32,4 @@ export * from './net';
 export * from './field';
 export * from './grid';
 export * from './chat';
+export * from './pricing';

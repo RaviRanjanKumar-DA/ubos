@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
@@ -21,6 +21,7 @@ const UpdateCustomer = z.object({
   email: z.string().trim().toLowerCase().email().nullable().optional().or(z.literal('')),
   city: z.string().trim().max(80).nullable().optional(),
   pan: z.string().trim().toUpperCase().regex(PAN_PATTERN, 'PAN must look like ABCDE1234F').nullable().optional().or(z.literal('')),
+  priceGroup: z.string().trim().max(40).nullable().optional(), // 5.17: picks the group's price list on quotes
 });
 const MergeBody = z.object({ primaryId: z.string().uuid(), duplicateId: z.string().uuid(), reason: z.string().trim().max(300).optional() });
 const DismissBody = z.object({ aId: z.string().uuid(), bId: z.string().uuid() });
@@ -174,7 +175,7 @@ export class CustomersController {
       return {
         id: c.id, code: c.code, name: c.name, mobile: contact(fa, 'mobile', c.mobile), alternateMobiles: contacts(fa, 'mobile', c.alternateMobiles),
         email: contact(fa, 'email', c.email), alternateEmails: contacts(fa, 'email', c.alternateEmails), city: c.city,
-        pan: maskPan(c.panLast4), hasPan: !!c.panHash, createdAt: c.createdAt,
+        pan: maskPan(c.panLast4), hasPan: !!c.panHash, createdAt: c.createdAt, priceGroup: c.priceGroup, canSetPriceGroup: !!auth().permissions['crm.product.manage'],
         primaryRm: c.primaryRmId ? { id: c.primaryRmId, name: users.get(c.primaryRmId) ?? '?' } : null,
         firstSource: bySource[0]?.source ?? null,
         lastSource: bySource[bySource.length - 1]?.source ?? null,
@@ -251,6 +252,11 @@ export class CustomersController {
           data.panEncrypted = null; data.panHash = null; data.panLast4 = null; changes.pan = null;
         }
         old.pan = maskPan(c.panLast4); // audit never contains the full PAN
+      }
+      if (input.priceGroup !== undefined && (input.priceGroup || null) !== c.priceGroup) {
+        // A price group changes prices, so only people who manage prices may set it.
+        if (!auth().permissions['crm.product.manage']) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only people who manage prices can change a customer\'s price group' });
+        data.priceGroup = input.priceGroup || null; changes.priceGroup = data.priceGroup; old.priceGroup = c.priceGroup;
       }
       if (!Object.keys(changes).length) return { id, changed: false };
       await tx.customer.update({ where: { id }, data });

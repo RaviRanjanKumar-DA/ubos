@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
 import { istStamp } from '../common/ist';
 import { z } from 'zod';
+import { approvalLimit } from '@ubos/shared';
 import { ADMIN_ROLE } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
@@ -393,6 +394,13 @@ export class ProcessController {
       if (ap.requestedById === a.userId && a.permissions['process.approve'] !== 'ORGANIZATION') throw new ForbiddenException({ code: 'SELF_APPROVAL', message: 'Someone else has to approve your own request' });
       if (input.decision === 'reject' && !input.note) throw new BadRequestException({ code: 'NOTE_REQUIRED', message: 'Say why it is rejected' });
       const approved = input.decision === 'approve';
+      // A discount above the approver's own limit (5.17) goes to someone with a higher one; rejecting is always allowed.
+      if (approved && ap.kind === 'quote_discount') {
+        const q = await tx.quote.findUnique({ where: { id: ap.entityId }, select: { ownDiscountPct: true } });
+        const names = a.assignments.filter((x) => (x.workspaceId === null || x.workspaceId === ap.workspaceId) && x.grants.some((g) => g.key === 'process.approve' && !g.isDeny)).map((x) => x.roleName);
+        const limit = approvalLimit((await tx.role.findMany({ where: { name: { in: names } }, select: { maxDiscountPct: true } })).map((r) => r.maxDiscountPct));
+        if (q && q.ownDiscountPct > limit + 1e-9) throw new ForbiddenException({ code: 'ABOVE_YOUR_LIMIT', message: `This discount (${Math.round(q.ownDiscountPct * 10) / 10}%) is above your own approval limit of ${limit}%` });
+      }
       await tx.approvalRequest.update({ where: { id }, data: { status: approved ? 'approved' : 'rejected', decidedById: a.userId, decidedAt: new Date(), decisionNote: input.note ?? null } });
       const lead = ap.leadId ? await tx.lead.findUnique({ where: { id: ap.leadId } }) : null;
       if (ap.kind === 'quote_discount') {

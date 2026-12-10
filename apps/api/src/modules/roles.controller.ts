@@ -16,6 +16,8 @@ const Grant = z.object({
 const RoleBody = z.object({
   name: z.string().trim().min(2).max(60),
   grants: z.array(Grant).max(PERMISSION_KEYS.length * 2),
+  // Own discount allowed on quotes without approval (5.17); null = the business line's default. Left out = unchanged.
+  maxDiscountPct: z.number().int().min(0).max(100).nullable().optional(),
 });
 const CloneBody = z.object({ name: z.string().trim().min(2).max(60) });
 
@@ -45,7 +47,7 @@ export class RolesController {
         include: { permissions: { include: { permission: true } }, _count: { select: { users: true } } },
       });
       return roles.map((r) => ({
-        id: r.id, name: r.name, isTemplate: r.isTemplate, isProtected: r.name === ADMIN_ROLE, userCount: r._count.users,
+        id: r.id, name: r.name, isTemplate: r.isTemplate, isProtected: r.name === ADMIN_ROLE, userCount: r._count.users, maxDiscountPct: r.maxDiscountPct,
         grants: r.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })),
       }));
     });
@@ -58,7 +60,7 @@ export class RolesController {
     assertCanGrant(input.grants);
     return this.db.tenant(async (tx) => {
       await this.assertNameFree(tx, input.name);
-      const role = await tx.role.create({ data: { tenantId: tenantId(), name: input.name } });
+      const role = await tx.role.create({ data: { tenantId: tenantId(), name: input.name, maxDiscountPct: input.maxDiscountPct ?? null } });
       await this.writeGrants(tx, role.id, input.grants);
       await this.db.audit(tx, { entity: 'role', entityId: role.id, action: 'role.created', newValue: input });
       return { id: role.id };
@@ -74,7 +76,7 @@ export class RolesController {
       const role = await this.editable(tx, id);
       if (input.name !== role.name) await this.assertNameFree(tx, input.name, id);
       const old = role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny }));
-      await tx.role.update({ where: { id }, data: { name: input.name } });
+      await tx.role.update({ where: { id }, data: { name: input.name, ...(input.maxDiscountPct !== undefined ? { maxDiscountPct: input.maxDiscountPct } : {}) } });
       await tx.rolePermission.deleteMany({ where: { roleId: id } });
       await this.writeGrants(tx, id, input.grants);
       if (input.name !== role.name) {
@@ -89,7 +91,7 @@ export class RolesController {
       }
       await this.db.audit(tx, {
         entity: 'role', entityId: id, action: 'role.updated',
-        oldValue: { name: role.name, grants: old }, newValue: input,
+        oldValue: { name: role.name, grants: old, maxDiscountPct: role.maxDiscountPct }, newValue: input,
       });
       return { id };
     });
