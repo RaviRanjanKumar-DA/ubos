@@ -1,5 +1,6 @@
 'use client';
 
+import { MyChatLinksCard } from '@/components/chat-apps/MyChatLinksCard';
 import { MyNotificationsCard } from '@/components/NotificationSettings';
 import { AvailabilityCard } from '@/components/deals/AvailabilityCard';
 import { MyPhoneCard } from '@/components/calls/MyPhone';
@@ -122,6 +123,7 @@ function SecurityInner() {
       <MyNotificationsCard />
       <AvailabilityCard />
       <MyPhoneCard />
+      <MyChatLinksCard />
     </>
   );
 }

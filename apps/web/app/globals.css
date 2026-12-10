@@ -1645,3 +1645,16 @@ ol.journey li.after { border-left-color: var(--brand); }
 .help-ask-cta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .help-done { text-align: center; }
 .help-tick { font-size: 40px; color: var(--ok, #16a34a); }
+
+/* Slack & Teams (6.7) */
+.chat-app { margin-bottom: 14px; }
+.chat-app-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+.chat-app-head p { margin: 2px 0 8px; }
+.chat-tab { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+.chat-tab .row .input { flex: 1; min-width: 220px; }
+.chat-alert-row { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.chat-alert-row .chip { cursor: pointer; }
+.chat-steps { margin: 0; padding-left: 18px; line-height: 1.7; }
+.chat-url { margin: 2px 0; }
+.chat-url code, .chat-code { word-break: break-all; background: var(--surface-2); padding: 2px 6px; border-radius: 4px; }
+.chat-links { list-style: none; padding: 0; margin: 0 0 10px; line-height: 2; }

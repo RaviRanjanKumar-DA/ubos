@@ -39,3 +39,4 @@ export * from './partners';
 export * from './enrich';
 export * from './currency';
 export * from './business-hours';
+export * from './chat-apps';

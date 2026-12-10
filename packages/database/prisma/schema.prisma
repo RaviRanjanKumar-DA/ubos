@@ -17,18 +17,18 @@ datasource db {
 // ═════════════════════════ PLATFORM (SaaS) ═════════════════════════
 
 model Plan {
-  id               String         @id @default(uuid())
-  code             String         @unique // starter | growth | business | enterprise
-  name             String
-  pricePerUserPaise Int
-  billingPeriods   String[]       // ["monthly","annual"]
-  maxWorkspaces    Int?           // null = unlimited
-  storageGbPerUser Int
-  aiCreditsPerUser Int            @default(0)
-  recordingRetentionDays Int      @default(90) // how long call recordings are kept on this plan (0 = none)
-  isPublic         Boolean        @default(true)
-  features         PlanFeature[]
-  subscriptions    Subscription[]
+  id                     String         @id @default(uuid())
+  code                   String         @unique // starter | growth | business | enterprise
+  name                   String
+  pricePerUserPaise      Int
+  billingPeriods         String[] // ["monthly","annual"]
+  maxWorkspaces          Int? // null = unlimited
+  storageGbPerUser       Int
+  aiCreditsPerUser       Int            @default(0)
+  recordingRetentionDays Int            @default(90) // how long call recordings are kept on this plan (0 = none)
+  isPublic               Boolean        @default(true)
+  features               PlanFeature[]
+  subscriptions          Subscription[]
 }
 
 model PlanFeature {
@@ -40,38 +40,38 @@ model PlanFeature {
 }
 
 model Tenant {
-  id            String          @id @default(uuid())
-  name          String          // organization name
-  slug          String          @unique // acme → acme.ubos.app
-  status        String          @default("trial") // trial | active | grace | suspended | cancelled
-  industry      String?
-  gstin         String?
-  timezone      String          @default("Asia/Kolkata")
-  currency      String          @default("INR")
-  defaultLanguage String        @default("en") // screen language when a person has not picked one (6.2)
-  isInternal    Boolean         @default(false) // true for Tenant #1 (your own company)
-  deployment    String          @default("shared") // shared | dedicated | onprem
-  dbConnectionRef String?       // for dedicated databases
-  createdAt     DateTime        @default(now())
-  signedUpVia   String          @default("console") // console | self_serve | seed
-  billingName   String?         // who UBOS invoices are made out to
-  billingAddress String?
+  id               String              @id @default(uuid())
+  name             String // organization name
+  slug             String              @unique // acme → acme.ubos.app
+  status           String              @default("trial") // trial | active | grace | suspended | cancelled
+  industry         String?
+  gstin            String?
+  timezone         String              @default("Asia/Kolkata")
+  currency         String              @default("INR")
+  defaultLanguage  String              @default("en") // screen language when a person has not picked one (6.2)
+  isInternal       Boolean             @default(false) // true for Tenant #1 (your own company)
+  deployment       String              @default("shared") // shared | dedicated | onprem
+  dbConnectionRef  String? // for dedicated databases
+  createdAt        DateTime            @default(now())
+  signedUpVia      String              @default("console") // console | self_serve | seed
+  billingName      String? // who UBOS invoices are made out to
+  billingAddress   String?
   billingStateCode String?
-  statusChangedAt DateTime?
-  domains       TenantDomain[]
-  subscriptions Subscription[]
-  overrides     TenantEntitlement[]
-  workspaces    Workspace[]
-  branches      Branch[]
-  users         User[]
+  statusChangedAt  DateTime?
+  domains          TenantDomain[]
+  subscriptions    Subscription[]
+  overrides        TenantEntitlement[]
+  workspaces       Workspace[]
+  branches         Branch[]
+  users            User[]
 }
 
 model TenantDomain {
-  id         String  @id @default(uuid())
-  tenantId   String
-  tenant     Tenant  @relation(fields: [tenantId], references: [id])
-  host       String  @unique // custom domain, e.g. crm.acme.com
-  verified   Boolean @default(false)
+  id       String  @id @default(uuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id])
+  host     String  @unique // custom domain, e.g. crm.acme.com
+  verified Boolean @default(false)
 }
 
 model TenantEntitlement {
@@ -84,21 +84,23 @@ model TenantEntitlement {
 }
 
 model Subscription {
-  id               String    @id @default(uuid())
+  id               String            @id @default(uuid())
   tenantId         String
-  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
   planId           String
-  plan             Plan      @relation(fields: [planId], references: [id])
-  period           String    // monthly | annual
+  plan             Plan              @relation(fields: [planId], references: [id])
+  period           String // monthly | annual
   licences         Int
-  status           String    // trialing | active | past_due | cancelled
+  status           String // trialing | active | past_due | cancelled
   trialEndsAt      DateTime?
   currentPeriodEnd DateTime
-  gatewayRef       String?   // Razorpay subscription id
+  gatewayRef       String? // Razorpay subscription id
   invoices         PlatformInvoice[]
 }
 
-/** UBOS's GST tax invoice to a customer organization, one per paid order. */
+/**
+ * UBOS's GST tax invoice to a customer organization, one per paid order.
+ */
 model PlatformInvoice {
   id             String        @id @default(uuid())
   subscriptionId String?
@@ -107,18 +109,18 @@ model PlatformInvoice {
   orderId        String        @unique
   number         String        @unique // UB/26-27/0001
   fy             String
-  seller         Json          // UBOS legal name, GSTIN, state, address
-  buyer          Json          // the organization's billing name, GSTIN, state, address
-  items          Json          // the order lines
+  seller         Json // UBOS legal name, GSTIN, state, address
+  buyer          Json // the organization's billing name, GSTIN, state, address
+  items          Json // the order lines
   placeOfSupply  String?
-  amountPaise    Int           // before GST
+  amountPaise    Int // before GST
   taxablePaise   Int
   cgstPaise      Int           @default(0)
   sgstPaise      Int           @default(0)
   igstPaise      Int           @default(0)
   gstPaise       Int
   totalPaise     Int
-  status         String        // draft | issued | paid | overdue | void
+  status         String // draft | issued | paid | overdue | void
   paymentRef     String?
   issuedAt       DateTime
   paidAt         DateTime?
@@ -129,7 +131,7 @@ model PlatformInvoice {
 model UsageRecord {
   id        BigInt   @id @default(autoincrement())
   tenantId  String
-  metric    String   // active_users | storage_gb | ai_credits | api_calls | whatsapp_msgs | call_minutes
+  metric    String // active_users | storage_gb | ai_credits | api_calls | whatsapp_msgs | call_minutes
   quantity  Decimal
   periodDay DateTime // noon IST of the day
 
@@ -138,33 +140,33 @@ model UsageRecord {
 }
 
 model PlatformUser {
-  id           String  @id @default(uuid())
+  id           String    @id @default(uuid())
   name         String
-  email        String  @unique
+  email        String    @unique
   passwordHash String
   totpSecret   String? // encrypted TOTP secret
   totpEnabled  Boolean   @default(false)
   failedLogins Int       @default(0)
   lockedUntil  DateTime?
-  role         String  // owner | admin | sales | support | finance | tech
-  isActive     Boolean @default(true)
+  role         String // owner | admin | sales | support | finance | tech
+  isActive     Boolean   @default(true)
 }
 
 // Login sessions for tenant users and platform staff. The refresh token is stored only as a SHA-256 hash.
 model Session {
-  id             String    @id @default(uuid())
-  tenantId       String?   // null for platform staff sessions
-  userId         String?
-  platformUserId String?
-  refreshHash    String    @unique
-  prevRefreshHash String?  // previous token; presenting it again means the token was stolen
-  userAgent      String?
-  ip             String?
-  createdAt      DateTime  @default(now())
-  lastUsedAt     DateTime  @default(now())
-  expiresAt      DateTime
-  revokedAt      DateTime?
-  revokedReason  String?
+  id              String    @id @default(uuid())
+  tenantId        String? // null for platform staff sessions
+  userId          String?
+  platformUserId  String?
+  refreshHash     String    @unique
+  prevRefreshHash String? // previous token; presenting it again means the token was stolen
+  userAgent       String?
+  ip              String?
+  createdAt       DateTime  @default(now())
+  lastUsedAt      DateTime  @default(now())
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  revokedReason   String?
 
   @@index([userId])
   @@index([platformUserId])
@@ -173,67 +175,67 @@ model Session {
 
 // Security policy per organization (Workspace settings → Preferences / Security).
 model OrganizationSetting {
-  tenantId           String   @id
-  sessionIdleMinutes Int      @default(480)
-  ipAllowlist        String[] @default([])
-  require2faRoles    String[] @default([]) // role names that must use two-factor auth
-  loginMethods       String[] @default(["password", "google", "microsoft", "email_code"])
-  allowedEmailDomains String[] @default([]) // empty = any domain (for Google / Microsoft / email-code login)
-  leadIdentifier     String   @default("mobile") // Lead ID: the unique key that identifies a customer — mobile | email
-  maxFailedLogins    Int      @default(5)
-  lockMinutes        Int      @default(15)
-  setupSkipped       String[] @default([]) // Setup Guide steps the admins chose to skip
-  digestHour         Int      @default(9)  // local hour of the daily summary email
-  reminderMinutes    Int      @default(15) // remind this many minutes before a task / follow-up
-  recordingMode      String   @default("ubos") // cloud-call recordings: ubos (copied to UBOS storage) | provider (link only)
-  recordingRetentionDays Int?  // shorter than the plan limit if the organization wants
+  tenantId                 String   @id
+  sessionIdleMinutes       Int      @default(480)
+  ipAllowlist              String[] @default([])
+  require2faRoles          String[] @default([]) // role names that must use two-factor auth
+  loginMethods             String[] @default(["password", "google", "microsoft", "email_code"])
+  allowedEmailDomains      String[] @default([]) // empty = any domain (for Google / Microsoft / email-code login)
+  leadIdentifier           String   @default("mobile") // Lead ID: the unique key that identifies a customer — mobile | email
+  maxFailedLogins          Int      @default(5)
+  lockMinutes              Int      @default(15)
+  setupSkipped             String[] @default([]) // Setup Guide steps the admins chose to skip
+  digestHour               Int      @default(9) // local hour of the daily summary email
+  reminderMinutes          Int      @default(15) // remind this many minutes before a task / follow-up
+  recordingMode            String   @default("ubos") // cloud-call recordings: ubos (copied to UBOS storage) | provider (link only)
+  recordingRetentionDays   Int? // shorter than the plan limit if the organization wants
   unknownCallerWorkspaceId String? // calls from numbers not in UBOS become leads here (null = keep as unmatched calls)
-  dispositionRequired Boolean @default(false) // the phone app asks for a call outcome after every call
-  currencies         String[] @default([]) // other currencies used on price lists and quotes, besides INR (6.5)
-  updatedAt          DateTime @updatedAt
+  dispositionRequired      Boolean  @default(false) // the phone app asks for a call outcome after every call
+  currencies               String[] @default([]) // other currencies used on price lists and quotes, besides INR (6.5)
+  updatedAt                DateTime @updatedAt
 }
 
 model SupportAccessGrant {
-  id             String   @id @default(uuid())
-  tenantId       String
-  platformUserId String
-  grantedByUserId String  // tenant admin who consented
-  readOnly       Boolean  @default(true)
-  expiresAt      DateTime
-  createdAt      DateTime @default(now())
+  id              String   @id @default(uuid())
+  tenantId        String
+  platformUserId  String
+  grantedByUserId String // tenant admin who consented
+  readOnly        Boolean  @default(true)
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
 }
 
 // ═════════════════════════ TENANT: organization & workspaces ═════════════════════════
 
 // A business line inside an organization, e.g. "Course/Software", "Logo Designing", "Vastu Consultation/Audit".
 model Workspace {
-  id        String     @id @default(uuid())
-  tenantId  String
-  tenant    Tenant     @relation(fields: [tenantId], references: [id])
-  name      String
-  slug      String
-  template  String?    // education | real_estate | consulting | design_services | software ...
-  invoiceSeries String?
-  gstin     String?    // when a business line bills under a separate entity
-  isArchived Boolean   @default(false)
+  id                  String            @id @default(uuid())
+  tenantId            String
+  tenant              Tenant            @relation(fields: [tenantId], references: [id])
+  name                String
+  slug                String
+  template            String? // education | real_estate | consulting | design_services | software ...
+  invoiceSeries       String?
+  gstin               String? // when a business line bills under a separate entity
+  isArchived          Boolean           @default(false)
   // Who gets new leads from forms, integrations and imports (manual entries stay with their creator).
-  assignmentMode    String   @default("round_robin") // round_robin | creator | fixed
-  assignmentUserIds String[] @default([])            // round-robin pool / fixed owner (first id)
-  assignmentCursor  Int      @default(0)
-  stickyOwner       Boolean  @default(true)          // a returning customer goes back to their RM
-  displayH1         String   @default("name")        // what lists and headers show as the title of a lead
-  displayH2         String   @default("mobile")      // …and as the second line (name / mobile / email / city / cf:<key>)
-  valueFieldKey     String?  // a number / amount lead field holding the deal value (for pipeline value and forecasts)
-  quoteMaxDiscountPct Int    @default(10)              // a quote with more discount than this needs approval
-  quoteTerms        String?  // default terms printed on quotes
-  pipelines Pipeline[]
-  leads     Lead[]
-  packages  Package[]
-  fields    LeadField[]
-  options   WorkspaceOption[]
+  assignmentMode      String            @default("round_robin") // round_robin | creator | fixed
+  assignmentUserIds   String[]          @default([]) // round-robin pool / fixed owner (first id)
+  assignmentCursor    Int               @default(0)
+  stickyOwner         Boolean           @default(true) // a returning customer goes back to their RM
+  displayH1           String            @default("name") // what lists and headers show as the title of a lead
+  displayH2           String            @default("mobile") // …and as the second line (name / mobile / email / city / cf:<key>)
+  valueFieldKey       String? // a number / amount lead field holding the deal value (for pipeline value and forecasts)
+  quoteMaxDiscountPct Int               @default(10) // a quote with more discount than this needs approval
+  quoteTerms          String? // default terms printed on quotes
+  pipelines           Pipeline[]
+  leads               Lead[]
+  packages            Package[]
+  fields              LeadField[]
+  options             WorkspaceOption[]
+  events              Event[]
 
   @@unique([tenantId, slug])
-  events       Event[]
 }
 
 // Custom lead field of one workspace (business line). Values live in Lead.customFields under `key`.
@@ -242,9 +244,9 @@ model LeadField {
   tenantId    String
   workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id])
-  key         String    // stable machine name, e.g. "property_type"; never changes after creation
+  key         String // stable machine name, e.g. "property_type"; never changes after creation
   label       String
-  type        String    // text | textarea | number | currency | date | dropdown | multiselect | checkbox | phone | email | url
+  type        String // text | textarea | number | currency | date | dropdown | multiselect | checkbox | phone | email | url
   options     String[]  @default([])
   required    Boolean   @default(false)
   position    Int       @default(0)
@@ -261,8 +263,8 @@ model WorkspaceOption {
   tenantId    String
   workspaceId String
   workspace   Workspace @relation(fields: [workspaceId], references: [id])
-  kind        String    // lead_source | lost_reason | lead_status | call_disposition
-  value       String    // stored on records (lead.source / lead.lostReason / lead.status / activity.disposition)
+  kind        String // lead_source | lost_reason | lead_status | call_disposition
+  value       String // stored on records (lead.source / lead.lostReason / lead.status / activity.disposition)
   label       String
   position    Int       @default(0)
   isArchived  Boolean   @default(false)
@@ -285,20 +287,20 @@ model Pipeline {
 }
 
 model LeadStage {
-  id         String   @id @default(uuid())
-  tenantId   String
-  pipelineId String
-  pipeline   Pipeline @relation(fields: [pipelineId], references: [id])
-  name       String
-  position   Int
-  isWon      Boolean  @default(false)
-  isLost     Boolean  @default(false)
-  color      String?             // hex colour on the stage board
-  slaDays    Int?                // warn when a lead stays longer than this in the stage
+  id                String   @id @default(uuid())
+  tenantId          String
+  pipelineId        String
+  pipeline          Pipeline @relation(fields: [pipelineId], references: [id])
+  name              String
+  position          Int
+  isWon             Boolean  @default(false)
+  isLost            Boolean  @default(false)
+  color             String? // hex colour on the stage board
+  slaDays           Int? // warn when a lead stays longer than this in the stage
   requiredFieldKeys String[] @default([]) // custom fields that must be filled before entering this stage
-  setStatus  String?             // lead status applied automatically on entering the stage
-  followUpDays Int?              // follow-up created automatically N days after entering the stage
-  winProbability Int?            // % chance an open lead in this stage is won (forecast); null = default by position
+  setStatus         String? // lead status applied automatically on entering the stage
+  followUpDays      Int? // follow-up created automatically N days after entering the stage
+  winProbability    Int? // % chance an open lead in this stage is won (forecast); null = default by position
 }
 
 // Routes a source (form, WhatsApp number, CallerDesk number, webhook, sheet) to a workspace + pipeline.
@@ -322,12 +324,12 @@ model Branch {
 }
 
 model Department {
-  id       String @id @default(uuid())
-  tenantId String
-  branchId String
-  branch   Branch @relation(fields: [branchId], references: [id])
-  name     String
-  teams    Team[]
+  id        String     @id @default(uuid())
+  tenantId  String
+  branchId  String
+  branch    Branch     @relation(fields: [branchId], references: [id])
+  name      String
+  teams     Team[]
   employees Employee[]
 }
 
@@ -336,42 +338,42 @@ model Team {
   tenantId     String
   departmentId String
   department   Department @relation(fields: [departmentId], references: [id])
-  workspaceId  String?    // sales teams usually belong to one business line
+  workspaceId  String? // sales teams usually belong to one business line
   name         String
   members      User[]
 }
 
 model User {
-  id            String     @id @default(uuid())
-  tenantId      String
-  tenant        Tenant     @relation(fields: [tenantId], references: [id])
-  teamId        String?
-  team          Team?      @relation(fields: [teamId], references: [id])
-  reportsToId   String?
-  reportsTo     User?      @relation("Hierarchy", fields: [reportsToId], references: [id])
-  directReports User[]     @relation("Hierarchy")
-  name          String
-  email         String
-  username      String?
-  mobile        String?
-  passwordHash  String
-  totpSecret    String?    // encrypted
-  totpEnabled   Boolean    @default(false)
-  failedLogins  Int        @default(0)
-  lockedUntil   DateTime?
-  passwordChangedAt DateTime?
-  mustChangePassword Boolean @default(false)
-  isActive      Boolean    @default(true)
-  digestEnabled Boolean    @default(true)   // daily summary email
-  acceptingLeads Boolean   @default(true)   // off = skipped by automatic assignment (manual transfer still possible)
-  lastDigestAt  DateTime?
-  roles         UserRole[]
-  employee      Employee?
-  createdAt     DateTime   @default(now())
+  id                 String     @id @default(uuid())
+  tenantId           String
+  tenant             Tenant     @relation(fields: [tenantId], references: [id])
+  teamId             String?
+  team               Team?      @relation(fields: [teamId], references: [id])
+  reportsToId        String?
+  reportsTo          User?      @relation("Hierarchy", fields: [reportsToId], references: [id])
+  directReports      User[]     @relation("Hierarchy")
+  name               String
+  email              String
+  username           String?
+  mobile             String?
+  passwordHash       String
+  totpSecret         String? // encrypted
+  totpEnabled        Boolean    @default(false)
+  failedLogins       Int        @default(0)
+  lockedUntil        DateTime?
+  passwordChangedAt  DateTime?
+  mustChangePassword Boolean    @default(false)
+  isActive           Boolean    @default(true)
+  digestEnabled      Boolean    @default(true) // daily summary email
+  acceptingLeads     Boolean    @default(true) // off = skipped by automatic assignment (manual transfer still possible)
+  lastDigestAt       DateTime?
+  roles              UserRole[]
+  employee           Employee?
+  createdAt          DateTime   @default(now())
+  language           String? // screen language (6.2); null = organization default
 
   @@unique([tenantId, email])
   @@unique([tenantId, username])
-  language    String?  // screen language (6.2); null = organization default
 }
 
 // One-time login codes sent by email ("Sign in with email code"). Only a hash of the code is stored.
@@ -400,14 +402,14 @@ enum DataScope {
 }
 
 model Role {
-  id          String           @id @default(uuid())
-  tenantId    String
-  name        String           // any custom name, e.g. "Content Creator"
-  isTemplate  Boolean          @default(false)
-  maxDiscountPct Int?             // own discount allowed on quotes without approval; null = business line default (5.17)
-  permissions RolePermission[]
-  fieldRules  FieldRule[]
-  users       UserRole[]
+  id             String           @id @default(uuid())
+  tenantId       String
+  name           String // any custom name, e.g. "Content Creator"
+  isTemplate     Boolean          @default(false)
+  maxDiscountPct Int? // own discount allowed on quotes without approval; null = business line default (5.17)
+  permissions    RolePermission[]
+  fieldRules     FieldRule[]
+  users          UserRole[]
 
   @@unique([tenantId, name])
 }
@@ -461,51 +463,51 @@ model UserRole {
 
 // Shared across all workspaces of the organization.
 model Customer {
-  id           String            @id @default(uuid())
-  tenantId     String
-  code         String            // human-readable Customer ID
-  name         String
-  mobile       String?           // E.164; unique per organization among active (unmerged) customers
-  alternateMobiles String[]      @default([])
-  email        String?
-  alternateEmails String[]       @default([])
-  whatsappOptOut  Boolean        @default(false) // replied STOP: no templates or broadcasts any more
-  smsOptOut       Boolean        @default(false)
-  emailOptOut     Boolean        @default(false) // used the unsubscribe link
-  city         String?
-  gstin          String?
-  billingAddress String?
-  stateCode      String?
-  panEncrypted String?
-  panLast4     String?
-  panHash      String?           // keyed hash, lets us find the same PAN without decrypting
-  aadhaarLast4 String?           // full number never stored by default
-  primaryRmId  String?
-  priceGroup   String?           // price group (e.g. Dealer); picks the matching price list on quotes (5.17)
-  customFields Json?
-  erasedAt     DateTime? // personal data removed on an erasure request (DPDP); the record stays for counts and legal documents
-  erasedById   String?
-  mergedIntoId String?           // set when this record was merged into another customer
-  mergedAt     DateTime?
-  leads        Lead[]
-  packages     CustomerPackage[]
-  accessGrants CustomerAccess[]
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @default(now()) @updatedAt
-  tickets      Ticket[]
+  id               String            @id @default(uuid())
+  tenantId         String
+  code             String // human-readable Customer ID
+  name             String
+  mobile           String? // E.164; unique per organization among active (unmerged) customers
+  alternateMobiles String[]          @default([])
+  email            String?
+  alternateEmails  String[]          @default([])
+  whatsappOptOut   Boolean           @default(false) // replied STOP: no templates or broadcasts any more
+  smsOptOut        Boolean           @default(false)
+  emailOptOut      Boolean           @default(false) // used the unsubscribe link
+  city             String?
+  gstin            String?
+  billingAddress   String?
+  stateCode        String?
+  panEncrypted     String?
+  panLast4         String?
+  panHash          String? // keyed hash, lets us find the same PAN without decrypting
+  aadhaarLast4     String? // full number never stored by default
+  primaryRmId      String?
+  priceGroup       String? // price group (e.g. Dealer); picks the matching price list on quotes (5.17)
+  customFields     Json?
+  erasedAt         DateTime? // personal data removed on an erasure request (DPDP); the record stays for counts and legal documents
+  erasedById       String?
+  mergedIntoId     String? // set when this record was merged into another customer
+  mergedAt         DateTime?
+  leads            Lead[]
+  packages         CustomerPackage[]
+  accessGrants     CustomerAccess[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @default(now()) @updatedAt
+  tickets          Ticket[]
+  language         String? // preferred language for messages (6.2); picks the template version in this language
+  company          String? // company name (typed, or guessed from a business email domain) (6.4)
+  companyDomain    String?
+  gstLegalName     String? // from the GST lookup provider, when one is set up
+  gstTradeName     String?
+  gstStatus        String? // Active | Cancelled | Suspended ...
+  enrichedAt       DateTime?
+  currency         String? // preferred quote currency (6.5); empty = INR
 
   @@unique([tenantId, code])
   @@index([tenantId, mobile])
   @@index([tenantId, email])
   @@index([tenantId, panHash])
-  language    String?  // preferred language for messages (6.2); picks the template version in this language
-  company       String?   // company name (typed, or guessed from a business email domain) (6.4)
-  companyDomain String?
-  gstLegalName  String?   // from the GST lookup provider, when one is set up
-  gstTradeName  String?
-  gstStatus     String?   // Active | Cancelled | Suspended ...
-  enrichedAt    DateTime?
-  currency      String?   // preferred quote currency (6.5); empty = INR
 }
 
 // History of customer merges; keeps what is needed to undo a merge.
@@ -516,9 +518,9 @@ model CustomerMerge {
   duplicateId     String
   movedLeadIds    String[]
   movedPackageIds String[]
-  movedAccessIds  String[] @default([])
-  movedOther      Json     @default("{}") // { invoice: [ids], quote: [...], payment, ticket, call, conversation, processRun }
-  filledFields    Json      // fields copied from the duplicate onto the primary (reverted on undo)
+  movedAccessIds  String[]  @default([])
+  movedOther      Json      @default("{}") // { invoice: [ids], quote: [...], payment, ticket, call, conversation, processRun }
+  filledFields    Json // fields copied from the duplicate onto the primary (reverted on undo)
   reason          String?
   mergedById      String
   createdAt       DateTime  @default(now())
@@ -533,7 +535,7 @@ model CustomerMerge {
 model CustomerDuplicateDismissal {
   id            String   @id @default(uuid())
   tenantId      String
-  customerAId   String   // the smaller id of the pair
+  customerAId   String // the smaller id of the pair
   customerBId   String
   dismissedById String
   createdAt     DateTime @default(now())
@@ -542,52 +544,53 @@ model CustomerDuplicateDismissal {
 }
 
 model Lead {
-  id              String     @id @default(uuid())
-  tenantId        String
-  workspaceId     String
-  workspace       Workspace  @relation(fields: [workspaceId], references: [id])
-  pipelineId      String
-  pipeline        Pipeline   @relation(fields: [pipelineId], references: [id])
-  stageId         String
-  customerId      String
-  customer        Customer   @relation(fields: [customerId], references: [id])
-  source          String     // website, facebook, whatsapp, google_sheets, referral, api, manual, cross_sell...
+  id                 String             @id @default(uuid())
+  tenantId           String
+  workspaceId        String
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id])
+  pipelineId         String
+  pipeline           Pipeline           @relation(fields: [pipelineId], references: [id])
+  stageId            String
+  customerId         String
+  customer           Customer           @relation(fields: [customerId], references: [id])
+  source             String // website, facebook, whatsapp, google_sheets, referral, api, manual, cross_sell...
   referredFromLeadId String? // cross-sell from another workspace
-  ownerId         String?
-  assignedAt      DateTime?
-  status          String?    // lead status value (Hot / Warm / Cold …) from the workspace list; separate from stage
-  rating          Int?
-  customFields    Json?
-  lostReason      String?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @default(now()) @updatedAt
-  firstResponseAt DateTime?
-  lastActivityAt  DateTime?
-  lastDisposition String?
-  nextFollowUpAt  DateTime?  // earliest open follow-up, kept in sync for fast "due today" lists
-  stageChangedAt  DateTime   @default(now()) // for stage SLA ("in this stage for 4 days")
-  score           Int        @default(0)     // lead score, e.g. from custom-action scores
-  labelIds        String[]   @default([])    // Label ids
-  teamMembers     LeadTeamMember[]
-  importId        String?
-  deletedAt       DateTime?  // deleted leads are kept (Reports → Deleted leads) and can be restored
-  deletedById     String?
-  deleteReason    String?
-  followUps       FollowUp[]
-  activities      LeadActivity[]
-  campaignItems   CallCampaignItem[]
-  listMemberships LeadListMember[]
-  expectedCloseAt  DateTime?  // forecast: when the owner expects it to close
-  forecastCategory String?    // commit | best_case | pipeline | omitted; null = pipeline
+  ownerId            String?
+  assignedAt         DateTime?
+  status             String? // lead status value (Hot / Warm / Cold …) from the workspace list; separate from stage
+  rating             Int?
+  customFields       Json?
+  lostReason         String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @default(now()) @updatedAt
+  firstResponseAt    DateTime?
+  lastActivityAt     DateTime?
+  lastDisposition    String?
+  nextFollowUpAt     DateTime? // earliest open follow-up, kept in sync for fast "due today" lists
+  stageChangedAt     DateTime           @default(now()) // for stage SLA ("in this stage for 4 days")
+  score              Int                @default(0) // lead score, e.g. from custom-action scores
+  labelIds           String[]           @default([]) // Label ids
+  teamMembers        LeadTeamMember[]
+  importId           String?
+  deletedAt          DateTime? // deleted leads are kept (Reports → Deleted leads) and can be restored
+  deletedById        String?
+  deleteReason       String?
+  followUps          FollowUp[]
+  activities         LeadActivity[]
+  campaignItems      CallCampaignItem[]
+  listMemberships    LeadListMember[]
+  expectedCloseAt    DateTime? // forecast: when the owner expects it to close
+  forecastCategory   String? // commit | best_case | pipeline | omitted; null = pipeline
 
-  partnerId       String?    // 6.3: the partner or dealer who brought this lead
+  partnerId String? // 6.3: the partner or dealer who brought this lead
+  invoices  Invoice[]
+
   @@index([tenantId, workspaceId, pipelineId, stageId])
   @@index([tenantId, ownerId])
   @@index([tenantId, nextFollowUpAt])
   @@index([tenantId, partnerId])
   @@index([tenantId, deletedAt])
   @@index([tenantId, expectedCloseAt])
-  invoices        Invoice[]
 }
 
 model FollowUp {
@@ -610,19 +613,19 @@ model FollowUp {
 
 // Everything that happens on a lead: calls (with disposition), remarks, status changes, assignments, imports.
 model LeadActivity {
-  id          String    @id @default(uuid())
+  id          String   @id @default(uuid())
   tenantId    String
   workspaceId String
   leadId      String
-  lead        Lead      @relation(fields: [leadId], references: [id])
-  type        String    // call | remark | status | assignment | stage | follow_up | import
-  disposition String?   // call: workspace call_disposition value
-  connected   Boolean?  // call: reached the customer
+  lead        Lead     @relation(fields: [leadId], references: [id])
+  type        String // call | remark | status | assignment | stage | follow_up | import
+  disposition String? // call: workspace call_disposition value
+  connected   Boolean? // call: reached the customer
   durationSec Int?
   remark      String?
-  data        Json?     // extra details (old/new values etc.)
+  data        Json? // extra details (old/new values etc.)
   userId      String?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime @default(now())
 
   @@index([leadId, createdAt])
   @@index([tenantId, workspaceId, createdAt])
@@ -636,10 +639,10 @@ model LeadImport {
   fileName    String
   total       Int
   created     Int
-  linked      Int      // rows that matched an existing customer
-  skipped     Int      // duplicates in this business line that were skipped
+  linked      Int // rows that matched an existing customer
+  skipped     Int // duplicates in this business line that were skipped
   failed      Int
-  errors      Json     // [{ row, message }]
+  errors      Json // [{ row, message }]
   createdById String
   createdAt   DateTime @default(now())
 
@@ -648,51 +651,51 @@ model LeadImport {
 
 // Products, services and packages sold by a business line.
 model Package {
-  id          String            @id @default(uuid())
-  tenantId    String
-  workspaceId String
-  workspace   Workspace         @relation(fields: [workspaceId], references: [id])
-  name        String            // Elite, BSP, NME, VPM, Logo Basic, Vastu Audit...
-  code        String?           // SKU / short code
-  description String?
-  category    String?
-  unit        String            @default("unit")
-  mrpPaise    Int
-  gstRate     Decimal
-  isArchived  Boolean           @default(false)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @default(now()) @updatedAt
-  sales       CustomerPackage[]
-  accessGrants CustomerAccess[]
-  videos       ClassVideo[]
-  accessKind      String  @default("none") // none | course | software | service
+  id              String            @id @default(uuid())
+  tenantId        String
+  workspaceId     String
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id])
+  name            String // Elite, BSP, NME, VPM, Logo Basic, Vastu Audit...
+  code            String? // SKU / short code
+  description     String?
+  category        String?
+  unit            String            @default("unit")
+  mrpPaise        Int
+  gstRate         Decimal
+  isArchived      Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @default(now()) @updatedAt
+  sales           CustomerPackage[]
+  accessGrants    CustomerAccess[]
+  videos          ClassVideo[]
+  accessKind      String            @default("none") // none | course | software | service
   validityDays    Int?
-  renewBeforeDays Int     @default(30)
-  remindCustomer  Boolean @default(false)
-  showInGallery   Boolean @default(false)
+  renewBeforeDays Int               @default(30)
+  remindCustomer  Boolean           @default(false)
+  showInGallery   Boolean           @default(false)
   offerPaise      Int?
   photoKey        String?
   photoType       String?
   brochureUrl     String?
-  priceTiers      Json    @default("[]") // volume prices on the MRP: [{ minQty, pricePaise }] (5.17)
-  suggestIds      String[] @default([]) // products to suggest on a quote with this one
-  priceItems  PriceListItem[]
+  priceTiers      Json              @default("[]") // volume prices on the MRP: [{ minQty, pricePaise }] (5.17)
+  suggestIds      String[]          @default([]) // products to suggest on a quote with this one
+  priceItems      PriceListItem[]
 }
 
 // A price list of a business line (e.g. "Standard", "Festive offer"); prices fall back to the product MRP.
 model PriceList {
-  id          String          @id @default(uuid())
-  tenantId    String
-  workspaceId String
-  name        String
-  isDefault   Boolean         @default(false)
-  validFrom   DateTime?
-  validTo     DateTime?
-  customerGroup String?   // customers in this group get this list on new quotes (5.17)
-  currency    String          @default("INR") // prices of this list are in this currency (6.5)
-  isArchived  Boolean         @default(false)
-  createdAt   DateTime        @default(now())
-  items       PriceListItem[]
+  id            String          @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  name          String
+  isDefault     Boolean         @default(false)
+  validFrom     DateTime?
+  validTo       DateTime?
+  customerGroup String? // customers in this group get this list on new quotes (5.17)
+  currency      String          @default("INR") // prices of this list are in this currency (6.5)
+  isArchived    Boolean         @default(false)
+  createdAt     DateTime        @default(now())
+  items         PriceListItem[]
 
   @@index([tenantId, workspaceId])
 }
@@ -705,7 +708,7 @@ model PriceListItem {
   packageId     String
   package       Package   @relation(fields: [packageId], references: [id])
   pricePaise    Int
-  minPricePaise Int?      // lowest price a rep may offer without approval
+  minPricePaise Int? // lowest price a rep may offer without approval
   tiers         Json      @default("[]") // volume prices: [{ minQty, pricePaise }]
 
   @@unique([priceListId, packageId])
@@ -733,35 +736,35 @@ model Bundle {
 
 // Quote / proposal made from a lead.
 model Quote {
-  id            String      @id @default(uuid())
-  tenantId      String
-  workspaceId   String
-  leadId        String
-  customerId    String
-  number        String      // Q-2026-0001
-  status        String      @default("draft") // draft | pending_approval | approved | sent | accepted | rejected
-  priceListId   String?
-  validUntil    DateTime?
-  subtotalPaise Int         @default(0) // list value before discount
-  discountPaise Int         @default(0)
-  ruleDiscountPaise Int    @default(0) // part of the discount from automatic rules (5.17)
-  ownDiscountPct Float     @default(0) // the salesperson's own discount, % of the rule value
-  limitPct      Int?        // the limit it was checked against
-  taxPaise      Int         @default(0)
-  totalPaise    Int         @default(0) // amounts on a quote are in its currency (minor units)
-  currency      String      @default("INR") // 6.5
-  fxRate        Float       @default(1) // rupees per one unit when the quote was priced
-  totalInrPaise Int         @default(0) // the total in rupees, for reports
-  notes         String?
-  terms         String?
-  needsApproval Boolean     @default(false)
-  approvalId    String?
-  createdById   String
-  sentAt        DateTime?
-  decidedAt     DateTime?   // accepted / rejected by the customer
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @default(now()) @updatedAt
-  items         QuoteItem[]
+  id                String      @id @default(uuid())
+  tenantId          String
+  workspaceId       String
+  leadId            String
+  customerId        String
+  number            String // Q-2026-0001
+  status            String      @default("draft") // draft | pending_approval | approved | sent | accepted | rejected
+  priceListId       String?
+  validUntil        DateTime?
+  subtotalPaise     Int         @default(0) // list value before discount
+  discountPaise     Int         @default(0)
+  ruleDiscountPaise Int         @default(0) // part of the discount from automatic rules (5.17)
+  ownDiscountPct    Float       @default(0) // the salesperson's own discount, % of the rule value
+  limitPct          Int? // the limit it was checked against
+  taxPaise          Int         @default(0)
+  totalPaise        Int         @default(0) // amounts on a quote are in its currency (minor units)
+  currency          String      @default("INR") // 6.5
+  fxRate            Float       @default(1) // rupees per one unit when the quote was priced
+  totalInrPaise     Int         @default(0) // the total in rupees, for reports
+  notes             String?
+  terms             String?
+  needsApproval     Boolean     @default(false)
+  approvalId        String?
+  createdById       String
+  sentAt            DateTime?
+  decidedAt         DateTime? // accepted / rejected by the customer
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @default(now()) @updatedAt
+  items             QuoteItem[]
 
   @@unique([tenantId, number])
   @@index([tenantId, leadId])
@@ -775,9 +778,9 @@ model QuoteItem {
   packageId      String?
   name           String
   qty            Int     @default(1)
-  listPricePaise Int     // price-list / MRP unit price
-  pricePaise     Int     // offered unit price
-  rulePricePaise Int?    // price after automatic rules (tier, bundle) (5.17)
+  listPricePaise Int // price-list / MRP unit price
+  pricePaise     Int // offered unit price
+  rulePricePaise Int? // price after automatic rules (tier, bundle) (5.17)
   ruleNote       String?
   gstRate        Float   @default(0)
   position       Int     @default(0)
@@ -789,8 +792,8 @@ model ApprovalRequest {
   tenantId      String
   workspaceId   String
   leadId        String?
-  kind          String    // quote_discount | process_step
-  entityId      String    // quote id / step-run id
+  kind          String // quote_discount | process_step
+  entityId      String // quote id / step-run id
   title         String
   details       Json?
   status        String    @default("pending") // pending | approved | rejected | cancelled
@@ -812,7 +815,7 @@ model ProcessTemplate {
   name        String
   description String?
   trigger     String        @default("won") // won (starts when a lead is won) | manual
-  packageIds  String[]      @default([])    // only for these products (empty = any sale)
+  packageIds  String[]      @default([]) // only for these products (empty = any sale)
   isArchived  Boolean       @default(false)
   createdById String
   createdAt   DateTime      @default(now())
@@ -832,10 +835,10 @@ model ProcessStep {
   instructions     String?
   assignTo         String          @default("lead_owner") // lead_owner | user | role
   assigneeUserId   String?
-  ownerRoleId      String?         // responsible role (assignTo = role: first available person with it)
-  dueDays          Int?            // due this many days after the step starts
+  ownerRoleId      String? // responsible role (assignTo = role: first available person with it)
+  dueDays          Int? // due this many days after the step starts
   fields           Json            @default("[]") // [{ key, label, type, options, required }]
-  minPaymentPct    Int?            // step can only be completed once this % of the deal value is received
+  minPaymentPct    Int? // step can only be completed once this % of the deal value is received
   requiresApproval Boolean         @default(false)
   access           Json            @default("{}") // roleId → edit | view | none (roles not listed: view)
   isArchived       Boolean         @default(false)
@@ -855,7 +858,7 @@ model ProcessRun {
   startedAt       DateTime  @default(now())
   completedAt     DateTime?
   cancelledReason String?
-  rating          Int?      // customer rating 1-5 recorded at completion
+  rating          Int? // customer rating 1-5 recorded at completion
   ratingNote      String?
   createdById     String
   steps           StepRun[]
@@ -889,27 +892,27 @@ model StepRun {
 
 // Money received from a customer: token, instalments, balance. Never deleted — a wrong entry is voided.
 model Payment {
-  id          String    @id @default(uuid())
-  tenantId    String
-  workspaceId String
-  customerId  String
-  leadId      String?
-  runId       String?
-  packageId   String?
-  amountPaise Int
-  kind        String    @default("instalment") // token | instalment | balance | full
-  mode        String    @default("upi")        // cash | upi | card | bank | cheque | online
-  reference   String?
-  receivedAt  DateTime  @default(now())
-  note        String?
-  source      String    @default("manual")     // manual | rule (payment rules) | gateway (1.7) | invoice
-  invoiceId   String?
+  id            String   @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  customerId    String
+  leadId        String?
+  runId         String?
+  packageId     String?
+  amountPaise   Int
+  kind          String   @default("instalment") // token | instalment | balance | full
+  mode          String   @default("upi") // cash | upi | card | bank | cheque | online
+  reference     String?
+  receivedAt    DateTime @default(now())
+  note          String?
+  source        String   @default("manual") // manual | rule (payment rules) | gateway (1.7) | invoice
+  invoiceId     String?
   receiptNumber String?
-  isVoided    Boolean   @default(false)
-  voidReason  String?
-  voidedById  String?
-  createdById String?
-  createdAt   DateTime  @default(now())
+  isVoided      Boolean  @default(false)
+  voidReason    String?
+  voidedById    String?
+  createdById   String?
+  createdAt     DateTime @default(now())
 
   @@unique([tenantId, receiptNumber])
   @@index([tenantId, runId])
@@ -926,7 +929,7 @@ model PaymentRule {
   minAmountPaise Int?
   maxAmountPaise Int?
   packageIds     String[] @default([])
-  action         String   // new_sale | instalment
+  action         String // new_sale | instalment
   isArchived     Boolean  @default(false)
   createdAt      DateTime @default(now())
 
@@ -987,10 +990,10 @@ model CustomerPackage {
 model IntegrationConnection {
   id              String    @id @default(uuid())
   tenantId        String
-  workspaceId     String?   // e.g. a WhatsApp number dedicated to one business line
-  key             String    // callerdesk, whatsapp, google_sheets, razorpay...
+  workspaceId     String? // e.g. a WhatsApp number dedicated to one business line
+  key             String // callerdesk, whatsapp, google_sheets, razorpay...
   status          String    @default("inactive") // active | paused | inactive
-  configEncrypted String?   // encrypted with the tenant's data key
+  configEncrypted String? // encrypted with the tenant's data key
   activatedById   String?
   activatedAt     DateTime?
   lastEventAt     DateTime?
@@ -1002,14 +1005,14 @@ model IntegrationConnection {
 model WebhookInbox {
   id             String    @id @default(uuid())
   tenantId       String?
-  integrationKey String    // website_api, indiamart, form:<slug>, api, google_sheets …
+  integrationKey String // website_api, indiamart, form:<slug>, api, google_sheets …
   headers        Json
   body           String
   status         String    @default("received") // received | processed | failed | duplicate | skipped
   attempts       Int       @default(0)
   receivedAt     DateTime  @default(now())
-  externalId     String?   // sender's id (portal enquiry id, sheet row hash, Idempotency-Key) — the same one is never processed twice
-  outcome        String?   // created | linked | add_remark | update_blank | overwrite | skip | rejected
+  externalId     String? // sender's id (portal enquiry id, sheet row hash, Idempotency-Key) — the same one is never processed twice
+  outcome        String? // created | linked | add_remark | update_blank | overwrite | skip | rejected
   leadId         String?
   error          String?
   processedAt    DateTime?
@@ -1023,10 +1026,10 @@ model ApiKey {
   id          String    @id @default(uuid())
   tenantId    String
   name        String
-  prefix      String    // first characters, shown in lists
+  prefix      String // first characters, shown in lists
   keyHash     String    @unique
-  scopes      String[]  // leads:read, leads:write, customers:read, meta:read
-  workspaceId String?   // limited to one business line (null = all)
+  scopes      String[] // leads:read, leads:write, customers:read, meta:read
+  workspaceId String? // limited to one business line (null = all)
   createdById String
   lastUsedAt  DateTime?
   expiresAt   DateTime?
@@ -1083,7 +1086,7 @@ model LeadForm {
   slug          String
   title         String
   description   String?
-  fields        Json     // [{ target: name | mobile | email | city | remark | cf:<key>, label, required, placeholder }]
+  fields        Json // [{ target: name | mobile | email | city | remark | cf:<key>, label, required, placeholder }]
   submitLabel   String   @default("Submit")
   thankYou      String   @default("Thank you! We will contact you soon.")
   redirectUrl   String?
@@ -1103,44 +1106,44 @@ model LeadForm {
 // ═════════════════════════ HRMS & Assets (organization level) ═════════════════════════
 
 model Employee {
-  id             String             @id @default(uuid())
-  tenantId       String
-  userId         String?            @unique // optional UBOS login
-  user           User?              @relation(fields: [userId], references: [id])
-  employeeCode   String
-  name           String             @default("")
-  mobile         String?
-  workEmail      String?
-  designation    String?
-  departmentId   String?
-  department     Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  employmentType String             @default("full_time") // full_time | part_time | contract | intern
-  workLocation   String?
-  joiningDate    DateTime
-  probationEnd   DateTime?
-  exitDate       DateTime?
-  exitReason     String?
-  status         String             @default("onboarding") // onboarding | active | notice | exited
-  dateOfBirth    DateTime?
-  personalEmail  String?
-  address        String?
-  emergencyName  String?
-  emergencyPhone String?
-  panEncrypted   String?
-  panLast4       String?
-  bankEncrypted  String?            // account number and IFSC, encrypted together
-  bankLast4      String?
-  ctcPaise       Int?
-  noticeDays     Int                @default(30)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @default(now()) @updatedAt
-  leaveRequests  LeaveRequest[]
-  assets         AssetAssignment[]
-  tasks          EmployeeTask[]
-  documents      EmployeeDocument[]
-  attendance     Attendance[]
+  id                 String              @id @default(uuid())
+  tenantId           String
+  userId             String?             @unique // optional UBOS login
+  user               User?               @relation(fields: [userId], references: [id])
+  employeeCode       String
+  name               String              @default("")
+  mobile             String?
+  workEmail          String?
+  designation        String?
+  departmentId       String?
+  department         Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  employmentType     String              @default("full_time") // full_time | part_time | contract | intern
+  workLocation       String?
+  joiningDate        DateTime
+  probationEnd       DateTime?
+  exitDate           DateTime?
+  exitReason         String?
+  status             String              @default("onboarding") // onboarding | active | notice | exited
+  dateOfBirth        DateTime?
+  personalEmail      String?
+  address            String?
+  emergencyName      String?
+  emergencyPhone     String?
+  panEncrypted       String?
+  panLast4           String?
+  bankEncrypted      String? // account number and IFSC, encrypted together
+  bankLast4          String?
+  ctcPaise           Int?
+  noticeDays         Int                 @default(30)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @default(now()) @updatedAt
+  leaveRequests      LeaveRequest[]
+  assets             AssetAssignment[]
+  tasks              EmployeeTask[]
+  documents          EmployeeDocument[]
+  attendance         Attendance[]
   attendanceRequests AttendanceRequest[]
-  leaveAdjustments LeaveAdjustment[]
+  leaveAdjustments   LeaveAdjustment[]
 
   @@unique([tenantId, employeeCode])
 }
@@ -1175,7 +1178,7 @@ model Asset {
   tenantId    String
   tag         String
   name        String            @default("")
-  category    String            // laptop, mobile, sim, headset...
+  category    String // laptop, mobile, sim, headset...
   serialNo    String?
   costPaise   Int?
   purchasedAt DateTime?
@@ -1207,9 +1210,9 @@ model AssetAssignment {
 
 model AuditLog {
   id          BigInt   @id @default(autoincrement())
-  tenantId    String?  // null for platform-level events
+  tenantId    String? // null for platform-level events
   workspaceId String?
-  actorType   String   // tenant_user | platform_user | system | api_key
+  actorType   String // tenant_user | platform_user | system | api_key
   actorId     String?
   ip          String?
   entity      String
@@ -1227,18 +1230,18 @@ model AuditLog {
 
 // Custom action: a small form run from a lead (e.g. "Course Details"); answers go on the timeline and add to the lead score.
 model CustomAction {
-  id          String    @id @default(uuid())
+  id          String   @id @default(uuid())
   tenantId    String
-  workspaceId String?   // null = available in every workspace
-  code        Int       // human-friendly code (1001, 1002…)
+  workspaceId String? // null = available in every workspace
+  code        Int // human-friendly code (1001, 1002…)
   name        String
   description String?
-  score       Int       @default(0)
-  fields      Json      // [{ key, label, type, options, required }] — same types as custom lead fields
-  isArchived  Boolean   @default(false)
+  score       Int      @default(0)
+  fields      Json // [{ key, label, type, options, required }] — same types as custom lead fields
+  isArchived  Boolean  @default(false)
   createdById String
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @default(now()) @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   @@unique([tenantId, code])
 }
@@ -1260,22 +1263,24 @@ model LeadActionResponse {
 
 // What the platform sells: licences (per user) and one-time services. Managed by the Platform Owner.
 model PlatformProduct {
-  id                String   @id @default(uuid())
-  code              String   @unique
+  id                String  @id @default(uuid())
+  code              String  @unique
   name              String
   description       String?
-  kind              String   // licence | service
-  planCode          String?  // licence: the plan it activates
-  priceMonthlyPaise Int?     // licence: per user per month
-  priceOncePaise    Int?     // service: one-time price
-  annualDiscountPct Int      @default(0)
-  isActive          Boolean  @default(true)
-  position          Int      @default(0)
+  kind              String // licence | service
+  planCode          String? // licence: the plan it activates
+  priceMonthlyPaise Int? // licence: per user per month
+  priceOncePaise    Int? // service: one-time price
+  annualDiscountPct Int     @default(0)
+  isActive          Boolean @default(true)
+  position          Int     @default(0)
 }
 
 // ── Slice 1.5c: productivity & views ──
 
-/** Coloured label (tag) for leads; per business line or organization-wide (workspaceId = null). */
+/**
+ * Coloured label (tag) for leads; per business line or organization-wide (workspaceId = null).
+ */
 model Label {
   id          String   @id @default(uuid())
   tenantId    String
@@ -1288,18 +1293,20 @@ model Label {
   @@index([tenantId, workspaceId])
 }
 
-/** Smart view: saved lead filters, columns and layout; personal or shared with roles. */
+/**
+ * Smart view: saved lead filters, columns and layout; personal or shared with roles.
+ */
 model SavedView {
   id            String   @id @default(uuid())
   tenantId      String
   ownerId       String
   workspaceId   String?
   name          String
-  query         Json     // filters + sort as on the leads page
+  query         Json // filters + sort as on the leads page
   columns       String[] @default([])
   layout        String   @default("list") // list | board | grid
   entity        String   @default("lead") // lead | customer (customer views are grid only)
-  grid          Json?    // grid layout: frozen columns, group by, column widths
+  grid          Json? // grid layout: frozen columns, group by, column widths
   sharedRoleIds String[] @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -1307,39 +1314,43 @@ model SavedView {
   @@index([tenantId, ownerId])
 }
 
-/** Task, meeting or planned call — on a lead or on its own. */
+/**
+ * Task, meeting or planned call — on a lead or on its own.
+ */
 model Task {
-  id          String    @id @default(uuid())
-  tenantId    String
-  workspaceId String?
-  leadId      String?
-  type        String    @default("task") // task | meeting | call
-  title       String
-  notes       String?
-  dueAt       DateTime
-  durationMin Int?
-  location    String?   // address or meeting link
-  meetingUrl  String?   // video meeting link (Jitsi room made by UBOS, or a pasted Google Meet / Zoom / Teams link)
-  assigneeId  String
-  createdById String
-  mentionIds  String[]  @default([])
-  doneAt      DateTime?
-  cancelledAt DateTime? // cancelled tasks are also marked done, so open-task lists leave them out
+  id            String    @id @default(uuid())
+  tenantId      String
+  workspaceId   String?
+  leadId        String?
+  type          String    @default("task") // task | meeting | call
+  title         String
+  notes         String?
+  dueAt         DateTime
+  durationMin   Int?
+  location      String? // address or meeting link
+  meetingUrl    String? // video meeting link (Jitsi room made by UBOS, or a pasted Google Meet / Zoom / Teams link)
+  assigneeId    String
+  createdById   String
+  mentionIds    String[]  @default([])
+  doneAt        DateTime?
+  cancelledAt   DateTime? // cancelled tasks are also marked done, so open-task lists leave them out
   cancelledById String?
-  remindedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  remindedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([tenantId, assigneeId, doneAt, dueAt])
   @@index([leadId])
 }
 
-/** In-app notification (mentions, reminders, assignments). */
+/**
+ * In-app notification (mentions, reminders, assignments).
+ */
 model Notification {
   id        String    @id @default(uuid())
   tenantId  String
   userId    String
-  type      String    // mention | reminder | assignment | digest
+  type      String // mention | reminder | assignment | digest
   title     String
   body      String?
   link      String?
@@ -1349,15 +1360,17 @@ model Notification {
   @@index([tenantId, userId, readAt])
 }
 
-/** Target for a metric per period, for a person, a team or the whole business line / organization. */
+/**
+ * Target for a metric per period, for a person, a team or the whole business line / organization.
+ */
 model Goal {
   id          String   @id @default(uuid())
   tenantId    String
   workspaceId String?
   name        String
-  metric      String   // analytics metric key, e.g. won, calls, won_value
+  metric      String // analytics metric key, e.g. won, calls, won_value
   period      String   @default("month") // week | month | quarter
-  target      Int      // in the metric's unit (paise for amounts)
+  target      Int // in the metric's unit (paise for amounts)
   userId      String?
   teamId      String?
   createdById String
@@ -1367,7 +1380,9 @@ model Goal {
   @@index([tenantId, userId])
 }
 
-/** Call script shown in the Log-call panel, for a stage or the whole business line. */
+/**
+ * Call script shown in the Log-call panel, for a stage or the whole business line.
+ */
 model CallScript {
   id          String   @id @default(uuid())
   tenantId    String
@@ -1382,12 +1397,14 @@ model CallScript {
   @@index([tenantId, workspaceId])
 }
 
-/** "Email me this dashboard": each person subscribes for themselves, so numbers follow their own access. */
+/**
+ * "Email me this dashboard": each person subscribes for themselves, so numbers follow their own access.
+ */
 model DashboardSubscription {
   id          String    @id @default(uuid())
   tenantId    String
   userId      String
-  dashboardId String    // a saved dashboard id or "tpl:<key>"
+  dashboardId String // a saved dashboard id or "tpl:<key>"
   frequency   String    @default("daily") // daily | weekly (Mondays)
   hour        Int       @default(9)
   lastSentAt  DateTime?
@@ -1403,7 +1420,7 @@ model Dashboard {
   name               String
   description        String?
   ownerId            String
-  widgets            Json     // WidgetConfig[] (see @ubos/shared analytics)
+  widgets            Json // WidgetConfig[] (see @ubos/shared analytics)
   range              String   @default("this_month")
   sharedRoleIds      String[] @default([])
   sharedTeamIds      String[] @default([])
@@ -1419,25 +1436,25 @@ model Dashboard {
 
 // An organization's purchase: licences for a billing cycle and/or services. Paid via gateway later; marked paid manually for now.
 model TenantOrder {
-  id            String    @id @default(uuid())
-  tenantId      String
-  number        String    @unique
-  cycle         String    // quarterly | annual | one_time
-  items         Json      // [{ productCode, name, kind, quantity, unitPaise, amountPaise }]
-  subtotalPaise Int
-  gstPaise      Int
-  totalPaise    Int
-  status        String    @default("pending") // pending | paid | cancelled
-  createdById   String
-  createdAt     DateTime  @default(now())
-  paidAt        DateTime?
-  paymentRef    String?
-  note          String?
-  paymentLinkId String?   @unique // Razorpay payment link on the UBOS account
-  paymentLinkUrl String?
+  id                   String    @id @default(uuid())
+  tenantId             String
+  number               String    @unique
+  cycle                String // quarterly | annual | one_time
+  items                Json // [{ productCode, name, kind, quantity, unitPaise, amountPaise }]
+  subtotalPaise        Int
+  gstPaise             Int
+  totalPaise           Int
+  status               String    @default("pending") // pending | paid | cancelled
+  createdById          String
+  createdAt            DateTime  @default(now())
+  paidAt               DateTime?
+  paymentRef           String?
+  note                 String?
+  paymentLinkId        String?   @unique // Razorpay payment link on the UBOS account
+  paymentLinkUrl       String?
   paymentLinkExpiresAt DateTime?
-  paidVia       String?   // manual | online
-  invoiceId     String?
+  paidVia              String? // manual | online
+  invoiceId            String?
 
   @@index([tenantId, createdAt])
 }
@@ -1446,43 +1463,43 @@ model TenantOrder {
 
 // Every call, whatever the channel (SIM phone app, cloud provider, logged by hand). The same externalId is stored once.
 model Call {
-  id               String    @id @default(uuid())
-  tenantId         String
-  externalId       String    // deviceId:callLogId:startTime (SIM) / provider call id (cloud) / activity id (manual)
-  channel          String    // sim | cloud | manual
-  provider         String?   // callerdesk | exotel | knowlarity …
-  isVoicemail      Boolean   @default(false) // the caller left a voicemail (5.9)
+  id                 String    @id @default(uuid())
+  tenantId           String
+  externalId         String // deviceId:callLogId:startTime (SIM) / provider call id (cloud) / activity id (manual)
+  channel            String // sim | cloud | manual
+  provider           String? // callerdesk | exotel | knowlarity …
+  isVoicemail        Boolean   @default(false) // the caller left a voicemail (5.9)
   voicemailDroppedAt DateTime? // a recorded message was left on an unanswered outgoing call
-  transcript       String?   // from the provider, or pasted by staff
-  aiSummary        String?
-  aiSentiment      String?   // positive | neutral | negative
-  aiIntent         String?
-  aiNextSteps      String[]  @default([])
-  summarizedAt     DateTime?
-  direction        String    // outbound | inbound
-  phone            String    // the other party (E.164 when it could be read)
-  userId           String?
-  deviceId         String?
-  workspaceId      String?
-  leadId           String?   // null = unmatched (number not in UBOS yet)
-  customerId       String?
-  activityId       String?   // the call on the lead's journey
-  startedAt        DateTime
-  ringSec          Int       @default(0)
-  talkSec          Int       @default(0)
-  answered         Boolean   @default(false)
-  disposition      String?
-  remark           String?
-  recordingStatus  String    @default("none") // none | uploading | ready | link | deleted
-  recordingKey     String?   // storage key (encrypted file)
-  recordingLinkEnc String?   // provider recording URL, encrypted (recording mode "link only")
-  recordingBytes   Int?
-  recordingMime    String?
-  recordingTotal   Int?      // expected size while uploading
-  clientUpdatedAt  DateTime? // edit time on the phone (latest edit wins)
-  receivedAt       DateTime  @default(now())
-  updatedAt        DateTime  @default(now()) @updatedAt
-  campaignId       String?   // set when the call was made from a calling campaign
+  transcript         String? // from the provider, or pasted by staff
+  aiSummary          String?
+  aiSentiment        String? // positive | neutral | negative
+  aiIntent           String?
+  aiNextSteps        String[]  @default([])
+  summarizedAt       DateTime?
+  direction          String // outbound | inbound
+  phone              String // the other party (E.164 when it could be read)
+  userId             String?
+  deviceId           String?
+  workspaceId        String?
+  leadId             String? // null = unmatched (number not in UBOS yet)
+  customerId         String?
+  activityId         String? // the call on the lead's journey
+  startedAt          DateTime
+  ringSec            Int       @default(0)
+  talkSec            Int       @default(0)
+  answered           Boolean   @default(false)
+  disposition        String?
+  remark             String?
+  recordingStatus    String    @default("none") // none | uploading | ready | link | deleted
+  recordingKey       String? // storage key (encrypted file)
+  recordingLinkEnc   String? // provider recording URL, encrypted (recording mode "link only")
+  recordingBytes     Int?
+  recordingMime      String?
+  recordingTotal     Int? // expected size while uploading
+  clientUpdatedAt    DateTime? // edit time on the phone (latest edit wins)
+  receivedAt         DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
+  campaignId         String? // set when the call was made from a calling campaign
 
   @@unique([tenantId, externalId])
   @@index([tenantId, campaignId])
@@ -1544,7 +1561,7 @@ model Conversation {
   id            String    @id @default(uuid())
   tenantId      String
   channel       String    @default("whatsapp")
-  waId          String    // customer's number as WhatsApp sends it (digits, with country code)
+  waId          String // customer's number as WhatsApp sends it (digits, with country code)
   workspaceId   String?
   customerId    String?
   leadId        String?
@@ -1553,8 +1570,8 @@ model Conversation {
   lastMessageAt DateTime  @default(now())
   lastInboundAt DateTime? // free replies are allowed for 24 hours after this
   unread        Int       @default(0)
-  contactName   String?   // name the channel gave (Messenger / Instagram profile)
-  accountId     String?   // our Facebook page or Instagram account the chat belongs to
+  contactName   String? // name the channel gave (Messenger / Instagram profile)
+  accountId     String? // our Facebook page or Instagram account the chat belongs to
   createdAt     DateTime  @default(now())
 
   @@unique([tenantId, channel, waId])
@@ -1563,27 +1580,27 @@ model Conversation {
 }
 
 model Message {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   tenantId       String
   conversationId String
-  direction      String   // in | out
-  type           String   @default("text") // text | template | image | document | audio | other
+  direction      String // in | out
+  type           String    @default("text") // text | template | image | document | audio | other
   body           String?
   templateName   String?
-  waMessageId    String?  // WhatsApp's id (same id never stored twice)
-  status         String   @default("received") // received | queued | sent | delivered | read | failed
+  waMessageId    String? // WhatsApp's id (same id never stored twice)
+  status         String    @default("received") // received | queued | sent | delivered | read | failed
   error          String?
   userId         String?
   broadcastId    String?
-  options        String[] @default([]) // buttons shown with a chatbot message
-  subject        String?  // email only
-  trackToken     String?  @unique // email open and click tracking
+  options        String[]  @default([]) // buttons shown with a chatbot message
+  subject        String? // email only
+  trackToken     String?   @unique // email open and click tracking
   openedAt       DateTime?
-  openCount      Int      @default(0)
+  openCount      Int       @default(0)
   clickedAt      DateTime?
-  clickCount     Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @default(now()) @updatedAt
+  clickCount     Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
 
   @@unique([tenantId, waMessageId])
   @@index([conversationId, createdAt])
@@ -1591,20 +1608,20 @@ model Message {
 
 // Approved WhatsApp message templates ({{1}}, {{2}} … placeholders filled from lead fields when sending).
 model MessageTemplate {
-  id          String   @id @default(uuid())
-  tenantId    String
-  channel     String   @default("whatsapp")
-  name        String   // as approved in WhatsApp Manager
-  language    String   @default("en")
-  category    String   @default("marketing") // marketing | utility
-  body        String
-  variables   String[] @default([]) // what fills {{1}}, {{2}}… (SMS: each {#var#} in order): name | mobile | city | owner | cf:<key> | text:<fixed>
-  subject     String?  // email
-  dltTemplateId String? // SMS: the ID registered on the DLT portal
+  id                 String   @id @default(uuid())
+  tenantId           String
+  channel            String   @default("whatsapp")
+  name               String // as approved in WhatsApp Manager
+  language           String   @default("en")
+  category           String   @default("marketing") // marketing | utility
+  body               String
+  variables          String[] @default([]) // what fills {{1}}, {{2}}… (SMS: each {#var#} in order): name | mobile | city | owner | cf:<key> | text:<fixed>
+  subject            String? // email
+  dltTemplateId      String? // SMS: the ID registered on the DLT portal
   providerTemplateId String? // SMS: the gateway's own template ID (MSG91)
-  isArchived  Boolean  @default(false)
-  createdById String
-  createdAt   DateTime @default(now())
+  isArchived         Boolean  @default(false)
+  createdById        String
+  createdAt          DateTime @default(now())
 
   @@unique([tenantId, channel, name, language])
 }
@@ -1630,10 +1647,10 @@ model AutomationRule {
   tenantId    String
   workspaceId String
   name        String
-  trigger     String    // lead.created, lead.won, lead.idle …
-  idleDays    Int?      // lead.idle only
+  trigger     String // lead.created, lead.won, lead.idle …
+  idleDays    Int? // lead.idle only
   conditions  Json      @default("[]") // [{ field, op, value }]
-  actions     Json      // [{ type, ... }]
+  actions     Json // [{ type, ... }]
   isActive    Boolean   @default(true)
   isArchived  Boolean   @default(false)
   runCount    Int       @default(0)
@@ -1666,7 +1683,7 @@ model AutomationRun {
   ruleId    String
   event     String
   leadId    String?
-  status    String   // done | failed
+  status    String // done | failed
   detail    String?
   createdAt DateTime @default(now())
 
@@ -1680,7 +1697,7 @@ model Sequence {
   tenantId    String
   workspaceId String
   name        String
-  steps       Json                 // [{ delayHours, templateId }]
+  steps       Json // [{ delayHours, templateId }]
   stopOnReply Boolean              @default(true)
   isArchived  Boolean              @default(false)
   createdById String
@@ -1710,19 +1727,19 @@ model SequenceEnrollment {
 
 /// A calling campaign: a list of leads worked one by one by the chosen callers (power dialer).
 model CallCampaign {
-  id            String   @id @default(uuid())
+  id            String             @id @default(uuid())
   tenantId      String
   workspaceId   String
   name          String
-  status        String   @default("active") // active | paused | completed
-  agentIds      String[] @default([])
-  maxAttempts   Int      @default(3)
-  retryAfterMin Int      @default(60)
-  filter        Json     // how the list was chosen
-  isArchived    Boolean  @default(false)
+  status        String             @default("active") // active | paused | completed
+  agentIds      String[]           @default([])
+  maxAttempts   Int                @default(3)
+  retryAfterMin Int                @default(60)
+  filter        Json // how the list was chosen
+  isArchived    Boolean            @default(false)
   createdById   String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @default(now()) @updatedAt
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @default(now()) @updatedAt
   items         CallCampaignItem[]
 
   @@index([tenantId, workspaceId])
@@ -1740,8 +1757,8 @@ model CallCampaignItem {
   status          String       @default("pending") // pending | active | done | closed (lead won or lost)
   agentId         String?
   claimedAt       DateTime?
-  lockedUntil     DateTime?    // a claimed lead that was not dialed returns to the queue after this
-  dialedAt        DateTime?    // once dialed, the outcome must be saved before moving on
+  lockedUntil     DateTime? // a claimed lead that was not dialed returns to the queue after this
+  dialedAt        DateTime? // once dialed, the outcome must be saved before moving on
   attempts        Int          @default(0)
   nextAt          DateTime     @default(now())
   callId          String?
@@ -1769,19 +1786,19 @@ model CallComment {
 
 /// A customer's support request, with first response and resolution targets.
 model Ticket {
-  id                 String    @id @default(uuid())
+  id                 String          @id @default(uuid())
   tenantId           String
   workspaceId        String
   number             Int
   customerId         String
-  customer           Customer  @relation(fields: [customerId], references: [id])
+  customer           Customer        @relation(fields: [customerId], references: [id])
   leadId             String?
   subject            String
   description        String?
-  status             String    @default("open")   // open | pending (waiting on customer, clock stopped) | resolved | closed
-  priority           String    @default("normal") // low | normal | high | urgent
+  status             String          @default("open") // open | pending (waiting on customer, clock stopped) | resolved | closed
+  priority           String          @default("normal") // low | normal | high | urgent
   category           String?
-  source             String    @default("manual")
+  source             String          @default("manual")
   assigneeId         String?
   createdById        String
   firstResponseDueAt DateTime
@@ -1791,9 +1808,9 @@ model Ticket {
   resolvedAt         DateTime?
   closedAt           DateTime?
   breachNotifiedAt   DateTime?
-  handoffLeadId      String?   // lead made for sales from this ticket (6.6)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @default(now()) @updatedAt
+  handoffLeadId      String? // lead made for sales from this ticket (6.6)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @default(now()) @updatedAt
   messages           TicketMessage[]
 
   @@unique([tenantId, number])
@@ -1808,7 +1825,7 @@ model TicketMessage {
   ticketId    String
   ticket      Ticket   @relation(fields: [ticketId], references: [id])
   authorId    String?
-  kind        String   // reply (to the customer) | note (internal) | event (status, owner changes)
+  kind        String // reply (to the customer) | note (internal) | event (status, owner changes)
   body        String
   emailStatus String   @default("none") // none | sending | sent | failed
   createdAt   DateTime @default(now())
@@ -1850,29 +1867,31 @@ model KbArticle {
   @@index([tenantId, workspaceId, status])
 }
 
-/** A public page where a customer books a meeting with one person. Hours are per IST weekday (0 = Sunday), in minutes from midnight. */
+/**
+ * A public page where a customer books a meeting with one person. Hours are per IST weekday (0 = Sunday), in minutes from midnight.
+ */
 model BookingLink {
-  id          String    @id @default(uuid())
-  tenantId    String
-  workspaceId String
-  hostId      String
-  slug        String
-  title       String
-  description String?
-  durationMin Int       @default(30)
-  bufferMin   Int       @default(0)
-  noticeHours Int       @default(4)
-  horizonDays Int       @default(30)
-  hours       Json
-  location    String?
-  meetingProvider String @default("none") // none | jitsi (a fresh video room for every booking)
-  isActive    Boolean   @default(true)
-  isArchived  Boolean   @default(false)
-  bookings    Int       @default(0)
-  createdById String
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  entries     Booking[]
+  id              String    @id @default(uuid())
+  tenantId        String
+  workspaceId     String
+  hostId          String
+  slug            String
+  title           String
+  description     String?
+  durationMin     Int       @default(30)
+  bufferMin       Int       @default(0)
+  noticeHours     Int       @default(4)
+  horizonDays     Int       @default(30)
+  hours           Json
+  location        String?
+  meetingProvider String    @default("none") // none | jitsi (a fresh video room for every booking)
+  isActive        Boolean   @default(true)
+  isArchived      Boolean   @default(false)
+  bookings        Int       @default(0)
+  createdById     String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  entries         Booking[]
 
   @@unique([tenantId, slug])
   @@index([tenantId, workspaceId])
@@ -1903,7 +1922,9 @@ model Booking {
   @@index([tenantId, cancelTokenHash])
 }
 
-/** A Facebook page connected for Lead Ads. The page token is encrypted. */
+/**
+ * A Facebook page connected for Lead Ads. The page token is encrypted.
+ */
 model MetaPage {
   id             String    @id @default(uuid())
   tenantId       String
@@ -1914,7 +1935,7 @@ model MetaPage {
   workspaceId    String?
   formRoutes     Json      @default("{}") // form id -> business line
   messaging      Boolean   @default(false) // Messenger and Instagram messages come into the inbox (5.8)
-  igAccountId    String?   // linked Instagram professional account
+  igAccountId    String? // linked Instagram professional account
   igUsername     String?
   leads          Int       @default(0)
   lastLeadAt     DateTime?
@@ -1926,12 +1947,14 @@ model MetaPage {
   @@unique([tenantId, pageId])
 }
 
-/** One person's connected Gmail or Outlook. Tokens are encrypted. */
+/**
+ * One person's connected Gmail or Outlook. Tokens are encrypted.
+ */
 model MailAccount {
   id              String    @id @default(uuid())
   tenantId        String
   userId          String
-  provider        String    // google | microsoft
+  provider        String // google | microsoft
   email           String
   tokensEncrypted String?
   status          String    @default("active") // active | error | disconnected
@@ -1947,12 +1970,14 @@ model MailAccount {
   @@index([status, lastSyncAt])
 }
 
-/** A person's Google or Outlook calendar (5.16). Meetings and calls go out; changes and other busy times come back. */
+/**
+ * A person's Google or Outlook calendar (5.16). Meetings and calls go out; changes and other busy times come back.
+ */
 model CalendarAccount {
   id              String    @id @default(uuid())
   tenantId        String
   userId          String
-  provider        String    // gcal (Google) | mscal (Outlook)
+  provider        String // gcal (Google) | mscal (Outlook)
   email           String
   tokensEncrypted String?
   status          String    @default("active") // active | error | disconnected
@@ -1983,7 +2008,9 @@ model CalendarLink {
   @@index([tenantId, taskId])
 }
 
-/** Time taken by an outside event. Only the time is kept. */
+/**
+ * Time taken by an outside event. Only the time is kept.
+ */
 model CalendarBusy {
   id         String   @id @default(uuid())
   tenantId   String
@@ -1997,7 +2024,9 @@ model CalendarBusy {
   @@index([tenantId, userId, startAt])
 }
 
-/** Territory and field rules: the first match picks the owner, in turn among its people. */
+/**
+ * Territory and field rules: the first match picks the owner, in turn among its people.
+ */
 model RoutingRule {
   id          String   @id @default(uuid())
   tenantId    String
@@ -2033,7 +2062,9 @@ model ScoreRule {
   @@index([tenantId, workspaceId])
 }
 
-/** Rules currently counted in a lead's score. */
+/**
+ * Rules currently counted in a lead's score.
+ */
 model LeadScoreHit {
   id        String   @id @default(uuid())
   tenantId  String
@@ -2046,7 +2077,9 @@ model LeadScoreHit {
   @@index([tenantId, ruleId])
 }
 
-/** A chatbot flow: steps of messages, buttons and questions, run on WhatsApp or website chat. */
+/**
+ * A chatbot flow: steps of messages, buttons and questions, run on WhatsApp or website chat.
+ */
 model ChatFlow {
   id          String   @id @default(uuid())
   tenantId    String
@@ -2080,7 +2113,9 @@ model ChatSession {
   @@index([tenantId, conversationId])
 }
 
-/** A template to send to one lead at a chosen time. */
+/**
+ * A template to send to one lead at a chosen time.
+ */
 model ScheduledMessage {
   id          String    @id @default(uuid())
   tenantId    String
@@ -2098,7 +2133,9 @@ model ScheduledMessage {
   @@index([tenantId, leadId])
 }
 
-/** A chat button for a website. */
+/**
+ * A chat button for a website.
+ */
 model ChatWidget {
   id          String   @id @default(uuid())
   tenantId    String
@@ -2116,13 +2153,15 @@ model ChatWidget {
   @@unique([tenantId, publicKey])
 }
 
-/** The seller's details on invoices, per business line. */
+/**
+ * The seller's details on invoices, per business line.
+ */
 model BillingProfile {
   id            String   @id @default(uuid())
   tenantId      String
   workspaceId   String   @unique
   legalName     String
-  gstin         String?  // empty = not registered, no GST is charged
+  gstin         String? // empty = not registered, no GST is charged
   stateCode     String
   address       String
   email         String?
@@ -2137,7 +2176,9 @@ model BillingProfile {
   @@index([tenantId])
 }
 
-/** Next invoice number per prefix and financial year. */
+/**
+ * Next invoice number per prefix and financial year.
+ */
 model InvoiceSeries {
   id       String @id @default(uuid())
   tenantId String
@@ -2149,43 +2190,43 @@ model InvoiceSeries {
 }
 
 model Invoice {
-  id              String        @id @default(uuid())
+  id              String              @id @default(uuid())
   tenantId        String
   workspaceId     String
   leadId          String
-  lead            Lead          @relation(fields: [leadId], references: [id])
+  lead            Lead                @relation(fields: [leadId], references: [id])
   customerId      String
   quoteId         String?
-  number          String?       // set when issued
+  number          String? // set when issued
   fy              String?
-  status          String        @default("draft") // draft | issued | cancelled
+  status          String              @default("draft") // draft | issued | cancelled
   issuedAt        DateTime?
   dueAt           DateTime?
   placeOfSupply   String
-  seller          Json?         // frozen when issued
+  seller          Json? // frozen when issued
   customerName    String
   customerGstin   String?
   customerAddress String?
-  subtotalPaise   Int           @default(0)
-  discountPaise   Int           @default(0)
-  taxablePaise    Int           @default(0)
-  cgstPaise       Int           @default(0)
-  sgstPaise       Int           @default(0)
-  igstPaise       Int           @default(0)
-  roundOffPaise   Int           @default(0)
-  totalPaise      Int           @default(0)
-  paidPaise       Int           @default(0)
+  subtotalPaise   Int                 @default(0)
+  discountPaise   Int                 @default(0)
+  taxablePaise    Int                 @default(0)
+  cgstPaise       Int                 @default(0)
+  sgstPaise       Int                 @default(0)
+  igstPaise       Int                 @default(0)
+  roundOffPaise   Int                 @default(0)
+  totalPaise      Int                 @default(0)
+  paidPaise       Int                 @default(0)
   notes           String?
   terms           String?
   cancelReason    String?
   cancelledAt     DateTime?
   createdById     String
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
   items           InvoiceItem[]
   paymentLinks    PaymentLink[]
   instalments     InvoiceInstalment[]
-  reminderStage   Int           @default(0)
+  reminderStage   Int                 @default(0)
   lastReminderAt  DateTime?
 
   @@unique([tenantId, number])
@@ -2215,7 +2256,9 @@ model InvoiceItem {
   @@index([tenantId, invoiceId])
 }
 
-/** A link the customer pays an invoice with (Razorpay). */
+/**
+ * A link the customer pays an invoice with (Razorpay).
+ */
 model PaymentLink {
   id          String    @id @default(uuid())
   tenantId    String
@@ -2259,7 +2302,9 @@ model ExpenseCategory {
   @@unique([tenantId, name])
 }
 
-/** A cost. workspaceId empty = organization-wide. A wrong entry is voided, never deleted. */
+/**
+ * A cost. workspaceId empty = organization-wide. A wrong entry is voided, never deleted.
+ */
 model Expense {
   id          String          @id @default(uuid())
   tenantId    String
@@ -2283,7 +2328,9 @@ model Expense {
   @@index([tenantId, workspaceId, spentAt])
 }
 
-/** The public catalogue of one business line. */
+/**
+ * The public catalogue of one business line.
+ */
 model WorkspaceGallery {
   id             String   @id @default(uuid())
   tenantId       String
@@ -2299,7 +2346,9 @@ model WorkspaceGallery {
   @@unique([tenantId, slug])
 }
 
-/** A customer's course, software or service access. expiresAt empty = no end date. Revoked, never deleted. */
+/**
+ * A customer's course, software or service access. expiresAt empty = no end date. Revoked, never deleted.
+ */
 model CustomerAccess {
   id               String    @id @default(uuid())
   tenantId         String
@@ -2332,7 +2381,7 @@ model EmployeeTask {
   tenantId   String
   employeeId String
   employee   Employee  @relation(fields: [employeeId], references: [id])
-  kind       String    // onboarding | exit
+  kind       String // onboarding | exit
   title      String
   position   Int       @default(0)
   doneAt     DateTime?
@@ -2342,7 +2391,9 @@ model EmployeeTask {
   @@index([tenantId, employeeId])
 }
 
-/** Stored encrypted through common/storage. Archived, never deleted. */
+/**
+ * Stored encrypted through common/storage. Archived, never deleted.
+ */
 model EmployeeDocument {
   id           String    @id @default(uuid())
   tenantId     String
@@ -2371,7 +2422,9 @@ model HrSetting {
   updatedAt       DateTime @default(now()) @updatedAt
 }
 
-/** Marks a reminder as sent, so daily jobs send each one once. */
+/**
+ * Marks a reminder as sent, so daily jobs send each one once.
+ */
 model ReminderMark {
   id        String   @id @default(uuid())
   tenantId  String
@@ -2478,28 +2531,32 @@ model AttendanceRequest {
   @@index([tenantId, status])
 }
 
-/** Platform-wide settings for self-serve signup and the trial and renewal lifecycle (one row, id "default"). */
+/**
+ * Platform-wide settings for self-serve signup and the trial and renewal lifecycle (one row, id "default").
+ */
 model PlatformSetting {
-  id            String   @id @default("default")
-  signupEnabled Boolean  @default(true)
-  trialDays     Int      @default(14)
-  trialPlanCode String   @default("business")
-  trialLicences Int      @default(5)
-  graceDays     Int      @default(7) // after a trial or paid period ends, before the account pauses
-  sellerName      String? // UBOS's own invoice details
-  sellerGstin     String?
-  sellerStateCode String?
-  sellerAddress   String?
-  sellerEmail     String?
-  invoicePrefix   String   @default("UB")
-  razorpayKeyId   String? // UBOS's own Razorpay account for customers paying UBOS
+  id                       String   @id @default("default")
+  signupEnabled            Boolean  @default(true)
+  trialDays                Int      @default(14)
+  trialPlanCode            String   @default("business")
+  trialLicences            Int      @default(5)
+  graceDays                Int      @default(7) // after a trial or paid period ends, before the account pauses
+  sellerName               String? // UBOS's own invoice details
+  sellerGstin              String?
+  sellerStateCode          String?
+  sellerAddress            String?
+  sellerEmail              String?
+  invoicePrefix            String   @default("UB")
+  razorpayKeyId            String? // UBOS's own Razorpay account for customers paying UBOS
   razorpaySecretEnc        String?
   razorpayWebhookSecretEnc String?
-  razorpayApiBase String? // test stand-in only
-  updatedAt     DateTime @default(now())
+  razorpayApiBase          String? // test stand-in only
+  updatedAt                DateTime @default(now())
 }
 
-/** 6-digit email codes for self-serve signup (only a hash is kept). */
+/**
+ * 6-digit email codes for self-serve signup (only a hash is kept).
+ */
 model SignupCode {
   id        String    @id @default(uuid())
   email     String
@@ -2513,15 +2570,17 @@ model SignupCode {
   @@index([email, createdAt])
 }
 
-/** A visual automation flow: a trigger, then actions, waits and if/else paths (FlowGraph in @ubos/shared). Off until switched on. */
+/**
+ * A visual automation flow: a trigger, then actions, waits and if/else paths (FlowGraph in @ubos/shared). Off until switched on.
+ */
 model AutomationFlow {
   id             String              @id @default(uuid())
   tenantId       String
   workspaceId    String
   name           String
-  trigger        String              // same triggers as rules
+  trigger        String // same triggers as rules
   idleDays       Int?
-  graph          Json                // { steps: FlowNode[] }
+  graph          Json // { steps: FlowNode[] }
   stopWhenClosed Boolean             @default(true) // a lead that is won or lost leaves the flow
   isActive       Boolean             @default(false)
   isArchived     Boolean             @default(false)
@@ -2535,7 +2594,9 @@ model AutomationFlow {
   @@index([tenantId, workspaceId, trigger])
 }
 
-/** One lead's way through a flow: where it is, when it wakes up, and what happened at each step. */
+/**
+ * One lead's way through a flow: where it is, when it wakes up, and what happened at each step.
+ */
 model AutomationFlowRun {
   id        String         @id @default(uuid())
   tenantId  String
@@ -2543,7 +2604,7 @@ model AutomationFlowRun {
   flow      AutomationFlow @relation(fields: [flowId], references: [id])
   leadId    String
   event     String
-  nodeId    String?        // the next step to run (null = finished)
+  nodeId    String? // the next step to run (null = finished)
   status    String         @default("running") // running | waiting | done | failed | stopped
   nextAt    DateTime?
   log       Json           @default("[]") // [{ nodeId, at, result }]
@@ -2555,7 +2616,9 @@ model AutomationFlowRun {
   @@index([status, nextAt])
 }
 
-/** A report emailed as a CSV on a schedule (IST). It runs with the creator's own permissions. */
+/**
+ * A report emailed as a CSV on a schedule (IST). It runs with the creator's own permissions.
+ */
 model ReportSchedule {
   id            String    @id @default(uuid())
   tenantId      String
@@ -2565,10 +2628,10 @@ model ReportSchedule {
   workspaceId   String?
   ownerFilterId String?
   source        String?
-  frequency     String    // daily | weekly | monthly
-  weekday       Int?      // weekly: 0 = Sunday
-  monthDay      Int?      // monthly: 1–28
-  time          String    // HH:MM, IST
+  frequency     String // daily | weekly | monthly
+  weekday       Int? // weekly: 0 = Sunday
+  monthDay      Int? // monthly: 1–28
+  time          String // HH:MM, IST
   recipientIds  String[]  @default([])
   createdById   String
   isActive      Boolean   @default(true)
@@ -2581,11 +2644,13 @@ model ReportSchedule {
   @@index([tenantId, nextRunAt])
 }
 
-/** A saved outgoing HTTP call with {placeholders}, used by the "Call an API" action. Headers are encrypted. */
+/**
+ * A saved outgoing HTTP call with {placeholders}, used by the "Call an API" action. Headers are encrypted.
+ */
 model ApiTemplate {
   id           String    @id @default(uuid())
   tenantId     String
-  workspaceId  String?   // null = every business line
+  workspaceId  String? // null = every business line
   name         String
   method       String    @default("POST")
   url          String
@@ -2601,14 +2666,16 @@ model ApiTemplate {
   @@index([tenantId, workspaceId])
 }
 
-/** One consent event: a customer agreed to or withdrew a purpose or channel. The latest per channel is the current status. */
+/**
+ * One consent event: a customer agreed to or withdrew a purpose or channel. The latest per channel is the current status.
+ */
 model CustomerConsent {
   id            String   @id @default(uuid())
   tenantId      String
   customerId    String
-  channel       String   // processing | marketing | whatsapp | sms | email | call
+  channel       String // processing | marketing | whatsapp | sms | email | call
   granted       Boolean
-  source        String   // web_form | manual | whatsapp_reply | unsubscribe_link | import | api | portal
+  source        String // web_form | manual | whatsapp_reply | unsubscribe_link | import | api | portal
   purpose       String?
   noticeVersion Int?
   ip            String?
@@ -2620,15 +2687,17 @@ model CustomerConsent {
   @@index([tenantId, customerId, createdAt])
 }
 
-/** A data protection request from a person: see their data, correct it, erase it or withdraw consent. */
+/**
+ * A data protection request from a person: see their data, correct it, erase it or withdraw consent.
+ */
 model DataRequest {
   id               String    @id @default(uuid())
   tenantId         String
   customerId       String?
-  kind             String    // access | correction | erase | withdraw
+  kind             String // access | correction | erase | withdraw
   requesterName    String
   requesterContact String
-  via              String    // email | phone | in_person | form | portal
+  via              String // email | phone | in_person | form | portal
   details          String?
   status           String    @default("open") // open | done | rejected
   dueAt            DateTime
@@ -2641,7 +2710,9 @@ model DataRequest {
   @@index([tenantId, status, dueAt])
 }
 
-/** The organization's privacy notice, grievance officer and data request settings. */
+/**
+ * The organization's privacy notice, grievance officer and data request settings.
+ */
 model PrivacySetting {
   id                 String    @id @default(uuid())
   tenantId           String    @unique
@@ -2657,8 +2728,9 @@ model PrivacySetting {
   updatedAt          DateTime  @default(now()) @updatedAt
 }
 
-
-/** One accounting connection per provider (tally | zoho). Zoho tokens are encrypted; mapping and Tally address live in settings. */
+/**
+ * One accounting connection per provider (tally | zoho). Zoho tokens are encrypted; mapping and Tally address live in settings.
+ */
 model AccountingLink {
   id              String    @id @default(uuid())
   tenantId        String
@@ -2678,12 +2750,14 @@ model AccountingLink {
   @@unique([tenantId, provider])
 }
 
-/** What has been sent to (or brought from) an accounting system, so nothing is sent twice. */
+/**
+ * What has been sent to (or brought from) an accounting system, so nothing is sent twice.
+ */
 model AccountingRecord {
   id          String    @id @default(uuid())
   tenantId    String
   provider    String
-  entity      String    // customer | invoice | payment | expense
+  entity      String // customer | invoice | payment | expense
   entityId    String
   externalId  String?
   state       String    @default("synced") // synced | cancelled | failed
@@ -2702,7 +2776,7 @@ model AccountingSyncRun {
   id         String    @id @default(uuid())
   tenantId   String
   provider   String
-  kind       String    // push | pull | export | test
+  kind       String // push | pull | export | test
   trigger    String    @default("manual") // manual | auto
   status     String    @default("running") // running | ok | partial | failed
   counts     Json      @default("{}")
@@ -2719,17 +2793,17 @@ model AccountingSyncRun {
 // Slice 5.3: lead lists. "static" lists hold the leads added to them; "smart" lists (segments) are saved filters that
 // update themselves. workspaceId null = a list across all business lines.
 model LeadList {
-  id          String    @id @default(uuid())
+  id          String           @id @default(uuid())
   tenantId    String
   workspaceId String?
   name        String
   description String?
-  kind        String    // static | smart
-  query       Json      @default("{}") // smart lists: filters as on the leads page
+  kind        String // static | smart
+  query       Json             @default("{}") // smart lists: filters as on the leads page
   ownerId     String
-  isArchived  Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @default(now()) @updatedAt
+  isArchived  Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @default(now()) @updatedAt
   members     LeadListMember[]
 
   @@index([tenantId, workspaceId, isArchived])
@@ -2752,55 +2826,55 @@ model LeadListMember {
 
 // Slice 5.4: customer portal. One settings row per organization.
 model PortalSetting {
-  id            String   @id @default(uuid())
-  tenantId      String   @unique
-  isEnabled     Boolean  @default(false)
-  title         String
-  welcome       String?
-  brandColor    String   @default("#5b3fd6")
-  logoKey       String?
-  logoType      String?
-  supportEmail  String?
-  supportPhone  String?
-  showInvoices  Boolean  @default(true)
-  showTickets   Boolean  @default(true)
-  showAccess    Boolean  @default(true)
-  showDocuments Boolean  @default(true)
-  smsTemplateId String?  // SMS template with one {#var#} for the code; without it codes go by email only
+  id                String   @id @default(uuid())
+  tenantId          String   @unique
+  isEnabled         Boolean  @default(false)
+  title             String
+  welcome           String?
+  brandColor        String   @default("#5b3fd6")
+  logoKey           String?
+  logoType          String?
+  supportEmail      String?
+  supportPhone      String?
+  showInvoices      Boolean  @default(true)
+  showTickets       Boolean  @default(true)
+  showAccess        Boolean  @default(true)
+  showDocuments     Boolean  @default(true)
+  smsTemplateId     String? // SMS template with one {#var#} for the code; without it codes go by email only
   ticketWorkspaceId String? // business line new portal tickets go to when the customer has several
-  updatedById   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @default(now()) @updatedAt
+  updatedById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
 }
 
 // A sign-in code / magic link sent to a customer. Only hashes are kept.
 model PortalLogin {
-  id          String    @id @default(uuid())
-  tenantId    String
-  customerId  String
-  channel     String    // email | sms
-  codeHash    String
-  tokenHash   String    @unique
-  attempts    Int       @default(0)
-  expiresAt   DateTime
-  usedAt      DateTime?
-  ip          String?
-  createdAt   DateTime  @default(now())
+  id         String    @id @default(uuid())
+  tenantId   String
+  customerId String
+  channel    String // email | sms
+  codeHash   String
+  tokenHash  String    @unique
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
 
   @@index([tenantId, customerId, createdAt])
 }
 
 model PortalSession {
-  id          String    @id @default(uuid())
-  tenantId    String
-  customerId  String
-  tokenHash   String    @unique
-  expiresAt   DateTime
-  lastSeenAt  DateTime  @default(now())
-  ip          String?
-  userAgent   String?
-  revokedAt   DateTime?
-  createdAt   DateTime  @default(now())
+  id         String    @id @default(uuid())
+  tenantId   String
+  customerId String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  ip         String?
+  userAgent  String?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([tenantId, customerId])
 }
@@ -2825,17 +2899,17 @@ model PortalDocument {
 
 // Slice 5.13: the forecast of a period as it stood on one day (per owner), so the trend and what moved can be shown.
 model ForecastSnapshot {
-  id           String   @id @default(uuid())
-  tenantId     String
-  periodKey    String   // M2026-11 | Q2026-3
-  day          String   // YYYY-MM-DD (India time)
-  ownerId      String   // the deal owner; "none" for unassigned deals
-  wonPaise     BigInt   @default(0)
-  commitPaise  BigInt   @default(0)
-  bestPaise    BigInt   @default(0)
-  pipelinePaise BigInt  @default(0)
-  weightedPaise BigInt  @default(0)
-  createdAt    DateTime @default(now())
+  id            String   @id @default(uuid())
+  tenantId      String
+  periodKey     String // M2026-11 | Q2026-3
+  day           String // YYYY-MM-DD (India time)
+  ownerId       String // the deal owner; "none" for unassigned deals
+  wonPaise      BigInt   @default(0)
+  commitPaise   BigInt   @default(0)
+  bestPaise     BigInt   @default(0)
+  pipelinePaise BigInt   @default(0)
+  weightedPaise BigInt   @default(0)
+  createdAt     DateTime @default(now())
 
   @@unique([tenantId, periodKey, day, ownerId])
 }
@@ -2844,10 +2918,10 @@ model ForecastSnapshot {
 model ContractTemplate {
   id          String   @id @default(uuid())
   tenantId    String
-  workspaceId String?  // null = every business line
+  workspaceId String? // null = every business line
   name        String
   kind        String   @default("agreement") // agreement | quote | offer_letter | other
-  body        String   // text with {{merge.fields}}
+  body        String // text with {{merge.fields}}
   isArchived  Boolean  @default(false)
   createdById String
   createdAt   DateTime @default(now())
@@ -2857,27 +2931,27 @@ model ContractTemplate {
 }
 
 model Contract {
-  id          String    @id @default(uuid())
+  id          String           @id @default(uuid())
   tenantId    String
   workspaceId String
-  number      String    // C-2026-0001
+  number      String // C-2026-0001
   title       String
-  kind        String    @default("agreement")
+  kind        String           @default("agreement")
   templateId  String?
   leadId      String
   customerId  String
   quoteId     String?
-  body        String    // frozen when sent
-  bodyHash    String?   // SHA-256 of the sent body (shown on the certificate)
-  status      String    @default("draft") // draft | sent | signed | declined | voided
-  sequential  Boolean   @default(true)
+  body        String // frozen when sent
+  bodyHash    String? // SHA-256 of the sent body (shown on the certificate)
+  status      String           @default("draft") // draft | sent | signed | declined | voided
+  sequential  Boolean          @default(true)
   expiresAt   DateTime?
   sentAt      DateTime?
   completedAt DateTime?
   voidReason  String?
   createdById String
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @default(now()) @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @default(now()) @updatedAt
   signers     ContractSigner[]
   events      ContractEvent[]
 
@@ -2888,28 +2962,28 @@ model Contract {
 }
 
 model ContractSigner {
-  id            String    @id @default(uuid())
-  tenantId      String
-  contractId    String
-  contract      Contract  @relation(fields: [contractId], references: [id], onDelete: Cascade)
-  position      Int
-  role          String    @default("customer") // customer | company | witness
-  name          String
-  email         String
-  status        String    @default("pending") // pending | sent | viewed | signed | declined
-  tokenHash     String?   @unique
-  otpHash       String?
-  otpExpiresAt  DateTime?
-  otpAttempts   Int       @default(0)
-  signatureKey  String?   // encrypted PNG in storage (drawn), or null for a typed signature
-  signatureType String?   // drawn | typed
-  typedName     String?
-  signedAt      DateTime?
-  signedIp      String?
-  signedUa      String?
-  viewedAt      DateTime?
+  id             String    @id @default(uuid())
+  tenantId       String
+  contractId     String
+  contract       Contract  @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  position       Int
+  role           String    @default("customer") // customer | company | witness
+  name           String
+  email          String
+  status         String    @default("pending") // pending | sent | viewed | signed | declined
+  tokenHash      String?   @unique
+  otpHash        String?
+  otpExpiresAt   DateTime?
+  otpAttempts    Int       @default(0)
+  signatureKey   String? // encrypted PNG in storage (drawn), or null for a typed signature
+  signatureType  String? // drawn | typed
+  typedName      String?
+  signedAt       DateTime?
+  signedIp       String?
+  signedUa       String?
+  viewedAt       DateTime?
   declinedReason String?
-  createdAt     DateTime  @default(now())
+  createdAt      DateTime  @default(now())
 
   @@index([tenantId, contractId])
 }
@@ -2921,7 +2995,7 @@ model ContractEvent {
   contractId String
   contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
   signerId   String?
-  kind       String   // created | sent | viewed | code_sent | signed | declined | completed | voided | reminded
+  kind       String // created | sent | viewed | code_sent | signed | declined | completed | voided | reminded
   ip         String?
   userAgent  String?
   data       Json?
@@ -2932,44 +3006,44 @@ model ContractEvent {
 
 // Slice 5.6: email campaigns and landing pages.
 model EmailCampaign {
-  id           String    @id @default(uuid())
-  tenantId     String
-  workspaceId  String
-  name         String
-  subject      String
-  preheader    String?
-  blocks       Json      @default("[]")
-  brandColor   String    @default("#5b3fd6")
-  listId       String?   // lead list or segment (5.3); null = every lead of the business line with an email
-  sendMode     String    @default("now") // now | scheduled | best_time
-  scheduledAt  DateTime?
-  status       String    @default("draft") // draft | scheduled | sending | sent | cancelled
-  startedAt    DateTime?
-  finishedAt   DateTime?
-  createdById  String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @default(now()) @updatedAt
-  recipients   EmailRecipient[]
+  id          String           @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  name        String
+  subject     String
+  preheader   String?
+  blocks      Json             @default("[]")
+  brandColor  String           @default("#5b3fd6")
+  listId      String? // lead list or segment (5.3); null = every lead of the business line with an email
+  sendMode    String           @default("now") // now | scheduled | best_time
+  scheduledAt DateTime?
+  status      String           @default("draft") // draft | scheduled | sending | sent | cancelled
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdById String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @default(now()) @updatedAt
+  recipients  EmailRecipient[]
 
   @@index([tenantId, workspaceId, status])
 }
 
 model EmailRecipient {
-  id             String    @id @default(uuid())
+  id             String        @id @default(uuid())
   tenantId       String
   campaignId     String
   campaign       EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   leadId         String
   customerId     String
   email          String
-  token          String    @unique // tracking token in links and the open pixel
-  status         String    @default("queued") // queued | sent | failed | bounced | skipped
+  token          String        @unique // tracking token in links and the open pixel
+  status         String        @default("queued") // queued | sent | failed | bounced | skipped
   sendAt         DateTime
   sentAt         DateTime?
   openedAt       DateTime?
-  openCount      Int       @default(0)
+  openCount      Int           @default(0)
   clickedAt      DateTime?
-  clickCount     Int       @default(0)
+  clickCount     Int           @default(0)
   unsubscribedAt DateTime?
   error          String?
 
@@ -2990,23 +3064,23 @@ model EmailLinkClick {
 }
 
 model LandingPage {
-  id             String    @id @default(uuid())
+  id             String   @id @default(uuid())
   tenantId       String
   workspaceId    String
   slug           String
   title          String
-  blocks         Json      @default("[]")
-  brandColor     String    @default("#5b3fd6")
+  blocks         Json     @default("[]")
+  brandColor     String   @default("#5b3fd6")
   seoTitle       String?
   seoDescription String?
-  customDomain   String?   // shown with DNS steps; works once UBOS is hosted
-  isPublished    Boolean   @default(false)
-  views          Int       @default(0)
-  submissions    Int       @default(0)
-  isArchived     Boolean   @default(false)
+  customDomain   String? // shown with DNS steps; works once UBOS is hosted
+  isPublished    Boolean  @default(false)
+  views          Int      @default(0)
+  submissions    Int      @default(0)
+  isArchived     Boolean  @default(false)
   createdById    String
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @default(now()) @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
 
   @@unique([tenantId, slug])
   @@index([tenantId, workspaceId])
@@ -3020,8 +3094,8 @@ model LeadTouch {
   leadId      String
   kind        String   @default("created") // created | repeat
   via         String?
-  source      String?  // the lead source value at that time
-  channel     String   // facebook | google | seo | email | indiamart | website | … (see CHANNELS)
+  source      String? // the lead source value at that time
+  channel     String // facebook | google | seo | email | indiamart | website | … (see CHANNELS)
   utmSource   String?
   utmMedium   String?
   utmCampaign String?
@@ -3042,7 +3116,7 @@ model AdSpend {
   id          String   @id @default(uuid())
   tenantId    String
   workspaceId String
-  day         String   // YYYY-MM-DD
+  day         String // YYYY-MM-DD
   channel     String
   campaign    String?
   amountPaise Int
@@ -3062,7 +3136,7 @@ model AdSpend {
 model QuickReply {
   id          String   @id @default(uuid())
   tenantId    String
-  workspaceId String?  // null = every business line
+  workspaceId String? // null = every business line
   title       String
   body        String
   isArchived  Boolean  @default(false)
@@ -3076,9 +3150,9 @@ model QuickReply {
 model IvrNumber {
   id               String   @id @default(uuid())
   tenantId         String
-  workspaceId      String   // calls not routed elsewhere go to this business line's team
+  workspaceId      String // calls not routed elsewhere go to this business line's team
   name             String
-  number           String   // the published number (DID)
+  number           String // the published number (DID)
   provider         String   @default("callerdesk")
   routingToken     String   @unique // secret part of the routing URL
   greeting         String?
@@ -3101,18 +3175,18 @@ model IvrNumber {
 
 // What the IVR decided for one call (for the IVR report).
 model IvrEvent {
-  id          String   @id @default(uuid())
-  tenantId    String
-  ivrId       String
-  callSid     String?
-  caller      String?
-  digits      String?
-  option      String?  // the menu option's label
-  action      String   // menu | connect | voicemail | hangup
-  afterHours  Boolean  @default(false)
-  targetIds   String[] @default([])
-  leadId      String?
-  at          DateTime @default(now())
+  id         String   @id @default(uuid())
+  tenantId   String
+  ivrId      String
+  callSid    String?
+  caller     String?
+  digits     String?
+  option     String? // the menu option's label
+  action     String // menu | connect | voicemail | hangup
+  afterHours Boolean  @default(false)
+  targetIds  String[] @default([])
+  leadId     String?
+  at         DateTime @default(now())
 
   @@index([tenantId, ivrId, at])
 }
@@ -3123,7 +3197,7 @@ model AiSetting {
   tenantId     String   @unique
   provider     String   @default("anthropic")
   apiKeyEnc    String?
-  keyHint      String?  // last 4 characters, to recognise the key
+  keyHint      String? // last 4 characters, to recognise the key
   model        String   @default("claude-opus-5-5")
   isEnabled    Boolean  @default(false)
   monthlyLimit Int      @default(500)
@@ -3136,9 +3210,9 @@ model AiRequest {
   id           String   @id @default(uuid())
   tenantId     String
   userId       String?
-  feature      String   // call_summary | write_message | test
+  feature      String // call_summary | write_message | test
   model        String
-  status       String   // ok | error | refused
+  status       String // ok | error | refused
   leadId       String?
   callId       String?
   inputTokens  Int      @default(0)
@@ -3161,7 +3235,7 @@ model Event {
   mode            String              @default("online") // online | in_person
   description     String?
   venue           String?
-  joinUrl         String?             // shown only to confirmed attendees
+  joinUrl         String? // shown only to confirmed attendees
   startsAt        DateTime
   endsAt          DateTime?
   closesAt        DateTime?
@@ -3200,7 +3274,7 @@ model EventRegistration {
   payExpiresAt  DateTime?
   paidAt        DateTime?
   paymentRef    String?
-  paymentMode   String?   // online | cash | upi | other
+  paymentMode   String? // online | cash | upi | other
   checkedInAt   DateTime?
   checkedInById String?
   reminderStage Int       @default(0)
@@ -3223,7 +3297,7 @@ model ClassVideo {
   eventId      String?
   title        String
   description  String?
-  source       String      // upload | youtube | vimeo | drive | zoom | link
+  source       String // upload | youtube | vimeo | drive | zoom | link
   url          String?
   fileKey      String?
   fileBytes    BigInt      @default(0)
@@ -3265,15 +3339,15 @@ model FieldDuty {
   tenantId    String
   workspaceId String
   userId      String
-  day         String      // YYYY-MM-DD (IST) of the start
+  day         String // YYYY-MM-DD (IST) of the start
   startedAt   DateTime
   endedAt     DateTime?
   startLat    Float?
   startLng    Float?
   endLat      Float?
   endLng      Float?
-  endedBy     String?     // user | system (left on too long)
-  km          Float?      // route length, stored when the duty ends
+  endedBy     String? // user | system (left on too long)
+  km          Float? // route length, stored when the duty ends
   source      String      @default("web") // web | mobile
   createdAt   DateTime    @default(now())
   pings       FieldPing[]
@@ -3333,15 +3407,15 @@ model BeatPlan {
 }
 
 model BeatStop {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   tenantId  String
   beatId    String
-  beat      BeatPlan @relation(fields: [beatId], references: [id])
+  beat      BeatPlan  @relation(fields: [beatId], references: [id])
   leadId    String
-  position  Int      @default(0)
+  position  Int       @default(0)
   note      String?
   removedAt DateTime? // taken off the beat; kept so past visits still point at it
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([tenantId, beatId])
 }
@@ -3361,7 +3435,7 @@ model FieldVisit {
   inLat          Float?
   inLng          Float?
   inAccuracyM    Float?
-  placeState     String?   // at_place | away | no_place | no_location
+  placeState     String? // at_place | away | no_place | no_location
   placeMetres    Int?
   checkOutAt     DateTime?
   outLat         Float?
@@ -3382,23 +3456,25 @@ model FieldVisit {
   @@index([tenantId, leadId])
 }
 
-/** Team chat (slice 5.15): business-line and team channels, private groups, direct messages, and a chat about a record. */
+/**
+ * Team chat (slice 5.15): business-line and team channels, private groups, direct messages, and a chat about a record.
+ */
 model ChatChannel {
-  id            String    @id @default(uuid())
+  id            String        @id @default(uuid())
   tenantId      String
-  kind          String    // workspace | team | group | dm | record
+  kind          String // workspace | team | group | dm | record
   name          String?
-  workspaceId   String?   // workspace channels (and groups made inside a business line)
-  teamId        String?   // team channels
-  recordType    String?   // lead | customer | ticket
+  workspaceId   String? // workspace channels (and groups made inside a business line)
+  teamId        String? // team channels
+  recordType    String? // lead | customer | ticket
   recordId      String?
-  dmKey         String?   // the two user ids, sorted, for direct messages
+  dmKey         String? // the two user ids, sorted, for direct messages
   topic         String?
-  isArchived    Boolean   @default(false)
+  isArchived    Boolean       @default(false)
   createdById   String?
   lastMessageAt DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
   members       ChatMember[]
   messages      ChatMessage[]
 
@@ -3406,7 +3482,9 @@ model ChatChannel {
   @@index([tenantId, recordType, recordId])
 }
 
-/** Membership (groups, DMs) and read marks (every channel a person has opened). */
+/**
+ * Membership (groups, DMs) and read marks (every channel a person has opened).
+ */
 model ChatMember {
   id         String      @id @default(uuid())
   tenantId   String
@@ -3424,34 +3502,36 @@ model ChatMember {
 }
 
 model ChatMessage {
-  id         String      @id @default(uuid())
-  tenantId   String
-  channelId  String
-  channel    ChatChannel @relation(fields: [channelId], references: [id])
-  userId     String
-  kind       String      @default("text") // text | file | meeting | system
-  body       String?
-  mentionIds String[]    @default([])
-  replyToId  String?
-  fileKey    String?
-  fileName   String?
-  fileMime   String?
-  fileBytes  Int         @default(0)
-  meetingUrl String?
-  editedAt   DateTime?
-  removedAt  DateTime?   // hidden from the chat, kept for the record
+  id          String      @id @default(uuid())
+  tenantId    String
+  channelId   String
+  channel     ChatChannel @relation(fields: [channelId], references: [id])
+  userId      String
+  kind        String      @default("text") // text | file | meeting | system
+  body        String?
+  mentionIds  String[]    @default([])
+  replyToId   String?
+  fileKey     String?
+  fileName    String?
+  fileMime    String?
+  fileBytes   Int         @default(0)
+  meetingUrl  String?
+  editedAt    DateTime?
+  removedAt   DateTime? // hidden from the chat, kept for the record
   removedById String?
-  createdAt  DateTime    @default(now())
+  createdAt   DateTime    @default(now())
 
   @@index([tenantId, channelId, createdAt])
 }
 
-/** Custom modules (6.1): an object the organization designs, e.g. Property, Vehicle, Course. */
+/**
+ * Custom modules (6.1): an object the organization designs, e.g. Property, Vehicle, Course.
+ */
 model CustomObject {
   id            String        @id @default(uuid())
   tenantId      String
-  key           String        // used in addresses: /app/records/<key>
-  name          String        // singular, e.g. Property
+  key           String // used in addresses: /app/records/<key>
+  name          String // singular, e.g. Property
   pluralName    String
   icon          String        @default("box")
   description   String?
@@ -3475,9 +3555,9 @@ model CustomField {
   object         CustomObject @relation(fields: [objectId], references: [id])
   key            String
   label          String
-  type           String       // see CUSTOM_FIELD_TYPES in @ubos/shared
+  type           String // see CUSTOM_FIELD_TYPES in @ubos/shared
   options        String[]     @default([])
-  targetObjectId String?      // for type "record"
+  targetObjectId String? // for type "record"
   required       Boolean      @default(false)
   showInList     Boolean      @default(true)
   position       Int          @default(0)
@@ -3524,8 +3604,8 @@ model CustomRule {
   tenantId    String
   objectId    String
   name        String
-  trigger     String    // created | updated
-  watchField  String?   // with "updated": only when this field changed
+  trigger     String // created | updated
+  watchField  String? // with "updated": only when this field changed
   conditions  Json      @default("[]")
   actions     Json      @default("[]")
   isActive    Boolean   @default(true)
@@ -3543,18 +3623,18 @@ model CustomRule {
 model Partner {
   id                  String   @id @default(uuid())
   tenantId            String
-  code                String   // P0001
+  code                String // P0001
   name                String
   kind                String   @default("partner") // partner | dealer | referral
   contactName         String?
-  email               String?  // signs in to the partner portal with a code sent here
+  email               String? // signs in to the partner portal with a code sent here
   mobile              String?
   city                String?
   gstin               String?
   commissionPct       Float    @default(0)
   commissionFlatPaise Int      @default(0)
   workspaceIds        String[] @default([]) // business lines they may register leads into (empty = all)
-  managerId           String?  // channel manager: gets their leads, else the business line's assignment rules
+  managerId           String? // channel manager: gets their leads, else the business line's assignment rules
   status              String   @default("active") // active | paused
   notes               String?
   createdById         String
@@ -3566,16 +3646,16 @@ model Partner {
 }
 
 model PartnerLogin {
-  id         String    @id @default(uuid())
-  tenantId   String
-  partnerId  String
-  codeHash   String
-  tokenHash  String    @unique
-  attempts   Int       @default(0)
-  expiresAt  DateTime
-  usedAt     DateTime?
-  ip         String?
-  createdAt  DateTime  @default(now())
+  id        String    @id @default(uuid())
+  tenantId  String
+  partnerId String
+  codeHash  String
+  tokenHash String    @unique
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?
+  createdAt DateTime  @default(now())
 }
 
 model PartnerSession {
@@ -3600,7 +3680,7 @@ model PartnerCommission {
   partnerId   String
   leadId      String
   workspaceId String
-  basePaise   Int       // deal value when won
+  basePaise   Int // deal value when won
   pct         Float
   flatPaise   Int       @default(0)
   amountPaise Int
@@ -3624,7 +3704,7 @@ model TrackingSite {
   name        String
   domains     String[] @default([]) // page views are taken only from these hosts and their subdomains
   publicKey   String   @unique
-  workspaceId String?  // business line the site belongs to (for showing visitors to the right team)
+  workspaceId String? // business line the site belongs to (for showing visitors to the right team)
   isActive    Boolean  @default(true)
   createdById String
   createdAt   DateTime @default(now())
@@ -3637,7 +3717,7 @@ model Visitor {
   id            String    @id @default(uuid())
   tenantId      String
   siteId        String
-  vid           String    // random id kept in the visitor's browser
+  vid           String // random id kept in the visitor's browser
   firstSeenAt   DateTime  @default(now())
   lastSeenAt    DateTime  @default(now())
   visits        Int       @default(1)
@@ -3645,8 +3725,8 @@ model Visitor {
   firstReferrer String?
   firstLanding  String?
   attribution   Json      @default("{}") // UTM tags / click ids of the first visit that had any
-  device        String?   // mobile | desktop
-  leadId        String?   // set when the visitor fills a form or starts a chat
+  device        String? // mobile | desktop
+  leadId        String? // set when the visitor fills a form or starts a chat
   customerId    String?
   identifiedAt  DateTime?
 
@@ -3698,6 +3778,95 @@ model SupportSetting {
   helpIntro         String?
   ticketForm        Boolean  @default(true) // visitors can raise a ticket from the help centre
   updatedAt         DateTime @default(now()) @updatedAt
+
+  @@index([tenantId])
+}
+
+// ── Slice 6.7: Slack and Microsoft Teams ──
+model ChatApp {
+  id             String         @id @default(uuid())
+  tenantId       String
+  provider       String // slack | teams
+  name           String
+  webhookUrlEnc  String? // incoming webhook for alerts (encrypted)
+  secretEnc      String? // Slack signing secret / Teams outgoing webhook token, for /ubos (encrypted)
+  commandKey     String         @unique // public id in the command address
+  includeDetails Boolean        @default(false) // mobile, email and message text in alerts
+  isActive       Boolean        @default(true)
+  failureCount   Int            @default(0)
+  lastStatus     Int?
+  lastError      String?
+  lastSentAt     DateTime?
+  lastCommandAt  DateTime?
+  createdById    String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @default(now()) @updatedAt
+  alerts         ChatAlert[]
+  deliveries     ChatDelivery[]
+  links          ChatUserLink[]
+
+  @@index([tenantId])
+}
+
+model ChatAlert {
+  id          String   @id @default(uuid())
+  tenantId    String
+  appId       String
+  app         ChatApp  @relation(fields: [appId], references: [id], onDelete: Cascade)
+  workspaceId String? // null = every business line
+  events      String[] @default([])
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([appId])
+}
+
+model ChatDelivery {
+  id             String    @id @default(uuid())
+  tenantId       String
+  appId          String
+  app            ChatApp   @relation(fields: [appId], references: [id], onDelete: Cascade)
+  event          String
+  summary        String
+  payload        Json
+  status         String    @default("pending") // pending | delivered | failed
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  responseStatus Int?
+  error          String?
+  createdAt      DateTime  @default(now())
+  deliveredAt    DateTime?
+
+  @@index([tenantId])
+  @@index([status, nextAttemptAt])
+  @@index([appId, createdAt])
+}
+
+model ChatUserLink {
+  id             String    @id @default(uuid())
+  tenantId       String
+  appId          String
+  app            ChatApp   @relation(fields: [appId], references: [id], onDelete: Cascade)
+  externalUserId String
+  externalName   String?
+  userId         String
+  createdAt      DateTime  @default(now())
+  lastUsedAt     DateTime?
+
+  @@unique([appId, externalUserId])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+model ChatLinkCode {
+  id        String    @id @default(uuid())
+  tenantId  String
+  userId    String
+  codeHash  String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([tenantId])
 }
