@@ -51,3 +51,29 @@ Build a new zip, delete `ubos-app/node_modules` and `ubos-app/web`, extract over
 - Prisma client code is the same for both engines; only `new PrismaClient(...)` goes through `createPrismaClient()`.
 - The cPanel package and a normal Docker/VPS install use the same database schema, so a later move to a VPS is a
   `pg_dump` / restore (drop the two extra policies or keep them; they are harmless with BYPASSRLS).
+
+## Automatic deploys from GitHub
+
+`.github/workflows/deploy-cpanel.yml` runs on every push to `main`:
+
+1. Builds the package (the server is too small to build) and commits it to the **`deploy`** branch, together with a
+   `.cpanel.yml` made by `scripts/cpanel/make-cpanel-yml.sh`. The branch only moves forward, so cPanel can always pull.
+2. If the `CPANEL_API_TOKEN` secret is set, calls the cPanel API (`VersionControl/update`, then
+   `VersionControlDeployment/create`) so the server pulls `deploy` and runs `.cpanel.yml`:
+   copy into `~/ubos-app` (never `.env`, `storage/`, logs), `setup-db.mjs` (migrations + access rules), restart both apps.
+   Without the token the branch is still updated and a deploy is two clicks in cPanel → Git Version Control.
+
+Setup, once:
+
+- The workflow has the live server's values built in (`env:` at its top). For another server set repository
+  **Variables** of the same names (`CPANEL_WEB_URL`, `CPANEL_API_URL`, `CPANEL_HOME`, `CPANEL_HOST`, `CPANEL_USER`).
+  **Secret** for the automatic step: `CPANEL_API_TOKEN`.
+- cPanel → Git Version Control → Create: clone `https://github.com/<owner>/<repo>.git` into
+  `/home/<user>/repositories/ubos-deploy`, then Manage → check out branch `deploy`.
+  Private repository: cPanel → SSH Access → generate a key, add its public key to GitHub → repo → Settings →
+  Deploy keys (read-only), clone `git@github.com:<owner>/<repo>.git` instead.
+- cPanel → Security → Manage API Tokens → Create (give it an expiry date) → paste into the GitHub secret.
+  The token can do anything the cPanel account can: keep it only in GitHub secrets and revoke it if it leaks.
+
+Rolling back: cPanel → Git Version Control → Manage → check out an older commit of `deploy` and deploy it, or revert on
+`main`. Migrations only move forward, so roll back code only to builds that share the same database schema.
