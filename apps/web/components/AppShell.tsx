@@ -9,6 +9,7 @@ import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { Bell } from './Bell';
 import { useLive } from '@/lib/live';
 import { Search, PageLink } from './Search';
+import { moduleIcon } from './custom/RecordField';
 
 export interface Me {
   user: { id: string; name: string; email: string };
@@ -112,6 +113,7 @@ const NAV: NavGroup[] = [
     { href: '/app/roles', label: 'Roles & Permissions', icon: 'audit', perm: 'org.user.view' },
     { href: '/app/org', label: 'Org Structure', icon: 'tenants', perm: 'org.user.view' },
     { href: '/app/connected', label: 'Connected accounts', icon: 'share', perm: 'crm.message.send' },
+    { href: '/app/custom-objects', label: 'Custom modules', icon: 'board', perm: 'custom.object.manage' },
     { href: '/app/privacy', label: 'Privacy & data requests', icon: 'lock', perm: 'privacy.manage' },
     { href: '/app/ai', label: 'AI assistant', icon: 'star', perm: 'ai.manage' },
     { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage' },
@@ -177,6 +179,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (chatTimer.current) clearTimeout(chatTimer.current);
     chatTimer.current = setTimeout(loadChatUnread, 1500);
   });
+  // Custom modules (6.1) open to this person here: their own menu group, refreshed when the business line changes.
+  const [modules, setModules] = useState<{ key: string; pluralName: string; icon: string }[]>([]);
+  const canRecords = !!me?.permissions['custom.record.view'];
+  useEffect(() => {
+    if (!canRecords) { setModules([]); return; }
+    api<{ key: string; pluralName: string; icon: string }[]>('/api/v1/custom-objects').then(setModules).catch(() => setModules([]));
+  }, [canRecords, version, me?.currentWorkspaceId]);
   const toggleMenu = () => {
     if (window.matchMedia('(max-width: 860px)').matches) return setOpen(!open);
     const next = !navHidden;
@@ -266,7 +275,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const can = (perm: string) => (perm.startsWith('feature:') ? me.features.includes(perm.slice(8)) : !!me.permissions[perm]);
   const hasOrgRole = me.roles.some((r) => r.workspaceId === null);
 
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !isLink(i) || !i.perm || can(i.perm)) })).filter((g) => g.items.length);
+  const nav: NavGroup[] = modules.length ? [NAV[0], { id: 'custom', title: 'My modules', items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: moduleIcon(m.icon), perm: 'custom.record.view' })) }, ...NAV.slice(1)] : NAV;
+  const groups = nav.map((g) => ({ ...g, items: g.items.filter((i) => !isLink(i) || !i.perm || can(i.perm)) })).filter((g) => g.items.length);
   // The closest matching link is the active one, so /app/hr/assets does not also light up /app/hr.
   const activeHref = groups.flatMap((g) => g.items).filter(isLink).map((i) => i.href).filter((h) => pathname === h || pathname.startsWith(`${h}/`)).sort((x, y) => y.length - x.length)[0];
   const pages: PageLink[] = groups.flatMap((g) => g.items.filter(isLink));

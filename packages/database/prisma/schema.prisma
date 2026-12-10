@@ -3423,3 +3423,96 @@ model ChatMessage {
 
   @@index([tenantId, channelId, createdAt])
 }
+
+/** Custom modules (6.1): an object the organization designs, e.g. Property, Vehicle, Course. */
+model CustomObject {
+  id            String        @id @default(uuid())
+  tenantId      String
+  key           String        // used in addresses: /app/records/<key>
+  name          String        // singular, e.g. Property
+  pluralName    String
+  icon          String        @default("box")
+  description   String?
+  workspaceIds  String[]      @default([]) // business lines that use it; empty = all
+  roleIds       String[]      @default([]) // roles that see it; empty = every role with custom.record.view
+  titleFieldKey String?
+  nextNumber    Int           @default(1)
+  isArchived    Boolean       @default(false)
+  createdById   String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  fields        CustomField[]
+
+  @@unique([tenantId, key])
+}
+
+model CustomField {
+  id             String       @id @default(uuid())
+  tenantId       String
+  objectId       String
+  object         CustomObject @relation(fields: [objectId], references: [id])
+  key            String
+  label          String
+  type           String       // see CUSTOM_FIELD_TYPES in @ubos/shared
+  options        String[]     @default([])
+  targetObjectId String?      // for type "record"
+  required       Boolean      @default(false)
+  showInList     Boolean      @default(true)
+  position       Int          @default(0)
+  isArchived     Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@unique([objectId, key])
+}
+
+model CustomRecord {
+  id          String    @id @default(uuid())
+  tenantId    String
+  objectId    String
+  workspaceId String
+  ownerId     String
+  number      Int
+  title       String
+  data        Json      @default("{}")
+  createdById String
+  deletedAt   DateTime?
+  deletedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([objectId, number])
+  @@index([tenantId, objectId, workspaceId])
+  @@index([tenantId, ownerId])
+}
+
+model CustomRecordLink {
+  id       String @id @default(uuid())
+  tenantId String
+  recordId String
+  fieldKey String
+  kind     String // lead | customer | record
+  targetId String
+
+  @@index([tenantId, kind, targetId])
+  @@index([recordId])
+}
+
+model CustomRule {
+  id          String    @id @default(uuid())
+  tenantId    String
+  objectId    String
+  name        String
+  trigger     String    // created | updated
+  watchField  String?   // with "updated": only when this field changed
+  conditions  Json      @default("[]")
+  actions     Json      @default("[]")
+  isActive    Boolean   @default(true)
+  runs        Int       @default(0)
+  lastRunAt   DateTime?
+  lastError   String?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, objectId])
+}

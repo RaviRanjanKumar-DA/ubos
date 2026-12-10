@@ -69,7 +69,8 @@
     "verify:grid": "node scripts/verify-grid.mjs",
     "verify:chat": "node scripts/verify-chat.mjs",
     "verify:calendar": "node scripts/verify-calendar.mjs",
-    "verify:pricing": "node scripts/verify-pricing.mjs"
+    "verify:pricing": "node scripts/verify-pricing.mjs",
+    "verify:custom": "node scripts/verify-custom.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -13,6 +13,8 @@ import { BookingLinksController, PublicBookingController } from './modules/conne
 import { ConnectCallbackController, ConnectedController, TrackingController } from './modules/connected/connected.controller';
 import { MailService } from './modules/connected/mail.service';
 import { CalendarService } from './modules/connected/calendar.service';
+import { CustomService } from './modules/custom/custom.service';
+import { CustomObjectsController, CustomRecordsController, RelatedRecordsController } from './modules/custom/custom.controller';
 import { CalendarSyncController } from './modules/connected/calendar.controller';
 import { Controller, Get, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
@@ -134,7 +136,7 @@ class HealthController {
     HealthController, AuthController, WorkspacesController, LeadsController,
     IntegrationsController, AuditController, DashboardController, PlatformController,
     SecurityController, OAuthController, UsersController, RolesController, OrgController,
-    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, GridController, ChatController, CalendarSyncController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
+    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
     CustomActionsController, BillingController, SalesController, ProcessController, DealsController, DeveloperController, HooksController, PublicFormsController, PublicApiController, CallsController, CampaignsController, TicketsController, KbController, MobileController, WhatsAppController, MessagingController, UnsubscribeController, AutomationController,
   ],
   providers: [AiService, CampaignSender, SocialInboxService, 
@@ -153,6 +155,7 @@ class HealthController {
     MessagingService,
     MailService,
     CalendarService,
+    CustomService,
     ChatbotService,
     RazorpayWebhooks,
     CollectionsReminders,

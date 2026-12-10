@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
+import { RelatedRecords } from '@/components/custom/RecordField';
 
 interface Lead {
   id: string; workspace: string; workspaceId: string; pipeline: string; stage: string; isWon: boolean; isLost: boolean; lostReason: string | null;
@@ -48,7 +49,7 @@ export default function Customer360Page() {
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
 
-  const { me } = useShell();
+  const { me, can } = useShell();
   // People with an organization-wide role see every business line; the others read through their selected one.
   const orgWide = me.roles.some((r) => r.workspaceId === null);
   const load = useCallback(() => {
@@ -157,6 +158,7 @@ export default function Customer360Page() {
       <AccessPanel customerId={c.id} mobile={c.mobile} name={c.name} />
       <CustomerTickets customerId={c.id} customerName={c.name} />
       <PortalPanel customerId={c.id} />
+      {can('custom.record.view') && <RelatedRecords kind="customer" id={c.id} />}
       <PrivacyPanel customerId={c.id} code={c.code} orgWide={orgWide} onErased={load} />
 
       <div className="card" style={{ marginTop: 14 }}>

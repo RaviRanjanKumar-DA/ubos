@@ -1592,3 +1592,20 @@ select.input.fc-group { width: auto; flex: none; }
 .tier-rows .input { min-width: 0; }
 .quote-lines input[aria-label="Quantity"] { min-width: 64px; }
 .quote-lines input[aria-label="Price"] { min-width: 100px; }
+
+/* Custom modules (6.1) */
+.cr-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 14px; }
+.cr-form .req { color: var(--bad); }
+.cr-lookup { position: relative; }
+.cr-hits { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); max-height: 240px; overflow-y: auto; }
+.cr-hits button { display: block; width: 100%; text-align: left; padding: 8px 10px; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; color: inherit; font: inherit; }
+.cr-hits button:hover, .cr-hits button:focus { background: var(--hover); }
+.cr-detail { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 14px; align-items: start; }
+.cr-values { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 18px; margin: 0; }
+.cr-values dt { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.cr-values dd { margin: 0; overflow-wrap: anywhere; }
+.cr-newfield { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cr-newfield .field { margin-bottom: 0; min-width: 180px; }
+.cr-rule { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cr-ruleform { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+@media (max-width: 860px) { .cr-detail { grid-template-columns: 1fr; } }

@@ -33,3 +33,4 @@ export * from './field';
 export * from './grid';
 export * from './chat';
 export * from './pricing';
+export * from './custom-objects';

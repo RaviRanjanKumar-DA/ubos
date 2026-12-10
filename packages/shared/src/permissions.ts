@@ -81,6 +81,10 @@ export const PERMISSIONS = {
   'integrations.manage': 'Activate / deactivate integrations',
   'integrations.developer': 'API keys and outgoing webhooks (organization-wide)',
   'audit.view': 'View audit log',
+  'custom.object.manage': 'Design custom modules: objects, fields, who sees them, and their rules',
+  'custom.record.view': 'See records of custom modules',
+  'custom.record.edit': 'Add and edit records of custom modules',
+  'custom.record.delete': 'Delete records of custom modules',
 } as const;
 export type PermissionKey = keyof typeof PERMISSIONS;
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as PermissionKey[];
@@ -96,6 +100,7 @@ export const PERMISSION_GROUPS: { label: string; prefix: string }[] = [
   { label: 'Organization', prefix: 'org.' },
   { label: 'Integrations', prefix: 'integrations.' },
   { label: 'Audit', prefix: 'audit.' },
+  { label: 'Custom modules', prefix: 'custom.' },
 ];
 
 /**
@@ -186,6 +191,10 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'process.payment': 'module.crm',
   'integrations.view': 'module.integrations',
   'integrations.manage': 'module.integrations',
+  'custom.object.manage': 'module.crm',
+  'custom.record.view': 'module.crm',
+  'custom.record.edit': 'module.crm',
+  'custom.record.delete': 'module.crm',
 };
 
 export interface RoleTemplate {
@@ -239,6 +248,9 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       { key: 'finance.pnl.view', scope: 'WORKSPACE' },
       { key: 'crm.lead.transfer', scope: 'WORKSPACE' },
       { key: 'support.ticket.view', scope: 'WORKSPACE' },
+      { key: 'custom.record.view', scope: 'WORKSPACE' },
+      { key: 'custom.record.edit', scope: 'WORKSPACE' },
+      { key: 'custom.record.delete', scope: 'WORKSPACE' },
       { key: 'support.ticket.work', scope: 'WORKSPACE' },
       { key: 'support.ticket.assign', scope: 'WORKSPACE' },
       { key: 'support.manage', scope: 'WORKSPACE' },
@@ -280,6 +292,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       { key: 'field.manage', scope: 'TEAM' },
       { key: 'crm.booking.manage', scope: 'OWN' },
       { key: 'support.ticket.view', scope: 'TEAM' },
+      { key: 'custom.record.view', scope: 'TEAM' },
+      { key: 'custom.record.edit', scope: 'TEAM' },
       { key: 'support.ticket.work', scope: 'TEAM' },
       { key: 'support.ticket.assign', scope: 'TEAM' },
       { key: 'crm.message.send', scope: 'TEAM' },
@@ -306,6 +320,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       { key: 'crm.quote.manage', scope: 'OWN' },
       { key: 'crm.call.recording', scope: 'OWN' },
       { key: 'support.ticket.view', scope: 'OWN' },
+      { key: 'custom.record.view', scope: 'OWN' },
+      { key: 'custom.record.edit', scope: 'OWN' },
       { key: 'support.ticket.work', scope: 'OWN' },
       { key: 'crm.message.send', scope: 'OWN' },
       { key: 'crm.whatsapp.chat', scope: 'OWN' },
@@ -331,6 +347,9 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       { key: 'integrations.view', scope: 'ORGANIZATION' },
       { key: 'audit.view', scope: 'ORGANIZATION' },
       { key: 'support.ticket.view', scope: 'ORGANIZATION' },
+      { key: 'custom.record.view', scope: 'ORGANIZATION' },
+      { key: 'custom.record.edit', scope: 'ORGANIZATION', isDeny: true },
+      { key: 'custom.record.delete', scope: 'ORGANIZATION', isDeny: true },
       // Explicit denies: an auditor never edits, even if another role would allow it.
       { key: 'crm.lead.create', scope: 'ORGANIZATION', isDeny: true },
       { key: 'crm.lead.update', scope: 'ORGANIZATION', isDeny: true },

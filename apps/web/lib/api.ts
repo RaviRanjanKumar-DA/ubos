@@ -47,7 +47,7 @@ export const session = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  constructor(public status: number, public code: string, message: string, public details?: unknown) {
     super(message);
   }
 }
@@ -80,8 +80,8 @@ async function request<T>(path: string, init: { method: string; headers: Record<
   }
   onHeaders?.(res.headers);
   if (!res.ok) {
-    const b = body as { code?: string; message?: string };
-    throw new ApiError(res.status, b.code ?? 'ERROR', b.message ?? 'Request failed');
+    const b = body as { code?: string; message?: string; details?: unknown };
+    throw new ApiError(res.status, b.code ?? 'ERROR', b.message ?? 'Request failed', b.details);
   }
   return body as T;
 }
