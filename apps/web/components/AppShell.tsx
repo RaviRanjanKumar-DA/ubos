@@ -67,6 +67,7 @@ const NAV: NavGroup[] = [
     { href: '/app/outreach', label: 'SMS & Email', icon: 'mail', perm: 'crm.message.send' },
     { href: '/app/email-campaigns', label: 'Email campaigns', icon: 'megaphone', perm: 'marketing.manage' },
     { href: '/app/landing-pages', label: 'Landing pages', icon: 'form', perm: 'marketing.manage' },
+    { href: '/app/tracking', label: 'Website visitors', icon: 'trend', perm: 'marketing.manage' },
     { href: '/app/lead-rules', label: 'Lead rules', icon: 'funnel', perm: 'crm.routing.manage' },
   ] },
   { id: 'support', title: 'Help desk', items: [

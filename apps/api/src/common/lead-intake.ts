@@ -1,5 +1,5 @@
 import type { Tx } from '@ubos/database';
-import { normalizeMobile, validateCustomFields, type Attribution, type DuplicateMode, type FieldDef } from '@ubos/shared';
+import { companyFromEmail, normalizeMobile, validateCustomFields, type Attribution, type DuplicateMode, type FieldDef } from '@ubos/shared';
 import { recordTouch } from './attribution';
 import { findCustomer, nextCustomerCode } from './customers';
 import { activity, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from './lead-ops';
@@ -75,7 +75,8 @@ export async function intakeLead(tx: Tx, tenantId: string, workspaceId: string, 
   // New lead (new or returning customer).
   let customer = match?.customer ?? null;
   if (!customer) {
-    customer = await tx.customer.create({ data: { tenantId, name, mobile, email, city: input.city ? String(input.city).slice(0, 80) : null, code: await nextCustomerCode(tx) } });
+    const firm = companyFromEmail(email); // 6.4: a business email tells us the company
+    customer = await tx.customer.create({ data: { tenantId, name, mobile, email, city: input.city ? String(input.city).slice(0, 80) : null, code: await nextCustomerCode(tx), company: firm?.company ?? null, companyDomain: firm?.domain ?? null } });
   } else if (mobile && mobile !== customer.mobile && !customer.alternateMobiles.includes(mobile)) {
     customer = await tx.customer.update({ where: { id: customer.id }, data: customer.mobile ? { alternateMobiles: { push: mobile } } : { mobile } });
   }

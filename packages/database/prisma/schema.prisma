@@ -498,6 +498,12 @@ model Customer {
   @@index([tenantId, email])
   @@index([tenantId, panHash])
   language    String?  // preferred language for messages (6.2); picks the template version in this language
+  company       String?   // company name (typed, or guessed from a business email domain) (6.4)
+  companyDomain String?
+  gstLegalName  String?   // from the GST lookup provider, when one is set up
+  gstTradeName  String?
+  gstStatus     String?   // Active | Cancelled | Suspended ...
+  enrichedAt    DateTime?
 }
 
 // History of customer merges; keeps what is needed to undo a merge.
@@ -3598,4 +3604,58 @@ model PartnerCommission {
 
   @@index([tenantId, partnerId, status])
   @@index([tenantId, leadId])
+}
+
+// Website visitor tracking (6.4). A site gets a public key used by its tracking script.
+model TrackingSite {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  domains     String[] @default([]) // page views are taken only from these hosts and their subdomains
+  publicKey   String   @unique
+  workspaceId String?  // business line the site belongs to (for showing visitors to the right team)
+  isActive    Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([tenantId])
+}
+
+model Visitor {
+  id            String    @id @default(uuid())
+  tenantId      String
+  siteId        String
+  vid           String    // random id kept in the visitor's browser
+  firstSeenAt   DateTime  @default(now())
+  lastSeenAt    DateTime  @default(now())
+  visits        Int       @default(1)
+  pageviews     Int       @default(0)
+  firstReferrer String?
+  firstLanding  String?
+  attribution   Json      @default("{}") // UTM tags / click ids of the first visit that had any
+  device        String?   // mobile | desktop
+  leadId        String?   // set when the visitor fills a form or starts a chat
+  customerId    String?
+  identifiedAt  DateTime?
+
+  @@unique([tenantId, vid])
+  @@index([tenantId, siteId, lastSeenAt])
+  @@index([tenantId, leadId])
+  @@index([tenantId, customerId])
+}
+
+model PageView {
+  id        String   @id @default(uuid())
+  tenantId  String
+  visitorId String
+  siteId    String
+  url       String
+  title     String?
+  referrer  String?
+  visitNo   Int      @default(1)
+  at        DateTime @default(now())
+
+  @@index([tenantId, visitorId, at])
+  @@index([tenantId, siteId, at])
 }

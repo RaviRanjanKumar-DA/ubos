@@ -49,7 +49,9 @@ async function bootstrap() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY'); // the API never returns framable HTML
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    // Scripts and pictures that other websites and mail apps load (website tracking, chat button, email open pixel).
+    const embeddable = /^\/public\/(track\/|chat\/[^/]+\/[^/]+\/widget\.js$)|^\/t\/v1\//.test(req.path);
+    res.setHeader('Cross-Origin-Resource-Policy', embeddable ? 'cross-origin' : 'same-site');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(), camera=(), payment=()');
     res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
@@ -57,6 +59,16 @@ async function bootstrap() {
     // Keep authenticated JSON out of shared caches; signed media/download routes opt back in with their own headers.
     if (req.path.startsWith('/api/v1') && !res.getHeader('Cache-Control')) res.setHeader('Cache-Control', 'no-store');
     next();
+  });
+
+  // Website page views arrive as text/plain (navigator.sendBeacon) so browsers send them without a CORS check;
+  // read them here, small, as a string. JSON bodies still go through the normal parser.
+  app.use('/public/track', (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'POST' || !/^text\/plain/i.test(String(req.headers['content-type'] ?? ''))) return next();
+    let data = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk: string) => { data += chunk; if (data.length > 8192) { res.status(413).end(); req.destroy(); } });
+    req.on('end', () => { (req as Request & { body: unknown }).body = data; next(); });
   });
 
   // Global per-IP flood ceiling. Generous — the real protection is the per-account lockout and the stricter

@@ -4,6 +4,7 @@ import { timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { DUPLICATE_MODES, normalizeMobile, type ApiScope, type DuplicateMode, LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../common/db.service';
+import { linkVisitor } from '../common/tracking';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
 import { activity, applyStageChange } from '../common/lead-ops';
@@ -134,6 +135,7 @@ export class PublicFormsController {
       if (out.outcome === 'rejected') throw new BadRequestException({ code: 'INVALID', message: out.errors.join('. ') });
       await this.db.tenant(async (tx) => {
         await tx.leadForm.update({ where: { id: f.id }, data: { submissions: { increment: 1 } } });
+        await linkVisitor(tx, body?._vid, out.leadId, out.customerId, `web form “${f.name}”`); // 6.4: pages seen before the form
         // Sent from a landing page: count the enquiry there too (only a published page that uses this form).
         if (typeof body?._lp === 'string' && /^[a-z0-9-]{1,60}$/.test(body._lp)) {
           const lp = await tx.landingPage.findFirst({ where: { slug: body._lp, isPublished: true, isArchived: false, workspaceId: f.workspaceId }, select: { id: true, blocks: true } });

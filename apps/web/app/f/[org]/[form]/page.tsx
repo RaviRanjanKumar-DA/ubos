@@ -23,7 +23,7 @@ function HostedForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setState({ kind: 'sending' });
-    const utm = { ...Object.fromEntries(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid'].map((k) => [k, params.get(k)]).filter(([, v]) => v)), ...(document.referrer ? { referrer: document.referrer.slice(0, 300) } : {}) };
+    const utm = { ...Object.fromEntries(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid'].map((k) => [k, params.get(k)]).filter(([, v]) => v)), ...(document.referrer ? { referrer: document.referrer.slice(0, 300) } : {}), ...(/^[A-Za-z0-9-]{16,64}$/.test(params.get('vid') ?? '') ? { _vid: params.get('vid') } : {}) };
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...utm }) });
       const b = await r.json().catch(() => ({}));

@@ -34,6 +34,7 @@ export const hi: Record<string, string> = {
   'SMS & Email': 'SMS और ईमेल',
   'Email campaigns': 'ईमेल कैंपेन',
   'Landing pages': 'लैंडिंग पेज',
+  'Website visitors': 'वेबसाइट विज़िटर',
   'Lead rules': 'लीड नियम',
   'Tickets': 'टिकट',
   'Knowledge base': 'जानकारी भंडार',

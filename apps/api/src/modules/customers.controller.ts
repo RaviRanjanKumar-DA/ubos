@@ -2,7 +2,8 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
-import { normalizeMobile, LANGUAGE_CODES, type LanguageCode } from '@ubos/shared';
+import { normalizeMobile, parseGstin, validGstin, LANGUAGE_CODES, type LanguageCode } from '@ubos/shared';
+import { enrichChanges, gstLookup } from '../common/tracking';
 import { DbService } from '../common/db.service';
 import { RequirePermission, RequireFeature } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
@@ -23,6 +24,8 @@ const UpdateCustomer = z.object({
   pan: z.string().trim().toUpperCase().regex(PAN_PATTERN, 'PAN must look like ABCDE1234F').nullable().optional().or(z.literal('')),
   priceGroup: z.string().trim().max(40).nullable().optional(), // 5.17: picks the group's price list on quotes
   language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]).nullable().optional(), // 6.2: messages in this language
+  company: z.string().trim().max(160).nullable().optional(), // 6.4
+  gstin: z.string().trim().toUpperCase().refine((g) => !g || validGstin(g), 'This GSTIN is not valid (check the 15 characters)').nullable().optional(),
 });
 const MergeBody = z.object({ primaryId: z.string().uuid(), duplicateId: z.string().uuid(), reason: z.string().trim().max(300).optional() });
 const DismissBody = z.object({ aId: z.string().uuid(), bId: z.string().uuid() });
@@ -176,7 +179,9 @@ export class CustomersController {
       return {
         id: c.id, code: c.code, name: c.name, mobile: contact(fa, 'mobile', c.mobile), alternateMobiles: contacts(fa, 'mobile', c.alternateMobiles),
         email: contact(fa, 'email', c.email), alternateEmails: contacts(fa, 'email', c.alternateEmails), city: c.city,
-        pan: maskPan(c.panLast4), hasPan: !!c.panHash, createdAt: c.createdAt, priceGroup: c.priceGroup, language: c.language, canSetPriceGroup: !!auth().permissions['crm.product.manage'],
+        pan: maskPan(c.panLast4), hasPan: !!c.panHash, createdAt: c.createdAt, priceGroup: c.priceGroup, language: c.language,
+        company: c.company, companyDomain: c.companyDomain, gstin: c.gstin, stateCode: c.stateCode, billingAddress: c.billingAddress, gstLegalName: c.gstLegalName, gstTradeName: c.gstTradeName, gstStatus: c.gstStatus, enrichedAt: c.enrichedAt,
+        canSetPriceGroup: !!auth().permissions['crm.product.manage'],
         primaryRm: c.primaryRmId ? { id: c.primaryRmId, name: users.get(c.primaryRmId) ?? '?' } : null,
         firstSource: bySource[0]?.source ?? null,
         lastSource: bySource[bySource.length - 1]?.source ?? null,
@@ -197,6 +202,32 @@ export class CustomersController {
           id: m.id, at: m.createdAt, undoneAt: m.undoneAt, reason: m.reason,
           duplicate: mergedCustomers.get(m.duplicateId) ?? { id: m.duplicateId, code: '?', name: '?' }, leadsMoved: m.movedLeadIds.length,
         })),
+      };
+    });
+  }
+
+  /**
+   * Fills the company details (6.4): company name and domain from a business email, state and holder type from the
+   * GSTIN, and legal name, trade name, status and address from the GST lookup provider when one is set up. Only blank
+   * fields are filled; the GST status is refreshed each time.
+   */
+  @Post(':id/enrich')
+  @HttpCode(200)
+  @RequirePermission('crm.customer.update')
+  async enrich(@Param('id') id: string) {
+    const c = await this.db.tenant((tx) => this.visibleCustomer(tx, id));
+    const g = parseGstin(c.gstin);
+    const lookup = g.valid ? await gstLookup(g.gstin) : null;
+    return this.db.tenant(async (tx) => {
+      const fresh = await this.visibleCustomer(tx, id);
+      const data = enrichChanges(fresh, lookup && typeof lookup === 'object' ? lookup : null);
+      const filled = Object.keys(data);
+      data.enrichedAt = new Date();
+      await tx.customer.update({ where: { id }, data });
+      if (filled.length) await this.db.audit(tx, { entity: 'customer', entityId: id, action: 'customer.enriched', newValue: Object.fromEntries(filled.map((k) => [k, (data as Record<string, unknown>)[k] ?? null])) as Prisma.InputJsonValue });
+      return {
+        filled, gst: g.valid ? { state: g.state, pan: g.pan, holderType: g.holderType } : null,
+        lookup: !g.valid ? (c.gstin ? 'invalid_gstin' : 'no_gstin') : typeof lookup === 'string' ? lookup : 'done',
       };
     });
   }
@@ -255,6 +286,12 @@ export class CustomersController {
         old.pan = maskPan(c.panLast4); // audit never contains the full PAN
       }
       if (input.language !== undefined && (input.language || null) !== c.language) { data.language = input.language || null; changes.language = data.language; old.language = c.language; }
+      if (input.company !== undefined && (input.company || null) !== c.company) { data.company = input.company || null; changes.company = data.company; old.company = c.company; }
+      if (input.gstin !== undefined && (input.gstin || null) !== c.gstin) {
+        data.gstin = input.gstin || null; changes.gstin = data.gstin; old.gstin = c.gstin;
+        if (input.gstin) data.stateCode = input.gstin.slice(0, 2); // the GSTIN decides the place of supply
+        else { data.gstLegalName = null; data.gstTradeName = null; data.gstStatus = null; }
+      }
       if (input.priceGroup !== undefined && (input.priceGroup || null) !== c.priceGroup) {
         // A price group changes prices, so only people who manage prices may set it.
         if (!auth().permissions['crm.product.manage']) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only people who manage prices can change a customer\'s price group' });

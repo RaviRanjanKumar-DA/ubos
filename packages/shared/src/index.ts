@@ -36,3 +36,4 @@ export * from './pricing';
 export * from './custom-objects';
 export * from './languages';
 export * from './partners';
+export * from './enrich';

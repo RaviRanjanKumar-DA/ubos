@@ -72,7 +72,8 @@
     "verify:pricing": "node scripts/verify-pricing.mjs",
     "verify:custom": "node scripts/verify-custom.mjs",
     "verify:languages": "node scripts/verify-languages.mjs",
-    "verify:partners": "node scripts/verify-partners.mjs"
+    "verify:partners": "node scripts/verify-partners.mjs",
+    "verify:tracking": "node scripts/verify-tracking.mjs"
   },
   "engines": {
     "node": ">=20"

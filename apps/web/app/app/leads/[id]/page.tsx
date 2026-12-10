@@ -23,6 +23,7 @@ import { RecordingPlayer, CHANNEL } from '@/components/calls/Player';
 import { useLive } from '@/lib/live';
 import { RelatedRecords } from '@/components/custom/RecordField';
 import { LeadPartner } from '@/components/partners/LeadPartner';
+import { LeadJourney } from '@/components/tracking/LeadJourney';
 
 interface Activity { recording?: boolean; mentions?: string[]; id: string; type: string; disposition: string | null; connected: boolean | null; durationSec: number | null; remark: string | null; data: Record<string, unknown> | null; user: string | null; at: string }
 interface FollowUp { id: string; dueAt: string; note: string | null; doneAt: string | null; outcome: string | null; user: string | null }
@@ -278,6 +279,7 @@ function LeadPage() {
       <LeadMove leadId={lead.id} workspace={lead.workspace.id} />
       {can('custom.record.view') && <RelatedRecords kind="lead" id={lead.id} workspace={lead.workspace.id} />}
       <LeadPartner leadId={lead.id} workspace={lead.workspace.id} />
+      <LeadJourney leadId={lead.id} workspace={lead.workspace.id} />
       <AccessPanel customerId={lead.customerId} leadId={lead.id} workspace={lead.workspace.id} mobile={lead.mobile} name={lead.name} />
       {!tabParam && <div className="lead-deals">{deals}</div>}
       {losing && ws && <LostDialog ws={ws} name={lead.name} onClose={() => setLosing(null)} onPick={(r) => moveTo(losing, r)} />}
