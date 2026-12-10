@@ -10,3 +10,8 @@ coverage/
 
 # Encrypted recordings / attachments (local storage driver)
 storage/
+
+# cPanel package build (scripts/cpanel/build-package.sh)
+dist-cpanel/
+dist-seed/
+packages/database/prisma/schema.cpanel.prisma
