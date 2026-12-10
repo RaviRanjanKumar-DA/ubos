@@ -1,3 +1,4 @@
+import { addToList, removeFromList } from '../../common/lead-lists';
 import { rescoreLead } from '../../common/lead-rules';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { firstStep, locate, matchesConditions, nextStep, type FlowGraph, type RuleCondition, LIVE_TENANT_STATUSES } from '@ubos/shared';
@@ -9,7 +10,7 @@ import { callApiTemplate } from '../../common/api-templates';
 import { MessagingService } from '../messaging/messaging.service';
 import { WhatsAppService } from '../whatsapp/whatsapp.service';
 
-export interface RuleAction { type: string; userId?: string; stageId?: string; status?: string; labelId?: string; title?: string; dueHours?: number; text?: string; templateId?: string; sequenceId?: string; apiTemplateId?: string }
+export interface RuleAction { type: string; userId?: string; stageId?: string; status?: string; labelId?: string; title?: string; dueHours?: number; text?: string; templateId?: string; sequenceId?: string; apiTemplateId?: string; listId?: string }
 interface Rule { id: string; tenantId: string; workspaceId: string; name: string; conditions: unknown; actions: unknown; createdById: string }
 interface Step { delayHours: number; templateId: string }
 interface Flow { id: string; tenantId: string; workspaceId: string; name: string; trigger: string; graph: unknown; stopWhenClosed: boolean; createdById: string; idleDays?: number | null }
@@ -108,7 +109,7 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     const lead = await this.db.tenant((tx) => tx.lead.findUnique({ where: { id: leadId }, include: { customer: true } }));
     if (!lead || lead.deletedAt) return null;
     const cf = Object.fromEntries(Object.entries((lead.customFields ?? {}) as Record<string, unknown>).map(([k, v]) => [`cf:${k}`, v]));
-    return { lead, values: { ...cf, source: lead.source, status: lead.status, stage: data.to ?? lead.stageId, owner: lead.ownerId, score: lead.score, city: lead.customer.city } as Record<string, unknown> };
+    return { lead, values: { ...cf, source: lead.source, status: lead.status, stage: data.to ?? lead.stageId, owner: lead.ownerId, score: lead.score, city: lead.customer.city, list: data.listId } as Record<string, unknown> };
   }
 
   /** Puts a lead into a flow, unless it is already in it. */
@@ -187,7 +188,7 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
     const lead = await this.db.tenant((tx) => tx.lead.findUnique({ where: { id: leadId }, include: { customer: true } }));
     if (!lead || lead.deletedAt || lead.workspaceId !== rule.workspaceId) return;
     const cf = Object.fromEntries(Object.entries((lead.customFields ?? {}) as Record<string, unknown>).map(([k, v]) => [`cf:${k}`, v]));
-    const values = { ...cf, source: lead.source, status: lead.status, stage: data.to ?? lead.stageId, owner: lead.ownerId, score: lead.score, city: lead.customer.city };
+    const values = { ...cf, source: lead.source, status: lead.status, stage: data.to ?? lead.stageId, owner: lead.ownerId, score: lead.score, city: lead.customer.city, list: data.listId };
     if (!matchesConditions(rule.conditions as RuleCondition[], values)) return;
     const done: string[] = [];
     let error: string | null = null;
@@ -267,6 +268,17 @@ export class AutomationService implements OnModuleInit, OnModuleDestroy {
           return 'owner notified';
         }
         case 'enroll_sequence': return this.enroll(tx, rule.tenantId, leadId, a.sequenceId ?? '', actor);
+        case 'add_to_list':
+        case 'remove_from_list': {
+          const list = await tx.leadList.findFirst({ where: { id: a.listId ?? '', isArchived: false } });
+          if (!list) throw new Error('List not found');
+          if (list.kind !== 'static') throw new Error('Segments fill themselves; choose a static list');
+          if (list.workspaceId && list.workspaceId !== lead.workspaceId) throw new Error('That list belongs to another business line');
+          const changed = a.type === 'add_to_list'
+            ? await addToList(tx, list, [leadId], actor, 'automation')
+            : await removeFromList(tx, list, [leadId]);
+          return changed ? `${a.type === 'add_to_list' ? 'added to' : 'removed from'} list ${list.name}` : `already ${a.type === 'add_to_list' ? 'in' : 'out of'} list ${list.name}`;
+        }
         default: throw new Error('Unknown action');
       }
     });

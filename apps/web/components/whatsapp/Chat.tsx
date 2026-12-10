@@ -8,8 +8,9 @@ export interface Template { id: string; name: string; language: string; category
 interface Msg { id: string; options?: string[]; direction: string; type: string; body: string | null; templateName: string | null; status: string; error: string | null; at: string; by: string | null }
 export interface Thread {
   id: string; phone: string | null; name: string; leadId: string | null; workspaceId: string | null; assigneeId: string | null; assigneeName: string | null; status: string; unread: number;
-  windowOpen: boolean; optedOut: boolean; messages: Msg[];
+  windowOpen: boolean; optedOut: boolean; messages: Msg[]; channel?: string; replyMode?: 'response' | 'human_agent' | 'closed' | null;
 }
+interface QuickReply { id: string; title: string; body: string }
 const TICK: Record<string, string> = { queued: '…', sent: '✓', delivered: '✓✓', read: '✓✓', failed: '⚠' };
 const time = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -21,10 +22,11 @@ export function ChatThread({ id, workspace, onChange }: { id: string; workspace?
   const [tpl, setTpl] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [quick, setQuick] = useState<QuickReply[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const opts = workspace ? { workspace } : {};
   const load = useCallback(() => api<Thread>(`/api/v1/conversations/${id}`, workspace ? { workspace } : {}).then(setT).catch((e) => setErr(e instanceof Error ? e.message : 'Failed')), [id, workspace]);
-  useEffect(() => { setT(null); setErr(''); load(); api<{ templates: Template[] }>('/api/v1/message-templates', workspace ? { workspace } : {}).then((r) => setTemplates(r.templates)).catch(() => setTemplates([])); }, [load, workspace]);
+  useEffect(() => { setT(null); setErr(''); load(); api<{ templates: Template[] }>('/api/v1/message-templates', workspace ? { workspace } : {}).then((r) => setTemplates(r.templates)).catch(() => setTemplates([])); api<QuickReply[]>('/api/v1/quick-replies', workspace ? { workspace } : {}).then(setQuick).catch(() => setQuick([])); }, [load, workspace]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [t?.messages.length]);
   useLive((e) => { if (e.conversationId === id) load(); });
 
@@ -50,11 +52,15 @@ export function ChatThread({ id, workspace, onChange }: { id: string; workspace?
       </div>
       {err && <div className="error" style={{ marginBottom: 6 }}>{err}</div>}
       {t.windowOpen ? (
-        <form className="row" style={{ flexWrap: 'nowrap' }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) run(() => api(`/api/v1/conversations/${id}/messages`, { method: 'POST', body: { text }, ...opts }), () => setText('')); }}>
-          <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a reply…" aria-label="Reply" maxLength={4096} />
-          <button className="btn" disabled={busy || !text.trim()}>Send</button>
-        </form>
-      ) : t.optedOut ? <div className="notice small">This customer opted out of WhatsApp messages (replied STOP).</div> : (
+        <>
+          {t.replyMode === 'human_agent' && <div className="notice small" style={{ marginBottom: 6 }}>More than 24 hours since the customer’s last message: replies now go with Meta’s “human agent” tag (allowed for 7 days). Answer personally — no offers.</div>}
+          {quick.length > 0 && <div className="chips quick-replies">{quick.map((q) => <button type="button" key={q.id} className="chip" title={q.body} onClick={() => setText(q.body.replace(/\{name\}/g, (t.name.startsWith('+') || / contact$/.test(t.name) ? '' : t.name.split(' ')[0]) || 'there'))}>{q.title}</button>)}</div>}
+          <form className="row" style={{ flexWrap: 'nowrap' }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) run(() => api(`/api/v1/conversations/${id}/messages`, { method: 'POST', body: { text }, ...opts }), () => setText('')); }}>
+            <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a reply…" aria-label="Reply" maxLength={t.channel === 'instagram' ? 1000 : 4096} />
+            <button className="btn" disabled={busy || !text.trim()}>Send</button>
+          </form>
+        </>
+      ) : t.channel === 'messenger' || t.channel === 'instagram' ? <div className="notice small">More than 7 days since the customer’s last message. Meta allows no reply until they write again.</div> : t.optedOut ? <div className="notice small">This customer opted out of WhatsApp messages (replied STOP).</div> : (
         <div>
           <div className="notice small">More than 24 hours since the customer’s last message. WhatsApp allows only an approved template now.</div>
           {t.leadId ? (

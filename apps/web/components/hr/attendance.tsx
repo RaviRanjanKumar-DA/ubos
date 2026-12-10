@@ -38,17 +38,17 @@ export function MonthGrid({ days, today, onPick }: { days: DayRow[]; today: stri
   if (!days.length) return null;
   const lead = (new Date(`${days[0].day}T12:00:00Z`).getUTCDay() + 6) % 7;
   return (
-    <div className="cal">
-      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => <div key={w} className="cal-head">{w}</div>)}
+    <div className="att-cal">
+      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => <div key={w} className="att-cal-head">{w}</div>)}
       {Array.from({ length: lead }, (_, i) => <div key={`b${i}`} />)}
       {days.map((d) => {
         const [tone, label, code] = KIND[d.kind] ?? ['none', d.kind, ''];
         const title = [dayLabel(d.day, true), label, d.holiday, d.leaveCode, d.checkInAt ? `${time(d.checkInAt)} – ${time(d.checkOutAt)}` : '', d.late ? 'Late' : '', d.missedCheckout ? 'No check-out' : '', d.note].filter(Boolean).join(' · ');
         return (
-          <button key={d.day} type="button" title={title} aria-label={title} className={`cal-day t-${tone}${d.day === today ? ' today' : ''}`} disabled={!onPick || d.kind === 'not_employed'} onClick={() => onPick?.(d)}>
-            <span className="cal-num">{Number(d.day.slice(8))}</span>
-            <span className="cal-code">{d.leaveCode && d.kind !== 'present' ? d.leaveCode : code}{d.late && <i className="cal-dot" />}{d.missedCheckout && <i className="cal-dot warn" />}</span>
-            {d.checkInAt && <span className="cal-time">{hhmm(d.checkInAt)}{d.checkOutAt ? `–${hhmm(d.checkOutAt)}` : ''}</span>}
+          <button key={d.day} type="button" title={title} aria-label={title} className={`att-cal-day t-${tone}${d.day === today ? ' today' : ''}`} disabled={!onPick || d.kind === 'not_employed'} onClick={() => onPick?.(d)}>
+            <span className="att-cal-num">{Number(d.day.slice(8))}</span>
+            <span className="att-cal-code">{d.leaveCode && d.kind !== 'present' ? d.leaveCode : code}{d.late && <i className="att-cal-dot" />}{d.missedCheckout && <i className="att-cal-dot warn" />}</span>
+            {d.checkInAt && <span className="att-cal-time">{hhmm(d.checkInAt)}{d.checkOutAt ? `–${hhmm(d.checkOutAt)}` : ''}</span>}
           </button>
         );
       })}

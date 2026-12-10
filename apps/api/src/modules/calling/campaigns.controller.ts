@@ -12,11 +12,12 @@ import { activity, addLeadFollowUp, syncNextFollowUp } from '../../common/lead-o
 import { istStamp } from '../../common/ist';
 import { toCsv } from '@ubos/shared';
 import { createManualCall } from './call-pipeline';
+import { listWhere } from '../../common/lead-filter';
 
 const MAX_LEADS = 5000;
 const CLAIM_MS = 30 * 60_000;
 const list = (n: number) => z.array(z.string().max(60)).max(n).default([]);
-const Filter = z.object({ stageIds: list(50), statuses: list(50), sources: list(50), owners: list(200), dispositions: list(50), contacted: z.enum(['any', 'no', 'yes']).default('any') });
+const Filter = z.object({ stageIds: list(50), statuses: list(50), sources: list(50), owners: list(200), dispositions: list(50), contacted: z.enum(['any', 'no', 'yes']).default('any'), listId: z.string().uuid().nullable().optional() });
 const Settings = { agentIds: z.array(z.string().uuid()).min(1).max(50), maxAttempts: z.number().int().min(1).max(10), retryAfterMin: z.number().int().min(5).max(10_080) };
 const Create = z.object({ name: z.string().trim().min(2).max(80), filter: Filter, maxAttempts: Settings.maxAttempts.default(3), retryAfterMin: Settings.retryAfterMin.default(60), agentIds: Settings.agentIds });
 const Update = z.object({ name: z.string().trim().min(2).max(80).optional(), agentIds: Settings.agentIds.optional(), maxAttempts: Settings.maxAttempts.optional(), retryAfterMin: Settings.retryAfterMin.optional(), status: z.enum(['active', 'paused']).optional(), archived: z.literal(true).optional() });
@@ -33,14 +34,16 @@ export class CampaignsController {
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
-      const [pipelines, opts, users] = await Promise.all([
+      const [pipelines, opts, users, lists] = await Promise.all([
         tx.pipeline.findMany({ where: { workspaceId: ws }, include: { stages: { orderBy: { position: 'asc' } } } }),
         tx.workspaceOption.findMany({ where: { workspaceId: ws, isArchived: false } }),
         this.workspaceUsers(tx, ws),
+        tx.leadList.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, { workspaceId: ws }] }, orderBy: { name: 'asc' }, select: { id: true, name: true, kind: true } }),
       ]);
       const of = (kind: string) => opts.filter((o) => o.kind === kind).map((o) => ({ value: o.value, label: o.label }));
       return {
         canManage: this.canManage(ws), users: users.map((u) => ({ value: u.id, label: u.name })), statuses: of('lead_status'), sources: of('lead_source'), dispositions: of('call_disposition'),
+        lists: lists.map((l) => ({ value: l.id, label: l.kind === 'smart' ? `${l.name} (segment)` : l.name })),
         stages: pipelines.flatMap((p) => p.stages.filter((s) => !s.isWon && !s.isLost).map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${p.name} · ${s.name}` : s.name }))),
       };
     });
@@ -354,6 +357,7 @@ export class CampaignsController {
         ...(f.dispositions.length ? [{ lastDisposition: { in: f.dispositions } }] : []),
         ...(f.owners.length ? [{ OR: [...(f.owners.includes('unassigned') ? [{ ownerId: null }] : []), { ownerId: { in: named } }] }] : []),
         ...(f.contacted === 'no' ? [{ lastActivityAt: null }] : f.contacted === 'yes' ? [{ lastActivityAt: { not: null } }] : []),
+        ...(f.listId ? [await listWhere(tx, f.listId, 'crm.campaign.manage')] : []),
       ],
     };
   }

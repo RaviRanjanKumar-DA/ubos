@@ -2,7 +2,7 @@ import { HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, 
 import { createHash, createHmac } from 'crypto';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
-import { DUPLICATE_MODES, parseCsv, type DuplicateMode, LIVE_TENANT_STATUSES } from '@ubos/shared';
+import { DUPLICATE_MODES, parseCsv, type DuplicateMode, LIVE_TENANT_STATUSES, attributionFrom } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { contextStore, ctx, TenantInfo } from '../common/context';
 import { decrypt, encrypt } from '../auth/crypto';
@@ -21,14 +21,7 @@ export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex'
 const ID_FIELDS = ['UNIQUE_QUERY_ID', 'leadgen_id', 'lead_id', 'enquiry_id', 'id', 'external_id'];
 const asMode = (m: string | undefined): DuplicateMode => (m && m in DUPLICATE_MODES ? (m as DuplicateMode) : 'add_remark');
 
-/** Simple fixed-window limiter per key (in memory; enough for one API instance). */
-const windows = new Map<string, { start: number; count: number }>();
-export function rateLimit(key: string, perMinute: number) {
-  const now = Date.now();
-  const w = windows.get(key);
-  if (!w || now - w.start > 60_000) { windows.set(key, { start: now, count: 1 }); return; }
-  if (++w.count > perMinute) throw new HttpException({ code: 'RATE_LIMITED', message: `Too many requests — at most ${perMinute} a minute` }, 429);
-}
+export { rateLimit } from '../common/rate-limit';
 
 /** Runs `fn` as the organization with this slug (public routes have no signed-in user). */
 export async function asTenant<T>(db: DbService, slug: string, fn: (t: TenantInfo) => Promise<T>): Promise<T> {
@@ -91,7 +84,9 @@ export class IntakeService {
         data: { tenantId: o.tenantId, integrationKey: o.integrationKey, headers: (o.headers ?? {}) as object, body: JSON.stringify(o.record).slice(0, 65_000), externalId: o.externalId, attempts: 1 },
       }));
     try {
-      const r = await this.db.tenant((tx) => intakeLead(tx, o.tenantId, o.workspaceId, o.input, o.mode, o.via));
+      // Where the enquiry came from: what the channel passed, or whatever UTM / click-id fields the raw record carries.
+      const input = o.input.attribution ? o.input : { ...o.input, attribution: attributionFrom(o.record) };
+      const r = await this.db.tenant((tx) => intakeLead(tx, o.tenantId, o.workspaceId, input, o.mode, o.via));
       await this.db.tenant((tx) => tx.webhookInbox.update({
         where: { id: inbox.id },
         data: { status: r.outcome === 'rejected' ? 'failed' : r.outcome === 'skip' ? 'skipped' : 'processed', outcome: r.outcome, leadId: r.leadId, error: r.errors.join('; ') || null, processedAt: new Date() },

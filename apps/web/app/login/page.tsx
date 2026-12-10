@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
+import { AuthAside } from '@/components/AuthAside';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, API_URL, ApiError, LOGIN_ERRORS, session } from '@/lib/api';
 
@@ -112,18 +113,24 @@ function LoginForm() {
   };
 
   const full = { width: '100%', justifyContent: 'center' } as const;
+  // No self-service reset: offer the email code where the organization allows it, otherwise point to the admin.
+  const forgot = () => {
+    setError('');
+    if (methods.includes('email_code')) { setStep('code'); setNotice(''); return; }
+    setNotice('Ask your organization admin to reset your password (Users → Reset password). You will get a temporary password to change after signing in.');
+  };
 
   return (
-    <div className="card">
-      <div className="brand" style={{ padding: '0 0 16px' }}><span className="logo">U</span> UBOS</div>
+    <div className="card auth-card">
+      <h2 className="auth-title">Login to UBOS</h2>
       {error && <div className="error">{error}</div>}
+      {notice && step === 'signin' && <div className="notice">{notice}</div>}
 
       {step === 'org' && (
         <form onSubmit={(e) => { e.preventDefault(); loadMethods(); }}>
-          <h2>Sign in to your organization</h2>
           <div className="field">
-            <label htmlFor="org">Organization code</label>
-            <input id="org" className="input" value={org} onChange={(e) => setOrg(e.target.value)} placeholder="e.g. mycompany" required autoFocus />
+            <label htmlFor="org" className="sr-only">Organization code</label>
+            <input id="org" className="input" value={org} onChange={(e) => setOrg(e.target.value)} placeholder="Organization code (e.g. mycompany)" required autoFocus />
           </div>
           <button className="btn" style={full} disabled={busy}>{busy ? 'Checking…' : 'Continue'}</button>
         </form>
@@ -131,10 +138,23 @@ function LoginForm() {
 
       {step === 'signin' && (
         <>
-          <h2 style={{ marginBottom: 2 }}>{orgName}</h2>
-          <p className="small muted" style={{ marginTop: 0 }}>
-            {org} · <a href="#" onClick={(e) => { e.preventDefault(); setStep('org'); setError(''); }}>change</a>
-          </p>
+          <p className="auth-org"><b>{orgName}</b> <span className="muted">· {org} · <a href="#" onClick={(e) => { e.preventDefault(); setStep('org'); setError(''); setNotice(''); }}>change</a></span></p>
+          {methods.includes('password') && (
+            <form onSubmit={passwordLogin}>
+              <div className="field">
+                <label htmlFor="id" className="sr-only">Email, username or mobile</label>
+                <input id="id" className="input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="Email, username or mobile" autoComplete="username" required autoFocus />
+              </div>
+              <div className="auth-forgot"><a href="#" onClick={(e) => { e.preventDefault(); forgot(); }}>Forgot password?</a></div>
+              <div className="field">
+                <label htmlFor="pw" className="sr-only">Password</label>
+                <input id="pw" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" required />
+              </div>
+              <button className="btn auth-go" style={full} disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
+              <p className="auth-terms">By signing in you agree to the UBOS <a href="/legal/terms" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/legal/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
+            </form>
+          )}
+          {(methods.includes('google') || methods.includes('microsoft') || (methods.includes('email_code') && methods.includes('password'))) && <div className="auth-or"><span>or</span></div>}
           {(methods.includes('google') || methods.includes('microsoft')) && (
             <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
               {methods.includes('google') && (
@@ -149,19 +169,7 @@ function LoginForm() {
               )}
             </div>
           )}
-          {methods.includes('password') && (
-            <form onSubmit={passwordLogin}>
-              <div className="field">
-                <label htmlFor="id">Email, username or mobile</label>
-                <input id="id" className="input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required autoFocus />
-              </div>
-              <div className="field">
-                <label htmlFor="pw">Password</label>
-                <input id="pw" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-              </div>
-              <button className="btn" style={full} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-            </form>
-          )}
+
           {methods.includes('email_code') && (
             <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => { setStep('code'); setNotice(''); setError(''); }}>
               Email me a sign-in code instead
@@ -203,9 +211,11 @@ function LoginForm() {
         </form>
       )}
 
-      <p className="small muted" style={{ marginTop: 16 }}>
-        New to UBOS? <a href="/signup">Start a free trial</a> · Platform staff? <a href="/console/login">Open the Platform Console</a>
-      </p>
+      <div className="auth-new">
+        <p className="muted">New to UBOS?</p>
+        <a className="btn" href="/signup">Start a free trial</a>
+        <p className="small muted">Platform staff? <a href="/console/login">Open the Platform Console</a></p>
+      </div>
     </div>
   );
 }
@@ -213,16 +223,9 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <div className="auth">
-      <div className="pitch">
-        <h1>One system for your whole business</h1>
-        <ul>
-          <li>Leads, calling and WhatsApp in one place</li>
-          <li>Separate workspaces for every business line</li>
-          <li>HR, finance, incentives and audit built in</li>
-        </ul>
-      </div>
+      <AuthAside />
       <div className="form">
-        <div style={{ width: '100%', maxWidth: 380 }}>
+        <div style={{ width: '100%', maxWidth: 500 }}>
           <Suspense fallback={null}>
             <LoginForm />
           </Suspense>

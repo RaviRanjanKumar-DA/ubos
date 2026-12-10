@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { amountInWords, GST_STATES } from '@ubos/shared';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
+import { portalApi } from '@/lib/portal';
 import { inr } from '@/lib/money';
 
 interface Item { id: string; description: string; hsnSac: string | null; qty: number; unitPaise: number; discountPaise: number; gstBp: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; totalPaise: number }
@@ -17,7 +18,13 @@ export default function InvoicePrint() {
   const { id } = useParams<{ id: string }>();
   const [v, setV] = useState<Inv | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => { api<Inv>(`/api/v1/invoices/${id}`).then(setV).catch((e) => setErr(e instanceof ApiError ? e.message : 'Could not load the invoice')); }, [id]);
+  const [portal, setPortal] = useState<string | null>(null);
+  useEffect(() => {
+    // Opened from the customer portal (?portal=<org>): load with the customer's portal session instead.
+    const org = new URLSearchParams(window.location.search).get('portal');
+    setPortal(org);
+    (org ? portalApi<Inv>(org, `/invoices/${id}`) : api<Inv>(`/api/v1/invoices/${id}`)).then(setV).catch((e) => setErr(e instanceof Error ? e.message : 'Could not load the invoice'));
+  }, [id]);
   if (err) return <div className="error" style={{ margin: 24 }}>{err}</div>;
   if (!v) return <div className="muted" style={{ margin: 24 }}>Loading…</div>;
   if (!v.seller || !v.number) return <div className="error" style={{ margin: 24 }}>Issue this invoice before printing it.</div>;
@@ -26,7 +33,7 @@ export default function InvoicePrint() {
   return (
     <div style={{ padding: 24, background: 'var(--bg, #f6f5fa)', minHeight: '100vh' }}>
       <div className="row no-print" style={{ maxWidth: 820, margin: '0 auto 12px', justifyContent: 'space-between' }}>
-        <a className="btn ghost sm" href={`/app/invoices/${v.id}`}>Back to the invoice</a>
+        <a className="btn ghost sm" href={portal ? `/portal/${portal}` : `/app/invoices/${v.id}`}>{portal ? 'Back to the portal' : 'Back to the invoice'}</a>
         <button className="btn sm" onClick={() => window.print()}>Print / Save as PDF</button>
       </div>
       <div className="print-sheet">

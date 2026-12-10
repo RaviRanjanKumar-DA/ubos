@@ -228,7 +228,7 @@ function History() {
                 </tr>,
                 open === o.id && (
                   <tr key={`${o.id}-d`}>
-                    <td colSpan={7} style={{ background: '#faf9fd' }}>
+                    <td colSpan={7} style={{ background: 'var(--surface-2)' }}>
                       {o.items.map((i) => (
                         <div key={i.productCode} className="row small" style={{ justifyContent: 'space-between', maxWidth: 520 }}>
                           <span>{i.quantity} × {i.name} @ {rupees(i.unitPaise)}</span><span>{rupees(i.amountPaise)}</span>

@@ -4,6 +4,8 @@ import { LedgerLink } from '@/components/finance/LedgerLink';
 import { AccessPanel } from '@/components/access/AccessPanel';
 import { askConfirm } from '@/components/Dialogs';
 import { CustomerTickets } from '@/components/support/CustomerTickets';
+import { PrivacyPanel } from '@/components/privacy/PrivacyPanel';
+import { PortalPanel } from '@/components/portal/PortalPanel';
 import { useShell } from '@/components/AppShell';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -151,6 +153,8 @@ export default function Customer360Page() {
       <LedgerLink customerId={c.id} />
       <AccessPanel customerId={c.id} mobile={c.mobile} name={c.name} />
       <CustomerTickets customerId={c.id} customerName={c.name} />
+      <PortalPanel customerId={c.id} />
+      <PrivacyPanel customerId={c.id} code={c.code} orgWide={orgWide} onErased={load} />
 
       <div className="card" style={{ marginTop: 14 }}>
         <h2>Timeline</h2>

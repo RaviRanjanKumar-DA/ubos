@@ -1,3 +1,4 @@
+import { SocialInboxService, type MetaMessagingEvent } from '../whatsapp/social.service';
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Request, Response } from 'express';
@@ -15,8 +16,9 @@ import { scopeFilter } from '../../common/scope';
 import { decrypt, encrypt, randomToken } from '../../auth/crypto';
 import { asTenant, IntakeService } from '../integration-runtime';
 import { clickSignature, MailService } from './mail.service';
-import { connectCallback, isMailProvider, MAIL, mailConfigured, META, webBase, type MailProvider } from './providers';
+import { connectCallback, graph, isMailProvider, MAIL, mailConfigured, META, webBase, type MailProvider } from './providers';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
+import { AccountingService } from '../finance/accounting/accounting.service';
 
 const COOKIE = 'ubos_connect';
 const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -24,12 +26,6 @@ const appSecret = () => process.env.META_APP_SECRET ?? '';
 const PageRoute = z.object({ workspaceId: z.string().uuid(), formRoutes: z.record(z.string().regex(/^\d+$/), z.string().uuid()).default({}) });
 const EmailBody = z.object({ subject: z.string().trim().min(1).max(300), body: z.string().trim().min(1).max(20_000), track: z.boolean().default(true) });
 
-async function graph<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${META.graph()}${path}`, { ...init, signal: AbortSignal.timeout(15_000), headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) } });
-  const body = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
-  if (!res.ok || body.error) throw new Error(body.error?.message ?? `Facebook answered HTTP ${res.status}`);
-  return body;
-}
 
 /** Facebook's answers become lead fields. A question matching a custom field fills it; anything else goes in the remark so nothing is lost. */
 export function leadFromAnswers(a: Record<string, string>, defs: { key: string; label: string }[]) {
@@ -48,7 +44,7 @@ export function leadFromAnswers(a: Record<string, string>, defs: { key: string; 
 }
 
 /** Starting a connection: the signed state travels through the provider; a cookie ties it to this browser, so someone else's link cannot attach an account. */
-async function startState(jwt: JwtService, res: Response, provider: string, verifier: string | null) {
+export async function startState(jwt: JwtService, res: Response, provider: string, verifier: string | null) {
   const nonce = randomToken(16);
   const state = await jwt.signAsync({ nonce, tenant: ctx().tenant!.slug, userId: auth().userId, provider, verifier, typ: 'connect' }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
   res.cookie(COOKIE, nonce, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path: '/connect', maxAge: 600_000 });
@@ -154,6 +150,39 @@ export class ConnectedController {
     } catch (e) { throw new HttpException({ code: 'FACEBOOK_FAILED', message: e instanceof Error ? e.message : 'Facebook could not be reached' }, 502); }
   }
 
+  /**
+   * Messenger (and the linked Instagram account) into the inbox: subscribes the page to messages and sets the business
+   * line new chats belong to. Switching off keeps lead-ad delivery if that is on.
+   */
+  @Patch('facebook/pages/:id/messaging')
+  @RequirePermission('integrations.manage', 'ORGANIZATION')
+  async messaging(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(z.object({ on: z.boolean(), workspaceId: z.string().uuid().optional() }), body);
+    const p = await this.db.tenant(async (tx) => {
+      const page = await this.page(tx, id);
+      const ws = input.workspaceId ?? page.workspaceId;
+      if (input.on && !ws) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose the business line new chats belong to' });
+      if (ws && !(await tx.workspace.findFirst({ where: { id: ws, isArchived: false }, select: { id: true } }))) throw new BadRequestException({ code: 'WORKSPACE_NOT_FOUND', message: 'Choose an active business line' });
+      return { ...page, ws };
+    });
+    if (input.on) {
+      const other = await this.db.platform.metaPage.findFirst({ where: { pageId: p.pageId, messaging: true, tenantId: { not: tenantId() } }, select: { id: true } });
+      if (other) throw new BadRequestException({ code: 'PAGE_TAKEN', message: 'This page already sends its messages to another organization' });
+    }
+    const fields = [...(p.status === 'active' ? ['leadgen'] : []), ...(input.on ? ['messages', 'messaging_postbacks', 'message_echoes'] : [])];
+    const token = decrypt(p.tokenEncrypted!);
+    await (fields.length
+      ? graph(`/${p.pageId}/subscribed_apps`, token, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ subscribed_fields: fields.join(',') }) })
+      : graph(`/${p.pageId}/subscribed_apps`, token, { method: 'DELETE' })
+    ).catch((e) => { throw new HttpException({ code: 'FACEBOOK_FAILED', message: e instanceof Error ? e.message : 'Facebook could not be reached' }, 502); });
+    return this.db.tenant(async (tx) => {
+      const updated = await tx.metaPage.update({ where: { id }, data: { messaging: input.on, ...(p.ws ? { workspaceId: p.ws } : {}) } });
+      await this.db.audit(tx, { entity: 'meta_page', entityId: id, action: input.on ? 'facebook_page.messaging_on' : 'facebook_page.messaging_off', newValue: { page: p.name, instagram: p.igUsername, workspaceId: p.ws } });
+      const { tokenEncrypted: _t, ...safe } = updated;
+      return safe;
+    });
+  }
+
   /** Choosing a business line turns the page on: Facebook starts sending its new leads. */
   @Patch('facebook/pages/:id')
   @RequirePermission('integrations.manage', 'ORGANIZATION')
@@ -206,11 +235,11 @@ export class ConnectedController {
 @Controller('connect')
 export class ConnectCallbackController {
   private readonly log = new Logger('Connect');
-  constructor(private db: DbService, private jwt: JwtService, private intake: IntakeService) {}
+  constructor(private db: DbService, private jwt: JwtService, private intake: IntakeService, private accounting: AccountingService, private social: SocialInboxService) {}
 
   @Get(':provider/callback')
   async callback(@Param('provider') provider: string, @Query() q: Record<string, string>, @Req() req: Request, @Res() res: Response) {
-    const done = (outcome: string) => res.redirect(`${webBase()}/app/connected?result=${encodeURIComponent(outcome)}`);
+    const done = (outcome: string) => res.redirect(`${webBase()}/app/${provider === 'zoho' ? 'accounting' : 'connected'}?result=${encodeURIComponent(outcome)}`);
     try {
       const cookie = req.cookies?.[COOKIE] as string | undefined;
       res.clearCookie(COOKIE, { path: '/connect' });
@@ -224,6 +253,7 @@ export class ConnectCallbackController {
       ctx().auth = await authFor(this.db, info, st.userId, 'connect');
       if (provider === 'facebook') return done(await this.connectFacebook(q.code));
       if (isMailProvider(provider)) return done(await this.connectMail(provider, q.code, st.verifier));
+      if (provider === 'zoho') return done(await this.accounting.connectZoho(q.code, String(st.verifier), st.userId));
       return done('STATE_INVALID');
     } catch (e) {
       this.log.error(e instanceof Error ? e.message : e);
@@ -235,7 +265,7 @@ export class ConnectCallbackController {
     const id = process.env.META_APP_ID!, secret = appSecret();
     const short = await graph<{ access_token: string }>(`/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, redirect_uri: connectCallback('facebook'), code })}`, null);
     const long = await graph<{ access_token: string }>(`/oauth/access_token?${new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: id, client_secret: secret, fb_exchange_token: short.access_token })}`, null);
-    const pages = await graph<{ data?: { id: string; name: string; access_token: string }[] }>('/me/accounts?fields=id,name,access_token&limit=100', long.access_token);
+    const pages = await graph<{ data?: { id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }[] }>('/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100', long.access_token);
     if (!pages.data?.length) return 'NO_PAGES';
     await this.db.tenant(async (tx) => {
       for (const p of pages.data!) {
@@ -243,8 +273,8 @@ export class ConnectCallbackController {
         const before = await tx.metaPage.findUnique({ where: { tenantId_pageId: { tenantId: tenantId(), pageId: p.id } } });
         await tx.metaPage.upsert({
           where: { tenantId_pageId: { tenantId: tenantId(), pageId: p.id } },
-          create: { tenantId: tenantId(), pageId: p.id, name: p.name.slice(0, 200), tokenEncrypted, connectedById: auth().userId },
-          update: { name: p.name.slice(0, 200), tokenEncrypted, connectedById: auth().userId, status: before?.status === 'active' ? 'active' : 'pending' },
+          create: { tenantId: tenantId(), pageId: p.id, name: p.name.slice(0, 200), tokenEncrypted, connectedById: auth().userId, igAccountId: p.instagram_business_account?.id ?? null, igUsername: p.instagram_business_account?.username ?? null },
+          update: { name: p.name.slice(0, 200), tokenEncrypted, connectedById: auth().userId, status: before?.status === 'active' ? 'active' : 'pending', igAccountId: p.instagram_business_account?.id ?? null, igUsername: p.instagram_business_account?.username ?? null },
         });
       }
       await this.db.audit(tx, { entity: 'meta_page', entityId: 'facebook', action: 'facebook_pages.connected', newValue: { pages: pages.data!.map((p) => p.name) } });
@@ -281,10 +311,24 @@ export class ConnectCallbackController {
   /** A failure to fetch a lead answers 502, so Facebook sends it again. A lead we cannot accept is kept in the inbox instead. */
   @Post('meta/webhook')
   @HttpCode(200)
-  async receive(@Req() req: Request & { rawBody?: Buffer }, @Headers('x-hub-signature-256') sig: string | undefined, @Body() body: { object?: string; entry?: { changes?: { field?: string; value?: { page_id?: string | number; form_id?: string | number; leadgen_id?: string | number } }[] }[] }) {
+  async receive(@Req() req: Request & { rawBody?: Buffer }, @Headers('x-hub-signature-256') sig: string | undefined, @Body() body: { object?: string; entry?: { id?: string; messaging?: MetaMessagingEvent[]; changes?: { field?: string; value?: { page_id?: string | number; form_id?: string | number; leadgen_id?: string | number } }[] }[] }) {
     const want = `sha256=${createHmac('sha256', appSecret()).update(req.rawBody ?? Buffer.alloc(0)).digest('hex')}`;
     if (!appSecret() || !sig || !safeEq(want, sig)) throw new UnauthorizedException({ code: 'BAD_SIGNATURE', message: 'Signature does not match' });
     let retry = false;
+    // Messenger (object "page") and Instagram (object "instagram") messages for the inbox.
+    for (const entry of body.entry ?? []) {
+      if (!entry.messaging?.length || !entry.id) continue;
+      const channel = body.object === 'instagram' ? 'instagram' : 'messenger';
+      const page = await this.db.platform.metaPage.findFirst({ where: { messaging: true, status: { not: 'disconnected' }, ...(channel === 'instagram' ? { igAccountId: String(entry.id) } : { pageId: String(entry.id) }) } });
+      if (!page?.tokenEncrypted) continue;
+      const t = await this.db.platform.tenant.findUnique({ where: { id: page.tenantId } });
+      if (!t || !LIVE_TENANT_STATUSES.includes(t.status)) continue;
+      ctx().tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+      for (const ev of entry.messaging) {
+        try { await this.social.receive(page, channel, ev); }
+        catch (e) { retry = true; this.log.error(e instanceof Error ? e.message : e); }
+      }
+    }
     for (const entry of body.entry ?? []) for (const c of entry.changes ?? []) {
       if (c.field !== 'leadgen' || !c.value?.leadgen_id || !c.value.page_id) continue;
       const page = await this.db.platform.metaPage.findFirst({ where: { pageId: String(c.value.page_id), status: 'active' } });

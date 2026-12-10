@@ -75,7 +75,7 @@ export class SecurityController {
       const temporaryPassword = `Ub${randomToken(9)}9`;
       await tx.user.update({
         where: { id },
-        data: { passwordHash: await bcrypt.hash(temporaryPassword, 10), mustChangePassword: true, failedLogins: 0, lockedUntil: null },
+        data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true, failedLogins: 0, lockedUntil: null },
       });
       await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'admin_password_reset' } });
       await this.db.audit(tx, { entity: 'user', entityId: id, action: 'auth.password_reset_by_admin' });

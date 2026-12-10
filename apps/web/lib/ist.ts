@@ -12,3 +12,6 @@ export const toIstInput = (d: Date) => d.toLocaleString('sv-SE', { timeZone: IST
 export const fromIstInput = (v: string) => new Date(`${v.slice(0, 16)}:00${OFFSET}`);
 /** A given hour in India, some days from today. */
 export const istAt = (hour: number, addDays = 0) => new Date(`${istDay(new Date(Date.now() + addDays * 86_400_000))}T${String(hour).padStart(2, '0')}:00:00${OFFSET}`);
+
+/** Sat, 5 Dec 2026, 6:00 pm (India time). */
+export const istWhen = (d: Date | string) => new Date(d).toLocaleString('en-IN', { timeZone: IST, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });

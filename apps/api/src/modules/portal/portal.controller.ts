@@ -1,0 +1,438 @@
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Ip, NotFoundException, Param, Post, Res, StreamableFile, UnauthorizedException } from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import { addWatch, amountInWords, GST_STATES, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
+import type { Prisma, Tx } from '@ubos/database';
+import { DbService } from '../../common/db.service';
+import { ctx } from '../../common/context';
+import { parse } from '../../common/errors';
+import { notify } from '../../common/notify';
+import { storage } from '../../common/storage';
+import { decrypt, keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
+import { Mailer } from '../../auth/mailer';
+import { asTenant, rateLimit } from '../integration-runtime';
+import { webBase } from '../connected/providers';
+import { MessagingService } from '../messaging/messaging.service';
+import { portalPaymentLink } from '../finance/payment-links';
+import { DEFAULT_SLA, ticketStatusChange, type Priority } from '../support/tickets.controller';
+
+const Login = z.object({ identifier: z.string().trim().min(3).max(160) });
+const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), z.object({ token: z.string().min(20).max(100) })]);
+const NewTicket = z.object({ subject: z.string().trim().min(3).max(140), description: z.string().trim().min(3).max(5000), workspaceId: z.string().uuid().optional() });
+const Reply = z.object({ body: z.string().trim().min(1).max(5000) });
+const Progress = z.object({ watchedSeconds: z.number().min(0).max(100_000).optional(), position: z.number().min(0).max(1_000_000).optional(), duration: z.number().min(0).max(1_000_000).optional(), watched: z.boolean().optional() });
+
+const MIN = 60_000;
+type Setting = NonNullable<Awaited<ReturnType<Tx['portalSetting']['findUnique']>>>;
+interface Me { customerId: string; sessionId: string; settings: Setting; title: string }
+
+/** Settings of this organization's portal, or a 404 when it is not switched on. */
+async function enabledSettings(tx: Tx) {
+  const s = await tx.portalSetting.findFirst();
+  if (!s?.isEnabled) throw new NotFoundException({ code: 'PORTAL_OFF', message: 'This customer portal is not available' });
+  return s;
+}
+
+/**
+ * The customer portal API (/portal/v1/:org). Customers sign in with a one-time code or a magic link and then see only
+ * their own records; every query below is pinned to the signed-in customer.
+ */
+@Controller('portal/v1/:org')
+export class PortalController {
+  constructor(private db: DbService, private mailer: Mailer, private messaging: MessagingService) {}
+
+  // ── Public ──
+
+  /** Name, colours and what is shown — the portal's look before sign-in. */
+  @Get()
+  branding(@Param('org') org: string) {
+    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+      const s = await enabledSettings(tx);
+      return {
+        organization: t.name, title: s.title, welcome: s.welcome, brandColor: portalColor(s.brandColor), hasLogo: !!s.logoKey, supportEmail: s.supportEmail, supportPhone: s.supportPhone,
+        smsCodes: !!s.smsTemplateId, show: { invoices: s.showInvoices, tickets: s.showTickets, access: s.showAccess, documents: s.showDocuments },
+      };
+    }));
+  }
+
+  @Get('logo')
+  logo(@Param('org') org: string, @Res({ passthrough: true }) res: Response) {
+    return asTenant(this.db, org, async () => {
+      const s = await this.db.tenant((tx) => enabledSettings(tx));
+      if (!s.logoKey || !s.logoType) throw new NotFoundException({ code: 'NO_LOGO', message: 'No logo' });
+      res.setHeader('Content-Type', s.logoType);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return new StreamableFile(await storage.get(s.logoKey));
+    });
+  }
+
+  /**
+   * Sends a sign-in code (and magic link). The answer is the same whether or not the email / mobile is known, so the
+   * portal cannot be used to find out who is a customer.
+   */
+  @Post('login')
+  @HttpCode(200)
+  login(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string) {
+    const { identifier } = parse(Login, body);
+    const id = portalIdentifier(identifier);
+    if (!id) throw new BadRequestException({ code: 'INVALID_IDENTIFIER', message: 'Enter your email address or mobile number' });
+    return asTenant(this.db, org, async (t) => {
+      rateLimit(`portal-login:${t.id}:${ip}`, 10);
+      rateLimit(`portal-login:${t.id}:${id.value}`, 3);
+      const prep = await this.db.tenant(async (tx) => {
+        const s = await enabledSettings(tx);
+        const where: Prisma.CustomerWhereInput = id.kind === 'email'
+          ? { OR: [{ email: { equals: id.value, mode: 'insensitive' } }, { alternateEmails: { has: id.value } }] }
+          : { OR: [{ mobile: id.value }, { alternateMobiles: { has: id.value } }] };
+        const c = await tx.customer.findFirst({ where: { AND: [where, { mergedIntoId: null, erasedAt: null }] }, orderBy: { updatedAt: 'desc' } });
+        if (!c) return null;
+        // By SMS when they typed a mobile and SMS codes are set up; otherwise to the email on file.
+        const channel = id.kind === 'mobile' && s.smsTemplateId && c.mobile ? 'sms' : c.email ? 'email' : null;
+        if (!channel) return null;
+        const code = randomCode(), token = randomToken(32);
+        const login = await tx.portalLogin.create({ data: { tenantId: t.id, customerId: c.id, channel, codeHash: '', tokenHash: sha256(token), expiresAt: new Date(Date.now() + PORTAL.codeMinutes * MIN), ip } });
+        await tx.portalLogin.update({ where: { id: login.id }, data: { codeHash: keyedHash(`portal:${login.id}:${code}`) } });
+        return { login, code, token, channel, s, to: channel === 'sms' ? c.mobile! : c.email!, name: c.name };
+      });
+      if (!prep) return { challenge: crypto.randomUUID(), minutes: PORTAL.codeMinutes };
+      const link = `${webBase()}/portal/${t.slug}?login=${prep.token}`;
+      try {
+        if (prep.channel === 'sms') await this.messaging.sendCodeSms(prep.s.smsTemplateId!, prep.to, prep.code);
+        else await this.mailer.send(prep.to, `${prep.code} is your sign-in code for ${prep.s.title}`, `Hello ${prep.name},\n\nYour sign-in code for ${prep.s.title} is ${prep.code}\n\nOr open this link to sign in:\n${link}\n\nThe code and link work for ${PORTAL.codeMinutes} minutes. If you did not ask for this, ignore this message.\n\n${t.name}`);
+      } catch {
+        throw new BadRequestException({ code: 'CODE_NOT_SENT', message: 'We could not send the code just now. Please try again in a minute.' });
+      }
+      return { challenge: prep.login.id, minutes: PORTAL.codeMinutes };
+    });
+  }
+
+  /** Checks the code (or magic link) and returns a session token for this device. */
+  @Post('verify')
+  @HttpCode(200)
+  verify(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+    const input = parse(Verify, body);
+    return asTenant(this.db, org, async (t) => {
+      rateLimit(`portal-verify:${t.id}:${ip}`, 20);
+      const out = await this.db.tenant(async (tx) => {
+        await enabledSettings(tx);
+        const bad = new UnauthorizedException({ code: 'CODE_INVALID', message: 'That code is wrong or has expired. Ask for a new one.' });
+        const login = 'token' in input
+          ? await tx.portalLogin.findUnique({ where: { tokenHash: sha256(input.token) } })
+          : await tx.portalLogin.findUnique({ where: { id: input.challenge } });
+        if (!login || login.usedAt || login.expiresAt < new Date() || login.attempts >= PORTAL.maxAttempts) return { error: bad };
+        if ('code' in input && keyedHash(`portal:${login.id}:${input.code}`) !== login.codeHash) {
+          await tx.portalLogin.update({ where: { id: login.id }, data: { attempts: { increment: 1 } } });
+          return { error: bad };
+        }
+        const c = await tx.customer.findUnique({ where: { id: login.customerId } });
+        if (!c || c.erasedAt) return { error: bad };
+        await tx.portalLogin.update({ where: { id: login.id }, data: { usedAt: new Date() } });
+        const token = randomToken(32);
+        const customerId = c.mergedIntoId ?? c.id;
+        await tx.portalSession.create({ data: { tenantId: t.id, customerId, tokenHash: sha256(token), expiresAt: new Date(Date.now() + PORTAL.sessionDays * 86_400_000), ip, userAgent: ua?.slice(0, 300) ?? null } });
+        await this.db.audit(tx, { entity: 'customer', entityId: customerId, action: 'portal.signed_in', newValue: { via: 'token' in input ? 'link' : login.channel }, actorType: 'customer', actorId: customerId });
+        return { token, name: c.name };
+      });
+      if ('error' in out) throw out.error;
+      return out;
+    });
+  }
+
+  // ── Signed in ──
+
+  @Post('logout')
+  @HttpCode(200)
+  logout(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      await tx.portalSession.update({ where: { id: me.sessionId }, data: { revokedAt: new Date() } });
+      return { ok: true };
+    });
+  }
+
+  /** Who is signed in, what they have, and the business lines they can raise a ticket with. */
+  @Get('me')
+  me(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
+      const leads = await tx.lead.findMany({ where: { customerId: me.customerId, deletedAt: null }, select: { workspaceId: true, createdAt: true }, orderBy: { createdAt: 'desc' } });
+      const wsIds = [...new Set(leads.map((l) => l.workspaceId))];
+      const workspaces = await tx.workspace.findMany({ where: { id: { in: wsIds } }, select: { id: true, name: true } });
+      const s = me.settings;
+      const [due, openTickets, active, docs] = await Promise.all([
+        s.showInvoices ? tx.invoice.findMany({ where: { customerId: me.customerId, status: 'issued' }, select: { totalPaise: true, paidPaise: true } }) : [],
+        s.showTickets ? tx.ticket.count({ where: { customerId: me.customerId, status: { in: ['open', 'pending'] } } }) : 0,
+        s.showAccess ? tx.customerAccess.count({ where: { customerId: me.customerId, status: 'active', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }) : 0,
+        s.showDocuments ? tx.portalDocument.count({ where: { customerId: me.customerId, isArchived: false } }) : 0,
+      ]);
+      return {
+        name: c.name, code: c.code, email: c.email, mobile: c.mobile,
+        workspaces: wsIds.map((id) => workspaces.find((w) => w.id === id)).filter(Boolean),
+        summary: { duePaise: due.reduce((n, i) => n + Math.max(0, i.totalPaise - i.paidPaise), 0), openTickets, activeAccess: active, documents: docs },
+      };
+    });
+  }
+
+  @Get('invoices')
+  invoices(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200 });
+      return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.totalPaise - i.paidPaise) : 0 }));
+    });
+  }
+
+  /** One invoice, in the same shape as the printable invoice. */
+  @Get('invoices/:id')
+  invoice(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, include: { items: { orderBy: { position: 'asc' } } } });
+      if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
+      const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
+      const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
+      return { ...safe, customer: c };
+    });
+  }
+
+  /** Opens a Razorpay payment page for what is due (an open link for the same amount is reused). */
+  @Post('invoices/:id/pay')
+  @HttpCode(200)
+  async pay(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: 'issued' }, select: { id: true } });
+      if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
+      return { id: inv.id };
+    }).then(async (r) => {
+      const link = await portalPaymentLink(this.db, r.id);
+      return { url: link.url, amountPaise: link.amountPaise };
+    });
+  }
+
+  @Get('receipts')
+  receipts(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const rows = await tx.payment.findMany({ where: { customerId: me.customerId, receiptNumber: { not: null }, invoiceId: { not: null } }, orderBy: { receivedAt: 'desc' }, take: 200 });
+      const invs = new Map((await tx.invoice.findMany({ where: { id: { in: rows.map((p) => p.invoiceId!) } }, select: { id: true, number: true } })).map((i) => [i.id, i.number]));
+      return rows.map((p) => ({ id: p.id, receiptNumber: p.receiptNumber, amountPaise: p.amountPaise, mode: p.mode, receivedAt: p.receivedAt, isVoided: p.isVoided, invoiceId: p.invoiceId, invoiceNumber: invs.get(p.invoiceId!) ?? null }));
+    });
+  }
+
+  /** One receipt, in the same shape as the printable receipt. */
+  @Get('receipts/:id')
+  receipt(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const p = await tx.payment.findFirst({ where: { id, customerId: me.customerId, receiptNumber: { not: null } } });
+      if (!p?.invoiceId) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Receipt not found' });
+      const inv = await tx.invoice.findUniqueOrThrow({ where: { id: p.invoiceId } });
+      return { receiptNumber: p.receiptNumber, amountPaise: p.amountPaise, words: amountInWords(p.amountPaise), mode: p.mode, reference: p.reference, receivedAt: p.receivedAt, isVoided: p.isVoided, voidReason: p.voidReason, invoice: { id: inv.id, number: inv.number, totalPaise: inv.totalPaise }, customerName: inv.customerName, seller: inv.seller, stateName: GST_STATES[(inv.seller as { stateCode?: string } | null)?.stateCode ?? ''] ?? '', organization: ctx().tenant?.name };
+    });
+  }
+
+  @Get('tickets')
+  tickets(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'tickets');
+      const rows = await tx.ticket.findMany({ where: { customerId: me.customerId }, orderBy: { updatedAt: 'desc' }, take: 200 });
+      return rows.map((t) => ({ id: t.id, number: t.number, subject: t.subject, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt }));
+    });
+  }
+
+  @Get('tickets/:id')
+  ticket(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'tickets');
+      const t = await this.ownTicket(tx, me, id);
+      // The customer sees replies to them and their own messages — never internal notes.
+      const msgs = await tx.ticketMessage.findMany({ where: { ticketId: id, kind: { in: ['reply', 'customer'] } }, orderBy: { createdAt: 'asc' }, take: 500 });
+      return {
+        id: t.id, number: t.number, subject: t.subject, description: t.description, status: t.status, createdAt: t.createdAt,
+        messages: msgs.map((m) => ({ id: m.id, fromCustomer: m.kind === 'customer', body: m.body, createdAt: m.createdAt })),
+      };
+    });
+  }
+
+  /** Raises a ticket in the business line the customer chose (or their latest one). */
+  @Post('tickets')
+  createTicket(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string, @Headers('authorization') authz?: string) {
+    const input = parse(NewTicket, body);
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'tickets');
+      rateLimit(`portal-ticket:${me.customerId}`, 5);
+      const leads = await tx.lead.findMany({ where: { customerId: me.customerId, deletedAt: null }, select: { id: true, workspaceId: true }, orderBy: { createdAt: 'desc' } });
+      const ws = input.workspaceId
+        ? (leads.some((l) => l.workspaceId === input.workspaceId) ? input.workspaceId : null)
+        : leads[0]?.workspaceId ?? me.settings.ticketWorkspaceId;
+      if (!ws) throw new BadRequestException({ code: 'NO_BUSINESS_LINE', message: 'Choose what your question is about' });
+      const priority: Priority = 'normal';
+      const target = (await tx.ticketSla.findUnique({ where: { workspaceId_priority: { workspaceId: ws, priority } } })) ?? DEFAULT_SLA[priority];
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ticket-number:' || current_setting('app.tenant_id')))`;
+      const number = ((await tx.ticket.aggregate({ _max: { number: true } }))._max.number ?? 0) + 1;
+      const now = Date.now();
+      const t = await tx.ticket.create({
+        data: {
+          tenantId: ctx().tenant!.id, workspaceId: ws, number, customerId: me.customerId, leadId: leads.find((l) => l.workspaceId === ws)?.id ?? null, subject: input.subject, description: input.description,
+          priority, source: 'portal', createdById: me.customerId, firstResponseDueAt: new Date(now + target.firstResponseMin * MIN), resolutionDueAt: new Date(now + target.resolutionMin * MIN),
+        },
+      });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'ticket', entityId: t.id, action: 'ticket.created', newValue: { number, via: 'portal', ip }, actorType: 'customer', actorId: me.customerId });
+      return { id: t.id, number };
+    });
+  }
+
+  /** The customer's reply; a ticket waiting on them or marked resolved opens again. */
+  @Post('tickets/:id/messages')
+  reply(@Param('org') org: string, @Param('id') id: string, @Body() body: unknown, @Headers('authorization') authz?: string) {
+    const input = parse(Reply, body);
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'tickets');
+      rateLimit(`portal-reply:${me.customerId}`, 10);
+      const t = await this.ownTicket(tx, me, id);
+      if (t.status === 'closed') throw new BadRequestException({ code: 'TICKET_CLOSED', message: 'This ticket is closed. Please raise a new one.' });
+      const m = await tx.ticketMessage.create({ data: { tenantId: ctx().tenant!.id, ticketId: id, authorId: null, kind: 'customer', body: input.body } });
+      if (t.status === 'pending' || t.status === 'resolved') {
+        await tx.ticket.update({ where: { id }, data: ticketStatusChange(t, 'open') });
+        await tx.ticketMessage.create({ data: { tenantId: ctx().tenant!.id, ticketId: id, authorId: null, kind: 'event', body: `Customer replied — ticket reopened (was ${t.status})` } });
+      } else await tx.ticket.update({ where: { id }, data: { updatedAt: new Date() } });
+      if (t.assigneeId) await notify(tx, [t.assigneeId], { type: 'ticket', title: `Customer replied on ticket #${t.number}`, body: input.body.slice(0, 140), link: `/app/tickets/${id}` });
+      return { id: m.id };
+    });
+  }
+
+  /** Course and software access: what, until when, and the licence key while it is active. */
+  @Get('access')
+  access(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'access');
+      const rows = await tx.customerAccess.findMany({ where: { customerId: me.customerId }, include: { package: { select: { name: true, category: true } } }, orderBy: { startsAt: 'desc' }, take: 200 });
+      const now = new Date();
+      return rows.map((a) => {
+        const state = a.status === 'revoked' ? 'revoked' : a.expiresAt && a.expiresAt < now ? 'expired' : a.startsAt > now ? 'upcoming' : 'active';
+        return {
+          id: a.id, name: a.package.name, category: a.package.category, startsAt: a.startsAt, expiresAt: a.expiresAt, state,
+          daysLeft: a.expiresAt && state === 'active' ? Math.ceil((a.expiresAt.getTime() - now.getTime()) / 86_400_000) : null,
+          licenceKey: state === 'active' && a.licenceEncrypted ? decrypt(a.licenceEncrypted) : null,
+        };
+      });
+    });
+  }
+
+  /** Class videos of the courses this customer can watch now, with how far they got in each. */
+  @Get('videos')
+  videos(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return customerLibrary(tx, me.customerId); });
+  }
+
+  /** Opens a video: counts the view and returns how to play it (our stream, an embedded player, or a link). */
+  @Post('videos/:id/play')
+  @HttpCode(200)
+  play(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'access');
+      const v = await customerVideo(tx, me.customerId, id);
+      const how = playable(v, org.toLowerCase(), me.customerId);
+      const now = new Date();
+      const seen = await tx.videoView.upsert({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } }, create: { tenantId: v.tenantId, videoId: id, customerId: me.customerId, opens: 1 }, update: { opens: { increment: 1 }, lastAt: now } });
+      return { ...how, title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
+    });
+  }
+
+  /** Progress from our player (about every 30 seconds), or "mark as watched" for embedded and linked videos. */
+  @Post('videos/:id/progress')
+  @HttpCode(200)
+  progress(@Param('org') org: string, @Param('id') id: string, @Body() body: unknown, @Headers('authorization') authz?: string) {
+    const input = parse(Progress, body);
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'access');
+      const v = await customerVideo(tx, me.customerId, id);
+      const prev = await tx.videoView.findUnique({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } } });
+      if (!prev) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the video first' });
+      const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : addWatch({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
+      await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: new Date(), ...(next.completed && !prev.completedAt ? { completedAt: new Date() } : {}) } });
+      if (v.source === 'upload' && !v.durationSec && input.duration && input.duration > 0) await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
+      return { percent: next.percent, completed: next.completed };
+    });
+  }
+
+  /** Contracts sent to this customer (signing itself happens through the emailed link). */
+  @Get('contracts')
+  contracts(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'documents');
+      const rows = await tx.contract.findMany({ where: { customerId: me.customerId, status: { in: ['sent', 'signed', 'declined'] } }, include: { signers: { orderBy: { position: 'asc' }, select: { name: true, status: true, signedAt: true } } }, orderBy: { sentAt: 'desc' }, take: 100 });
+      return rows.map((c) => ({ id: c.id, number: c.number, title: c.title, status: c.status, sentAt: c.sentAt, completedAt: c.completedAt, signers: c.signers }));
+    });
+  }
+
+  @Get('contracts/:id')
+  contract(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'documents');
+      const c = await tx.contract.findFirst({ where: { id, customerId: me.customerId, status: { in: ['sent', 'signed', 'declined'] } }, include: { signers: { orderBy: { position: 'asc' } } } });
+      if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Contract not found' });
+      return { id: c.id, number: c.number, title: c.title, body: c.body, bodyHash: c.bodyHash, status: c.status, sentAt: c.sentAt, completedAt: c.completedAt, signers: c.signers.map((s) => ({ name: s.name, role: s.role, status: s.status, signedAt: s.signedAt, typedName: s.typedName, signatureType: s.signatureType })) };
+    });
+  }
+
+  @Get('documents')
+  documents(@Param('org') org: string, @Headers('authorization') authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'documents');
+      const rows = await tx.portalDocument.findMany({ where: { customerId: me.customerId, isArchived: false }, orderBy: { createdAt: 'desc' }, take: 200 });
+      return rows.map((d) => ({ id: d.id, name: d.name, contentType: d.contentType, size: d.size, createdAt: d.createdAt }));
+    });
+  }
+
+  @Get('documents/:id/file')
+  async file(@Param('org') org: string, @Param('id') id: string, @Res({ passthrough: true }) res: Response, @Headers('authorization') authz?: string) {
+    const d = await this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'documents');
+      const d = await tx.portalDocument.findFirst({ where: { id, customerId: me.customerId, isArchived: false } });
+      if (!d) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found' });
+      if (!d.viewedAt) await tx.portalDocument.update({ where: { id }, data: { viewedAt: new Date() } });
+      return d;
+    });
+    res.setHeader('Content-Type', d.contentType);
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(d.name)}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return new StreamableFile(await storage.get(d.fileKey));
+  }
+
+  // ── helpers ──
+
+  /** Runs `fn` for the customer whose session token came with the request. */
+  private signedIn<T>(org: string, authz: string | undefined, fn: (tx: Tx, me: Me) => Promise<T>): Promise<T> {
+    const token = authz?.startsWith('Bearer ') ? authz.slice(7).trim() : '';
+    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+      const settings = await enabledSettings(tx);
+      const out = new UnauthorizedException({ code: 'PORTAL_SIGNED_OUT', message: 'Please sign in again' });
+      if (!token) throw out;
+      const s = await tx.portalSession.findUnique({ where: { tokenHash: sha256(token) } });
+      if (!s || s.revokedAt || s.expiresAt < new Date()) throw out;
+      const c = await tx.customer.findUnique({ where: { id: s.customerId }, select: { id: true, mergedIntoId: true, erasedAt: true } });
+      if (!c || c.erasedAt) throw out;
+      // A customer merged into another keeps working as the surviving record.
+      const customerId = c.mergedIntoId ?? c.id;
+      if (Date.now() - s.lastSeenAt.getTime() > 3_600_000) {
+        await tx.portalSession.update({ where: { id: s.id }, data: { lastSeenAt: new Date(), expiresAt: new Date(Date.now() + PORTAL.sessionDays * 86_400_000), customerId } });
+      }
+      return fn(tx, { customerId, sessionId: s.id, settings, title: t.name });
+    }));
+  }
+
+  private need(me: Me, part: 'invoices' | 'tickets' | 'access' | 'documents') {
+    const on = { invoices: me.settings.showInvoices, tickets: me.settings.showTickets, access: me.settings.showAccess, documents: me.settings.showDocuments }[part];
+    if (!on) throw new NotFoundException({ code: 'PORTAL_PART_OFF', message: 'Not available' });
+  }
+
+  private async ownTicket(tx: Tx, me: Me, id: string) {
+    const t = await tx.ticket.findFirst({ where: { id, customerId: me.customerId } });
+    if (!t) throw new NotFoundException({ code: 'TICKET_NOT_FOUND', message: 'Ticket not found' });
+    return t;
+  }
+}
+

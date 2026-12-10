@@ -1,3 +1,6 @@
+import { SocialInboxService } from './social.service';
+import { intakeLead } from '../../common/lead-intake';
+import { socialReplyMode } from '@ubos/shared';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
@@ -14,13 +17,61 @@ const TemplateBody = z.object({
   name: z.string().trim().regex(/^[a-z0-9_]{1,512}$/, 'Use the template name exactly as approved (lowercase, digits, _)'), language: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/).default('en'),
   category: z.enum(['marketing', 'utility']).default('marketing'), body: z.string().trim().min(1).max(1024), variables: z.array(Variable).max(10).default([]),
 });
-const ListQuery = z.object({ view: z.enum(['mine', 'unassigned', 'all']).default('all'), q: z.string().trim().max(60).optional() });
+const ListQuery = z.object({ view: z.enum(['mine', 'unassigned', 'all']).default('all'), q: z.string().trim().max(60).optional(), channel: z.enum(['all', 'whatsapp', 'messenger', 'instagram', 'webchat']).default('all') });
 
 /** Shared WhatsApp inbox, chat on a lead, templates and broadcasts. */
 @Controller('api/v1')
 @RequireFeature('module.whatsapp')
 export class WhatsAppController {
-  constructor(private db: DbService, private wa: WhatsAppService) {}
+  constructor(private db: DbService, private wa: WhatsAppService, private social: SocialInboxService) {}
+
+  /** A chat without a lead (Messenger / Instagram / website): staff enter the mobile (or email) and the lead is made and linked. */
+  @Post('conversations/:id/lead')
+  @RequirePermission('crm.lead.create')
+  makeLead(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(z.object({ name: z.string().trim().min(2).max(120), mobile: z.string().trim().max(20).optional().or(z.literal('')), email: z.string().trim().email().max(160).optional().or(z.literal('')) }), body);
+    return this.db.tenant(async (tx) => {
+      const conv = await this.conversation(tx, id);
+      if (conv.leadId) throw new BadRequestException({ code: 'HAS_LEAD', message: 'This chat already has a lead' });
+      const ws = conv.workspaceId ?? auth().workspaceId;
+      if (!ws) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose a business line first' });
+      const source = conv.channel === 'instagram' ? 'instagram' : conv.channel === 'messenger' ? 'facebook_messenger' : conv.channel === 'webchat' ? 'website_chat' : 'whatsapp';
+      const res = await intakeLead(tx, tenantId(), ws, { name: input.name, mobile: input.mobile || null, email: input.email || null, source, remark: `Lead made from a ${conv.channel} chat`, attribution: conv.channel === 'instagram' || conv.channel === 'messenger' ? { utm_source: conv.channel === 'instagram' ? 'instagram' : 'facebook', utm_medium: 'dm' } : undefined }, 'add_remark', `${conv.channel} chat`);
+      if (res.outcome === 'rejected') throw new BadRequestException({ code: 'INVALID', message: res.errors.join('. ') });
+      const lead = await tx.lead.findUnique({ where: { id: res.leadId! }, select: { ownerId: true } });
+      await tx.conversation.update({ where: { id }, data: { leadId: res.leadId, customerId: res.customerId, workspaceId: ws, assigneeId: conv.assigneeId ?? lead?.ownerId ?? null } });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'conversation', entityId: id, action: 'conversation.lead_made', newValue: { leadId: res.leadId, outcome: res.outcome } });
+      return { leadId: res.leadId, outcome: res.outcome };
+    });
+  }
+
+  // ── Quick replies (any channel) ──
+
+  @Get('quick-replies')
+  @RequirePermission('crm.whatsapp.chat')
+  quickReplies() {
+    return this.db.tenant((tx) => tx.quickReply.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, ...(auth().workspaceId ? [{ workspaceId: auth().workspaceId }] : [{ workspaceId: { in: auth().accessibleWorkspaceIds } }])] }, orderBy: { title: 'asc' } }));
+  }
+
+  @Post('quick-replies')
+  @RequirePermission('crm.message.manage')
+  addQuickReply(@Body() body: unknown) {
+    const input = parse(z.object({ title: z.string().trim().min(2).max(60), body: z.string().trim().min(1).max(2000), allLines: z.boolean().default(false) }), body);
+    if (!input.allLines && !auth().workspaceId) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose a business line first' });
+    if (input.allLines && auth().permissions['crm.message.manage'] !== 'ORGANIZATION') throw new BadRequestException({ code: 'ORG_ONLY', message: 'Only organization admins can add replies for every business line' });
+    return this.db.tenant(async (tx) => tx.quickReply.create({ data: { tenantId: tenantId(), workspaceId: input.allLines ? null : auth().workspaceId, title: input.title, body: input.body, createdById: auth().userId } }));
+  }
+
+  @Post('quick-replies/:id/archive')
+  @RequirePermission('crm.message.manage')
+  archiveQuickReply(@Param('id') id: string) {
+    return this.db.tenant(async (tx) => {
+      const q = await tx.quickReply.findUnique({ where: { id } });
+      if (!q || (q.workspaceId && !auth().accessibleWorkspaceIds.includes(q.workspaceId))) throw new BadRequestException({ code: 'NOT_FOUND', message: 'Reply not found' });
+      await tx.quickReply.update({ where: { id }, data: { isArchived: true } });
+      return { ok: true };
+    });
+  }
 
   @Get('conversations')
   @RequirePermission('crm.whatsapp.chat')
@@ -30,7 +81,7 @@ export class WhatsAppController {
       const me = auth().userId;
       const where: Prisma.ConversationWhereInput = {
         AND: [await this.visible(tx),
-          { channel: { in: ['whatsapp', 'webchat'] } },
+          q.channel === 'all' ? { channel: { in: ['whatsapp', 'webchat', 'messenger', 'instagram'] } } : { channel: q.channel },
           q.view === 'mine' ? { assigneeId: me } : q.view === 'unassigned' ? { assigneeId: null } : {},
           q.q ? { OR: [{ waId: { contains: q.q.replace(/\D/g, '') || '§' } }, { leadId: { in: (await tx.lead.findMany({ where: { customer: { name: { contains: q.q, mode: 'insensitive' } } }, select: { id: true }, take: 200 })).map((l) => l.id) } }] } : {}],
       };
@@ -56,7 +107,8 @@ export class WhatsAppController {
   @RequirePermission('crm.whatsapp.chat')
   async reply(@Param('id') id: string, @Body() body: unknown) {
     const { text } = parse(z.object({ text: z.string().trim().min(1).max(4096) }), body);
-    await this.db.tenant((tx) => this.conversation(tx, id));
+    const conv = await this.db.tenant((tx) => this.conversation(tx, id));
+    if (conv.channel === 'messenger' || conv.channel === 'instagram') return this.social.sendText(tenantId(), id, auth().userId, text);
     return this.wa.sendText(tenantId(), id, auth().userId, text);
   }
 
@@ -188,7 +240,7 @@ export class WhatsAppController {
     return c;
   }
 
-  private async describe(tx: Tx, rows: { id: string; channel: string; waId: string; leadId: string | null; customerId: string | null; assigneeId: string | null; status: string; lastMessageAt: Date; lastInboundAt: Date | null; unread: number; workspaceId: string | null }[]) {
+  private async describe(tx: Tx, rows: { id: string; channel: string; waId: string; contactName?: string | null; leadId: string | null; customerId: string | null; assigneeId: string | null; status: string; lastMessageAt: Date; lastInboundAt: Date | null; unread: number; workspaceId: string | null }[]) {
     const fa = await fieldAccess(tx);
     const [customers, users, lasts] = await Promise.all([
       tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId).filter(Boolean) as string[] } }, select: { id: true, name: true, whatsappOptOut: true } }),
@@ -198,9 +250,10 @@ export class WhatsAppController {
     return rows.map((r, i) => {
       const c = customers.find((x) => x.id === r.customerId);
       return {
-        id: r.id, channel: r.channel, phone: r.channel === 'webchat' ? null : contact(fa, 'mobile', `+${r.waId}`), name: c?.name ?? (r.channel === 'webchat' ? 'Website visitor' : `+${r.waId}`), leadId: r.leadId, workspaceId: r.workspaceId, assigneeId: r.assigneeId,
+        id: r.id, channel: r.channel, phone: r.channel === 'whatsapp' ? contact(fa, 'mobile', `+${r.waId}`) : null, name: c?.name ?? r.contactName ?? (r.channel === 'webchat' ? 'Website visitor' : r.channel === 'messenger' ? 'Messenger contact' : r.channel === 'instagram' ? 'Instagram contact' : `+${r.waId}`), leadId: r.leadId, workspaceId: r.workspaceId, assigneeId: r.assigneeId,
         assigneeName: users.find((u) => u.id === r.assigneeId)?.name ?? null, status: r.status, unread: r.unread, lastMessageAt: r.lastMessageAt,
-        windowOpen: r.channel === 'webchat' || windowOpen(r.lastInboundAt), optedOut: !!c?.whatsappOptOut, last: lasts[i],
+        windowOpen: r.channel === 'webchat' || (r.channel === 'messenger' || r.channel === 'instagram' ? socialReplyMode(r.lastInboundAt) !== 'closed' : windowOpen(r.lastInboundAt)),
+        replyMode: r.channel === 'messenger' || r.channel === 'instagram' ? socialReplyMode(r.lastInboundAt) : null, optedOut: !!c?.whatsappOptOut, last: lasts[i],
       };
     });
   }

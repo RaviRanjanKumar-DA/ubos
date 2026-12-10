@@ -11,6 +11,8 @@ import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
 import { assertPublicUrl, readConfig, type IntegrationConfig } from '../integration-runtime';
 import { recordInvoicePayment } from './invoice-payments';
+import { Mailer } from '../../auth/mailer';
+import { eventPaymentReceived, ticketMail } from '../events/event-core';
 
 const WORK = 'finance.invoice.manage';
 const VIEW = 'finance.invoice.view';
@@ -19,7 +21,7 @@ const MakeLink = z.object({ amountPaise: z.number().int().min(100).optional(), e
 const base = (cfg: IntegrationConfig) => (cfg.values.apiBase || 'https://api.razorpay.com').replace(/\/$/, '');
 const authHeader = (cfg: IntegrationConfig) => `Basic ${Buffer.from(`${cfg.values.keyId}:${cfg.values.apiSecret}`).toString('base64')}`;
 
-async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown): Promise<T> {
+export async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown): Promise<T> {
   const url = `${base(cfg)}${path}`;
   await assertPublicUrl(url);
   const res = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: authHeader(cfg), 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -29,13 +31,47 @@ async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown)
   return out;
 }
 
+/**
+ * The link a customer pays an issued invoice with from the customer portal: an open, unexpired link for the full
+ * amount due is reused; otherwise a new one is made (replacing any open one). Throws GATEWAY_OFF without Razorpay.
+ */
+export async function portalPaymentLink(db: DbService, invoiceId: string) {
+  const prep = await db.tenant(async (tx) => {
+    const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    const due = inv.totalPaise - inv.paidPaise;
+    if (inv.status !== 'issued' || due <= 0) throw new BadRequestException({ code: 'NOTHING_DUE', message: 'Nothing is due on this invoice' });
+    const open = await tx.paymentLink.findFirst({ where: { invoiceId, status: 'created' }, orderBy: { createdAt: 'desc' } });
+    if (open && open.amountPaise === due && (!open.expiresAt || open.expiresAt.getTime() > Date.now() + 3_600_000)) return { reuse: open };
+    const conn = await tx.integrationConnection.findFirst({ where: { key: 'razorpay', workspaceId: null, status: 'active' } });
+    if (!conn) throw new BadRequestException({ code: 'GATEWAY_OFF', message: 'Online payment is not available yet. Please contact us to pay.' });
+    const customer = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { name: true, mobile: true, email: true } });
+    return { inv, due, open, cfg: readConfig(conn.configEncrypted), customer };
+  });
+  if ('reuse' in prep) return prep.reuse!;
+  if (prep.open) {
+    await razorpay(prep.cfg, `/v1/payment_links/${encodeURIComponent(prep.open.providerId)}/cancel`).catch(() => undefined);
+    await db.tenant((tx) => tx.paymentLink.update({ where: { id: prep.open!.id }, data: { status: 'cancelled' } }));
+  }
+  const expiresAt = new Date(Date.now() + 7 * 86_400_000);
+  const made = await razorpay<{ id: string; short_url: string }>(prep.cfg, '/v1/payment_links', {
+    amount: prep.due, currency: 'INR', accept_partial: false, description: `Invoice ${prep.inv.number}`.slice(0, 2048), reference_id: `${prep.inv.number!.replace(/\//g, '-')}-${Date.now().toString(36)}`.slice(0, 40), expire_by: Math.floor(expiresAt.getTime() / 1000),
+    customer: { name: prep.customer.name, ...(prep.customer.mobile ? { contact: prep.customer.mobile } : {}), ...(prep.customer.email ? { email: prep.customer.email } : {}) },
+    notify: { sms: false, email: false }, reminder_enable: false, notes: { invoice: prep.inv.number, ubos_invoice_id: prep.inv.id, via: 'portal' },
+  });
+  return db.tenant(async (tx) => {
+    const link = await tx.paymentLink.create({ data: { tenantId: prep.inv.tenantId, invoiceId, providerId: made.id, url: made.short_url, amountPaise: prep.due, expiresAt, createdById: prep.inv.createdById } });
+    await db.audit(tx, { workspaceId: prep.inv.workspaceId, entity: 'payment_link', entityId: link.id, action: 'payment_link.created', newValue: { invoice: prep.inv.number, amountPaise: prep.due, via: 'portal' } });
+    return link;
+  });
+}
+
 interface RzpEvent { event?: string; payload?: { payment_link?: { entity?: { id?: string; amount_paid?: number; status?: string } }; payment?: { entity?: { id?: string; amount?: number; method?: string; captured?: boolean } } } }
 
 /** Receives Razorpay's webhooks. A repeated webhook changes nothing. */
 @Injectable()
 export class RazorpayWebhooks {
   private readonly log = new Logger('Razorpay');
-  constructor(private db: DbService) {}
+  constructor(private db: DbService, private mailer: Mailer) {}
 
   verify(cfg: IntegrationConfig, raw: Buffer | undefined, header: string | undefined) {
     if (!cfg.values.webhookSecret || !raw || !header) return false;
@@ -55,6 +91,13 @@ export class RazorpayWebhooks {
     if (body.event !== 'payment_link.paid') return { ok: true, ignored: true };
     const pay = body.payload?.payment?.entity;
     if (!pay?.id || !pay.amount) return { ok: true, ignored: true };
+    const ticket = await this.db.tenant((tx) => eventPaymentReceived(tx, linkId, { id: pay.id!, amount: pay.amount! }));
+    if (ticket && 'duplicate' in ticket) return { ok: true, duplicate: true };
+    if (ticket) {
+      const t = ctx().tenant!;
+      if (ticket.registration.email) { const m = ticketMail({ slug: t.slug, name: t.name }, ticket.event, ticket.registration); await this.mailer.send(ticket.registration.email, m.subject, m.text).catch(() => undefined); }
+      return { ok: true };
+    }
     return this.db.tenant(async (tx) => {
       const link = await tx.paymentLink.findFirst({ where: { provider: 'razorpay', providerId: linkId } });
       if (!link) return { ok: true, ignored: true };

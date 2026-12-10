@@ -17,6 +17,7 @@ import { authTransaction, CommitThenThrow, TenantLoginService } from '../auth/lo
 import { Mailer } from '../auth/mailer';
 import { SessionService } from '../auth/sessions';
 import { oauthConfigured } from '../auth/oauth.controller';
+import { authThrottle } from '../common/rate-limit';
 
 authenticator.options = { window: 1 };
 
@@ -64,6 +65,7 @@ export class AuthController {
   @HttpCode(200)
   async passwordLogin(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const input = parse(LoginBody, body);
+    authThrottle('login-ip', req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
     const identifier = input.identifier ?? input.email;
     if (!identifier) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Enter your email, username or mobile' });
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
@@ -89,8 +91,9 @@ export class AuthController {
   @Public()
   @Post('email-code/request')
   @HttpCode(200)
-  async requestCode(@Body() body: unknown) {
+  async requestCode(@Body() body: unknown, @Req() req: Request) {
     const { email } = parse(CodeRequest, body);
+    authThrottle('code-req-ip', req.ip, 60);
     const org = ctx().tenant!;
     const sent = await this.db.tenant(async (tx) => {
       const settings = await this.login.settings(tx, org.id);
@@ -125,6 +128,7 @@ export class AuthController {
   @HttpCode(200)
   async verifyCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { email, code } = parse(CodeVerify, body);
+    authThrottle('code-verify-ip', req.ip, 60);
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
       const settings = await this.login.settings(tx, tenantId());
       this.login.assertMethodAllowed(settings, 'email_code');
@@ -152,6 +156,7 @@ export class AuthController {
   @HttpCode(200)
   async verifyMfa(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { mfaToken, code } = parse(MfaVerify, body);
+    authThrottle('mfa-ip', req.ip, 60);
     const claims = await this.login.verifyMfaToken(mfaToken);
     if (claims.tid !== tenantId()) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'Please sign in again' });
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
@@ -225,7 +230,7 @@ export class AuthController {
       }
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash: await bcrypt.hash(newPassword, 10), passwordChangedAt: new Date(), mustChangePassword: false },
+        data: { passwordHash: await bcrypt.hash(newPassword, 12), passwordChangedAt: new Date(), mustChangePassword: false },
       });
       // Every other device is signed out after a password change.
       await tx.session.updateMany({

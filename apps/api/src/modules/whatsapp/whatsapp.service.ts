@@ -9,6 +9,7 @@ import { live } from '../../common/live';
 import { assertPublicUrl, readConfig, type IntegrationConfig } from '../integration-runtime';
 import { fillVariables } from '../messaging/messaging.service';
 import { emitEvent } from '../../common/events';
+import { recordConsent } from '../../common/consent';
 
 const WINDOW_MS = 24 * 3_600_000;
 const STATUS_ORDER = ['queued', 'sent', 'delivered', 'read'];
@@ -93,6 +94,7 @@ export class WhatsAppService {
       if (text && conv.customerId && (STOP.test(text) || START.test(text))) {
         const optOut = STOP.test(text);
         await tx.customer.update({ where: { id: conv.customerId }, data: { whatsappOptOut: optOut } });
+        await recordConsent(tx, { customerId: conv.customerId, channel: 'whatsapp', granted: !optOut, source: 'whatsapp_reply', note: text.slice(0, 40), syncFlags: false });
         const lead = conv.leadId ? await tx.lead.findUnique({ where: { id: conv.leadId } }) : null;
         if (lead) await tx.leadActivity.create({ data: activity(lead, null, { type: 'remark', remark: optOut ? 'Opted out of WhatsApp messages (replied STOP)' : 'Opted back in to WhatsApp messages', data: { via: 'whatsapp' } }) });
       }

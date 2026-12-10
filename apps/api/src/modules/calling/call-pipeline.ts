@@ -183,20 +183,26 @@ const seconds = (v: string | null) => {
  * usual names are accepted; verify against a real account when connecting one.
  */
 export function normalizeCloudCall(provider: string, r: Record<string, unknown>) {
-  const id = pick(r, ['call_id', 'callid', 'CallSid', 'unique_id', 'uniqueid', 'call_uuid', 'id']);
-  const customer = pick(r, ['customer_number', 'caller_number', 'SourceNumber', 'From', 'caller', 'customer', 'calling_party_b', 'mobile']);
-  const agent = pick(r, ['agent_number', 'DestinationNumber', 'To', 'agent_phone', 'receiver', 'calling_party_a', 'member_number']);
+  const id = pick(r, ['call_id', 'callid', 'CallSid', 'unique_id', 'uniqueid', 'call_uuid', 'uuid', 'id']);
+  const customer = pick(r, ['customer_number', 'caller_number', 'SourceNumber', 'CallFrom', 'From', 'caller_id', 'caller', 'customer', 'calling_party_b', 'mobile']);
+  const agent = pick(r, ['agent_number', 'DialWhomNumber', 'DestinationNumber', 'To', 'agent_phone', 'receiver', 'calling_party_a', 'member_number']);
   const dir = (pick(r, ['direction', 'call_type', 'Direction', 'type']) ?? '').toLowerCase();
   const start = pick(r, ['start_time', 'StartTime', 'call_start_time', 'CallStartTime', 'call_date', 'date', 'timestamp']);
-  const talk = seconds(pick(r, ['talk_duration', 'CallDuration', 'billsec', 'duration', 'call_duration', 'talk_time']));
+  const talk = seconds(pick(r, ['talk_duration', 'DialCallDuration', 'CallDuration', 'billsec', 'duration', 'call_duration', 'talk_time']));
   const ring = seconds(pick(r, ['ring_duration', 'RingDuration', 'ring_time']));
   const status = (pick(r, ['call_status', 'Status', 'status', 'DialCallStatus']) ?? '').toLowerCase();
   const recording = pick(r, ['recording_url', 'RecordingUrl', 'recording', 'call_recording', 'recording_link']);
   const startedAt = start ? new Date(/^\d{10}$/.test(start) ? Number(start) * 1000 : start.replace(' ', 'T')) : new Date();
-  const answered = talk > 0 && !/(miss|no.?answer|busy|fail|cancel)/.test(status);
+  // A voicemail: flagged by the provider, or a status / call type saying so.
+  const vmFlag = (pick(r, ['is_voicemail', 'voicemail', 'IsVoicemail']) ?? '').toLowerCase();
+  const kind = (pick(r, ['call_type', 'CallType', 'type']) ?? '').toLowerCase();
+  const isVoicemail = ['1', 'true', 'yes'].includes(vmFlag) || /voice.?mail/.test(status) || /voice.?mail/.test(kind);
+  // Some providers send the call's text (speech-to-text) with the record or in a later resend of it.
+  const transcript = pick(r, ['transcript', 'transcription', 'call_transcript', 'TranscriptionText'])?.slice(0, 60_000) ?? null;
+  const answered = !isVoicemail && talk > 0 && !/(miss|no.?answer|busy|fail|cancel)/.test(status);
   return {
     externalId: id ? `${provider}:${id}` : null, phone: customer, agent,
     direction: (/out/.test(dir) ? 'outbound' : 'inbound') as 'outbound' | 'inbound',
-    startedAt: Number.isNaN(startedAt.getTime()) ? new Date() : startedAt, talkSec: talk, ringSec: ring, answered, recordingUrl: recording,
+    startedAt: Number.isNaN(startedAt.getTime()) ? new Date() : startedAt, talkSec: talk, ringSec: ring, answered, recordingUrl: recording, isVoicemail, transcript,
   };
 }

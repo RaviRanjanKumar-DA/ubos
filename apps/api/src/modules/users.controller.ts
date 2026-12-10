@@ -99,7 +99,7 @@ export class UsersController {
         data: {
           tenantId: tenantId(), name: input.name, email: input.email, username: input.username ?? null, mobile,
           teamId: input.teamId ?? null, reportsToId: input.reportsToId ?? null,
-          passwordHash: await bcrypt.hash(temporaryPassword, 10), mustChangePassword: true,
+          passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true,
         },
       });
       await this.writeAssignments(tx, user.id, input.roles);
@@ -263,7 +263,7 @@ export class UsersController {
         free--;
         if (!input.dryRun) {
           const user = await tx.user.create({
-            data: { tenantId: tenantId(), name, email, username, mobile, passwordHash: await bcrypt.hash(`Ub${randomToken(12)}9`, 10), mustChangePassword: true },
+            data: { tenantId: tenantId(), name, email, username, mobile, passwordHash: await bcrypt.hash(`Ub${randomToken(12)}9`, 12), mustChangePassword: true },
           });
           await this.writeAssignments(tx, user.id, [{ roleId: role.id, workspaceId: ws?.id ?? null }]);
           toInvite.push({ name, email });

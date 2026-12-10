@@ -1,0 +1,191 @@
+import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { decrypt } from '../auth/crypto';
+import { DbService } from '../common/db.service';
+import { RequirePermission } from '../common/auth.guard';
+import { auth, tenantId } from '../common/context';
+import { parse } from '../common/errors';
+import { scopeFilter } from '../common/scope';
+import { storage } from '../common/storage';
+import { CONSENT_CHANNELS, currentConsent, privacySettings, recordConsent } from '../common/consent';
+import type { Tx } from '@ubos/database';
+
+const SettingsBody = z.object({
+  noticeText: z.string().trim().min(20, 'Write the notice (at least a few lines)').max(20_000), noticeUrl: z.string().trim().url().max(500).nullable().optional().or(z.literal('')),
+  grievanceName: z.string().trim().min(2).max(120), grievanceEmail: z.string().trim().email().max(160), grievancePhone: z.string().trim().max(30).nullable().optional(),
+  requireFormConsent: z.boolean(), responseDays: z.number().int().min(1).max(90), newVersion: z.boolean().default(false),
+});
+const ConsentBody = z.object({ channel: z.enum(CONSENT_CHANNELS), granted: z.boolean(), note: z.string().trim().max(300).optional() });
+const RequestBody = z.object({
+  customerId: z.string().uuid().nullable().optional(), kind: z.enum(['access', 'correction', 'erase', 'withdraw']), requesterName: z.string().trim().min(2).max(120),
+  requesterContact: z.string().trim().min(5).max(160), via: z.enum(['email', 'phone', 'in_person', 'form', 'portal']), details: z.string().trim().max(2000).optional(),
+});
+const ERASED = '[erased]';
+
+/**
+ * Data protection (DPDP Act 2023): privacy notice and grievance officer, consent records, data requests with due dates,
+ * "show my data" export and erasure. Erasure removes personal data and keeps records needed for counts and the law
+ * (invoices and payments, consent history).
+ */
+@Controller('api/v1/privacy')
+export class PrivacyController {
+  constructor(private db: DbService) {}
+
+  private async customer(tx: Tx, id: string, perm: 'crm.customer.view' | 'crm.customer.update' = 'crm.customer.view') {
+    const orgWide = auth().permissions[perm as never] === 'ORGANIZATION' || auth().permissions['privacy.manage' as never] === 'ORGANIZATION';
+    const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, ...(orgWide ? {} : { leads: { some: await scopeFilter(tx, perm as never) } }) } });
+    if (!c) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
+    return c;
+  }
+
+  @Get('settings')
+  @RequirePermission('crm.lead.view')
+  settings() { return this.db.tenant((tx) => privacySettings(tx)); }
+
+  /** Saving with newVersion counts as a new notice: later consents record the new version. */
+  @Put('settings')
+  @RequirePermission('privacy.manage', 'ORGANIZATION')
+  save(@Body() body: unknown) {
+    const input = parse(SettingsBody, body);
+    return this.db.tenant(async (tx) => {
+      const old = await privacySettings(tx);
+      const version = !old.id ? 1 : input.newVersion ? old.noticeVersion + 1 : old.noticeVersion;
+      const data = { noticeText: input.noticeText, noticeUrl: input.noticeUrl || null, grievanceName: input.grievanceName, grievanceEmail: input.grievanceEmail, grievancePhone: input.grievancePhone || null, requireFormConsent: input.requireFormConsent, responseDays: input.responseDays, noticeVersion: version, ...(version !== old.noticeVersion || !old.id ? { noticeUpdatedAt: new Date() } : {}) };
+      const s = await tx.privacySetting.upsert({ where: { tenantId: tenantId() }, create: { tenantId: tenantId(), ...data }, update: data });
+      await this.db.audit(tx, { entity: 'privacy', entityId: s.id, action: 'privacy.settings_saved', newValue: { version, grievance: input.grievanceName, requireFormConsent: input.requireFormConsent, responseDays: input.responseDays } });
+      return s;
+    });
+  }
+
+  // ---- Consent ----
+  @Get('customers/:id/consents')
+  @RequirePermission('crm.customer.view')
+  consents(@Param('id') id: string) {
+    return this.db.tenant(async (tx) => {
+      const c = await this.customer(tx, id);
+      const { current, history } = await currentConsent(tx, c.id);
+      const users = new Map((await tx.user.findMany({ where: { id: { in: history.map((h) => h.byUserId!).filter(Boolean) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      return { current, optOut: { whatsapp: c.whatsappOptOut, sms: c.smsOptOut, email: c.emailOptOut }, erasedAt: c.erasedAt, history: history.map((h) => ({ ...h, by: h.byUserId ? users.get(h.byUserId) ?? '—' : null })) };
+    });
+  }
+
+  @Post('customers/:id/consents')
+  @RequirePermission('crm.customer.update')
+  setConsent(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(ConsentBody, body);
+    return this.db.tenant(async (tx) => {
+      const c = await this.customer(tx, id, 'crm.customer.update');
+      if (c.erasedAt) throw new ConflictException({ code: 'ERASED', message: 'This customer\'s data was erased' });
+      await recordConsent(tx, { customerId: c.id, channel: input.channel, granted: input.granted, source: 'manual', byUserId: auth().userId, note: input.note ?? null, noticeVersion: (await privacySettings(tx)).noticeVersion });
+      await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: input.granted ? 'consent.granted' : 'consent.withdrawn', newValue: { channel: input.channel, note: input.note ?? null } });
+      return { ok: true };
+    });
+  }
+
+  // ---- "Show my data" ----
+  @Get('customers/:id/export')
+  @RequirePermission('privacy.manage')
+  @Header('Content-Type', 'application/json; charset=utf-8')
+  export(@Param('id') id: string) {
+    return this.db.tenant(async (tx) => {
+      const c = await this.customer(tx, id);
+      const leads = await tx.lead.findMany({ where: { customerId: c.id }, include: { activities: { orderBy: { createdAt: 'asc' }, select: { type: true, remark: true, disposition: true, durationSec: true, createdAt: true } }, followUps: { select: { dueAt: true, note: true, doneAt: true } } } });
+      const [convs, calls, invoices, payments, tickets, consents, packages, access, bookings] = await Promise.all([
+        tx.conversation.findMany({ where: { customerId: c.id }, select: { channel: true, createdAt: true, id: true } }),
+        tx.call.findMany({ where: { customerId: c.id }, select: { startedAt: true, direction: true, talkSec: true, disposition: true, phone: true } }),
+        tx.invoice.findMany({ where: { customerId: c.id }, select: { number: true, issuedAt: true, totalPaise: true, paidPaise: true, status: true } }),
+        tx.payment.findMany({ where: { customerId: c.id }, select: { amountPaise: true, receivedAt: true, mode: true, receiptNumber: true } }),
+        tx.ticket.findMany({ where: { customerId: c.id }, select: { number: true, subject: true, status: true, createdAt: true, messages: { select: { body: true, kind: true, createdAt: true } } } }),
+        tx.customerConsent.findMany({ where: { customerId: c.id }, orderBy: { createdAt: 'asc' }, select: { channel: true, granted: true, source: true, noticeVersion: true, createdAt: true } }),
+        tx.customerPackage.findMany({ where: { customerId: c.id } }), tx.customerAccess.findMany({ where: { customerId: c.id }, select: { id: true, status: true, startsAt: true, expiresAt: true } }),
+        tx.booking.findMany({ where: { leadId: { in: leads.map((l) => l.id) } }, select: { name: true, mobile: true, email: true, startAt: true, status: true } }),
+      ]);
+      const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
+      const s = await privacySettings(tx);
+      await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: 'privacy.data_exported', newValue: { code: c.code } });
+      return JSON.stringify({
+        exportedAt: new Date().toISOString(), organization: { grievanceOfficer: s.grievanceName, grievanceEmail: s.grievanceEmail },
+        customer: { code: c.code, name: c.name, mobile: c.mobile, alternateMobiles: c.alternateMobiles, email: c.email, alternateEmails: c.alternateEmails, city: c.city, gstin: c.gstin, billingAddress: c.billingAddress, pan: c.panEncrypted ? decrypt(c.panEncrypted) : null, customFields: c.customFields, createdAt: c.createdAt },
+        leads: leads.map((l) => ({ createdAt: l.createdAt, source: l.source, customFields: l.customFields, activities: l.activities, followUps: l.followUps })),
+        conversations: convs.map((cv) => ({ channel: cv.channel, startedAt: cv.createdAt, messages: messages.filter((m) => m.conversationId === cv.id).map(({ conversationId, ...m }) => m) })),
+        calls, invoices, payments, tickets, bookings, packages, access, consents,
+      }, null, 2);
+    });
+  }
+
+  // ---- Requests ----
+  @Get('requests')
+  @RequirePermission('privacy.manage')
+  requests(@Query('status') status?: string) {
+    return this.db.tenant(async (tx) => {
+      const rows = await tx.dataRequest.findMany({ where: status && ['open', 'done', 'rejected'].includes(status) ? { status } : {}, orderBy: [{ status: 'asc' }, { dueAt: 'asc' }], take: 300 });
+      const custs = new Map((await tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId!).filter(Boolean) } }, select: { id: true, code: true, name: true } })).map((c) => [c.id, c]));
+      const now = new Date();
+      return rows.map((r) => ({ ...r, customer: r.customerId ? custs.get(r.customerId) ?? null : null, overdue: r.status === 'open' && r.dueAt < now }));
+    });
+  }
+
+  @Post('requests')
+  @RequirePermission('privacy.manage')
+  createRequest(@Body() body: unknown) {
+    const input = parse(RequestBody, body);
+    return this.db.tenant(async (tx) => {
+      if (input.customerId) await this.customer(tx, input.customerId);
+      const s = await privacySettings(tx);
+      const r = await tx.dataRequest.create({ data: { tenantId: tenantId(), customerId: input.customerId ?? null, kind: input.kind, requesterName: input.requesterName, requesterContact: input.requesterContact, via: input.via, details: input.details ?? null, dueAt: new Date(Date.now() + s.responseDays * 86_400_000), createdById: auth().userId } });
+      await this.db.audit(tx, { entity: 'data_request', entityId: r.id, action: 'privacy.request_created', newValue: { kind: r.kind, via: r.via, customerId: r.customerId } });
+      return r;
+    });
+  }
+
+  @Post('requests/:id/close')
+  @HttpCode(200)
+  @RequirePermission('privacy.manage')
+  closeRequest(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(z.object({ status: z.enum(['done', 'rejected']), outcome: z.string().trim().min(3).max(1000) }), body);
+    return this.db.tenant(async (tx) => {
+      const r = await tx.dataRequest.findFirst({ where: { id, status: 'open' } });
+      if (!r) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Open request not found' });
+      await tx.dataRequest.update({ where: { id }, data: { status: input.status, outcome: input.outcome, handledById: auth().userId, completedAt: new Date() } });
+      await this.db.audit(tx, { entity: 'data_request', entityId: id, action: input.status === 'done' ? 'privacy.request_done' : 'privacy.request_rejected', newValue: { outcome: input.outcome } });
+      return { ok: true };
+    });
+  }
+
+  /**
+   * Erases a customer's personal data: details on the customer, leads, remarks, messages, call numbers and recordings,
+   * tickets, bookings and notes. Invoices and payments stay (tax law), as does the consent history (proof). Cannot be undone:
+   * the customer code must be typed to confirm.
+   */
+  @Post('customers/:id/erase')
+  @HttpCode(200)
+  @RequirePermission('privacy.manage', 'ORGANIZATION')
+  erase(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(z.object({ confirmCode: z.string().trim().min(1).max(40), requestId: z.string().uuid().optional() }), body);
+    return this.db.tenant(async (tx) => {
+      const c = await this.customer(tx, id);
+      if (c.erasedAt) throw new ConflictException({ code: 'ALREADY_ERASED', message: 'This customer\'s data was already erased' });
+      if (input.confirmCode.toUpperCase() !== c.code.toUpperCase()) throw new BadRequestException({ code: 'CONFIRM_CODE', message: `Type the customer code ${c.code} to confirm` });
+      const leadIds = (await tx.lead.findMany({ where: { customerId: c.id }, select: { id: true } })).map((l) => l.id);
+      const convIds = (await tx.conversation.findMany({ where: { customerId: c.id }, select: { id: true } })).map((x) => x.id);
+      const ticketIds = (await tx.ticket.findMany({ where: { customerId: c.id }, select: { id: true } })).map((x) => x.id);
+      const recordings = await tx.call.findMany({ where: { customerId: c.id, recordingKey: { not: null } }, select: { recordingKey: true } });
+      await tx.customer.update({ where: { id: c.id }, data: { name: `Erased customer ${c.code}`, mobile: null, alternateMobiles: [], email: null, alternateEmails: [], city: null, gstin: null, billingAddress: null, panEncrypted: null, panLast4: null, panHash: null, aadhaarLast4: null, customFields: {}, whatsappOptOut: true, smsOptOut: true, emailOptOut: true, erasedAt: new Date(), erasedById: auth().userId } });
+      await tx.lead.updateMany({ where: { id: { in: leadIds } }, data: { customFields: {} } });
+      await tx.leadActivity.updateMany({ where: { leadId: { in: leadIds }, remark: { not: null } }, data: { remark: ERASED } });
+      await tx.followUp.updateMany({ where: { leadId: { in: leadIds }, note: { not: null } }, data: { note: null } });
+      await tx.task.updateMany({ where: { leadId: { in: leadIds }, notes: { not: null } }, data: { notes: null } });
+      await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null } });
+      for (const cv of convIds) await tx.conversation.update({ where: { id: cv }, data: { waId: `erased-${cv}` } });
+      await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: 'deleted' } });
+      await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });
+      await tx.ticketMessage.updateMany({ where: { ticketId: { in: ticketIds } }, data: { body: ERASED } });
+      await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
+      if (input.requestId) await tx.dataRequest.updateMany({ where: { id: input.requestId, status: 'open' }, data: { status: 'done', outcome: 'Personal data erased', handledById: auth().userId, completedAt: new Date(), customerId: c.id } });
+      await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: 'customer.erased', newValue: { code: c.code, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length, requestId: input.requestId ?? null } });
+      // Recording files go once the database change is safe to keep.
+      for (const r of recordings) await storage.remove(r.recordingKey!).catch(() => undefined);
+      return { ok: true, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length };
+    });
+  }
+}

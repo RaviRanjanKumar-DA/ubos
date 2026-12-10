@@ -65,7 +65,7 @@ export default function ChatbotPage() {
     <>
       <div className="page-head">
         <div><h1>Chatbot &amp; web chat</h1><div className="muted small">Answer customers automatically, then pass them to your team. When a person replies, the bot steps aside.</div></div>
-        {tab === 'flows' ? <button className="btn" onClick={() => setDraft(blank())}><Icon name="plus" className="ic" />New flow</button> : <button className="btn" onClick={() => setWf({ id: null, name: '', greeting: 'Hi! Tell us a little about yourself and we will reply here.', color: '#4a2bc2' })}><Icon name="plus" className="ic" />New chat button</button>}
+        {tab === 'flows' ? <button className="btn" onClick={() => setDraft(blank())}><Icon name="plus" className="ic" />New flow</button> : <button className="btn" onClick={() => setWf({ id: null, name: '', greeting: 'Hi! Tell us a little about yourself and we will reply here.', color: '#0f5c4c' })}><Icon name="plus" className="ic" />New chat button</button>}
       </div>
       {msg && <div className={msg.type}>{msg.text}</div>}
       <div className="dash-tabs" role="tablist">

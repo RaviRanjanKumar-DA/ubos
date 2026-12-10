@@ -17,7 +17,7 @@ async function nextReceipt(tx: Tx, tenantId: string, at: Date) {
 export async function recordInvoicePayment(
   tx: Tx,
   inv: { id: string; tenantId: string; workspaceId: string; customerId: string; leadId: string; number: string | null; totalPaise: number; paidPaise: number },
-  o: { amountPaise: number; mode: string; reference: string | null; receivedAt: Date; userId: string | null; source: 'invoice' | 'gateway' },
+  o: { amountPaise: number; mode: string; reference: string | null; receivedAt: Date; userId: string | null; source: 'invoice' | 'gateway' | 'zoho' },
 ) {
   const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
   const run = await tx.processRun.findFirst({ where: { leadId: lead.id, status: 'active' }, orderBy: { startedAt: 'desc' }, select: { id: true } });

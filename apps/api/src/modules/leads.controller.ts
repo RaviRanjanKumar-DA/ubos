@@ -13,25 +13,10 @@ import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { findCustomer, nextCustomerCode } from '../common/customers';
 import { emitEvent } from '../common/events';
+import { recordTouch } from '../common/attribution';
 import { activity, applyStageChange, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from '../common/lead-ops';
+import { LEAD_ORDER, LeadListQuery as ListQuery, leadWhere } from '../common/lead-filter';
 import { contact, customFields as visibleFields, fieldAccess, lockedFields } from '../common/field-access';
-
-const csvList = z.string().max(4000).optional().transform((v) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : []));
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
-/** Flexible filters — every one is optional and they combine with AND; lists inside one filter combine with OR. */
-const ListQuery = z.object({
-  pipelineId: z.string().uuid().optional(),
-  stageIds: csvList, statuses: csvList, sources: csvList, owners: csvList, dispositions: csvList, lostReasons: csvList, labelIds: csvList,
-  // single-value forms kept for simple links
-  stageId: z.string().uuid().optional(), status: z.string().max(60).optional(), owner: z.string().max(60).optional(), source: z.string().max(60).optional(),
-  createdFrom: day, createdTo: day, assignedFrom: day, assignedTo: day, activityFrom: day, activityTo: day, followUpFrom: day, followUpTo: day,
-  followUp: z.enum(['today', 'overdue', 'none', 'planned']).optional(),
-  contacted: z.enum(['yes', 'no']).optional(),
-  stuck: z.enum(['yes']).optional(),
-  scoreMin: z.coerce.number().int().optional(), scoreMax: z.coerce.number().int().optional(),
-  q: z.string().max(100).optional(),
-  sort: z.enum(['created_desc', 'created_asc', 'activity_desc', 'followup_asc', 'score_desc', 'stage_age_desc']).default('created_desc'),
-}).passthrough(); // cf_<fieldKey>=value filters on custom fields
 
 const CreateLead = z.object({
   name: z.string().trim().min(2).max(120),
@@ -51,16 +36,6 @@ const MoveStage = z.object({ stageId: z.string().uuid(), lostReason: z.string().
 const UpdateFields = z.object({ customFields: z.record(z.unknown()) });
 
 const EXPORT_LIMIT = 5000;
-const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-const from = (d?: string) => (d ? new Date(`${d}T00:00:00`) : undefined);
-const to = (d?: string) => (d ? new Date(new Date(`${d}T00:00:00`).getTime() + 86_400_000) : undefined);
-const range = (a?: string, b?: string) => (a || b ? { ...(a ? { gte: from(a) } : {}), ...(b ? { lt: to(b) } : {}) } : undefined);
-
-const ORDER: Record<string, Prisma.LeadOrderByWithRelationInput[]> = {
-  created_desc: [{ createdAt: 'desc' }], created_asc: [{ createdAt: 'asc' }],
-  activity_desc: [{ lastActivityAt: { sort: 'desc', nulls: 'last' } }], followup_asc: [{ nextFollowUpAt: { sort: 'asc', nulls: 'last' } }],
-  score_desc: [{ score: 'desc' }], stage_age_desc: [{ stageChangedAt: 'asc' }],
-};
 
 @Controller('api/v1/leads')
 @RequireFeature('module.crm')
@@ -72,11 +47,11 @@ export class LeadsController {
   list(@Query() query: unknown, @Res({ passthrough: true }) res: Response) {
     const q = parse(ListQuery, query);
     return this.db.tenant(async (tx) => {
-      const where = await this.filters(tx, q, 'crm.lead.view');
+      const where = await leadWhere(tx, q, 'crm.lead.view');
       const leads = await tx.lead.findMany({
         where,
         include: { customer: true, workspace: { select: { name: true } }, pipeline: { select: { name: true } } },
-        orderBy: ORDER[q.sort],
+        orderBy: LEAD_ORDER[q.sort],
         take: 500,
       });
       const total = await tx.lead.count({ where });
@@ -186,6 +161,7 @@ export class LeadsController {
         entity: 'lead', entityId: lead.id, action: 'lead.created',
         newValue: { name: input.name, source: input.source, customerCode: customer.code, existingCustomer: isExistingCustomer },
       });
+      await recordTouch(tx, { tenantId: tenantId(), workspaceId: a.workspaceId!, leadId: lead.id, kind: 'created', via: 'added by hand', source: input.source });
       await emitEvent(tx, tenantId(), a.workspaceId!, 'lead.created', { leadId: lead.id, customerId: customer.id, customerCode: customer.code, name: customer.name, mobile: customer.mobile, email: customer.email, source: input.source, via: 'manual', ownerId, stageId: lead.stageId, customFields });
       return { id: lead.id, customerId: customer.id, customerCode: customer.code, existingCustomer: isExistingCustomer, matchedBy: match?.matchedBy ?? null, ownerId };
     });
@@ -248,8 +224,8 @@ export class LeadsController {
   async export(@Query() query: unknown, @Res() res: Response) {
     const q = parse(ListQuery, query);
     const rows = await this.db.tenant(async (tx) => {
-      const where = await this.filters(tx, q, 'crm.lead.export');
-      const leads = await tx.lead.findMany({ where, include: { customer: true, workspace: true, pipeline: true }, take: EXPORT_LIMIT, orderBy: ORDER[q.sort] });
+      const where = await leadWhere(tx, q, 'crm.lead.export');
+      const leads = await tx.lead.findMany({ where, include: { customer: true, workspace: true, pipeline: true }, take: EXPORT_LIMIT, orderBy: LEAD_ORDER[q.sort] });
       const stages = new Map((await tx.leadStage.findMany({ where: { id: { in: [...new Set(leads.map((l) => l.stageId))] } } })).map((s) => [s.id, s.name]));
       const owners = new Map((await tx.user.findMany({ where: { id: { in: leads.map((l) => l.ownerId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
       const ws = auth().workspaceId;
@@ -277,60 +253,6 @@ export class LeadsController {
   // ── helpers ──
 
   /** Builds the lead filter from the query on top of the user's data scope. */
-  private async filters(tx: Tx, q: z.infer<typeof ListQuery>, perm: 'crm.lead.view' | 'crm.lead.export'): Promise<Prisma.LeadWhereInput> {
-    const and: Prisma.LeadWhereInput[] = [await scopeFilter(tx, perm)];
-    const stageIds = [...q.stageIds, ...(q.stageId ? [q.stageId] : [])];
-    const statuses = [...q.statuses, ...(q.status ? [q.status] : [])];
-    const sources = [...q.sources, ...(q.source ? [q.source] : [])];
-    const owners = [...q.owners, ...(q.owner ? [q.owner] : [])];
-    if (q.pipelineId) and.push({ pipelineId: q.pipelineId });
-    if (stageIds.length) and.push({ stageId: { in: stageIds } });
-    if (statuses.length) and.push({ OR: [{ status: { in: statuses.filter((s) => s !== '__none__') } }, ...(statuses.includes('__none__') ? [{ status: null }] : [])] });
-    if (sources.length) and.push({ source: { in: sources } });
-    if (owners.length) {
-      and.push({ OR: [
-        ...(owners.includes('me') ? [{ ownerId: auth().userId }] : []),
-        ...(owners.includes('unassigned') ? [{ ownerId: null }] : []),
-        { ownerId: { in: owners.filter((o) => o !== 'me' && o !== 'unassigned') } },
-      ] });
-    }
-    if (q.dispositions.length) and.push({ lastDisposition: { in: q.dispositions } });
-    if (q.lostReasons.length) and.push({ lostReason: { in: q.lostReasons } });
-    if (q.labelIds.length) and.push({ labelIds: { hasSome: q.labelIds } });
-    const created = range(q.createdFrom, q.createdTo); if (created) and.push({ createdAt: created });
-    const assigned = range(q.assignedFrom, q.assignedTo); if (assigned) and.push({ assignedAt: assigned });
-    const act = range(q.activityFrom, q.activityTo); if (act) and.push({ lastActivityAt: act });
-    const fu = range(q.followUpFrom, q.followUpTo); if (fu) and.push({ nextFollowUpAt: fu });
-    if (q.followUp === 'today') and.push({ nextFollowUpAt: { gte: dayStart(), lt: new Date(dayStart().getTime() + 86_400_000) } });
-    if (q.followUp === 'overdue') and.push({ nextFollowUpAt: { lt: new Date() } });
-    if (q.followUp === 'none') and.push({ nextFollowUpAt: null });
-    if (q.followUp === 'planned') and.push({ nextFollowUpAt: { not: null } });
-    if (q.contacted === 'no') and.push({ lastActivityAt: null });
-    if (q.contacted === 'yes') and.push({ lastActivityAt: { not: null } });
-    if (q.scoreMin !== undefined) and.push({ score: { gte: q.scoreMin } });
-    if (q.scoreMax !== undefined) and.push({ score: { lte: q.scoreMax } });
-    if (q.stuck === 'yes') {
-      // Leads that stayed in an open stage longer than that stage's SLA.
-      const slaStages = await tx.leadStage.findMany({ where: { slaDays: { not: null }, isWon: false, isLost: false }, select: { id: true, slaDays: true } });
-      and.push({ OR: slaStages.length ? slaStages.map((s) => ({ stageId: s.id, stageChangedAt: { lt: new Date(Date.now() - s.slaDays! * 86_400_000) } })) : [{ id: '__none__' }] });
-    }
-    if (q.q) {
-      const digits = q.q.replace(/\D/g, '');
-      and.push({ customer: { OR: [
-        { name: { contains: q.q, mode: 'insensitive' } }, { email: { contains: q.q, mode: 'insensitive' } }, { code: { equals: q.q.toUpperCase() } },
-        ...(digits.length >= 4 ? [{ mobile: { contains: digits } }] : []),
-      ] } });
-    }
-    // Custom-field filters: cf_<key>=value. Lists (multi-select) match if they contain the value; text matches exactly.
-    for (const [k, v] of Object.entries(q)) {
-      if (!k.startsWith('cf_') || typeof v !== 'string' || !v) continue;
-      const key = k.slice(3);
-      if (!/^[a-z][a-z0-9_]{0,59}$/.test(key)) continue;
-      and.push({ OR: [{ customFields: { path: [key], equals: v } }, { customFields: { path: [key], array_contains: [v] } }] });
-    }
-    return { AND: and };
-  }
-
   /** Validates custom-field values against the workspace's field definitions; 400 with per-field messages. */
   private async checkFields(tx: Tx, workspaceId: string, input: Record<string, unknown> | undefined, partial = false) {
     const defs = await tx.leadField.findMany({ where: { workspaceId } });

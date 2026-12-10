@@ -42,3 +42,19 @@ At go-live, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FRO
 ## At go-live
 
 Add the production redirect URIs, e.g. `https://api.yourdomain.com/oauth/google/callback`, publish the Google consent screen, and set `API_PUBLIC_URL`, `WEB_ORIGIN` and `COOKIE_SECURE=true`.
+
+## Public website and the login address
+
+The web app serves the public website (home, Features, Pricing, Industries, Legal) and the app. To put sign-in on its own sub-domain, set both of these on the web server:
+
+- `SITE_HOST`: the website address, e.g. `ubos.in` (on this PC: `ubos.localhost:3030`)
+- `APP_HOST`: the app address, e.g. `app.ubos.in` (on this PC: `app.ubos.localhost:3030`)
+
+Then `/login`, `/app`, `/console` and `/signup` on the website address go to the app address, and the website pages on the app address go back to the website. `/` on the app address opens the login page. Public links (`/f`, `/e`, `/lp`, `/sign`, `/portal`, `/b`, `/g`, `/chat`, `/legal`) work on both. If either variable is missing, or the page is opened by another address (localhost, a LAN IP), everything works as before. On this PC `*.localhost` names need no set-up; the API accepts them when `ALLOW_LAN_ORIGINS=true`.
+
+Other website settings (all optional):
+- `NEXT_PUBLIC_DEMO_FORM_URL`: where "Request a demo" goes, e.g. a UBOS hosted form `/f/mycompany/demo`. Default: the trial sign-up page.
+- `NEXT_PUBLIC_LEGAL_NAME`, `NEXT_PUBLIC_LEGAL_ADDRESS`, `NEXT_PUBLIC_LEGAL_EMAIL`, `NEXT_PUBLIC_GRIEVANCE_OFFICER`, `NEXT_PUBLIC_LEGAL_CITY`: company details printed in the Terms, Privacy Policy and Refund policy. Until name and email are set, the legal pages show a draft notice. Have a lawyer review the text before launch.
+
+Prices on the Pricing page come from the licences and services set in the Platform Console (public endpoint `GET /public/v1/signup/pricing`).
+

@@ -1,0 +1,24 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { LEGAL, LEGAL_DOCS, LEGAL_DRAFT } from '@/lib/legal';
+
+export function generateStaticParams() { return LEGAL_DOCS.map((d) => ({ doc: d.slug })); }
+
+/** Terms, privacy, disclaimer and refund policy. */
+export default async function LegalPage({ params }: { params: Promise<{ doc: string }> }) {
+  const { doc } = await params;
+  const d = LEGAL_DOCS.find((x) => x.slug === doc);
+  if (!d) notFound();
+  return (
+    <section className="s-sec"><div className="s-wrap s-legal">
+      <nav className="s-legal-nav" aria-label="Legal">{LEGAL_DOCS.map((x) => <Link key={x.slug} href={`/legal/${x.slug}`} className={x.slug === d.slug ? 'on' : ''}>{x.title}</Link>)}</nav>
+      <article>
+        {LEGAL_DRAFT && <p className="s-draft">Draft: company details are not filled in yet, and this text should be reviewed by a lawyer before launch.</p>}
+        <h1>{d.title}</h1>
+        <p className="s-muted">Last updated {LEGAL.updated}</p>
+        <p>{d.intro}</p>
+        {d.sections.map((s) => <section key={s.h}><h2>{s.h}</h2>{s.p.map((p) => <p key={p}>{p}</p>)}</section>)}
+      </article>
+    </div></section>
+  );
+}

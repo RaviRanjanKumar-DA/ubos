@@ -8,6 +8,7 @@ import { useShell } from '@/components/AppShell';
 import { useLive } from '@/lib/live';
 import { ChatThread, type Template } from '@/components/whatsapp/Chat';
 
+const CH_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', webchat: 'Web' };
 interface Row { id: string; channel: string; phone: string | null; name: string; leadId: string | null; assigneeId: string | null; assigneeName: string | null; status: string; unread: number; lastMessageAt: string; windowOpen: boolean; optedOut: boolean; last: { body: string | null; direction: string; status: string } | null }
 interface Broadcast { id: string; name: string; total: number; sent: number; skipped: number; failed: number; createdAt: string }
 type Tab = 'chats' | 'templates' | 'broadcasts';
@@ -20,7 +21,7 @@ function Inbox() {
   const canManage = can('crm.whatsapp.broadcast');
   return (
     <>
-      <div className="page-head"><div><h1>Inbox</h1><p className="muted small" style={{ margin: 0 }}>Customer chats from WhatsApp and your website. New chats become leads and go to the lead’s owner.</p></div></div>
+      <div className="page-head"><div><h1>Inbox</h1><p className="muted small" style={{ margin: 0 }}>Customer chats from WhatsApp, Facebook Messenger, Instagram and your website. A chat becomes a lead when the person shares a mobile number (or you create it), and goes to the lead’s owner.</p></div></div>
       <div className="dash-tabs" role="tablist">
         {([['chats', 'Chats'], ['templates', 'Templates'], ...(canManage ? [['broadcasts', 'Broadcasts']] : [])] as [Tab, string][]).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`dash-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
@@ -34,11 +35,13 @@ function Inbox() {
 function Chats({ first }: { first: string | null }) {
   const { can, version } = useShell();
   const [view, setView] = useState<'all' | 'mine' | 'unassigned'>('all');
+  const [channel, setChannel] = useState<'all' | 'whatsapp' | 'messenger' | 'instagram' | 'webchat'>('all');
+  const [making, setMaking] = useState(false);
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
   const [open, setOpen] = useState<string | null>(first);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
-  const load = useCallback(() => api<Row[]>(`/api/v1/conversations?${new URLSearchParams({ view, ...(q.trim() ? { q: q.trim() } : {}) })}`).then(setRows).catch(() => setRows([])), [view, q]);
+  const load = useCallback(() => api<Row[]>(`/api/v1/conversations?${new URLSearchParams({ view, channel, ...(q.trim() ? { q: q.trim() } : {}) })}`).then(setRows).catch(() => setRows([])), [view, q, channel]);
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q, version]);
   useEffect(() => { if (can('crm.lead.assign')) api<{ id: string; name: string }[]>('/api/v1/users').then(setPeople).catch(() => setPeople([])); }, [can]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,11 +52,12 @@ function Chats({ first }: { first: string | null }) {
     <div className="inbox">
       <div className="card inbox-list">
         <div className="row" style={{ gap: 4 }}>{(['all', 'mine', 'unassigned'] as const).map((v) => <button key={v} className={`chip ${view === v ? 'on' : ''}`} onClick={() => setView(v)}>{v === 'all' ? 'All' : v === 'mine' ? 'Mine' : 'Unassigned'}</button>)}</div>
+        <div className="chips chips-scroll" style={{ marginTop: 6 }}>{(['all', 'whatsapp', 'messenger', 'instagram', 'webchat'] as const).map((c) => <button key={c} className={`chip sm ${channel === c ? 'on' : ''}`} onClick={() => setChannel(c)}>{c === 'all' ? 'All channels' : CH_LABEL[c]}</button>)}</div>
         <input className="input" style={{ margin: '8px 0' }} placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search chats" />
         {rows && !rows.length && <p className="small muted">No chats here yet.</p>}
         {rows?.map((r) => (
           <button key={r.id} className={`conv ${open === r.id ? 'on' : ''}`} onClick={() => { setOpen(r.id); setTimeout(load, 800); }}>
-            <span className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><b className="conv-name">{r.name}{r.channel === 'webchat' && <span className="badge grey conv-web">Web</span>}</b><span className="small muted">{relative(r.lastMessageAt)}</span></span>
+            <span className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><b className="conv-name">{r.name}{r.channel !== 'whatsapp' && <span className={`badge conv-web ch-${r.channel}`}>{CH_LABEL[r.channel] ?? r.channel}</span>}</b><span className="small muted">{relative(r.lastMessageAt)}</span></span>
             <span className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span className="small muted conv-name">{r.last?.direction === 'out' ? 'You: ' : ''}{r.last?.body ?? ''}</span>{r.unread > 0 && <span className="tab-count">{r.unread}</span>}</span>
           </button>
         ))}
@@ -62,7 +66,7 @@ function Chats({ first }: { first: string | null }) {
         {!open || !cur ? <p className="muted small" style={{ margin: 0 }}>Choose a chat.</p> : (
           <>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-              <div><b>{cur.name}</b> <span className="small muted">{cur.phone}</span> {cur.status === 'closed' && <span className="badge grey">Closed</span>} {cur.leadId && <Link className="small" href={`/app/leads/${cur.leadId}`}>Open lead →</Link>}</div>
+              <div><b>{cur.name}</b> <span className="small muted">{cur.phone}</span> {cur.status === 'closed' && <span className="badge grey">Closed</span>} {cur.leadId ? <Link className="small" href={`/app/leads/${cur.leadId}`}>Open lead →</Link> : can('crm.lead.create') && <button className="btn sm outline" onClick={() => setMaking(true)}>Create lead</button>}</div>
               <div className="row" style={{ gap: 6 }}>
                 {can('crm.lead.assign') ? (
                   <select className="input" style={{ width: 170 }} value={cur.assigneeId ?? ''} aria-label="Assigned to" onChange={(e) => post('assign', { userId: e.target.value || null })}><option value="">Unassigned</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -71,9 +75,33 @@ function Chats({ first }: { first: string | null }) {
               </div>
             </div>
             <ChatThread key={open} id={open} onChange={load} />
+            {making && <MakeLead id={open} name={cur.name} onClose={() => setMaking(false)} onDone={() => { setMaking(false); load(); }} />}
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function MakeLead({ id, name, onClose, onDone }: { id: string; name: string; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ name: / contact$|^\+/.test(name) ? '' : name, mobile: '', email: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await api(`/api/v1/conversations/${id}/lead`, { method: 'POST', body: f }); onDone(); }
+    catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); setBusy(false); }
+  };
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={save}>
+        <h2>Create a lead from this chat</h2>
+        {err && <div className="error">{err}</div>}
+        <div className="field"><label htmlFor="ml-name">Name</label><input id="ml-name" className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required minLength={2} maxLength={120} /></div>
+        <div className="field"><label htmlFor="ml-mobile">Mobile</label><input id="ml-mobile" className="input" inputMode="tel" value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} maxLength={20} placeholder="Ask the customer for it in the chat" /></div>
+        <div className="field"><label htmlFor="ml-email">Email (optional)</label><input id="ml-email" className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={160} /></div>
+        <div className="row end"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Create lead'}</button></div>
+      </form>
     </div>
   );
 }

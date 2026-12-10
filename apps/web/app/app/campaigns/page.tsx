@@ -8,7 +8,7 @@ import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 
 type Opt = { value: string; label: string };
-interface Options { canManage: boolean; users: Opt[]; stages: Opt[]; statuses: Opt[]; sources: Opt[]; dispositions: Opt[] }
+interface Options { canManage: boolean; users: Opt[]; stages: Opt[]; statuses: Opt[]; sources: Opt[]; dispositions: Opt[]; lists?: Opt[] }
 interface Campaign {
   id: string; name: string; status: string; maxAttempts: number; retryAfterMin: number; agents: string[]; pending: number; active: number; done: number; closed: number;
   isAgent: boolean; hasMyOpenCall: boolean; canManage: boolean;
@@ -97,7 +97,7 @@ function Pick({ label, options, value, onChange, hint }: { label: string; option
 function NewCampaign({ opts, onClose, onDone }: { opts: Options; onClose: () => void; onDone: (t: string) => void }) {
   const [name, setName] = useState('');
   const [agentIds, setAgentIds] = useState<string[]>([]);
-  const [filter, setFilter] = useState({ stageIds: [] as string[], statuses: [] as string[], sources: [] as string[], owners: [] as string[], dispositions: [] as string[], contacted: 'any' });
+  const [filter, setFilter] = useState({ stageIds: [] as string[], statuses: [] as string[], sources: [] as string[], owners: [] as string[], dispositions: [] as string[], contacted: 'any', listId: '' });
   const [maxAttempts, setMax] = useState(3);
   const [retryAfterMin, setRetry] = useState(60);
   const [count, setCount] = useState<number | null>(null);
@@ -105,13 +105,13 @@ function NewCampaign({ opts, onClose, onDone }: { opts: Options; onClose: () => 
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setCount(null);
-    const t = setTimeout(() => api<{ leads: number }>('/api/v1/call-campaigns/preview', { method: 'POST', body: filter }).then((r) => setCount(r.leads)).catch(() => setCount(null)), 300);
+    const t = setTimeout(() => api<{ leads: number }>('/api/v1/call-campaigns/preview', { method: 'POST', body: { ...filter, listId: filter.listId || null } }).then((r) => setCount(r.leads)).catch(() => setCount(null)), 300);
     return () => clearTimeout(t);
   }, [filter]);
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('');
     try {
-      const r = await api<{ leads: number }>('/api/v1/call-campaigns', { method: 'POST', body: { name, agentIds, filter, maxAttempts, retryAfterMin } });
+      const r = await api<{ leads: number }>('/api/v1/call-campaigns', { method: 'POST', body: { name, agentIds, filter: { ...filter, listId: filter.listId || null }, maxAttempts, retryAfterMin } });
       onDone(`${name} created with ${r.leads} leads.`);
     } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); setBusy(false); }
   };
@@ -123,6 +123,7 @@ function NewCampaign({ opts, onClose, onDone }: { opts: Options; onClose: () => 
         <div className="field"><label htmlFor="camp-name">Name</label><input id="camp-name" className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} placeholder="e.g. Website leads this week" /></div>
         <Pick label="Callers" options={opts.users} value={agentIds} onChange={setAgentIds} hint="Callers receive only leads they can already open, so include the owners or their managers." />
         <h3 className="form-sub">Which leads</h3>
+        {!!opts.lists?.length && <div className="field"><label htmlFor="camp-list">Lead list or segment</label><select id="camp-list" className="input" value={filter.listId} onChange={(e) => setFilter({ ...filter, listId: e.target.value })}><option value="">Any lead</option>{opts.lists.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></div>}
         <Pick label="Stage" options={opts.stages} value={filter.stageIds} onChange={(stageIds) => setFilter({ ...filter, stageIds })} />
         <Pick label="Status" options={opts.statuses} value={filter.statuses} onChange={(statuses) => setFilter({ ...filter, statuses })} />
         <Pick label="Source" options={opts.sources} value={filter.sources} onChange={(sources) => setFilter({ ...filter, sources })} />

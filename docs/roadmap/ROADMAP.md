@@ -89,3 +89,29 @@ Every dashboard follows the same access rules as the data: what a person sees de
 **Customizable dashboards** — a dashboard builder: add widgets from a library (KPI tile, funnel, line, bar, pie / donut, table, leaderboard, heatmap, target gauge, follow-up list), pick the metric, grouping, chart type, date range and filters for each widget, then drag to arrange and resize. Each person can keep personal dashboards; admins can publish dashboards to roles, teams, business lines or named users, set one as the default landing dashboard for a role, and lock it so it cannot be changed. Start from ready templates (CEO, Business-line head, Manager, RM, Marketing) and duplicate to customise. Widgets always respect the viewer's data access, so a shared dashboard shows each person only their own permitted numbers.
 
 **Proposed placement** — Dashboards v1 (role & level dashboards, KPI tiles, charts, drill-down, statistical forecast) as slice 1.6, right after 1.5b; AI predictions in Phase 6; finance / HR dashboards arrive with those modules.
+
+- (24 Nov 2026, from 5.1) Data retention rules: automatically erase or archive customers with no activity for N years, with a preview before it runs. Privacy notice and consent tick inside the web chat widget.
+
+## Industry packs (requested 8 Dec 2026)
+The public website lists 17 business categories. For each, it shows what works today and, under "Coming in upcoming phases", the items below. The website reads them from `apps/web/lib/site-content.ts` (`soon`); keep both lists in step. Placement: **Phase 7, Industry packs**, after Phase 6. Each pack is a slice of its own: custom fields, pipelines and templates plus the new pieces listed.
+
+| Industry | Planned additions |
+|---|---|
+| Real estate | Project and unit inventory with availability; property portal connectors (99acres, MagicBricks, Housing); channel partner (broker) portal |
+| Education and coaching | Batches, timetable and student attendance; fee instalments with automatic reminders; parent updates on WhatsApp |
+| Consultants and advisors | Time tracking and billable hours; client document checklists |
+| Clinics and healthcare | Doctor schedules and slot booking; patient visit history and prescriptions |
+| Tours and travel | Itinerary builder with day-wise plans; supplier and hotel cost sheets |
+| Loans and financial services | Lender and bank-wise file tracking; DSA and sub-agent commission payouts |
+| Automobile dealers | Test-drive booking calendar; vehicle stock and variants; service reminders after delivery |
+| B2B sales | Company accounts with several contacts; buying-committee roles on a deal |
+| Call centres | Power and predictive dialler; live call listening and whisper |
+| Digital marketing agencies | Client report sharing links; Google Ads lead form connection |
+| Recruitment and staffing | Job openings and applications; résumé upload and parsing; interview scheduling |
+| SaaS companies | Subscription and MRR tracking; product-usage signals on the lead |
+| Insurance | Insurer-wise policy and premium fields; agent commission tracking |
+| Retail and D2C brands | Shopify and WooCommerce order sync; abandoned-cart follow-up |
+| Manufacturing and distribution | Dealer order booking app; stock and dispatch tracking |
+| Hotels and hospitality | Room and banquet availability calendar; guest feedback after check-out |
+| Startups and small business | — (served by the core product) |
+

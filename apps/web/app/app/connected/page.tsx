@@ -7,7 +7,7 @@ import { askConfirm } from '@/components/Dialogs';
 
 interface Mailbox { id: string; provider: 'google' | 'microsoft'; email: string; status: string; lastSyncAt: string | null; lastError: string | null; stored: number }
 interface MailData { providers: { google: boolean; microsoft: boolean }; accounts: Mailbox[] }
-interface FbPage { id: string; pageId: string; name: string; status: string; workspaceId: string | null; formRoutes: Record<string, string>; leads: number; lastLeadAt: string | null; lastError: string | null }
+interface FbPage { id: string; pageId: string; name: string; status: string; workspaceId: string | null; formRoutes: Record<string, string>; leads: number; lastLeadAt: string | null; lastError: string | null; messaging?: boolean; igUsername?: string | null }
 interface FbData { configured: boolean; callbackUrl: string; pages: FbPage[] }
 interface FbForm { id: string; name: string; status?: string }
 
@@ -103,6 +103,10 @@ export default function ConnectedPage() {
                   <span className={`badge ${p.status === 'active' ? 'ok' : 'warn'}`}>{p.status === 'active' ? 'Receiving leads' : 'Needs a business line'}</span>
                 </div>
                 {p.lastError && <div className="small conn-err">{p.lastError}</div>}
+                <label className="row small conn-msg">
+                  <input type="checkbox" checked={!!p.messaging} disabled={!!busy || (!p.messaging && !r.workspaceId && !p.workspaceId)} onChange={(e) => run(p.id, () => api(`/api/v1/connected/facebook/pages/${p.id}/messaging`, { method: 'PATCH', body: { on: e.target.checked, ...(r.workspaceId ? { workspaceId: r.workspaceId } : {}) }, noWorkspace: true }), e.target.checked ? `${p.name}: Messenger${p.igUsername ? ' and Instagram' : ''} messages now come to the Inbox.` : `${p.name}: messages switched off.`)} />
+                  <span>Messenger{p.igUsername ? <> and Instagram <b>@{p.igUsername}</b></> : ''} messages in the Inbox{!p.igUsername && <span className="muted"> (link an Instagram professional account to the page in Meta to add Instagram)</span>}</span>
+                </label>
                 <div className="conn-route">
                   <select className="input" aria-label={`Business line for ${p.name}`} value={r.workspaceId} onChange={(e) => set({ workspaceId: e.target.value })}>
                     <option value="">Choose a business line…</option>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api, ApiError, session } from '@/lib/api';
 import { Icon } from './Icon';
+import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { Bell } from './Bell';
 import { Search, PageLink } from './Search';
 
@@ -42,18 +43,24 @@ const NAV: NavGroup[] = [
   { id: 'work', items: [
     { href: '/app/dashboard', label: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
     { href: '/app/reports', label: 'Reports', icon: 'trend', perm: 'dashboard.view' },
+    { href: '/app/forecast', label: 'Forecast', icon: 'flag', perm: 'crm.lead.view' },
+    { href: '/app/roi', label: 'Source ROI', icon: 'finance', perm: 'marketing.manage' },
     { href: '/app/bulk', label: 'Bulk tools', icon: 'upload', perm: 'crm.lead.view' },
     { href: '/app/leads', label: 'Leads', icon: 'funnel', perm: 'crm.lead.view' },
+    { href: '/app/lists', label: 'Lead lists', icon: 'list', perm: 'crm.lead.view' },
     { href: '/app/customers', label: 'Customers', icon: 'hr', perm: 'crm.customer.view' },
     { href: '/app/calendar', label: 'Calendar & Tasks', icon: 'calendar', perm: 'crm.lead.view' },
     { href: '/app/booking', label: 'Booking links', icon: 'clock', perm: 'crm.booking.manage' },
   ] },
   { id: 'comm', title: 'Communication', items: [
     { href: '/app/calls', label: 'Calls', icon: 'calls', perm: 'crm.lead.view' },
+    { href: '/app/ivr', label: 'IVR & routing', icon: 'tree', perm: 'crm.routing.manage' },
     { href: '/app/campaigns', label: 'Call campaigns', icon: 'checklist', perm: 'crm.lead.update' },
     { href: '/app/inbox', label: 'Inbox', icon: 'forum', perm: 'crm.whatsapp.chat' },
     { href: '/app/chatbot', label: 'Chatbot & web chat', icon: 'ai', perm: 'crm.chatbot.manage' },
     { href: '/app/outreach', label: 'SMS & Email', icon: 'mail', perm: 'crm.message.send' },
+    { href: '/app/email-campaigns', label: 'Email campaigns', icon: 'megaphone', perm: 'marketing.manage' },
+    { href: '/app/landing-pages', label: 'Landing pages', icon: 'form', perm: 'marketing.manage' },
     { href: '/app/lead-rules', label: 'Lead rules', icon: 'funnel', perm: 'crm.routing.manage' },
   ] },
   { id: 'support', title: 'Help desk', items: [
@@ -64,6 +71,10 @@ const NAV: NavGroup[] = [
     { href: '/app/products', label: 'Products & prices', icon: 'tag', perm: 'crm.lead.view' },
     { href: '/app/gallery', label: 'Gallery', icon: 'share', perm: 'crm.lead.view' },
     { href: '/app/access', label: 'Access & renewals', icon: 'unlock', perm: 'crm.access.view' },
+    { href: '/app/field', label: 'Field visits', icon: 'pin', perm: 'field.work' },
+    { href: '/app/events', label: 'Events & workshops', icon: 'calendar', perm: 'events.checkin' },
+    { href: '/app/videos', label: 'Class videos', icon: 'play', perm: 'events.manage' },
+    { href: '/app/contracts', label: 'Contracts', icon: 'form', perm: 'crm.lead.view' },
     { href: '/app/processes', label: 'Processes', icon: 'tree', perm: 'crm.lead.view' },
     { href: '/app/approvals', label: 'Approvals', icon: 'check', perm: 'crm.lead.view' },
     { href: '/app/goals', label: 'Goals', icon: 'flag', perm: 'dashboard.view' },
@@ -73,6 +84,7 @@ const NAV: NavGroup[] = [
     { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
     { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },
     { href: '/app/pnl', label: 'Profit & loss', icon: 'trend', perm: 'finance.pnl.view' },
+    { href: '/app/accounting', label: 'Accounting sync', icon: 'refresh', perm: 'finance.accounting' },
   ] },
   { id: 'people', title: 'People', items: [
     { href: '/app/me/attendance', label: 'My attendance', icon: 'clock', perm: 'feature:module.hrms' },
@@ -97,6 +109,9 @@ const NAV: NavGroup[] = [
     { href: '/app/roles', label: 'Roles & Permissions', icon: 'audit', perm: 'org.user.view' },
     { href: '/app/org', label: 'Org Structure', icon: 'tenants', perm: 'org.user.view' },
     { href: '/app/connected', label: 'Connected accounts', icon: 'share', perm: 'crm.message.send' },
+    { href: '/app/privacy', label: 'Privacy & data requests', icon: 'lock', perm: 'privacy.manage' },
+    { href: '/app/ai', label: 'AI assistant', icon: 'star', perm: 'ai.manage' },
+    { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage' },
     { href: '/app/audit', label: 'Audit Log', icon: 'history', perm: 'audit.view' },
     { href: '/app/settings/security', label: 'Security Policy', icon: 'lock', perm: 'org.security.manage' },
     { href: '/app/billing', label: 'Billing & Licences', icon: 'receipt', perm: 'org.billing.manage' },
@@ -138,7 +153,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [version, setVersion] = useState(0);
   const [searching, setSearching] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  const theme = useTheme();
   const [navOpen, setNavOpen] = useState<Record<string, boolean>>({});
+  // Desktop: the side menu can be hidden for more room; remembered on this device.
+  const [navHidden, setNavHidden] = useState(false);
+  useEffect(() => { try { setNavHidden(localStorage.getItem('ubos.navHidden') === '1'); } catch { /* private window */ } }, []);
+  const toggleMenu = () => {
+    if (window.matchMedia('(max-width: 860px)').matches) return setOpen(!open);
+    const next = !navHidden;
+    setNavHidden(next);
+    try { localStorage.setItem('ubos.navHidden', next ? '1' : '0'); } catch { /* private window */ }
+  };
   const contentRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -230,7 +255,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <Ctx.Provider value={{ me, can, version, switchWorkspace }}>
-      <div className="shell">
+      <div className={`shell ${navHidden ? 'nav-hidden' : ''}`}>
         <aside className={`sidebar ${open ? 'open' : ''}`}>
           <div className="brand"><span className="logo">U</span> UBOS</div>
           {groups.map((g) => {
@@ -260,7 +285,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="drawer-shade" onClick={() => setOpen(false)} />
         <div className="main">
           <header className="topbar">
-            <button className="btn ghost sm menu-btn" onClick={() => setOpen(!open)} aria-label="Menu"><Icon name="menu" /></button>
+            <button className="btn ghost sm menu-btn" onClick={toggleMenu} aria-label={navHidden ? 'Show menu' : 'Menu'} title={navHidden ? 'Show the side menu' : 'Hide the side menu'}><Icon name="menu" /></button>
             <div className="ws-switch">
               <select value={me.currentWorkspaceId ?? ''} onChange={(e) => switchWorkspace(e.target.value)} aria-label="Switch workspace">
                 {hasOrgRole && <option value="">All business lines</option>}
@@ -285,6 +310,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <b>{me.user.name}</b>
                       <div className="small muted">{me.user.email}</div>
                       <div className="small muted">{me.tenant.name}{me.tenant.plan ? ` · ${me.tenant.plan}` : ''}</div>
+                    </div>
+                    <div className="theme-pick" role="radiogroup" aria-label="Theme">
+                      {([['light', 'Light'], ['dark', 'Dark'], ['system', 'System']] as [ThemeChoice, string][]).map(([k, l]) => <button key={k} role="radio" aria-checked={theme.choice === k} className={`theme-opt${theme.choice === k ? ' on' : ''}`} onClick={() => theme.set(k)}>{l}</button>)}
                     </div>
                     <Link href="/app/security" className="user-link" onClick={() => setUserOpen(false)}><Icon name="lock" /> My Security</Link>
                     <button className="user-link" onClick={logout}><Icon name="logout" /> Sign out</button>

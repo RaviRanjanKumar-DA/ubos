@@ -1,5 +1,6 @@
 import type { Tx } from '@ubos/database';
-import { normalizeMobile, validateCustomFields, type DuplicateMode, type FieldDef } from '@ubos/shared';
+import { normalizeMobile, validateCustomFields, type Attribution, type DuplicateMode, type FieldDef } from '@ubos/shared';
+import { recordTouch } from './attribution';
 import { findCustomer, nextCustomerCode } from './customers';
 import { activity, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from './lead-ops';
 import { routedOwner, routingValues } from './lead-rules';
@@ -10,6 +11,7 @@ import { emitEvent } from './events';
 export interface IntakeInput {
   name?: string | null; mobile?: string | null; email?: string | null; city?: string | null; remark?: string | null;
   customFields?: Record<string, unknown>; source: string;
+  attribution?: Attribution; // UTM tags, ad click ids, referrer, page (kept as a LeadTouch)
 }
 export type IntakeOutcome = 'created' | 'linked' | 'add_remark' | 'update_blank' | 'overwrite' | 'skip' | 'rejected';
 export interface IntakeResult { outcome: IntakeOutcome; leadId: string | null; customerId: string | null; errors: string[] }
@@ -62,6 +64,7 @@ export async function intakeLead(tx: Tx, tenantId: string, workspaceId: string, 
         if (Object.keys(cust).length) await tx.customer.update({ where: { id: c.id }, data: cust });
       }
       await tx.lead.update({ where: { id: open.id }, data: { lastActivityAt: new Date() } });
+      await recordTouch(tx, { tenantId, workspaceId, leadId: open.id, kind: 'repeat', via, source, attribution: input.attribution });
       await tx.leadActivity.create({ data: activity(open, null, { type: 'remark', remark: `Repeat enquiry via ${via}${remark ? `: ${remark}` : ''}`, data: { source, via, changed: Object.keys(changes) } }) });
       if (open.ownerId) await notify(tx, [open.ownerId], { type: 'lead', title: `Repeat enquiry from ${match.customer.name} (${via})`, link: `/app/leads/${open.id}` });
       await emitEvent(tx, tenantId, workspaceId, 'lead.updated', { leadId: open.id, customerId: match.customer.id, via, source, remark });
@@ -92,6 +95,7 @@ export async function intakeLead(tx: Tx, tenantId: string, workspaceId: string, 
     },
   });
   await tx.leadActivity.create({ data: activity(lead, null, { type: 'remark', remark: `Enquiry via ${via}${remark ? `: ${remark}` : ''}`, data: { source, via } }) });
+  await recordTouch(tx, { tenantId, workspaceId, leadId: lead.id, kind: 'created', via, source, attribution: input.attribution });
   if (ownerId) {
     await tx.leadActivity.create({ data: activity(lead, null, { type: 'assignment', data: { from: null, to: ownerId, auto: true } }) });
     await tx.customer.updateMany({ where: { id: customer.id, primaryRmId: null }, data: { primaryRmId: ownerId } });

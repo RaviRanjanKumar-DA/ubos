@@ -37,7 +37,7 @@ export function OptionList({ title, hint, items, readOnly, onSave, withConnected
       <p className="small muted" style={{ margin: '4px 0 10px' }}>{hint}{withDefault && defaultHint ? ` ${defaultHint}` : ''}</p>
       {list.map((o, i) => (
         <div key={o.id ?? `n-${i}`} className="row drag-row" draggable={!readOnly} onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => drop(i)}
-          style={{ flexWrap: 'nowrap', marginBottom: 6, background: '#faf9fd', borderRadius: 8, padding: '4px 6px', position: 'relative' }}>
+          style={{ flexWrap: 'nowrap', marginBottom: 6, background: 'var(--surface-2)', borderRadius: 8, padding: '4px 6px', position: 'relative' }}>
           {!readOnly && <span aria-hidden="true" style={{ color: 'var(--muted)', cursor: 'grab' }}>⠿</span>}
           {readOnly ? <span style={{ flex: 1 }}>{o.label}</span> : (
             <input className="input" style={{ height: 30, flex: 1 }} value={o.label} onChange={(e) => change(list.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} aria-label="Name" />

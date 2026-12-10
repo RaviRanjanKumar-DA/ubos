@@ -44,9 +44,30 @@ import { SetupGuideController } from './modules/setup-guide.controller';
 import { AnalyticsController } from './modules/analytics/analytics.controller';
 import { ReportsController } from './modules/analytics/reports.controller';
 import { BulkToolsController } from './modules/bulk-tools.controller';
+import { PrivacyController } from './modules/privacy.controller';
+import { AccountingController } from './modules/finance/accounting/accounting.controller';
+import { AccountingService } from './modules/finance/accounting/accounting.service';
 import { AutomationsController, ReportScheduleRunner } from './modules/automation/automations.controller';
 import { LabelsScriptsController } from './modules/labels-scripts.controller';
 import { ViewsTasksController } from './modules/views-tasks.controller';
+import { ListsController } from './modules/lists.controller';
+import { IvrController, IvrRoutingController } from './modules/calling/ivr.controller';
+import { AiController } from './modules/ai/ai.controller';
+import { AiService } from './modules/ai/ai.service';
+import { SocialInboxService } from './modules/whatsapp/social.service';
+import { RoiController } from './modules/analytics/roi.controller';
+import { EmailCampaignsController } from './modules/marketing/campaigns.controller';
+import { CampaignTrackingController } from './modules/marketing/tracking.controller';
+import { LandingPagesController, PublicLandingController } from './modules/marketing/landing.controller';
+import { EventReminders, EventsController, PublicEventsController } from './modules/events/events.controller';
+import { FieldController } from './modules/field/field.controller';
+import { VideosController, VideoStreamController } from './modules/events/videos.controller';
+import { CampaignSender } from './modules/marketing/campaign-sender';
+import { ContractsController } from './modules/contracts/contracts.controller';
+import { SigningController } from './modules/contracts/signing.controller';
+import { ForecastController } from './modules/analytics/forecast.controller';
+import { PortalController } from './modules/portal/portal.controller';
+import { PortalAdminController } from './modules/portal/portal-admin.controller';
 import { NotificationsSettingsController } from './modules/notifications-settings.controller';
 import { SchedulerService } from './modules/scheduler.service';
 import { DataToolsController } from './modules/data-tools.controller';
@@ -90,6 +111,8 @@ class HealthController {
     FlowsController,
     ReportsController,
     BulkToolsController,
+    PrivacyController,
+    AccountingController,
     AutomationsController,
     SignupController,
     PlatformBillingController,
@@ -107,16 +130,17 @@ class HealthController {
     HealthController, AuthController, WorkspacesController, LeadsController,
     IntegrationsController, AuditController, DashboardController, PlatformController,
     SecurityController, OAuthController, UsersController, RolesController, OrgController,
-    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, NotificationsSettingsController, DataToolsController, LeadWorkController,
+    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
     CustomActionsController, BillingController, SalesController, ProcessController, DealsController, DeveloperController, HooksController, PublicFormsController, PublicApiController, CallsController, CampaignsController, TicketsController, KbController, MobileController, WhatsAppController, MessagingController, UnsubscribeController, AutomationController,
   ],
-  providers: [
+  providers: [AiService, CampaignSender, SocialInboxService, 
     DbService,
     SessionService,
     TenantLoginService,
     Mailer,
     BillingLifecycle,
     ReportScheduleRunner,
+    AccountingService,
     SchedulerService,
     IntakeService,
     WebhookDispatcher,
@@ -128,6 +152,7 @@ class HealthController {
     RazorpayWebhooks,
     CollectionsReminders,
     AccessReminders,
+    EventReminders,
     HrReminders,
     AutomationService,
     PlatformGuard,

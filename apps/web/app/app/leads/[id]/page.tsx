@@ -10,6 +10,9 @@ import { fromIstInput, istAt, toIstInput } from '@/lib/ist';
 import { FieldInput } from '@/components/FieldInput';
 import { LostDialog } from '@/components/LostDialog';
 import { useShell } from '@/components/AppShell';
+import { LeadContracts } from '@/components/contracts/LeadContracts';
+import { LeadAttribution } from '@/components/LeadAttribution';
+import { LeadAssistant } from '@/components/ai/LeadAssistant';
 import { TaskDialog, TaskRow } from '@/components/TaskDialog';
 import { Field, relTime, showValue, STATUS_TONE, WorkspaceSettings } from '@/lib/workspace';
 import type { CustomAction } from '@/components/CustomActions';
@@ -24,6 +27,7 @@ interface LeadDetail {
   id: string; customerId: string; customerCode: string; name: string; mobile: string | null; alternateMobiles: string[]; email: string | null; city: string | null;
   workspace: { id: string; name: string }; pipeline: { id: string; name: string; stages: { id: string; name: string; isWon: boolean; isLost: boolean }[] };
   stageId: string; status: string | null; lostReason: string | null; source: string; customFields: Record<string, unknown>; rating: number | null;
+  expectedCloseAt: string | null; forecastCategory: string | null;
   owner: { id: string; name: string } | null; createdAt: string; assignedAt: string | null; firstResponseAt: string | null;
   lastActivityAt: string | null; lastDisposition: string | null; nextFollowUpAt: string | null; score: number; stageChangedAt: string; canUpdate: boolean; canAssign: boolean;
   activities: Activity[]; followUps: FollowUp[]; labelIds: string[]; alternateEmails: string[]; fieldAccess: Record<string, 'editable' | 'read' | 'masked' | 'hidden'>;
@@ -32,7 +36,7 @@ interface LabelRow { id: string; name: string; color: string }
 interface Script { id: string; stageId: string | null; title: string; body: string }
 type Tab = 'call' | 'remark' | 'follow_up';
 
-const ICON: Record<string, string> = { call: 'calls', remark: 'edit', status: 'tag', assignment: 'hr', stage: 'flag', follow_up: 'clock', import: 'upload', action: 'tick', task: 'calendar', labels: 'tag', quote: 'receipt', payment: 'finance', process: 'tree', team: 'leads', message: 'mail', automation: 'bolt' };
+const ICON: Record<string, string> = { call: 'calls', remark: 'edit', status: 'tag', assignment: 'hr', stage: 'flag', follow_up: 'clock', import: 'upload', action: 'tick', task: 'calendar', labels: 'tag', quote: 'receipt', payment: 'finance', process: 'tree', team: 'leads', message: 'mail', automation: 'bolt', forecast: 'flag', contract: 'form', visit: 'pin' };
 const QUICK = [
   { label: 'In 2 hours', date: () => new Date(Date.now() + 2 * 3_600_000) },
   { label: 'Tomorrow 11 am', date: () => istAt(11, 1) },
@@ -50,6 +54,7 @@ function LeadPage() {
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [labels, setLabels] = useState<LabelRow[]>([]);
   const [labelEdit, setLabelEdit] = useState(false);
+  const [inLists, setInLists] = useState<{ id: string; name: string; kind: string }[]>([]);
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
   const [losing, setLosing] = useState<string | null>(null);
   const workspace = wsParam ?? session.get()?.workspaceId ?? null;
@@ -61,6 +66,7 @@ function LeadPage() {
       setWs((cur) => cur ?? null);
       api<WorkspaceSettings>(`/api/v1/workspaces/${l.workspace.id}/settings`, { workspace: l.workspace.id }).then(setWs).catch(() => {});
       api<LabelRow[]>(`/api/v1/labels?workspaceId=${l.workspace.id}`, { workspace: l.workspace.id }).then(setLabels).catch(() => setLabels([]));
+      api<{ id: string; name: string; kind: string }[]>(`/api/v1/lists/of-lead/${l.id}`, { workspace: l.workspace.id }).then(setInLists).catch(() => setInLists([]));
       api<{ id: string; name: string }[]>(`/api/v1/workspaces/${l.workspace.id}/assignees`, { workspace: l.workspace.id }).then(setPeople).catch(() => {});
     } catch (e) {
       setMsg({ type: 'error', text: e instanceof Error ? e.message : 'Failed' });
@@ -110,11 +116,13 @@ function LeadPage() {
       case 'task': return `Planned ${d.kind === 'meeting' ? 'meeting' : d.kind === 'call' ? 'call' : 'task'}: ${String(d.title ?? '')} — ${new Date(String(d.dueAt)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}`;
       case 'labels': return 'Labels changed';
       case 'quote': return 'Quote';
+      case 'contract': return 'Contract';
       case 'payment': return 'Payment';
       case 'process': return 'Process';
       case 'team': return 'Lead team';
       case 'message': return 'Message';
       case 'automation': return 'Automation';
+      case 'forecast': return 'Forecast';
       default: return a.type;
     }
   }
@@ -135,6 +143,7 @@ function LeadPage() {
           </div>
           <div className="lead-labels">
           {lead.labelIds.map((lid) => labels.find((x) => x.id === lid)).filter(Boolean).map((x) => <span key={x!.id} className="lbl" style={{ background: x!.color }}>{x!.name}</span>)}
+          {inLists.map((x) => <Link key={x.id} className="chip static" href={`/app/leads?listId=${x.id}`} title={x.kind === 'smart' ? 'Matches this segment' : 'In this list'}><Icon name="list" className="ic" /> {x.name}</Link>)}
           {lead.canUpdate && labels.length > 0 && <button className="btn sm ghost" onClick={() => setLabelEdit(!labelEdit)}><Icon name="tag" className="ic" /> {lead.labelIds.length ? 'Edit labels' : 'Add label'}</button>}
           {labelEdit && (
             <div className="card label-pop">
@@ -149,6 +158,17 @@ function LeadPage() {
             </div>
           )}
           </div>
+          {!current?.isWon && !current?.isLost && (
+            <div className="lead-forecast small">
+              <span className="muted">Expected close</span>
+              <input className="input" type="date" disabled={!lead.canUpdate} aria-label="Expected close date" value={lead.expectedCloseAt ? new Date(lead.expectedCloseAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : ''}
+                onChange={(e) => act(() => call(`/api/v1/leads/${id}/forecast`, 'PATCH', { expectedCloseAt: e.target.value || null }), 'Close date saved.')} />
+              <select className="input" disabled={!lead.canUpdate} aria-label="Forecast category" value={lead.forecastCategory ?? 'pipeline'}
+                onChange={(e) => act(() => call(`/api/v1/leads/${id}/forecast`, 'PATCH', { forecastCategory: e.target.value === 'pipeline' ? null : e.target.value }), 'Forecast saved.')}>
+                <option value="commit">Commit</option><option value="best_case">Best case</option><option value="pipeline">Pipeline</option><option value="omitted">Leave out</option>
+              </select>
+            </div>
+          )}
         </div>
         <div className="row">
           {lead.canUpdate && lead.mobile && <DialButton leadId={lead.id} workspaceId={lead.workspace.id} onMsg={setMsg} />}
@@ -247,6 +267,9 @@ function LeadPage() {
           </div>
         </div>
       </div>
+      <LeadAssistant leadId={lead.id} workspace={lead.workspace.id} />
+      <LeadAttribution leadId={lead.id} workspace={lead.workspace.id} />
+      <LeadContracts leadId={lead.id} workspace={lead.workspace.id} />
       <LeadMove leadId={lead.id} workspace={lead.workspace.id} />
       <AccessPanel customerId={lead.customerId} leadId={lead.id} workspace={lead.workspace.id} mobile={lead.mobile} name={lead.name} />
       {!tabParam && <div className="lead-deals">{deals}</div>}

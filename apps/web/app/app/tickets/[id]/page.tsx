@@ -76,7 +76,7 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
             <ul className="ticket-thread">
               {t.messages.map((m) => m.kind === 'event' ? <li key={m.id} className="ticket-event small muted">{m.body} · {m.author} · {when(m.createdAt)}</li> : (
                 <li key={m.id} className={`ticket-msg ${m.kind}`}>
-                  <div className="ticket-msg-head"><b className="small">{m.author}</b><span className="badge grey">{m.kind === 'note' ? 'Internal note' : 'Reply'}</span>{MAIL[m.emailStatus] && <span className={`badge ${MAIL[m.emailStatus][0]}`}>{MAIL[m.emailStatus][1]}</span>}<span className="small muted">{when(m.createdAt)}</span></div>
+                  <div className="ticket-msg-head"><b className="small">{m.author}</b><span className={`badge ${m.kind === 'customer' ? 'warn' : 'grey'}`}>{m.kind === 'note' ? 'Internal note' : m.kind === 'customer' ? 'Customer (portal)' : 'Reply'}</span>{MAIL[m.emailStatus] && <span className={`badge ${MAIL[m.emailStatus][0]}`}>{MAIL[m.emailStatus][1]}</span>}<span className="small muted">{when(m.createdAt)}</span></div>
                   <div className="ticket-text">{m.body}</div>
                 </li>
               ))}

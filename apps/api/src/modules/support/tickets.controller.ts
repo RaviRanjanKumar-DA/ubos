@@ -12,7 +12,7 @@ import { notify } from '../../common/notify';
 import { Mailer } from '../../auth/mailer';
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
-type Priority = (typeof PRIORITIES)[number];
+export type Priority = (typeof PRIORITIES)[number];
 export const DEFAULT_SLA: Record<Priority, { firstResponseMin: number; resolutionMin: number }> = {
   urgent: { firstResponseMin: 30, resolutionMin: 240 }, high: { firstResponseMin: 60, resolutionMin: 480 }, normal: { firstResponseMin: 240, resolutionMin: 1440 }, low: { firstResponseMin: 480, resolutionMin: 4320 },
 };
@@ -28,9 +28,26 @@ const Message = z.object({ kind: z.enum(['reply', 'note']), body: z.string().tri
 const ListQuery = z.object({ view: z.enum(['open', 'mine', 'unassigned', 'overdue', 'all']).default('open'), status: z.enum(['open', 'pending', 'resolved', 'closed']).optional(), priority: z.enum(PRIORITIES).optional(), q: z.string().trim().max(100).optional(), customerId: z.string().uuid().optional() });
 const Sla = z.object({ policies: z.array(z.object({ priority: z.enum(PRIORITIES), firstResponseMin: z.number().int().min(1).max(100_000), resolutionMin: z.number().int().min(1).max(200_000) })).min(1).max(4) });
 
-type SlaRow = { status: string; firstResponseDueAt: Date; resolutionDueAt: Date; firstRespondedAt: Date | null; resolvedAt: Date | null; pausedAt: Date | null; createdAt: Date };
+export type SlaRow = { status: string; firstResponseDueAt: Date; resolutionDueAt: Date; firstRespondedAt: Date | null; resolvedAt: Date | null; pausedAt: Date | null; createdAt: Date };
 
 /** Where a ticket stands against its targets. Waiting on the customer stops the clock. */
+/** Status fields, stopping the clock while waiting on the customer and moving the targets on when it restarts. */
+export function ticketStatusChange(t: SlaRow & { closedAt: Date | null }, to: string): Prisma.TicketUpdateInput {
+  const now = new Date();
+  const data: Prisma.TicketUpdateInput = { status: to };
+  if (to === 'pending') data.pausedAt = now;
+  if (t.status === 'pending' && t.pausedAt) {
+    const waited = now.getTime() - t.pausedAt.getTime();
+    data.pausedAt = null;
+    data.resolutionDueAt = new Date(t.resolutionDueAt.getTime() + waited);
+    if (!t.firstRespondedAt) data.firstResponseDueAt = new Date(t.firstResponseDueAt.getTime() + waited);
+  }
+  if (to === 'resolved') data.resolvedAt = t.resolvedAt ?? now;
+  if (to === 'closed') { data.closedAt = now; data.resolvedAt = t.resolvedAt ?? now; }
+  if (to === 'open' || to === 'pending') { data.resolvedAt = null; data.closedAt = null; }
+  return data;
+}
+
 export function slaState(t: SlaRow, now = new Date()) {
   const first = t.firstRespondedAt ? (t.firstRespondedAt <= t.firstResponseDueAt ? 'met' : 'missed') : t.status === 'pending' ? 'paused' : now > t.firstResponseDueAt ? 'breached' : 'running';
   let resolution: string;
@@ -183,10 +200,10 @@ export class TicketsController {
       const names = await this.names(tx, [t.assigneeId, t.createdById, ...messages.map((m) => m.authorId)]);
       const canWork = !!(await tx.ticket.findFirst({ where: { AND: [await this.scope(tx, 'support.ticket.work'), { id }] }, select: { id: true } }));
       return {
-        id: t.id, number: t.number, subject: t.subject, description: t.description, status: t.status, priority: t.priority, category: t.category, source: t.source, workspaceId: t.workspaceId, leadId: t.leadId, assigneeId: t.assigneeId, assignee: t.assigneeId ? names.get(t.assigneeId) ?? '' : null, createdBy: names.get(t.createdById) ?? '',
+        id: t.id, number: t.number, subject: t.subject, description: t.description, status: t.status, priority: t.priority, category: t.category, source: t.source, workspaceId: t.workspaceId, leadId: t.leadId, assigneeId: t.assigneeId, assignee: t.assigneeId ? names.get(t.assigneeId) ?? '' : null, createdBy: t.source === 'portal' ? `${customer.name} (portal)` : names.get(t.createdById) ?? '',
         createdAt: t.createdAt, firstResponseDueAt: t.firstResponseDueAt, resolutionDueAt: t.resolutionDueAt, firstRespondedAt: t.firstRespondedAt, resolvedAt: t.resolvedAt, sla: slaState(t), canWork,
         customer: { id: customer.id, code: customer.code, name: customer.name, mobile: contact(fa, 'mobile', customer.mobile), email: contact(fa, 'email', customer.email), hasEmail: !!customer.email },
-        messages: messages.map((m) => ({ id: m.id, kind: m.kind, body: m.body, emailStatus: m.emailStatus, createdAt: m.createdAt, author: m.authorId ? names.get(m.authorId) ?? '' : 'System' })),
+        messages: messages.map((m) => ({ id: m.id, kind: m.kind, body: m.body, emailStatus: m.emailStatus, createdAt: m.createdAt, author: m.kind === 'customer' ? customer.name : m.authorId ? names.get(m.authorId) ?? '' : 'System' })),
       };
     });
   }
@@ -222,7 +239,7 @@ export class TicketsController {
         data.breachNotifiedAt = null;
         events.push(`Priority set to ${input.priority}`);
       }
-      if (input.status && input.status !== t.status) Object.assign(data, this.statusChange(t, input.status));
+      if (input.status && input.status !== t.status) Object.assign(data, ticketStatusChange(t, input.status));
       if (input.status && input.status !== t.status) events.push(`Status set to ${STATUS_LABEL[input.status]}`);
       if (!Object.keys(data).length) return { ok: true };
       await tx.ticket.update({ where: { id }, data });
@@ -257,23 +274,6 @@ export class TicketsController {
   }
 
   // ── Helpers ──
-
-  /** Status fields, stopping the clock while waiting on the customer and moving the targets on when it restarts. */
-  private statusChange(t: SlaRow & { closedAt: Date | null }, to: string): Prisma.TicketUpdateInput {
-    const now = new Date();
-    const data: Prisma.TicketUpdateInput = { status: to };
-    if (to === 'pending') data.pausedAt = now;
-    if (t.status === 'pending' && t.pausedAt) {
-      const waited = now.getTime() - t.pausedAt.getTime();
-      data.pausedAt = null;
-      data.resolutionDueAt = new Date(t.resolutionDueAt.getTime() + waited);
-      if (!t.firstRespondedAt) data.firstResponseDueAt = new Date(t.firstResponseDueAt.getTime() + waited);
-    }
-    if (to === 'resolved') data.resolvedAt = t.resolvedAt ?? now;
-    if (to === 'closed') { data.closedAt = now; data.resolvedAt = t.resolvedAt ?? now; }
-    if (to === 'open' || to === 'pending') { data.resolvedAt = null; data.closedAt = null; }
-    return data;
-  }
 
   private async target(tx: Tx, ws: string, priority: Priority) {
     return (await tx.ticketSla.findUnique({ where: { workspaceId_priority: { workspaceId: ws, priority } } })) ?? DEFAULT_SLA[priority];

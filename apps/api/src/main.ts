@@ -12,7 +12,10 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { contextStore } from './common/context';
 import { DbService } from './common/db.service';
+import { overLimit, isPrivateIp } from './common/rate-limit';
+import { normalizeIp } from './auth/ip';
 import { syncPermissionCatalog } from '@ubos/database';
+import { isLanOrigin } from '@ubos/shared';
 
 async function bootstrap() {
   for (const key of ['APP_DATABASE_URL', 'PLATFORM_DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_PLATFORM_SECRET']) {
@@ -24,10 +27,51 @@ async function bootstrap() {
   // rawBody: webhook signatures (WhatsApp / Meta) are checked against the exact bytes received.
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());
+
+  // Behind a reverse proxy / CDN (nginx, Cloudflare) the real client IP is in X-Forwarded-For.
+  // TRUST_PROXY must be set there, or req.ip would be the proxy — silently breaking the IP allowlist and every
+  // rate limit (all clients would share one address). Value: "true", a hop count, or a CIDR list.
+  const expressApp = app.getHttpAdapter().getInstance();
+  const tp = process.env.TRUST_PROXY;
+  if (tp) expressApp.set('trust proxy', tp === 'true' ? true : /^\d+$/.test(tp) ? Number(tp) : tp.split(',').map((s) => s.trim()));
+  expressApp.disable('x-powered-by'); // don't advertise the framework
+
+  // Security response headers on every reply (defence in depth; the Next.js web app sets its own too).
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY'); // the API never returns framable HTML
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(), camera=(), payment=()');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    if (process.env.COOKIE_SECURE === 'true') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    // Keep authenticated JSON out of shared caches; signed media/download routes opt back in with their own headers.
+    if (req.path.startsWith('/api/v1') && !res.getHeader('Cache-Control')) res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  // Global per-IP flood ceiling. Generous — the real protection is the per-account lockout and the stricter
+  // per-endpoint limits; this only blunts crude floods. Needs TRUST_PROXY set when behind a proxy (see above).
+  const floodPerMin = Number(process.env.API_FLOOD_PER_MIN ?? 1200);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method === 'OPTIONS') return next();
+    const ip = normalizeIp(req.ip);
+    if (floodPerMin > 0 && !isPrivateIp(ip) && overLimit(`flood:${ip}`, floodPerMin)) {
+      return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' });
+    }
+    next();
+  });
+
+  // ALLOW_LAN_ORIGINS=true (testing on this computer's Wi-Fi / hotspot): the web app opened from any private address on
+  // its own port is accepted too, so the address the network hands out does not matter. Never set it on a hosted server.
+  const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',').map((o) => o.trim()).filter(Boolean);
+  const webPorts = webOrigins.map((o) => { try { const u = new URL(o); return u.port || (u.protocol === 'https:' ? '443' : '80'); } catch { return ''; } }).filter(Boolean);
+  const lanAccess = process.env.ALLOW_LAN_ORIGINS === 'true';
   app.enableCors({
-    origin: (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(','),
+    origin: (origin: string | undefined, done: (err: Error | null, allow?: boolean) => void) => done(null, !origin || webOrigins.includes(origin) || (lanAccess && isLanOrigin(origin, webPorts))),
     credentials: true,
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Tenant', 'X-Workspace', 'X-UBOS-CSRF', 'X-Chat-Token'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'X-Tenant', 'X-Workspace', 'X-UBOS-CSRF', 'X-Chat-Token', 'Content-Range'],
     exposedHeaders: ['X-Total-Count', 'X-Trace-Id'],
   });
   // CSRF: a browser request that relies on session cookies must also carry a custom header,
@@ -50,6 +94,6 @@ async function bootstrap() {
   if (added) Logger.log(`Granted ${added} new permission(s) to Organization Admin roles`, 'Bootstrap');
   const port = Number(process.env.API_PORT ?? 4000);
   await app.listen(port);
-  Logger.log(`UBOS API listening on http://localhost:${port}`, 'Bootstrap');
+  Logger.log(`UBOS API listening on http://localhost:${port}${lanAccess ? ' (also from this Wi-Fi / hotspot)' : ''}`, 'Bootstrap');
 }
 bootstrap();
