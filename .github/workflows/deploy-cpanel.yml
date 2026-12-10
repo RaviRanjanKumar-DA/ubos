@@ -2,13 +2,8 @@
 # If the CPANEL_API_TOKEN secret is set, it then asks cPanel to pull that branch and run its .cpanel.yml
 # (copy into ~/ubos-app, migrate, restart). See docs/DEPLOY_CPANEL.md → "Automatic deploys from GitHub".
 #
-# Repository variables (Settings → Secrets and variables → Actions → Variables):
-#   CPANEL_WEB_URL   https://ubos.cosmiccount.com
-#   CPANEL_API_URL   https://ubos-api.cosmiccount.com
-#   CPANEL_HOME      /home/cosmicco
-#   CPANEL_HOST      server.shodns.in            (only for the automatic step)
-#   CPANEL_USER      cosmicco                    (only for the automatic step)
-# Secret:
+# Settings come from repository variables (Settings → Secrets and variables → Actions → Variables) of the same
+# name, falling back to the values in `env:` below (the live server). Secret:
 #   CPANEL_API_TOKEN cPanel → Security → Manage API Tokens (only for the automatic step)
 name: Deploy to cPanel
 
@@ -24,10 +19,16 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  CPANEL_WEB_URL: ${{ vars.CPANEL_WEB_URL || 'https://ubos.cosmiccount.com' }}
+  CPANEL_API_URL: ${{ vars.CPANEL_API_URL || 'https://ubos-api.cosmiccount.com' }}
+  CPANEL_HOME: ${{ vars.CPANEL_HOME || '/home/cosmicco' }}
+  CPANEL_HOST: ${{ vars.CPANEL_HOST || 'server.shodns.in' }}
+  CPANEL_USER: ${{ vars.CPANEL_USER || 'cosmicco' }}
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: vars.CPANEL_WEB_URL != '' && vars.CPANEL_API_URL != '' && vars.CPANEL_HOME != ''
     steps:
       - uses: actions/checkout@v4
 
@@ -39,14 +40,9 @@ jobs:
       - run: npm ci
 
       - name: Build the cPanel package
-        env:
-          WEB_URL: ${{ vars.CPANEL_WEB_URL }}
-          API_URL: ${{ vars.CPANEL_API_URL }}
-        run: bash scripts/cpanel/build-package.sh
+        run: WEB_URL="$CPANEL_WEB_URL" API_URL="$CPANEL_API_URL" bash scripts/cpanel/build-package.sh
 
       - name: Publish to the deploy branch
-        env:
-          CPANEL_HOME: ${{ vars.CPANEL_HOME }}
         run: |
           set -euo pipefail
           SRC="$GITHUB_WORKSPACE/dist-cpanel/ubos-app"
@@ -73,9 +69,9 @@ jobs:
       - name: Deploy on cPanel (pull + .cpanel.yml)
         env:
           TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
-          HOST: ${{ vars.CPANEL_HOST }}
-          CPUSER: ${{ vars.CPANEL_USER }}
-          REPO_ROOT: ${{ vars.CPANEL_HOME }}/repositories/ubos-deploy
+          HOST: ${{ env.CPANEL_HOST }}
+          CPUSER: ${{ env.CPANEL_USER }}
+          REPO_ROOT: ${{ env.CPANEL_HOME }}/repositories/ubos-deploy
         run: |
           set -euo pipefail
           if [ -z "$TOKEN" ] || [ -z "$HOST" ] || [ -z "$CPUSER" ]; then

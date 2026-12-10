@@ -65,9 +65,9 @@ Build a new zip, delete `ubos-app/node_modules` and `ubos-app/web`, extract over
 
 Setup, once:
 
-- GitHub → Settings → Secrets and variables → Actions → **Variables**: `CPANEL_WEB_URL`, `CPANEL_API_URL`, `CPANEL_HOME`
-  (e.g. `/home/cosmicco`), and for the automatic step `CPANEL_HOST` (the server name of cPanel's own URL, e.g.
-  `server.shodns.in`) and `CPANEL_USER`. **Secrets**: `CPANEL_API_TOKEN`.
+- The workflow has the live server's values built in (`env:` at its top). For another server set repository
+  **Variables** of the same names (`CPANEL_WEB_URL`, `CPANEL_API_URL`, `CPANEL_HOME`, `CPANEL_HOST`, `CPANEL_USER`).
+  **Secret** for the automatic step: `CPANEL_API_TOKEN`.
 - cPanel → Git Version Control → Create: clone `https://github.com/<owner>/<repo>.git` into
   `/home/<user>/repositories/ubos-deploy`, then Manage → check out branch `deploy`.
   Private repository: cPanel → SSH Access → generate a key, add its public key to GitHub → repo → Settings →
