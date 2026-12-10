@@ -3,6 +3,21 @@ import { notFound } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { INDUSTRIES } from '@/lib/site-content';
 import { DEMO_URL } from '@/lib/site';
+import type { Metadata } from 'next';
+import { JsonLd } from '@/components/JsonLd';
+import { breadcrumbSchema, pageMeta, webPageSchema } from '@/lib/seo';
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const ind = INDUSTRIES.find((i) => i.slug === slug);
+  if (!ind) return { title: 'Not found', robots: { index: false } };
+  return pageMeta({
+    title: `CRM for ${ind.name}: ${ind.headline}`,
+    description: ind.text,
+    path: `/industries/${ind.slug}`,
+    keywords: [`CRM for ${ind.name.toLowerCase()}`, `${ind.name.toLowerCase()} software`, ...ind.uses.map((u) => u.title.toLowerCase())],
+  });
+}
 
 /** How UBOS is used in one industry. */
 export function generateStaticParams() { return INDUSTRIES.map((i) => ({ slug: i.slug })); }
@@ -13,6 +28,7 @@ export default async function IndustryPage({ params }: { params: Promise<{ slug:
   if (!ind) notFound();
   return (
     <>
+      <JsonLd data={[webPageSchema({ name: `CRM for ${ind.name}`, description: ind.text, path: `/industries/${ind.slug}` }), breadcrumbSchema([{ name: 'Industries', path: '/industries' }, { name: ind.name, path: `/industries/${ind.slug}` }])]} />
       <section className="s-page-head"><div className="s-wrap">
         <p className="s-kicker"><Icon name={ind.icon} className="s-ic" /> UBOS for {ind.name.toLowerCase()}</p>
         <h1>{ind.headline}</h1><p>{ind.text}</p>
