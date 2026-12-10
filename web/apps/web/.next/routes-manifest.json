@@ -646,6 +646,12 @@
       "namedRegex": "^/app/chat(?:/)?$"
     },
     {
+      "page": "/app/chat-apps",
+      "regex": "^/app/chat\\-apps(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/chat\\-apps(?:/)?$"
+    },
+    {
       "page": "/app/chatbot",
       "regex": "^/app/chatbot(?:/)?$",
       "routeKeys": {},

@@ -6172,6 +6172,93 @@ var require_business_hours = __commonJS({
   }
 });
 
+// packages/shared/dist/chat-apps.js
+var require_chat_apps = __commonJS({
+  "packages/shared/dist/chat-apps.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.validLinkCode = exports2.LINK_CODE_ALPHABET = exports2.CHAT_HELP = exports2.CHAT_EVENTS = exports2.CHAT_PROVIDERS = void 0;
+    exports2.validChatWebhook = validChatWebhook;
+    exports2.slackEscape = slackEscape;
+    exports2.teamsEscape = teamsEscape;
+    exports2.parseChatCommand = parseChatCommand;
+    exports2.CHAT_PROVIDERS = { slack: "Slack", teams: "Microsoft Teams" };
+    exports2.CHAT_EVENTS = {
+      "lead.created": "New lead",
+      "lead.updated": "Repeat enquiry on an open lead",
+      "lead.stage_changed": "Lead moved to another stage",
+      "lead.won": "Lead won",
+      "lead.lost": "Lead lost",
+      "quote.accepted": "Quote accepted",
+      "payment.received": "Payment recorded",
+      "contract.signed": "Contract signed",
+      "process.completed": "After-sale process completed",
+      "whatsapp.received": "WhatsApp message received",
+      "call.logged": "Call logged",
+      "record.created": "Custom module record added"
+    };
+    function validChatWebhook(provider, raw, standin) {
+      let u;
+      try {
+        u = new URL(raw);
+      } catch {
+        return false;
+      }
+      if (standin && raw.startsWith(`${standin.replace(/\/$/, "")}/`))
+        return true;
+      if (u.protocol !== "https:" || u.username || u.password || u.port)
+        return false;
+      const h = u.hostname.toLowerCase();
+      if (provider === "slack")
+        return h === "hooks.slack.com" && /^\/(services|workflows|triggers)\/[A-Za-z0-9/_-]{8,}$/.test(u.pathname);
+      return (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.logic\.azure\.com$/.test(h) || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.powerplatform\.com$/.test(h) || /^[a-z0-9-]+\.webhook\.office\.com$/.test(h)) && u.pathname.length > 8;
+    }
+    function slackEscape(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function teamsEscape(s) {
+      return s.replace(/[<>]/g, "").replace(/([\\`*_{}[\]()#+\-!|~])/g, "\\$1");
+    }
+    function parseChatCommand(raw) {
+      const text = raw.replace(/<at>[^<]*<\/at>/gi, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+      const [head = "", ...rest] = text.split(" ");
+      const arg = rest.join(" ").trim();
+      switch (head.toLowerCase()) {
+        case "":
+        case "help":
+        case "?":
+          return { kind: "help" };
+        case "link":
+          return { kind: "link", code: arg.replace(/[^A-Za-z0-9]/g, "").toUpperCase() };
+        case "unlink":
+          return { kind: "unlink" };
+        case "tasks":
+        case "today":
+          return { kind: "tasks" };
+        case "ticket": {
+          const n = Number(arg.replace(/^#/, ""));
+          return Number.isInteger(n) && n > 0 ? { kind: "ticket", number: n } : { kind: "help" };
+        }
+        case "lead":
+        case "find":
+          return arg.length >= 2 ? { kind: "lead", query: arg } : { kind: "help" };
+        default:
+          return text.length >= 2 ? { kind: "lead", query: text } : { kind: "help" };
+      }
+    }
+    exports2.CHAT_HELP = [
+      "/ubos <name, mobile, email or customer code> \u2013 find leads you can see",
+      "/ubos tasks \u2013 your tasks due today and overdue",
+      "/ubos ticket 12 \u2013 a support ticket",
+      "/ubos link CODE \u2013 link your account (get the code in UBOS \u2192 My Security)",
+      "/ubos unlink \u2013 stop using UBOS from here"
+    ];
+    exports2.LINK_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    var validLinkCode = (c) => c.length === 8 && [...c].every((ch) => exports2.LINK_CODE_ALPHABET.includes(ch));
+    exports2.validLinkCode = validLinkCode;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -6234,6 +6321,7 @@ var require_dist = __commonJS({
     __exportStar(require_enrich(), exports2);
     __exportStar(require_currency(), exports2);
     __exportStar(require_business_hours(), exports2);
+    __exportStar(require_chat_apps(), exports2);
   }
 });
 

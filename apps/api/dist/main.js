@@ -74672,6 +74672,93 @@ var require_business_hours = __commonJS({
   }
 });
 
+// packages/shared/dist/chat-apps.js
+var require_chat_apps = __commonJS({
+  "packages/shared/dist/chat-apps.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.validLinkCode = exports2.LINK_CODE_ALPHABET = exports2.CHAT_HELP = exports2.CHAT_EVENTS = exports2.CHAT_PROVIDERS = void 0;
+    exports2.validChatWebhook = validChatWebhook;
+    exports2.slackEscape = slackEscape;
+    exports2.teamsEscape = teamsEscape;
+    exports2.parseChatCommand = parseChatCommand;
+    exports2.CHAT_PROVIDERS = { slack: "Slack", teams: "Microsoft Teams" };
+    exports2.CHAT_EVENTS = {
+      "lead.created": "New lead",
+      "lead.updated": "Repeat enquiry on an open lead",
+      "lead.stage_changed": "Lead moved to another stage",
+      "lead.won": "Lead won",
+      "lead.lost": "Lead lost",
+      "quote.accepted": "Quote accepted",
+      "payment.received": "Payment recorded",
+      "contract.signed": "Contract signed",
+      "process.completed": "After-sale process completed",
+      "whatsapp.received": "WhatsApp message received",
+      "call.logged": "Call logged",
+      "record.created": "Custom module record added"
+    };
+    function validChatWebhook(provider, raw, standin) {
+      let u;
+      try {
+        u = new URL(raw);
+      } catch {
+        return false;
+      }
+      if (standin && raw.startsWith(`${standin.replace(/\/$/, "")}/`))
+        return true;
+      if (u.protocol !== "https:" || u.username || u.password || u.port)
+        return false;
+      const h = u.hostname.toLowerCase();
+      if (provider === "slack")
+        return h === "hooks.slack.com" && /^\/(services|workflows|triggers)\/[A-Za-z0-9/_-]{8,}$/.test(u.pathname);
+      return (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.logic\.azure\.com$/.test(h) || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.powerplatform\.com$/.test(h) || /^[a-z0-9-]+\.webhook\.office\.com$/.test(h)) && u.pathname.length > 8;
+    }
+    function slackEscape(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function teamsEscape(s) {
+      return s.replace(/[<>]/g, "").replace(/([\\`*_{}[\]()#+\-!|~])/g, "\\$1");
+    }
+    function parseChatCommand(raw) {
+      const text = raw.replace(/<at>[^<]*<\/at>/gi, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+      const [head = "", ...rest] = text.split(" ");
+      const arg = rest.join(" ").trim();
+      switch (head.toLowerCase()) {
+        case "":
+        case "help":
+        case "?":
+          return { kind: "help" };
+        case "link":
+          return { kind: "link", code: arg.replace(/[^A-Za-z0-9]/g, "").toUpperCase() };
+        case "unlink":
+          return { kind: "unlink" };
+        case "tasks":
+        case "today":
+          return { kind: "tasks" };
+        case "ticket": {
+          const n = Number(arg.replace(/^#/, ""));
+          return Number.isInteger(n) && n > 0 ? { kind: "ticket", number: n } : { kind: "help" };
+        }
+        case "lead":
+        case "find":
+          return arg.length >= 2 ? { kind: "lead", query: arg } : { kind: "help" };
+        default:
+          return text.length >= 2 ? { kind: "lead", query: text } : { kind: "help" };
+      }
+    }
+    exports2.CHAT_HELP = [
+      "/ubos <name, mobile, email or customer code> \u2013 find leads you can see",
+      "/ubos tasks \u2013 your tasks due today and overdue",
+      "/ubos ticket 12 \u2013 a support ticket",
+      "/ubos link CODE \u2013 link your account (get the code in UBOS \u2192 My Security)",
+      "/ubos unlink \u2013 stop using UBOS from here"
+    ];
+    exports2.LINK_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    var validLinkCode = (c) => c.length === 8 && [...c].every((ch) => exports2.LINK_CODE_ALPHABET.includes(ch));
+    exports2.validLinkCode = validLinkCode;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -74734,6 +74821,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_enrich(), exports2);
     __exportStar2(require_currency(), exports2);
     __exportStar2(require_business_hours(), exports2);
+    __exportStar2(require_chat_apps(), exports2);
   }
 });
 
@@ -83345,6 +83433,253 @@ var require_ist = __commonJS({
   }
 });
 
+// apps/api/dist/common/env.js
+var require_env = __commonJS({
+  "apps/api/dist/common/env.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isDevMode = isDevMode;
+    exports2.assertStrongSecrets = assertStrongSecrets;
+    function isDevMode() {
+      return process.env.APP_ENV === "development" || process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
+    }
+    function assertStrongSecrets() {
+      if (isDevMode())
+        return;
+      const weak = [];
+      for (const k of ["JWT_ACCESS_SECRET", "JWT_PLATFORM_SECRET"]) {
+        const v = process.env[k] ?? "";
+        if (v.length < 32 || /not-for-production|change-?me|secret$/i.test(v))
+          weak.push(k);
+      }
+      if (process.env.JWT_ACCESS_SECRET && process.env.JWT_ACCESS_SECRET === process.env.JWT_PLATFORM_SECRET)
+        weak.push("JWT_PLATFORM_SECRET (same as JWT_ACCESS_SECRET)");
+      const key = process.env.ENCRYPTION_KEY ?? "";
+      if (!/^[0-9a-fA-F]{64}$/.test(key) || /^(.)\1+$/.test(key))
+        weak.push("ENCRYPTION_KEY");
+      if (weak.length)
+        throw new Error(`Weak or placeholder secrets: ${weak.join(", ")}. Generate long random values (see .env.example), or set APP_ENV=development on a developer machine.`);
+    }
+  }
+});
+
+// apps/api/dist/modules/connected/providers.js
+var require_providers = __commonJS({
+  "apps/api/dist/modules/connected/providers.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.calConfigured = exports2.isCalProvider = exports2.CAL = exports2.mailConfigured = exports2.isMailProvider = exports2.MAIL = exports2.META = exports2.connectCallback = exports2.webBase = exports2.apiBase = void 0;
+    exports2.graph = graph;
+    var env_12 = require_env();
+    var standin = () => !(0, env_12.isDevMode)() ? void 0 : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, "");
+    var apiBase = () => (process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "");
+    exports2.apiBase = apiBase;
+    var webBase = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].replace(/\/$/, "");
+    exports2.webBase = webBase;
+    var connectCallback = (provider) => `${(0, exports2.apiBase)()}/connect/${provider}/callback`;
+    exports2.connectCallback = connectCallback;
+    exports2.META = {
+      configured: () => !!process.env.META_APP_ID && !!process.env.META_APP_SECRET,
+      graph: () => standin() ? `${standin()}/graph` : "https://graph.facebook.com/v21.0",
+      dialog: () => standin() ? `${standin()}/dialog` : "https://www.facebook.com/v21.0/dialog/oauth",
+      scope: "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,pages_messaging,instagram_basic,instagram_manage_messages"
+    };
+    exports2.MAIL = {
+      google: {
+        authorize: () => standin() ? `${standin()}/google/authorize` : "https://accounts.google.com/o/oauth2/v2/auth",
+        token: () => standin() ? `${standin()}/google/token` : "https://oauth2.googleapis.com/token",
+        userinfo: () => standin() ? `${standin()}/google/userinfo` : "https://openidconnect.googleapis.com/v1/userinfo",
+        api: () => standin() ? `${standin()}/google` : "https://gmail.googleapis.com",
+        clientId: () => process.env.GOOGLE_CLIENT_ID,
+        clientSecret: () => process.env.GOOGLE_CLIENT_SECRET,
+        scope: "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send",
+        extra: { access_type: "offline", prompt: "consent" }
+      },
+      microsoft: {
+        authorize: () => standin() ? `${standin()}/microsoft/authorize` : "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        token: () => standin() ? `${standin()}/microsoft/token` : "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        userinfo: () => standin() ? `${standin()}/microsoft/userinfo` : "https://graph.microsoft.com/oidc/userinfo",
+        api: () => standin() ? `${standin()}/microsoft` : "https://graph.microsoft.com/v1.0",
+        clientId: () => process.env.MICROSOFT_CLIENT_ID,
+        clientSecret: () => process.env.MICROSOFT_CLIENT_SECRET,
+        scope: "openid email offline_access https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Mail.Send",
+        extra: { prompt: "select_account" }
+      }
+    };
+    var isMailProvider = (p) => p === "google" || p === "microsoft";
+    exports2.isMailProvider = isMailProvider;
+    var mailConfigured = (p) => !!exports2.MAIL[p].clientId() && !!exports2.MAIL[p].clientSecret();
+    exports2.mailConfigured = mailConfigured;
+    exports2.CAL = {
+      gcal: { base: "google", scope: "openid email https://www.googleapis.com/auth/calendar.events", api: () => standin() ? `${standin()}/gcal` : "https://www.googleapis.com/calendar/v3" },
+      mscal: { base: "microsoft", scope: "openid email offline_access https://graph.microsoft.com/Calendars.ReadWrite", api: () => standin() ? `${standin()}/mscal` : "https://graph.microsoft.com/v1.0" }
+    };
+    var isCalProvider = (p) => p === "gcal" || p === "mscal";
+    exports2.isCalProvider = isCalProvider;
+    var calConfigured = (p) => (0, exports2.mailConfigured)(exports2.CAL[p].base);
+    exports2.calConfigured = calConfigured;
+    async function graph(path, token, init = {}) {
+      const res = await fetch(`${exports2.META.graph()}${path}`, { ...init, signal: AbortSignal.timeout(15e3), headers: { ...token ? { Authorization: `Bearer ${token}` } : {}, ...init.headers ?? {} } });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.error)
+        throw new Error(body.error?.message ?? `Facebook answered HTTP ${res.status}`);
+      return body;
+    }
+  }
+});
+
+// apps/api/dist/common/chat-alerts.js
+var require_chat_alerts = __commonJS({
+  "apps/api/dist/common/chat-alerts.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.queueChatAlerts = queueChatAlerts;
+    exports2.shape = shape;
+    var shared_12 = require_dist6();
+    var providers_1 = require_providers();
+    var inr = (paise, currency) => typeof paise === "number" ? (0, shared_12.formatMoney)(paise, typeof currency === "string" ? currency : "INR") : "";
+    async function queueChatAlerts(tx, tenantId, workspaceId, event, data) {
+      if (!(event in shared_12.CHAT_EVENTS))
+        return 0;
+      const alerts = await tx.chatAlert.findMany({
+        where: { isActive: true, events: { has: event }, app: { isActive: true, webhookUrlEnc: { not: null } }, OR: [{ workspaceId: null }, ...workspaceId ? [{ workspaceId }] : []] },
+        select: { appId: true, app: { select: { provider: true, includeDetails: true } } }
+      });
+      if (!alerts.length)
+        return 0;
+      const apps = new Map(alerts.map((a) => [a.appId, a.app]));
+      const base = await describe(tx, workspaceId, event, data);
+      if (!base)
+        return 0;
+      const rows = [...apps.entries()].map(([appId, app]) => {
+        const m = { ...base.msg, facts: [...base.msg.facts, ...app.includeDetails ? base.private : []], detail: app.includeDetails ? base.msg.detail : void 0 };
+        return { tenantId, appId, event, summary: m.title.slice(0, 200), payload: shape(app.provider, m) };
+      });
+      await tx.chatDelivery.createMany({ data: rows });
+      return rows.length;
+    }
+    async function describe(tx, workspaceId, event, d) {
+      const leadId = typeof d.leadId === "string" ? d.leadId : null;
+      const lead = leadId ? await tx.lead.findUnique({ where: { id: leadId }, select: { id: true, ownerId: true, stageId: true, source: true, lostReason: true, customer: { select: { name: true, code: true, mobile: true, email: true } } } }) : null;
+      const customer = lead?.customer ?? (typeof d.customerId === "string" ? await tx.customer.findUnique({ where: { id: d.customerId }, select: { name: true, code: true, mobile: true, email: true } }) : null);
+      const [ws, owner, stage] = await Promise.all([
+        workspaceId ? tx.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } }) : null,
+        lead?.ownerId ? tx.user.findUnique({ where: { id: lead.ownerId }, select: { name: true } }) : null,
+        lead ? tx.leadStage.findUnique({ where: { id: lead.stageId }, select: { name: true } }) : null
+      ]);
+      const name = customer?.name ?? (typeof d.name === "string" ? d.name : "A customer");
+      const facts = [];
+      if (ws)
+        facts.push(["Business line", ws.name]);
+      if (customer?.code)
+        facts.push(["Customer", customer.code]);
+      const priv = [];
+      if (customer?.mobile)
+        priv.push(["Mobile", customer.mobile]);
+      if (customer?.email)
+        priv.push(["Email", customer.email]);
+      const link = leadId ? `${(0, providers_1.webBase)()}/app/leads/${leadId}` : void 0;
+      let title;
+      let detail;
+      switch (event) {
+        case "lead.created":
+          title = `New lead: ${name}`;
+          if (d.source ?? lead?.source)
+            facts.push(["Source", String(d.source ?? lead?.source)]);
+          break;
+        case "lead.updated":
+          title = d.transfer ? `Lead moved to this business line: ${name}` : `Repeat enquiry: ${name}`;
+          if (typeof d.remark === "string")
+            detail = d.remark;
+          break;
+        case "lead.stage_changed":
+          title = `${name} moved to ${String(d.stageName ?? stage?.name ?? "a new stage")}`;
+          break;
+        case "lead.won":
+          title = `Won: ${name}`;
+          break;
+        case "lead.lost":
+          title = `Lost: ${name}`;
+          if (d.lostReason)
+            facts.push(["Reason", String(d.lostReason)]);
+          break;
+        case "quote.accepted":
+          title = `Quote ${d.number ? `#${d.number} ` : ""}accepted by ${name}`;
+          facts.push(["Amount", inr(d.totalPaise, d.currency)]);
+          break;
+        case "payment.received":
+          title = `Payment of ${inr(d.amountPaise)} from ${name}`;
+          if (d.mode)
+            facts.push(["Mode", String(d.mode)]);
+          break;
+        case "contract.signed":
+          title = `Contract ${d.number ? `#${d.number} ` : ""}signed by ${name}`;
+          break;
+        case "process.completed":
+          title = `After-sale process completed for ${name}`;
+          break;
+        case "whatsapp.received":
+          title = `WhatsApp message from ${name}`;
+          if (typeof d.text === "string")
+            detail = d.text.slice(0, 500);
+          break;
+        case "call.logged":
+          title = `Call with ${name}`;
+          if (typeof d.talkSec === "number")
+            facts.push(["Talk time", `${Math.round(d.talkSec / 60)} min`]);
+          break;
+        case "record.created": {
+          title = `New ${String(d.objectKey ?? "record")} #${String(d.number ?? "")}: ${String(d.title ?? "")}`.trim();
+          return { msg: { title, facts, link: d.recordId && d.objectKey ? `${(0, providers_1.webBase)()}/app/records/${String(d.objectKey)}/${String(d.recordId)}` : void 0 }, private: [] };
+        }
+        default:
+          return null;
+      }
+      if (owner)
+        facts.push(["Owner", owner.name]);
+      if (stage && event !== "lead.stage_changed")
+        facts.push(["Stage", stage.name]);
+      return { msg: { title, facts: facts.filter(([, v]) => v), detail, link }, private: priv };
+    }
+    function shape(provider, m) {
+      if (provider === "slack") {
+        const e2 = shared_12.slackEscape;
+        const lines = m.facts.map(([k, v]) => `*${e2(k)}:* ${e2(v)}`).join("\n");
+        return {
+          text: e2(m.title),
+          blocks: [
+            { type: "section", text: { type: "mrkdwn", text: `*${e2(m.title)}*${lines ? `
+${lines}` : ""}${m.detail ? `
+>${e2(m.detail).replace(/\n/g, "\n>")}` : ""}` } },
+            ...m.link ? [{ type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open in UBOS" }, url: m.link }] }] : []
+          ],
+          unfurl_links: false,
+          unfurl_media: false
+        };
+      }
+      const e = shared_12.teamsEscape;
+      return {
+        type: "message",
+        attachments: [{
+          contentType: "application/vnd.microsoft.card.adaptive",
+          contentUrl: null,
+          content: {
+            $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
+            type: "AdaptiveCard",
+            version: "1.4",
+            body: [
+              { type: "TextBlock", text: e(m.title), weight: "Bolder", wrap: true },
+              ...m.facts.length ? [{ type: "FactSet", facts: m.facts.map(([k, v]) => ({ title: e(k), value: e(v) })) }] : [],
+              ...m.detail ? [{ type: "TextBlock", text: e(m.detail), wrap: true, isSubtle: true }] : []
+            ],
+            ...m.link ? { actions: [{ type: "Action.OpenUrl", title: "Open in UBOS", url: m.link }] } : {}
+          }
+        }]
+      };
+    }
+  }
+});
+
 // apps/api/dist/common/events.js
 var require_events2 = __commonJS({
   "apps/api/dist/common/events.js"(exports2) {
@@ -83352,6 +83687,7 @@ var require_events2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.emitEvent = emitEvent;
     var context_12 = require_context();
+    var chat_alerts_1 = require_chat_alerts();
     var MAX_RULE_CHAIN = 3;
     async function emitEvent(tx, tenantId, workspaceId, event, data) {
       const depth = context_12.contextStore.getStore()?.automationDepth ?? 0;
@@ -83360,6 +83696,7 @@ var require_events2 = __commonJS({
       if (depth < MAX_RULE_CHAIN && (scored || await listening())) {
         await tx.automationEvent.create({ data: { tenantId, workspaceId, event, data: JSON.parse(JSON.stringify(data)), depth } });
       }
+      await (0, chat_alerts_1.queueChatAlerts)(tx, tenantId, workspaceId, event, data);
       const subs = await tx.webhookSubscription.findMany({
         where: { isActive: true, events: { has: event }, ...workspaceId ? { OR: [{ workspaceId: null }, { workspaceId }] } : { workspaceId: null } },
         select: { id: true }
@@ -95694,36 +96031,6 @@ var require_access2 = __commonJS({
   }
 });
 
-// apps/api/dist/common/env.js
-var require_env = __commonJS({
-  "apps/api/dist/common/env.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.isDevMode = isDevMode;
-    exports2.assertStrongSecrets = assertStrongSecrets;
-    function isDevMode() {
-      return process.env.APP_ENV === "development" || process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
-    }
-    function assertStrongSecrets() {
-      if (isDevMode())
-        return;
-      const weak = [];
-      for (const k of ["JWT_ACCESS_SECRET", "JWT_PLATFORM_SECRET"]) {
-        const v = process.env[k] ?? "";
-        if (v.length < 32 || /not-for-production|change-?me|secret$/i.test(v))
-          weak.push(k);
-      }
-      if (process.env.JWT_ACCESS_SECRET && process.env.JWT_ACCESS_SECRET === process.env.JWT_PLATFORM_SECRET)
-        weak.push("JWT_PLATFORM_SECRET (same as JWT_ACCESS_SECRET)");
-      const key = process.env.ENCRYPTION_KEY ?? "";
-      if (!/^[0-9a-fA-F]{64}$/.test(key) || /^(.)\1+$/.test(key))
-        weak.push("ENCRYPTION_KEY");
-      if (weak.length)
-        throw new Error(`Weak or placeholder secrets: ${weak.join(", ")}. Generate long random values (see .env.example), or set APP_ENV=development on a developer machine.`);
-    }
-  }
-});
-
 // apps/api/dist/common/rate-limit.js
 var require_rate_limit = __commonJS({
   "apps/api/dist/common/rate-limit.js"(exports2) {
@@ -96175,71 +96482,6 @@ var require_integration_runtime = __commonJS({
           continue;
         await context_12.contextStore.run({ traceId: `sheets-${Date.now()}`, ip: null, tenant: { id: t.id, slug: t.slug, name: t.name, status: t.status } }, () => intake.syncSheet(t.id).catch(() => void 0));
       }
-    }
-  }
-});
-
-// apps/api/dist/modules/connected/providers.js
-var require_providers = __commonJS({
-  "apps/api/dist/modules/connected/providers.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.calConfigured = exports2.isCalProvider = exports2.CAL = exports2.mailConfigured = exports2.isMailProvider = exports2.MAIL = exports2.META = exports2.connectCallback = exports2.webBase = exports2.apiBase = void 0;
-    exports2.graph = graph;
-    var env_12 = require_env();
-    var standin = () => !(0, env_12.isDevMode)() ? void 0 : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, "");
-    var apiBase = () => (process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "");
-    exports2.apiBase = apiBase;
-    var webBase = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].replace(/\/$/, "");
-    exports2.webBase = webBase;
-    var connectCallback = (provider) => `${(0, exports2.apiBase)()}/connect/${provider}/callback`;
-    exports2.connectCallback = connectCallback;
-    exports2.META = {
-      configured: () => !!process.env.META_APP_ID && !!process.env.META_APP_SECRET,
-      graph: () => standin() ? `${standin()}/graph` : "https://graph.facebook.com/v21.0",
-      dialog: () => standin() ? `${standin()}/dialog` : "https://www.facebook.com/v21.0/dialog/oauth",
-      scope: "pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,pages_messaging,instagram_basic,instagram_manage_messages"
-    };
-    exports2.MAIL = {
-      google: {
-        authorize: () => standin() ? `${standin()}/google/authorize` : "https://accounts.google.com/o/oauth2/v2/auth",
-        token: () => standin() ? `${standin()}/google/token` : "https://oauth2.googleapis.com/token",
-        userinfo: () => standin() ? `${standin()}/google/userinfo` : "https://openidconnect.googleapis.com/v1/userinfo",
-        api: () => standin() ? `${standin()}/google` : "https://gmail.googleapis.com",
-        clientId: () => process.env.GOOGLE_CLIENT_ID,
-        clientSecret: () => process.env.GOOGLE_CLIENT_SECRET,
-        scope: "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send",
-        extra: { access_type: "offline", prompt: "consent" }
-      },
-      microsoft: {
-        authorize: () => standin() ? `${standin()}/microsoft/authorize` : "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
-        token: () => standin() ? `${standin()}/microsoft/token` : "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-        userinfo: () => standin() ? `${standin()}/microsoft/userinfo` : "https://graph.microsoft.com/oidc/userinfo",
-        api: () => standin() ? `${standin()}/microsoft` : "https://graph.microsoft.com/v1.0",
-        clientId: () => process.env.MICROSOFT_CLIENT_ID,
-        clientSecret: () => process.env.MICROSOFT_CLIENT_SECRET,
-        scope: "openid email offline_access https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Mail.Send",
-        extra: { prompt: "select_account" }
-      }
-    };
-    var isMailProvider = (p) => p === "google" || p === "microsoft";
-    exports2.isMailProvider = isMailProvider;
-    var mailConfigured = (p) => !!exports2.MAIL[p].clientId() && !!exports2.MAIL[p].clientSecret();
-    exports2.mailConfigured = mailConfigured;
-    exports2.CAL = {
-      gcal: { base: "google", scope: "openid email https://www.googleapis.com/auth/calendar.events", api: () => standin() ? `${standin()}/gcal` : "https://www.googleapis.com/calendar/v3" },
-      mscal: { base: "microsoft", scope: "openid email offline_access https://graph.microsoft.com/Calendars.ReadWrite", api: () => standin() ? `${standin()}/mscal` : "https://graph.microsoft.com/v1.0" }
-    };
-    var isCalProvider = (p) => p === "gcal" || p === "mscal";
-    exports2.isCalProvider = isCalProvider;
-    var calConfigured = (p) => (0, exports2.mailConfigured)(exports2.CAL[p].base);
-    exports2.calConfigured = calConfigured;
-    async function graph(path, token, init = {}) {
-      const res = await fetch(`${exports2.META.graph()}${path}`, { ...init, signal: AbortSignal.timeout(15e3), headers: { ...token ? { Authorization: `Bearer ${token}` } : {}, ...init.headers ?? {} } });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || body.error)
-        throw new Error(body.error?.message ?? `Facebook answered HTTP ${res.status}`);
-      return body;
     }
   }
 });
@@ -170853,6 +171095,688 @@ var require_developer_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/chat-apps/chat-dispatcher.js
+var require_chat_dispatcher = __commonJS({
+  "apps/api/dist/modules/chat-apps/chat-dispatcher.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ChatDispatcher = exports2.chatStandin = exports2.PAUSE_AFTER = void 0;
+    var common_12 = require_common();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var env_12 = require_env();
+    var ssrf_1 = require_ssrf();
+    var crypto_12 = require_crypto();
+    var BACKOFF_MIN = [1, 5, 30, 120];
+    var MAX_ATTEMPTS = 5;
+    exports2.PAUSE_AFTER = 20;
+    var chatStandin = () => (0, env_12.isDevMode)() ? process.env.CHAT_STANDIN_URL?.replace(/\/$/, "") : void 0;
+    exports2.chatStandin = chatStandin;
+    var ChatDispatcher = class ChatDispatcher {
+      db;
+      log = new common_12.Logger("ChatAlerts");
+      timer = null;
+      busy = false;
+      lastCleanup = 0;
+      constructor(db) {
+        this.db = db;
+      }
+      onModuleInit() {
+        if (process.env.WEBHOOKS_DISABLED === "true")
+          return;
+        this.timer = setInterval(() => {
+          this.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
+        }, 3e3);
+      }
+      onModuleDestroy() {
+        if (this.timer)
+          clearInterval(this.timer);
+      }
+      async run(onlyTenantId) {
+        if (this.busy)
+          return 0;
+        this.busy = true;
+        let sent = 0;
+        try {
+          const p = this.db.platform;
+          const due = await p.chatDelivery.findMany({ where: { status: "pending", nextAttemptAt: { lte: /* @__PURE__ */ new Date() }, ...onlyTenantId ? { tenantId: onlyTenantId } : {} }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true } });
+          for (const d of due) {
+            await this.deliver(d.id);
+            sent++;
+          }
+          if (Date.now() - this.lastCleanup > 36e5) {
+            this.lastCleanup = Date.now();
+            await p.chatDelivery.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 30 * 864e5) } } });
+          }
+        } finally {
+          this.busy = false;
+        }
+        return sent;
+      }
+      async deliver(id) {
+        const p = this.db.platform;
+        const d = await p.chatDelivery.findUnique({ where: { id }, include: { app: true } });
+        if (!d || d.status !== "pending")
+          return;
+        const app = d.app;
+        const fail = (error2) => p.chatDelivery.update({ where: { id }, data: { status: "failed", error: error2 } });
+        if (!app.isActive || !app.webhookUrlEnc)
+          return void await fail("The channel is switched off or has no address");
+        if (app.failureCount >= exports2.PAUSE_AFTER)
+          return void await fail(`Paused after ${exports2.PAUSE_AFTER} failures in a row. Save the channel address again to restart.`);
+        let url;
+        try {
+          url = (0, crypto_12.decrypt)(app.webhookUrlEnc);
+        } catch {
+          return void await fail("The saved address cannot be read");
+        }
+        const standin = (0, exports2.chatStandin)();
+        if (!(0, shared_12.validChatWebhook)(app.provider, url, standin))
+          return void await fail("The saved address is not a Slack or Teams webhook");
+        let status = null, error = null;
+        try {
+          const init = { method: "POST", body: JSON.stringify(d.payload), redirect: "manual", signal: AbortSignal.timeout(1e4), headers: { "Content-Type": "application/json", "User-Agent": "UBOS-Chat/1.0" } };
+          const res = standin && url.startsWith(`${standin}/`) ? await fetch(url, init) : await (0, ssrf_1.publicFetch)(url, init);
+          status = res.status;
+          if (status < 200 || status >= 300)
+            error = `HTTP ${status}: ${(await res.text().catch(() => "")).slice(0, 200)}`;
+        } catch (e) {
+          error = e instanceof Error ? e.message : String(e);
+        }
+        const ok = !error;
+        const attempts = d.attempts + 1;
+        await p.chatDelivery.update({
+          where: { id },
+          data: ok ? { status: "delivered", attempts, responseStatus: status, error: null, deliveredAt: /* @__PURE__ */ new Date() } : { status: attempts >= MAX_ATTEMPTS ? "failed" : "pending", attempts, responseStatus: status, error, nextAttemptAt: new Date(Date.now() + (BACKOFF_MIN[attempts - 1] ?? 120) * 6e4) }
+        });
+        await p.chatApp.update({ where: { id: app.id }, data: ok ? { failureCount: 0, lastStatus: status, lastError: null, lastSentAt: /* @__PURE__ */ new Date() } : { failureCount: { increment: 1 }, lastStatus: status, lastError: error?.slice(0, 300) } });
+      }
+    };
+    exports2.ChatDispatcher = ChatDispatcher;
+    exports2.ChatDispatcher = ChatDispatcher = __decorate2([
+      (0, common_12.Injectable)(),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], ChatDispatcher);
+  }
+});
+
+// apps/api/dist/modules/chat-apps/chat-apps.controller.js
+var require_chat_apps_controller = __commonJS({
+  "apps/api/dist/modules/chat-apps/chat-apps.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicChatCommandController = exports2.MyChatLinksController = exports2.ChatAppsController = void 0;
+    var common_12 = require_common();
+    var node_crypto_1 = require("node:crypto");
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var auth_for_1 = require_auth_for();
+    var scope_1 = require_scope();
+    var chat_alerts_1 = require_chat_alerts();
+    var crypto_12 = require_crypto();
+    var integration_runtime_1 = require_integration_runtime();
+    var providers_1 = require_providers();
+    var chat_dispatcher_1 = require_chat_dispatcher();
+    var Provider = zod_1.z.enum(Object.keys(shared_12.CHAT_PROVIDERS));
+    var Url = zod_1.z.string().trim().max(600);
+    var Secret = zod_1.z.string().trim().min(16).max(200);
+    var AppBody = zod_1.z.object({ provider: Provider, name: zod_1.z.string().trim().min(2).max(80), webhookUrl: Url.optional(), secret: Secret.optional(), includeDetails: zod_1.z.boolean().default(false) });
+    var AppPatch = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80).optional(), webhookUrl: Url.nullable().optional(), secret: Secret.nullable().optional(), includeDetails: zod_1.z.boolean().optional(), isActive: zod_1.z.boolean().optional() });
+    var Alerts = zod_1.z.object({ alerts: zod_1.z.array(zod_1.z.object({ workspaceId: zod_1.z.string().uuid().nullable(), events: zod_1.z.array(zod_1.z.enum(Object.keys(shared_12.CHAT_EVENTS))).min(1).max(20) })).max(20) });
+    var newKey = () => (0, node_crypto_1.randomBytes)(18).toString("base64url");
+    var LINK_MINUTES = 10;
+    var ChatAppsController = class ChatAppsController {
+      db;
+      dispatcher;
+      constructor(db, dispatcher) {
+        this.db = db;
+        this.dispatcher = dispatcher;
+      }
+      checkUrl(provider, url) {
+        if (!(0, shared_12.validChatWebhook)(provider, url, (0, chat_dispatcher_1.chatStandin)())) {
+          throw new common_12.BadRequestException({ code: "INVALID_WEBHOOK", message: provider === "slack" ? "Paste a Slack incoming webhook address (https://hooks.slack.com/\u2026)" : "Paste the Teams Workflows webhook address (https://\u2026logic.azure.com/\u2026 or \u2026powerplatform.com/\u2026)" });
+        }
+      }
+      checkSecret(provider, s) {
+        if (provider === "slack" && !/^[A-Za-z0-9]{16,128}$/.test(s))
+          throw new common_12.BadRequestException({ code: "INVALID_SECRET", message: "Paste the Signing Secret from your Slack app (Basic Information)" });
+        if (provider === "teams" && (!/^[A-Za-z0-9+/]+={0,2}$/.test(s) || Buffer.from(s, "base64").length < 16))
+          throw new common_12.BadRequestException({ code: "INVALID_SECRET", message: "Paste the security token Teams showed when you made the outgoing webhook" });
+      }
+      list() {
+        return this.db.tenant(async (tx) => {
+          const [apps, workspaces] = await Promise.all([
+            tx.chatApp.findMany({ orderBy: { createdAt: "asc" }, include: { alerts: { orderBy: { createdAt: "asc" } }, _count: { select: { links: true } } } }),
+            tx.workspace.findMany({ where: { isArchived: false }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+          ]);
+          const slug = (0, context_12.ctx)().tenant.slug;
+          return {
+            providers: Object.entries(shared_12.CHAT_PROVIDERS).map(([value, label]) => ({ value, label })),
+            events: Object.entries(shared_12.CHAT_EVENTS).map(([value, label]) => ({ value, label })),
+            workspaces,
+            apps: apps.map((a) => ({
+              id: a.id,
+              provider: a.provider,
+              name: a.name,
+              includeDetails: a.includeDetails,
+              isActive: a.isActive,
+              webhook: a.webhookUrlEnc ? maskUrl(decryptSafe(a.webhookUrlEnc)) : null,
+              hasSecret: !!a.secretEnc,
+              commandUrl: `${(0, providers_1.apiBase)()}/public/chat-apps/${slug}/${a.commandKey}`,
+              paused: a.failureCount >= chat_dispatcher_1.PAUSE_AFTER,
+              failureCount: a.failureCount,
+              lastStatus: a.lastStatus,
+              lastError: a.lastError,
+              lastSentAt: a.lastSentAt,
+              lastCommandAt: a.lastCommandAt,
+              linkedPeople: a._count.links,
+              alerts: a.alerts.map((x) => ({ id: x.id, workspaceId: x.workspaceId, events: x.events }))
+            }))
+          };
+        });
+      }
+      create(body) {
+        const input = (0, errors_1.parse)(AppBody, body);
+        if (input.webhookUrl)
+          this.checkUrl(input.provider, input.webhookUrl);
+        if (input.secret)
+          this.checkSecret(input.provider, input.secret);
+        return this.db.tenant(async (tx) => {
+          if (await tx.chatApp.count() >= 20)
+            throw new common_12.BadRequestException({ code: "TOO_MANY", message: "At most 20 Slack / Teams connections" });
+          const a = await tx.chatApp.create({ data: { tenantId: (0, context_12.tenantId)(), provider: input.provider, name: input.name, webhookUrlEnc: input.webhookUrl ? (0, crypto_12.encrypt)(input.webhookUrl) : null, secretEnc: input.secret ? (0, crypto_12.encrypt)(input.secret) : null, commandKey: newKey(), includeDetails: input.includeDetails, createdById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "chat_app", entityId: a.id, action: "chat_app.created", newValue: { provider: a.provider, name: a.name, webhook: !!input.webhookUrl, commands: !!input.secret, includeDetails: a.includeDetails } });
+          return { id: a.id };
+        });
+      }
+      update(id, body) {
+        const input = (0, errors_1.parse)(AppPatch, body);
+        return this.db.tenant(async (tx) => {
+          const a = await this.app(tx, id);
+          const provider = a.provider;
+          if (input.webhookUrl)
+            this.checkUrl(provider, input.webhookUrl);
+          if (input.secret)
+            this.checkSecret(provider, input.secret);
+          const data = {
+            ...input.name !== void 0 ? { name: input.name } : {},
+            ...input.includeDetails !== void 0 ? { includeDetails: input.includeDetails } : {},
+            ...input.isActive !== void 0 ? { isActive: input.isActive } : {},
+            ...input.webhookUrl !== void 0 ? { webhookUrlEnc: input.webhookUrl ? (0, crypto_12.encrypt)(input.webhookUrl) : null, failureCount: 0, lastError: null } : {},
+            ...input.secret !== void 0 ? { secretEnc: input.secret ? (0, crypto_12.encrypt)(input.secret) : null } : {}
+          };
+          await tx.chatApp.update({ where: { id }, data });
+          await this.db.audit(tx, { entity: "chat_app", entityId: id, action: "chat_app.updated", oldValue: { name: a.name, includeDetails: a.includeDetails, isActive: a.isActive }, newValue: { ...input, webhookUrl: input.webhookUrl === void 0 ? void 0 : input.webhookUrl ? "changed" : "removed", secret: input.secret === void 0 ? void 0 : input.secret ? "changed" : "removed" } });
+          return { ok: true };
+        });
+      }
+      remove(id) {
+        return this.db.tenant(async (tx) => {
+          const a = await this.app(tx, id);
+          await tx.chatApp.delete({ where: { id } });
+          await this.db.audit(tx, { entity: "chat_app", entityId: id, action: "chat_app.deleted", oldValue: { provider: a.provider, name: a.name } });
+          return { ok: true };
+        });
+      }
+      /** A new command address; the old one stops working at once (if it leaked). */
+      rotate(id) {
+        return this.db.tenant(async (tx) => {
+          await this.app(tx, id);
+          const a = await tx.chatApp.update({ where: { id }, data: { commandKey: newKey() } });
+          await this.db.audit(tx, { entity: "chat_app", entityId: id, action: "chat_app.key_rotated" });
+          return { commandUrl: `${(0, providers_1.apiBase)()}/public/chat-apps/${(0, context_12.ctx)().tenant.slug}/${a.commandKey}` };
+        });
+      }
+      saveAlerts(id, body) {
+        const { alerts } = (0, errors_1.parse)(Alerts, body);
+        return this.db.tenant(async (tx) => {
+          await this.app(tx, id);
+          const ws = [...new Set(alerts.map((a) => a.workspaceId).filter(Boolean))];
+          if (ws.length && await tx.workspace.count({ where: { id: { in: ws }, isArchived: false } }) !== ws.length)
+            throw new common_12.BadRequestException({ code: "INVALID_WORKSPACE", message: "Unknown business line" });
+          await tx.chatAlert.deleteMany({ where: { appId: id } });
+          if (alerts.length)
+            await tx.chatAlert.createMany({ data: alerts.map((a) => ({ tenantId: (0, context_12.tenantId)(), appId: id, workspaceId: a.workspaceId, events: [...new Set(a.events)] })) });
+          await this.db.audit(tx, { entity: "chat_app", entityId: id, action: "chat_app.alerts_saved", newValue: { alerts } });
+          return { ok: true };
+        });
+      }
+      /** Sends a test message now and says how it went. */
+      async test(id) {
+        const d = await this.db.tenant(async (tx) => {
+          const a = await this.app(tx, id);
+          if (!a.webhookUrlEnc)
+            throw new common_12.BadRequestException({ code: "NO_WEBHOOK", message: "Add the channel address first" });
+          if (a.failureCount >= chat_dispatcher_1.PAUSE_AFTER)
+            await tx.chatApp.update({ where: { id }, data: { failureCount: 0 } });
+          const title = `Test from ${(0, context_12.ctx)().tenant.name}: UBOS alerts will appear here`;
+          return tx.chatDelivery.create({ data: { tenantId: (0, context_12.tenantId)(), appId: id, event: "test", summary: title, payload: (0, chat_alerts_1.shape)(a.provider, { title, facts: [["Sent by", (0, context_12.auth)().name]], link: `${(0, providers_1.webBase)()}/app/chat-apps` }) } });
+        });
+        await this.dispatcher.deliver(d.id);
+        return this.db.tenant(async (tx) => {
+          const r = await tx.chatDelivery.findUniqueOrThrow({ where: { id: d.id } });
+          return { ok: r.status === "delivered", status: r.responseStatus, error: r.error };
+        });
+      }
+      deliveries(id) {
+        return this.db.tenant(async (tx) => {
+          await this.app(tx, id);
+          return tx.chatDelivery.findMany({ where: { appId: id }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, event: true, summary: true, status: true, attempts: true, responseStatus: true, error: true, createdAt: true, deliveredAt: true } });
+        });
+      }
+      links(id) {
+        return this.db.tenant(async (tx) => {
+          await this.app(tx, id);
+          const rows = await tx.chatUserLink.findMany({ where: { appId: id }, orderBy: { createdAt: "asc" } });
+          const users = new Map((await tx.user.findMany({ where: { id: { in: rows.map((r) => r.userId) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+          return rows.map((r) => ({ id: r.id, user: users.get(r.userId) ?? "Former user", externalName: r.externalName, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt }));
+        });
+      }
+      unlinkSomeone(id, linkId) {
+        return this.db.tenant(async (tx) => {
+          const l = await tx.chatUserLink.findFirst({ where: { id: linkId, appId: id } });
+          if (!l)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+          await tx.chatUserLink.delete({ where: { id: linkId } });
+          await this.db.audit(tx, { entity: "chat_app", entityId: id, action: "chat_app.unlinked", oldValue: { userId: l.userId, externalName: l.externalName } });
+          return { ok: true };
+        });
+      }
+      async app(tx, id) {
+        const a = /^[0-9a-f-]{36}$/i.test(id) ? await tx.chatApp.findUnique({ where: { id } }) : null;
+        if (!a)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Connection not found" });
+        return a;
+      }
+    };
+    exports2.ChatAppsController = ChatAppsController;
+    __decorate2([
+      (0, common_12.Get)(),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "list", null);
+    __decorate2([
+      (0, common_12.Post)(),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Patch)(":id"),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "update", null);
+    __decorate2([
+      (0, common_12.Delete)(":id"),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "remove", null);
+    __decorate2([
+      (0, common_12.Post)(":id/rotate-key"),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "rotate", null);
+    __decorate2([
+      (0, common_12.Put)(":id/alerts"),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "saveAlerts", null);
+    __decorate2([
+      (0, common_12.Post)(":id/test"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], ChatAppsController.prototype, "test", null);
+    __decorate2([
+      (0, common_12.Get)(":id/deliveries"),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "deliveries", null);
+    __decorate2([
+      (0, common_12.Get)(":id/links"),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "links", null);
+    __decorate2([
+      (0, common_12.Delete)(":id/links/:linkId"),
+      (0, auth_guard_1.RequireFeature)("module.integrations"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Param)("linkId")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String]),
+      __metadata2("design:returntype", void 0)
+    ], ChatAppsController.prototype, "unlinkSomeone", null);
+    exports2.ChatAppsController = ChatAppsController = __decorate2([
+      (0, common_12.Controller)("api/v1/chat-apps"),
+      __metadata2("design:paramtypes", [db_service_12.DbService, chat_dispatcher_1.ChatDispatcher])
+    ], ChatAppsController);
+    var MyChatLinksController = class MyChatLinksController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      mine() {
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_12.auth)().userId;
+          const [links, apps] = await Promise.all([
+            tx.chatUserLink.findMany({ where: { userId: me }, include: { app: { select: { name: true, provider: true } } }, orderBy: { createdAt: "asc" } }),
+            tx.chatApp.count({ where: { isActive: true, secretEnc: { not: null } } })
+          ]);
+          return { available: apps > 0, links: links.map((l) => ({ id: l.id, app: l.app.name, provider: l.app.provider, externalName: l.externalName, createdAt: l.createdAt, lastUsedAt: l.lastUsedAt })) };
+        });
+      }
+      /** The code is shown once; only its hash is kept. A new code cancels my older unused ones. */
+      code() {
+        const me = (0, context_12.auth)().userId;
+        (0, integration_runtime_1.rateLimit)(`chat-link-code:${me}`, 5);
+        return this.db.tenant(async (tx) => {
+          if (!await tx.chatApp.count({ where: { isActive: true, secretEnc: { not: null } } }))
+            throw new common_12.BadRequestException({ code: "NO_CHAT_APP", message: "Your admin has not connected Slack or Teams commands yet" });
+          await tx.chatLinkCode.deleteMany({ where: { userId: me, usedAt: null } });
+          const code = Array.from({ length: 8 }, () => shared_12.LINK_CODE_ALPHABET[(0, node_crypto_1.randomInt)(shared_12.LINK_CODE_ALPHABET.length)]).join("");
+          const expiresAt = new Date(Date.now() + LINK_MINUTES * 6e4);
+          await tx.chatLinkCode.create({ data: { tenantId: (0, context_12.tenantId)(), userId: me, codeHash: (0, crypto_12.sha256)(`${(0, context_12.tenantId)()}:${code}`), expiresAt } });
+          return { code, expiresAt, command: `/ubos link ${code}` };
+        });
+      }
+      unlink(id) {
+        return this.db.tenant(async (tx) => {
+          const l = await tx.chatUserLink.findFirst({ where: { id, userId: (0, context_12.auth)().userId } });
+          if (!l)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+          await tx.chatUserLink.delete({ where: { id } });
+          await this.db.audit(tx, { entity: "chat_app", entityId: l.appId, action: "chat_app.unlinked", oldValue: { userId: l.userId, externalName: l.externalName } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.MyChatLinksController = MyChatLinksController;
+    __decorate2([
+      (0, common_12.Get)(),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], MyChatLinksController.prototype, "mine", null);
+    __decorate2([
+      (0, common_12.Post)("code"),
+      (0, common_12.HttpCode)(200),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], MyChatLinksController.prototype, "code", null);
+    __decorate2([
+      (0, common_12.Delete)(":id"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], MyChatLinksController.prototype, "unlink", null);
+    exports2.MyChatLinksController = MyChatLinksController = __decorate2([
+      (0, common_12.Controller)("api/v1/me/chat-links"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], MyChatLinksController);
+    var PublicChatCommandController = class PublicChatCommandController {
+      db;
+      log = new common_12.Logger("ChatCommand");
+      constructor(db) {
+        this.db = db;
+      }
+      async command(org, key, req, headers, body) {
+        if (!/^[A-Za-z0-9_-]{20,40}$/.test(key))
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+          const ip = (0, context_12.ctx)().ip ?? "unknown";
+          (0, integration_runtime_1.rateLimit)(`chat-cmd-ip:${ip}`, 120);
+          const app = await this.db.tenant((tx) => tx.chatApp.findUnique({ where: { commandKey: key } }));
+          if (!app || !app.isActive || !app.secretEnc)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+          const provider = app.provider;
+          const raw = req.rawBody ?? Buffer.alloc(0);
+          if (!verify(provider, (0, crypto_12.decrypt)(app.secretEnc), raw, headers))
+            throw new common_12.UnauthorizedException({ code: "BAD_SIGNATURE", message: "Signature does not match" });
+          (0, integration_runtime_1.rateLimit)(`chat-cmd:${app.id}`, 60);
+          if (provider === "slack" && body.ssl_check)
+            return {};
+          const caller = readCaller(provider, body);
+          if (!caller)
+            throw new common_12.BadRequestException({ code: "BAD_REQUEST", message: "Not a command" });
+          const reply = await this.run(t, app.id, caller).catch((e) => {
+            this.log.warn(`Command failed: ${e.message}`);
+            return { text: "Something went wrong. Please try again." };
+          });
+          await this.db.tenant((tx) => tx.chatApp.update({ where: { id: app.id }, data: { lastCommandAt: /* @__PURE__ */ new Date() } }));
+          return answer(provider, reply);
+        });
+      }
+      async run(t, appId, caller) {
+        const cmd = (0, shared_12.parseChatCommand)(caller.text);
+        if (cmd.kind === "help")
+          return { text: `UBOS commands for ${t.name}:`, lines: shared_12.CHAT_HELP };
+        if (cmd.kind === "link") {
+          (0, integration_runtime_1.rateLimit)(`chat-link:${appId}`, 10);
+          if (!(0, shared_12.validLinkCode)(cmd.code))
+            return { text: "That code does not look right. Get a new one in UBOS \u2192 My Security \u2192 Slack & Teams." };
+          return this.db.tenant(async (tx) => {
+            const c = await tx.chatLinkCode.findUnique({ where: { codeHash: (0, crypto_12.sha256)(`${t.id}:${cmd.code}`) } });
+            if (!c || c.usedAt || c.expiresAt < /* @__PURE__ */ new Date())
+              return { text: "That code is wrong or has expired. Get a new one in UBOS \u2192 My Security \u2192 Slack & Teams." };
+            const user = await tx.user.findFirst({ where: { id: c.userId, isActive: true }, select: { id: true, name: true } });
+            if (!user)
+              return { text: "That account is switched off." };
+            await tx.chatLinkCode.update({ where: { id: c.id }, data: { usedAt: /* @__PURE__ */ new Date() } });
+            await tx.chatUserLink.upsert({ where: { appId_externalUserId: { appId, externalUserId: caller.externalUserId } }, create: { tenantId: t.id, appId, externalUserId: caller.externalUserId, externalName: caller.externalName, userId: user.id }, update: { userId: user.id, externalName: caller.externalName } });
+            await this.db.audit(tx, { entity: "chat_app", entityId: appId, action: "chat_app.linked", newValue: { userId: user.id, externalName: caller.externalName }, actorType: "tenant_user", actorId: user.id });
+            return { text: `Linked to ${user.name}. Try /ubos help.` };
+          });
+        }
+        const link = await this.db.tenant((tx) => tx.chatUserLink.findUnique({ where: { appId_externalUserId: { appId, externalUserId: caller.externalUserId } } }));
+        if (!link)
+          return { text: "Link your UBOS account first: open UBOS \u2192 My Security \u2192 Slack & Teams, get a code, then type /ubos link CODE." };
+        if (cmd.kind === "unlink") {
+          await this.db.tenant(async (tx) => {
+            await tx.chatUserLink.delete({ where: { id: link.id } });
+            await this.db.audit(tx, { entity: "chat_app", entityId: appId, action: "chat_app.unlinked", oldValue: { userId: link.userId, externalName: link.externalName }, actorType: "tenant_user", actorId: link.userId });
+          });
+          return { text: "Unlinked. UBOS will not answer you here until you link again." };
+        }
+        const active = await this.db.tenant((tx) => tx.user.findFirst({ where: { id: link.userId, isActive: true }, select: { id: true } }));
+        if (!active)
+          return { text: "Your UBOS account is switched off." };
+        (0, context_12.ctx)().auth = await (0, auth_for_1.authFor)(this.db, t, link.userId, "chat-app");
+        const a = (0, context_12.ctx)().auth;
+        return this.db.tenant(async (tx) => {
+          await tx.chatUserLink.update({ where: { id: link.id }, data: { lastUsedAt: /* @__PURE__ */ new Date() } });
+          if (cmd.kind === "lead") {
+            const scopes = await perWorkspace(a, "crm.lead.view", () => (0, scope_1.scopeFilter)(tx, "crm.lead.view"));
+            if (!scopes.length)
+              return { text: "You cannot see leads in UBOS." };
+            const q = cmd.query;
+            const digits = q.replace(/\D/g, "");
+            const leads = await tx.lead.findMany({
+              where: { AND: [{ OR: scopes }, { customer: { OR: [{ name: { contains: q, mode: "insensitive" } }, { code: { equals: q.toUpperCase() } }, { email: { equals: q.toLowerCase() } }, ...digits.length >= 5 ? [{ mobile: { contains: digits } }] : []] } }] },
+              orderBy: { updatedAt: "desc" },
+              take: 5,
+              select: { id: true, ownerId: true, stageId: true, workspaceId: true, customer: { select: { name: true, code: true } } }
+            });
+            if (!leads.length)
+              return { text: `No leads you can see match \u201C${q}\u201D.` };
+            const [stages, owners, wss] = await Promise.all([
+              tx.leadStage.findMany({ where: { id: { in: leads.map((l) => l.stageId) } }, select: { id: true, name: true } }),
+              tx.user.findMany({ where: { id: { in: leads.map((l) => l.ownerId).filter(Boolean) } }, select: { id: true, name: true } }),
+              tx.workspace.findMany({ where: { id: { in: leads.map((l) => l.workspaceId) } }, select: { id: true, name: true } })
+            ]);
+            const n = (rows, id) => rows.find((r) => r.id === id)?.name ?? "\u2014";
+            return { text: `Leads matching \u201C${q}\u201D:`, lines: leads.map((l) => `${l.customer.name} (${l.customer.code}) \xB7 ${n(wss, l.workspaceId)} \xB7 ${n(stages, l.stageId)} \xB7 owner ${n(owners, l.ownerId)} \xB7 ${(0, providers_1.webBase)()}/app/leads/${l.id}`) };
+          }
+          if (cmd.kind === "tasks") {
+            const end = /* @__PURE__ */ new Date();
+            end.setUTCHours(18, 29, 59, 999);
+            if (end.getTime() < Date.now())
+              end.setTime(end.getTime() + 864e5);
+            const [tasks, follow] = await Promise.all([
+              tx.task.findMany({ where: { assigneeId: a.userId, doneAt: null, dueAt: { lte: end } }, orderBy: { dueAt: "asc" }, take: 10, select: { title: true, dueAt: true } }),
+              tx.followUp.findMany({ where: { userId: a.userId, doneAt: null, dueAt: { lte: end } }, orderBy: { dueAt: "asc" }, take: 10, select: { dueAt: true, note: true, leadId: true, lead: { select: { customer: { select: { name: true } } } } } })
+            ]);
+            const when = (d) => `${d < /* @__PURE__ */ new Date() ? "overdue, " : ""}${d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+            const lines = [...tasks.map((x) => `Task: ${x.title} (${when(x.dueAt)})`), ...follow.map((f) => `Follow up ${f.lead?.customer.name ?? ""} (${when(f.dueAt)})${f.note ? `: ${f.note.slice(0, 80)}` : ""}`)];
+            return lines.length ? { text: "Due today and overdue:", lines: [...lines, `${(0, providers_1.webBase)()}/app/me`] } : { text: "Nothing due today. \u{1F389}" };
+          }
+          const tscopes = await perWorkspace(a, "support.ticket.view", () => (0, scope_1.ticketScope)(tx, "support.ticket.view"));
+          if (!tscopes.length)
+            return { text: "You cannot see support tickets in UBOS." };
+          const tk = await tx.ticket.findFirst({ where: { AND: [{ OR: tscopes }, { number: cmd.number }] }, select: { id: true, number: true, subject: true, status: true, priority: true, resolutionDueAt: true, customer: { select: { name: true } } } });
+          if (!tk)
+            return { text: `No ticket #${cmd.number} that you can see.` };
+          return { text: `Ticket #${tk.number}: ${tk.subject}`, lines: [`${tk.customer.name} \xB7 ${tk.status} \xB7 ${tk.priority} priority`, `Resolve by ${tk.resolutionDueAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`, `${(0, providers_1.webBase)()}/app/tickets/${tk.id}`] };
+        });
+      }
+    };
+    exports2.PublicChatCommandController = PublicChatCommandController;
+    __decorate2([
+      (0, common_12.Post)(),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Param)("key")),
+      __param2(2, (0, common_12.Req)()),
+      __param2(3, (0, common_12.Headers)()),
+      __param2(4, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], PublicChatCommandController.prototype, "command", null);
+    exports2.PublicChatCommandController = PublicChatCommandController = __decorate2([
+      (0, common_12.Controller)("public/chat-apps/:org/:key"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], PublicChatCommandController);
+    async function perWorkspace(base, perm, build) {
+      const out = [];
+      try {
+        for (const ws of base.accessibleWorkspaceIds) {
+          const permissions = (0, shared_12.resolvePermissions)(base.assignments, { workspaceId: ws, features: base.features });
+          if (!permissions[perm])
+            continue;
+          (0, context_12.ctx)().auth = { ...base, workspaceId: ws, permissions };
+          out.push(await build());
+        }
+      } finally {
+        (0, context_12.ctx)().auth = base;
+      }
+      return out;
+    }
+    function verify(provider, secret, raw, h) {
+      const same = (a, b) => {
+        const x = Buffer.from(a), y = Buffer.from(b);
+        return x.length === y.length && (0, node_crypto_1.timingSafeEqual)(x, y);
+      };
+      if (provider === "slack") {
+        const ts = h["x-slack-request-timestamp"], sig = h["x-slack-signature"];
+        if (!ts || !sig || !/^\d{9,11}$/.test(ts) || Math.abs(Date.now() / 1e3 - Number(ts)) > 300)
+          return false;
+        return same(sig, `v0=${(0, node_crypto_1.createHmac)("sha256", secret).update(`v0:${ts}:`).update(raw).digest("hex")}`);
+      }
+      const m = /^HMAC (.+)$/.exec(h.authorization ?? "");
+      if (!m)
+        return false;
+      return same(m[1], (0, node_crypto_1.createHmac)("sha256", Buffer.from(secret, "base64")).update(raw).digest("base64"));
+    }
+    function readCaller(provider, b) {
+      const str = (v, max = 200) => typeof v === "string" ? v.slice(0, max) : "";
+      if (provider === "slack") {
+        const id2 = str(b.user_id, 40);
+        const team = str(b.team_id, 40);
+        return id2 ? { externalUserId: `${team}:${id2}`, externalName: str(b.user_name, 80) || null, text: str(b.text, 300) } : null;
+      }
+      const from = b.from ?? {};
+      const id = str(from.aadObjectId, 80) || str(from.id, 200);
+      return id ? { externalUserId: id, externalName: str(from.name, 80) || null, text: str(b.text, 600).replace(/<at>[^<]*<\/at>/gi, " ").replace(/<[^>]+>/g, " ") } : null;
+    }
+    function answer(provider, r) {
+      if (provider === "slack")
+        return { response_type: "ephemeral", text: [(0, shared_12.slackEscape)(r.text), ...(r.lines ?? []).map((l) => `\u2022 ${(0, shared_12.slackEscape)(l)}`)].join("\n") };
+      return { type: "message", text: [(0, shared_12.teamsEscape)(r.text), ...(r.lines ?? []).map((l) => `- ${(0, shared_12.teamsEscape)(l)}`)].join("\n\n") };
+    }
+    function decryptSafe(v) {
+      try {
+        return (0, crypto_12.decrypt)(v);
+      } catch {
+        return "";
+      }
+    }
+    function maskUrl(u) {
+      try {
+        const x = new URL(u);
+        return `${x.protocol}//${x.host}/\u2026${u.slice(-4)}`;
+      } catch {
+        return "\u2026";
+      }
+    }
+  }
+});
+
 // apps/api/dist/modules/calling/calls.controller.js
 var require_calls_controller = __commonJS({
   "apps/api/dist/modules/calling/calls.controller.js"(exports2) {
@@ -174121,6 +175045,8 @@ var require_app_module = __commonJS({
     var developer_controller_1 = require_developer_controller();
     var public_controller_1 = require_public_controller();
     var integration_runtime_1 = require_integration_runtime();
+    var chat_apps_controller_1 = require_chat_apps_controller();
+    var chat_dispatcher_1 = require_chat_dispatcher();
     var calls_controller_1 = require_calls_controller();
     var tickets_controller_1 = require_tickets_controller();
     var kb_controller_1 = require_kb_controller();
@@ -174241,6 +175167,9 @@ var require_app_module = __commonJS({
           visitors_controller_1.PublicTrackingController,
           currency_controller_1.CurrencyController,
           help_centre_controller_1.PublicHelpController,
+          chat_apps_controller_1.ChatAppsController,
+          chat_apps_controller_1.MyChatLinksController,
+          chat_apps_controller_1.PublicChatCommandController,
           portal_controller_1.PortalController,
           portal_admin_controller_1.PortalAdminController,
           notifications_settings_controller_1.NotificationsSettingsController,
@@ -174279,6 +175208,7 @@ var require_app_module = __commonJS({
           scheduler_service_1.SchedulerService,
           integration_runtime_1.IntakeService,
           integration_runtime_1.WebhookDispatcher,
+          chat_dispatcher_1.ChatDispatcher,
           calling_service_1.CallingService,
           whatsapp_service_1.WhatsAppService,
           messaging_service_1.MessagingService,
