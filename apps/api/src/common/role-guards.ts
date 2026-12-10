@@ -52,3 +52,25 @@ export function lastAdminError() {
     message: `Your organization must keep at least one active ${ADMIN_ROLE}. Assign it to someone else first.`,
   });
 }
+
+/**
+ * Anti-escalation for actions on another person's account (edit, deactivate, change roles, reset password, unlock):
+ * the actor must already hold everything that person can do. Otherwise a user manager could reset an
+ * Organization Admin's password, sign in with the temporary one and take over the organization.
+ */
+export async function assertCanManageUser(tx: Tx, userId: string) {
+  const a = auth();
+  if (userId === a.userId) return;
+  if (a.assignments.some((r) => r.roleName === ADMIN_ROLE && r.workspaceId === null)) return;
+  const roles = await tx.userRole.findMany({ where: { userId }, include: { role: { include: { permissions: { include: { permission: true } } } } } });
+  try {
+    for (const r of roles) {
+      assertCanGrant(
+        r.role.permissions.map((p) => ({ key: p.permission.key, scope: (r.workspaceId && p.scope === 'ORGANIZATION' ? 'WORKSPACE' : p.scope) as DataScope, isDeny: p.isDeny })),
+        r.role.name,
+      );
+    }
+  } catch {
+    throw new ForbiddenException({ code: 'ESCALATION_BLOCKED', message: 'This person has more access than you, so only an Organization Admin can change their account' });
+  }
+}

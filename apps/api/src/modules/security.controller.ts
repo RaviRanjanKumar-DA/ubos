@@ -1,3 +1,4 @@
+import { assertCanManageUser } from '../common/role-guards';
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
@@ -72,6 +73,7 @@ export class SecurityController {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id } });
       if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
+      await assertCanManageUser(tx, id);
       const temporaryPassword = `Ub${randomToken(9)}9`;
       await tx.user.update({
         where: { id },
@@ -89,6 +91,7 @@ export class SecurityController {
   @RequirePermission('org.user.manage', 'ORGANIZATION')
   unlock(@Param('id') id: string) {
     return this.db.tenant(async (tx) => {
+      await assertCanManageUser(tx, id);
       const r = await tx.user.updateMany({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
       if (!r.count) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
       await this.db.audit(tx, { entity: 'user', entityId: id, action: 'auth.unlocked_by_admin' });

@@ -17,14 +17,14 @@ const KeyBody = z.object({
   workspaceId: z.string().uuid().nullable().optional(), expiresAt: z.coerce.date().nullable().optional(),
 });
 const Events = z.array(z.enum(Object.keys(WEBHOOK_EVENTS) as [WebhookEvent, ...WebhookEvent[]])).min(1);
-const HookBody = z.object({ name: z.string().trim().min(2).max(60), url: z.string().trim().url().max(500), events: Events, workspaceId: z.string().uuid().nullable().optional() });
+const HookBody = z.object({ name: z.string().trim().min(2).max(60), url: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'The address must start with https:// or http://'), events: Events, workspaceId: z.string().uuid().nullable().optional() });
 const HookPatch = HookBody.partial().extend({ isActive: z.boolean().optional() });
 const FormField = z.object({ target: z.string().regex(/^(name|mobile|email|city|remark|cf:[a-z][a-z0-9_]*)$/), label: z.string().trim().min(1).max(60), required: z.boolean().default(false), placeholder: z.string().max(80).optional() });
 const FormBody = z.object({
   name: z.string().trim().min(2).max(60), slug: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{1,40}$/, 'Use lowercase letters, digits and -').optional(),
   title: z.string().trim().min(2).max(100), description: z.string().trim().max(500).nullable().optional(), fields: z.array(FormField).min(1).max(30),
   submitLabel: z.string().trim().min(1).max(30).default('Submit'), thankYou: z.string().trim().min(1).max(300).default('Thank you! We will contact you soon.'),
-  redirectUrl: z.string().trim().url().max(300).nullable().optional(), source: z.string().trim().min(1).max(40).default('website'),
+  redirectUrl: z.string().trim().url().max(300).refine((u) => /^https?:\/\//i.test(u), 'The thank-you link must start with https:// or http://').nullable().optional(), source: z.string().trim().min(1).max(40).default('website'),
   duplicateMode: z.enum(Object.keys(DUPLICATE_MODES) as [DuplicateMode, ...DuplicateMode[]]).default('add_remark'),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#5b3cc4'), isActive: z.boolean().default(true),
 });

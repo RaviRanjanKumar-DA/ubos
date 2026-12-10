@@ -23,9 +23,10 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 ### 4. Authentication
 - Passwords hashed with **bcrypt (cost 12)**. Sign-in by email / username / mobile.
 - **Account lockout**: 5 wrong attempts (configurable) locks the account for 15 minutes; every attempt is audited.
-- **Per-IP throttle** on sign-in, email-code request/verify and 2FA verify, and on the Platform Console login — blunts credential spraying across many accounts from one public address (private/LAN clients are exempt; `AUTH_IP_PER_MIN`).
+- **Per-IP throttle** on sign-in, email-code request/verify and 2FA verify, and on the Platform Console login — blunts credential spraying across many accounts from one public address (`AUTH_IP_PER_MIN`). Private/LAN clients are exempt **only with `APP_ENV=development`**; on a server every address is throttled.
 - **Email-code sign-in**: 6-digit code, hashed at rest, 10-minute expiry, max 5 guesses, max 3 codes / 15 min; responses are identical whether or not the account exists (no user enumeration).
-- **2FA (TOTP)**: secrets encrypted at rest; an organization can require it for chosen roles, enforced on every request until set up.
+- **2FA (TOTP)**: secrets encrypted at rest; an organization can require it for chosen roles, enforced on every request until set up. A code that has signed someone in cannot be used again.
+- **Microsoft sign-in** accepts an email only from personal Microsoft accounts or when Microsoft confirms the domain (`xms_edov` claim) — work directories can otherwise put any address on a user.
 - **OAuth** (Google / Microsoft) with PKCE; redirects go only to the fixed web origin.
 
 ### 5. Sessions
@@ -34,6 +35,7 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 - Idle timeout (per organization) and a 30-day absolute lifetime. Logout, remote logout and password change revoke sessions **immediately**, not at token expiry.
 
 ### 6. Authorization
+- **Anti-escalation**: nobody can grant, or act on the account of (edit, change roles, reset password, unlock), someone who has more access than they do; only an Organization Admin can manage another admin.
 - Role-based permissions with **data scopes** (OWN / TEAM / DEPARTMENT / BRANCH / WORKSPACE / ORGANIZATION), resolved per workspace, with explicit deny support.
 - **Plan entitlement** checks (a feature not in the plan is refused) and per-workspace access checks on every request.
 
@@ -44,7 +46,8 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 - **CSRF**: cookie-based unsafe requests must carry the `X-UBOS-CSRF` header (which other sites cannot add under CORS) on top of SameSite cookies.
 
 ### 8. Outbound requests (SSRF)
-- User/admin-supplied URLs (API-call automations, outgoing webhooks, Tally, Google Sheets) pass `assertPublicUrl()`: scheme restricted to http(s), DNS resolved, and **private / loopback / link-local / cloud-metadata addresses refused** in production; redirects are not followed (`redirect: 'manual'`). Outgoing webhooks are **HMAC-signed**.
+- User/admin-supplied URLs (API-call automations, outgoing webhooks, SMS / calling / WhatsApp / Razorpay bases, recordings, Tally, Google Sheets) go through `publicFetch()` / `assertPublicUrl()` (`common/ssrf.ts`): scheme restricted to http(s), DNS resolved, and **private, loopback, link-local, CGNAT, cloud-metadata, reserved and IPv4-mapped IPv6 addresses refused** unless `APP_ENV=development`; redirects are followed manually with every hop re-checked. Outgoing webhooks are **HMAC-signed**.
+- Links people type that end up in a page (form thank-you redirect, privacy notice) must be http(s) — never `javascript:`.
 
 ### 9. Secrets & data at rest
 - Integration credentials, TOTP secrets and uploaded files (recordings, documents, videos) are **AES-256-GCM encrypted** with `ENCRYPTION_KEY` before they touch the database or disk. Sensitive identifiers (e.g. PAN) are stored as keyed hashes.
@@ -57,7 +60,8 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 ## Still required at go-live (operational — not code)
 These are the owner's responsibility and cannot be shipped in the app itself:
 1. **HTTPS + `COOKIE_SECURE=true` + `TRUST_PROXY`** on the hosted server.
-2. **Strong unique secrets** for `JWT_ACCESS_SECRET`, `JWT_PLATFORM_SECRET`, `ENCRYPTION_KEY`; rotate on any suspicion; keep `ENCRYPTION_KEY` backed up (losing it makes encrypted data unreadable).
+2. **Strong unique secrets** for `JWT_ACCESS_SECRET`, `JWT_PLATFORM_SECRET`, `ENCRYPTION_KEY`; rotate on any suspicion; keep `ENCRYPTION_KEY` backed up (losing it makes encrypted data unreadable). Without `APP_ENV=development` the API refuses to start with short or placeholder secrets.
+   **Do not set `APP_ENV=development` on the server**, and set `TRUST_PROXY` to the number of proxies in front of the API (not `true`).
 3. **Database**: least-privilege roles (already split), encrypted backups, restricted network access.
 4. **Dependencies**: run `npm audit` regularly and keep packages patched.
 5. **A real VAPT / penetration test** before commercial launch (already on the Phase 4 roadmap), and again periodically.

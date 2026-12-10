@@ -40,7 +40,7 @@ export class TenantAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<Request>();
-    if (!req.path.startsWith('/api/v1')) return true; // platform & health routes have their own rules
+    if (!req.path.toLowerCase().startsWith('/api/v1')) return true; // platform & health routes have their own rules
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
 

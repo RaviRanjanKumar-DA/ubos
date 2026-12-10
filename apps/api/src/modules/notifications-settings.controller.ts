@@ -1,3 +1,4 @@
+import { isDevMode } from '../common/env';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { DASHBOARD_TEMPLATES } from '@ubos/shared';
@@ -134,7 +135,7 @@ export class NotificationsSettingsController {
   @HttpCode(200)
   @RequirePermission('org.security.manage', 'ORGANIZATION')
   async runNow() {
-    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_RUN_NOW !== 'true') throw new ForbiddenException({ code: 'DISABLED', message: 'Not available here' });
+    if (!isDevMode() && process.env.ALLOW_RUN_NOW !== 'true') throw new ForbiddenException({ code: 'DISABLED', message: 'Not available here' });
     return this.scheduler.tick(tenantId());
   }
 }

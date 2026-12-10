@@ -2,7 +2,7 @@ import { HttpException } from '@nestjs/common';
 import { fillTemplate } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { decrypt } from '../auth/crypto';
-import { assertPublicUrl } from '../modules/integration-runtime';
+import { assertPublicUrl, publicFetch } from '../modules/integration-runtime';
 import { ctx } from './context';
 
 /** Values for {placeholders}: the lead (when there is one), its owner, its custom fields and the organization. */
@@ -37,7 +37,7 @@ export async function callApiTemplate(tx: Tx, templateId: string, leadId: string
   const started = Date.now();
   let status = 0, text = '';
   try {
-    const res = await fetch(url, { method: t.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+    const res = await publicFetch(url, { method: t.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
     status = res.status;
     text = (await res.text()).slice(0, 500);
   } catch (e) {

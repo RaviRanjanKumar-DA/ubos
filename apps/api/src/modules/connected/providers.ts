@@ -1,5 +1,6 @@
+import { isDevMode } from '../../common/env';
 /** Addresses of the outside services. CONNECT_STANDIN_URL points them at a local stand-in for tests, and is ignored in production. */
-const standin = () => (process.env.NODE_ENV === 'production' ? undefined : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, ''));
+const standin = () => (!isDevMode() ? undefined : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, ''));
 
 export const apiBase = () => (process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 export const webBase = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].replace(/\/$/, '');

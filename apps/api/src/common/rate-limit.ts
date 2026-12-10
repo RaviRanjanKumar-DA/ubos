@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import { isDevMode } from './env';
 
 /**
  * Fixed-window rate limiter, per key, in memory (enough for one API instance).
@@ -35,12 +36,20 @@ export function isPrivateIp(ip: string): boolean {
 }
 
 /**
- * IP throttle for sensitive public endpoints (sign-in, code requests). Skipped for private/LAN/loopback clients
- * (local tooling, tests and clients on the same network are trusted); applied to public-internet addresses, where
- * credential spraying comes from. Generous by default so a shared office address is not blocked; tune with the env var.
+ * Private/LAN clients skip the IP throttles only on a development machine. On a server they never do: behind a
+ * reverse proxy without TRUST_PROXY every visitor looks like 127.0.0.1, and with a loose TRUST_PROXY a visitor can
+ * claim a private address in X-Forwarded-For — either way the exemption would switch the throttles off for everyone.
+ */
+export function throttleExempt(ip: string): boolean {
+  return isDevMode() && isPrivateIp(ip);
+}
+
+/**
+ * IP throttle for sensitive public endpoints (sign-in, code requests). Generous by default so a shared office address
+ * is not blocked; tune with the env var.
  */
 export function authThrottle(prefix: string, ip: string | undefined, perMinute: number) {
   const addr = (ip ?? '').startsWith('::ffff:') ? ip!.slice(7) : (ip ?? '');
-  if (isPrivateIp(addr)) return;
+  if (throttleExempt(addr)) return;
   rateLimit(`${prefix}:${addr}`, perMinute);
 }

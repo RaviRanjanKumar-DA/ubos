@@ -1,4 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { isDevMode } from '../../../common/env';
+import { isPrivateAddress } from '../../../common/ssrf';
 import { createHash } from 'crypto';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
@@ -13,7 +15,7 @@ import { tenantId } from '../../../common/context';
 import { recordInvoicePayment } from '../invoice-payments';
 
 /** Addresses of Zoho. CONNECT_STANDIN_URL points them at a local stand-in for tests; ignored in production. */
-const standin = () => (process.env.NODE_ENV === 'production' ? undefined : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, ''));
+const standin = () => (!isDevMode() ? undefined : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, ''));
 export const ZOHO_DCS: Record<string, string> = { in: 'https://accounts.zoho.in', com: 'https://accounts.zoho.com', eu: 'https://accounts.zoho.eu', 'com.au': 'https://accounts.zoho.com.au', jp: 'https://accounts.zoho.jp', ca: 'https://accounts.zohocloud.ca', sa: 'https://accounts.zoho.sa' };
 export const zohoAccounts = (dc: string) => standin() ? `${standin()}/zoho/accounts` : ZOHO_DCS[dc];
 export const zohoConfigured = () => !!process.env.ZOHO_CLIENT_ID && !!process.env.ZOHO_CLIENT_SECRET;
@@ -39,11 +41,10 @@ export async function checkTallyUrl(raw: string) {
   let u: URL;
   try { u = new URL(raw); } catch { throw new BadRequestException({ code: 'BAD_URL', message: 'Enter an address like http://192.168.1.20:9000' }); }
   if (!['http:', 'https:'].includes(u.protocol)) throw new BadRequestException({ code: 'BAD_URL', message: 'The address must start with http:// or https://' });
-  if (process.env.NODE_ENV === 'production' && process.env.ACCOUNTING_ALLOW_PRIVATE_TALLY !== 'true') {
+  if (!isDevMode() && process.env.ACCOUNTING_ALLOW_PRIVATE_TALLY !== 'true') {
     const host = u.hostname.replace(/^\[|\]$/g, '');
     const ips = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
-    const priv = (ip: string) => /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) || ip === '::1' || /^f[cd]/i.test(ip) || /^fe80/i.test(ip);
-    if (!ips.length || ips.some(priv)) throw new BadRequestException({ code: 'PRIVATE_URL', message: 'This server cannot reach a private address. Download the XML and import it in Tally instead.' });
+    if (!ips.length || ips.some(isPrivateAddress)) throw new BadRequestException({ code: 'PRIVATE_URL', message: 'This server cannot reach a private address. Download the XML and import it in Tally instead.' });
   }
   return u.toString().replace(/\/$/, '');
 }
@@ -131,7 +132,7 @@ export class AccountingService {
   }
 
   private async tallyPost(url: string, body: string) {
-    const res = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'text/xml; charset=utf-8' }, signal: AbortSignal.timeout(60_000) });
+    const res = await fetch(url, { method: 'POST', body, redirect: 'manual', headers: { 'Content-Type': 'text/xml; charset=utf-8' }, signal: AbortSignal.timeout(60_000) });
     const text = await res.text();
     if (!res.ok) throw new Error(`Tally answered HTTP ${res.status}`);
     return parseTallyResponse(text);
@@ -142,7 +143,7 @@ export class AccountingService {
     if (!url) throw new BadRequestException({ code: 'NOT_SET_UP', message: 'Save the Tally address first' });
     const run = await this.startRun('tally', 'test', 'manual', userId);
     try {
-      const res = await fetch(await checkTallyUrl(url), { signal: AbortSignal.timeout(10_000) });
+      const res = await fetch(await checkTallyUrl(url), { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
       const text = (await res.text()).slice(0, 200);
       if (!res.ok) throw new Error(`Tally answered HTTP ${res.status}`);
       await this.finishRun(run.id, { reached: 1 }, []);

@@ -11,7 +11,7 @@ import { CONSENT_CHANNELS, currentConsent, privacySettings, recordConsent } from
 import type { Tx } from '@ubos/database';
 
 const SettingsBody = z.object({
-  noticeText: z.string().trim().min(20, 'Write the notice (at least a few lines)').max(20_000), noticeUrl: z.string().trim().url().max(500).nullable().optional().or(z.literal('')),
+  noticeText: z.string().trim().min(20, 'Write the notice (at least a few lines)').max(20_000), noticeUrl: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'The notice link must start with https:// or http://').nullable().optional().or(z.literal('')),
   grievanceName: z.string().trim().min(2).max(120), grievanceEmail: z.string().trim().email().max(160), grievancePhone: z.string().trim().max(30).nullable().optional(),
   requireFormConsent: z.boolean(), responseDays: z.number().int().min(1).max(90), newVersion: z.boolean().default(false),
 });

@@ -28,7 +28,8 @@ function HostedForm() {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...utm }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) return setState({ kind: 'error', text: b.message ?? 'Please check your answers and try again.' });
-      if (b.redirectUrl) { (window.top ?? window).location.href = b.redirectUrl; return; }
+      // Only real web addresses: a javascript: link here would run on this site.
+      if (typeof b.redirectUrl === 'string' && /^https?:\/\//i.test(b.redirectUrl)) { (window.top ?? window).location.href = b.redirectUrl; return; }
       setState({ kind: 'done', text: b.message });
     } catch { setState({ kind: 'error', text: 'Could not send. Please try again.' }); }
   }

@@ -7,7 +7,7 @@ import { live } from '../../common/live';
 import { notify } from '../../common/notify';
 import { storage } from '../../common/storage';
 import { decrypt, encrypt } from '../../auth/crypto';
-import { assertPublicUrl, type IntegrationConfig } from '../integration-runtime';
+import { assertPublicUrl, publicFetch, type IntegrationConfig } from '../integration-runtime';
 import { ingestCall, normalizeCloudCall } from './call-pipeline';
 
 const MAX_RECORDING = 50 * 1024 * 1024;
@@ -65,7 +65,7 @@ export class CallingService {
     const values: Record<string, string> = { to: to.replace(/^\+91/, ''), audio: v.voicemailAudio, callerid: v.callerId ?? '', key: v.apiKey ?? '' };
     const url = v.voicemailDropUrl.replace(/\{(to|audio|callerid|key)\}/g, (_, k: string) => encodeURIComponent(values[k]));
     await assertPublicUrl(url);
-    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `The calling provider could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
+    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `The calling provider could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
     const text = await res.text();
     if (!res.ok || /"type"\s*:\s*"error"|"status"\s*:\s*"(error|fail)/i.test(text)) throw new HttpException({ code: 'PROVIDER_REFUSED', message: `The provider refused the voicemail: ${text.slice(0, 160)}` }, 502);
     return { ok: true };
@@ -76,7 +76,7 @@ export class CallingService {
     if (mode === 'ubos') {
       try {
         await assertPublicUrl(url);
-        const res = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
+        const res = await publicFetch(url, { signal: AbortSignal.timeout(20_000) });
         const len = Number(res.headers.get('content-length') ?? 0);
         if (!res.ok || len > MAX_RECORDING) throw new Error(`HTTP ${res.status}`);
         const buf = Buffer.from(await res.arrayBuffer());
@@ -98,7 +98,7 @@ export class CallingService {
     const base = (cfg.values.apiBase || 'https://app.callerdesk.io/api').replace(/\/$/, '');
     const url = `${base}/click_to_call_v2?${new URLSearchParams({ calling_party_a: agentMobile.replace(/^\+91/, ''), calling_party_b: customer.replace(/^\+91/, ''), deskphone: cfg.values.callerId ?? '', authcode: cfg.values.apiKey ?? '', call_from_did: '1' })}`;
     await assertPublicUrl(url);
-    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `CallerDesk could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
+    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `CallerDesk could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
     const text = await res.text();
     if (!res.ok || /"type"\s*:\s*"error"|invalid|fail/i.test(text)) throw new HttpException({ code: 'PROVIDER_REFUSED', message: `CallerDesk refused the call: ${text.slice(0, 160)}` }, 502);
     return { ok: true };

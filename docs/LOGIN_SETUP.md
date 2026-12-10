@@ -32,7 +32,8 @@ Until it is done, these buttons stay hidden and everything else works (password,
    MICROSOFT_CLIENT_ID=...
    MICROSOFT_CLIENT_SECRET=...
    ```
-4. Restart the API. "Continue with Microsoft" now appears.
+4. **Token configuration → Add optional claim → ID → `xms_edov`** (tick "Turn on the Microsoft Graph email permission" if asked). Work and school accounts sign in only when Microsoft confirms their email domain is verified for their organization; without this claim only personal Microsoft accounts (Outlook.com, Hotmail) can sign in. This stops someone from typing your email into their own Microsoft directory and signing in as you.
+5. Restart the API. "Continue with Microsoft" now appears.
 
 ## Email code
 

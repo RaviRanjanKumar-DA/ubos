@@ -112,7 +112,7 @@ export class PublicFormsController {
       rateLimit(`form:${t.id}:${ip}`, 10);
       const f = await this.db.tenant((tx) => tx.leadForm.findFirst({ where: { slug: formSlug, isArchived: false } }));
       if (!f || !f.isActive) throw new NotFoundException({ code: 'FORM_NOT_FOUND', message: 'This form is not available' });
-      const thanks = { ok: true, message: f.thankYou, redirectUrl: f.redirectUrl };
+      const thanks = { ok: true, message: f.thankYou, redirectUrl: f.redirectUrl && /^https?:\/\//i.test(f.redirectUrl) ? f.redirectUrl : null };
       if (body && typeof body === 'object' && body._hp) return thanks; // honeypot filled → a bot; pretend success
       const def = f.fields as { target: string; label: string; required: boolean }[];
       const missing = def.filter((x) => x.required && (body?.[x.target] === undefined || String(body[x.target]).trim() === '')).map((x) => x.label);

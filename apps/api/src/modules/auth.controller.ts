@@ -39,6 +39,20 @@ const ChangePassword = z.object({ currentPassword: z.string().min(1), newPasswor
 
 const GENERIC_CODE_REPLY = { sent: true, message: 'If this email belongs to an active user, a 6-digit code has been sent.' };
 
+/**
+ * An authenticator code is valid for about a minute; once it has signed someone in it cannot be used again (stops
+ * a code seen over someone's shoulder or captured by a phishing page from being replayed). One API instance.
+ */
+const usedTotp = new Map<string, number>();
+function codeAlreadyUsed(userId: string, code: string): boolean {
+  const now = Date.now();
+  for (const [k, exp] of usedTotp) if (exp < now) usedTotp.delete(k);
+  const key = `${userId}:${code}`;
+  if (usedTotp.has(key)) return true;
+  usedTotp.set(key, now + 120_000);
+  return false;
+}
+
 @Controller('api/v1/auth')
 export class AuthController {
   constructor(
@@ -163,7 +177,7 @@ export class AuthController {
       const user = await tx.user.findUnique({ where: { id: claims.sub } });
       if (!user?.totpEnabled || !user.totpSecret) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'Please sign in again' });
       this.login.assertNotLocked(user);
-      if (!authenticator.check(code, decrypt(user.totpSecret))) {
+      if (!authenticator.check(code, decrypt(user.totpSecret)) || codeAlreadyUsed(user.id, code)) {
         const settings = await this.login.settings(tx, user.tenantId);
         const error = new UnauthorizedException({ code: 'INVALID_CODE', message: 'Wrong authenticator code' });
         return this.login.registerFailure(tx, user, settings, req, claims.method, error);

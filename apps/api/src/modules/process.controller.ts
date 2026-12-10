@@ -37,7 +37,7 @@ const Start = z.object({ templateId: z.string().uuid() });
 const RunsQuery = z.object({ status: z.enum(['active', 'completed', 'cancelled', 'all']).default('active'), templateId: z.string().uuid().optional(), mine: z.enum(['true', 'false']).default('false') });
 const ApprovalsQuery = z.object({ status: z.enum(['pending', 'approved', 'rejected', 'all']).default('pending') });
 
-const csv = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csv = (v: unknown) => { let s = v === null || v === undefined ? '' : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 /** After-sale processes: templates (steps, owners, forms, gates, access), runs on won leads, lock / unlock, send back, approvals. */
 @Controller('api/v1')

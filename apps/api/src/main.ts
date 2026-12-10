@@ -12,10 +12,11 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { contextStore } from './common/context';
 import { DbService } from './common/db.service';
-import { overLimit, isPrivateIp } from './common/rate-limit';
+import { overLimit, throttleExempt } from './common/rate-limit';
 import { normalizeIp } from './auth/ip';
 import { syncPermissionCatalog } from '@ubos/database';
 import { isLanOrigin } from '@ubos/shared';
+import { assertStrongSecrets, isDevMode } from './common/env';
 
 async function bootstrap() {
   for (const key of ['APP_DATABASE_URL', 'PLATFORM_DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_PLATFORM_SECRET']) {
@@ -24,6 +25,7 @@ async function bootstrap() {
   for (const key of ['ENCRYPTION_KEY']) {
     if (!process.env[key]) throw new Error(`Missing environment variable ${key}`);
   }
+  assertStrongSecrets();
   // rawBody: webhook signatures (WhatsApp / Meta) are checked against the exact bytes received.
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());
@@ -35,6 +37,12 @@ async function bootstrap() {
   const tp = process.env.TRUST_PROXY;
   if (tp) expressApp.set('trust proxy', tp === 'true' ? true : /^\d+$/.test(tp) ? Number(tp) : tp.split(',').map((s) => s.trim()));
   expressApp.disable('x-powered-by'); // don't advertise the framework
+  // Routes match case-sensitively: otherwise /API/v1/... reached the tenant handlers while the auth guard (which
+  // looks for the exact /api/v1 prefix) treated it as a non-tenant route and let it through.
+  expressApp.set('case sensitive routing', true);
+  if (tp === 'true' && !isDevMode()) {
+    Logger.warn('TRUST_PROXY=true trusts every X-Forwarded-For hop, so clients can fake their IP. Use the number of proxies in front of the API (e.g. 1 or 2) or their addresses.', 'Bootstrap');
+  }
 
   // Security response headers on every reply (defence in depth; the Next.js web app sets its own too).
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -57,7 +65,7 @@ async function bootstrap() {
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.method === 'OPTIONS') return next();
     const ip = normalizeIp(req.ip);
-    if (floodPerMin > 0 && !isPrivateIp(ip) && overLimit(`flood:${ip}`, floodPerMin)) {
+    if (floodPerMin > 0 && !throttleExempt(ip) && overLimit(`flood:${ip}`, floodPerMin)) {
       return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' });
     }
     next();

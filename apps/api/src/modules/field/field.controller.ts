@@ -559,7 +559,7 @@ export class FieldController {
       }).sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
     });
     if (r.format === 'csv') {
-      const esc = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+      const esc = (v: unknown) => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
       const head = ['Person', 'Days on duty', 'Duty hours', 'Km', 'Visits', 'Completed', 'Avg visit (min)', 'Away from place', 'Planned stops', 'Stops covered', 'Coverage %', ...Object.values(FIELD_OUTCOMES)];
       const lines = rows.map((x) => [x.name, x.days, (x.dutyMinutes / 60).toFixed(1), x.km, x.visits, x.completed, x.avgVisitMinutes, x.awayCheckIns, x.plannedStops, x.coveredStops, x.coverage ?? '', ...Object.keys(FIELD_OUTCOMES).map((k) => x.outcomes[k] ?? 0)].map(esc).join(','));
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');

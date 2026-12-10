@@ -22,6 +22,7 @@ jobs:
         image: axllent/mailpit:v1.21.8
         ports: ["1025:1025", "8025:8025"]
     env:
+      APP_ENV: development
       DATABASE_URL: postgresql://ubos:ubos@localhost:5432/ubos
       APP_DATABASE_URL: postgresql://ubos_app:ubos_app_ci@localhost:5432/ubos
       PLATFORM_DATABASE_URL: postgresql://ubos_platform:ubos_platform_ci@localhost:5432/ubos

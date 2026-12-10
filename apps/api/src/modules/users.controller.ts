@@ -9,7 +9,7 @@ import { DbService } from '../common/db.service';
 import { RequirePermission } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
-import { activeAdminCount, assertCanGrant, lastAdminError } from '../common/role-guards';
+import { activeAdminCount, assertCanGrant, lastAdminError, assertCanManageUser } from '../common/role-guards';
 import { randomToken } from '../auth/crypto';
 import { Mailer } from '../auth/mailer';
 
@@ -136,6 +136,7 @@ export class UsersController {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id } });
       if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
+      await assertCanManageUser(tx, id);
       const mobile = input.mobile === undefined ? undefined : this.mobile(input.mobile);
       await this.assertUnique(tx, { username: input.username, mobile }, id);
       await this.assertRefs(tx, input.teamId, input.reportsToId, id);
@@ -294,6 +295,7 @@ export class UsersController {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id }, include: { roles: { include: { role: true } } } });
       if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
+      await assertCanManageUser(tx, id);
       await this.validateAssignments(tx, roles);
       await tx.userRole.deleteMany({ where: { userId: id } });
       await this.writeAssignments(tx, id, roles);

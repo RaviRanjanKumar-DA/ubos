@@ -9,7 +9,7 @@ import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
-import { assertPublicUrl, readConfig, type IntegrationConfig } from '../integration-runtime';
+import { assertPublicUrl, publicFetch, readConfig, type IntegrationConfig } from '../integration-runtime';
 import { recordInvoicePayment } from './invoice-payments';
 import { Mailer } from '../../auth/mailer';
 import { eventPaymentReceived, ticketMail } from '../events/event-core';
@@ -24,7 +24,7 @@ const authHeader = (cfg: IntegrationConfig) => `Basic ${Buffer.from(`${cfg.value
 export async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown): Promise<T> {
   const url = `${base(cfg)}${path}`;
   await assertPublicUrl(url);
-  const res = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: authHeader(cfg), 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  const res = await publicFetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: authHeader(cfg), 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
     .catch((e) => { throw new HttpException({ code: 'GATEWAY_UNREACHABLE', message: `Razorpay could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
   const out = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
   if (!res.ok) throw new HttpException({ code: 'GATEWAY_REFUSED', message: `Razorpay refused this: ${out.error?.description ?? `HTTP ${res.status}`}` }, 502);

@@ -33,6 +33,21 @@ const PROVIDERS = {
 } as const;
 type Provider = keyof typeof PROVIDERS;
 
+/** Directory id Microsoft uses for personal (outlook.com, hotmail.com, live.com) accounts. */
+const MS_CONSUMER_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
+
+/**
+ * Reads the ID token Microsoft returned on the direct, TLS-protected code exchange (so its signature need not be
+ * checked again here). True for personal accounts, or work accounts whose email domain the directory has verified.
+ */
+export function microsoftEmailVerified(idToken: string | undefined): boolean {
+  if (!idToken) return false;
+  let c: { tid?: string; xms_edov?: unknown };
+  try { c = JSON.parse(Buffer.from(idToken.split('.')[1] ?? '', 'base64url').toString('utf8')); } catch { return false; }
+  if (c.tid === MS_CONSUMER_TENANT) return true;
+  return c.xms_edov === true || c.xms_edov === 1 || c.xms_edov === '1' || c.xms_edov === 'true';
+}
+
 export const oauthConfigured = (p: string) =>
   p in PROVIDERS && !!PROVIDERS[p as Provider].clientId() && !!PROVIDERS[p as Provider].clientSecret();
 
@@ -95,13 +110,17 @@ export class OAuthController {
         }),
       });
       if (!tokenRes.ok) return fail('OAUTH_EXCHANGE_FAILED');
-      const { access_token } = (await tokenRes.json()) as { access_token?: string };
+      const { access_token, id_token } = (await tokenRes.json()) as { access_token?: string; id_token?: string };
       const infoRes = await fetch(p.userinfo, { headers: { Authorization: `Bearer ${access_token}` } });
       if (!infoRes.ok) return fail('OAUTH_EXCHANGE_FAILED');
       const info = (await infoRes.json()) as { email?: string; email_verified?: boolean; preferred_username?: string };
-      const email = (info.email ?? info.preferred_username ?? '').toLowerCase();
-      // Google says explicitly whether the email is verified; Microsoft accounts are verified by the directory.
+      const email = (info.email ?? '').toLowerCase();
+      // Google says explicitly whether the email is verified. Microsoft does not: in any work/school directory the
+      // admin can type any address as a user's email, so someone could make an account "admin@yourcompany.com" in
+      // their own directory and sign in as you. Accept a Microsoft email only from a personal Microsoft account
+      // (verified by Microsoft) or when Microsoft confirms the domain belongs to that directory (xms_edov claim).
       if (!email || (provider === 'google' && info.email_verified !== true)) return fail('EMAIL_NOT_VERIFIED');
+      if (provider === 'microsoft' && !microsoftEmailVerified(id_token)) return fail('EMAIL_NOT_VERIFIED');
 
       const tenant = await this.db.app.tenant.findUnique({ where: { slug } });
       if (!tenant || tenant.status === 'suspended' || tenant.status === 'cancelled') return fail('TENANT_NOT_FOUND');

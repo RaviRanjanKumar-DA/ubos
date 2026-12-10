@@ -6,7 +6,7 @@ import { DbService } from '../../common/db.service';
 import { activity } from '../../common/lead-ops';
 import { intakeLead } from '../../common/lead-intake';
 import { live } from '../../common/live';
-import { assertPublicUrl, readConfig, type IntegrationConfig } from '../integration-runtime';
+import { assertPublicUrl, publicFetch, readConfig, type IntegrationConfig } from '../integration-runtime';
 import { fillVariables } from '../messaging/messaging.service';
 import { emitEvent } from '../../common/events';
 import { recordConsent } from '../../common/consent';
@@ -124,7 +124,7 @@ export class WhatsAppService {
     const base = (cfg.values.apiBase || 'https://graph.facebook.com/v21.0').replace(/\/$/, '');
     const url = `${base}/${encodeURIComponent(cfg.values.phoneNumberId ?? '')}/messages`;
     await assertPublicUrl(url);
-    const res = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${cfg.values.accessToken ?? ''}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }) })
+    const res = await publicFetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${cfg.values.accessToken ?? ''}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }) })
       .catch((e) => { throw new HttpException({ code: 'WHATSAPP_UNREACHABLE', message: `WhatsApp could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
     const b = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message?: string } };
     if (!res.ok || !b.messages?.[0]?.id) throw new HttpException({ code: 'WHATSAPP_REFUSED', message: `WhatsApp refused the message: ${b.error?.message ?? `HTTP ${res.status}`}` }, 502);

@@ -1,3 +1,4 @@
+import { isDevMode } from '../../common/env';
 import { HttpException, Injectable } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiModel } from '@ubos/shared';
@@ -7,7 +8,7 @@ import { decrypt } from '../../auth/crypto';
 
 /** Where tests point the SDK (a local stand-in); never used in production. */
 // Always set explicitly: the SDK would otherwise follow an ANTHROPIC_BASE_URL in the server's environment.
-const baseURL = () => (process.env.NODE_ENV !== 'production' && process.env.AI_BASE_URL) || 'https://api.anthropic.com';
+const baseURL = () => (isDevMode() && process.env.AI_BASE_URL) || 'https://api.anthropic.com';
 
 /** First day of this month in India time, as an instant. */
 export function istMonthStart(now = new Date()) {
