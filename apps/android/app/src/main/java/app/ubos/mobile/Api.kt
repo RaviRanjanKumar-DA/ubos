@@ -1,5 +1,6 @@
 package app.ubos.mobile
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -8,15 +9,28 @@ import java.net.URL
 class ApiError(val status: Int, val code: String, message: String) : Exception(message)
 
 object Api {
-    private fun read(c: HttpURLConnection): JSONObject {
+    private fun text(c: HttpURLConnection): String {
         val status = c.responseCode
         val stream = if (status < 400) c.inputStream else c.errorStream
         val out = ByteArrayOutputStream()
         stream?.use { it.copyTo(out) }
         val text = out.toString("UTF-8")
-        val json = try { if (text.isBlank()) JSONObject() else JSONObject(text) } catch (_: Exception) { JSONObject() }
-        if (status >= 400) throw ApiError(status, json.optString("code", "HTTP_$status"), json.optString("message", "The server answered $status"))
-        return json
+        if (status >= 400) {
+            val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+            throw ApiError(status, json.optString("code", "HTTP_$status"), json.optString("message", "The server answered $status"))
+        }
+        return text
+    }
+
+    private fun read(c: HttpURLConnection): JSONObject {
+        val text = text(c)
+        return try { if (text.isBlank()) JSONObject() else JSONObject(text) } catch (_: Exception) { JSONObject() }
+    }
+
+    /** GET for endpoints that answer with a list. */
+    fun array(server: String, path: String, token: String?): JSONArray {
+        val c = open(server.trimEnd('/') + path, "GET", token)
+        try { val t = text(c); return try { JSONArray(t) } catch (_: Exception) { JSONArray() } } finally { c.disconnect() }
     }
 
     private fun open(url: String, method: String, token: String?): HttpURLConnection =

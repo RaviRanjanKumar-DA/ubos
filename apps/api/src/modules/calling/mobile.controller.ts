@@ -12,6 +12,7 @@ import { storage } from '../../common/storage';
 import { randomToken, sha256 } from '../../auth/crypto';
 import { rateLimit } from '../integration-runtime';
 import { ingestCall } from './call-pipeline';
+import { mobileMeta } from './mobile-crm';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 
 const Pair = z.object({ org: z.string().trim().min(2).max(60), code: z.string().regex(/^\d{6}$/), deviceName: z.string().trim().min(1).max(60), platform: z.enum(['android', 'ios']).default('android'), appVersion: z.string().max(20).optional() });
@@ -96,7 +97,10 @@ export class MobileController {
           // The number the phone dials; the app shows only phoneDisplay (masked when the person's role hides numbers).
           dialNumber: l.customer.mobile, phoneDisplay: contact(fa, 'mobile', l.customer.mobile), stage: stages.find((s) => s.id === l.stageId)?.name ?? null,
           status: l.status, nextFollowUpAt: l.nextFollowUpAt, lastDisposition: l.lastDisposition, updatedAt: l.updatedAt,
+          stageId: l.stageId, pipelineId: l.pipelineId, city: l.customer.city, source: l.source, createdAt: l.createdAt, lastActivityAt: l.lastActivityAt, score: l.score,
         })),
+        // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
+        ...(await mobileMeta(tx)),
         followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
         tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
         dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
@@ -199,23 +203,27 @@ export class MobileController {
     return call;
   }
 
-  /** Finds the phone by its token (across organizations), checks it is not revoked and the plan has SIM calling. */
-  private async withDevice<T>(authz: string | undefined, fn: (d: { id: string; tenantId: string; userId: string }) => Promise<T>): Promise<T> {
-    const raw = authz?.match(/^Device\s+(dev_[A-Za-z0-9]{20,})$/)?.[1];
-    if (!raw) throw new UnauthorizedException({ code: 'DEVICE_TOKEN_REQUIRED', message: 'Send Authorization: Device <token>' });
-    const d = await this.db.platform.device.findUnique({ where: { tokenHash: sha256(raw) } });
-    if (!d || d.revokedAt) throw new UnauthorizedException({ code: 'DEVICE_REVOKED', message: 'This phone is no longer paired — pair it again' });
-    const t = await this.db.platform.tenant.findUnique({ where: { id: d.tenantId } });
-    const u = await this.db.platform.user.findUnique({ where: { id: d.userId } });
-    if (!t || !LIVE_TENANT_STATUSES.includes(t.status) || !u?.isActive) throw new UnauthorizedException({ code: 'DEVICE_REVOKED', message: 'This phone is no longer paired — pair it again' });
-    const info = { id: t.id, slug: t.slug, name: t.name, status: t.status };
-    ctx().tenant = info;
-    rateLimit(`device:${d.id}`, 240);
-    const a = await authFor(this.db, info, d.userId, `device:${d.id}`);
-    if (!a.features.has('module.sim_calling')) throw new ForbiddenException({ code: 'PLAN_UPGRADE_REQUIRED', message: 'Your plan does not include SIM calling' });
-    ctx().auth = a;
-    return fn({ id: d.id, tenantId: d.tenantId, userId: d.userId });
-  }
+  private withDevice<T>(authz: string | undefined, fn: (d: DeviceInfo) => Promise<T>): Promise<T> { return withDevice(this.db, authz, fn); }
+}
+
+export interface DeviceInfo { id: string; tenantId: string; userId: string }
+
+/** Finds the phone by its token (across organizations), checks it is not revoked and the plan has SIM calling. */
+export async function withDevice<T>(db: DbService, authz: string | undefined, fn: (d: DeviceInfo) => Promise<T>): Promise<T> {
+  const raw = authz?.match(/^Device\s+(dev_[A-Za-z0-9]{20,})$/)?.[1];
+  if (!raw) throw new UnauthorizedException({ code: 'DEVICE_TOKEN_REQUIRED', message: 'Send Authorization: Device <token>' });
+  const d = await db.platform.device.findUnique({ where: { tokenHash: sha256(raw) } });
+  if (!d || d.revokedAt) throw new UnauthorizedException({ code: 'DEVICE_REVOKED', message: 'This phone is no longer paired — pair it again' });
+  const t = await db.platform.tenant.findUnique({ where: { id: d.tenantId } });
+  const u = await db.platform.user.findUnique({ where: { id: d.userId } });
+  if (!t || !LIVE_TENANT_STATUSES.includes(t.status) || !u?.isActive) throw new UnauthorizedException({ code: 'DEVICE_REVOKED', message: 'This phone is no longer paired — pair it again' });
+  const info = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+  ctx().tenant = info;
+  rateLimit(`device:${d.id}`, 240);
+  const a = await authFor(db, info, d.userId, `device:${d.id}`);
+  if (!a.features.has('module.sim_calling')) throw new ForbiddenException({ code: 'PLAN_UPGRADE_REQUIRED', message: 'Your plan does not include SIM calling' });
+  ctx().auth = a;
+  return fn({ id: d.id, tenantId: d.tenantId, userId: d.userId });
 }
 
 /** Reads a raw (non-JSON) request body, refusing anything larger than expected. */

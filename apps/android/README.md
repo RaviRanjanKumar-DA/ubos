@@ -1,10 +1,39 @@
-# UBOS phone app (SIM calling)
+# UBOS phone app (telecalling CRM + SIM calling)
 
 Kotlin, no third-party libraries. Design: `docs/design/SIM-CALLING.md`.
+
+## What it does
+
+| Tab / screen | Features |
+|---|---|
+| Home | My calls, connected calls, talk time, leads called, follow-ups due and overdue, leads added and won (today, 7 or 30 days), calls by day, my leads by stage; start the auto-dialer |
+| Leads | Due today, overdue, not called yet, all mine, or search every lead I may see in UBOS; filter by stage; one-tap call; "Dial these" sends the list to the auto-dialer |
+| Lead | Call, WhatsApp and SMS with templates (filled with the lead's name, city, owner, custom fields), change stage (with lost reason) and status, remarks, follow-ups, details and custom fields, calls with recording status, the full journey |
+| Add lead | Business line, contact details, source, status, custom fields (required ones enforced), first remark and follow-up; an existing customer is linked, not duplicated |
+| Auto-dialer | Calls a list one after another: outcome sheet after each call, then the next lead after a pause (3–30 s), with skip, pause and stop; shows the call script |
+| Outcome sheet | After every call with a customer: outcome, remark, optional stage change, next follow-up |
+| Follow-ups | Overdue, today and tomorrow, with tasks; call, mark done, or dial all that are due |
+| Calls | My calls of the last 7 days from every channel, and calls still waiting to sync |
+| More | Message templates, auto-dialer pause, sync now, permissions, disconnect |
+
+Follow-up reminders ring 10 minutes before each follow-up.
+
+## Call and recording sync
+
+Only calls whose number belongs to a customer or lead in UBOS leave the phone: my leads from the last sync, the lead
+dialled from the app, or a number UBOS recognises (`POST /mobile/v1/numbers/match`; the answer is kept on the phone,
+a "not a customer" for 6 hours). Each call lands on that customer's lead (a colleague's lead included) and its
+recording, if the phone's own call recorder saved one, is uploaded and attached. Personal calls are never sent.
+Unknown incoming callers become leads only when the organization has chosen a business line for unknown callers on the web.
+
+## Build
 
 Open this folder in Android Studio, or build from a terminal:
 
     ./gradlew assembleDebug testDebugUnitTest
+
+GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every pull request that touches this folder
+and attaches it to the run as `ubos-phone-app-debug`.
 
 The debug build can reach a test server without https: `http://10.0.2.2:<port>` from the emulator, or this computer's Wi-Fi address from a real phone on the same network. Release builds use https only.
 

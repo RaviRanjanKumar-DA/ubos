@@ -1,0 +1,32 @@
+name: Android app
+
+on:
+  pull_request:
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: chmod +x gradlew
+      - name: Build and unit-test the debug app
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+      - name: Upload the APK (install on a phone to try it)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubos-phone-app-debug
+          path: apps/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
