@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Builds an upload-ready UBOS package for a cPanel "Setup Node.js App" host (no npm install, no superuser).
+# Run on Linux x64 (or WSL) from the repo root after `npm ci`. See docs/DEPLOY_CPANEL.md.
+#
+#   WEB_URL=https://ubos.example.com API_URL=https://ubos-api.example.com bash scripts/cpanel/build-package.sh
+#
+# Output: dist-cpanel/ubos-app.zip with this layout (unzip it in the cPanel home folder, NOT in a website folder):
+#   ubos-app/
+#     .env.example        → copy to .env and fill in
+#     setup-db.mjs        → migrations + access rules + first data (run from the API app: "Run JS script" → setup-db)
+#     migrations/, seed.cjs
+#     node_modules/       → Prisma client (with the CloudLinux engine) and pg, shared by the API
+#     apps/api/           → Node.js App #1, startup file dist/main.js
+#     web/apps/web/       → Node.js App #2, startup file server.js (Next.js standalone, its modules in web/node_modules)
+set -euo pipefail
+
+: "${WEB_URL:?set WEB_URL, e.g. https://ubos.cosmiccount.com}"
+: "${API_URL:?set API_URL, e.g. https://ubos-api.cosmiccount.com}"
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+OUT="$ROOT/dist-cpanel"
+PKG="$OUT/ubos-app"
+cd "$ROOT"
+
+echo "== build"
+npm run build -w @ubos/shared >/dev/null
+# Shared hosting (CloudLinux) cannot start Prisma's native engine (thread limits), so this package uses the
+# TypeScript engine + node-postgres: generate the client with engineType = "client" (restored at the end).
+SCHEMA=packages/database/prisma/schema.prisma
+CPANEL_SCHEMA=packages/database/prisma/schema.cpanel.prisma
+sed 's/provider = "prisma-client-js"/provider = "prisma-client-js"\n  engineType = "client"/' "$SCHEMA" > "$CPANEL_SCHEMA"
+trap 'rm -f "$ROOT/$CPANEL_SCHEMA"; (cd "$ROOT" && npm run generate -w @ubos/database >/dev/null)' EXIT
+(cd packages/database && npx prisma generate --schema prisma/schema.cpanel.prisma >/dev/null)
+npm run build -w @ubos/database >/dev/null
+npm run build -w @ubos/api >/dev/null
+NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_TELEMETRY_DISABLED=1 npm run build -w @ubos/web >/dev/null
+
+rm -rf "$OUT" && mkdir -p "$PKG/apps/api/dist" "$PKG/node_modules"
+
+echo "== api (one bundled file; Prisma stays outside because of its engine)"
+node_modules/.bin/esbuild apps/api/dist/main.js --bundle --platform=node --target=node20 --format=cjs \
+  --outfile="$PKG/apps/api/dist/main.js" --log-level=warning \
+  --external:@prisma/client --external:@nestjs/microservices --external:@nestjs/websockets \
+  --external:@nestjs/websockets/socket-module --external:@nestjs/microservices/microservices-module \
+  --external:class-transformer --external:class-validator --external:@fastify/static --external:@nestjs/platform-socket.io
+cat > "$PKG/apps/api/package.json" <<'JSON'
+{
+  "name": "ubos-api",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "setup-db": "node ../../setup-db.mjs --seed",
+    "migrate": "node ../../setup-db.mjs"
+  }
+}
+JSON
+
+echo "== database tools"
+node_modules/.bin/esbuild packages/database/prisma/seed.ts --bundle --platform=node --target=node20 --format=cjs \
+  --external:@prisma/client --outfile="$PKG/seed.cjs" --log-level=warning
+cp scripts/cpanel/setup-db.mjs "$PKG/"
+cp -r packages/database/prisma/migrations "$PKG/migrations"
+cp scripts/cpanel/env.cpanel.example "$PKG/.env.example"
+
+echo "== node_modules: @prisma/client, .prisma (no native engine), pg, @prisma/adapter-pg"
+mkdir -p "$PKG/node_modules/@prisma"
+cp -r node_modules/@prisma/client "$PKG/node_modules/@prisma/client"
+cp -r node_modules/.prisma "$PKG/node_modules/.prisma"
+find "$PKG/node_modules/.prisma/client" -name 'libquery_engine-*' -delete
+TMP=$(mktemp -d)
+(cd "$TMP" && npm init -y >/dev/null && npm install pg@8 "@prisma/adapter-pg@$(node -p "require('$ROOT/node_modules/@prisma/client/package.json').version")" --no-audit --no-fund --silent)
+# adapter-pg pulls its own @prisma/* helpers; never let it replace the generated client copied above
+rm -rf "$TMP/node_modules/@prisma/client" "$TMP/node_modules/.prisma"
+cp -rn "$TMP"/node_modules/. "$PKG/node_modules/"
+rm -rf "$TMP"
+
+echo "== web (Next.js standalone)"
+cp -r apps/web/.next/standalone "$PKG/web"
+mkdir -p "$PKG/web/apps/web/.next"
+cp -r apps/web/.next/static "$PKG/web/apps/web/.next/static"
+[ -d apps/web/public ] && cp -r apps/web/public "$PKG/web/apps/web/public"
+# Next reads .env files from its own folder at runtime; the API URL is already built in.
+rm -f "$PKG/web/apps/web/.env"*
+
+echo "== zip"
+(cd "$OUT" && zip -qr ubos-app.zip ubos-app)
+ls -lh "$OUT/ubos-app.zip"

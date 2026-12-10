@@ -2,6 +2,17 @@ import Link from 'next/link';
 import { Icon } from '@/components/Icon';
 import { FAQS, FEATURE_GROUPS, HERO_CHIPS, INDUSTRIES } from '@/lib/site-content';
 import { DEMO_URL } from '@/lib/site';
+import type { Metadata } from 'next';
+import { JsonLd } from '@/components/JsonLd';
+import { SITE, faqSchema, pageMeta, softwareSchema } from '@/lib/seo';
+
+export const metadata: Metadata = pageMeta({
+  title: `${SITE.name}: CRM, Calling, WhatsApp and GST Invoicing for Indian Businesses`,
+  absoluteTitle: true,
+  description: 'Capture every lead, call with recordings, chat on WhatsApp, send GST invoices, track field sales, run HR and attendance, and see reports in one system. Request a demo or start a free trial.',
+  path: '/',
+  keywords: ['all in one business software', 'lead capture from Facebook ads', 'CRM with WhatsApp integration'],
+});
 
 /** One example lead moving through UBOS — every step is a real UBOS feature. */
 const JOURNEY = [
@@ -17,6 +28,7 @@ const JOURNEY = [
 export default function Home() {
   return (
     <>
+      <JsonLd data={[softwareSchema(FEATURE_GROUPS.flatMap((g) => g.features.map((f) => f.title))), faqSchema(FAQS)]} />
       <section className="s-hero">
         <div className="s-wrap s-hero-grid">
           <div>

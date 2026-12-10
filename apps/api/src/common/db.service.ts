@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { appendAudit, AuditEntry, PrismaClient, Tx, withTenant } from '@ubos/database';
+import { appendAudit, AuditEntry, createPrismaClient, Tx, withTenant } from '@ubos/database';
 import { ctx, tenantId } from './context';
 
 /**
@@ -9,8 +9,8 @@ import { ctx, tenantId } from './context';
  */
 @Injectable()
 export class DbService implements OnModuleDestroy {
-  readonly app = new PrismaClient({ datasourceUrl: process.env.APP_DATABASE_URL });
-  readonly platform = new PrismaClient({ datasourceUrl: process.env.PLATFORM_DATABASE_URL });
+  readonly app = createPrismaClient(process.env.APP_DATABASE_URL);
+  readonly platform = createPrismaClient(process.env.PLATFORM_DATABASE_URL);
 
   /** Runs `fn` inside a transaction scoped to the current request's tenant. */
   tenant<T>(fn: (tx: Tx) => Promise<T>, opts?: { timeoutMs?: number }): Promise<T> {

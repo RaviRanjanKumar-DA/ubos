@@ -5,12 +5,12 @@
  * Re-running wipes and recreates all data (development databases only).
  */
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
 import { FEATURES, PERMISSIONS, normalizeMobile } from '@ubos/shared';
-import { appendAudit, provisionTenant } from '../src';
+import { appendAudit, createPrismaClient, provisionTenant } from '../src';
 
-const DEV_PASSWORD = 'Ubos@2026dev';
-const prisma = new PrismaClient(); // owner connection (DATABASE_URL), bypasses RLS
+// SEED_PASSWORD overrides the dev password (hosted installs set a random one so the public dev password never works there).
+const DEV_PASSWORD = process.env.SEED_PASSWORD || 'Ubos@2026dev';
+const prisma = createPrismaClient(); // owner connection (DATABASE_URL), bypasses RLS
 
 const PLANS = [
   { code: 'starter', name: 'Starter', price: 49_900, maxWorkspaces: 1, storage: 5, ai: 0, recordings: 30,
@@ -27,7 +27,7 @@ async function reset() {
   // Audit rows are append-only by trigger; the dev reset disables it briefly.
   await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" DISABLE TRIGGER audit_append_only');
   const tables: { tablename: string }[] = await prisma.$queryRawUnsafe(
-    `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> '_prisma_migrations'`,
+    `SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname='public' AND tablename <> '_prisma_migrations'`,
   );
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
   await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" ENABLE TRIGGER audit_append_only');

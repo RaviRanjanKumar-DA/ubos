@@ -3,12 +3,15 @@ import './site.css';
 import { Icon } from '@/components/Icon';
 import { FEATURE_GROUPS, INDUSTRIES } from '@/lib/site-content';
 import { DEMO_URL } from '@/lib/site';
+import { JsonLd } from '@/components/JsonLd';
+import { orgSchema, websiteSchema } from '@/lib/seo';
 
 /** The public website: header with Features and Industries menus, and the footer. Sign-in lives on the app address. */
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   const top = FEATURE_GROUPS.flatMap((g) => g.features).slice(0, 10);
   return (
     <div className="s-root">
+      <JsonLd data={[orgSchema(), websiteSchema()]} />
       <header className="s-head">
         <div className="s-wrap s-head-in">
           <Link href="/" className="s-logo"><span className="logo">U</span> UBOS</Link>
