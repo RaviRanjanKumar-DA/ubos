@@ -15,6 +15,7 @@ import { parse } from '../common/errors';
 import { CYCLE_MONTHS } from '../modules/billing.controller';
 import { decrypt } from '../auth/crypto';
 import { normalizeIp } from '../auth/ip';
+import { authThrottle } from '../common/rate-limit';
 import { SessionService } from '../auth/sessions';
 import { authTransaction, CommitThenThrow } from '../auth/tx';
 import { setupGuide } from '../common/setup-guide';
@@ -97,6 +98,7 @@ export class PlatformController {
   @HttpCode(200)
   login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { email, password, code } = parse(LoginBody, body);
+    authThrottle('plogin-ip', req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
     return authTransaction((fn) => this.db.platform.$transaction(fn), async (tx) => {
       const user = await tx.platformUser.findUnique({ where: { email: email.toLowerCase() } });
       const audit = (action: string) => appendAudit(tx, {

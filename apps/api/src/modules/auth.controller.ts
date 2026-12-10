@@ -17,6 +17,7 @@ import { authTransaction, CommitThenThrow, TenantLoginService } from '../auth/lo
 import { Mailer } from '../auth/mailer';
 import { SessionService } from '../auth/sessions';
 import { oauthConfigured } from '../auth/oauth.controller';
+import { authThrottle } from '../common/rate-limit';
 
 authenticator.options = { window: 1 };
 
@@ -37,6 +38,20 @@ export const PasswordRule = z
 const ChangePassword = z.object({ currentPassword: z.string().min(1), newPassword: PasswordRule });
 
 const GENERIC_CODE_REPLY = { sent: true, message: 'If this email belongs to an active user, a 6-digit code has been sent.' };
+
+/**
+ * An authenticator code is valid for about a minute; once it has signed someone in it cannot be used again (stops
+ * a code seen over someone's shoulder or captured by a phishing page from being replayed). One API instance.
+ */
+const usedTotp = new Map<string, number>();
+function codeAlreadyUsed(userId: string, code: string): boolean {
+  const now = Date.now();
+  for (const [k, exp] of usedTotp) if (exp < now) usedTotp.delete(k);
+  const key = `${userId}:${code}`;
+  if (usedTotp.has(key)) return true;
+  usedTotp.set(key, now + 120_000);
+  return false;
+}
 
 @Controller('api/v1/auth')
 export class AuthController {
@@ -64,6 +79,7 @@ export class AuthController {
   @HttpCode(200)
   async passwordLogin(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const input = parse(LoginBody, body);
+    authThrottle('login-ip', req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
     const identifier = input.identifier ?? input.email;
     if (!identifier) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Enter your email, username or mobile' });
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
@@ -89,8 +105,9 @@ export class AuthController {
   @Public()
   @Post('email-code/request')
   @HttpCode(200)
-  async requestCode(@Body() body: unknown) {
+  async requestCode(@Body() body: unknown, @Req() req: Request) {
     const { email } = parse(CodeRequest, body);
+    authThrottle('code-req-ip', req.ip, 60);
     const org = ctx().tenant!;
     const sent = await this.db.tenant(async (tx) => {
       const settings = await this.login.settings(tx, org.id);
@@ -125,6 +142,7 @@ export class AuthController {
   @HttpCode(200)
   async verifyCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { email, code } = parse(CodeVerify, body);
+    authThrottle('code-verify-ip', req.ip, 60);
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
       const settings = await this.login.settings(tx, tenantId());
       this.login.assertMethodAllowed(settings, 'email_code');
@@ -152,13 +170,14 @@ export class AuthController {
   @HttpCode(200)
   async verifyMfa(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { mfaToken, code } = parse(MfaVerify, body);
+    authThrottle('mfa-ip', req.ip, 60);
     const claims = await this.login.verifyMfaToken(mfaToken);
     if (claims.tid !== tenantId()) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'Please sign in again' });
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
       const user = await tx.user.findUnique({ where: { id: claims.sub } });
       if (!user?.totpEnabled || !user.totpSecret) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'Please sign in again' });
       this.login.assertNotLocked(user);
-      if (!authenticator.check(code, decrypt(user.totpSecret))) {
+      if (!authenticator.check(code, decrypt(user.totpSecret)) || codeAlreadyUsed(user.id, code)) {
         const settings = await this.login.settings(tx, user.tenantId);
         const error = new UnauthorizedException({ code: 'INVALID_CODE', message: 'Wrong authenticator code' });
         return this.login.registerFailure(tx, user, settings, req, claims.method, error);
@@ -225,7 +244,7 @@ export class AuthController {
       }
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash: await bcrypt.hash(newPassword, 10), passwordChangedAt: new Date(), mustChangePassword: false },
+        data: { passwordHash: await bcrypt.hash(newPassword, 12), passwordChangedAt: new Date(), mustChangePassword: false },
       });
       // Every other device is signed out after a password change.
       await tx.session.updateMany({

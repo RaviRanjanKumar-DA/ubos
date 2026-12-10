@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
 
 interface PubField { name: string; label: string; required: boolean; placeholder: string; type: string; options: string[] }
-interface PubForm { organization: string; title: string; description: string | null; fields: PubField[]; submitLabel: string; color: string }
+interface PubForm { organization: string; title: string; description: string | null; fields: PubField[]; submitLabel: string; color: string; privacy?: { required: boolean; text: string | null; url: string | null; version: number; grievance: { name: string; email: string | null; phone: string | null } | null } }
 
 /** Public hosted form (no sign-in). ?embed=1 hides the page frame for iframes. */
 function HostedForm() {
@@ -23,12 +23,13 @@ function HostedForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setState({ kind: 'sending' });
-    const utm = Object.fromEntries(['utm_source', 'utm_medium', 'utm_campaign'].map((k) => [k, params.get(k)]).filter(([, v]) => v));
+    const utm = { ...Object.fromEntries(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid'].map((k) => [k, params.get(k)]).filter(([, v]) => v)), ...(document.referrer ? { referrer: document.referrer.slice(0, 300) } : {}) };
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...utm }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) return setState({ kind: 'error', text: b.message ?? 'Please check your answers and try again.' });
-      if (b.redirectUrl) { (window.top ?? window).location.href = b.redirectUrl; return; }
+      // Only real web addresses: a javascript: link here would run on this site.
+      if (typeof b.redirectUrl === 'string' && /^https?:\/\//i.test(b.redirectUrl)) { (window.top ?? window).location.href = b.redirectUrl; return; }
       setState({ kind: 'done', text: b.message });
     } catch { setState({ kind: 'error', text: 'Could not send. Please try again.' }); }
   }
@@ -58,6 +59,13 @@ function HostedForm() {
             ))}
             {/* Honeypot: hidden from people, bots fill it */}
             <input type="text" name="_hp" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }} onChange={(e) => setValues({ ...values, _hp: e.target.value })} />
+            {def.privacy && (def.privacy.required || def.privacy.text) && (
+              <div className="pub-consent">
+                {def.privacy.text && <details><summary>Privacy notice</summary><div className="pub-notice">{def.privacy.text}</div>{def.privacy.grievance && <p className="small muted">Questions or complaints about your data: {def.privacy.grievance.name}{def.privacy.grievance.email ? ', ' + def.privacy.grievance.email : ''}{def.privacy.grievance.phone ? ', ' + def.privacy.grievance.phone : ''}</p>}</details>}
+                <label className="row small"><input type="checkbox" required={def.privacy.required} checked={values._consent === true} onChange={(e) => setValues({ ...values, _consent: e.target.checked })} /> <span>I agree to {def.organization} using my details to contact me about this enquiry, as described in the {def.privacy.url ? <a href={def.privacy.url} target="_blank" rel="noreferrer">privacy notice</a> : 'privacy notice'}.{def.privacy.required && ' *'}</span></label>
+                <label className="row small"><input type="checkbox" checked={values._marketing === true} onChange={(e) => setValues({ ...values, _marketing: e.target.checked })} /> <span>Also send me offers and updates (optional)</span></label>
+              </div>
+            )}
             {state.kind === 'error' && <div className="error">{state.text}</div>}
             <button className="btn" style={{ width: '100%', background: color, borderColor: color }} disabled={state.kind === 'sending'}>{state.kind === 'sending' ? 'Sending…' : def.submitLabel}</button>
             <p className="small muted" style={{ textAlign: 'center', marginBottom: 0 }}>{def.organization} · your details are used only to contact you about this enquiry.</p>

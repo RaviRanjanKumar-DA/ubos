@@ -6,10 +6,15 @@ export const AUTOMATION_TRIGGERS = {
   'lead.stage_changed': 'A lead changes stage',
   'lead.won': 'A lead is won',
   'lead.lost': 'A lead is lost',
+  'lead.list_added': 'A lead is added to a list',
+  'lead.list_removed': 'A lead is removed from a list',
   'call.logged': 'A call is logged',
   'whatsapp.received': 'A WhatsApp message arrives',
   'payment.received': 'A payment is recorded',
   'quote.accepted': 'A quote is accepted',
+  'contract.signed': 'A contract is signed by everyone',
+  'email.opened': 'A campaign email is opened',
+  'email.clicked': 'A link in a campaign email is clicked',
   'process.completed': 'An after-sale process is completed',
   'lead.idle': 'A lead has no activity for some days',
 } as const;
@@ -26,13 +31,15 @@ export const AUTOMATION_ACTIONS = {
   notify_owner: 'Notify the lead owner',
   enroll_sequence: 'Start a sequence',
   call_api: 'Call an API (API template)',
+  add_to_list: 'Add to a lead list',
+  remove_from_list: 'Remove from a lead list',
 } as const;
 export type AutomationAction = keyof typeof AUTOMATION_ACTIONS;
 
 export const CONDITION_OPS = { eq: 'is', neq: 'is not', contains: 'contains', in: 'is one of', gt: 'more than', lt: 'less than', empty: 'is empty', not_empty: 'is filled' } as const;
 export type ConditionOp = keyof typeof CONDITION_OPS;
 /** Built-in condition fields; custom lead fields are "cf:<key>". */
-export const CONDITION_FIELDS: Record<string, string> = { source: 'Source', status: 'Status', stage: 'Stage', owner: 'Owner', score: 'Score', city: 'City' };
+export const CONDITION_FIELDS: Record<string, string> = { source: 'Source', status: 'Status', stage: 'Stage', owner: 'Owner', score: 'Score', city: 'City', list: 'List (the list the lead was added to / removed from)' };
 
 export interface RuleCondition { field: string; op: ConditionOp; value?: string }
 

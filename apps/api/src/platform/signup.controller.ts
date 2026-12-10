@@ -14,7 +14,7 @@ import { rateLimit } from '../modules/integration-runtime';
 import { PlatformGuard } from './platform.controller';
 import { BillingLifecycle, platformSettings, usageMonth } from './billing-lifecycle';
 import { applyOrderPaid, platformGateway } from './billing-orders';
-import { invoiceView } from '../modules/billing.controller';
+import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.controller';
 import { encrypt } from '../auth/crypto';
 import { Logger } from '@nestjs/common';
 
@@ -43,6 +43,22 @@ export class SignupController {
     const s = await platformSettings(this.db.platform);
     const plan = await this.db.platform.plan.findUnique({ where: { code: s.trialPlanCode } });
     return { enabled: s.signupEnabled, trialDays: s.trialDays, licences: s.trialLicences, plan: plan?.name ?? null, maxBusinessLines: plan?.maxWorkspaces ?? null };
+  }
+
+  /** Public price list for the website: active licences (per user per month) with their plan's features, and services. */
+  @Get('pricing')
+  async pricing() {
+    const products = await this.db.platform.platformProduct.findMany({ where: { isActive: true }, orderBy: { position: 'asc' } });
+    const plans = new Map((await this.db.platform.plan.findMany({ where: { isPublic: true }, include: { features: true } })).map((p) => [p.code, p]));
+    const s = await platformSettings(this.db.platform);
+    return {
+      gstPct: GST_PCT, trialDays: s.trialDays, signupEnabled: s.signupEnabled,
+      licences: products.filter((p) => p.kind === 'licence' && (!p.planCode || plans.has(p.planCode))).map((p) => {
+        const plan = plans.get(p.planCode ?? '');
+        return { code: p.code, name: p.name, description: p.description, monthlyPaise: p.priceMonthlyPaise, annualPaise: licenceUnitPaise(p, 'annual'), annualDiscountPct: p.annualDiscountPct, features: plan?.features.map((f) => f.featureKey) ?? [], maxBusinessLines: plan?.maxWorkspaces ?? null, recordingRetentionDays: plan?.recordingRetentionDays ?? 0 };
+      }),
+      services: products.filter((p) => p.kind === 'service').map((p) => ({ code: p.code, name: p.name, description: p.description, pricePaise: p.priceOncePaise })),
+    };
   }
 
   @Get('slug')

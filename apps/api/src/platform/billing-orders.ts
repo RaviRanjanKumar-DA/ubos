@@ -3,7 +3,7 @@ import { appendAudit, type Prisma, type PrismaClient } from '@ubos/database';
 import { financialYear } from '@ubos/shared';
 import { decrypt } from '../auth/crypto';
 import { CYCLE_MONTHS } from '../modules/billing.controller';
-import { assertPublicUrl } from '../modules/integration-runtime';
+import { assertPublicUrl, publicFetch } from '../modules/integration-runtime';
 import { platformSettings } from './billing-lifecycle';
 
 type PTx = Prisma.TransactionClient;
@@ -86,7 +86,7 @@ export type PlatformGateway = NonNullable<Awaited<ReturnType<typeof platformGate
 export async function platformRazorpay<T>(g: PlatformGateway, path: string, body?: unknown): Promise<T> {
   const url = `${g.base}${path}`;
   await assertPublicUrl(url);
-  const res = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: `Basic ${Buffer.from(`${g.keyId}:${g.secret}`).toString('base64')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  const res = await publicFetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: `Basic ${Buffer.from(`${g.keyId}:${g.secret}`).toString('base64')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
     .catch((e) => { throw new HttpException({ code: 'GATEWAY_UNREACHABLE', message: `Razorpay could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
   const out = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
   if (!res.ok) throw new HttpException({ code: 'GATEWAY_REFUSED', message: `Razorpay refused this: ${out.error?.description ?? `HTTP ${res.status}`}` }, 502);

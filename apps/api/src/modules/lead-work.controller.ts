@@ -95,7 +95,7 @@ export class LeadWorkController {
       // Calls on the journey that have a recording this person may play (the player asks again, and it is audited).
       const playable = new Set(a.permissions['crm.call.recording'] ? (await tx.call.findMany({ where: { leadId: full.id, recordingStatus: { in: ['ready', 'link'] } }, select: { activityId: true } })).map((c) => c.activityId) : []);
       return {
-        id: full.id, customerId: full.customerId, customerCode: full.customer.code, name: full.customer.name,
+        id: full.id, customerId: full.customerId, customerCode: full.customer.code, name: full.customer.name, expectedCloseAt: full.expectedCloseAt, forecastCategory: full.forecastCategory,
         mobile: contact(fa, 'mobile', full.customer.mobile), alternateMobiles: contacts(fa, 'mobile', full.customer.alternateMobiles),
         email: contact(fa, 'email', full.customer.email), alternateEmails: contacts(fa, 'email', full.customer.alternateEmails), city: full.customer.city,
         workspace: full.workspace, pipeline: { id: full.pipeline.id, name: full.pipeline.name, stages: full.pipeline.stages.map((s) => ({ id: s.id, name: s.name, isWon: s.isWon, isLost: s.isLost })) },

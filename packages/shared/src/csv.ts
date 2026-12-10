@@ -34,7 +34,10 @@ export function parseCsv(text: string): string[][] {
 /** Builds CSV text (always quotes cells that need it). */
 export function toCsv(rows: (string | number | null | undefined)[][]): string {
   const esc = (v: string | number | null | undefined) => {
-    const s = v === null || v === undefined ? '' : String(v);
+    let s = v === null || v === undefined ? '' : String(v);
+    // Spreadsheet formula injection: text from web forms like "=HYPERLINK(...)" would run as a formula when the export
+    // is opened in Excel / Sheets. Such cells get a leading apostrophe; plain numbers and phone numbers stay as they are.
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s().,]+$/.test(s)) s = `'${s}`;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return rows.map((r) => r.map(esc).join(',')).join('\r\n');

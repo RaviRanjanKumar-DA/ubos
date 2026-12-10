@@ -11,6 +11,7 @@ import { asTenant, IntakeService, rateLimit, readConfig, sha256 } from './integr
 import { CALL_PROVIDERS, CallingService } from './calling/calling.service';
 import { WhatsAppService } from './whatsapp/whatsapp.service';
 import { MessagingService } from './messaging/messaging.service';
+import { privacySettings, recordConsent } from '../common/consent';
 
 const CATALOGUE_NAMES: Record<string, string> = {}; // filled by IntegrationsController at startup (display names for "via")
 export const registerIntegrationNames = (names: Record<string, string>) => Object.assign(CATALOGUE_NAMES, names);
@@ -98,7 +99,9 @@ export class PublicFormsController {
         const type = cf ? cf.type : x.target === 'mobile' ? 'phone' : x.target === 'email' ? 'email' : x.target === 'remark' ? 'textarea' : 'text';
         return { name: x.target, label: x.label, required: x.required, placeholder: x.placeholder ?? '', type, options: cf?.options ?? [] };
       });
-      return { organization: t.name, title: f.title, description: f.description, fields, submitLabel: f.submitLabel, color: f.color };
+      const p = await this.db.tenant((tx) => privacySettings(tx));
+      const privacy = { required: p.requireFormConsent, text: p.noticeText, url: p.noticeUrl, version: p.noticeVersion, grievance: p.grievanceName ? { name: p.grievanceName, email: p.grievanceEmail, phone: p.grievancePhone } : null };
+      return { organization: t.name, title: f.title, description: f.description, fields, submitLabel: f.submitLabel, color: f.color, privacy };
     });
   }
 
@@ -109,15 +112,19 @@ export class PublicFormsController {
       rateLimit(`form:${t.id}:${ip}`, 10);
       const f = await this.db.tenant((tx) => tx.leadForm.findFirst({ where: { slug: formSlug, isArchived: false } }));
       if (!f || !f.isActive) throw new NotFoundException({ code: 'FORM_NOT_FOUND', message: 'This form is not available' });
-      const thanks = { ok: true, message: f.thankYou, redirectUrl: f.redirectUrl };
+      const thanks = { ok: true, message: f.thankYou, redirectUrl: f.redirectUrl && /^https?:\/\//i.test(f.redirectUrl) ? f.redirectUrl : null };
       if (body && typeof body === 'object' && body._hp) return thanks; // honeypot filled → a bot; pretend success
       const def = f.fields as { target: string; label: string; required: boolean }[];
       const missing = def.filter((x) => x.required && (body?.[x.target] === undefined || String(body[x.target]).trim() === '')).map((x) => x.label);
       if (missing.length) throw new BadRequestException({ code: 'REQUIRED', message: `Please fill ${missing.join(', ')}` });
+      const p = await this.db.tenant((tx) => privacySettings(tx));
+      const agreed = body?._consent === true || body?._consent === 'true' || body?._consent === 'on';
+      if (p.requireFormConsent && !agreed) throw new BadRequestException({ code: 'CONSENT_REQUIRED', message: 'Please tick the box to agree to the privacy notice' });
       const val = (k: string) => (body?.[k] === undefined || body[k] === null ? null : Array.isArray(body[k]) ? (body[k] as unknown[]) : String(body[k]).trim().slice(0, 2000));
       const customFields: Record<string, unknown> = {};
       for (const x of def) if (x.target.startsWith('cf:') && val(x.target) !== null && val(x.target) !== '') customFields[x.target.slice(3)] = val(x.target);
-      const utm = ['utm_source', 'utm_medium', 'utm_campaign'].map((k) => (body?.[k] ? `${k}=${String(body[k]).slice(0, 80)}` : '')).filter(Boolean).join(' ');
+      // Where the person came from (UTM tags, ad click ids, referrer, the landing page) is kept on the lead's first remark.
+      const utm = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'referrer', 'landing_page'].map((k) => (body?.[k] ? `${k}=${String(body[k]).replace(/\s+/g, ' ').slice(0, 160)}` : '')).filter(Boolean).join(' ');
       const remark = [val('remark') as string | null, utm || null].filter(Boolean).join('\n') || null;
       const out = await this.intake.process({
         tenantId: t.id, integrationKey: `form:${f.slug}`, workspaceId: f.workspaceId, mode: (f.duplicateMode in DUPLICATE_MODES ? f.duplicateMode : 'add_remark') as DuplicateMode,
@@ -125,7 +132,20 @@ export class PublicFormsController {
         input: { name: val('name') as string, mobile: val('mobile') as string, email: val('email') as string, city: val('city') as string, remark, customFields, source: f.source },
       });
       if (out.outcome === 'rejected') throw new BadRequestException({ code: 'INVALID', message: out.errors.join('. ') });
-      await this.db.tenant((tx) => tx.leadForm.update({ where: { id: f.id }, data: { submissions: { increment: 1 } } }));
+      await this.db.tenant(async (tx) => {
+        await tx.leadForm.update({ where: { id: f.id }, data: { submissions: { increment: 1 } } });
+        // Sent from a landing page: count the enquiry there too (only a published page that uses this form).
+        if (typeof body?._lp === 'string' && /^[a-z0-9-]{1,60}$/.test(body._lp)) {
+          const lp = await tx.landingPage.findFirst({ where: { slug: body._lp, isPublished: true, isArchived: false, workspaceId: f.workspaceId }, select: { id: true, blocks: true } });
+          if (lp && JSON.stringify(lp.blocks).includes(`"formSlug":"${f.slug}"`)) await tx.landingPage.update({ where: { id: lp.id }, data: { submissions: { increment: 1 } } });
+        }
+        // DPDP: keep proof of what the person agreed to, with which notice version, from where.
+        if (agreed && out.customerId) {
+          const proof = { customerId: out.customerId, source: 'web_form', purpose: 'Web form ' + f.name, noticeVersion: p.noticeVersion, ip, userAgent: String(headers['user-agent'] ?? '') };
+          await recordConsent(tx, { ...proof, channel: 'processing', granted: true });
+          if (body?._marketing === true || body?._marketing === 'true' || body?._marketing === 'on') await recordConsent(tx, { ...proof, channel: 'marketing', granted: true });
+        }
+      });
       return thanks;
     });
   }

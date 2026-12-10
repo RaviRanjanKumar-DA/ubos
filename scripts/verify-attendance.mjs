@@ -86,12 +86,13 @@ check('balances start full for someone who joined years ago', bal('CL').availabl
 check('earned leave builds up month by month', bal('EL').earned > 0 && bal('EL').earned <= 15 && bal('EL').carried > 0, bal('EL'));
 
 // ---- Applying for leave ----
-const mon = mondayAhead(3), wed = add(mon, 2);
+const thisYear = String(new Date().getFullYear());
+const mon = [3, 2, 1].map(mondayAhead).find((m) => add(m, 2).slice(0, 4) === thisYear) ?? mondayAhead(3), wed = add(mon, 2); // keep the 3-day leave in the balance year shown (matters in late December)
 const apply = (token, body) => post('/api/v1/hr/me/leave', token, body);
 check('earned leave cannot be a half day', (await apply(rm, { leaveTypeId: EL.id, fromOn: mon, toOn: mon, halfDay: true })).body.code === 'NO_HALF_DAY');
 check('a half day covers one day only', (await apply(rm, { leaveTypeId: CL.id, fromOn: mon, toOn: wed, halfDay: true })).body.code === 'HALF_DAY_ONE_DAY');
 check('the last day cannot be before the first', (await apply(rm, { leaveTypeId: CL.id, fromOn: wed, toOn: mon })).body.code === 'BAD_DATES');
-check('more days than the balance are refused', (await apply(rm, { leaveTypeId: CL.id, fromOn: mon, toOn: add(mon, 20).slice(0, 4) === mon.slice(0, 4) ? add(mon, 20) : mon.slice(0, 4) + '-12-31' })).body.code === 'LOW_BALANCE');
+{ const r = await apply(rm, ((m) => ({ leaveTypeId: CL.id, fromOn: m, toOn: add(m, 20) }))([3, 2, 1, 4, 5, 6, 7, 8].map(mondayAhead).find((m) => add(m, 20).slice(0, 4) === m.slice(0, 4)) ?? mon)); check('more days than the balance are refused', r.body.code === 'LOW_BALANCE', r.body); } // 3 weeks of days, kept inside one leave year
 let sun = add(mon, -1);
 check('leave crossing into the next leave year is split', (await apply(rm, { leaveTypeId: LWP.id, fromOn: mon.slice(0, 4) + '-12-30', toOn: (Number(mon.slice(0, 4)) + 1) + '-01-02' })).body.code === 'ACROSS_YEARS');
 check('a leave on only a weekly off is refused', (await apply(rm, { leaveTypeId: CL.id, fromOn: sun, toOn: sun })).body.code === 'NO_WORKING_DAYS');

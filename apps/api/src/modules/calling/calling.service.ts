@@ -4,13 +4,14 @@ import { DbService } from '../../common/db.service';
 import { contextStore } from '../../common/context';
 import { tenantFeatures } from '../../common/auth-for';
 import { live } from '../../common/live';
+import { notify } from '../../common/notify';
 import { storage } from '../../common/storage';
 import { decrypt, encrypt } from '../../auth/crypto';
-import { assertPublicUrl, type IntegrationConfig } from '../integration-runtime';
+import { assertPublicUrl, publicFetch, type IntegrationConfig } from '../integration-runtime';
 import { ingestCall, normalizeCloudCall } from './call-pipeline';
 
 const MAX_RECORDING = 50 * 1024 * 1024;
-export const CALL_PROVIDERS = new Set(['callerdesk']);
+export const CALL_PROVIDERS = new Set(['callerdesk', 'exotel', 'knowlarity']);
 export const recordingKey = (tenantId: string, callId: string) => `${tenantId}/recordings/${callId}.rec`;
 
 /** Cloud calling (CallerDesk first): incoming call webhooks, recordings copied or linked, click-to-call, retention. */
@@ -31,7 +32,43 @@ export class CallingService {
     }, { externalId: n.externalId!, direction: n.direction, phone: n.phone!, startedAt: n.startedAt, ringSec: n.ringSec, talkSec: n.talkSec, answered: n.answered }));
     r.live.forEach((e) => live.publish(tenantId, e));
     if (n.recordingUrl && r.status !== 'duplicate') await this.keepRecording(tenantId, r.callId, n.recordingUrl, settings?.recordingMode ?? 'ubos');
+    if (n.transcript && r.callId) await this.db.tenant((tx) => tx.call.updateMany({ where: { id: r.callId!, transcript: null }, data: { transcript: n.transcript } }));
+    if (r.status === 'created' && n.direction === 'inbound' && !n.answered) await this.missed(r.callId, r.leadId, n.isVoicemail);
     return { status: r.status, callId: r.callId, leadId: r.leadId };
+  }
+
+  /**
+   * A missed call or a voicemail: marked on the call, and a call-back task for the lead's owner (one open call-back per
+   * lead at a time), so nobody who rang is forgotten.
+   */
+  private async missed(callId: string, leadId: string | null, isVoicemail: boolean) {
+    await this.db.tenant(async (tx) => {
+      if (isVoicemail) await tx.call.update({ where: { id: callId }, data: { isVoicemail: true } });
+      if (!leadId) return;
+      const lead = await tx.lead.findUnique({ where: { id: leadId }, include: { customer: { select: { name: true } } } });
+      if (!lead?.ownerId) return;
+      const open = await tx.task.findFirst({ where: { leadId, type: 'call', doneAt: null, title: { startsWith: 'Call back' } }, select: { id: true } });
+      if (open) return;
+      const title = isVoicemail ? `Call back ${lead.customer.name} — left a voicemail` : `Call back ${lead.customer.name} — missed call`;
+      await tx.task.create({ data: { tenantId: lead.tenantId, workspaceId: lead.workspaceId, leadId, type: 'call', title, dueAt: new Date(), assigneeId: lead.ownerId, createdById: lead.ownerId } });
+      await notify(tx, [lead.ownerId], { type: 'call', title, link: `/app/leads/${leadId}` });
+    });
+  }
+
+  /**
+   * Voicemail drop: asks the provider (through the address in its settings) to play the recorded message to the number.
+   * {to} {audio} {callerid} {key} are filled in.
+   */
+  async dropVoicemail(cfg: IntegrationConfig, to: string) {
+    const v = cfg.values;
+    if (!v.voicemailDropUrl || !v.voicemailAudio) throw new HttpException({ code: 'DROP_NOT_SET', message: 'Add the voicemail drop address and the recorded message link in the calling integration first' }, 400);
+    const values: Record<string, string> = { to: to.replace(/^\+91/, ''), audio: v.voicemailAudio, callerid: v.callerId ?? '', key: v.apiKey ?? '' };
+    const url = v.voicemailDropUrl.replace(/\{(to|audio|callerid|key)\}/g, (_, k: string) => encodeURIComponent(values[k]));
+    await assertPublicUrl(url);
+    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `The calling provider could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
+    const text = await res.text();
+    if (!res.ok || /"type"\s*:\s*"error"|"status"\s*:\s*"(error|fail)/i.test(text)) throw new HttpException({ code: 'PROVIDER_REFUSED', message: `The provider refused the voicemail: ${text.slice(0, 160)}` }, 502);
+    return { ok: true };
   }
 
   /** "Copy into UBOS" downloads the provider's file (encrypted at rest); "link only" stores the address, encrypted. */
@@ -39,7 +76,7 @@ export class CallingService {
     if (mode === 'ubos') {
       try {
         await assertPublicUrl(url);
-        const res = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
+        const res = await publicFetch(url, { signal: AbortSignal.timeout(20_000) });
         const len = Number(res.headers.get('content-length') ?? 0);
         if (!res.ok || len > MAX_RECORDING) throw new Error(`HTTP ${res.status}`);
         const buf = Buffer.from(await res.arrayBuffer());
@@ -61,7 +98,7 @@ export class CallingService {
     const base = (cfg.values.apiBase || 'https://app.callerdesk.io/api').replace(/\/$/, '');
     const url = `${base}/click_to_call_v2?${new URLSearchParams({ calling_party_a: agentMobile.replace(/^\+91/, ''), calling_party_b: customer.replace(/^\+91/, ''), deskphone: cfg.values.callerId ?? '', authcode: cfg.values.apiKey ?? '', call_from_did: '1' })}`;
     await assertPublicUrl(url);
-    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `CallerDesk could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
+    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `CallerDesk could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
     const text = await res.text();
     if (!res.ok || /"type"\s*:\s*"error"|invalid|fail/i.test(text)) throw new HttpException({ code: 'PROVIDER_REFUSED', message: `CallerDesk refused the call: ${text.slice(0, 160)}` }, 502);
     return { ok: true };

@@ -5,7 +5,7 @@ import { activity } from '../../common/lead-ops';
 import { live } from '../../common/live';
 import { keyedHash } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
-import { assertPublicUrl, readConfig, type IntegrationConfig } from '../integration-runtime';
+import { assertPublicUrl, publicFetch, readConfig, type IntegrationConfig } from '../integration-runtime';
 
 const API = () => (process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 const STATUS_ORDER = ['queued', 'sent', 'delivered'];
@@ -78,6 +78,17 @@ export class MessagingService {
     }
   }
 
+  /** A one-time sign-in code by SMS (customer portal): an SMS template with one {#var#} filled with the code. */
+  async sendCodeSms(templateId: string, to: string, code: string) {
+    const { t, cfg } = await this.db.tenant(async (tx) => {
+      const t = await tx.messageTemplate.findFirst({ where: { id: templateId, isArchived: false, channel: 'sms' } });
+      const conn = await tx.integrationConnection.findFirst({ where: { key: 'sms_dlt', workspaceId: null, status: 'active' } });
+      if (!t || !conn) throw new BadRequestException({ code: 'SMS_OFF', message: 'SMS codes are not set up' });
+      return { t, cfg: readConfig(conn.configEncrypted) };
+    });
+    return this.sms(cfg, t, to.replace(/\D/g, ''), fill('sms', t.body, [code]), [code]);
+  }
+
   private async email(tenantId: string, customerId: string, to: string, subject: string, body: string) {
     const link = `${API()}/public/unsubscribe/${await this.slug(tenantId)}/${unsubscribeToken(tenantId, customerId)}`;
     await this.mailer.send(to, subject, `${body}\n\n—\nTo stop these emails: ${link}`).catch((e) => { throw new HttpException({ code: 'EMAIL_FAILED', message: `The email could not be sent: ${e instanceof Error ? e.message : e}` }, 502); });
@@ -96,7 +107,7 @@ export class MessagingService {
       const url = `${(v.apiBase || 'https://control.msg91.com/api/v5').replace(/\/$/, '')}/flow`;
       await assertPublicUrl(url);
       const recipient = { mobiles: to, ...Object.fromEntries(params.map((p, i) => [`var${i + 1}`, p])) };
-      const res = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { authkey: v.apiKey ?? '', 'Content-Type': 'application/json' }, body: JSON.stringify({ template_id: t.providerTemplateId, short_url: 0, recipients: [recipient] }) }).catch((e) => { throw down(e); });
+      const res = await publicFetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { authkey: v.apiKey ?? '', 'Content-Type': 'application/json' }, body: JSON.stringify({ template_id: t.providerTemplateId, short_url: 0, recipients: [recipient] }) }).catch((e) => { throw down(e); });
       const b = (await res.json().catch(() => ({}))) as { type?: string; message?: string };
       if (!res.ok || b.type === 'error') throw refuse(b.message ?? `HTTP ${res.status}`);
       return b.message ?? `sms-${randomUUID()}`;
@@ -105,7 +116,7 @@ export class MessagingService {
     const values: Record<string, string> = { to, text, sender: v.senderId ?? '', dlt: t.dltTemplateId ?? '', entity: v.entityId ?? '', key: v.apiKey ?? '' };
     const url = v.gatewayUrl.replace(/\{(to|text|sender|dlt|entity|key)\}/g, (_, k) => encodeURIComponent(values[k]));
     await assertPublicUrl(url);
-    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw down(e); });
+    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw down(e); });
     const raw = await res.text();
     if (!res.ok) throw refuse(raw.slice(0, 160) || `HTTP ${res.status}`);
     let id: unknown;

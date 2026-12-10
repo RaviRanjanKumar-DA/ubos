@@ -1,0 +1,59 @@
+import Link from 'next/link';
+import './site.css';
+import { Icon } from '@/components/Icon';
+import { FEATURE_GROUPS, INDUSTRIES } from '@/lib/site-content';
+import { DEMO_URL } from '@/lib/site';
+
+/** The public website: header with Features and Industries menus, and the footer. Sign-in lives on the app address. */
+export default function SiteLayout({ children }: { children: React.ReactNode }) {
+  const top = FEATURE_GROUPS.flatMap((g) => g.features).slice(0, 10);
+  return (
+    <div className="s-root">
+      <header className="s-head">
+        <div className="s-wrap s-head-in">
+          <Link href="/" className="s-logo"><span className="logo">U</span> UBOS</Link>
+          <input type="checkbox" id="s-menu" className="s-menu-toggle" aria-label="Open menu" />
+          <label htmlFor="s-menu" className="s-burger" aria-hidden="true"><Icon name="menu" /></label>
+          <nav className="s-nav" aria-label="Main">
+            <div className="s-drop">
+              <button type="button" className="s-nav-link">Features <span aria-hidden="true">▾</span></button>
+              <div className="s-menu">
+                {top.map((f) => <Link key={f.id} href={`/features#${f.id}`}>{f.title}</Link>)}
+                <Link href="/features" className="s-menu-all">See all features</Link>
+              </div>
+            </div>
+            <Link href="/pricing" className="s-nav-link">Pricing</Link>
+            <div className="s-drop">
+              <button type="button" className="s-nav-link">Industries <span aria-hidden="true">▾</span></button>
+              <div className="s-menu s-menu-right">
+                {INDUSTRIES.filter((i) => !i.more).map((i) => <Link key={i.slug} href={`/industries/${i.slug}`}><Icon name={i.icon} className="s-ic" /> {i.name}</Link>)}
+                <div className="s-more-drop">
+                  <Link href="/industries" className="s-more-btn">More <span aria-hidden="true">›</span></Link>
+                  <div className="s-submenu">
+                    {INDUSTRIES.filter((i) => i.more).map((i) => <Link key={i.slug} href={`/industries/${i.slug}`}><Icon name={i.icon} className="s-ic" /> {i.name}</Link>)}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <Link href="/login" className="s-nav-link">Login</Link>
+            <a href={DEMO_URL} className="s-btn">Request a demo</a>
+          </nav>
+        </div>
+      </header>
+      <main>{children}</main>
+      <section className="s-try">
+        <div className="s-try-card"><h2>Try it now!</h2><a href={DEMO_URL} className="s-btn">Request a demo</a><Link href="/signup" className="s-btn ghost">Start a free trial</Link></div>
+      </section>
+      <footer className="s-foot">
+        <div className="s-wrap s-foot-grid">
+          <div><h4>UBOS</h4><p>One system for leads, calls, WhatsApp, sales, field teams, HR and reports.</p><a href={DEMO_URL} className="s-btn">Request a demo</a></div>
+          <div><h4>Features</h4>{top.slice(0, 8).map((f) => <Link key={f.id} href={`/features#${f.id}`}>{f.title}</Link>)}</div>
+          <div><h4>Industries</h4>{INDUSTRIES.filter((i) => !i.more).map((i) => <Link key={i.slug} href={`/industries/${i.slug}`}>{i.name}</Link>)}<Link href="/industries">All industries →</Link></div>
+          <div><h4>Resources</h4><Link href="/pricing">Pricing</Link><Link href="/features">All features</Link><Link href="/signup">Start a free trial</Link><Link href="/login">Login</Link></div>
+          <div><h4>Legal</h4><Link href="/legal/terms">Terms of Service</Link><Link href="/legal/privacy">Privacy Policy</Link><Link href="/legal/disclaimer">Disclaimer</Link><Link href="/legal/refunds">Refund and Cancellation</Link></div>
+        </div>
+        <div className="s-wrap s-copy">© {new Date().getFullYear()} UBOS. All rights reserved.</div>
+      </footer>
+    </div>
+  );
+}

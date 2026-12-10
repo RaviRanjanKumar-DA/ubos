@@ -5,7 +5,7 @@ import type { Tx } from './tenant-context';
 export interface AuditEntry {
   tenantId: string | null;
   workspaceId?: string | null;
-  actorType: 'tenant_user' | 'platform_user' | 'system' | 'api_key';
+  actorType: 'tenant_user' | 'platform_user' | 'system' | 'api_key' | 'customer';
   actorId?: string | null;
   ip?: string | null;
   entity: string;

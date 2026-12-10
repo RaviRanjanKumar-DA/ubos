@@ -175,7 +175,7 @@ export async function provisionTenant(tx: Tx, input: ProvisionInput) {
       tenantId: tenant.id,
       name: input.admin.name,
       email: input.admin.email.toLowerCase(),
-      passwordHash: await bcrypt.hash(input.admin.password, 10),
+      passwordHash: await bcrypt.hash(input.admin.password, 12),
     },
   });
   await tx.userRole.create({

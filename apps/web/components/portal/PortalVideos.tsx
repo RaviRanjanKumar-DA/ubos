@@ -1,0 +1,84 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { portalApi } from '@/lib/portal';
+
+interface Video { id: string; title: string; description: string | null; source: string; durationSec: number | null; percent: number; completed: boolean }
+interface Course { packageId: string; name: string; accessUntil: string | null; videos: Video[]; done: number }
+interface Play { kind: 'file' | 'iframe' | 'link'; src: string; title: string; description: string | null; percent: number; completed: boolean }
+const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
+const mins = (s: number | null) => (s ? `${Math.floor(s / 60)} min` : '');
+
+/** Customer portal: class videos of the courses this customer can watch now, with their progress. */
+export function PortalVideos({ org }: { org: string }) {
+  const [rows, setRows] = useState<Course[] | null>(null);
+  const [err, setErr] = useState('');
+  const [open, setOpen] = useState<(Play & { id: string }) | null>(null);
+  const load = useCallback(() => portalApi<Course[]>(org, '/videos').then(setRows).catch((e) => { setRows([]); setErr(e.message); }), [org]);
+  useEffect(() => { load(); }, [load]);
+  const play = async (v: Video) => {
+    setErr('');
+    try {
+      const p = await portalApi<Play>(org, `/videos/${v.id}/play`, { method: 'POST' });
+      if (p.kind === 'link') window.open(p.src, '_blank', 'noopener');
+      setOpen({ ...p, id: v.id });
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); }
+  };
+  if (!rows) return <div className="portal-empty">Loading…</div>;
+  return (
+    <>
+      {err && <div className="error">{err}</div>}
+      {!rows.length ? <div className="portal-empty">No class videos for your courses yet.</div> : rows.map((c) => (
+        <div key={c.packageId} style={{ marginBottom: 18 }}>
+          <h3 className="portal-h2">{c.name} <span className="small muted">· {c.done} of {c.videos.length} watched{c.accessUntil ? ` · until ${day(c.accessUntil)}` : ''}</span></h3>
+          <ul className="portal-list">
+            {c.videos.map((v, i) => (
+              <li key={v.id}>
+                <div className="portal-li-main"><b>{i + 1}. {v.title}</b><span className="small muted">{[mins(v.durationSec), v.completed ? 'Watched' : v.percent ? `${v.percent}% watched` : 'Not started'].filter(Boolean).join(' · ')}</span>
+                  <span className="ev-bar-mini" aria-hidden="true"><span style={{ width: `${v.completed ? 100 : v.percent}%` }} /></span></div>
+                <div className="portal-li-act"><button className="btn sm" onClick={() => play(v)}>{v.percent && !v.completed ? 'Continue' : 'Watch'}</button></div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {open && <Player org={org} p={open} onClose={() => { setOpen(null); load(); }} />}
+    </>
+  );
+}
+
+/** Our player for uploads reports progress every 30 s; embedded and linked videos get "I have watched this". */
+function Player({ org, p, onClose }: { org: string; p: Play & { id: string }; onClose: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const since = useRef(0);
+  const pos = useRef({ at: 0, of: 0 });
+  const [done, setDone] = useState(p.completed);
+  const report = useCallback((final = false) => {
+    if (p.kind !== 'file' || since.current < (final ? 1 : 30)) return;
+    const watched = since.current; since.current = 0;
+    portalApi<{ completed: boolean }>(org, `/videos/${p.id}/progress`, { method: 'POST', body: { watchedSeconds: watched, position: pos.current.at, duration: pos.current.of } }).then((r) => setDone(r.completed)).catch(() => undefined);
+  }, [org, p.id, p.kind]);
+  useEffect(() => () => report(true), [report]);
+  const last = useRef(0);
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+        <h2>{p.title}</h2>
+        {p.kind === 'file' && (
+          <video ref={ref} className="ev-player" src={p.src} controls autoPlay controlsList="nodownload" onContextMenu={(e) => e.preventDefault()}
+            onLoadedMetadata={(e) => { const v = e.currentTarget; if (p.percent && !p.completed && Number.isFinite(v.duration)) v.currentTime = (v.duration * p.percent) / 100; }}
+            onTimeUpdate={(e) => { const v = e.currentTarget, t = v.currentTime, d = t - last.current; if (d > 0 && d < 2) since.current += d; last.current = t; pos.current = { at: t, of: Number.isFinite(v.duration) ? v.duration : 0 }; report(); }}
+            onPause={() => report(true)} onEnded={() => report(true)} />
+        )}
+        {p.kind === 'iframe' && <iframe className="ev-player" src={p.src} title={p.title} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />}
+        {p.kind === 'link' && <p className="muted">The video opened in a new tab. <a href={p.src} target="_blank" rel="noopener">Open it again</a></p>}
+        {p.description && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{p.description}</p>}
+        <div className="row end">
+          {p.kind !== 'file' && !done && <button className="btn outline" onClick={() => portalApi(org, `/videos/${p.id}/progress`, { method: 'POST', body: { watched: true } }).then(() => setDone(true)).catch(() => undefined)}>I have watched this</button>}
+          {done && <span className="badge ok">Watched</span>}
+          <button className="btn ghost" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}

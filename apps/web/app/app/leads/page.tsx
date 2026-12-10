@@ -5,6 +5,7 @@ import { Menu } from '@/components/Menu';
 import { Icon } from '@/components/Icon';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BroadcastDialog } from '@/components/whatsapp/BroadcastDialog';
+import { AddToListDialog, type LeadListRow } from '@/components/AddToListDialog';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
@@ -66,6 +67,9 @@ function LeadsPage() {
   const [boardPipe, setBoardPipe] = useState('');
   const [dragLead, setDragLead] = useState<Lead | null>(null);
   const [shareView, setShareView] = useState<SavedView | null>(null);
+  const [lists, setLists] = useState<LeadListRow[]>([]);
+  const [listId, setListId] = useState('');
+  const [toList, setToList] = useState<'selected' | 'matching' | null>(null);
 
   /** One query string for the list and the export, so an export is exactly what is on screen. */
   const query = useCallback(() => {
@@ -74,8 +78,9 @@ function LeadsPage() {
     const owners = new Set([...(quick.owner ? [quick.owner] : []), ...adv.owners]);
     const out = p.filter(([k]) => k !== 'owner' && k !== 'owners');
     if (owners.size) out.push(['owners', [...owners].join(',')]);
+    if (listId) out.push(['listId', listId]);
     return new URLSearchParams(out).toString();
-  }, [quick, adv, sort]);
+  }, [quick, adv, sort, listId]);
 
   const load = useCallback(() => {
     // Only the latest request may update the list (an older, slower one must not overwrite newer filters).
@@ -95,11 +100,12 @@ function LeadsPage() {
   useEffect(() => {
     setQuick(EMPTY_Q);
     // First visit may carry filters in the address (drill-down from a dashboard); later workspace switches reset them.
-    if (seenVersion.current === null) setAdv(advFromQuery(new URLSearchParams(params.toString())));
-    else if (seenVersion.current !== version) setAdv(EMPTY_ADV);
+    if (seenVersion.current === null) { setAdv(advFromQuery(new URLSearchParams(params.toString()))); setListId(params.get('listId') ?? ''); }
+    else if (seenVersion.current !== version) { setAdv(EMPTY_ADV); setListId(''); }
     seenVersion.current = version;
     setActiveView('');
     loadViews();
+    loadLists();
     api<LabelRow[]>('/api/v1/labels').then(setLabels).catch(() => setLabels([]));
     if (me.currentWorkspaceId && can('org.workspace.view')) {
       api<WorkspaceSettings>(`/api/v1/workspaces/${me.currentWorkspaceId}/settings`).then(setWs).catch(() => setWs(null));
@@ -108,6 +114,7 @@ function LeadsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
 
+  function loadLists() { api<{ lists: LeadListRow[] }>('/api/v1/lists').then((r) => setLists(r.lists.filter((l) => !l.isArchived))).catch(() => setLists([])); }
   function loadViews() { api<SavedView[]>('/api/v1/views').then(setViews).catch(() => setViews([])); }
   function applyView(v: SavedView | null) {
     setActiveView(v?.id ?? '');
@@ -140,7 +147,27 @@ function LeadsPage() {
   const toggle = (id: string) => { const n = new Set(selected); if (n.has(id)) n.delete(id); else n.add(id); setSelected(n); };
   const allChecked = !!leads?.length && leads.every((l) => selected.has(l.id));
   const nAdv = advCount(adv);
-  const filtered = nAdv > 0 || !!quick.followUp || !!quick.owner || !!quick.q;
+  const filtered = nAdv > 0 || !!quick.followUp || !!quick.owner || !!quick.q || !!listId;
+  const currentList = lists.find((l) => l.id === listId);
+  /** The on-screen filters as an object, for a segment or "add all matching" (no sorting, no list). */
+  const filterObject = () => { const o = Object.fromEntries(new URLSearchParams(query())); delete o.sort; delete o.listId; return o; };
+  async function saveSegment() {
+    const name = await askText('Name this segment, e.g. "Hot leads not called". It updates itself as leads change.');
+    if (!name) return;
+    try {
+      await api('/api/v1/lists', { method: 'POST', body: { name, kind: 'smart', workspaceId: me.currentWorkspaceId, query: filterObject() } });
+      loadLists();
+      setMsg({ type: 'notice', text: `Segment “${name}” saved — see Lead lists.` });
+    } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }
+  }
+  async function removeFromList() {
+    if (!currentList || !(await askConfirm(`Take ${selected.size} lead(s) out of “${currentList.name}”? The leads themselves stay.`))) return;
+    try {
+      const r = await api<{ removed: number }>(`/api/v1/lists/${currentList.id}/remove`, { method: 'POST', body: { leadIds: [...selected] } });
+      setMsg({ type: 'notice', text: `${r.removed} lead(s) removed from “${currentList.name}”.` });
+      load(); loadLists();
+    } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }
+  }
 
   async function moveStage(l: Lead, stageId: string, lostReason?: string) {
     const target = stagesFor(l).find((s) => s.id === stageId);
@@ -217,6 +244,9 @@ function LeadsPage() {
             { label: 'Bulk upload', icon: 'upload', href: '/app/leads/import', hidden: !can('crm.lead.import') || !me.currentWorkspaceId },
             { label: 'Bulk update', icon: 'edit', href: '/app/leads/update', hidden: !can('crm.lead.import') || !me.currentWorkspaceId },
             { label: 'Save these filters as a view', icon: 'star', onClick: () => saveView() },
+            { label: 'Save these filters as a segment', icon: 'funnel', onClick: saveSegment, hidden: !can('crm.list.manage') || !filtered || !!listId },
+            { label: 'Add all matching to a list', icon: 'list', onClick: () => setToList('matching'), hidden: !can('crm.list.manage') || !total },
+            { label: 'Lead lists and segments', icon: 'list', href: '/app/lists' },
           ]} />
         </div>
       </div>
@@ -246,6 +276,12 @@ function LeadsPage() {
           {can('crm.lead.assign') && <button className={`chip ${quick.owner === 'unassigned' ? 'on' : ''}`} onClick={() => setQ('owner', 'unassigned')}>Unassigned</button>}
         </div>
         <div className="lead-bar-tools">
+          {lists.length > 0 && (
+            <select className="input lead-sort" value={listId} onChange={(e) => setListId(e.target.value)} aria-label="Lead list">
+              <option value="">All leads</option>
+              {lists.map((l) => <option key={l.id} value={l.id}>{l.kind === 'smart' ? '◇ ' : ''}{l.name}</option>)}
+            </select>
+          )}
           <select className="input lead-sort" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
             {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
@@ -271,8 +307,9 @@ function LeadsPage() {
         )}
         {(activeChips.length > 0 || filtered) && (
           <div className="chips" style={{ marginTop: 10 }}>
+            {currentList && <button className="chip on" onClick={() => setListId('')} title="Show all leads">{currentList.kind === 'smart' ? 'Segment' : 'List'}: {currentList.name} <Icon name="close" className="ic" /></button>}
             {activeChips.map((c) => <button key={c.label} className="chip on" onClick={c.clear} title="Remove this filter">{c.label} <Icon name="close" className="ic" /></button>)}
-            {filtered && <button className="chip" onClick={() => { setQuick(EMPTY_Q); setAdv(EMPTY_ADV); }}>Clear all filters</button>}
+            {filtered && <button className="chip" onClick={() => { setQuick(EMPTY_Q); setAdv(EMPTY_ADV); setListId(''); }}>Clear all filters</button>}
           </div>
         )}
       </div>
@@ -389,6 +426,8 @@ function LeadsPage() {
           {can('crm.lead.update') && <button className="btn sm" onClick={() => setBulk('remark')}>Add remark</button>}
           {can('crm.lead.update') && <button className="btn sm" onClick={() => setBulk('follow_up')}>Schedule follow-up</button>}
           {can('crm.lead.update') && labels.length > 0 && <button className="btn sm" onClick={() => setBulk('labels')}>Labels</button>}
+          {can('crm.list.manage') && <button className="btn sm" onClick={() => setToList('selected')}>Add to list</button>}
+          {can('crm.list.manage') && currentList?.kind === 'static' && <button className="btn sm" onClick={removeFromList}>Remove from list</button>}
           {can('crm.whatsapp.broadcast') && <button className="btn sm" onClick={() => setBroadcast('whatsapp')}>WhatsApp</button>}
           {can('crm.message.manage') && <button className="btn sm" onClick={() => setBroadcast('outreach')}>SMS / Email</button>}
           {can('crm.lead.delete') && <button className="btn sm danger" onClick={removeSelected}>Delete</button>}
@@ -397,6 +436,8 @@ function LeadsPage() {
       )}
 
       {showFilters && ws && <LeadFilters ws={ws} people={people} labels={labels} value={adv} onClose={() => setShowFilters(false)} onApply={(a) => { setAdv(a); setShowFilters(false); }} />}
+      {toList && <AddToListDialog leadIds={toList === 'selected' ? [...selected] : undefined} query={toList === 'matching' ? filterObject() : undefined} count={toList === 'selected' ? selected.size : total}
+        workspaceId={me.currentWorkspaceId} onClose={() => setToList(null)} onDone={(text) => { setToList(null); setMsg({ type: 'notice', text }); load(); loadLists(); }} />}
       {broadcast && <BroadcastDialog ids={[...selected]} kind={broadcast} onClose={() => setBroadcast(null)} onDone={(text) => { setBroadcast(null); setMsg({ type: 'notice', text }); }} />}
       {bulk && (
         <BulkDialog

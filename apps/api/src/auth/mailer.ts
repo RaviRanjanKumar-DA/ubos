@@ -12,9 +12,11 @@ export class Mailer {
     auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
   });
 
-  async send(to: string, subject: string, text: string, attachments?: { filename: string; content: string; contentType?: string }[]) {
+  async send(to: string, subject: string, text: string, attachments?: { filename: string; content: string; contentType?: string }[], opts: { html?: string; headers?: Record<string, string>; fromName?: string } = {}) {
     try {
-      await this.transport.sendMail({ from: process.env.MAIL_FROM ?? 'UBOS <no-reply@ubos.local>', to, subject, text, ...(attachments?.length ? { attachments } : {}) });
+      const from = process.env.MAIL_FROM ?? 'UBOS <no-reply@ubos.local>';
+      const address = from.match(/<([^>]+)>/)?.[1] ?? from;
+      await this.transport.sendMail({ from: opts.fromName ? `"${opts.fromName.replace(/"/g, '')}" <${address}>` : from, to, subject, text, ...(opts.html ? { html: opts.html } : {}), ...(opts.headers ? { headers: opts.headers } : {}), ...(attachments?.length ? { attachments } : {}) });
     } catch (e) {
       this.log.error(`Mail to ${to} failed: ${e instanceof Error ? e.message : e}`);
       throw e;

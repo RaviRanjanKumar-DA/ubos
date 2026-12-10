@@ -9,11 +9,12 @@ import { useShell } from '@/components/AppShell';
 import { useLive } from '@/lib/live';
 import { CHANNEL, dur, RecordingPlayer } from '@/components/calls/Player';
 import { CoachingDialog } from '@/components/calls/Coaching';
+import { CallSummaryView, SummarizeDialog } from '@/components/ai/CallSummary';
 
 interface CallRow {
   id: string; channel: string; provider: string | null; direction: string; phone: string | null; startedAt: string; ringSec: number; talkSec: number; answered: boolean;
   disposition: string | null; dispositionLabel: string | null; remark: string | null; leadId: string | null; customerName: string | null; userId: string | null; userName: string | null;
-  recording: string; canListen: boolean; canComment: boolean; comments: number;
+  recording: string; canListen: boolean; canComment: boolean; comments: number; isVoicemail?: boolean; voicemailDroppedAt?: string | null; hasTranscript?: boolean; aiSummary?: string | null; aiSentiment?: string | null; aiNextSteps?: string[];
 }
 interface Device { id: string; userId: string; userName: string; name: string; platform: string; appVersion: string | null; lastSeenAt: string | null; lastSyncAt: string | null; pendingCalls: number; revokedAt: string | null; createdAt: string }
 type Tab = 'log' | 'unmatched' | 'phones';
@@ -35,6 +36,9 @@ export default function CallsPage() {
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
   const [fresh, setFresh] = useState(0);
   const [coach, setCoach] = useState<{ id: string; title: string; canListen: boolean } | null>(null);
+  const [summ, setSumm] = useState<{ id: string; title: string; hasTranscript: boolean } | null>(null);
+  const [aiOn, setAiOn] = useState(false);
+  useEffect(() => { api<{ enabled: boolean }>('/api/v1/ai/status').then((r) => setAiOn(r.enabled)).catch(() => setAiOn(false)); }, []);
   // A notification links here with ?coach=<call id>.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('coach');
@@ -95,8 +99,8 @@ export default function CallsPage() {
                         <td>{r.leadId ? <Link href={`/app/leads/${r.leadId}`}><b>{r.customerName ?? 'Lead'}</b></Link> : <b>{r.phone}</b>}<div className="small muted">{r.leadId ? r.phone : 'Not in UBOS yet'}</div></td>
                         <td className="small">{r.userName ?? '—'}</td>
                         <td className="small">{CHANNEL[r.channel] ?? r.channel}{r.provider ? ` · ${r.provider}` : ''}</td>
-                        <td className="small">{r.answered ? dur(r.talkSec) : <span style={{ color: 'var(--bad)' }}>Missed / no answer</span>}</td>
-                        <td className="small">{r.dispositionLabel ?? '—'}{r.remark && <div className="muted" style={{ maxWidth: 260 }}>{r.remark}</div>}</td>
+                        <td className="small">{r.answered ? dur(r.talkSec) : r.isVoicemail ? <span className="badge warn">Voicemail</span> : <span style={{ color: 'var(--bad)' }}>Missed / no answer</span>}{!r.answered && r.direction === 'outbound' && r.channel === 'cloud' && r.leadId && (r.voicemailDroppedAt ? <div className="muted">Voicemail left</div> : can('crm.lead.update') && <div><button className="link-btn small" onClick={async () => { try { await api(`/api/v1/calls/${r.id}/voicemail-drop`, { method: 'POST' }); setMsg({ type: 'notice', text: 'Recorded voicemail sent.' }); load(); } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); } }}>Leave voicemail</button></div>)}</td>
+                        <td className="small">{r.dispositionLabel ?? '—'}{r.remark && <div className="muted" style={{ maxWidth: 260 }}>{r.remark}</div>}{r.aiSummary && <CallSummaryView summary={r.aiSummary} sentiment={r.aiSentiment ?? null} nextSteps={r.aiNextSteps ?? []} />}{aiOn && r.leadId && can('crm.lead.update') && (r.answered || r.hasTranscript) && <div><button className="link-btn small" onClick={() => setSumm({ id: r.id, title: r.customerName ?? r.phone ?? 'this caller', hasTranscript: !!r.hasTranscript })}>{r.aiSummary ? 'Summarize again' : '✨ Summarize'}</button></div>}</td>
                         <td>{r.canListen ? <RecordingPlayer callId={r.id} /> : <span className="small muted">{r.recording === 'uploading' ? 'Uploading…' : r.recording === 'deleted' ? 'Deleted (retention)' : r.recording === 'none' ? '—' : 'No access'}</span>}{r.canComment && <button className="link-btn small coach-open" onClick={() => setCoach({ id: r.id, title: r.customerName ?? r.phone ?? 'this call', canListen: r.canListen })}>{r.comments ? `Comments (${r.comments})` : 'Comment'}</button>}</td>
                         {tab === 'unmatched' && <td><LinkCall call={r} onDone={(t) => { setMsg({ type: 'notice', text: t }); load(); }} onError={(t) => setMsg({ type: 'error', text: t })} /></td>}
                       </tr>
@@ -109,6 +113,7 @@ export default function CallsPage() {
         </>
       )}
       {tab === 'phones' && <Phones all={can('org.user.manage')} />}
+      {summ && <SummarizeDialog callId={summ.id} title={summ.title} hasTranscript={summ.hasTranscript} onClose={() => setSumm(null)} onDone={() => { setSumm(null); setMsg({ type: 'notice', text: 'Summary added to the call and the lead’s journey.' }); load(); }} />}
       {coach && <CoachingDialog callId={coach.id} title={coach.title} canListen={coach.canListen} canRemoveAny={can('crm.lead.assign')} onClose={() => { setCoach(null); window.history.replaceState(null, '', '/app/calls'); load(); }} />}
     </>
   );

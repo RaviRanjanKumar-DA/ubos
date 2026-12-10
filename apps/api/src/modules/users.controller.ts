@@ -9,7 +9,7 @@ import { DbService } from '../common/db.service';
 import { RequirePermission } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
-import { activeAdminCount, assertCanGrant, lastAdminError } from '../common/role-guards';
+import { activeAdminCount, assertCanGrant, lastAdminError, assertCanManageUser } from '../common/role-guards';
 import { randomToken } from '../auth/crypto';
 import { Mailer } from '../auth/mailer';
 
@@ -99,7 +99,7 @@ export class UsersController {
         data: {
           tenantId: tenantId(), name: input.name, email: input.email, username: input.username ?? null, mobile,
           teamId: input.teamId ?? null, reportsToId: input.reportsToId ?? null,
-          passwordHash: await bcrypt.hash(temporaryPassword, 10), mustChangePassword: true,
+          passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true,
         },
       });
       await this.writeAssignments(tx, user.id, input.roles);
@@ -136,6 +136,7 @@ export class UsersController {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id } });
       if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
+      await assertCanManageUser(tx, id);
       const mobile = input.mobile === undefined ? undefined : this.mobile(input.mobile);
       await this.assertUnique(tx, { username: input.username, mobile }, id);
       await this.assertRefs(tx, input.teamId, input.reportsToId, id);
@@ -263,7 +264,7 @@ export class UsersController {
         free--;
         if (!input.dryRun) {
           const user = await tx.user.create({
-            data: { tenantId: tenantId(), name, email, username, mobile, passwordHash: await bcrypt.hash(`Ub${randomToken(12)}9`, 10), mustChangePassword: true },
+            data: { tenantId: tenantId(), name, email, username, mobile, passwordHash: await bcrypt.hash(`Ub${randomToken(12)}9`, 12), mustChangePassword: true },
           });
           await this.writeAssignments(tx, user.id, [{ roleId: role.id, workspaceId: ws?.id ?? null }]);
           toInvite.push({ name, email });
@@ -294,6 +295,7 @@ export class UsersController {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id }, include: { roles: { include: { role: true } } } });
       if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
+      await assertCanManageUser(tx, id);
       await this.validateAssignments(tx, roles);
       await tx.userRole.deleteMany({ where: { userId: id } });
       await this.writeAssignments(tx, id, roles);

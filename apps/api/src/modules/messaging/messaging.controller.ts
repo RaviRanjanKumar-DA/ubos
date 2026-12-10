@@ -6,6 +6,8 @@ import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
+import { listWhere } from '../../common/lead-filter';
+import { recordConsent } from '../../common/consent';
 import { asTenant } from '../integration-runtime';
 import { countBlanks, MessagingService, unsubscribeCustomerId } from './messaging.service';
 
@@ -94,6 +96,7 @@ export class MessagingController {
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, id, 'crm.lead.update');
       await tx.customer.update({ where: { id: lead.customerId }, data: input.channel === 'sms' ? { smsOptOut: input.optedOut } : { emailOptOut: input.optedOut } });
+      await recordConsent(tx, { customerId: lead.customerId, channel: input.channel, granted: !input.optedOut, source: 'manual', byUserId: auth().userId, syncFlags: false });
       await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'customer', entityId: lead.customerId, action: 'customer.opt_out_changed', newValue: input });
       return { ok: true };
     });
@@ -103,11 +106,14 @@ export class MessagingController {
   @Post('outreach/broadcasts')
   @RequirePermission('crm.message.manage')
   async broadcast(@Body() body: unknown) {
-    const input = parse(z.object({ name: z.string().trim().min(2).max(80), templateId: z.string().uuid(), leadIds: z.array(z.string().uuid()).min(1).max(1000) }), body);
+    const input = parse(z.object({ name: z.string().trim().min(2).max(80), templateId: z.string().uuid(), leadIds: z.array(z.string().uuid()).max(1000).default([]), listId: z.string().uuid().optional() })
+      .refine((b) => !!b.leadIds.length !== !!b.listId, 'Choose leads or a list'), body);
     const { leads, b, channel } = await this.db.tenant(async (tx) => {
       const t = await tx.messageTemplate.findFirst({ where: { id: input.templateId, isArchived: false, channel: { in: ['sms', 'email'] } } });
       if (!t) throw new BadRequestException({ code: 'TEMPLATE_NOT_FOUND', message: 'Choose an active template' });
-      const leads = await tx.lead.findMany({ where: { AND: [await scopeFilter(tx, 'crm.message.manage'), { id: { in: input.leadIds } }] }, include: { customer: true } });
+      const pick = input.listId ? await listWhere(tx, input.listId, 'crm.message.manage') : { id: { in: input.leadIds } };
+      const leads = await tx.lead.findMany({ where: { AND: [await scopeFilter(tx, 'crm.message.manage'), pick] }, include: { customer: true }, take: 1001 });
+      if (leads.length > 1000) throw new BadRequestException({ code: 'TOO_MANY', message: 'A broadcast goes to at most 1,000 leads; use a smaller list' });
       const b = await tx.broadcast.create({ data: { tenantId: tenantId(), templateId: t.id, name: input.name, total: leads.length, createdById: auth().userId } });
       return { leads, b, channel: t.channel };
     });
@@ -168,6 +174,7 @@ export class UnsubscribeController {
       if (!id) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       await this.db.tenant(async (tx) => {
         await tx.customer.update({ where: { id }, data: { emailOptOut: true } });
+        await recordConsent(tx, { customerId: id, channel: 'email', granted: false, source: 'unsubscribe_link', syncFlags: false });
         await this.db.audit(tx, { actorType: 'system', entity: 'customer', entityId: id, action: 'customer.opt_out_changed', newValue: { channel: 'email', optedOut: true, via: 'unsubscribe link' } });
       });
       return page('You are unsubscribed', `<p>${esc(t.name)} will not send you these emails any more.</p>`);

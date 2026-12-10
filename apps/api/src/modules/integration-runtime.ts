@@ -1,8 +1,6 @@
 import { HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createHash, createHmac } from 'crypto';
-import { lookup } from 'dns/promises';
-import { isIP } from 'net';
-import { DUPLICATE_MODES, parseCsv, type DuplicateMode, LIVE_TENANT_STATUSES } from '@ubos/shared';
+import { DUPLICATE_MODES, parseCsv, type DuplicateMode, LIVE_TENANT_STATUSES, attributionFrom } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { contextStore, ctx, TenantInfo } from '../common/context';
 import { decrypt, encrypt } from '../auth/crypto';
@@ -21,14 +19,7 @@ export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex'
 const ID_FIELDS = ['UNIQUE_QUERY_ID', 'leadgen_id', 'lead_id', 'enquiry_id', 'id', 'external_id'];
 const asMode = (m: string | undefined): DuplicateMode => (m && m in DUPLICATE_MODES ? (m as DuplicateMode) : 'add_remark');
 
-/** Simple fixed-window limiter per key (in memory; enough for one API instance). */
-const windows = new Map<string, { start: number; count: number }>();
-export function rateLimit(key: string, perMinute: number) {
-  const now = Date.now();
-  const w = windows.get(key);
-  if (!w || now - w.start > 60_000) { windows.set(key, { start: now, count: 1 }); return; }
-  if (++w.count > perMinute) throw new HttpException({ code: 'RATE_LIMITED', message: `Too many requests — at most ${perMinute} a minute` }, 429);
-}
+export { rateLimit } from '../common/rate-limit';
 
 /** Runs `fn` as the organization with this slug (public routes have no signed-in user). */
 export async function asTenant<T>(db: DbService, slug: string, fn: (t: TenantInfo) => Promise<T>): Promise<T> {
@@ -91,7 +82,9 @@ export class IntakeService {
         data: { tenantId: o.tenantId, integrationKey: o.integrationKey, headers: (o.headers ?? {}) as object, body: JSON.stringify(o.record).slice(0, 65_000), externalId: o.externalId, attempts: 1 },
       }));
     try {
-      const r = await this.db.tenant((tx) => intakeLead(tx, o.tenantId, o.workspaceId, o.input, o.mode, o.via));
+      // Where the enquiry came from: what the channel passed, or whatever UTM / click-id fields the raw record carries.
+      const input = o.input.attribution ? o.input : { ...o.input, attribution: attributionFrom(o.record) };
+      const r = await this.db.tenant((tx) => intakeLead(tx, o.tenantId, o.workspaceId, input, o.mode, o.via));
       await this.db.tenant((tx) => tx.webhookInbox.update({
         where: { id: inbox.id },
         data: { status: r.outcome === 'rejected' ? 'failed' : r.outcome === 'skip' ? 'skipped' : 'processed', outcome: r.outcome, leadId: r.leadId, error: r.errors.join('; ') || null, processedAt: new Date() },
@@ -119,7 +112,7 @@ export class IntakeService {
     if (!conn || !cfg.values.sheetUrl) throw new HttpException({ code: 'NOT_CONFIGURED', message: 'Paste the sheet link and save first' }, 400);
     const url = sheetCsvUrl(cfg.values.sheetUrl, cfg.values.tab);
     await assertPublicUrl(url);
-    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15_000) });
+    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new HttpException({ code: 'SHEET_UNREACHABLE', message: `The sheet could not be read (HTTP ${res.status}). Publish it to the web as CSV, or share it with “anyone with the link”.` }, 400);
     const text = await res.text();
     if (/^\s*<(!doctype|html)/i.test(text)) throw new HttpException({ code: 'SHEET_NOT_PUBLIC', message: 'Google returned a sign-in page — publish the sheet as CSV or share it with “anyone with the link”.' }, 400);
@@ -152,20 +145,8 @@ export function sheetCsvUrl(link: string, tab?: string) {
   return `https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:csv${tab ? `&sheet=${encodeURIComponent(tab)}` : gid ? `&gid=${gid}` : ''}`;
 }
 
-/**
- * Outgoing calls must not reach private networks (SSRF), except while developing locally (NODE_ENV not production)
- * or when ALLOW_PRIVATE_WEBHOOKS=true.
- */
-export async function assertPublicUrl(url: string) {
-  let u: URL;
-  try { u = new URL(url); } catch { throw new HttpException({ code: 'INVALID_URL', message: 'Invalid URL' }, 400); }
-  if (!['http:', 'https:'].includes(u.protocol)) throw new HttpException({ code: 'INVALID_URL', message: 'Only http(s) URLs are allowed' }, 400);
-  if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PRIVATE_WEBHOOKS === 'true') return;
-  const host = u.hostname.replace(/^\[|\]$/g, '');
-  const ips = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
-  const priv = (ip: string) => /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fc|fd|fe80)/i.test(ip);
-  if (!ips.length || ips.some(priv)) throw new HttpException({ code: 'PRIVATE_URL', message: 'This address is not reachable from UBOS' }, 400);
-}
+export { assertPublicUrl, publicFetch } from '../common/ssrf';
+import { assertPublicUrl, publicFetch } from '../common/ssrf';
 
 const BACKOFF_MIN = [1, 5, 30, 120, 360]; // minutes before retry 2..6
 const MAX_ATTEMPTS = 6;
@@ -212,8 +193,7 @@ export class WebhookDispatcher implements OnModuleInit, OnModuleDestroy {
     const sig = createHmac('sha256', decrypt(sub.secretEncrypted)).update(`${t}.${body}`).digest('hex');
     let status: number | null = null, text = '', error: string | null = null;
     try {
-      await assertPublicUrl(sub.url);
-      const res = await fetch(sub.url, {
+      const res = await publicFetch(sub.url, {
         method: 'POST', body, redirect: 'manual', signal: AbortSignal.timeout(10_000),
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'UBOS-Webhooks/1.0', 'X-UBOS-Event': d.event, 'X-UBOS-Delivery': d.id, 'X-UBOS-Signature': `t=${t},v1=${sig}` },
       });

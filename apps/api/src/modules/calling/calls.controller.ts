@@ -1,3 +1,4 @@
+import { activity } from '../../common/lead-ops';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Res, Sse, type MessageEvent } from '@nestjs/common';
 import type { Response } from 'express';
 import { Observable } from 'rxjs';
@@ -61,7 +62,7 @@ export class CallsController {
         id: r.id, channel: r.channel, provider: r.provider, direction: r.direction, phone: contact(fa, 'mobile', r.phone), startedAt: r.startedAt, ringSec: r.ringSec, talkSec: r.talkSec,
         answered: r.answered, disposition: r.disposition, dispositionLabel: opts.find((o) => o.workspaceId === r.workspaceId && o.value === r.disposition)?.label ?? r.disposition,
         remark: r.remark, leadId: r.leadId, customerName: leadRows.find((l) => l.id === r.leadId)?.customer.name ?? null, userId: r.userId,
-        userName: users.find((u) => u.id === r.userId)?.name ?? null, recording: r.recordingStatus, canListen: canListen && ['ready', 'link'].includes(r.recordingStatus), canComment: canListen, comments: notes.find((n) => n.callId === r.id)?._count ?? 0,
+        userName: users.find((u) => u.id === r.userId)?.name ?? null, isVoicemail: r.isVoicemail, voicemailDroppedAt: r.voicemailDroppedAt, hasTranscript: !!r.transcript, aiSummary: r.aiSummary, aiSentiment: r.aiSentiment, aiNextSteps: r.aiNextSteps, recording: r.recordingStatus, canListen: canListen && ['ready', 'link'].includes(r.recordingStatus), canComment: canListen, comments: notes.find((n) => n.callId === r.id)?._count ?? 0,
       }));
     });
   }
@@ -147,6 +148,28 @@ export class CallsController {
   }
 
   /** "Call" on a lead: the person's paired phone dials it (SIM), or the cloud provider connects them. */
+  /** Leaves the recorded message on an unanswered outgoing cloud call (voicemail drop), once. */
+  @Post('calls/:id/voicemail-drop')
+  @RequirePermission('crm.lead.update')
+  async voicemailDrop(@Param('id') id: string) {
+    const { call, cfg } = await this.db.tenant(async (tx) => {
+      const call = await tx.call.findUnique({ where: { id } });
+      if (!call?.leadId || !(await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.update'), { id: call.leadId }] }, select: { id: true } }))) throw new NotFoundException({ code: 'CALL_NOT_FOUND', message: 'Call not found' });
+      if (call.direction !== 'outbound' || call.answered) throw new BadRequestException({ code: 'NOT_UNANSWERED', message: 'A voicemail can be left only on an unanswered outgoing call' });
+      if (call.voicemailDroppedAt) throw new BadRequestException({ code: 'ALREADY_DROPPED', message: 'A voicemail was already left for this call' });
+      const conn = await tx.integrationConnection.findFirst({ where: { key: { in: call.provider ? [call.provider] : ['callerdesk', 'exotel', 'knowlarity'] }, workspaceId: null, status: 'active' } });
+      if (!conn) throw new BadRequestException({ code: 'NO_CLOUD', message: 'Cloud calling is not set up' });
+      return { call, cfg: readConfig(conn.configEncrypted) };
+    });
+    await this.calling.dropVoicemail(cfg, call.phone);
+    return this.db.tenant(async (tx) => {
+      await tx.call.update({ where: { id }, data: { voicemailDroppedAt: new Date() } });
+      const lead = await tx.lead.findUniqueOrThrow({ where: { id: call.leadId! } });
+      await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'remark', remark: 'Left a recorded voicemail after an unanswered call', data: { callId: id } }) });
+      return { ok: true };
+    });
+  }
+
   @Post('leads/:id/dial')
   @RequirePermission('crm.lead.update')
   async dial(@Param('id') id: string, @Body() body: unknown) {

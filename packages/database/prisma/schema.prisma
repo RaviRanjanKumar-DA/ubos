@@ -231,6 +231,7 @@ model Workspace {
   options   WorkspaceOption[]
 
   @@unique([tenantId, slug])
+  events       Event[]
 }
 
 // Custom lead field of one workspace (business line). Values live in Lead.customFields under `key`.
@@ -477,6 +478,8 @@ model Customer {
   aadhaarLast4 String?           // full number never stored by default
   primaryRmId  String?
   customFields Json?
+  erasedAt     DateTime? // personal data removed on an erasure request (DPDP); the record stays for counts and legal documents
+  erasedById   String?
   mergedIntoId String?           // set when this record was merged into another customer
   mergedAt     DateTime?
   leads        Lead[]
@@ -560,11 +563,15 @@ model Lead {
   followUps       FollowUp[]
   activities      LeadActivity[]
   campaignItems   CallCampaignItem[]
+  listMemberships LeadListMember[]
+  expectedCloseAt  DateTime?  // forecast: when the owner expects it to close
+  forecastCategory String?    // commit | best_case | pipeline | omitted; null = pipeline
 
   @@index([tenantId, workspaceId, pipelineId, stageId])
   @@index([tenantId, ownerId])
   @@index([tenantId, nextFollowUpAt])
   @@index([tenantId, deletedAt])
+  @@index([tenantId, expectedCloseAt])
   invoices        Invoice[]
 }
 
@@ -642,6 +649,7 @@ model Package {
   updatedAt   DateTime          @default(now()) @updatedAt
   sales       CustomerPackage[]
   accessGrants CustomerAccess[]
+  videos       ClassVideo[]
   accessKind      String  @default("none") // none | course | software | service
   validityDays    Int?
   renewBeforeDays Int     @default(30)
@@ -1391,7 +1399,15 @@ model Call {
   tenantId         String
   externalId       String    // deviceId:callLogId:startTime (SIM) / provider call id (cloud) / activity id (manual)
   channel          String    // sim | cloud | manual
-  provider         String?   // callerdesk …
+  provider         String?   // callerdesk | exotel | knowlarity …
+  isVoicemail      Boolean   @default(false) // the caller left a voicemail (5.9)
+  voicemailDroppedAt DateTime? // a recorded message was left on an unanswered outgoing call
+  transcript       String?   // from the provider, or pasted by staff
+  aiSummary        String?
+  aiSentiment      String?   // positive | neutral | negative
+  aiIntent         String?
+  aiNextSteps      String[]  @default([])
+  summarizedAt     DateTime?
   direction        String    // outbound | inbound
   phone            String    // the other party (E.164 when it could be read)
   userId           String?
@@ -1486,6 +1502,8 @@ model Conversation {
   lastMessageAt DateTime  @default(now())
   lastInboundAt DateTime? // free replies are allowed for 24 hours after this
   unread        Int       @default(0)
+  contactName   String?   // name the channel gave (Messenger / Instagram profile)
+  accountId     String?   // our Facebook page or Instagram account the chat belongs to
   createdAt     DateTime  @default(now())
 
   @@unique([tenantId, channel, waId])
@@ -1837,6 +1855,9 @@ model MetaPage {
   status         String    @default("pending") // pending | active | disconnected
   workspaceId    String?
   formRoutes     Json      @default("{}") // form id -> business line
+  messaging      Boolean   @default(false) // Messenger and Instagram messages come into the inbox (5.8)
+  igAccountId    String?   // linked Instagram professional account
+  igUsername     String?
   leads          Int       @default(0)
   lastLeadAt     DateTime?
   lastError      String?
@@ -2472,3 +2493,783 @@ model ApiTemplate {
   @@index([tenantId, workspaceId])
 }
 
+/** One consent event: a customer agreed to or withdrew a purpose or channel. The latest per channel is the current status. */
+model CustomerConsent {
+  id            String   @id @default(uuid())
+  tenantId      String
+  customerId    String
+  channel       String   // processing | marketing | whatsapp | sms | email | call
+  granted       Boolean
+  source        String   // web_form | manual | whatsapp_reply | unsubscribe_link | import | api | portal
+  purpose       String?
+  noticeVersion Int?
+  ip            String?
+  userAgent     String?
+  byUserId      String?
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId, customerId, createdAt])
+}
+
+/** A data protection request from a person: see their data, correct it, erase it or withdraw consent. */
+model DataRequest {
+  id               String    @id @default(uuid())
+  tenantId         String
+  customerId       String?
+  kind             String    // access | correction | erase | withdraw
+  requesterName    String
+  requesterContact String
+  via              String    // email | phone | in_person | form | portal
+  details          String?
+  status           String    @default("open") // open | done | rejected
+  dueAt            DateTime
+  outcome          String?
+  handledById      String?
+  completedAt      DateTime?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+
+  @@index([tenantId, status, dueAt])
+}
+
+/** The organization's privacy notice, grievance officer and data request settings. */
+model PrivacySetting {
+  id                 String    @id @default(uuid())
+  tenantId           String    @unique
+  noticeText         String?
+  noticeUrl          String?
+  noticeVersion      Int       @default(1)
+  noticeUpdatedAt    DateTime?
+  grievanceName      String?
+  grievanceEmail     String?
+  grievancePhone     String?
+  requireFormConsent Boolean   @default(true)
+  responseDays       Int       @default(30)
+  updatedAt          DateTime  @default(now()) @updatedAt
+}
+
+
+/** One accounting connection per provider (tally | zoho). Zoho tokens are encrypted; mapping and Tally address live in settings. */
+model AccountingLink {
+  id              String    @id @default(uuid())
+  tenantId        String
+  provider        String
+  status          String    @default("active") // active | disconnected | error
+  configEncrypted String?
+  settings        Json      @default("{}")
+  syncFrom        DateTime?
+  autoSync        Boolean   @default(false)
+  lastSyncAt      DateTime?
+  lastError       String?
+  connectedById   String?
+  connectedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
+
+  @@unique([tenantId, provider])
+}
+
+/** What has been sent to (or brought from) an accounting system, so nothing is sent twice. */
+model AccountingRecord {
+  id          String    @id @default(uuid())
+  tenantId    String
+  provider    String
+  entity      String    // customer | invoice | payment | expense
+  entityId    String
+  externalId  String?
+  state       String    @default("synced") // synced | cancelled | failed
+  fingerprint String?
+  error       String?
+  syncedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@unique([tenantId, provider, entity, entityId])
+  @@index([tenantId, provider, externalId])
+  @@index([tenantId, provider, state])
+}
+
+model AccountingSyncRun {
+  id         String    @id @default(uuid())
+  tenantId   String
+  provider   String
+  kind       String    // push | pull | export | test
+  trigger    String    @default("manual") // manual | auto
+  status     String    @default("running") // running | ok | partial | failed
+  counts     Json      @default("{}")
+  errors     Json      @default("[]")
+  fromDate   DateTime?
+  toDate     DateTime?
+  byUserId   String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([tenantId, provider, startedAt])
+}
+
+// Slice 5.3: lead lists. "static" lists hold the leads added to them; "smart" lists (segments) are saved filters that
+// update themselves. workspaceId null = a list across all business lines.
+model LeadList {
+  id          String    @id @default(uuid())
+  tenantId    String
+  workspaceId String?
+  name        String
+  description String?
+  kind        String    // static | smart
+  query       Json      @default("{}") // smart lists: filters as on the leads page
+  ownerId     String
+  isArchived  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  members     LeadListMember[]
+
+  @@index([tenantId, workspaceId, isArchived])
+}
+
+model LeadListMember {
+  id        String   @id @default(uuid())
+  tenantId  String
+  listId    String
+  leadId    String
+  addedById String?
+  via       String   @default("manual") // manual | filter | automation | copy | import
+  addedAt   DateTime @default(now())
+  list      LeadList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, leadId])
+  @@index([tenantId, leadId])
+}
+
+// Slice 5.4: customer portal. One settings row per organization.
+model PortalSetting {
+  id            String   @id @default(uuid())
+  tenantId      String   @unique
+  isEnabled     Boolean  @default(false)
+  title         String
+  welcome       String?
+  brandColor    String   @default("#5b3fd6")
+  logoKey       String?
+  logoType      String?
+  supportEmail  String?
+  supportPhone  String?
+  showInvoices  Boolean  @default(true)
+  showTickets   Boolean  @default(true)
+  showAccess    Boolean  @default(true)
+  showDocuments Boolean  @default(true)
+  smsTemplateId String?  // SMS template with one {#var#} for the code; without it codes go by email only
+  ticketWorkspaceId String? // business line new portal tickets go to when the customer has several
+  updatedById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
+
+// A sign-in code / magic link sent to a customer. Only hashes are kept.
+model PortalLogin {
+  id          String    @id @default(uuid())
+  tenantId    String
+  customerId  String
+  channel     String    // email | sms
+  codeHash    String
+  tokenHash   String    @unique
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  ip          String?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, customerId, createdAt])
+}
+
+model PortalSession {
+  id          String    @id @default(uuid())
+  tenantId    String
+  customerId  String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  lastSeenAt  DateTime  @default(now())
+  ip          String?
+  userAgent   String?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, customerId])
+}
+
+// A file the team shares with one customer in the portal (stored encrypted).
+model PortalDocument {
+  id           String    @id @default(uuid())
+  tenantId     String
+  customerId   String
+  workspaceId  String?
+  name         String
+  fileKey      String
+  contentType  String
+  size         Int
+  uploadedById String
+  viewedAt     DateTime?
+  isArchived   Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId, customerId, isArchived])
+}
+
+// Slice 5.13: the forecast of a period as it stood on one day (per owner), so the trend and what moved can be shown.
+model ForecastSnapshot {
+  id           String   @id @default(uuid())
+  tenantId     String
+  periodKey    String   // M2026-11 | Q2026-3
+  day          String   // YYYY-MM-DD (India time)
+  ownerId      String   // the deal owner; "none" for unassigned deals
+  wonPaise     BigInt   @default(0)
+  commitPaise  BigInt   @default(0)
+  bestPaise    BigInt   @default(0)
+  pipelinePaise BigInt  @default(0)
+  weightedPaise BigInt  @default(0)
+  createdAt    DateTime @default(now())
+
+  @@unique([tenantId, periodKey, day, ownerId])
+}
+
+// Slice 5.5: contracts and e-signature.
+model ContractTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String?  // null = every business line
+  name        String
+  kind        String   @default("agreement") // agreement | quote | offer_letter | other
+  body        String   // text with {{merge.fields}}
+  isArchived  Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([tenantId, workspaceId, isArchived])
+}
+
+model Contract {
+  id          String    @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  number      String    // C-2026-0001
+  title       String
+  kind        String    @default("agreement")
+  templateId  String?
+  leadId      String
+  customerId  String
+  quoteId     String?
+  body        String    // frozen when sent
+  bodyHash    String?   // SHA-256 of the sent body (shown on the certificate)
+  status      String    @default("draft") // draft | sent | signed | declined | voided
+  sequential  Boolean   @default(true)
+  expiresAt   DateTime?
+  sentAt      DateTime?
+  completedAt DateTime?
+  voidReason  String?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  signers     ContractSigner[]
+  events      ContractEvent[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, leadId])
+  @@index([tenantId, workspaceId, status])
+  @@index([tenantId, customerId])
+}
+
+model ContractSigner {
+  id            String    @id @default(uuid())
+  tenantId      String
+  contractId    String
+  contract      Contract  @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  position      Int
+  role          String    @default("customer") // customer | company | witness
+  name          String
+  email         String
+  status        String    @default("pending") // pending | sent | viewed | signed | declined
+  tokenHash     String?   @unique
+  otpHash       String?
+  otpExpiresAt  DateTime?
+  otpAttempts   Int       @default(0)
+  signatureKey  String?   // encrypted PNG in storage (drawn), or null for a typed signature
+  signatureType String?   // drawn | typed
+  typedName     String?
+  signedAt      DateTime?
+  signedIp      String?
+  signedUa      String?
+  viewedAt      DateTime?
+  declinedReason String?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, contractId])
+}
+
+// Audit trail of a contract (the certificate): who did what, when, from where.
+model ContractEvent {
+  id         String   @id @default(uuid())
+  tenantId   String
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  signerId   String?
+  kind       String   // created | sent | viewed | code_sent | signed | declined | completed | voided | reminded
+  ip         String?
+  userAgent  String?
+  data       Json?
+  at         DateTime @default(now())
+
+  @@index([tenantId, contractId, at])
+}
+
+// Slice 5.6: email campaigns and landing pages.
+model EmailCampaign {
+  id           String    @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  name         String
+  subject      String
+  preheader    String?
+  blocks       Json      @default("[]")
+  brandColor   String    @default("#5b3fd6")
+  listId       String?   // lead list or segment (5.3); null = every lead of the business line with an email
+  sendMode     String    @default("now") // now | scheduled | best_time
+  scheduledAt  DateTime?
+  status       String    @default("draft") // draft | scheduled | sending | sent | cancelled
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+  recipients   EmailRecipient[]
+
+  @@index([tenantId, workspaceId, status])
+}
+
+model EmailRecipient {
+  id             String    @id @default(uuid())
+  tenantId       String
+  campaignId     String
+  campaign       EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId         String
+  customerId     String
+  email          String
+  token          String    @unique // tracking token in links and the open pixel
+  status         String    @default("queued") // queued | sent | failed | bounced | skipped
+  sendAt         DateTime
+  sentAt         DateTime?
+  openedAt       DateTime?
+  openCount      Int       @default(0)
+  clickedAt      DateTime?
+  clickCount     Int       @default(0)
+  unsubscribedAt DateTime?
+  error          String?
+
+  @@index([tenantId, campaignId, status])
+  @@index([campaignId, sendAt])
+  @@index([tenantId, email])
+}
+
+model EmailLinkClick {
+  id          String   @id @default(uuid())
+  tenantId    String
+  campaignId  String
+  recipientId String
+  url         String
+  at          DateTime @default(now())
+
+  @@index([tenantId, campaignId])
+}
+
+model LandingPage {
+  id             String    @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  slug           String
+  title          String
+  blocks         Json      @default("[]")
+  brandColor     String    @default("#5b3fd6")
+  seoTitle       String?
+  seoDescription String?
+  customDomain   String?   // shown with DNS steps; works once UBOS is hosted
+  isPublished    Boolean   @default(false)
+  views          Int       @default(0)
+  submissions    Int       @default(0)
+  isArchived     Boolean   @default(false)
+  createdById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, workspaceId])
+}
+
+// Slice 5.7: attribution and source ROI. One row per enquiry (the first, and every repeat).
+model LeadTouch {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  leadId      String
+  kind        String   @default("created") // created | repeat
+  via         String?
+  source      String?  // the lead source value at that time
+  channel     String   // facebook | google | seo | email | indiamart | website | … (see CHANNELS)
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  utmTerm     String?
+  utmContent  String?
+  gclid       String?
+  fbclid      String?
+  referrer    String?
+  landingPage String?
+  at          DateTime @default(now())
+
+  @@index([tenantId, leadId, at])
+  @@index([tenantId, workspaceId, channel, at])
+}
+
+// Money spent on a channel / campaign on one day (typed in or imported from CSV; ad accounts later).
+model AdSpend {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  day         String   // YYYY-MM-DD
+  channel     String
+  campaign    String?
+  amountPaise Int
+  clicks      Int?
+  impressions Int?
+  note        String?
+  origin      String   @default("manual") // manual | csv
+  isArchived  Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([tenantId, workspaceId, day])
+}
+
+// Slice 5.8: saved replies for the inbox (any channel).
+model QuickReply {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String?  // null = every business line
+  title       String
+  body        String
+  isArchived  Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, workspaceId, isArchived])
+}
+
+// Slice 5.9: IVR numbers. The provider plays the menu and asks /ivr/v1/:org/:token where to send each call.
+model IvrNumber {
+  id               String   @id @default(uuid())
+  tenantId         String
+  workspaceId      String   // calls not routed elsewhere go to this business line's team
+  name             String
+  number           String   // the published number (DID)
+  provider         String   @default("callerdesk")
+  routingToken     String   @unique // secret part of the routing URL
+  greeting         String?
+  afterHoursText   String?
+  hours            Json     @default("[]") // [{ day, open, close }] India time; empty = always open
+  holidays         String[] @default([])
+  menu             Json     @default("[]") // [{ digit, label, action, workspaceId?, userId? }]
+  strategy         String   @default("owner_first") // owner_first | round_robin | ring_all
+  ringSeconds      Int      @default(25)
+  afterHoursAction String   @default("voicemail") // voicemail | hangup
+  cursor           Int      @default(0)
+  isActive         Boolean  @default(true)
+  isArchived       Boolean  @default(false)
+  createdById      String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([tenantId, workspaceId])
+}
+
+// What the IVR decided for one call (for the IVR report).
+model IvrEvent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  ivrId       String
+  callSid     String?
+  caller      String?
+  digits      String?
+  option      String?  // the menu option's label
+  action      String   // menu | connect | voicemail | hangup
+  afterHours  Boolean  @default(false)
+  targetIds   String[] @default([])
+  leadId      String?
+  at          DateTime @default(now())
+
+  @@index([tenantId, ivrId, at])
+}
+
+/// The organization's own AI provider key (encrypted) and limits.
+model AiSetting {
+  id           String   @id @default(uuid())
+  tenantId     String   @unique
+  provider     String   @default("anthropic")
+  apiKeyEnc    String?
+  keyHint      String?  // last 4 characters, to recognise the key
+  model        String   @default("claude-opus-5-5")
+  isEnabled    Boolean  @default(false)
+  monthlyLimit Int      @default(500)
+  updatedById  String?
+  updatedAt    DateTime @default(now()) @updatedAt
+}
+
+/// One AI request (no prompt or reply text kept): for the monthly limit and the usage page.
+model AiRequest {
+  id           String   @id @default(uuid())
+  tenantId     String
+  userId       String?
+  feature      String   // call_summary | write_message | test
+  model        String
+  status       String   // ok | error | refused
+  leadId       String?
+  callId       String?
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  error        String?
+  at           DateTime @default(now())
+
+  @@index([tenantId, at])
+}
+
+/// A workshop, webinar, class or other event of a business line, with its public registration page (/e/<org>/<slug>).
+model Event {
+  id              String              @id @default(uuid())
+  tenantId        String
+  workspaceId     String
+  workspace       Workspace           @relation(fields: [workspaceId], references: [id])
+  slug            String
+  title           String
+  kind            String              @default("workshop") // workshop | webinar | class | seminar | meetup | other
+  mode            String              @default("online") // online | in_person
+  description     String?
+  venue           String?
+  joinUrl         String?             // shown only to confirmed attendees
+  startsAt        DateTime
+  endsAt          DateTime?
+  closesAt        DateTime?
+  capacity        Int?
+  pricePaise      Int                 @default(0)
+  status          String              @default("draft") // draft | published | completed | cancelled
+  brandColor      String              @default("#5b3fd6")
+  remindAttendees Boolean             @default(true)
+  isArchived      Boolean             @default(false)
+  createdById     String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @default(now()) @updatedAt
+  registrations   EventRegistration[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, workspaceId, startsAt])
+}
+
+/// One person's registration and ticket. The ticket link's token is kept hashed (for look-up) and encrypted (to resend it).
+model EventRegistration {
+  id            String    @id @default(uuid())
+  tenantId      String
+  eventId       String
+  event         Event     @relation(fields: [eventId], references: [id])
+  leadId        String?
+  name          String
+  mobile        String?
+  email         String?
+  status        String    @default("pending") // pending (payment due) | confirmed | cancelled
+  source        String    @default("page") // page | staff
+  amountPaise   Int       @default(0)
+  tokenHash     String    @unique
+  tokenEnc      String
+  payLinkId     String?
+  payUrl        String?
+  payExpiresAt  DateTime?
+  paidAt        DateTime?
+  paymentRef    String?
+  paymentMode   String?   // online | cash | upi | other
+  checkedInAt   DateTime?
+  checkedInById String?
+  reminderStage Int       @default(0)
+  cancelledAt   DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, eventId])
+  @@index([payLinkId])
+}
+
+/// A class video of a course (a package): an uploaded file or a YouTube / Vimeo / Drive / Zoom link. Customers see it in
+/// the portal only while their access to that package is active.
+model ClassVideo {
+  id           String      @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  packageId    String
+  package      Package     @relation(fields: [packageId], references: [id])
+  eventId      String?
+  title        String
+  description  String?
+  source       String      // upload | youtube | vimeo | drive | zoom | link
+  url          String?
+  fileKey      String?
+  fileBytes    BigInt      @default(0)
+  fileTotal    BigInt      @default(0)
+  mimeType     String?
+  uploadStatus String      @default("none") // none | uploading | ready
+  durationSec  Int?
+  position     Int         @default(0)
+  isArchived   Boolean     @default(false)
+  createdById  String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @default(now()) @updatedAt
+  views        VideoView[]
+
+  @@index([tenantId, packageId])
+}
+
+/// How far one customer got with one video.
+model VideoView {
+  id             String     @id @default(uuid())
+  tenantId       String
+  videoId        String
+  video          ClassVideo @relation(fields: [videoId], references: [id])
+  customerId     String
+  opens          Int        @default(0)
+  secondsWatched Int        @default(0)
+  percent        Int        @default(0)
+  completedAt    DateTime?
+  firstAt        DateTime   @default(now())
+  lastAt         DateTime   @default(now())
+
+  @@unique([videoId, customerId])
+  @@index([tenantId, customerId])
+}
+
+/// Slice 5.12: one stretch of field duty. Location is recorded only while a duty is open.
+model FieldDuty {
+  id          String      @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  userId      String
+  day         String      // YYYY-MM-DD (IST) of the start
+  startedAt   DateTime
+  endedAt     DateTime?
+  startLat    Float?
+  startLng    Float?
+  endLat      Float?
+  endLng      Float?
+  endedBy     String?     // user | system (left on too long)
+  km          Float?      // route length, stored when the duty ends
+  source      String      @default("web") // web | mobile
+  createdAt   DateTime    @default(now())
+  pings       FieldPing[]
+
+  @@index([tenantId, userId, day])
+  @@index([tenantId, workspaceId, day])
+}
+
+/// A location fix sent every few minutes while on duty.
+model FieldPing {
+  id        String    @id @default(uuid())
+  tenantId  String
+  dutyId    String
+  duty      FieldDuty @relation(fields: [dutyId], references: [id])
+  userId    String
+  at        DateTime
+  lat       Float
+  lng       Float
+  accuracyM Float?
+
+  @@index([tenantId, dutyId, at])
+}
+
+/// Where a customer is, for "nearby" and to check that a check-in happened at the place.
+model FieldPlace {
+  id         String   @id @default(uuid())
+  tenantId   String
+  customerId String
+  lat        Float
+  lng        Float
+  address    String?
+  source     String   @default("visit") // visit | manual
+  setById    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, customerId])
+  @@index([tenantId, lat, lng])
+}
+
+/// A recurring route: the customers one person visits on given weekdays.
+model BeatPlan {
+  id          String     @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  name        String
+  assigneeId  String
+  weekdays    Int[]      @default([]) // 0 = Sunday … 6 = Saturday
+  notes       String?
+  isArchived  Boolean    @default(false)
+  createdById String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @default(now()) @updatedAt
+  stops       BeatStop[]
+
+  @@index([tenantId, workspaceId, assigneeId])
+}
+
+model BeatStop {
+  id        String   @id @default(uuid())
+  tenantId  String
+  beatId    String
+  beat      BeatPlan @relation(fields: [beatId], references: [id])
+  leadId    String
+  position  Int      @default(0)
+  note      String?
+  removedAt DateTime? // taken off the beat; kept so past visits still point at it
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, beatId])
+}
+
+/// A visit to a customer: check-in and check-out with location, purpose, outcome, notes and an optional voice note.
+model FieldVisit {
+  id             String    @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  userId         String
+  leadId         String
+  customerId     String
+  dutyId         String?
+  beatStopId     String?
+  purpose        String    @default("sales")
+  checkInAt      DateTime
+  inLat          Float?
+  inLng          Float?
+  inAccuracyM    Float?
+  placeState     String?   // at_place | away | no_place | no_location
+  placeMetres    Int?
+  checkOutAt     DateTime?
+  outLat         Float?
+  outLng         Float?
+  outcome        String?
+  notes          String?
+  nextFollowUpAt DateTime?
+  voiceKey       String?
+  voiceMime      String?
+  voiceBytes     Int       @default(0)
+  voiceSec       Int?
+  source         String    @default("web")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
+
+  @@index([tenantId, workspaceId, checkInAt])
+  @@index([tenantId, userId, checkInAt])
+  @@index([tenantId, leadId])
+}

@@ -1,4 +1,5 @@
 import type { Tx } from '@ubos/database';
+import type { PermissionKey } from '@ubos/shared';
 import { auth } from './context';
 
 /**
@@ -6,9 +7,9 @@ import { auth } from './context';
  * own → just me; team / department / branch → those colleagues; business line → people working in my business lines;
  * organization → everyone (returns null = no restriction).
  */
-export async function visibleUserIds(tx: Tx): Promise<string[] | null> {
+export async function visibleUserIds(tx: Tx, perm: PermissionKey = 'crm.lead.view'): Promise<string[] | null> {
   const a = auth();
-  const scope = a.permissions['crm.lead.view'];
+  const scope = a.permissions[perm];
   if (scope === 'ORGANIZATION' && !a.workspaceId) return null;
   if (!scope || scope === 'OWN') return [a.userId];
   if (scope === 'WORKSPACE' || scope === 'ORGANIZATION') {

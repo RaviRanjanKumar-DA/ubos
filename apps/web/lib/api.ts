@@ -1,8 +1,12 @@
 'use client';
 
+import { apiUrlFor } from '@ubos/shared';
+
 // Sessions live in httpOnly cookies set by the API (the browser never sees the tokens).
 // localStorage only remembers which organization and workspace the user picked.
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+// A "localhost" API address follows the address the page was opened from, so a phone on the same Wi-Fi / hotspot
+// (http://192.168.x.x:3030) reaches the API on the same computer. Real domains are used as configured.
+export const API_URL = apiUrlFor(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000', typeof window === 'undefined' ? null : window.location.hostname);
 
 export interface TenantSession {
   tenant: string;
@@ -53,7 +57,7 @@ type Opts = { method?: string; body?: unknown; tenant?: string; noWorkspace?: bo
 
 async function raw(url: string, init: RequestInit) {
   const res = await fetch(url, { ...init, credentials: 'include' });
-  if (/text\/csv|application\/pdf|image\/|octet-stream/.test(res.headers.get('content-type') ?? '')) return { res, body: await res.blob() };
+  if (/text\/csv|application\/pdf|application\/xml|image\/|octet-stream/.test(res.headers.get('content-type') ?? '')) return { res, body: await res.blob() };
   return { res, body: await res.json().catch(() => ({})) };
 }
 
@@ -100,6 +104,15 @@ export function apiUpload<T = any>(path: string, file: Blob) {
   if (s?.tenant) headers['X-Tenant'] = s.tenant;
   if (s?.workspaceId) headers['X-Workspace'] = s.workspaceId;
   return request<T>(path, { method: 'POST', headers, body: file }, '/api/v1/auth/refresh');
+}
+
+/** One piece of a resumable upload (PUT with Content-Range). */
+export function apiChunk<T = any>(path: string, piece: Blob, contentType: string, range: string) {
+  const s = session.get();
+  const headers: Record<string, string> = { 'Content-Type': contentType, 'Content-Range': range, 'X-UBOS-CSRF': '1' };
+  if (s?.tenant) headers['X-Tenant'] = s.tenant;
+  if (s?.workspaceId) headers['X-Workspace'] = s.workspaceId;
+  return request<T>(path, { method: 'PUT', headers, body: piece }, '/api/v1/auth/refresh');
 }
 
 /** Platform Console API call. */
