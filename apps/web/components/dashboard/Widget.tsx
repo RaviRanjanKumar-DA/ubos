@@ -53,10 +53,10 @@ export function WidgetBody({ w, data, onDrill, onCross, active }: {
 
   if (w.type === 'funnel') {
     const f = data as FunnelData;
-    return <>{f.pipeline && <div className="small muted" style={{ marginBottom: 6 }}>{f.pipeline} · {f.total} new leads</div>}<Funnel steps={f.steps} /></>;
+    return <>{f.pipeline && <div className="small muted" style={{ marginBottom: 6 }}>{f.pipeline} · {f.total} new leads</div>}<Funnel steps={Array.isArray(f.steps) ? f.steps : []} /></>;
   }
   if (w.type === 'leaderboard') {
-    const rows = (data as { rows: LeaderRow[] }).rows;
+    const rows = (data as { rows?: LeaderRow[] }).rows ?? [];
     if (!rows.length) return <Empty />;
     return (
       <div className="table-wrap">
@@ -90,7 +90,7 @@ export function WidgetBody({ w, data, onDrill, onCross, active }: {
     );
   }
   if (w.type === 'followups') {
-    const rows = (data as { rows: FollowRow[] }).rows;
+    const rows = (data as { rows?: FollowRow[] }).rows ?? [];
     if (!rows.length) return <div className="empty" style={{ padding: 18 }}>Nothing due — all caught up</div>;
     return (
       <div className="fu-list">
@@ -104,7 +104,7 @@ export function WidgetBody({ w, data, onDrill, onCross, active }: {
     );
   }
   if (w.type === 'goals') {
-    const rows = (data as { rows: GoalRow[] }).rows;
+    const rows = (data as { rows?: GoalRow[] }).rows ?? [];
     if (!rows.length) return <div className="empty" style={{ padding: 14 }}>No goals yet. <Link href="/app/goals">Set goals</Link></div>;
     return (
       <div className="goal-strip">
@@ -135,7 +135,8 @@ export function WidgetBody({ w, data, onDrill, onCross, active }: {
     );
   }
 
-  const d = data as MetricData;
+  const raw = data as Partial<MetricData>;
+  const d = { ...raw, series: Array.isArray(raw.series) ? raw.series : [], format: raw.format ?? 'count', value: raw.value ?? null, previous: raw.previous ?? null } as MetricData;
   const def = w.metric ? METRICS[w.metric] : null;
   const crossable = !!onCross && CROSS_GROUPS.includes(w.groupBy ?? '');
   const pick = (p: Pt) => { if (crossable) return onCross!(w, p); const href = drillLink(w, d, p); if (href) onDrill(href); };

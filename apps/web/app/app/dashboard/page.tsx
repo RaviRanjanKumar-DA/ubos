@@ -145,11 +145,20 @@ export default function DashboardPage() {
 
   const widgetKey = JSON.stringify(widgets.map(({ id, type, metric, groupBy, range: r, target }) => ({ id, type, metric, groupBy, r, target })));
   const filterKey = JSON.stringify(filters);
+  // Widget ids repeat across dashboards (template "c1" is a line chart in one and a funnel in another), so numbers
+  // loaded for one set of widgets must never be shown on another: clear them when the widgets change, and drop
+  // answers to older requests that come back late.
+  const lastWidgetKey = useRef(widgetKey);
+  const batchSeq = useRef(0);
   useEffect(() => {
-    if (!widgets.length || (range === 'custom' && (!from || !to))) { setData({}); return; }
+    const seq = ++batchSeq.current;
+    if (lastWidgetKey.current !== widgetKey) { lastWidgetKey.current = widgetKey; setData({}); }
+    if (!widgets.length || (range === 'custom' && (!from || !to))) { setData({}); setLoading(false); return; }
     setLoading(true);
     api<Record<string, unknown>>('/api/v1/analytics/batch', { method: 'POST', body: { range, from: from || undefined, to: to || undefined, compare, filters, widgets } })
-      .then(setData).catch((e) => setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Could not load the numbers' })).finally(() => setLoading(false));
+      .then((d) => { if (seq === batchSeq.current) setData(d ?? {}); })
+      .catch((e) => { if (seq === batchSeq.current) setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Could not load the numbers' }); })
+      .finally(() => { if (seq === batchSeq.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [widgetKey, range, from, to, compare, filterKey, version]);
 
@@ -353,7 +362,7 @@ export default function DashboardPage() {
             <header className="dash-widget-head">
               {editing && <span className="drag-handle" aria-hidden="true">⠿</span>}
               <h3 title={w.title}>{w.title}</h3>
-              {!editing && <span className="small muted">{w.metric && METRICS[w.metric].basis === 'none' ? 'Now' : w.type === 'followups' ? 'Today' : w.type === 'forecast' ? 'This month' : periodOf(data[w.id])}</span>}
+              {!editing && <span className="small muted">{w.metric && METRICS[w.metric]?.basis === 'none' ? 'Now' : w.type === 'followups' ? 'Today' : w.type === 'forecast' ? 'This month' : periodOf(data[w.id])}</span>}
               {editing && draft && (
                 <span className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
                   <button className="btn sm ghost" title="Narrower" aria-label="Narrower" onClick={() => setDraft({ ...draft, widgets: draft.widgets.map((x, j) => (j === i ? { ...x, w: ([3, 3, 4, 6, 8] as const)[[3, 4, 6, 8, 12].indexOf(x.w)] } : x)) })}>◂</button>

@@ -36,7 +36,7 @@ export function Trend({ value, previous, up = true }: { value: number | null; pr
 }
 
 /** Line / area chart for time series. */
-export function LineChart({ points, format, height = 170 }: { points: Pt[]; format: string; height?: number }) {
+export function LineChart({ points = [], format, height = 170 }: { points?: Pt[]; format: string; height?: number }) {
   if (!points.length) return <Empty />;
   const W = 600;
   const H = height;
@@ -68,7 +68,7 @@ export function LineChart({ points, format, height = 170 }: { points: Pt[]; form
 }
 
 /** Horizontal bars for categories; each bar can drill down. */
-export function BarList({ points, format, onPick, limit = 10 }: { points: Pt[]; format: string; onPick?: (p: Pt) => void; limit?: number }) {
+export function BarList({ points = [], format, onPick, limit = 10 }: { points?: Pt[]; format: string; onPick?: (p: Pt) => void; limit?: number }) {
   if (!points.length) return <Empty />;
   const shown = points.slice(0, limit);
   const max = Math.max(1, ...shown.map((p) => p.value));
@@ -87,7 +87,7 @@ export function BarList({ points, format, onPick, limit = 10 }: { points: Pt[]; 
 }
 
 /** Donut with legend. */
-export function Donut({ points, format, onPick }: { points: Pt[]; format: string; onPick?: (p: Pt) => void }) {
+export function Donut({ points = [], format, onPick }: { points?: Pt[]; format: string; onPick?: (p: Pt) => void }) {
   const positive = points.filter((p) => p.value > 0);
   const total = positive.reduce((n, p) => n + p.value, 0);
   const rest = positive.slice(5).reduce((n, p) => n + p.value, 0);
@@ -120,8 +120,8 @@ export function Donut({ points, format, onPick }: { points: Pt[]; format: string
 }
 
 /** Funnel: how many leads reached each stage, with step conversion. */
-export function Funnel({ steps }: { steps: Pt[] }) {
-  if (!steps.length || !steps[0].value) return <Empty />;
+export function Funnel({ steps = [] }: { steps?: Pt[] }) {
+  if (!Array.isArray(steps) || !steps.length || !steps[0]?.value) return <Empty />;
   const top = steps[0].value;
   return (
     <div className="funnel">
@@ -138,7 +138,7 @@ export function Funnel({ steps }: { steps: Pt[] }) {
 }
 
 /** Weekday × hour heatmap (09:00–21:00). */
-export function Heatmap({ points, format }: { points: Pt[]; format: string }) {
+export function Heatmap({ points = [], format }: { points?: Pt[]; format: string }) {
   if (!points.length) return <Empty />;
   const hours = Array.from({ length: 13 }, (_, i) => i + 9);
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -161,8 +161,8 @@ export function Heatmap({ points, format }: { points: Pt[]; format: string }) {
 }
 
 /** Semi-circle gauge of value vs target. */
-export function Gauge({ value, target, format }: { value: number; target: number; format: string }) {
-  const pct = target ? Math.min(1, value / target) : 0;
+export function Gauge({ value, target, format }: { value: number | null | undefined; target: number | null | undefined; format: string }) {
+  const pct = target && value ? Math.max(0, Math.min(1, value / target)) : 0;
   const a = Math.PI * (1 - pct);
   const x = 80 + 62 * Math.cos(a);
   const y = 80 - 62 * Math.sin(a);
@@ -173,7 +173,7 @@ export function Gauge({ value, target, format }: { value: number; target: number
         {pct > 0 && <path d={`M18 80 A62 62 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}`} fill="none" stroke={pct >= 1 ? 'var(--ok)' : 'var(--brand)'} strokeWidth="14" strokeLinecap="round" />}
         <text x="80" y="72" textAnchor="middle" className="donut-total">{Math.round(pct * 100)}%</text>
       </svg>
-      <div className="small"><b>{fmt(value, format)}</b> <span className="muted">of {fmt(target, format)} target</span></div>
+      <div className="small"><b>{fmt(value ?? 0, format)}</b> <span className="muted">of {fmt(target ?? 0, format)} target</span></div>
     </div>
   );
 }
