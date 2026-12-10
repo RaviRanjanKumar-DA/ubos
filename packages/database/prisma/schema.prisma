@@ -572,9 +572,11 @@ model Lead {
   expectedCloseAt  DateTime?  // forecast: when the owner expects it to close
   forecastCategory String?    // commit | best_case | pipeline | omitted; null = pipeline
 
+  partnerId       String?    // 6.3: the partner or dealer who brought this lead
   @@index([tenantId, workspaceId, pipelineId, stageId])
   @@index([tenantId, ownerId])
   @@index([tenantId, nextFollowUpAt])
+  @@index([tenantId, partnerId])
   @@index([tenantId, deletedAt])
   @@index([tenantId, expectedCloseAt])
   invoices        Invoice[]
@@ -3518,4 +3520,82 @@ model CustomRule {
   updatedAt   DateTime  @updatedAt
 
   @@index([tenantId, objectId])
+}
+
+// Slice 6.3: a partner, dealer or referrer who brings leads and earns a commission on won ones.
+model Partner {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  code                String   // P0001
+  name                String
+  kind                String   @default("partner") // partner | dealer | referral
+  contactName         String?
+  email               String?  // signs in to the partner portal with a code sent here
+  mobile              String?
+  city                String?
+  gstin               String?
+  commissionPct       Float    @default(0)
+  commissionFlatPaise Int      @default(0)
+  workspaceIds        String[] @default([]) // business lines they may register leads into (empty = all)
+  managerId           String?  // channel manager: gets their leads, else the business line's assignment rules
+  status              String   @default("active") // active | paused
+  notes               String?
+  createdById         String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, email])
+}
+
+model PartnerLogin {
+  id         String    @id @default(uuid())
+  tenantId   String
+  partnerId  String
+  codeHash   String
+  tokenHash  String    @unique
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
+}
+
+model PartnerSession {
+  id         String    @id @default(uuid())
+  tenantId   String
+  partnerId  String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  ip         String?
+  userAgent  String?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, partnerId])
+}
+
+// One per won lead of a partner (a cancelled one can be replaced). pending → approved → paid, or cancelled.
+model PartnerCommission {
+  id          String    @id @default(uuid())
+  tenantId    String
+  partnerId   String
+  leadId      String
+  workspaceId String
+  basePaise   Int       // deal value when won
+  pct         Float
+  flatPaise   Int       @default(0)
+  amountPaise Int
+  status      String    @default("pending")
+  note        String?
+  decidedById String?
+  decidedAt   DateTime?
+  paidAt      DateTime?
+  paidRef     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([tenantId, partnerId, status])
+  @@index([tenantId, leadId])
 }

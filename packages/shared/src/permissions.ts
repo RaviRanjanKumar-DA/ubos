@@ -85,6 +85,8 @@ export const PERMISSIONS = {
   'custom.record.view': 'See records of custom modules',
   'custom.record.edit': 'Add and edit records of custom modules',
   'custom.record.delete': 'Delete records of custom modules',
+  'partner.view': 'See partners and dealers, their leads, commissions and channel sales reports',
+  'partner.manage': 'Add and edit partners and dealers; approve and pay their commissions',
 } as const;
 export type PermissionKey = keyof typeof PERMISSIONS;
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as PermissionKey[];
@@ -101,6 +103,7 @@ export const PERMISSION_GROUPS: { label: string; prefix: string }[] = [
   { label: 'Integrations', prefix: 'integrations.' },
   { label: 'Audit', prefix: 'audit.' },
   { label: 'Custom modules', prefix: 'custom.' },
+  { label: 'Partners & dealers', prefix: 'partner.' },
 ];
 
 /**
@@ -195,6 +198,8 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'custom.record.view': 'module.crm',
   'custom.record.edit': 'module.crm',
   'custom.record.delete': 'module.crm',
+  'partner.view': 'module.crm',
+  'partner.manage': 'module.crm',
 };
 
 export interface RoleTemplate {
@@ -251,6 +256,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       { key: 'custom.record.view', scope: 'WORKSPACE' },
       { key: 'custom.record.edit', scope: 'WORKSPACE' },
       { key: 'custom.record.delete', scope: 'WORKSPACE' },
+      { key: 'partner.view', scope: 'WORKSPACE' },
       { key: 'support.ticket.work', scope: 'WORKSPACE' },
       { key: 'support.ticket.assign', scope: 'WORKSPACE' },
       { key: 'support.manage', scope: 'WORKSPACE' },
@@ -350,6 +356,8 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       { key: 'custom.record.view', scope: 'ORGANIZATION' },
       { key: 'custom.record.edit', scope: 'ORGANIZATION', isDeny: true },
       { key: 'custom.record.delete', scope: 'ORGANIZATION', isDeny: true },
+      { key: 'partner.view', scope: 'ORGANIZATION' },
+      { key: 'partner.manage', scope: 'ORGANIZATION', isDeny: true },
       // Explicit denies: an auditor never edits, even if another role would allow it.
       { key: 'crm.lead.create', scope: 'ORGANIZATION', isDeny: true },
       { key: 'crm.lead.update', scope: 'ORGANIZATION', isDeny: true },

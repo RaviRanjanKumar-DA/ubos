@@ -170,7 +170,7 @@ function Designer({ o, all, roles, run }: { o: CObject; all: CObject[]; roles: {
                       <td className="small">{FIELD_TYPES[f.type] ?? f.type}{f.type === 'record' && ` → ${all.find((x) => x.id === f.targetObjectId)?.pluralName ?? '?'}`}</td>
                       <td><input type="checkbox" aria-label={`${f.label} required`} checked={f.required} onChange={(e) => patchField(f, { required: e.target.checked }, 'Saved.')} /></td>
                       <td><input type="checkbox" aria-label={`${f.label} shown in list`} checked={f.showInList} onChange={(e) => patchField(f, { showInList: e.target.checked }, 'Saved.')} /></td>
-                      <td className="row" style={{ gap: 2, justifyContent: 'flex-end' }}>
+                      <td><div className="row" style={{ gap: 2, justifyContent: 'flex-end' }}>
                         <button className="btn ghost sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"><Icon name="up" /></button>
                         <button className="btn ghost sm" disabled={i === live.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><Icon name="down" /></button>
                         <button className="btn ghost sm" onClick={async () => { const label = await askText('Field name', f.label); if (label && label !== f.label) patchField(f, { label }, 'Renamed.'); }}>Rename</button>
@@ -180,7 +180,7 @@ function Designer({ o, all, roles, run }: { o: CObject; all: CObject[]; roles: {
                         }}>Choices</button>}
                         {o.titleFieldKey !== f.key && ['text', 'email', 'phone', 'number', 'select', 'date'].includes(f.type) && <button className="btn ghost sm" onClick={() => run(async () => { await api(`/api/v1/custom-objects/${o.id}`, { method: 'PATCH', body: { titleFieldKey: f.key } }); return `${f.label} is now the title.`; })}>Make title</button>}
                         <button className="btn ghost sm" aria-label={`Remove ${f.label}`} onClick={async () => { if (await askConfirm(`Remove “${f.label}”? Its values stay on old records and show again if you bring it back.`)) patchField(f, { isArchived: true }, `${f.label} removed.`); }}><Icon name="trash" /></button>
-                      </td>
+                      </div></td>
                     </tr>
                   ))}
                 </tbody>

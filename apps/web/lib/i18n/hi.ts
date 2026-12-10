@@ -47,6 +47,7 @@ export const hi: Record<string, string> = {
   'Processes': 'प्रक्रियाएँ',
   'Approvals': 'मंज़ूरियाँ',
   'Goals': 'लक्ष्य',
+  'Partners & dealers': 'पार्टनर और डीलर',
   'Invoices': 'इनवॉइस',
   'Collections': 'वसूली',
   'Expenses': 'खर्च',
