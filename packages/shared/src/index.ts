@@ -38,3 +38,4 @@ export * from './languages';
 export * from './partners';
 export * from './enrich';
 export * from './currency';
+export * from './business-hours';

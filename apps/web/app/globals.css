@@ -1623,3 +1623,25 @@ ol.journey li.after { border-left-color: var(--brand); }
 .list-bar > div { height: 8px; background: var(--bg); border-radius: 8px; overflow: hidden; }
 .list-bar > div > i { display: block; height: 100%; background: var(--brand); border-radius: 8px; }
 .list-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 6.6 working hours */
+.hours-grid { display: grid; gap: 6px; margin: 8px 0 0 22px; }
+.hours-row { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 8px; }
+.hours-row .input[type=time] { max-width: 120px; }
+
+/* Public help centre (6.6) */
+.help-page { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 14px; }
+.help-head h1 { font-size: 26px; margin: 2px 0 6px; }
+.help-head p { margin: 0 0 10px; }
+.help-search { width: 100%; height: 44px; font-size: 16px; }
+.help-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.help-list li { display: block; }
+.help-list li .badge { margin-left: 8px; }
+.help-list li p { margin: 6px 0 0; }
+.help-article h1 { font-size: 24px; margin: 0 0 4px; }
+.help-body { white-space: pre-wrap; line-height: 1.6; margin: 16px 0; overflow-wrap: anywhere; }
+.help-vote { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.help-related { margin: 0; padding-left: 18px; line-height: 1.8; }
+.help-ask-cta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.help-done { text-align: center; }
+.help-tick { font-size: 40px; color: var(--ok, #16a34a); }

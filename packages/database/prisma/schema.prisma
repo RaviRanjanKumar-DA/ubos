@@ -1791,6 +1791,7 @@ model Ticket {
   resolvedAt         DateTime?
   closedAt           DateTime?
   breachNotifiedAt   DateTime?
+  handoffLeadId      String?   // lead made for sales from this ticket (6.6)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
   messages           TicketMessage[]
@@ -1836,6 +1837,10 @@ model KbArticle {
   body        String
   category    String?
   status      String   @default("draft") // draft | published
+  isPublic    Boolean  @default(false) // shown on the public help centre when published (6.6)
+  views       Int      @default(0)
+  helpfulYes  Int      @default(0)
+  helpfulNo   Int      @default(0)
   isArchived  Boolean  @default(false)
   createdById String
   updatedById String
@@ -3678,4 +3683,21 @@ model ExchangeRate {
   createdAt   DateTime @default(now())
 
   @@unique([tenantId, currency, effectiveOn])
+}
+
+// Help desk settings of a business line (6.6): SLA in business hours, and the public help centre.
+model SupportSetting {
+  id                String   @id @default(uuid())
+  tenantId          String
+  workspaceId       String   @unique
+  businessHoursOnly Boolean  @default(false) // SLA clocks run only in working hours
+  hours             Json     @default("{\"0\":[],\"1\":[[600,1140]],\"2\":[[600,1140]],\"3\":[[600,1140]],\"4\":[[600,1140]],\"5\":[[600,1140]],\"6\":[[600,1140]]}")
+  skipHolidays      Boolean  @default(true) // the organization's holiday list stops the clock too
+  helpCentre        Boolean  @default(false) // public articles of this business line on /help/<org>
+  helpTitle         String?
+  helpIntro         String?
+  ticketForm        Boolean  @default(true) // visitors can raise a ticket from the help centre
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  @@index([tenantId])
 }

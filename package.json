@@ -74,7 +74,8 @@
     "verify:languages": "node scripts/verify-languages.mjs",
     "verify:partners": "node scripts/verify-partners.mjs",
     "verify:tracking": "node scripts/verify-tracking.mjs",
-    "verify:currency": "node scripts/verify-currency.mjs"
+    "verify:currency": "node scripts/verify-currency.mjs",
+    "verify:helpcentre": "node scripts/verify-helpcentre.mjs"
   },
   "engines": {
     "node": ">=20"
