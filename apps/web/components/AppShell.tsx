@@ -48,6 +48,7 @@ const NAV: NavGroup[] = [
     { href: '/app/bulk', label: 'Bulk tools', icon: 'upload', perm: 'crm.lead.view' },
     { href: '/app/leads', label: 'Leads', icon: 'funnel', perm: 'crm.lead.view' },
     { href: '/app/lists', label: 'Lead lists', icon: 'list', perm: 'crm.lead.view' },
+    { href: '/app/grid', label: 'Spreadsheet view', icon: 'board', perm: 'crm.lead.view' },
     { href: '/app/customers', label: 'Customers', icon: 'hr', perm: 'crm.customer.view' },
     { href: '/app/calendar', label: 'Calendar & Tasks', icon: 'calendar', perm: 'crm.lead.view' },
     { href: '/app/booking', label: 'Booking links', icon: 'clock', perm: 'crm.booking.manage' },

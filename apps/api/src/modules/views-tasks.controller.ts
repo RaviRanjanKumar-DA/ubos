@@ -10,13 +10,26 @@ import { scopeFilter } from '../common/scope';
 import { visibleUserIds } from '../common/people';
 import { notify, validMentions } from '../common/notify';
 import { activity } from '../common/lead-ops';
+import { cleanGridLayout } from '@ubos/shared';
 
 const ViewBody = z.object({
   name: z.string().trim().min(2).max(60),
   workspaceId: z.string().uuid().nullable().optional(),
   query: z.record(z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long'),
-  columns: z.array(z.string().max(60)).max(30).default([]),
-  layout: z.enum(['list', 'board']).default('list'),
+  columns: z.array(z.string().max(60)).max(60).default([]),
+  layout: z.enum(['list', 'board', 'grid']).default('list'),
+  entity: z.enum(['lead', 'customer']).default('lead'),
+  grid: z.record(z.unknown()).refine((g) => JSON.stringify(g).length < 4000, 'Layout is too long').nullable().optional(),
+}).refine((v) => v.entity === 'lead' || v.layout === 'grid', { message: 'Customer views are grids', path: ['layout'] });
+const ViewQuery = z.object({ entity: z.enum(['lead', 'customer']).optional() });
+const ViewPatch = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
+  workspaceId: z.string().uuid().nullable().optional(),
+  query: z.record(z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long').optional(),
+  columns: z.array(z.string().max(60)).max(60).optional(),
+  layout: z.enum(['list', 'board', 'grid']).optional(),
+  entity: z.enum(['lead', 'customer']).optional(),
+  grid: z.record(z.unknown()).refine((g) => JSON.stringify(g).length < 4000, 'Layout is too long').nullable().optional(),
 });
 const ViewShare = z.object({ sharedRoleIds: z.array(z.string().uuid()).max(50) });
 const TaskBody = z.object({
@@ -48,10 +61,11 @@ export class ViewsTasksController {
 
   @Get('views')
   @RequirePermission('crm.lead.view')
-  views() {
+  views(@Query() query: unknown) {
+    const { entity } = parse(ViewQuery, query);
     return this.db.tenant(async (tx) => {
       const roleIds = await this.myRoleIds(tx);
-      const rows = await tx.savedView.findMany({ where: { OR: [{ ownerId: auth().userId }, { sharedRoleIds: { hasSome: roleIds } }] }, orderBy: { name: 'asc' } });
+      const rows = await tx.savedView.findMany({ where: { OR: [{ ownerId: auth().userId }, { sharedRoleIds: { hasSome: roleIds } }], ...(entity ? { entity } : {}) }, orderBy: { name: 'asc' } });
       const owners = new Map((await tx.user.findMany({ where: { id: { in: rows.map((r) => r.ownerId) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
       return rows
         .filter((v) => !v.workspaceId || auth().accessibleWorkspaceIds.includes(v.workspaceId))
@@ -65,18 +79,26 @@ export class ViewsTasksController {
     const input = parse(ViewBody, body);
     if (input.workspaceId && !auth().accessibleWorkspaceIds.includes(input.workspaceId)) throw new ForbiddenException({ code: 'WORKSPACE_FORBIDDEN', message: 'No access to this business line' });
     return this.db.tenant((tx) => tx.savedView.create({
-      data: { tenantId: tenantId(), ownerId: auth().userId, name: input.name, workspaceId: input.workspaceId ?? null, query: input.query as Prisma.InputJsonValue, columns: input.columns, layout: input.layout },
+      data: {
+        tenantId: tenantId(), ownerId: auth().userId, name: input.name, workspaceId: input.workspaceId ?? null, query: input.query as Prisma.InputJsonValue,
+        columns: input.columns, layout: input.layout, entity: input.entity,
+        grid: input.layout === 'grid' ? (cleanGridLayout(input.grid, input.columns) as unknown as Prisma.InputJsonValue) : undefined,
+      },
     }));
   }
 
   @Patch('views/:id')
   @RequirePermission('crm.lead.view')
   updateView(@Param('id') id: string, @Body() body: unknown) {
-    const input = parse(ViewBody.partial(), body);
+    const input = parse(ViewPatch, body);
     return this.db.tenant(async (tx) => {
-      await this.ownView(tx, id);
-      const { query, ...rest } = input;
-      return tx.savedView.update({ where: { id }, data: { ...rest, ...(query ? { query: query as Prisma.InputJsonValue } : {}) } });
+      const v = await this.ownView(tx, id);
+      const { query, grid, entity: _entity, ...rest } = input; // a view stays a lead or a customer view
+      const layout = input.layout ?? v.layout;
+      if (v.entity === 'customer' && layout !== 'grid') throw new BadRequestException({ code: 'INVALID_LAYOUT', message: 'Customer views are grids' });
+      const gridData = layout === 'grid' && (grid !== undefined || input.columns)
+        ? { grid: cleanGridLayout(grid ?? v.grid, input.columns ?? v.columns) as unknown as Prisma.InputJsonValue } : {};
+      return tx.savedView.update({ where: { id }, data: { ...rest, ...gridData, ...(query ? { query: query as Prisma.InputJsonValue } : {}) } });
     });
   }
 

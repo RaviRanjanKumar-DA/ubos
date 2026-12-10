@@ -25,7 +25,7 @@ interface Lead {
 }
 interface Person { id: string; name: string }
 export interface LabelRow { id: string; name: string; color: string; workspaceId: string | null }
-interface SavedView { id: string; name: string; isMine: boolean; owner: string | null; workspaceId: string | null; layout: 'list' | 'board'; sharedRoleIds: string[]; query: { quick?: Quick; adv?: Partial<Adv>; sort?: string } }
+interface SavedView { id: string; name: string; isMine: boolean; owner: string | null; workspaceId: string | null; layout: 'list' | 'board' | 'grid'; sharedRoleIds: string[]; query: { quick?: Quick; adv?: Partial<Adv>; sort?: string } }
 type Quick = { followUp: string; owner: string; q: string };
 type BulkAction = 'assign' | 'stage' | 'status' | 'remark' | 'follow_up' | 'labels';
 const SORTS: [string, string][] = [
@@ -115,13 +115,13 @@ function LeadsPage() {
   }, [version]);
 
   function loadLists() { api<{ lists: LeadListRow[] }>('/api/v1/lists').then((r) => setLists(r.lists.filter((l) => !l.isArchived))).catch(() => setLists([])); }
-  function loadViews() { api<SavedView[]>('/api/v1/views').then(setViews).catch(() => setViews([])); }
+  function loadViews() { api<SavedView[]>('/api/v1/views?entity=lead').then((v) => setViews(v.filter((x) => x.layout !== 'grid'))).catch(() => setViews([])); }
   function applyView(v: SavedView | null) {
     setActiveView(v?.id ?? '');
     setQuick({ ...EMPTY_Q, ...(v?.query.quick ?? {}) });
     setAdv({ ...EMPTY_ADV, ...(v?.query.adv ?? {}), cf: { ...(v?.query.adv?.cf ?? {}) } });
     setSort(v?.query.sort ?? 'created_desc');
-    setLayout(v?.layout ?? 'list');
+    setLayout(v?.layout === 'board' ? 'board' : 'list');
   }
   async function saveView(existing?: SavedView) {
     const name = existing ? existing.name : await askText('Name this view, e.g. "Hot leads this week"');
@@ -289,6 +289,7 @@ function LeadsPage() {
             <span className="row" style={{ gap: 0, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
               <button className={`btn sm ${layout === 'list' ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setLayout('list')} title="List" aria-label="List"><Icon name="list" className="ic" /></button>
               <button className={`btn sm ${layout === 'board' ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setLayout('board')} title="Board by stage" aria-label="Board by stage"><Icon name="board" className="ic" /></button>
+              <Link className="btn sm ghost" style={{ borderRadius: 0 }} href={`/app/grid${listId ? `?listId=${listId}` : ''}`} title="Spreadsheet view" aria-label="Spreadsheet view"><Icon name="checklist" className="ic" /></Link>
             </span>
           )}
           {ws && <button className={`btn sm ${nAdv ? '' : 'outline'}`} onClick={() => setShowFilters(true)}><Icon name="funnel" className="ic" /> Filters{nAdv ? ` (${nAdv})` : ''}</button>}

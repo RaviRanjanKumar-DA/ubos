@@ -1249,7 +1249,9 @@ model SavedView {
   name          String
   query         Json     // filters + sort as on the leads page
   columns       String[] @default([])
-  layout        String   @default("list") // list | board
+  layout        String   @default("list") // list | board | grid
+  entity        String   @default("lead") // lead | customer (customer views are grid only)
+  grid          Json?    // grid layout: frozen columns, group by, column widths
   sharedRoleIds String[] @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
