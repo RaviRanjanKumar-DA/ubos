@@ -7,6 +7,7 @@ import { api, ApiError, session } from '@/lib/api';
 import { Icon } from './Icon';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { Bell } from './Bell';
+import { useLive } from '@/lib/live';
 import { Search, PageLink } from './Search';
 
 export interface Me {
@@ -50,6 +51,7 @@ const NAV: NavGroup[] = [
     { href: '/app/lists', label: 'Lead lists', icon: 'list', perm: 'crm.lead.view' },
     { href: '/app/grid', label: 'Spreadsheet view', icon: 'board', perm: 'crm.lead.view' },
     { href: '/app/customers', label: 'Customers', icon: 'hr', perm: 'crm.customer.view' },
+    { href: '/app/chat', label: 'Team chat', icon: 'forum', perm: '' },
     { href: '/app/calendar', label: 'Calendar & Tasks', icon: 'calendar', perm: 'crm.lead.view' },
     { href: '/app/booking', label: 'Booking links', icon: 'clock', perm: 'crm.booking.manage' },
   ] },
@@ -159,6 +161,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Desktop: the side menu can be hidden for more room; remembered on this device.
   const [navHidden, setNavHidden] = useState(false);
   useEffect(() => { try { setNavHidden(localStorage.getItem('ubos.navHidden') === '1'); } catch { /* private window */ } }, []);
+  // Team chat unread count for the menu: on load, every minute, and soon after a live chat event.
+  const [chatUnread, setChatUnread] = useState(0);
+  const hasMeForChat = !!me;
+  const chatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadChatUnread = useCallback(() => { api<{ unread: number }>('/api/v1/chat/unread', { noWorkspace: true }).then((r) => setChatUnread(r.unread)).catch(() => undefined); }, []);
+  useEffect(() => {
+    if (!hasMeForChat) return;
+    loadChatUnread();
+    const t = setInterval(loadChatUnread, 60_000);
+    return () => clearInterval(t);
+  }, [hasMeForChat, loadChatUnread, pathname]);
+  useLive((e) => {
+    if (e.type !== 'chat.message' || !hasMeForChat) return;
+    if (chatTimer.current) clearTimeout(chatTimer.current);
+    chatTimer.current = setTimeout(loadChatUnread, 1500);
+  });
   const toggleMenu = () => {
     if (window.matchMedia('(max-width: 860px)').matches) return setOpen(!open);
     const next = !navHidden;
@@ -248,7 +266,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const can = (perm: string) => (perm.startsWith('feature:') ? me.features.includes(perm.slice(8)) : !!me.permissions[perm]);
   const hasOrgRole = me.roles.some((r) => r.workspaceId === null);
 
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !isLink(i) || can(i.perm)) })).filter((g) => g.items.length);
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !isLink(i) || !i.perm || can(i.perm)) })).filter((g) => g.items.length);
   // The closest matching link is the active one, so /app/hr/assets does not also light up /app/hr.
   const activeHref = groups.flatMap((g) => g.items).filter(isLink).map((i) => i.href).filter((h) => pathname === h || pathname.startsWith(`${h}/`)).sort((x, y) => y.length - x.length)[0];
   const pages: PageLink[] = groups.flatMap((g) => g.items.filter(isLink));
@@ -272,6 +290,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {isOpen && g.items.map((item) => (isLink(item) ? (
                   <Link key={item.href} href={item.href} className={`nav-item ${item.href === activeHref ? 'active' : ''}`} onClick={() => setOpen(false)}>
                     <Icon name={item.icon} /> {item.label}
+                    {item.href === '/app/chat' && chatUnread > 0 && <span className="nav-count" aria-label={`${chatUnread} unread`}>{chatUnread > 99 ? '99+' : chatUnread}</span>}
                   </Link>
                 ) : (
                   <div key={item.label} className="nav-item locked">

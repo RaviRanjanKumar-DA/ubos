@@ -66,7 +66,8 @@
     "verify:events": "node scripts/verify-events.mjs",
     "verify:field": "node scripts/verify-field.mjs",
     "verify:automations": "node scripts/verify-automations.mjs",
-    "verify:grid": "node scripts/verify-grid.mjs"
+    "verify:grid": "node scripts/verify-grid.mjs",
+    "verify:chat": "node scripts/verify-chat.mjs"
   },
   "engines": {
     "node": ">=20"

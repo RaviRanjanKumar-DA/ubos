@@ -1,5 +1,6 @@
 'use client';
 
+import { DiscussButton } from '@/components/chat/DiscussButton';
 import { LedgerLink } from '@/components/finance/LedgerLink';
 import { AccessPanel } from '@/components/access/AccessPanel';
 import { askConfirm } from '@/components/Dialogs';
@@ -74,6 +75,7 @@ export default function Customer360Page() {
           <div className="small muted">Customer since {new Date(c.createdAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}{c.primaryRm ? ` · Primary RM: ${c.primaryRm.name}` : ''}</div>
         </div>
         <div className="row">
+          <DiscussButton type="customer" id={c.id} className="btn outline" />
           {c.canEdit && <button className="btn outline" onClick={() => setEditing(true)}>Edit details</button>}
         </div>
       </div>

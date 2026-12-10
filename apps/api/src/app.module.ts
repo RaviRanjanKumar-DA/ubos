@@ -67,6 +67,7 @@ import { ContractsController } from './modules/contracts/contracts.controller';
 import { SigningController } from './modules/contracts/signing.controller';
 import { ForecastController } from './modules/analytics/forecast.controller';
 import { GridController } from './modules/grid.controller';
+import { ChatController } from './modules/chat/chat.controller';
 import { PortalController } from './modules/portal/portal.controller';
 import { PortalAdminController } from './modules/portal/portal-admin.controller';
 import { NotificationsSettingsController } from './modules/notifications-settings.controller';
@@ -131,7 +132,7 @@ class HealthController {
     HealthController, AuthController, WorkspacesController, LeadsController,
     IntegrationsController, AuditController, DashboardController, PlatformController,
     SecurityController, OAuthController, UsersController, RolesController, OrgController,
-    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, GridController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
+    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, GridController, ChatController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
     CustomActionsController, BillingController, SalesController, ProcessController, DealsController, DeveloperController, HooksController, PublicFormsController, PublicApiController, CallsController, CampaignsController, TicketsController, KbController, MobileController, WhatsAppController, MessagingController, UnsubscribeController, AutomationController,
   ],
   providers: [AiService, CampaignSender, SocialInboxService, 

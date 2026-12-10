@@ -1271,6 +1271,7 @@ model Task {
   dueAt       DateTime
   durationMin Int?
   location    String?   // address or meeting link
+  meetingUrl  String?   // video meeting link (Jitsi room made by UBOS, or a pasted Google Meet / Zoom / Teams link)
   assigneeId  String
   createdById String
   mentionIds  String[]  @default([])
@@ -1811,6 +1812,7 @@ model BookingLink {
   horizonDays Int       @default(30)
   hours       Json
   location    String?
+  meetingProvider String @default("none") // none | jitsi (a fresh video room for every booking)
   isActive    Boolean   @default(true)
   isArchived  Boolean   @default(false)
   bookings    Int       @default(0)
@@ -1838,6 +1840,7 @@ model Booking {
   startAt         DateTime
   endAt           DateTime
   status          String      @default("booked") // booked | cancelled | failed
+  meetingUrl      String?
   cancelTokenHash String
   cancelledAt     DateTime?
   createdAt       DateTime    @default(now())
@@ -3274,4 +3277,68 @@ model FieldVisit {
   @@index([tenantId, workspaceId, checkInAt])
   @@index([tenantId, userId, checkInAt])
   @@index([tenantId, leadId])
+}
+
+/** Team chat (slice 5.15): business-line and team channels, private groups, direct messages, and a chat about a record. */
+model ChatChannel {
+  id            String    @id @default(uuid())
+  tenantId      String
+  kind          String    // workspace | team | group | dm | record
+  name          String?
+  workspaceId   String?   // workspace channels (and groups made inside a business line)
+  teamId        String?   // team channels
+  recordType    String?   // lead | customer | ticket
+  recordId      String?
+  dmKey         String?   // the two user ids, sorted, for direct messages
+  topic         String?
+  isArchived    Boolean   @default(false)
+  createdById   String?
+  lastMessageAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  members       ChatMember[]
+  messages      ChatMessage[]
+
+  @@index([tenantId, kind])
+  @@index([tenantId, recordType, recordId])
+}
+
+/** Membership (groups, DMs) and read marks (every channel a person has opened). */
+model ChatMember {
+  id         String      @id @default(uuid())
+  tenantId   String
+  channelId  String
+  channel    ChatChannel @relation(fields: [channelId], references: [id])
+  userId     String
+  isMember   Boolean     @default(true) // false = read marks only (business-line, team and record chats need no membership)
+  lastReadAt DateTime    @default(now())
+  joinedAt   DateTime    @default(now())
+  leftAt     DateTime?
+  addedById  String?
+
+  @@unique([channelId, userId])
+  @@index([tenantId, userId])
+}
+
+model ChatMessage {
+  id         String      @id @default(uuid())
+  tenantId   String
+  channelId  String
+  channel    ChatChannel @relation(fields: [channelId], references: [id])
+  userId     String
+  kind       String      @default("text") // text | file | meeting | system
+  body       String?
+  mentionIds String[]    @default([])
+  replyToId  String?
+  fileKey    String?
+  fileName   String?
+  fileMime   String?
+  fileBytes  Int         @default(0)
+  meetingUrl String?
+  editedAt   DateTime?
+  removedAt  DateTime?   // hidden from the chat, kept for the record
+  removedById String?
+  createdAt  DateTime    @default(now())
+
+  @@index([tenantId, channelId, createdAt])
 }

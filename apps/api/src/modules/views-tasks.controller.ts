@@ -10,7 +10,11 @@ import { scopeFilter } from '../common/scope';
 import { visibleUserIds } from '../common/people';
 import { notify, validMentions } from '../common/notify';
 import { activity } from '../common/lead-ops';
-import { cleanGridLayout } from '@ubos/shared';
+import { cleanGridLayout, meetingProvider } from '@ubos/shared';
+import { newJitsiRoom } from './chat/chat.controller';
+
+/** The meeting link to store: a new Jitsi room, the pasted link, or none. */
+const meetingFrom = (m: string | null | undefined) => (m === 'jitsi' ? newJitsiRoom() : m || null);
 
 const ViewBody = z.object({
   name: z.string().trim().min(2).max(60),
@@ -42,6 +46,8 @@ const TaskBody = z.object({
   leadId: z.string().uuid().nullable().optional(),
   assigneeId: z.string().uuid().optional(),
   mentionIds: z.array(z.string().uuid()).max(20).optional(),
+  // Video meeting: "jitsi" makes a free room; otherwise a pasted https link (Google Meet, Zoom, Teams…); null removes it.
+  meeting: z.union([z.literal('jitsi'), z.string().trim().max(500).refine((u) => meetingProvider(u) !== null, 'Paste an https meeting link'), z.null()]).optional(),
 });
 const TaskPatch = TaskBody.partial().extend({ done: z.boolean().optional() });
 const TaskQuery = z.object({
@@ -160,7 +166,7 @@ export class ViewsTasksController {
         data: {
           tenantId: tenantId(), workspaceId: lead?.workspaceId ?? auth().workspaceId, leadId: lead?.id ?? null, type: input.type, title: input.title,
           notes: input.notes ?? null, dueAt: input.dueAt, durationMin: input.durationMin ?? null, location: input.location ?? null,
-          assigneeId, createdById: auth().userId, mentionIds: mentions,
+          assigneeId, createdById: auth().userId, mentionIds: mentions, meetingUrl: meetingFrom(input.meeting),
         },
       });
       if (lead) await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'task', data: { taskId: t.id, kind: t.type, title: t.title, dueAt: t.dueAt.toISOString() } }) });
@@ -182,10 +188,10 @@ export class ViewsTasksController {
         throw new ForbiddenException({ code: 'NOT_YOURS', message: 'Only the assignee, the creator or a manager can change this' });
       }
       if (input.assigneeId && input.assigneeId !== t.assigneeId) await this.assertAssignee(tx, input.assigneeId);
-      const { done, mentionIds: _m, leadId: _l, ...rest } = input;
+      const { done, mentionIds: _m, leadId: _l, meeting, ...rest } = input;
       const updated = await tx.task.update({
         where: { id },
-        data: { ...rest, ...(done !== undefined ? { doneAt: done ? new Date() : null } : {}), ...(input.dueAt && input.dueAt.getTime() !== t.dueAt.getTime() ? { remindedAt: null } : {}) },
+        data: { ...rest, ...(meeting !== undefined ? { meetingUrl: meeting === 'jitsi' && t.meetingUrl && meetingProvider(t.meetingUrl) === 'jitsi' ? t.meetingUrl : meetingFrom(meeting) } : {}), ...(done !== undefined ? { doneAt: done ? new Date() : null } : {}), ...(input.dueAt && input.dueAt.getTime() !== t.dueAt.getTime() ? { remindedAt: null } : {}) },
       });
       if (input.assigneeId && input.assigneeId !== t.assigneeId) {
         await notify(tx, [input.assigneeId], { type: 'assignment', title: `${auth().name} gave you a ${t.type}: ${updated.title}`, link: t.leadId ? `/app/leads/${t.leadId}` : '/app/calendar' });
@@ -210,7 +216,7 @@ export class ViewsTasksController {
       ]);
       const names = new Map((await tx.user.findMany({ where: { id: { in: [...tasks.map((t) => t.assigneeId), ...followUps.map((f) => f.userId)] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
       return [
-        ...(await this.out(tx, tasks)).map((t) => ({ kind: t.type, id: t.id, title: t.title, at: t.dueAt, durationMin: t.durationMin, done: !!t.doneAt, assignee: t.assignee, leadId: t.leadId, leadName: t.leadName, location: t.location })),
+        ...(await this.out(tx, tasks)).map((t) => ({ kind: t.type, id: t.id, title: t.title, at: t.dueAt, durationMin: t.durationMin, done: !!t.doneAt, assignee: t.assignee, leadId: t.leadId, leadName: t.leadName, location: t.location, meetingUrl: t.meetingUrl })),
         ...followUps.map((f) => ({ kind: 'follow_up', id: f.id, title: f.note || 'Follow-up call', at: f.dueAt, durationMin: null, done: !!f.doneAt, assignee: names.get(f.userId) ?? null, leadId: f.lead.id, leadName: f.lead.customer.name, location: null })),
       ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
     });

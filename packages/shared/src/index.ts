@@ -31,3 +31,4 @@ export * from './events';
 export * from './net';
 export * from './field';
 export * from './grid';
+export * from './chat';

@@ -9,7 +9,7 @@ import { useShell } from '@/components/AppShell';
 import { TaskDialog, TaskRow } from '@/components/TaskDialog';
 import { relTime } from '@/lib/workspace';
 
-interface CalEvent { kind: 'task' | 'meeting' | 'call' | 'follow_up'; id: string; title: string; at: string; durationMin: number | null; done: boolean; assignee: string | null; leadId: string | null; leadName: string | null; location: string | null }
+interface CalEvent { kind: 'task' | 'meeting' | 'call' | 'follow_up'; id: string; title: string; at: string; durationMin: number | null; done: boolean; assignee: string | null; leadId: string | null; leadName: string | null; location: string | null; meetingUrl?: string | null }
 type Person = { id: string; name: string };
 const KIND: Record<CalEvent['kind'], [string, string]> = { meeting: ['leads', 'Meeting'], task: ['tick', 'Task'], call: ['calls', 'Call'], follow_up: ['clock', 'Follow-up'] };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -148,6 +148,7 @@ export default function CalendarPage() {
             <div className="small muted"><Icon name={KIND[picked.kind][0]} className="ic" /> {KIND[picked.kind][1]}{picked.done ? ' · done' : ''}</div>
             <h2 style={{ marginTop: 4 }}>{picked.title}</h2>
             <p className="small">{new Date(picked.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'full', timeStyle: 'short' })}{picked.durationMin ? ` · ${picked.durationMin} min` : ''}</p>
+            {picked.meetingUrl && <p className="small"><a className="btn sm" href={picked.meetingUrl} target="_blank" rel="noreferrer">Join video meeting</a></p>}
             {picked.location && <p className="small"><Icon name="pin" className="ic" /> {/^https?:/.test(picked.location) ? <a href={picked.location} target="_blank" rel="noreferrer">{picked.location}</a> : picked.location}</p>}
             {picked.assignee && <p className="small muted">Assigned to {picked.assignee}</p>}
             <div className="row end">

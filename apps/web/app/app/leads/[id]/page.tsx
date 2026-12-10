@@ -14,6 +14,7 @@ import { LeadContracts } from '@/components/contracts/LeadContracts';
 import { LeadAttribution } from '@/components/LeadAttribution';
 import { LeadAssistant } from '@/components/ai/LeadAssistant';
 import { TaskDialog, TaskRow } from '@/components/TaskDialog';
+import { DiscussButton } from '@/components/chat/DiscussButton';
 import { Field, relTime, showValue, STATUS_TONE, WorkspaceSettings } from '@/lib/workspace';
 import type { CustomAction } from '@/components/CustomActions';
 import { DealsPanel } from '@/components/deals/DealsPanel';
@@ -140,6 +141,7 @@ function LeadPage() {
           <div className="small muted">
             {lead.mobile && (lead.mobile.includes('•') ? <span title="Masked for your role">{lead.mobile}</span> : <a href={`tel:${lead.mobile}`}>{lead.mobile}</a>)}{lead.email ? ` · ${lead.email}` : ''}{lead.alternateEmails?.length ? ` (+${lead.alternateEmails.length} email)` : ''}{lead.city ? ` · ${lead.city}` : ''}
             {' · '}<Link href={`/app/customers/${lead.customerId}`}>Customer {lead.customerCode} (360°)</Link>
+            {' · '}<DiscussButton type="lead" id={lead.id} className="link-btn" />
           </div>
           <div className="lead-labels">
           {lead.labelIds.map((lid) => labels.find((x) => x.id === lid)).filter(Boolean).map((x) => <span key={x!.id} className="lbl" style={{ background: x!.color }}>{x!.name}</span>)}
@@ -504,7 +506,7 @@ function TasksCard({ lead, people, onChange }: { lead: LeadDetail; people: { id:
           <input type="checkbox" checked={!!t.doneAt} aria-label={`Done: ${t.title}`} onChange={() => api(`/api/v1/tasks/${t.id}`, { method: 'PATCH', body: { done: !t.doneAt }, workspace: lead.workspace.id }).then(() => { load(); onChange(); })} />
           <div style={{ minWidth: 0, flex: 1, opacity: t.doneAt ? 0.55 : 1 }}>
             <button className="link-btn" onClick={() => setDialog(t)} style={{ textDecoration: t.doneAt ? 'line-through' : undefined }}><Icon name={t.type === 'meeting' ? 'leads' : t.type === 'call' ? 'calls' : 'tick'} className="ic" /> {t.title}</button>
-            <div className="small muted"><span style={{ color: t.overdue ? 'var(--bad)' : undefined }}>{new Date(t.dueAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</span>{t.location ? ` · ${t.location}` : ''}{t.assigneeId !== me.user.id ? ` · ${t.assignee}` : ''}</div>
+            <div className="small muted"><span style={{ color: t.overdue ? 'var(--bad)' : undefined }}>{new Date(t.dueAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</span>{t.location ? ` · ${t.location}` : ''}{t.assigneeId !== me.user.id ? ` · ${t.assignee}` : ''}{t.meetingUrl && !t.doneAt && <> · <a href={t.meetingUrl} target="_blank" rel="noreferrer">Join video</a></>}</div>
           </div>
         </div>
       ))}

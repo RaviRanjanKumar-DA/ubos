@@ -1,5 +1,6 @@
 'use client';
 
+import { DiscussButton } from '@/components/chat/DiscussButton';
 import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
@@ -65,7 +66,7 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
           <h1>#{t.number} {t.subject}</h1>
           <p className="small muted page-note">Raised by {t.createdBy} · {when(t.createdAt)}</p>
         </div>
-        <SlaBadge sla={t.sla} status={t.status} />
+        <div className="row"><DiscussButton type="ticket" id={t.id} /><SlaBadge sla={t.sla} status={t.status} /></div>
       </div>
       {err && <div className="error">{err}</div>}
       <div className="ticket-layout">

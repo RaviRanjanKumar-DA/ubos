@@ -10,7 +10,7 @@ import { Menu } from '@/components/Menu';
 import { PickWorkspace } from '@/components/PickWorkspace';
 
 type Hours = Record<string, [number, number][]>;
-interface BLink { id: string; slug: string; title: string; description: string | null; hostId: string; hostName: string; durationMin: number; bufferMin: number; noticeHours: number; horizonDays: number; hours: Hours; location: string | null; isActive: boolean; bookings: number; upcoming: number; path: string }
+interface BLink { id: string; slug: string; title: string; description: string | null; hostId: string; hostName: string; durationMin: number; bufferMin: number; noticeHours: number; horizonDays: number; hours: Hours; location: string | null; meetingProvider?: string; isActive: boolean; bookings: number; upcoming: number; path: string }
 interface Options { canPickHost: boolean; me: string; hosts: { id: string; name: string }[] }
 interface Entry { id: string; name: string; mobile: string | null; email: string | null; note: string | null; startAt: string; status: string; leadId: string | null }
 
@@ -20,7 +20,7 @@ const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 
-interface Draft { id: string | null; title: string; description: string; hostId: string; durationMin: number; bufferMin: number; noticeHours: number; horizonDays: number; hours: Hours; location: string }
+interface Draft { id: string | null; title: string; description: string; hostId: string; durationMin: number; bufferMin: number; noticeHours: number; horizonDays: number; hours: Hours; location: string; meetingProvider: 'none' | 'jitsi' }
 
 export default function BookingPage() {
   const { me, version } = useShell();
@@ -42,8 +42,8 @@ export default function BookingPage() {
   const copy = async (l: BLink) => { try { await navigator.clipboard.writeText(full(l)); setMsg({ type: 'notice', text: 'Link copied.' }); } catch { setMsg({ type: 'notice', text: full(l) }); } };
   const run = async (fn: () => Promise<unknown>, text: string) => { setMsg(null); try { await fn(); setMsg({ type: 'notice', text }); load(); return true; } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); return false; } };
   const patch = (l: BLink, body: object, text: string) => run(() => api(`/api/v1/booking-links/${l.id}`, { method: 'PATCH', body }), text);
-  const blank = (): Draft => ({ id: null, title: '', description: '', hostId: opts?.me ?? '', durationMin: 30, bufferMin: 0, noticeHours: 4, horizonDays: 30, hours: DEFAULT_HOURS, location: '' });
-  const open = (l: BLink): Draft => ({ id: l.id, title: l.title, description: l.description ?? '', hostId: l.hostId, durationMin: l.durationMin, bufferMin: l.bufferMin, noticeHours: l.noticeHours, horizonDays: l.horizonDays, hours: l.hours, location: l.location ?? '' });
+  const blank = (): Draft => ({ id: null, title: '', description: '', hostId: opts?.me ?? '', durationMin: 30, bufferMin: 0, noticeHours: 4, horizonDays: 30, hours: DEFAULT_HOURS, location: '', meetingProvider: 'none' });
+  const open = (l: BLink): Draft => ({ id: l.id, title: l.title, description: l.description ?? '', hostId: l.hostId, durationMin: l.durationMin, bufferMin: l.bufferMin, noticeHours: l.noticeHours, horizonDays: l.horizonDays, hours: l.hours, location: l.location ?? '', meetingProvider: l.meetingProvider === 'jitsi' ? 'jitsi' : 'none' });
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -70,7 +70,7 @@ export default function BookingPage() {
               <h2>{l.title}</h2>
               <span className={`badge ${l.isActive ? 'ok' : 'grey'}`}>{l.isActive ? 'On' : 'Off'}</span>
             </div>
-            <div className="small muted">{l.hostName} · {l.durationMin} minutes{l.location ? ` · ${l.location}` : ''}</div>
+            <div className="small muted">{l.hostName} · {l.durationMin} minutes{l.location ? ` · ${l.location}` : ''}{l.meetingProvider === 'jitsi' ? ' · video meeting' : ''}</div>
             <div className="small book-count"><b>{l.upcoming}</b> upcoming · <b>{l.bookings}</b> booked in all</div>
             <div className="book-url small">{l.path}</div>
             <div className="row book-actions">
@@ -95,6 +95,7 @@ export default function BookingPage() {
             <div className="field"><label htmlFor="bd">Description (optional)</label><textarea id="bd" className="input" rows={2} maxLength={1000} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></div>
             {opts?.canPickHost && <div className="field"><label htmlFor="bh">Who is being booked</label><select id="bh" className="input" value={edit.hostId} onChange={(e) => setEdit({ ...edit, hostId: e.target.value })}>{opts.hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></div>}
             <div className="field"><label htmlFor="bl">Where (address or video link, optional)</label><input id="bl" className="input" maxLength={300} value={edit.location} onChange={(e) => setEdit({ ...edit, location: e.target.value })} /></div>
+            <label className="row small" style={{ marginBottom: 12 }}><input type="checkbox" checked={edit.meetingProvider === 'jitsi'} onChange={(e) => setEdit({ ...edit, meetingProvider: e.target.checked ? 'jitsi' : 'none' })} /> Video meeting: give every booking its own free video room (Jitsi), sent in the confirmation email</label>
             <div className="book-nums">
               <div className="field"><label htmlFor="bm">Length</label><select id="bm" className="input" value={edit.durationMin} onChange={(e) => setEdit({ ...edit, durationMin: Number(e.target.value) })}>{[15, 30, 45, 60, 90, 120].map((n) => <option key={n} value={n}>{n} minutes</option>)}</select></div>
               <div className="field"><label htmlFor="bb">Gap between meetings</label><select id="bb" className="input" value={edit.bufferMin} onChange={(e) => setEdit({ ...edit, bufferMin: Number(e.target.value) })}>{[0, 5, 10, 15, 30, 60].map((n) => <option key={n} value={n}>{n ? `${n} minutes` : 'None'}</option>)}</select></div>

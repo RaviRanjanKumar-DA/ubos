@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Ip, NotFoundException, Param, Post, Put, Query, Req, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { chatUnread } from '../chat/chat.controller';
 import { DbService } from '../../common/db.service';
 import { ctx } from '../../common/context';
 import { parse } from '../../common/errors';
@@ -85,8 +86,9 @@ export class MobileController {
       ]);
       await tx.dialRequest.updateMany({ where: { id: { in: dials.map((x) => x.id) } }, data: { status: 'picked', pickedAt: now } });
       await tx.device.update({ where: { id: d.id }, data: { lastSyncAt: now, lastSeenAt: now } });
+      const chat = await chatUnread(tx);
       return {
-        serverTime: now, dispositionRequired: !!settings?.dispositionRequired,
+        serverTime: now, chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? '').replace(/\/+$/, '')}/app/chat` }, dispositionRequired: !!settings?.dispositionRequired,
         // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
         captureUnknown: !!settings?.unknownCallerWorkspaceId,
         leads: leads.map((l) => ({

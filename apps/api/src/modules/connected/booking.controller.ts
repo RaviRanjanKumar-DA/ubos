@@ -12,6 +12,8 @@ import { Mailer } from '../../auth/mailer';
 import { randomToken, sha256 } from '../../auth/crypto';
 import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
 import { webBase } from './providers';
+import { jitsiRoomUrl } from '@ubos/shared';
+import { jitsiBase } from '../chat/chat.controller';
 
 const IST_MIN = 330;
 const Range = z.tuple([z.number().int().min(0).max(1440), z.number().int().min(0).max(1440)]).refine(([a, b]) => a < b, 'A start time must be before its end time');
@@ -20,6 +22,7 @@ const LinkBody = z.object({
   title: z.string().trim().min(2).max(120), description: z.string().trim().max(1000).nullable().optional(), hostId: z.string().uuid().optional(),
   durationMin: z.number().int().refine((n) => [15, 30, 45, 60, 90, 120].includes(n), 'Choose a listed duration').default(30), bufferMin: z.number().int().min(0).max(120).default(0),
   noticeHours: z.number().int().min(0).max(720).default(4), horizonDays: z.number().int().min(1).max(90).default(30), hours: Hours, location: z.string().trim().max(300).nullable().optional(),
+  meetingProvider: z.enum(['none', 'jitsi']).optional(), // jitsi: every booking gets its own free video room
 });
 const LinkPatch = LinkBody.partial().extend({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() });
 const BookBody = z.object({
@@ -206,7 +209,7 @@ export class PublicBookingController {
       if (!host?.isActive) throw new NotFoundException({ code: 'LINK_NOT_FOUND', message: 'This booking page is not available' });
       const now = new Date();
       const days = buildSlots(l as unknown as SlotRules, await busyFor(tx, l.hostId, now, l.horizonDays), now);
-      return { organization: t.name, title: l.title, description: l.description, durationMin: l.durationMin, location: l.location, host: host.name, days };
+      return { organization: t.name, title: l.title, description: l.description, durationMin: l.durationMin, location: l.location, video: l.meetingProvider === 'jitsi', host: host.name, days };
     }));
   }
 
@@ -227,7 +230,7 @@ export class PublicBookingController {
         const free = buildSlots(l as unknown as SlotRules, await busyFor(tx, l.hostId, now, l.horizonDays), now).some((d) => d.slots.includes(input.startAt.toISOString()));
         if (!free) throw new ConflictException({ code: 'SLOT_TAKEN', message: 'That time is no longer free. Please choose another.' });
         const booking = await tx.booking.create({
-          data: { tenantId: t.id, linkId: l.id, hostId: l.hostId, name: input.name, mobile: input.mobile || null, email: input.email?.toLowerCase() || null, note: input.note || null, startAt: input.startAt, endAt: new Date(input.startAt.getTime() + l.durationMin * 60_000), cancelTokenHash: sha256(token) },
+          data: { tenantId: t.id, linkId: l.id, hostId: l.hostId, meetingUrl: l.meetingProvider === 'jitsi' ? jitsiRoomUrl(jitsiBase(), t.slug, randomToken(12)) : null, name: input.name, mobile: input.mobile || null, email: input.email?.toLowerCase() || null, note: input.note || null, startAt: input.startAt, endAt: new Date(input.startAt.getTime() + l.durationMin * 60_000), cancelTokenHash: sha256(token) },
         });
         return { l, booking };
       });
@@ -243,7 +246,7 @@ export class PublicBookingController {
       await this.db.tenant(async (tx) => {
         const lead = await tx.lead.findUniqueOrThrow({ where: { id: out.leadId! } });
         const task = await tx.task.create({
-          data: { tenantId: t.id, workspaceId: l.workspaceId, leadId: lead.id, type: 'meeting', title: `${l.title}: ${input.name}`.slice(0, 200), notes: input.note || null, dueAt: booking.startAt, durationMin: l.durationMin, location: l.location, assigneeId: l.hostId, createdById: l.hostId },
+          data: { tenantId: t.id, workspaceId: l.workspaceId, leadId: lead.id, type: 'meeting', title: `${l.title}: ${input.name}`.slice(0, 200), notes: input.note || null, dueAt: booking.startAt, durationMin: l.durationMin, location: l.location, meetingUrl: booking.meetingUrl, assigneeId: l.hostId, createdById: l.hostId },
         });
         await tx.booking.update({ where: { id: booking.id }, data: { leadId: lead.id, taskId: task.id } });
         await tx.bookingLink.update({ where: { id: l.id }, data: { bookings: { increment: 1 } } });
@@ -253,9 +256,9 @@ export class PublicBookingController {
       });
       if (input.email) {
         const cancelUrl = `${webBase()}/b/${t.slug}/cancel/${token}`;
-        await this.mailer.send(input.email, `Your meeting is booked: ${l.title}`, [`Hello ${input.name},`, '', `Your meeting with ${t.name} is booked for ${istText(booking.startAt)} IST (${l.durationMin} minutes).`, l.location ? `Where: ${l.location}` : '', '', `To cancel: ${cancelUrl}`].filter((x, i, a) => x || a[i - 1]).join('\n')).catch(() => undefined);
+        await this.mailer.send(input.email, `Your meeting is booked: ${l.title}`, [`Hello ${input.name},`, '', `Your meeting with ${t.name} is booked for ${istText(booking.startAt)} IST (${l.durationMin} minutes).`, l.location ? `Where: ${l.location}` : '', booking.meetingUrl ? `Join the video meeting: ${booking.meetingUrl}` : '', '', `To cancel: ${cancelUrl}`].filter((x, i, a) => x || a[i - 1]).join('\n')).catch(() => undefined);
       }
-      return { ok: true, startAt: booking.startAt, cancelToken: token };
+      return { ok: true, startAt: booking.startAt, cancelToken: token, meetingUrl: booking.meetingUrl };
     });
   }
 }
