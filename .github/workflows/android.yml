@@ -19,7 +19,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # The Ubuntu runner ships the Android SDK; the Android Gradle plugin downloads a missing platform by itself.
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: chmod +x gradlew
       - name: Build and unit-test the debug app
         run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
