@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { randomUUID, timingSafeEqual } from 'crypto';
+import { pickTemplateVersion } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { activity } from '../../common/lead-ops';
 import { live } from '../../common/live';
@@ -39,9 +40,11 @@ export class MessagingService {
   /** Sends one template to one lead; refuses opted-out customers; records the message and the lead's journey. */
   async send(tenantId: string, leadId: string, templateId: string, userId: string, broadcastId?: string) {
     const prep = await this.db.tenant(async (tx) => {
-      const t = await tx.messageTemplate.findFirst({ where: { id: templateId, isArchived: false, channel: { in: ['sms', 'email'] } } });
-      if (!t) throw new BadRequestException({ code: 'TEMPLATE_NOT_FOUND', message: 'Choose an active template' });
+      const chosen = await tx.messageTemplate.findFirst({ where: { id: templateId, isArchived: false, channel: { in: ['sms', 'email'] } } });
+      if (!chosen) throw new BadRequestException({ code: 'TEMPLATE_NOT_FOUND', message: 'Choose an active template' });
       const lead = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, include: { customer: true } });
+      // 6.2: the version of this template in the customer's language, when there is one.
+      const t = lead.customer.language ? pickTemplateVersion(chosen, await tx.messageTemplate.findMany({ where: { channel: chosen.channel, name: chosen.name, isArchived: false } }), lead.customer.language) : chosen;
       const c = lead.customer;
       const address = t.channel === 'sms' ? c.mobile?.replace(/\D/g, '') : c.email?.toLowerCase();
       if (!address) throw new BadRequestException({ code: 'NO_ADDRESS', message: `${c.name} has no ${t.channel === 'sms' ? 'mobile number' : 'email address'}` });

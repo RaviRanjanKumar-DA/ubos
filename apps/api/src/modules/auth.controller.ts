@@ -212,15 +212,16 @@ export class AuthController {
   async me() {
     const a = auth();
     const t = ctx().tenant!;
-    const { workspaces, sub } = await this.db.tenant(async (tx) => ({
+    const { workspaces, sub, language } = await this.db.tenant(async (tx) => ({
+      language: (await tx.user.findUnique({ where: { id: a.userId }, select: { language: true } }))?.language ?? null,
       workspaces: await tx.workspace.findMany({
         where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true },
       }),
       sub: await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } }),
     }));
     return {
-      user: { id: a.userId, name: a.name, email: a.email },
-      tenant: { name: t.name, slug: t.slug, status: t.status, plan: sub?.plan.name, trialEndsAt: sub?.trialEndsAt, billing: sub && t.status !== 'active' ? billingState(sub, (await this.db.platform.platformSetting.findUnique({ where: { id: 'default' } }))?.graceDays ?? 7) : null },
+      user: { id: a.userId, name: a.name, email: a.email, language },
+      tenant: { name: t.name, slug: t.slug, status: t.status, defaultLanguage: (await this.db.platform.tenant.findUnique({ where: { id: t.id }, select: { defaultLanguage: true } }))?.defaultLanguage ?? 'en', plan: sub?.plan.name, trialEndsAt: sub?.trialEndsAt, billing: sub && t.status !== 'active' ? billingState(sub, (await this.db.platform.platformSetting.findUnique({ where: { id: 'default' } }))?.graceDays ?? 7) : null },
       roles: a.assignments.map((r) => ({ role: r.roleName, workspaceId: r.workspaceId })),
       workspaces,
       currentWorkspaceId: a.workspaceId,

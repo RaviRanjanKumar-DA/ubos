@@ -7,6 +7,12 @@ import { API_URL } from '@/lib/api';
 interface Info { organization: string; greeting: string; color: string }
 interface Msg { id: string; from: 'you' | 'them'; text: string | null; options: string[]; at: string }
 
+/** The website's tracking script passes its visitor id in ?vid=, so the chat's lead gets the pages seen before. */
+function visitorId() {
+  const v = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('vid');
+  return v && /^[A-Za-z0-9-]{16,64}$/.test(v) ? { _vid: v } : {};
+}
+
 /** The chat window a website visitor sees (inside the site's chat button). */
 export default function WebChatPage() {
   const { org, key } = useParams<{ org: string; key: string }>();
@@ -40,7 +46,7 @@ export default function WebChatPage() {
     e.preventDefault();
     setBusy(true); setErr('');
     try {
-      const r = await fetch(`${base}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) });
+      const r = await fetch(`${base}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, ...visitorId() }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) setErr(b.message ?? 'Please check your details.');
       else { setToken(b.token); try { localStorage.setItem(store, b.token); } catch { /* ignore */ } }

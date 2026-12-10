@@ -6,7 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { fromIstInput, toIstInput } from '@/lib/ist';
 
 export interface TaskRow {
-  id: string; type: 'task' | 'meeting' | 'call'; title: string; notes: string | null; dueAt: string; durationMin: number | null; location: string | null;
+  id: string; type: 'task' | 'meeting' | 'call'; title: string; notes: string | null; dueAt: string; durationMin: number | null; location: string | null; meetingUrl?: string | null;
   leadId: string | null; leadName: string | null; assigneeId: string; assignee: string | null; createdBy: string | null; doneAt: string | null; overdue: boolean;
 }
 type Person = { id: string; name: string };
@@ -20,6 +20,7 @@ export function TaskDialog({ task, leadId, leadName, people, canAssign, meId, de
   const [f, setF] = useState({
     type: task?.type ?? 'task', title: task?.title ?? '', notes: task?.notes ?? '', dueAt: toIstInput(task ? new Date(task.dueAt) : start),
     durationMin: String(task?.durationMin ?? 30), location: task?.location ?? '', assigneeId: task?.assigneeId ?? meId,
+    video: task?.meetingUrl ? (/meet\.jit\.si|jitsi/.test(task.meetingUrl) ? 'jitsi' : 'link') : 'none', videoLink: task?.meetingUrl && !/meet\.jit\.si|jitsi/.test(task.meetingUrl) ? task.meetingUrl : '',
   });
   const [mentions, setMentions] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -32,6 +33,7 @@ export function TaskDialog({ task, leadId, leadName, people, canAssign, meId, de
     const body = {
       type: f.type, title: f.title, notes: f.notes || null, dueAt: fromIstInput(f.dueAt).toISOString(),
       durationMin: f.type === 'task' ? null : Number(f.durationMin) || null, location: f.location || null, assigneeId: f.assigneeId,
+      ...(f.type === 'meeting' ? { meeting: f.video === 'jitsi' ? 'jitsi' : f.video === 'link' ? f.videoLink.trim() : null } : task?.meetingUrl ? { meeting: null } : {}),
       ...(task ? {} : { leadId: leadId ?? null, mentionIds: mentions }),
     };
     try {
@@ -63,7 +65,19 @@ export function TaskDialog({ task, leadId, leadName, people, canAssign, meId, de
               </select>
             </div>
           )}
-          {f.type === 'meeting' && <div className="field" style={{ gridColumn: '1 / -1' }}><label>Place or meeting link</label><input className="input" value={f.location} onChange={set('location')} placeholder="Address, Google Meet or Zoom link" /></div>}
+          {f.type === 'meeting' && <div className="field" style={{ gridColumn: '1 / -1' }}><label>Place (optional)</label><input className="input" value={f.location} onChange={set('location')} placeholder="Address, or leave empty for a video meeting" /></div>}
+          {f.type === 'meeting' && (
+            <div className="field" style={{ gridColumn: '1 / -1' }}>
+              <label>Video meeting</label>
+              <select className="input" value={f.video} onChange={set('video')}>
+                <option value="none">No video meeting</option>
+                <option value="jitsi">Make a free video room (Jitsi, no account needed)</option>
+                <option value="link">Paste a Google Meet, Zoom or Teams link</option>
+              </select>
+              {f.video === 'link' && <input className="input" style={{ marginTop: 6 }} type="url" required pattern="https://.*" value={f.videoLink} onChange={set('videoLink')} placeholder="https://meet.google.com/…" />}
+              {task?.meetingUrl && f.video !== 'none' && <div className="small" style={{ marginTop: 6 }}><a href={task.meetingUrl} target="_blank" rel="noreferrer">Join: {task.meetingUrl}</a></div>}
+            </div>
+          )}
           <div className="field">
             <label>Assigned to</label>
             {canAssign && people.length ? (

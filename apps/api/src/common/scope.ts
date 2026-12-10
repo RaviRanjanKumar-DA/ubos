@@ -44,3 +44,37 @@ export async function coveredUserIds(tx: Tx, userId: string) {
   const rows = await tx.userCover.findMany({ where: { coverUserId: userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, select: { userId: true } });
   return rows.map((r) => r.userId);
 }
+
+/** Tickets a person may see or work on with `perm` (support.ticket.view / work), by the permission's scope. */
+export async function ticketScope(tx: Tx, perm: PermissionKey): Promise<Prisma.TicketWhereInput> {
+  const a = auth();
+  const s = a.permissions[perm];
+  if (!s) return { id: '__none__' };
+  const base: Prisma.TicketWhereInput = a.workspaceId ? { workspaceId: a.workspaceId } : { workspaceId: { in: a.accessibleWorkspaceIds } };
+  if (s === 'WORKSPACE' || s === 'ORGANIZATION') return base;
+  let people = [a.userId, ...(await coveredUserIds(tx, a.userId))];
+  if (s !== 'OWN') {
+    const me = await tx.user.findUnique({ where: { id: a.userId }, include: { team: { include: { department: true } } } });
+    if (me?.team) {
+      const teamWhere: Prisma.TeamWhereInput = s === 'TEAM' ? { id: me.team.id } : s === 'DEPARTMENT' ? { departmentId: me.team.departmentId } : { department: { branchId: me.team.department.branchId } };
+      people = [...people, ...(await tx.user.findMany({ where: { team: teamWhere }, select: { id: true } })).map((u) => u.id)];
+    }
+  }
+  return { ...base, OR: [{ assigneeId: null }, { assigneeId: { in: people } }, { createdById: a.userId }] };
+}
+
+/**
+ * The people whose records a data scope covers, for records with an owner (custom modules): null means everyone
+ * in the business lines (WORKSPACE / ORGANIZATION). Covered colleagues count as the person's own.
+ */
+export async function scopedPeople(tx: Tx, scope: string | undefined): Promise<string[] | null> {
+  const a = auth();
+  if (!scope) return [];
+  if (scope === 'WORKSPACE' || scope === 'ORGANIZATION') return null;
+  const people = [a.userId, ...(await coveredUserIds(tx, a.userId))];
+  if (scope === 'OWN') return people;
+  const me = await tx.user.findUnique({ where: { id: a.userId }, include: { team: { include: { department: true } } } });
+  if (!me?.team) return people;
+  const teamWhere: Prisma.TeamWhereInput = scope === 'TEAM' ? { id: me.team.id } : scope === 'DEPARTMENT' ? { departmentId: me.team.departmentId } : { department: { branchId: me.team.department.branchId } };
+  return [...new Set([...people, ...(await tx.user.findMany({ where: { team: teamWhere }, select: { id: true } })).map((u) => u.id)])];
+}

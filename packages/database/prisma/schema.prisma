@@ -48,6 +48,7 @@ model Tenant {
   gstin         String?
   timezone      String          @default("Asia/Kolkata")
   currency      String          @default("INR")
+  defaultLanguage String        @default("en") // screen language when a person has not picked one (6.2)
   isInternal    Boolean         @default(false) // true for Tenant #1 (your own company)
   deployment    String          @default("shared") // shared | dedicated | onprem
   dbConnectionRef String?       // for dedicated databases
@@ -369,6 +370,7 @@ model User {
 
   @@unique([tenantId, email])
   @@unique([tenantId, username])
+  language    String?  // screen language (6.2); null = organization default
 }
 
 // One-time login codes sent by email ("Sign in with email code"). Only a hash of the code is stored.
@@ -401,6 +403,7 @@ model Role {
   tenantId    String
   name        String           // any custom name, e.g. "Content Creator"
   isTemplate  Boolean          @default(false)
+  maxDiscountPct Int?             // own discount allowed on quotes without approval; null = business line default (5.17)
   permissions RolePermission[]
   fieldRules  FieldRule[]
   users       UserRole[]
@@ -477,6 +480,7 @@ model Customer {
   panHash      String?           // keyed hash, lets us find the same PAN without decrypting
   aadhaarLast4 String?           // full number never stored by default
   primaryRmId  String?
+  priceGroup   String?           // price group (e.g. Dealer); picks the matching price list on quotes (5.17)
   customFields Json?
   erasedAt     DateTime? // personal data removed on an erasure request (DPDP); the record stays for counts and legal documents
   erasedById   String?
@@ -493,6 +497,13 @@ model Customer {
   @@index([tenantId, mobile])
   @@index([tenantId, email])
   @@index([tenantId, panHash])
+  language    String?  // preferred language for messages (6.2); picks the template version in this language
+  company       String?   // company name (typed, or guessed from a business email domain) (6.4)
+  companyDomain String?
+  gstLegalName  String?   // from the GST lookup provider, when one is set up
+  gstTradeName  String?
+  gstStatus     String?   // Active | Cancelled | Suspended ...
+  enrichedAt    DateTime?
 }
 
 // History of customer merges; keeps what is needed to undo a merge.
@@ -567,9 +578,11 @@ model Lead {
   expectedCloseAt  DateTime?  // forecast: when the owner expects it to close
   forecastCategory String?    // commit | best_case | pipeline | omitted; null = pipeline
 
+  partnerId       String?    // 6.3: the partner or dealer who brought this lead
   @@index([tenantId, workspaceId, pipelineId, stageId])
   @@index([tenantId, ownerId])
   @@index([tenantId, nextFollowUpAt])
+  @@index([tenantId, partnerId])
   @@index([tenantId, deletedAt])
   @@index([tenantId, expectedCloseAt])
   invoices        Invoice[]
@@ -659,6 +672,8 @@ model Package {
   photoKey        String?
   photoType       String?
   brochureUrl     String?
+  priceTiers      Json    @default("[]") // volume prices on the MRP: [{ minQty, pricePaise }] (5.17)
+  suggestIds      String[] @default([]) // products to suggest on a quote with this one
   priceItems  PriceListItem[]
 }
 
@@ -671,6 +686,7 @@ model PriceList {
   isDefault   Boolean         @default(false)
   validFrom   DateTime?
   validTo     DateTime?
+  customerGroup String?   // customers in this group get this list on new quotes (5.17)
   isArchived  Boolean         @default(false)
   createdAt   DateTime        @default(now())
   items       PriceListItem[]
@@ -687,8 +703,29 @@ model PriceListItem {
   package       Package   @relation(fields: [packageId], references: [id])
   pricePaise    Int
   minPricePaise Int?      // lowest price a rep may offer without approval
+  tiers         Json      @default("[]") // volume prices: [{ minQty, pricePaise }]
 
   @@unique([priceListId, packageId])
+}
+
+// Products sold together for a percentage off (5.17). items: [{ packageId, qty }].
+model Bundle {
+  id          String    @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  name        String
+  description String?
+  items       Json      @default("[]")
+  discountPct Float
+  validFrom   DateTime?
+  validTo     DateTime?
+  isActive    Boolean   @default(true)
+  isArchived  Boolean   @default(false)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, workspaceId])
 }
 
 // Quote / proposal made from a lead.
@@ -704,6 +741,9 @@ model Quote {
   validUntil    DateTime?
   subtotalPaise Int         @default(0) // list value before discount
   discountPaise Int         @default(0)
+  ruleDiscountPaise Int    @default(0) // part of the discount from automatic rules (5.17)
+  ownDiscountPct Float     @default(0) // the salesperson's own discount, % of the rule value
+  limitPct      Int?        // the limit it was checked against
   taxPaise      Int         @default(0)
   totalPaise    Int         @default(0)
   notes         String?
@@ -731,6 +771,8 @@ model QuoteItem {
   qty            Int     @default(1)
   listPricePaise Int     // price-list / MRP unit price
   pricePaise     Int     // offered unit price
+  rulePricePaise Int?    // price after automatic rules (tier, bundle) (5.17)
+  ruleNote       String?
   gstRate        Float   @default(0)
   position       Int     @default(0)
 }
@@ -1249,7 +1291,9 @@ model SavedView {
   name          String
   query         Json     // filters + sort as on the leads page
   columns       String[] @default([])
-  layout        String   @default("list") // list | board
+  layout        String   @default("list") // list | board | grid
+  entity        String   @default("lead") // lead | customer (customer views are grid only)
+  grid          Json?    // grid layout: frozen columns, group by, column widths
   sharedRoleIds String[] @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -1269,6 +1313,7 @@ model Task {
   dueAt       DateTime
   durationMin Int?
   location    String?   // address or meeting link
+  meetingUrl  String?   // video meeting link (Jitsi room made by UBOS, or a pasted Google Meet / Zoom / Teams link)
   assigneeId  String
   createdById String
   mentionIds  String[]  @default([])
@@ -1809,6 +1854,7 @@ model BookingLink {
   horizonDays Int       @default(30)
   hours       Json
   location    String?
+  meetingProvider String @default("none") // none | jitsi (a fresh video room for every booking)
   isActive    Boolean   @default(true)
   isArchived  Boolean   @default(false)
   bookings    Int       @default(0)
@@ -1836,6 +1882,7 @@ model Booking {
   startAt         DateTime
   endAt           DateTime
   status          String      @default("booked") // booked | cancelled | failed
+  meetingUrl      String?
   cancelTokenHash String
   cancelledAt     DateTime?
   createdAt       DateTime    @default(now())
@@ -1887,6 +1934,56 @@ model MailAccount {
 
   @@unique([tenantId, userId, provider])
   @@index([status, lastSyncAt])
+}
+
+/** A person's Google or Outlook calendar (5.16). Meetings and calls go out; changes and other busy times come back. */
+model CalendarAccount {
+  id              String    @id @default(uuid())
+  tenantId        String
+  userId          String
+  provider        String    // gcal (Google) | mscal (Outlook)
+  email           String
+  tokensEncrypted String?
+  status          String    @default("active") // active | error | disconnected
+  pushTasks       Boolean   @default(false) // plain to-do tasks too, not only meetings and calls
+  connectedAt     DateTime  @default(now())
+  lastSyncAt      DateTime?
+  lastError       String?
+  pushed          Int       @default(0)
+  pulled          Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([tenantId, userId, provider])
+  @@index([status, lastSyncAt])
+}
+
+model CalendarLink {
+  id         String    @id @default(uuid())
+  tenantId   String
+  accountId  String
+  taskId     String
+  externalId String
+  pushedAt   DateTime  @default(now())
+  pulledAt   DateTime?
+
+  @@unique([accountId, taskId])
+  @@unique([accountId, externalId])
+  @@index([tenantId, taskId])
+}
+
+/** Time taken by an outside event. Only the time is kept. */
+model CalendarBusy {
+  id         String   @id @default(uuid())
+  tenantId   String
+  accountId  String
+  userId     String
+  externalId String
+  startAt    DateTime
+  endAt      DateTime
+
+  @@unique([accountId, externalId])
+  @@index([tenantId, userId, startAt])
 }
 
 /** Territory and field rules: the first match picks the owner, in turn among its people. */
@@ -3272,4 +3369,293 @@ model FieldVisit {
   @@index([tenantId, workspaceId, checkInAt])
   @@index([tenantId, userId, checkInAt])
   @@index([tenantId, leadId])
+}
+
+/** Team chat (slice 5.15): business-line and team channels, private groups, direct messages, and a chat about a record. */
+model ChatChannel {
+  id            String    @id @default(uuid())
+  tenantId      String
+  kind          String    // workspace | team | group | dm | record
+  name          String?
+  workspaceId   String?   // workspace channels (and groups made inside a business line)
+  teamId        String?   // team channels
+  recordType    String?   // lead | customer | ticket
+  recordId      String?
+  dmKey         String?   // the two user ids, sorted, for direct messages
+  topic         String?
+  isArchived    Boolean   @default(false)
+  createdById   String?
+  lastMessageAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  members       ChatMember[]
+  messages      ChatMessage[]
+
+  @@index([tenantId, kind])
+  @@index([tenantId, recordType, recordId])
+}
+
+/** Membership (groups, DMs) and read marks (every channel a person has opened). */
+model ChatMember {
+  id         String      @id @default(uuid())
+  tenantId   String
+  channelId  String
+  channel    ChatChannel @relation(fields: [channelId], references: [id])
+  userId     String
+  isMember   Boolean     @default(true) // false = read marks only (business-line, team and record chats need no membership)
+  lastReadAt DateTime    @default(now())
+  joinedAt   DateTime    @default(now())
+  leftAt     DateTime?
+  addedById  String?
+
+  @@unique([channelId, userId])
+  @@index([tenantId, userId])
+}
+
+model ChatMessage {
+  id         String      @id @default(uuid())
+  tenantId   String
+  channelId  String
+  channel    ChatChannel @relation(fields: [channelId], references: [id])
+  userId     String
+  kind       String      @default("text") // text | file | meeting | system
+  body       String?
+  mentionIds String[]    @default([])
+  replyToId  String?
+  fileKey    String?
+  fileName   String?
+  fileMime   String?
+  fileBytes  Int         @default(0)
+  meetingUrl String?
+  editedAt   DateTime?
+  removedAt  DateTime?   // hidden from the chat, kept for the record
+  removedById String?
+  createdAt  DateTime    @default(now())
+
+  @@index([tenantId, channelId, createdAt])
+}
+
+/** Custom modules (6.1): an object the organization designs, e.g. Property, Vehicle, Course. */
+model CustomObject {
+  id            String        @id @default(uuid())
+  tenantId      String
+  key           String        // used in addresses: /app/records/<key>
+  name          String        // singular, e.g. Property
+  pluralName    String
+  icon          String        @default("box")
+  description   String?
+  workspaceIds  String[]      @default([]) // business lines that use it; empty = all
+  roleIds       String[]      @default([]) // roles that see it; empty = every role with custom.record.view
+  titleFieldKey String?
+  nextNumber    Int           @default(1)
+  isArchived    Boolean       @default(false)
+  createdById   String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  fields        CustomField[]
+
+  @@unique([tenantId, key])
+}
+
+model CustomField {
+  id             String       @id @default(uuid())
+  tenantId       String
+  objectId       String
+  object         CustomObject @relation(fields: [objectId], references: [id])
+  key            String
+  label          String
+  type           String       // see CUSTOM_FIELD_TYPES in @ubos/shared
+  options        String[]     @default([])
+  targetObjectId String?      // for type "record"
+  required       Boolean      @default(false)
+  showInList     Boolean      @default(true)
+  position       Int          @default(0)
+  isArchived     Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@unique([objectId, key])
+}
+
+model CustomRecord {
+  id          String    @id @default(uuid())
+  tenantId    String
+  objectId    String
+  workspaceId String
+  ownerId     String
+  number      Int
+  title       String
+  data        Json      @default("{}")
+  createdById String
+  deletedAt   DateTime?
+  deletedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([objectId, number])
+  @@index([tenantId, objectId, workspaceId])
+  @@index([tenantId, ownerId])
+}
+
+model CustomRecordLink {
+  id       String @id @default(uuid())
+  tenantId String
+  recordId String
+  fieldKey String
+  kind     String // lead | customer | record
+  targetId String
+
+  @@index([tenantId, kind, targetId])
+  @@index([recordId])
+}
+
+model CustomRule {
+  id          String    @id @default(uuid())
+  tenantId    String
+  objectId    String
+  name        String
+  trigger     String    // created | updated
+  watchField  String?   // with "updated": only when this field changed
+  conditions  Json      @default("[]")
+  actions     Json      @default("[]")
+  isActive    Boolean   @default(true)
+  runs        Int       @default(0)
+  lastRunAt   DateTime?
+  lastError   String?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, objectId])
+}
+
+// Slice 6.3: a partner, dealer or referrer who brings leads and earns a commission on won ones.
+model Partner {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  code                String   // P0001
+  name                String
+  kind                String   @default("partner") // partner | dealer | referral
+  contactName         String?
+  email               String?  // signs in to the partner portal with a code sent here
+  mobile              String?
+  city                String?
+  gstin               String?
+  commissionPct       Float    @default(0)
+  commissionFlatPaise Int      @default(0)
+  workspaceIds        String[] @default([]) // business lines they may register leads into (empty = all)
+  managerId           String?  // channel manager: gets their leads, else the business line's assignment rules
+  status              String   @default("active") // active | paused
+  notes               String?
+  createdById         String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, email])
+}
+
+model PartnerLogin {
+  id         String    @id @default(uuid())
+  tenantId   String
+  partnerId  String
+  codeHash   String
+  tokenHash  String    @unique
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
+}
+
+model PartnerSession {
+  id         String    @id @default(uuid())
+  tenantId   String
+  partnerId  String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  ip         String?
+  userAgent  String?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, partnerId])
+}
+
+// One per won lead of a partner (a cancelled one can be replaced). pending → approved → paid, or cancelled.
+model PartnerCommission {
+  id          String    @id @default(uuid())
+  tenantId    String
+  partnerId   String
+  leadId      String
+  workspaceId String
+  basePaise   Int       // deal value when won
+  pct         Float
+  flatPaise   Int       @default(0)
+  amountPaise Int
+  status      String    @default("pending")
+  note        String?
+  decidedById String?
+  decidedAt   DateTime?
+  paidAt      DateTime?
+  paidRef     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([tenantId, partnerId, status])
+  @@index([tenantId, leadId])
+}
+
+// Website visitor tracking (6.4). A site gets a public key used by its tracking script.
+model TrackingSite {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  domains     String[] @default([]) // page views are taken only from these hosts and their subdomains
+  publicKey   String   @unique
+  workspaceId String?  // business line the site belongs to (for showing visitors to the right team)
+  isActive    Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([tenantId])
+}
+
+model Visitor {
+  id            String    @id @default(uuid())
+  tenantId      String
+  siteId        String
+  vid           String    // random id kept in the visitor's browser
+  firstSeenAt   DateTime  @default(now())
+  lastSeenAt    DateTime  @default(now())
+  visits        Int       @default(1)
+  pageviews     Int       @default(0)
+  firstReferrer String?
+  firstLanding  String?
+  attribution   Json      @default("{}") // UTM tags / click ids of the first visit that had any
+  device        String?   // mobile | desktop
+  leadId        String?   // set when the visitor fills a form or starts a chat
+  customerId    String?
+  identifiedAt  DateTime?
+
+  @@unique([tenantId, vid])
+  @@index([tenantId, siteId, lastSeenAt])
+  @@index([tenantId, leadId])
+  @@index([tenantId, customerId])
+}
+
+model PageView {
+  id        String   @id @default(uuid())
+  tenantId  String
+  visitorId String
+  siteId    String
+  url       String
+  title     String?
+  referrer  String?
+  visitNo   Int      @default(1)
+  at        DateTime @default(now())
+
+  @@index([tenantId, visitorId, at])
+  @@index([tenantId, siteId, at])
 }

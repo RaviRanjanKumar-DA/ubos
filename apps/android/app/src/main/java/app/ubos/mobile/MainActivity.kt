@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var store: Store
     private lateinit var queue: Queue
     private lateinit var status: TextView
+    private lateinit var chat: TextView
     private lateinit var banner: View
     private lateinit var search: android.widget.EditText
     private var today = true
@@ -58,6 +59,8 @@ class MainActivity : Activity() {
         head.addView(top)
         status = label("", 13f, Color.parseColor("#E4DEFA"))
         head.addView(gap(status, 2))
+        chat = label("", 13f, Color.WHITE, true).apply { visibility = View.GONE; setPadding(0, dp(6), 0, 0) }
+        head.addView(chat)
         root.addView(head)
         banner = outline("Allow calling and call log") { askPermissions() }
         root.addView(banner, Ui.lp().apply { setMargins(dp(12), dp(10), dp(12), 0) })
@@ -118,6 +121,14 @@ class MainActivity : Activity() {
         val s = store.loadSync()
         val waiting = queue.waitingCount()
         status.text = "${store.userName} · " + (problem ?: if (waiting > 0) "$waiting ${if (waiting == 1) "call" else "calls"} waiting to sync" else if (store.lastSync > 0) "Synced ${Ist.time(store.lastSync)}" else "Syncing…")
+        // Team chat: unread messages from colleagues; a tap opens the chat in the browser.
+        val c = s?.optJSONObject("chat")
+        val unread = c?.optInt("unread", 0) ?: 0
+        val mentions = c?.optInt("mentions", 0) ?: 0
+        chat.visibility = if (unread > 0) View.VISIBLE else View.GONE
+        chat.text = "Team chat: $unread unread" + (if (mentions > 0) " · $mentions for you" else "") + "  ›"
+        val url = c?.optString("url", "") ?: ""
+        chat.setOnClickListener { if (url.startsWith("http")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
         val a = s?.optJSONArray("leads")
         rows = if (a == null) emptyList() else (0 until a.length()).map { a.getJSONObject(it) }
         render()

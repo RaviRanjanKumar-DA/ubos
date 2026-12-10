@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
 
 interface Day { date: string; slots: string[] }
-interface Page { organization: string; title: string; description: string | null; durationMin: number; location: string | null; host: string; days: Day[] }
+interface Page { organization: string; title: string; description: string | null; durationMin: number; location: string | null; video?: boolean; host: string; days: Day[] }
 
 const IST = 'Asia/Kolkata';
 const dayLabel = (d: string) => new Date(`${d}T00:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: IST, weekday: 'short', day: 'numeric', month: 'short' });
@@ -20,7 +20,7 @@ export default function BookingPublicPage() {
   const [day, setDay] = useState('');
   const [slot, setSlot] = useState('');
   const [f, setF] = useState({ name: '', mobile: '', email: '', note: '', _hp: '' });
-  const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error' | 'gone'; text?: string }>({ kind: 'idle' });
+  const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error' | 'gone'; text?: string; meetingUrl?: string | null }>({ kind: 'idle' });
 
   const load = () => fetch(url).then(async (r) => {
     if (!r.ok) return setState({ kind: 'gone', text: 'This booking page is not available.' });
@@ -35,7 +35,7 @@ export default function BookingPublicPage() {
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, startAt: slot }) });
       const b = await r.json().catch(() => ({}));
-      if (r.ok) return setState({ kind: 'done' });
+      if (r.ok) return setState({ kind: 'done', meetingUrl: b.meetingUrl ?? null });
       setState({ kind: 'error', text: b.message ?? 'Please check your details and try again.' });
       if (b.code === 'SLOT_TAKEN') { setSlot(''); load(); }
     } catch { setState({ kind: 'error', text: 'Could not book. Please try again.' }); }
@@ -52,6 +52,7 @@ export default function BookingPublicPage() {
             <h2>Your meeting is booked</h2>
             <p>{full(slot)} IST, with {page.host}.</p>
             {page.location && <p className="muted">{page.location}</p>}
+            {state.meetingUrl && <p>Video meeting: <a href={state.meetingUrl} target="_blank" rel="noreferrer">{state.meetingUrl}</a> (open it at the meeting time; save this link)</p>}
             {f.email && <p className="small muted">A confirmation is on its way to {f.email}.</p>}
           </div>
         )}
@@ -59,7 +60,7 @@ export default function BookingPublicPage() {
           <>
             <div className="small muted">{page.organization}</div>
             <h2>{page.title}</h2>
-            <div className="small muted">{page.durationMin} minutes with {page.host}{page.location ? ` · ${page.location}` : ''}</div>
+            <div className="small muted">{page.durationMin} minutes with {page.host}{page.location ? ` · ${page.location}` : ''}{page.video ? ' · video meeting' : ''}</div>
             {page.description && <p className="small">{page.description}</p>}
             {state.kind === 'error' && <div className="error" style={{ marginTop: 12 }}>{state.text}</div>}
             {!slot ? (

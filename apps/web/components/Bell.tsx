@@ -1,5 +1,6 @@
 'use client';
 
+import { t } from '@/lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { useRouter } from 'next/navigation';
@@ -43,10 +44,10 @@ export function Bell({ version }: { version: number }) {
       {open && (
         <div className="card bell-panel">
           <div className="row" style={{ justifyContent: 'space-between', padding: '4px 4px 8px' }}>
-            <b>Notifications</b>
-            {!!data?.unread && <button className="btn sm ghost" onClick={() => api('/api/v1/notifications/read', { method: 'POST', body: { all: true } }).then(load)}>Mark all read</button>}
+            <b>{t('Notifications')}</b>
+            {!!data?.unread && <button className="btn sm ghost" onClick={() => api('/api/v1/notifications/read', { method: 'POST', body: { all: true } }).then(load)}>{t('Mark all read')}</button>}
           </div>
-          {!data?.items.length && <div className="small muted" style={{ padding: 10 }}>Nothing yet. Mentions, reminders and new tasks show up here.</div>}
+          {!data?.items.length && <div className="small muted" style={{ padding: 10 }}>{t('Nothing yet. Mentions, reminders and new tasks show up here.')}</div>}
           {data?.items.map((n) => (
             <button key={n.id} className={`bell-item ${n.readAt ? '' : 'unread'}`} onClick={() => openItem(n)}>
               <span className="bell-icon" aria-hidden="true"><Icon name={ICON[n.type] ?? 'bell'} className="ic" /></span>

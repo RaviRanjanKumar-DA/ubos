@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
+import { LANGUAGES, SCREEN_LANGUAGES } from '@ubos/shared';
 
 interface Workspace {
   id: string;
@@ -51,6 +52,7 @@ export default function WorkspacesPage() {
         {canManage && <button className="btn" onClick={() => setAdding(true)}>+ New workspace</button>}
       </div>
       {error && <div className="error">{error}</div>}
+      {me.permissions['org.workspace.manage'] === 'ORGANIZATION' && <OrgLanguage current={me.tenant.defaultLanguage ?? 'en'} />}
       <div className="grid cols-3">
         {list?.map((w) => (
           <div className="card" key={w.id} style={w.isArchived ? { opacity: 0.6 } : undefined}>
@@ -99,5 +101,26 @@ export default function WorkspacesPage() {
         </div>
       )}
     </>
+  );
+}
+
+/** 6.2: the screen language for everyone who has not picked their own (account menu → Language). */
+function OrgLanguage({ current }: { current: string }) {
+  const [lang, setLang] = useState(current);
+  const [msg, setMsg] = useState('');
+  const save = async (l: string) => {
+    setLang(l);
+    try { await api('/api/v1/languages/organization', { method: 'PATCH', body: { defaultLanguage: l } }); window.location.reload(); }
+    catch (e) { setMsg(e instanceof ApiError ? e.message : 'Failed'); }
+  };
+  return (
+    <div className="card row" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+      <label htmlFor="org-lang"><b>Screen language for the organization</b></label>
+      <select id="org-lang" className="input" style={{ maxWidth: 220 }} value={lang} onChange={(e) => save(e.target.value)}>
+        {SCREEN_LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGES[l].name} · {LANGUAGES[l].native}</option>)}
+      </select>
+      <span className="small muted">Each person can still pick their own in the account menu. More Indian languages come as their translations are ready.</span>
+      {msg && <span className="error">{msg}</span>}
+    </div>
   );
 }

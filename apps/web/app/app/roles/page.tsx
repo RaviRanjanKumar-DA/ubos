@@ -7,7 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 
 interface Grant { key: string; scope: string; isDeny?: boolean }
-interface Role { id: string; name: string; isProtected: boolean; userCount: number; grants: Grant[] }
+interface Role { id: string; name: string; isProtected: boolean; userCount: number; grants: Grant[]; maxDiscountPct?: number | null }
 interface Catalogue { scopes: string[]; groups: { label: string; permissions: { key: string; description: string }[] }[] }
 
 /** Access levels from narrowest to widest, then Deny. '' = no access. */
@@ -38,7 +38,8 @@ export default function RolesPage() {
   const [selected, setSelected] = useState<string | 'new' | null>(null);
   const [name, setName] = useState('');
   const [grants, setGrants] = useState<Record<string, string>>({}); // key → scope | 'DENY' | ''
-  const [saved, setSaved] = useState<{ name: string; grants: Record<string, string> }>({ name: '', grants: {} });
+  const [limit, setLimit] = useState(''); // own discount allowed on quotes (5.17); '' = business line default
+  const [saved, setSaved] = useState<{ name: string; grants: Record<string, string>; limit: string }>({ name: '', grants: {}, limit: '' });
   const [q, setQ] = useState('');
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
@@ -60,17 +61,18 @@ export default function RolesPage() {
   function open(r: Role | 'new') {
     setMsg(null);
     if (r === 'new') {
-      setSelected('new'); setName(''); setGrants({}); setSaved({ name: '', grants: {} });
+      setSelected('new'); setName(''); setGrants({}); setLimit(''); setSaved({ name: '', grants: {}, limit: '' });
       return;
     }
     const m = toMap(r);
-    setSelected(r.id); setName(r.name); setGrants(m); setSaved({ name: r.name, grants: m });
+    const l = r.maxDiscountPct == null ? '' : String(r.maxDiscountPct);
+    setSelected(r.id); setName(r.name); setGrants(m); setLimit(l); setSaved({ name: r.name, grants: m, limit: l });
   }
 
   const current = roles?.find((r) => r.id === selected);
   const readOnly = !canManage || !!current?.isProtected;
   const clean = (m: Record<string, string>) => JSON.stringify(Object.entries(m).filter(([, v]) => v).sort());
-  const dirty = name !== saved.name || clean(grants) !== clean(saved.grants);
+  const dirty = name !== saved.name || limit !== saved.limit || clean(grants) !== clean(saved.grants);
   const switchTo = async (r: Role | 'new') => { if (!dirty || await askConfirm('Discard unsaved changes to this role?')) open(r); };
 
   async function act(fn: () => Promise<unknown>, text: string, pick?: string) {
@@ -85,7 +87,7 @@ export default function RolesPage() {
   }
 
   const body = () => ({
-    name,
+    name, maxDiscountPct: limit === '' ? null : Math.max(0, Math.min(100, Math.round(Number(limit)))),
     grants: Object.entries(grants).filter(([, v]) => v).map(([key, v]) => (v === 'DENY' ? { key, scope: 'ORGANIZATION', isDeny: true } : { key, scope: v })),
   });
   const levels = useMemo(() => LEVELS.filter((l) => l.value === '' || l.value === 'DENY' || cat?.scopes.includes(l.value)), [cat]);
@@ -131,6 +133,10 @@ export default function RolesPage() {
                 <div className="field" style={{ margin: 0, flex: 1, minWidth: 220, maxWidth: 380 }}>
                   <label>Role name</label>
                   <input className="input" style={{ fontWeight: 600 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Content Creator" required disabled={readOnly} />
+                </div>
+                <div className="field" style={{ margin: 0, width: 190 }} title="How much discount this role may give on a quote without approval. Approvers can approve up to it. Empty = the business line's limit.">
+                  <label htmlFor="role-limit">Quote discount limit %</label>
+                  <input id="role-limit" className="input" type="number" min={0} max={100} value={current?.isProtected ? '' : limit} onChange={(e) => setLimit(e.target.value)} placeholder={current?.isProtected ? 'No limit' : 'Business line default'} disabled={readOnly} />
                 </div>
                 <div className="row">
                   {current && <span className="small muted">{current.userCount} {current.userCount === 1 ? 'person has' : 'people have'} this role · {summary(grants)}</span>}

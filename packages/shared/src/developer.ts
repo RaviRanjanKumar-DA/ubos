@@ -19,6 +19,8 @@ export const WEBHOOK_EVENTS = {
   'payment.received': 'A payment was recorded',
   'process.completed': 'An after-sale process was completed',
   'quote.accepted': 'A customer accepted a quote',
+  'record.created': 'A record of a custom module was added',
+  'record.updated': 'A record of a custom module was changed',
   'contract.signed': 'Every signer signed a contract',
   'email.opened': 'A lead opened a campaign email (first open)',
   'email.clicked': 'A lead clicked a link in a campaign email',

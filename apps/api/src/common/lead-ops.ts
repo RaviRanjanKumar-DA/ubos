@@ -1,5 +1,6 @@
 import type { Prisma, Tx } from '@ubos/database';
 import { startProcessesOnWin } from './process-engine';
+import { commissionOnWin } from './partners';
 import { emitEvent } from './events';
 
 /**
@@ -139,6 +140,7 @@ export async function applyStageChange(tx: Tx, lead: LeadRow, stage: StageRow, u
   if (stage.isWon) await emitEvent(tx, lead.tenantId, lead.workspaceId, 'lead.won', evt);
   if (stage.isLost) await emitEvent(tx, lead.tenantId, lead.workspaceId, 'lead.lost', evt);
   if (stage.isWon) await startProcessesOnWin(tx, lead.id, userId);
+  if (stage.isWon) await commissionOnWin(tx, lead.id);
   return null;
 }
 

@@ -5,7 +5,7 @@ import type { Tx } from './tenant-context';
 export interface AuditEntry {
   tenantId: string | null;
   workspaceId?: string | null;
-  actorType: 'tenant_user' | 'platform_user' | 'system' | 'api_key' | 'customer';
+  actorType: 'tenant_user' | 'platform_user' | 'system' | 'api_key' | 'customer' | 'partner';
   actorId?: string | null;
   ip?: string | null;
   entity: string;
@@ -20,6 +20,8 @@ export interface AuditEntry {
 function canonical(v: unknown): string {
   if (v === null || v === undefined) return 'null';
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+  // Dates and Decimals are stored as their JSON form, so they are hashed that way too (a Date has no own keys and would hash as {}).
+  if (typeof v === 'object' && typeof (v as { toJSON?: unknown }).toJSON === 'function') return canonical((v as { toJSON: () => unknown }).toJSON());
   if (typeof v === 'object') {
     const o = v as Record<string, unknown>;
     return `{${Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(',')}}`;

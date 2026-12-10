@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { AuthAside } from '@/components/AuthAside';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, API_URL, ApiError, LOGIN_ERRORS, session } from '@/lib/api';
+import { deviceLanguage, language, setLanguage, t } from '@/lib/i18n';
 
 type Step = 'org' | 'signin' | 'code' | 'mfa';
 type LoginResponse = { mfaRequired: boolean; mfaToken?: string; mustChangePassword?: boolean };
@@ -42,10 +43,14 @@ function LoginForm() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  // 6.2: the sign-in page follows the language last used on this device, with a quick switch.
+  const [, setLang] = useState('en');
+  useEffect(() => { const l = deviceLanguage(); setLanguage(l); setLang(l); }, []);
+  const switchLang = (l: string) => { setLanguage(l); setLang(l); };
 
   useEffect(() => {
     const err = params.get('error');
-    if (err) setError(LOGIN_ERRORS[err] ?? 'Sign-in failed. Please try again.');
+    if (err) setError(LOGIN_ERRORS[err] ?? t('Sign-in failed. Please try again.'));
     const o = params.get('org') ?? session.lastOrg();
     if (o) {
       setOrg(o);
@@ -60,7 +65,7 @@ function LoginForm() {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Cannot reach the server');
+      setError(e instanceof ApiError ? e.message : t('Cannot reach the server'));
     } finally {
       setBusy(false);
     }
@@ -117,54 +122,55 @@ function LoginForm() {
   const forgot = () => {
     setError('');
     if (methods.includes('email_code')) { setStep('code'); setNotice(''); return; }
-    setNotice('Ask your organization admin to reset your password (Users → Reset password). You will get a temporary password to change after signing in.');
+    setNotice(t('Ask your organization admin to reset your password (Users → Reset password). You will get a temporary password to change after signing in.'));
   };
 
   return (
     <div className="card auth-card">
-      <h2 className="auth-title">Login to UBOS</h2>
+      <div className="auth-lang" role="group" aria-label="Language">{[['en', 'English'], ['hi', 'हिन्दी']].map(([c, n]) => <button key={c} type="button" className={`chip ${language() === c ? 'on' : ''}`} aria-pressed={language() === c} onClick={() => switchLang(c)} lang={c}>{n}</button>)}</div>
+      <h2 className="auth-title">{t('Login to UBOS')}</h2>
       {error && <div className="error">{error}</div>}
       {notice && step === 'signin' && <div className="notice">{notice}</div>}
 
       {step === 'org' && (
         <form onSubmit={(e) => { e.preventDefault(); loadMethods(); }}>
           <div className="field">
-            <label htmlFor="org" className="sr-only">Organization code</label>
-            <input id="org" className="input" value={org} onChange={(e) => setOrg(e.target.value)} placeholder="Organization code (e.g. mycompany)" required autoFocus />
+            <label htmlFor="org" className="sr-only">{t('Organization code')}</label>
+            <input id="org" className="input" value={org} onChange={(e) => setOrg(e.target.value)} placeholder={t('Organization code (e.g. mycompany)')} required autoFocus />
           </div>
-          <button className="btn" style={full} disabled={busy}>{busy ? 'Checking…' : 'Continue'}</button>
+          <button className="btn" style={full} disabled={busy}>{busy ? t('Checking…') : t('Continue')}</button>
         </form>
       )}
 
       {step === 'signin' && (
         <>
-          <p className="auth-org"><b>{orgName}</b> <span className="muted">· {org} · <a href="#" onClick={(e) => { e.preventDefault(); setStep('org'); setError(''); setNotice(''); }}>change</a></span></p>
+          <p className="auth-org"><b>{orgName}</b> <span className="muted">· {org} · <a href="#" onClick={(e) => { e.preventDefault(); setStep('org'); setError(''); setNotice(''); }}>{t('change')}</a></span></p>
           {methods.includes('password') && (
             <form onSubmit={passwordLogin}>
               <div className="field">
-                <label htmlFor="id" className="sr-only">Email, username or mobile</label>
-                <input id="id" className="input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="Email, username or mobile" autoComplete="username" required autoFocus />
+                <label htmlFor="id" className="sr-only">{t('Email, username or mobile')}</label>
+                <input id="id" className="input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={t('Email, username or mobile')} autoComplete="username" required autoFocus />
               </div>
-              <div className="auth-forgot"><a href="#" onClick={(e) => { e.preventDefault(); forgot(); }}>Forgot password?</a></div>
+              <div className="auth-forgot"><a href="#" onClick={(e) => { e.preventDefault(); forgot(); }}>{t('Forgot password?')}</a></div>
               <div className="field">
-                <label htmlFor="pw" className="sr-only">Password</label>
-                <input id="pw" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" required />
+                <label htmlFor="pw" className="sr-only">{t('Password')}</label>
+                <input id="pw" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('Enter your password')} autoComplete="current-password" required />
               </div>
-              <button className="btn auth-go" style={full} disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
+              <button className="btn auth-go" style={full} disabled={busy}>{busy ? t('Signing in…') : t('Login')}</button>
               <p className="auth-terms">By signing in you agree to the UBOS <a href="/legal/terms" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/legal/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
             </form>
           )}
-          {(methods.includes('google') || methods.includes('microsoft') || (methods.includes('email_code') && methods.includes('password'))) && <div className="auth-or"><span>or</span></div>}
+          {(methods.includes('google') || methods.includes('microsoft') || (methods.includes('email_code') && methods.includes('password'))) && <div className="auth-or"><span>{t('or')}</span></div>}
           {(methods.includes('google') || methods.includes('microsoft')) && (
             <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
               {methods.includes('google') && (
                 <button type="button" className="btn outline" style={{ ...full, color: 'var(--ink)' }} onClick={() => sso('google')}>
-                  <GoogleLogo /> Continue with Google
+                  <GoogleLogo /> {t('Continue with Google')}
                 </button>
               )}
               {methods.includes('microsoft') && (
                 <button type="button" className="btn outline" style={{ ...full, color: 'var(--ink)' }} onClick={() => sso('microsoft')}>
-                  <MicrosoftLogo /> Continue with Microsoft
+                  <MicrosoftLogo /> {t('Continue with Microsoft')}
                 </button>
               )}
             </div>
@@ -172,7 +178,7 @@ function LoginForm() {
 
           {methods.includes('email_code') && (
             <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => { setStep('code'); setNotice(''); setError(''); }}>
-              Email me a sign-in code instead
+              {t('Email me a sign-in code instead')}
             </button>
           )}
         </>
@@ -180,40 +186,40 @@ function LoginForm() {
 
       {step === 'code' && (
         <>
-          <h2>Sign in with an email code</h2>
+          <h2>{t('Sign in with an email code')}</h2>
           {notice && <div className="notice">{notice}</div>}
           <form onSubmit={notice ? verifyCode : requestCode}>
             <div className="field">
-              <label htmlFor="em">Work email</label>
+              <label htmlFor="em">{t('Work email')}</label>
               <input id="em" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!notice} />
             </div>
             {notice && (
               <div className="field">
-                <label htmlFor="cd">6-digit code</label>
+                <label htmlFor="cd">{t('6-digit code')}</label>
                 <input id="cd" className="input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
               </div>
             )}
-            <button className="btn" style={full} disabled={busy}>{notice ? 'Verify and sign in' : 'Send code'}</button>
+            <button className="btn" style={full} disabled={busy}>{notice ? t('Verify and sign in') : t('Send code')}</button>
           </form>
-          <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => setStep('signin')}>Back</button>
+          <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => setStep('signin')}>{t('Back')}</button>
         </>
       )}
 
       {step === 'mfa' && (
         <form onSubmit={verifyMfa}>
-          <h2>Two-factor verification</h2>
-          <p className="small muted">Enter the 6-digit code from your authenticator app.</p>
+          <h2>{t('Two-factor verification')}</h2>
+          <p className="small muted">{t('Enter the 6-digit code from your authenticator app.')}</p>
           <div className="field">
-            <label htmlFor="mfa">Authenticator code</label>
+            <label htmlFor="mfa">{t('Authenticator code')}</label>
             <input id="mfa" className="input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
           </div>
-          <button className="btn" style={full} disabled={busy}>Verify</button>
+          <button className="btn" style={full} disabled={busy}>{t('Verify')}</button>
         </form>
       )}
 
       <div className="auth-new">
-        <p className="muted">New to UBOS?</p>
-        <a className="btn" href="/signup">Start a free trial</a>
+        <p className="muted">{t('New to UBOS?')}</p>
+        <a className="btn" href="/signup">{t('Start a free trial')}</a>
         <p className="small muted">Platform staff? <a href="/console/login">Open the Platform Console</a></p>
       </div>
     </div>

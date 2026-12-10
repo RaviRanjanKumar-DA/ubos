@@ -12,6 +12,7 @@ import { scopeFilter } from '../../common/scope';
 import { randomToken, sha256 } from '../../auth/crypto';
 import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
+import { linkVisitor } from '../../common/tracking';
 import { ChatbotService, type FlowStep } from './chatbot.service';
 
 const KEY = 'crm.chatbot.manage';
@@ -32,7 +33,7 @@ const FlowFields = { name: z.string().trim().min(2).max(80), channel: z.enum(['w
 const NewFlow = z.object(FlowFields).superRefine((f, ctx) => { checkSteps(f.steps as FlowStep[], ctx); if (f.trigger === 'keyword' && !f.keywords.length) ctx.addIssue({ code: 'custom', message: 'Add at least one keyword' }); });
 const EditFlow = z.object(FlowFields).partial().extend({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() }).superRefine((f, ctx) => { if (f.steps) checkSteps(f.steps as FlowStep[], ctx); });
 const WidgetBody = z.object({ name: z.string().trim().min(2).max(80), greeting: z.string().trim().min(1).max(300), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#4a2bc2') });
-const Start = z.object({ name: z.string().trim().min(2).max(120), mobile: z.string().trim().min(6).max(30), email: z.string().trim().email().max(160).optional().or(z.literal('')), message: z.string().trim().max(2000).optional().or(z.literal('')), _hp: z.string().optional() });
+const Start = z.object({ name: z.string().trim().min(2).max(120), mobile: z.string().trim().min(6).max(30), email: z.string().trim().email().max(160).optional().or(z.literal('')), message: z.string().trim().max(2000).optional().or(z.literal('')), _hp: z.string().optional(), _vid: z.string().max(64).optional() });
 const Say = z.object({ text: z.string().trim().min(1).max(2000) });
 const Later = z.object({ templateId: z.string().uuid(), sendAt: z.coerce.date() });
 
@@ -217,6 +218,7 @@ export class PublicChatController {
       const token = randomToken(24);
       const conv = await this.db.tenant(async (tx) => {
         const lead = await tx.lead.findUniqueOrThrow({ where: { id: out.leadId! } });
+        await linkVisitor(tx, input._vid, lead.id, lead.customerId, `website chat “${w.name}”`); // 6.4
         const c = await tx.conversation.create({ data: { tenantId: t.id, channel: 'webchat', waId: sha256(token), leadId: lead.id, customerId: lead.customerId, workspaceId: lead.workspaceId, assigneeId: lead.ownerId, lastInboundAt: new Date(), unread: 1 } });
         await tx.message.create({ data: { tenantId: t.id, conversationId: c.id, direction: 'out', type: 'text', body: w.greeting, status: 'sent' } });
         await tx.message.create({ data: { tenantId: t.id, conversationId: c.id, direction: 'in', type: 'text', body: first, status: 'received' } });

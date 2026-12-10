@@ -1,5 +1,6 @@
 'use client';
 
+import { DiscussButton } from '@/components/chat/DiscussButton';
 import { LedgerLink } from '@/components/finance/LedgerLink';
 import { AccessPanel } from '@/components/access/AccessPanel';
 import { askConfirm } from '@/components/Dialogs';
@@ -11,6 +12,9 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
+import { LANGUAGE_CODES, LANGUAGES } from '@ubos/shared';
+import { RelatedRecords } from '@/components/custom/RecordField';
+import { CompanyPanel } from '@/components/tracking/CompanyPanel';
 
 interface Lead {
   id: string; workspace: string; workspaceId: string; pipeline: string; stage: string; isWon: boolean; isLost: boolean; lostReason: string | null;
@@ -19,7 +23,8 @@ interface Lead {
 interface Event { id: string; at: string; action: string; actor: string; context: string | null; oldValue: unknown; newValue: unknown }
 interface Customer360 {
   id: string; code: string; name: string; mobile: string | null; alternateMobiles: string[]; email: string | null; alternateEmails: string[]; city: string | null;
-  pan: string | null; hasPan: boolean; createdAt: string; primaryRm: { id: string; name: string } | null;
+  pan: string | null; hasPan: boolean; createdAt: string; priceGroup?: string | null; language?: string | null;
+  company?: string | null; companyDomain?: string | null; gstin?: string | null; stateCode?: string | null; billingAddress?: string | null; gstLegalName?: string | null; gstTradeName?: string | null; gstStatus?: string | null; enrichedAt?: string | null; canSetPriceGroup?: boolean; primaryRm: { id: string; name: string } | null;
   firstSource: string | null; lastSource: string | null; sources: string[]; canEdit: boolean; canMerge: boolean;
   leads: Lead[]; timeline: Event[];
   merges: { id: string; at: string; undoneAt: string | null; reason: string | null; duplicate: { id: string; code: string; name: string }; leadsMoved: number }[];
@@ -28,7 +33,7 @@ interface Customer360 {
 const ACTION_TEXT: Record<string, string> = {
   'lead.created': 'New enquiry', 'lead.stage_changed': 'Stage changed', 'lead.fields_changed': 'Details updated',
   'customer.updated': 'Customer details edited', 'customer.merged': 'Duplicate merged in', 'customer.merge_undone': 'Merge undone',
-  'customer.not_duplicate': 'Marked as not a duplicate',
+  'customer.not_duplicate': 'Marked as not a duplicate', 'customer.enriched': 'Company details filled in',
 };
 
 function describe(e: Event) {
@@ -47,7 +52,7 @@ export default function Customer360Page() {
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(false);
 
-  const { me } = useShell();
+  const { me, can } = useShell();
   // People with an organization-wide role see every business line; the others read through their selected one.
   const orgWide = me.roles.some((r) => r.workspaceId === null);
   const load = useCallback(() => {
@@ -74,6 +79,7 @@ export default function Customer360Page() {
           <div className="small muted">Customer since {new Date(c.createdAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}{c.primaryRm ? ` · Primary RM: ${c.primaryRm.name}` : ''}</div>
         </div>
         <div className="row">
+          <DiscussButton type="customer" id={c.id} className="btn outline" />
           {c.canEdit && <button className="btn outline" onClick={() => setEditing(true)}>Edit details</button>}
         </div>
       </div>
@@ -97,9 +103,12 @@ export default function Customer360Page() {
             <dt className="muted small">Other emails</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{c.alternateEmails?.join(', ') || '—'}</dd>
             <dt className="muted small">City</dt><dd style={{ margin: 0 }}>{c.city ?? '—'}</dd>
             <dt className="muted small">PAN</dt><dd style={{ margin: 0 }}>{c.pan ?? '—'}</dd>
+            <dt className="muted small">Price group</dt><dd style={{ margin: 0 }}>{c.priceGroup ?? '—'}</dd>
+            <dt className="muted small">Message language</dt><dd style={{ margin: 0 }}>{c.language ? LANGUAGES[c.language as keyof typeof LANGUAGES]?.name ?? c.language : '—'}</dd>
             <dt className="muted small">First source</dt><dd style={{ margin: 0 }}>{c.firstSource ?? '—'}</dd>
             <dt className="muted small">All sources</dt><dd style={{ margin: 0 }}>{c.sources.join(', ') || '—'}</dd>
           </dl>
+          <CompanyPanel c={c} orgWide={orgWide} onDone={(text) => { setNotice(text); load(); }} onError={setError} />
           {c.merges.length > 0 && (
             <>
               <h2 style={{ marginTop: 16 }}>Merged records</h2>
@@ -154,6 +163,7 @@ export default function Customer360Page() {
       <AccessPanel customerId={c.id} mobile={c.mobile} name={c.name} />
       <CustomerTickets customerId={c.id} customerName={c.name} />
       <PortalPanel customerId={c.id} />
+      {can('custom.record.view') && <RelatedRecords kind="customer" id={c.id} />}
       <PrivacyPanel customerId={c.id} code={c.code} orgWide={orgWide} onErased={load} />
 
       <div className="card" style={{ marginTop: 14 }}>
@@ -180,7 +190,7 @@ export default function Customer360Page() {
 
 function EditCustomer({ c, onClose, onSaved }: { c: Customer360; onClose: () => void; onSaved: () => void }) {
   const orgWide = useShell().me.roles.some((r) => r.workspaceId === null);
-  const [f, setF] = useState({ name: c.name, mobile: c.mobile ?? '', alternateMobiles: c.alternateMobiles.join(', '), email: c.email ?? '', alternateEmails: (c.alternateEmails ?? []).join(', '), city: c.city ?? '', pan: '' });
+  const [f, setF] = useState({ name: c.name, mobile: c.mobile ?? '', alternateMobiles: c.alternateMobiles.join(', '), email: c.email ?? '', alternateEmails: (c.alternateEmails ?? []).join(', '), city: c.city ?? '', pan: '', priceGroup: c.priceGroup ?? '', language: c.language ?? '', company: c.company ?? '', gstin: c.gstin ?? '' });
   const [error, setError] = useState('');
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -198,6 +208,10 @@ function EditCustomer({ c, onClose, onSaved }: { c: Customer360; onClose: () => 
           ...(f.alternateMobiles !== c.alternateMobiles.join(', ') ? { alternateMobiles: f.alternateMobiles.split(',').map((x) => x.trim()).filter(Boolean) } : {}),
           ...(f.alternateEmails !== (c.alternateEmails ?? []).join(', ') ? { alternateEmails: f.alternateEmails.split(',').map((x) => x.trim()).filter(Boolean) } : {}),
           ...(f.pan ? { pan: f.pan } : {}),
+          ...(c.canSetPriceGroup && f.priceGroup !== (c.priceGroup ?? '') ? { priceGroup: f.priceGroup.trim() || null } : {}),
+          ...(f.language !== (c.language ?? '') ? { language: f.language || null } : {}),
+          ...(f.company !== (c.company ?? '') ? { company: f.company.trim() || null } : {}),
+          ...(f.gstin !== (c.gstin ?? '') ? { gstin: f.gstin.trim() || null } : {}),
         },
       });
       onSaved();
@@ -218,6 +232,10 @@ function EditCustomer({ c, onClose, onSaved }: { c: Customer360; onClose: () => 
           <div className="field" style={{ gridColumn: '1 / -1' }}><label>Other emails (comma separated)</label><input className="input" value={f.alternateEmails} onChange={set('alternateEmails')} placeholder="work@company.com, personal@gmail.com" /></div>
           <div className="field"><label>Email</label><input className="input" type="email" value={f.email} onChange={set('email')} /></div>
           <div className="field"><label>City</label><input className="input" value={f.city} onChange={set('city')} /></div>
+          <div className="field"><label>Company</label><input className="input" value={f.company} onChange={set('company')} maxLength={160} /></div>
+          <div className="field"><label>GSTIN</label><input className="input" value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} placeholder="27ABCDE1234F1Z5" maxLength={15} autoComplete="off" /></div>
+          <div className="field"><label htmlFor="cu-lang">Message language</label><select id="cu-lang" className="input" value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}><option value="">Not set</option>{LANGUAGE_CODES.map((l) => <option key={l} value={l}>{LANGUAGES[l].name} · {LANGUAGES[l].native}</option>)}</select><span className="small muted">Templates go in this language when a version exists.</span></div>
+          {c.canSetPriceGroup && <div className="field" style={{ gridColumn: '1 / -1' }}><label>Price group <span className="muted">(optional)</span></label><input className="input" value={f.priceGroup} onChange={set('priceGroup')} placeholder="e.g. Dealer" maxLength={40} /><span className="small muted">Quotes for this customer use the price list of this group.</span></div>}
           <div className="field" style={{ gridColumn: '1 / -1' }}>
             <label>PAN {c.hasPan && <span className="muted">(saved: {c.pan} — enter a new one only to change it)</span>}</label>
             <input className="input" value={f.pan} onChange={(e) => setF({ ...f, pan: e.target.value.toUpperCase() })} placeholder="ABCDE1234F" maxLength={10} autoComplete="off" />
