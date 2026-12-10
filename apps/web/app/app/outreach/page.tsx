@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { LANGUAGE_CODES, LANGUAGES } from '@ubos/shared';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 
-interface Template { id: string; channel: string; name: string; category: string; subject: string | null; body: string; variables: string[]; dltTemplateId: string | null; providerTemplateId: string | null }
+interface Template { id: string; channel: string; name: string; language: string; category: string; subject: string | null; body: string; variables: string[]; dltTemplateId: string | null; providerTemplateId: string | null }
 interface Broadcast { id: string; name: string; total: number; sent: number; skipped: number; failed: number; createdAt: string }
 type Tab = 'sms' | 'email' | 'bulk';
-const blank = { name: '', category: 'marketing', subject: '', body: '', variables: '', dltTemplateId: '', providerTemplateId: '' };
+const blank = { name: '', language: 'en', category: 'marketing', subject: '', body: '', variables: '', dltTemplateId: '', providerTemplateId: '' };
 
 /** SMS and email templates, and the history of bulk sends. */
 export default function OutreachPage() {
@@ -24,7 +25,7 @@ export default function OutreachPage() {
   const blanks = tab === 'sms' ? (f.body.match(/\{#var#\}/gi) ?? []).length : Math.max(0, ...[...`${f.subject} ${f.body}`.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])));
   function save(e: React.FormEvent) {
     e.preventDefault(); setMsg(null);
-    api('/api/v1/outreach/templates', { method: 'POST', body: { channel: tab, name: f.name, category: f.category, body: f.body, subject: tab === 'email' ? f.subject : null, variables: f.variables.split(',').map((x) => x.trim()).filter(Boolean), dltTemplateId: tab === 'sms' ? f.dltTemplateId : null, providerTemplateId: tab === 'sms' ? f.providerTemplateId || null : null } })
+    api('/api/v1/outreach/templates', { method: 'POST', body: { channel: tab, name: f.name, language: f.language, category: f.category, body: f.body, subject: tab === 'email' ? f.subject : null, variables: f.variables.split(',').map((x) => x.trim()).filter(Boolean), dltTemplateId: tab === 'sms' ? f.dltTemplateId : null, providerTemplateId: tab === 'sms' ? f.providerTemplateId || null : null } })
       .then(() => { setF(blank); setMsg({ type: 'notice', text: 'Template saved.' }); load(); })
       .catch((x) => setMsg({ type: 'error', text: x instanceof ApiError ? x.message : 'Failed' }));
   }
@@ -46,7 +47,7 @@ export default function OutreachPage() {
             {!rows.length && <p className="small muted" style={{ margin: 0 }}>No {tab === 'sms' ? 'SMS' : 'email'} templates yet.</p>}
             {rows.map((t) => (
               <div key={t.id} className="run-card">
-                <div className="row" style={{ justifyContent: 'space-between' }}><span><b>{t.name}</b> <span className="badge grey">{t.category}</span></span>
+                <div className="row" style={{ justifyContent: 'space-between' }}><span><b>{t.name}</b> <span className="badge grey">{t.category}</span> <span className="badge grey">{LANGUAGES[t.language as keyof typeof LANGUAGES]?.native ?? t.language}</span></span>
                   {data?.canManage && <button className="btn sm ghost" onClick={() => api(`/api/v1/outreach/templates/${t.id}`, { method: 'PATCH', body: { isArchived: true } }).then(load)}>Archive</button>}</div>
                 {t.subject && <div className="small"><b>{t.subject}</b></div>}
                 <div className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{t.body}</div>
@@ -59,6 +60,7 @@ export default function OutreachPage() {
               <h2>New {tab === 'sms' ? 'SMS' : 'email'} template</h2>
               <div className="grid cols-2">
                 <div className="field"><label>Name</label><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required placeholder="visit_reminder" /></div>
+                <div className="field"><label>Language</label><select className="input" value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{LANGUAGE_CODES.map((l) => <option key={l} value={l}>{LANGUAGES[l].name}</option>)}</select><span className="small muted">Same name in another language = a version of this template; customers get the one in their language.</span></div>
                 <div className="field"><label>Type</label><select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="marketing">Marketing</option><option value="utility">Service / utility</option></select></div>
               </div>
               {tab === 'email' && <div className="field"><label>Subject</label><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required placeholder="Welcome {{1}}" /></div>}

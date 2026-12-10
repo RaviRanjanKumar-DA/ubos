@@ -48,6 +48,7 @@ model Tenant {
   gstin         String?
   timezone      String          @default("Asia/Kolkata")
   currency      String          @default("INR")
+  defaultLanguage String        @default("en") // screen language when a person has not picked one (6.2)
   isInternal    Boolean         @default(false) // true for Tenant #1 (your own company)
   deployment    String          @default("shared") // shared | dedicated | onprem
   dbConnectionRef String?       // for dedicated databases
@@ -369,6 +370,7 @@ model User {
 
   @@unique([tenantId, email])
   @@unique([tenantId, username])
+  language    String?  // screen language (6.2); null = organization default
 }
 
 // One-time login codes sent by email ("Sign in with email code"). Only a hash of the code is stored.
@@ -495,6 +497,7 @@ model Customer {
   @@index([tenantId, mobile])
   @@index([tenantId, email])
   @@index([tenantId, panHash])
+  language    String?  // preferred language for messages (6.2); picks the template version in this language
 }
 
 // History of customer merges; keeps what is needed to undo a merge.

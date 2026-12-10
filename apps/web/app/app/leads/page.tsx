@@ -1,5 +1,6 @@
 'use client';
 
+import { t } from '@/lib/i18n';
 import { askConfirm, askText } from '@/components/Dialogs';
 import { Menu } from '@/components/Menu';
 import { Icon } from '@/components/Icon';
@@ -229,51 +230,51 @@ function LeadsPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>Leads</h1>
+          <h1>{t('Leads')}</h1>
           <div className="muted small">
-            {ws?.name ?? 'All business lines'} · <b>{total}</b> {filtered ? 'match' : 'total'}{leads && total > leads.length ? ` (showing first ${leads.length})` : ''} · your access: {me.permissions['crm.lead.view']?.toLowerCase()}
+            {ws?.name ?? t('All business lines')} · <b>{total}</b> {filtered ? t('match') : t('total')}{leads && total > leads.length ? ` ${t('(showing first {n})', { n: leads.length })}` : ''} · {t('your access')}: {t(me.permissions['crm.lead.view']?.toLowerCase() ?? '')}
           </div>
         </div>
         <div className="row">
           <form onSubmit={(e) => { e.preventDefault(); load(); }}>
-            <input className="input" style={{ width: 210 }} placeholder="Search name, mobile, email" value={quick.q} onChange={(e) => setQuick({ ...quick, q: e.target.value })} />
+            <input className="input" style={{ width: 210 }} placeholder={t('Search name, mobile, email')} value={quick.q} onChange={(e) => setQuick({ ...quick, q: e.target.value })} />
           </form>
-          {can('crm.lead.create') && ws && <button className="btn" onClick={() => setAdding(true)}>+ Add lead</button>}
+          {can('crm.lead.create') && ws && <button className="btn" onClick={() => setAdding(true)}>{t('+ Add lead')}</button>}
           <Menu items={[
-            { label: 'Export matching leads', icon: 'download', onClick: exportCsv, hidden: !can('crm.lead.export') },
-            { label: 'Bulk upload', icon: 'upload', href: '/app/leads/import', hidden: !can('crm.lead.import') || !me.currentWorkspaceId },
-            { label: 'Bulk update', icon: 'edit', href: '/app/leads/update', hidden: !can('crm.lead.import') || !me.currentWorkspaceId },
-            { label: 'Save these filters as a view', icon: 'star', onClick: () => saveView() },
-            { label: 'Save these filters as a segment', icon: 'funnel', onClick: saveSegment, hidden: !can('crm.list.manage') || !filtered || !!listId },
-            { label: 'Add all matching to a list', icon: 'list', onClick: () => setToList('matching'), hidden: !can('crm.list.manage') || !total },
-            { label: 'Lead lists and segments', icon: 'list', href: '/app/lists' },
+            { label: t('Export matching leads'), icon: 'download', onClick: exportCsv, hidden: !can('crm.lead.export') },
+            { label: t('Bulk upload'), icon: 'upload', href: '/app/leads/import', hidden: !can('crm.lead.import') || !me.currentWorkspaceId },
+            { label: t('Bulk update'), icon: 'edit', href: '/app/leads/update', hidden: !can('crm.lead.import') || !me.currentWorkspaceId },
+            { label: t('Save these filters as a view'), icon: 'star', onClick: () => saveView() },
+            { label: t('Save these filters as a segment'), icon: 'funnel', onClick: saveSegment, hidden: !can('crm.list.manage') || !filtered || !!listId },
+            { label: t('Add all matching to a list'), icon: 'list', onClick: () => setToList('matching'), hidden: !can('crm.list.manage') || !total },
+            { label: t('Lead lists and segments'), icon: 'list', href: '/app/lists' },
           ]} />
         </div>
       </div>
 
       {views.length > 0 && <div className="view-bar">
-        <button className={`view-tab ${!activeView ? 'on' : ''}`} onClick={() => applyView(null)}>All leads</button>
+        <button className={`view-tab ${!activeView ? 'on' : ''}`} onClick={() => applyView(null)}>{t('All leads')}</button>
         {views.map((v) => (
           <button key={v.id} className={`view-tab ${activeView === v.id ? 'on' : ''}`} onClick={() => applyView(v)} title={v.isMine ? 'My view' : `Shared by ${v.owner}`}>
             {!v.isMine && <Icon name="share" className="ic" />}{v.name}{v.layout === 'board' && <Icon name="board" className="ic" />}
           </button>
         ))}
         <span style={{ flex: 1 }} />
-        {view?.isMine && <button className="btn sm ghost" onClick={() => saveView(view)}>Update view</button>}
-        {view?.isMine && can('crm.view.share') && <button className="btn sm ghost" onClick={() => setShareView(view)}>Share</button>}
-        {view?.isMine && <button className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await askConfirm(`Remove the view “${view.name}”?`)) api(`/api/v1/views/${view.id}`, { method: 'DELETE' }).then(() => { applyView(null); loadViews(); }); }}>Remove</button>}
+        {view?.isMine && <button className="btn sm ghost" onClick={() => saveView(view)}>{t('Update view')}</button>}
+        {view?.isMine && can('crm.view.share') && <button className="btn sm ghost" onClick={() => setShareView(view)}>{t('Share')}</button>}
+        {view?.isMine && <button className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await askConfirm(`Remove the view “${view.name}”?`)) api(`/api/v1/views/${view.id}`, { method: 'DELETE' }).then(() => { applyView(null); loadViews(); }); }}>{t('Remove')}</button>}
       </div>}
 
       <div className="card lead-bar">
         <div className="lead-bar-top">
         <div className="chips chips-scroll">
-          <button className={`chip ${quick.followUp === 'today' ? 'on' : ''}`} onClick={() => setQ('followUp', 'today')}>Follow-ups today <span className="count">{counts.today}</span></button>
-          <button className={`chip ${quick.followUp === 'overdue' ? 'on' : counts.overdue ? 'alert' : ''}`} onClick={() => setQ('followUp', 'overdue')}>Overdue <span className="count">{counts.overdue}</span></button>
-          <button className={`chip ${quick.followUp === 'none' ? 'on' : ''}`} onClick={() => setQ('followUp', 'none')}>No follow-up planned</button>
-          {ws && <button className={`chip ${adv.stuck ? 'on' : counts.stuck ? 'alert' : ''}`} onClick={() => setAdv({ ...adv, stuck: adv.stuck ? '' : 'yes' })} title="Longer in their stage than the stage SLA">Stuck <span className="count">{counts.stuck}</span></button>}
+          <button className={`chip ${quick.followUp === 'today' ? 'on' : ''}`} onClick={() => setQ('followUp', 'today')}>{t('Follow-ups today')} <span className="count">{counts.today}</span></button>
+          <button className={`chip ${quick.followUp === 'overdue' ? 'on' : counts.overdue ? 'alert' : ''}`} onClick={() => setQ('followUp', 'overdue')}>{t('Overdue')} <span className="count">{counts.overdue}</span></button>
+          <button className={`chip ${quick.followUp === 'none' ? 'on' : ''}`} onClick={() => setQ('followUp', 'none')}>{t('No follow-up planned')}</button>
+          {ws && <button className={`chip ${adv.stuck ? 'on' : counts.stuck ? 'alert' : ''}`} onClick={() => setAdv({ ...adv, stuck: adv.stuck ? '' : 'yes' })} title={t('Longer in their stage than the stage SLA')}>{t('Stuck')} <span className="count">{counts.stuck}</span></button>}
           <span style={{ width: 1, background: 'var(--line)', margin: '0 4px' }} />
-          <button className={`chip ${quick.owner === 'me' ? 'on' : ''}`} onClick={() => setQ('owner', 'me')}>My leads</button>
-          {can('crm.lead.assign') && <button className={`chip ${quick.owner === 'unassigned' ? 'on' : ''}`} onClick={() => setQ('owner', 'unassigned')}>Unassigned</button>}
+          <button className={`chip ${quick.owner === 'me' ? 'on' : ''}`} onClick={() => setQ('owner', 'me')}>{t('My leads')}</button>
+          {can('crm.lead.assign') && <button className={`chip ${quick.owner === 'unassigned' ? 'on' : ''}`} onClick={() => setQ('owner', 'unassigned')}>{t('Unassigned')}</button>}
         </div>
         <div className="lead-bar-tools">
           {lists.length > 0 && (
@@ -368,9 +369,9 @@ function LeadsPage() {
             <thead>
               <tr>
                 {canBulk && <th style={{ width: 34 }}><input type="checkbox" aria-label="Select all" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(leads?.map((l) => l.id)))} /></th>}
-                <th>Lead</th>{!me.currentWorkspaceId && <th>Business line</th>}
+                <th>{t('Lead')}</th>{!me.currentWorkspaceId && <th>{t('Business line')}</th>}
                 {firstField && <th>{firstField.label}</th>}
-                <th>Status</th><th>Stage</th><th>Owner</th><th>Next follow-up</th><th>Last call</th><th title="Lead score from custom actions">Score</th>
+                <th>{t('Status')}</th><th>{t('Stage')}</th><th>{t('Owner')}</th><th>{t('Next follow-up')}</th><th>{t('Last call')}</th><th title={t('Lead score from custom actions')}>{t('Score')}</th>
               </tr>
             </thead>
             <tbody>
@@ -412,27 +413,27 @@ function LeadsPage() {
               })}
             </tbody>
           </table>
-          {leads && !leads.length && <div className="empty">No leads match these filters.</div>}
-          {!leads && <div className="empty">Loading…</div>}
+          {leads && !leads.length && <div className="empty">{t('No leads match these filters.')}</div>}
+          {!leads && <div className="empty">{t('Loading…')}</div>}
         </div>
       </div>}
 
       {selected.size > 0 && (
         <div className="bulkbar">
-          <b>{selected.size} selected</b>
+          <b>{t('{n} selected', { n: selected.size })}</b>
           <span style={{ flex: 1 }} />
-          {can('crm.lead.assign') && <button className="btn sm" onClick={() => setBulk('assign')}>Assign</button>}
-          {can('crm.lead.update') && ws && <button className="btn sm" onClick={() => setBulk('stage')}>Change stage</button>}
-          {can('crm.lead.update') && ws && <button className="btn sm" onClick={() => setBulk('status')}>Change status</button>}
-          {can('crm.lead.update') && <button className="btn sm" onClick={() => setBulk('remark')}>Add remark</button>}
-          {can('crm.lead.update') && <button className="btn sm" onClick={() => setBulk('follow_up')}>Schedule follow-up</button>}
-          {can('crm.lead.update') && labels.length > 0 && <button className="btn sm" onClick={() => setBulk('labels')}>Labels</button>}
-          {can('crm.list.manage') && <button className="btn sm" onClick={() => setToList('selected')}>Add to list</button>}
-          {can('crm.list.manage') && currentList?.kind === 'static' && <button className="btn sm" onClick={removeFromList}>Remove from list</button>}
+          {can('crm.lead.assign') && <button className="btn sm" onClick={() => setBulk('assign')}>{t('Assign')}</button>}
+          {can('crm.lead.update') && ws && <button className="btn sm" onClick={() => setBulk('stage')}>{t('Change stage')}</button>}
+          {can('crm.lead.update') && ws && <button className="btn sm" onClick={() => setBulk('status')}>{t('Change status')}</button>}
+          {can('crm.lead.update') && <button className="btn sm" onClick={() => setBulk('remark')}>{t('Add remark')}</button>}
+          {can('crm.lead.update') && <button className="btn sm" onClick={() => setBulk('follow_up')}>{t('Schedule follow-up')}</button>}
+          {can('crm.lead.update') && labels.length > 0 && <button className="btn sm" onClick={() => setBulk('labels')}>{t('Labels')}</button>}
+          {can('crm.list.manage') && <button className="btn sm" onClick={() => setToList('selected')}>{t('Add to list')}</button>}
+          {can('crm.list.manage') && currentList?.kind === 'static' && <button className="btn sm" onClick={removeFromList}>{t('Remove from list')}</button>}
           {can('crm.whatsapp.broadcast') && <button className="btn sm" onClick={() => setBroadcast('whatsapp')}>WhatsApp</button>}
           {can('crm.message.manage') && <button className="btn sm" onClick={() => setBroadcast('outreach')}>SMS / Email</button>}
-          {can('crm.lead.delete') && <button className="btn sm danger" onClick={removeSelected}>Delete</button>}
-          <button className="btn sm" onClick={() => setSelected(new Set())}>Clear</button>
+          {can('crm.lead.delete') && <button className="btn sm danger" onClick={removeSelected}>{t('Delete')}</button>}
+          <button className="btn sm" onClick={() => setSelected(new Set())}>{t('Clear')}</button>
         </div>
       )}
 

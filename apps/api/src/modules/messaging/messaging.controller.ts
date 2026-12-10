@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
+import { LANGUAGE_CODES, type LanguageCode } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { RequireFeature, RequirePermission } from '../../common/auth.guard';
@@ -13,7 +14,7 @@ import { countBlanks, MessagingService, unsubscribeCustomerId } from './messagin
 
 const Variable = z.string().regex(/^(name|mobile|city|owner|cf:[a-z][a-z0-9_]*|text:.{1,60})$/, 'Use name, mobile, city, owner, cf:<field> or text:<fixed text>');
 const TemplateBody = z.object({
-  channel: z.enum(['sms', 'email']), name: z.string().trim().regex(/^[a-z0-9_]{2,80}$/, 'Use lowercase letters, digits and _'), category: z.enum(['marketing', 'utility']).default('marketing'),
+  channel: z.enum(['sms', 'email']), name: z.string().trim().regex(/^[a-z0-9_]{2,80}$/, 'Use lowercase letters, digits and _'), language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]).default('en'), category: z.enum(['marketing', 'utility']).default('marketing'),
   body: z.string().trim().min(1).max(5000), subject: z.string().trim().max(200).nullable().optional(), variables: z.array(Variable).max(20).default([]),
   dltTemplateId: z.string().trim().regex(/^\d{10,25}$/, 'The DLT template ID is the 10–25 digit number from your DLT portal').nullable().optional(), providerTemplateId: z.string().trim().max(60).nullable().optional(),
 });
@@ -43,9 +44,9 @@ export class MessagingController {
     const n = Math.max(countBlanks(input.channel, input.body), input.channel === 'email' ? countBlanks('email', input.subject ?? '') : 0);
     if (n !== input.variables.length) throw new BadRequestException({ code: 'VARIABLES_MISMATCH', message: `The text has ${n} blank(s) — say what fills each one` });
     return this.db.tenant(async (tx) => {
-      if (await tx.messageTemplate.findFirst({ where: { channel: input.channel, name: input.name, language: 'en' } })) throw new BadRequestException({ code: 'DUPLICATE_TEMPLATE', message: 'A template with this name already exists' });
+      if (await tx.messageTemplate.findFirst({ where: { channel: input.channel, name: input.name, language: input.language } })) throw new BadRequestException({ code: 'DUPLICATE_TEMPLATE', message: 'A template with this name already exists in this language' });
       const t = await tx.messageTemplate.create({ data: { tenantId: tenantId(), createdById: auth().userId, ...input, subject: input.subject ?? null, dltTemplateId: input.dltTemplateId ?? null, providerTemplateId: input.providerTemplateId ?? null } });
-      await this.db.audit(tx, { entity: 'message_template', entityId: t.id, action: 'message_template.created', newValue: { channel: t.channel, name: t.name } });
+      await this.db.audit(tx, { entity: 'message_template', entityId: t.id, action: 'message_template.created', newValue: { channel: t.channel, name: t.name, language: t.language } });
       return t;
     });
   }

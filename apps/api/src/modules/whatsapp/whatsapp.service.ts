@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { normalizeMobile } from '@ubos/shared';
+import { normalizeMobile, pickTemplateVersion } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { activity } from '../../common/lead-ops';
@@ -162,9 +162,11 @@ export class WhatsAppService {
     const prep = await this.db.tenant(async (tx) => {
       const cfg = await this.config(tx);
       if (!cfg) throw new BadRequestException({ code: 'WHATSAPP_OFF', message: 'WhatsApp is not connected (Integrations → WhatsApp Cloud API)' });
-      const t = await tx.messageTemplate.findFirst({ where: { id: templateId, isArchived: false } });
-      if (!t) throw new BadRequestException({ code: 'TEMPLATE_NOT_FOUND', message: 'Choose an active template' });
+      const chosen = await tx.messageTemplate.findFirst({ where: { id: templateId, isArchived: false } });
+      if (!chosen) throw new BadRequestException({ code: 'TEMPLATE_NOT_FOUND', message: 'Choose an active template' });
       const lead = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, include: { customer: true } });
+      // 6.2: the version of this template in the customer's language, when there is one.
+      const t = lead.customer.language ? pickTemplateVersion(chosen, await tx.messageTemplate.findMany({ where: { channel: chosen.channel, name: chosen.name, isArchived: false } }), lead.customer.language) : chosen;
       if (!lead.customer.mobile) throw new BadRequestException({ code: 'NO_NUMBER', message: 'This lead has no mobile number' });
       if (lead.customer.whatsappOptOut) throw new BadRequestException({ code: 'OPTED_OUT', message: `${lead.customer.name} opted out of WhatsApp messages` });
       const owner = lead.ownerId ? await tx.user.findUnique({ where: { id: lead.ownerId }, select: { name: true } }) : null;

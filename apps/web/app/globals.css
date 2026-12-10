@@ -1609,3 +1609,8 @@ select.input.fc-group { width: auto; flex: none; }
 .cr-rule { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .cr-ruleform { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 @media (max-width: 860px) { .cr-detail { grid-template-columns: 1fr; } }
+
+/* Languages (6.2) */
+.auth-lang { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 6px; }
+.user-lang { display: grid; gap: 4px; padding: 6px 10px 8px; }
+.user-lang .input { height: 34px; }

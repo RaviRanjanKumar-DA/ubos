@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
-import { normalizeMobile } from '@ubos/shared';
+import { normalizeMobile, LANGUAGE_CODES, type LanguageCode } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { RequirePermission, RequireFeature } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
@@ -22,6 +22,7 @@ const UpdateCustomer = z.object({
   city: z.string().trim().max(80).nullable().optional(),
   pan: z.string().trim().toUpperCase().regex(PAN_PATTERN, 'PAN must look like ABCDE1234F').nullable().optional().or(z.literal('')),
   priceGroup: z.string().trim().max(40).nullable().optional(), // 5.17: picks the group's price list on quotes
+  language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]).nullable().optional(), // 6.2: messages in this language
 });
 const MergeBody = z.object({ primaryId: z.string().uuid(), duplicateId: z.string().uuid(), reason: z.string().trim().max(300).optional() });
 const DismissBody = z.object({ aId: z.string().uuid(), bId: z.string().uuid() });
@@ -175,7 +176,7 @@ export class CustomersController {
       return {
         id: c.id, code: c.code, name: c.name, mobile: contact(fa, 'mobile', c.mobile), alternateMobiles: contacts(fa, 'mobile', c.alternateMobiles),
         email: contact(fa, 'email', c.email), alternateEmails: contacts(fa, 'email', c.alternateEmails), city: c.city,
-        pan: maskPan(c.panLast4), hasPan: !!c.panHash, createdAt: c.createdAt, priceGroup: c.priceGroup, canSetPriceGroup: !!auth().permissions['crm.product.manage'],
+        pan: maskPan(c.panLast4), hasPan: !!c.panHash, createdAt: c.createdAt, priceGroup: c.priceGroup, language: c.language, canSetPriceGroup: !!auth().permissions['crm.product.manage'],
         primaryRm: c.primaryRmId ? { id: c.primaryRmId, name: users.get(c.primaryRmId) ?? '?' } : null,
         firstSource: bySource[0]?.source ?? null,
         lastSource: bySource[bySource.length - 1]?.source ?? null,
@@ -253,6 +254,7 @@ export class CustomersController {
         }
         old.pan = maskPan(c.panLast4); // audit never contains the full PAN
       }
+      if (input.language !== undefined && (input.language || null) !== c.language) { data.language = input.language || null; changes.language = data.language; old.language = c.language; }
       if (input.priceGroup !== undefined && (input.priceGroup || null) !== c.priceGroup) {
         // A price group changes prices, so only people who manage prices may set it.
         if (!auth().permissions['crm.product.manage']) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only people who manage prices can change a customer\'s price group' });

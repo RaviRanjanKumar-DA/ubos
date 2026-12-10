@@ -1,5 +1,6 @@
 'use client';
 
+import { t } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 
 type Req =
@@ -54,7 +55,7 @@ export function DialogHost() {
   const split = req.kind === 'confirm' ? req.message.indexOf('? ') : -1;
   const title = req.kind === 'text' ? req.label : split > 0 ? req.message.slice(0, split + 1) : req.message;
   const body = req.kind === 'confirm' && split > 0 ? req.message.slice(split + 2) : '';
-  const verb = req.kind === 'confirm' ? req.ok ?? req.message.match(VERB)?.[1] ?? 'Yes' : 'Save';
+  const verb = req.kind === 'confirm' ? req.ok ?? req.message.match(VERB)?.[1] ?? t('Yes') : t('Save');
   const risky = req.kind === 'confirm' && RISKY.test(req.message);
 
   return (
@@ -66,7 +67,7 @@ export function DialogHost() {
         {body && <p className="muted dialog-body">{body}</p>}
         {req.kind === 'text' && <input ref={input} className="input" value={text} maxLength={200} aria-label={req.label} onChange={(e) => setText(e.target.value)} />}
         <div className="row end dialog-actions">
-          <button type="button" className="btn ghost" onClick={() => finish(false)}>Go back</button>
+          <button type="button" className="btn ghost" onClick={() => finish(false)}>{t('Go back')}</button>
           <button ref={okBtn} type="submit" className={`btn${risky ? ' danger' : ''}`} disabled={req.kind === 'text' && !text.trim()}>{verb}</button>
         </div>
       </form>
