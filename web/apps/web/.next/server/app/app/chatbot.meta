@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/chatbot/layout,_N_T_/app/chatbot/page,_N_T_/app/chatbot"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/08d38f83d1066e89019722aa7d8b87f654f2eb130cce2ccf2061ae05308f94bc/$/app/chatbot",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/chatbot/page"
+    },
+    "isFallback": false
+  }
+}

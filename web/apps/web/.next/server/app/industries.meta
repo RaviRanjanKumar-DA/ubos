@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(site)/layout,_N_T_/(site)/industries/layout,_N_T_/(site)/industries/page,_N_T_/industries"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/86c4636ef88998b2009f94e106622c701bf342686e0032cde20323ce679a9410/$/industries",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(site)/industries/page"
+    },
+    "isFallback": false
+  }
+}

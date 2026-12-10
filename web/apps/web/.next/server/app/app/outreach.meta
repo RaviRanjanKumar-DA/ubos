@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/outreach/layout,_N_T_/app/outreach/page,_N_T_/app/outreach"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/8ae973cfda077d60ab8f41a43e7f86ec5036a17f2b223793e80ec9cf67e28d5d/$/app/outreach",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/outreach/page"
+    },
+    "isFallback": false
+  }
+}

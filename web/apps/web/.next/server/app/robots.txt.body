@@ -1,0 +1,15 @@
+User-Agent: *
+Allow: /
+Disallow: /app/
+Disallow: /console
+Disallow: /print/
+Disallow: /api/
+Disallow: /login/callback
+Disallow: /portal/
+Disallow: /sign/
+Disallow: /chat/
+Disallow: /b/*/cancel/
+Disallow: /e/*/t/
+
+Host: http://localhost:3030
+Sitemap: http://localhost:3030/sitemap.xml

@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/chat/layout,_N_T_/app/chat/page,_N_T_/app/chat"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/333a4bad1a2203052236814d581447cab1f4562de286e518f31d4268bc6c88bb/$/app/chat",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/chat/page"
+    },
+    "isFallback": false
+  }
+}

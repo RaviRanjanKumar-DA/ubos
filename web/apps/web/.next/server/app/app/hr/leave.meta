@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/hr/layout,_N_T_/app/hr/leave/layout,_N_T_/app/hr/leave/page,_N_T_/app/hr/leave"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/71ea940c9cb9bca8dd90748cc07f8bd9417c727f0722ffc5c30d8d23cfc6a6fb/$/app/hr/leave",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/hr/leave/page"
+    },
+    "isFallback": false
+  }
+}

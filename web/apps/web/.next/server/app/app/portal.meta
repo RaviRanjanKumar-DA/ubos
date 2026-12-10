@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/portal/layout,_N_T_/app/portal/page,_N_T_/app/portal"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/dc86a14db11e97058ee24bd499a24ae89239d2aa6eabac2dea32c7708aa9bf4d/$/app/portal",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/portal/page"
+    },
+    "isFallback": false
+  }
+}

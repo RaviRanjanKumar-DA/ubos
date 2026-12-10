@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/automation/layout,_N_T_/app/automation/schedules/layout,_N_T_/app/automation/schedules/page,_N_T_/app/automation/schedules"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/d4bc2f91ecd0a1e828a84a1febce5a1628f3798d9f12bfc8a094d4dc1926fc47/$/app/automation/schedules",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/automation/schedules/page"
+    },
+    "isFallback": false
+  }
+}

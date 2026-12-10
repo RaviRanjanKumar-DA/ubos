@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/workspaces/layout,_N_T_/app/workspaces/page,_N_T_/app/workspaces"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/f112dc76518693172acdf62210542f85a53ed06cc1ddc3f76a72f9f8edf0e76d/$/app/workspaces",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/workspaces/page"
+    },
+    "isFallback": false
+  }
+}

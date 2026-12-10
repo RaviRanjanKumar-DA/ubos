@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/hr/layout,_N_T_/app/hr/attendance/layout,_N_T_/app/hr/attendance/page,_N_T_/app/hr/attendance"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/18872b3a11d623342d33b80910ac96c2f26cfadfc90eb0753441dc5314630b96/$/app/hr/attendance",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/hr/attendance/page"
+    },
+    "isFallback": false
+  }
+}

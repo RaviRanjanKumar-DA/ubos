@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/pnl/layout,_N_T_/app/pnl/page,_N_T_/app/pnl"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/9676e85e58d468166dba6cd5f1fcfe44e923ebe0dcace25fb854e2fe25aa92ac/$/app/pnl",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/pnl/page"
+    },
+    "isFallback": false
+  }
+}

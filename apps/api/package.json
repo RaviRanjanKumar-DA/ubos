@@ -1,0 +1,9 @@
+{
+  "name": "ubos-api",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "setup-db": "node ../../setup-db.mjs --seed",
+    "migrate": "node ../../setup-db.mjs"
+  }
+}

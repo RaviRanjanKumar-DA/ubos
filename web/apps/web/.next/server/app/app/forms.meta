@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/forms/layout,_N_T_/app/forms/page,_N_T_/app/forms"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/9b709d96e3ca4c778ea3b30712f3c28eda12429f795effc566e8c46f00cd5210/$/app/forms",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/forms/page"
+    },
+    "isFallback": false
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(site)/layout,_N_T_/(site)/legal/layout,_N_T_/(site)/legal/[doc]/layout,_N_T_/(site)/legal/[doc]/page,_N_T_/legal/disclaimer"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/a2e3b367af6f8138e8036c34b6192eeaea1c955b80b7116c33f866b9bc80017f/$/legal/disclaimer",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(site)/legal/[doc]/page"
+    },
+    "isFallback": false
+  }
+}

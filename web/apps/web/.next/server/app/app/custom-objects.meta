@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/custom-objects/layout,_N_T_/app/custom-objects/page,_N_T_/app/custom-objects"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/fbd4cb2305f7883bb4a1900dfbcc068fbc0525dcacd01068795cfd704564ea13/$/app/custom-objects",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/custom-objects/page"
+    },
+    "isFallback": false
+  }
+}

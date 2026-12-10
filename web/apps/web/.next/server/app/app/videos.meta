@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/videos/layout,_N_T_/app/videos/page,_N_T_/app/videos"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/bf8dd6036d88914b1d25bc2982c2ab964c9d2d8def5a2eff3716cc7a79c02fed/$/app/videos",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/videos/page"
+    },
+    "isFallback": false
+  }
+}

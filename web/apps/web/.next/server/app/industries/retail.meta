@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/(site)/layout,_N_T_/(site)/industries/layout,_N_T_/(site)/industries/[slug]/layout,_N_T_/(site)/industries/[slug]/page,_N_T_/industries/retail"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/b2d4206d3f897c305584dd034ace31ad222977a4173d167efc9c68ed61f6acbd/$/industries/retail",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/(site)/industries/[slug]/page"
+    },
+    "isFallback": false
+  }
+}

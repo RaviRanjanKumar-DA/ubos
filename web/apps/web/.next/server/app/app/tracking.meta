@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/tracking/layout,_N_T_/app/tracking/page,_N_T_/app/tracking"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/6bf34d434ca054d9f5a9cd2a47832de324e571873b97bbfb806abd60ccdaf9bc/$/app/tracking",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/tracking/page"
+    },
+    "isFallback": false
+  }
+}

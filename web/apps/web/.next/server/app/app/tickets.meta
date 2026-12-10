@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/tickets/layout,_N_T_/app/tickets/page,_N_T_/app/tickets"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/6b9f04f47e9514cfe518e2943380882be6bb54c862f8fee92ae04108629dc161/$/app/tickets",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/tickets/page"
+    },
+    "isFallback": false
+  }
+}

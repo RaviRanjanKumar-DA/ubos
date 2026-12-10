@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/hr/layout,_N_T_/app/hr/assets/layout,_N_T_/app/hr/assets/page,_N_T_/app/hr/assets"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/bff4c9435fd27ab02e034d6b7c3b895fda4dfc45430c9e27d38d377195c52920/$/app/hr/assets",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/hr/assets/page"
+    },
+    "isFallback": false
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/login/layout,_N_T_/login/callback/layout,_N_T_/login/callback/page,_N_T_/login/callback"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/ded6fe5c816b203d10a2108cfeed0ee40709c7cbbb3973cea193f86f0951c990/$/login/callback",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/login/callback/page"
+    },
+    "isFallback": false
+  }
+}

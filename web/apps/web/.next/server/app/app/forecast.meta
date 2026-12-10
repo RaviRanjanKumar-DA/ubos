@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/forecast/layout,_N_T_/app/forecast/page,_N_T_/app/forecast"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/aa9e120ac5de90c97030a512b74130fbb258a0e6739da5bfc955ce0284fa5132/$/app/forecast",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/forecast/page"
+    },
+    "isFallback": false
+  }
+}

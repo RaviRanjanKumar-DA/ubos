@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/calls/layout,_N_T_/app/calls/page,_N_T_/app/calls"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/c35cee4298f9802e3538b83a05853dee7fc7488a3bc7952804c07d229fad496d/$/app/calls",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/calls/page"
+    },
+    "isFallback": false
+  }
+}

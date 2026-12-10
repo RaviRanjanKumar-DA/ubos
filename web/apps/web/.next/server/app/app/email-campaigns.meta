@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/email-campaigns/layout,_N_T_/app/email-campaigns/page,_N_T_/app/email-campaigns"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/8204a4ecb9cdf74fb1276a417a2be43be70c1217dbf3e15415979d0fd9a31f23/$/app/email-campaigns",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/email-campaigns/page"
+    },
+    "isFallback": false
+  }
+}

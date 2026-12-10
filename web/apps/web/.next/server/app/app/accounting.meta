@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/accounting/layout,_N_T_/app/accounting/page,_N_T_/app/accounting"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/b7ad16d2639683af6ea4b4ed7888ebc5c055484a51d35a912b26505d88b8c0b9/$/app/accounting",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/accounting/page"
+    },
+    "isFallback": false
+  }
+}

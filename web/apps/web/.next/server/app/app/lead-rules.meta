@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/lead-rules/layout,_N_T_/app/lead-rules/page,_N_T_/app/lead-rules"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/1433711ab0b95518fa0ed406bb5456db92c0274d7b34e4dbd4208b92cec51f80/$/app/lead-rules",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/lead-rules/page"
+    },
+    "isFallback": false
+  }
+}

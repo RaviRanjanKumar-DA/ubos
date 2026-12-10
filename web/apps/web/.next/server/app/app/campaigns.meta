@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/campaigns/layout,_N_T_/app/campaigns/page,_N_T_/app/campaigns"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/2292b455836ad5a4db23e2b4f9a77ead0ceba8f952ad840bc3ffe15db7e791f7/$/app/campaigns",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/campaigns/page"
+    },
+    "isFallback": false
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/gallery/layout,_N_T_/app/gallery/page,_N_T_/app/gallery"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/6d3b17a60a2316424bdd6db7237e3f478fee846e6f0e36d25d7b3e783689d0b0/$/app/gallery",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/gallery/page"
+    },
+    "isFallback": false
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/contracts/layout,_N_T_/app/contracts/page,_N_T_/app/contracts"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/583c2e9e432979699f38bbe8c6a0e202f550fbe8786a5939ec7ff6448599c18d/$/app/contracts",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/contracts/page"
+    },
+    "isFallback": false
+  }
+}

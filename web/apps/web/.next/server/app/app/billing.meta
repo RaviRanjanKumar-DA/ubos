@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/billing/layout,_N_T_/app/billing/page,_N_T_/app/billing"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/f7acb095cd0318b57023feb401df4eed850aa2b58b01542dfc4d6056f2c13768/$/app/billing",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/billing/page"
+    },
+    "isFallback": false
+  }
+}
