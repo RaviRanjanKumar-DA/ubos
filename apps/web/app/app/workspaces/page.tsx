@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { LANGUAGES, SCREEN_LANGUAGES } from '@ubos/shared';
+import type { CurrencyInfo } from '@/lib/money';
 
 interface Workspace {
   id: string;
@@ -53,6 +54,7 @@ export default function WorkspacesPage() {
       </div>
       {error && <div className="error">{error}</div>}
       {me.permissions['org.workspace.manage'] === 'ORGANIZATION' && <OrgLanguage current={me.tenant.defaultLanguage ?? 'en'} />}
+      {me.permissions['org.workspace.manage'] === 'ORGANIZATION' && <OrgCurrencies />}
       <div className="grid cols-3">
         {list?.map((w) => (
           <div className="card" key={w.id} style={w.isArchived ? { opacity: 0.6 } : undefined}>
@@ -121,6 +123,62 @@ function OrgLanguage({ current }: { current: string }) {
       </select>
       <span className="small muted">Each person can still pick their own in the account menu. More Indian languages come as their translations are ready.</span>
       {msg && <span className="error">{msg}</span>}
+    </div>
+  );
+}
+
+/** 6.5: other currencies for price lists and quotes, and their exchange rates (rupees per one unit). */
+function OrgCurrencies() {
+  const [c, setC] = useState<CurrencyInfo | null>(null);
+  const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
+  const [add, setAdd] = useState('');
+  const [rates, setRates] = useState<Record<string, string>>({});
+  const load = () => api<CurrencyInfo>('/api/v1/currencies').then(setC).catch(() => setC(null));
+  useEffect(() => { load(); }, []);
+  if (!c) return null;
+  const others = c.enabled.filter((x) => x !== c.base);
+  const run = async (fn: () => Promise<unknown>, text: string) => {
+    try { await fn(); setMsg({ type: 'notice', text }); load(); } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }
+  };
+  const saveList = (list: string[]) => run(() => api('/api/v1/currencies', { method: 'PUT', body: { currencies: list } }), 'Currencies saved.');
+  const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+  return (
+    <div className="card" style={{ marginBottom: 12 }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <b>Currencies for quotes</b>
+        {c.feed && others.length > 0 && <button className="btn sm ghost" onClick={() => run(() => api('/api/v1/currencies/rates/fetch', { method: 'POST' }), "Today's rates fetched.")}>Fetch today's rates</button>}
+      </div>
+      <div className="small muted" style={{ margin: '4px 0 8px' }}>Rupees are always on. Quotes in another currency carry no GST (exports) and are counted in rupees in reports at the rate of the day they were made.</div>
+      {msg && <div className={msg.type}>{msg.text}</div>}
+      {others.length > 0 && (
+        <table className="table">
+          <thead><tr><th>Currency</th><th>Rate today</th><th>Set a new rate (₹ per 1)</th><th /></tr></thead>
+          <tbody>
+            {others.map((code) => {
+              const info = c.all.find((x) => x.code === code);
+              const r = c.rates.find((x) => x.currency === code);
+              return (
+                <tr key={code}>
+                  <td><b>{code}</b> <span className="small muted">{info?.name}</span></td>
+                  <td>{r ? <>₹{r.rate} <span className="small muted">· {day(r.effectiveOn)} · {r.source === 'feed' ? 'fetched' : 'typed'}</span></> : <span className="badge warn">No rate yet</span>}</td>
+                  <td><div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+                    <input className="input" style={{ maxWidth: 120 }} type="number" min={0} step="0.0001" aria-label={`Rate for ${code}`} value={rates[code] ?? ''} onChange={(e) => setRates({ ...rates, [code]: e.target.value })} placeholder="e.g. 83.50" />
+                    <button className="btn sm ghost" disabled={!Number(rates[code])} onClick={() => run(() => api('/api/v1/currencies/rates', { method: 'POST', body: { currency: code, rate: Number(rates[code]) } }), `${code} rate saved.`).then(() => setRates({ ...rates, [code]: '' }))}>Save</button>
+                  </div></td>
+                  <td><button className="btn sm ghost" onClick={() => saveList(others.filter((x) => x !== code))}>Remove</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <div className="row" style={{ marginTop: 8, gap: 6 }}>
+        <select className="input" style={{ maxWidth: 260 }} aria-label="Add a currency" value={add} onChange={(e) => setAdd(e.target.value)}>
+          <option value="">Add a currency…</option>
+          {c.all.filter((x) => !c.enabled.includes(x.code)).map((x) => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}
+        </select>
+        <button className="btn sm" disabled={!add} onClick={() => saveList([...others, add]).then(() => setAdd(''))}>Add</button>
+      </div>
     </div>
   );
 }

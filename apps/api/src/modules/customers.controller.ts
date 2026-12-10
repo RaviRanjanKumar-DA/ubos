@@ -4,6 +4,7 @@ import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
 import { normalizeMobile, parseGstin, validGstin, LANGUAGE_CODES, type LanguageCode } from '@ubos/shared';
 import { enrichChanges, gstLookup } from '../common/tracking';
+import { assertCurrency } from '../common/currency';
 import { DbService } from '../common/db.service';
 import { RequirePermission, RequireFeature } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
@@ -25,6 +26,7 @@ const UpdateCustomer = z.object({
   priceGroup: z.string().trim().max(40).nullable().optional(), // 5.17: picks the group's price list on quotes
   language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]).nullable().optional(), // 6.2: messages in this language
   company: z.string().trim().max(160).nullable().optional(), // 6.4
+  currency: z.string().trim().toUpperCase().length(3).nullable().optional(), // 6.5: quotes in this currency
   gstin: z.string().trim().toUpperCase().refine((g) => !g || validGstin(g), 'This GSTIN is not valid (check the 15 characters)').nullable().optional(),
 });
 const MergeBody = z.object({ primaryId: z.string().uuid(), duplicateId: z.string().uuid(), reason: z.string().trim().max(300).optional() });
@@ -180,7 +182,7 @@ export class CustomersController {
         id: c.id, code: c.code, name: c.name, mobile: contact(fa, 'mobile', c.mobile), alternateMobiles: contacts(fa, 'mobile', c.alternateMobiles),
         email: contact(fa, 'email', c.email), alternateEmails: contacts(fa, 'email', c.alternateEmails), city: c.city,
         pan: maskPan(c.panLast4), hasPan: !!c.panHash, createdAt: c.createdAt, priceGroup: c.priceGroup, language: c.language,
-        company: c.company, companyDomain: c.companyDomain, gstin: c.gstin, stateCode: c.stateCode, billingAddress: c.billingAddress, gstLegalName: c.gstLegalName, gstTradeName: c.gstTradeName, gstStatus: c.gstStatus, enrichedAt: c.enrichedAt,
+        company: c.company, companyDomain: c.companyDomain, gstin: c.gstin, stateCode: c.stateCode, billingAddress: c.billingAddress, gstLegalName: c.gstLegalName, gstTradeName: c.gstTradeName, gstStatus: c.gstStatus, enrichedAt: c.enrichedAt, currency: c.currency,
         canSetPriceGroup: !!auth().permissions['crm.product.manage'],
         primaryRm: c.primaryRmId ? { id: c.primaryRmId, name: users.get(c.primaryRmId) ?? '?' } : null,
         firstSource: bySource[0]?.source ?? null,
@@ -286,6 +288,10 @@ export class CustomersController {
         old.pan = maskPan(c.panLast4); // audit never contains the full PAN
       }
       if (input.language !== undefined && (input.language || null) !== c.language) { data.language = input.language || null; changes.language = data.language; old.language = c.language; }
+      if (input.currency !== undefined && (input.currency || null) !== c.currency) {
+        if (input.currency && input.currency !== 'INR') await assertCurrency(tx, input.currency);
+        data.currency = input.currency && input.currency !== 'INR' ? input.currency : null; changes.currency = data.currency; old.currency = c.currency;
+      }
       if (input.company !== undefined && (input.company || null) !== c.company) { data.company = input.company || null; changes.company = data.company; old.company = c.company; }
       if (input.gstin !== undefined && (input.gstin || null) !== c.gstin) {
         data.gstin = input.gstin || null; changes.gstin = data.gstin; old.gstin = c.gstin;

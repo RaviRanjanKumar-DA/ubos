@@ -189,6 +189,7 @@ model OrganizationSetting {
   recordingRetentionDays Int?  // shorter than the plan limit if the organization wants
   unknownCallerWorkspaceId String? // calls from numbers not in UBOS become leads here (null = keep as unmatched calls)
   dispositionRequired Boolean @default(false) // the phone app asks for a call outcome after every call
+  currencies         String[] @default([]) // other currencies used on price lists and quotes, besides INR (6.5)
   updatedAt          DateTime @updatedAt
 }
 
@@ -504,6 +505,7 @@ model Customer {
   gstTradeName  String?
   gstStatus     String?   // Active | Cancelled | Suspended ...
   enrichedAt    DateTime?
+  currency      String?   // preferred quote currency (6.5); empty = INR
 }
 
 // History of customer merges; keeps what is needed to undo a merge.
@@ -687,6 +689,7 @@ model PriceList {
   validFrom   DateTime?
   validTo     DateTime?
   customerGroup String?   // customers in this group get this list on new quotes (5.17)
+  currency    String          @default("INR") // prices of this list are in this currency (6.5)
   isArchived  Boolean         @default(false)
   createdAt   DateTime        @default(now())
   items       PriceListItem[]
@@ -745,7 +748,10 @@ model Quote {
   ownDiscountPct Float     @default(0) // the salesperson's own discount, % of the rule value
   limitPct      Int?        // the limit it was checked against
   taxPaise      Int         @default(0)
-  totalPaise    Int         @default(0)
+  totalPaise    Int         @default(0) // amounts on a quote are in its currency (minor units)
+  currency      String      @default("INR") // 6.5
+  fxRate        Float       @default(1) // rupees per one unit when the quote was priced
+  totalInrPaise Int         @default(0) // the total in rupees, for reports
   notes         String?
   terms         String?
   needsApproval Boolean     @default(false)
@@ -3658,4 +3664,18 @@ model PageView {
 
   @@index([tenantId, visitorId, at])
   @@index([tenantId, siteId, at])
+}
+
+// Exchange rates (6.5): rupees per one unit of a currency, from a date on. Typed by hand or fetched from a rate feed.
+model ExchangeRate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  currency    String
+  rate        Float
+  effectiveOn DateTime // IST day the rate applies from
+  source      String   @default("manual") // manual | feed
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, currency, effectiveOn])
 }

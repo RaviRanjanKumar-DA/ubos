@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
-import { inr, QUOTE_STATUS } from '@/lib/money';
+import { formatMoney } from '@ubos/shared';
+import { QUOTE_STATUS } from '@/lib/money';
 
 interface QuoteFull {
+  currency?: string; fxRate?: number;
   id: string; number: string; status: string; createdAt: string; validUntil: string | null; notes: string | null; terms: string | null;
   subtotalPaise: number; discountPaise: number; taxPaise: number; totalPaise: number;
   items: { id: string; name: string; qty: number; listPricePaise: number; pricePaise: number; gstRate: number }[];
@@ -57,21 +59,21 @@ export default function QuotePrint() {
             {q.items.map((i, n) => (
               <tr key={i.id}>
                 <td>{n + 1}</td>
-                <td>{i.name}{i.pricePaise < i.listPricePaise && <div className="small muted">List {inr(i.listPricePaise)}</div>}</td>
+                <td>{i.name}{i.pricePaise < i.listPricePaise && <div className="small muted">List {formatMoney(i.listPricePaise, q.currency ?? 'INR')}</div>}</td>
                 <td className="num">{i.qty}</td>
-                <td className="num">{inr(i.pricePaise, 2)}</td>
+                <td className="num">{formatMoney(i.pricePaise, q.currency ?? 'INR')}</td>
                 <td className="num">{i.gstRate}%</td>
-                <td className="num">{inr(i.pricePaise * i.qty, 2)}</td>
+                <td className="num">{formatMoney(i.pricePaise * i.qty, q.currency ?? 'INR')}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <div className="quote-totals" style={{ marginTop: 12 }}>
-          {q.discountPaise > 0 && <div><span>List value</span><b>{inr(q.subtotalPaise, 2)}</b></div>}
-          {q.discountPaise > 0 && <div><span>Discount</span><b>−{inr(q.discountPaise, 2)}</b></div>}
-          <div><span>Taxable value</span><b>{inr(q.subtotalPaise - q.discountPaise, 2)}</b></div>
-          <div><span>GST</span><b>{inr(q.taxPaise, 2)}</b></div>
-          <div className="grand"><span>Total</span><b>{inr(q.totalPaise, 2)}</b></div>
+          {q.discountPaise > 0 && <div><span>List value</span><b>{formatMoney(q.subtotalPaise, q.currency ?? 'INR')}</b></div>}
+          {q.discountPaise > 0 && <div><span>Discount</span><b>−{formatMoney(q.discountPaise, q.currency ?? 'INR')}</b></div>}
+          <div><span>Taxable value</span><b>{formatMoney(q.subtotalPaise - q.discountPaise, q.currency ?? 'INR')}</b></div>
+          <div><span>{q.currency && q.currency !== 'INR' ? 'GST (export of goods / services, zero-rated)' : 'GST'}</span><b>{formatMoney(q.taxPaise, q.currency ?? 'INR')}</b></div>
+          <div className="grand"><span>Total</span><b>{formatMoney(q.totalPaise, q.currency ?? 'INR')}</b></div>
         </div>
         {q.notes && <><h3 style={{ fontSize: 14, marginBottom: 4 }}>Notes</h3><p className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 0 }}>{q.notes}</p></>}
         {q.terms && <><h3 style={{ fontSize: 14, marginBottom: 4 }}>Terms</h3><p className="small" style={{ whiteSpace: 'pre-wrap', marginTop: 0 }}>{q.terms}</p></>}

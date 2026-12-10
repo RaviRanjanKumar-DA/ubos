@@ -24,7 +24,7 @@ interface Event { id: string; at: string; action: string; actor: string; context
 interface Customer360 {
   id: string; code: string; name: string; mobile: string | null; alternateMobiles: string[]; email: string | null; alternateEmails: string[]; city: string | null;
   pan: string | null; hasPan: boolean; createdAt: string; priceGroup?: string | null; language?: string | null;
-  company?: string | null; companyDomain?: string | null; gstin?: string | null; stateCode?: string | null; billingAddress?: string | null; gstLegalName?: string | null; gstTradeName?: string | null; gstStatus?: string | null; enrichedAt?: string | null; canSetPriceGroup?: boolean; primaryRm: { id: string; name: string } | null;
+  company?: string | null; companyDomain?: string | null; gstin?: string | null; stateCode?: string | null; billingAddress?: string | null; gstLegalName?: string | null; gstTradeName?: string | null; gstStatus?: string | null; enrichedAt?: string | null; currency?: string | null; canSetPriceGroup?: boolean; primaryRm: { id: string; name: string } | null;
   firstSource: string | null; lastSource: string | null; sources: string[]; canEdit: boolean; canMerge: boolean;
   leads: Lead[]; timeline: Event[];
   merges: { id: string; at: string; undoneAt: string | null; reason: string | null; duplicate: { id: string; code: string; name: string }; leadsMoved: number }[];
@@ -104,6 +104,7 @@ export default function Customer360Page() {
             <dt className="muted small">City</dt><dd style={{ margin: 0 }}>{c.city ?? '—'}</dd>
             <dt className="muted small">PAN</dt><dd style={{ margin: 0 }}>{c.pan ?? '—'}</dd>
             <dt className="muted small">Price group</dt><dd style={{ margin: 0 }}>{c.priceGroup ?? '—'}</dd>
+            {c.currency && <><dt className="muted small">Quote currency</dt><dd style={{ margin: 0 }}>{c.currency}</dd></>}
             <dt className="muted small">Message language</dt><dd style={{ margin: 0 }}>{c.language ? LANGUAGES[c.language as keyof typeof LANGUAGES]?.name ?? c.language : '—'}</dd>
             <dt className="muted small">First source</dt><dd style={{ margin: 0 }}>{c.firstSource ?? '—'}</dd>
             <dt className="muted small">All sources</dt><dd style={{ margin: 0 }}>{c.sources.join(', ') || '—'}</dd>
@@ -190,8 +191,10 @@ export default function Customer360Page() {
 
 function EditCustomer({ c, onClose, onSaved }: { c: Customer360; onClose: () => void; onSaved: () => void }) {
   const orgWide = useShell().me.roles.some((r) => r.workspaceId === null);
-  const [f, setF] = useState({ name: c.name, mobile: c.mobile ?? '', alternateMobiles: c.alternateMobiles.join(', '), email: c.email ?? '', alternateEmails: (c.alternateEmails ?? []).join(', '), city: c.city ?? '', pan: '', priceGroup: c.priceGroup ?? '', language: c.language ?? '', company: c.company ?? '', gstin: c.gstin ?? '' });
+  const [f, setF] = useState({ name: c.name, mobile: c.mobile ?? '', alternateMobiles: c.alternateMobiles.join(', '), email: c.email ?? '', alternateEmails: (c.alternateEmails ?? []).join(', '), city: c.city ?? '', pan: '', priceGroup: c.priceGroup ?? '', language: c.language ?? '', company: c.company ?? '', gstin: c.gstin ?? '', currency: c.currency ?? '' });
   const [error, setError] = useState('');
+  const [currencies, setCurrencies] = useState<string[]>(['INR']);
+  useEffect(() => { api<{ enabled: string[] }>('/api/v1/currencies', { noWorkspace: orgWide }).then((x) => setCurrencies(x.enabled)).catch(() => undefined); }, [orgWide]);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   async function save(e: React.FormEvent) {
@@ -211,6 +214,7 @@ function EditCustomer({ c, onClose, onSaved }: { c: Customer360; onClose: () => 
           ...(c.canSetPriceGroup && f.priceGroup !== (c.priceGroup ?? '') ? { priceGroup: f.priceGroup.trim() || null } : {}),
           ...(f.language !== (c.language ?? '') ? { language: f.language || null } : {}),
           ...(f.company !== (c.company ?? '') ? { company: f.company.trim() || null } : {}),
+          ...(f.currency !== (c.currency ?? '') ? { currency: f.currency || null } : {}),
           ...(f.gstin !== (c.gstin ?? '') ? { gstin: f.gstin.trim() || null } : {}),
         },
       });
@@ -233,6 +237,7 @@ function EditCustomer({ c, onClose, onSaved }: { c: Customer360; onClose: () => 
           <div className="field"><label>Email</label><input className="input" type="email" value={f.email} onChange={set('email')} /></div>
           <div className="field"><label>City</label><input className="input" value={f.city} onChange={set('city')} /></div>
           <div className="field"><label>Company</label><input className="input" value={f.company} onChange={set('company')} maxLength={160} /></div>
+          {currencies.length > 1 && <div className="field"><label htmlFor="cu-cur">Quote currency</label><select id="cu-cur" className="input" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><option value="">Rupees (INR)</option>{currencies.filter((x) => x !== 'INR').map((x) => <option key={x} value={x}>{x}</option>)}</select></div>}
           <div className="field"><label>GSTIN</label><input className="input" value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} placeholder="27ABCDE1234F1Z5" maxLength={15} autoComplete="off" /></div>
           <div className="field"><label htmlFor="cu-lang">Message language</label><select id="cu-lang" className="input" value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}><option value="">Not set</option>{LANGUAGE_CODES.map((l) => <option key={l} value={l}>{LANGUAGES[l].name} · {LANGUAGES[l].native}</option>)}</select><span className="small muted">Templates go in this language when a version exists.</span></div>
           {c.canSetPriceGroup && <div className="field" style={{ gridColumn: '1 / -1' }}><label>Price group <span className="muted">(optional)</span></label><input className="input" value={f.priceGroup} onChange={set('priceGroup')} placeholder="e.g. Dealer" maxLength={40} /><span className="small muted">Quotes for this customer use the price list of this group.</span></div>}

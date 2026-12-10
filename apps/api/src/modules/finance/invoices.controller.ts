@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { computeInvoice, financialYear, GST_RATES_BP, GST_STATES, validGstin } from '@ubos/shared';
+import { BASE_CURRENCY, formatMoney, toInrPaise, computeInvoice, financialYear, GST_RATES_BP, GST_STATES, validGstin } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { RequireFeature, RequirePermission } from '../../common/auth.guard';
@@ -122,8 +122,12 @@ export class InvoicesController {
       if (!['approved', 'sent', 'accepted'].includes(q.status)) throw new BadRequestException({ code: 'QUOTE_NOT_READY', message: 'Only an approved, sent or accepted quote can become an invoice' });
       const existing = await tx.invoice.findFirst({ where: { quoteId, status: { not: 'cancelled' } }, select: { id: true } });
       if (existing) throw new ConflictException({ code: 'ALREADY_INVOICED', message: 'This quote already has an invoice', id: existing.id } as object);
-      const items = q.items.map((i) => ({ description: i.name, hsnSac: null, qty: i.qty, unitPaise: i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
-      return this.buildDraft(tx, lead, { items, notes: q.notes, terms: q.terms } as z.infer<typeof Details>, q.id);
+      // 6.5: GST invoices are in rupees. A quote in another currency is converted at the quote's own rate, and the
+      // invoice notes say so (an export invoice also shows the foreign amount).
+      const foreign = q.currency !== BASE_CURRENCY;
+      const items = q.items.map((i) => ({ description: i.name, hsnSac: null, qty: i.qty, unitPaise: foreign ? toInrPaise(i.pricePaise, q.currency, q.fxRate) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
+      const fxNote = foreign ? `Quoted as ${formatMoney(q.totalPaise, q.currency)} at ₹${q.fxRate} per ${q.currency} (quote ${q.number}). Export of goods / services: zero-rated.` : null;
+      return this.buildDraft(tx, lead, { items, notes: [fxNote, q.notes].filter(Boolean).join('\n') || null, terms: q.terms } as z.infer<typeof Details>, q.id);
     });
   }
 
