@@ -1,9 +1,21 @@
+import type { Metadata } from 'next';
 import { FEATURE_GROUPS } from '@/lib/site-content';
+import { JsonLd } from '@/components/JsonLd';
+import { breadcrumbSchema, pageMeta, webPageSchema } from '@/lib/seo';
+
+const DESC = 'Lead capture and management, calling with recordings, IVR, WhatsApp CRM, SMS and email campaigns, GST invoices, contracts with e-signature, field sales, workflows, HR, help desk, reports and AI.';
+export const metadata: Metadata = pageMeta({
+  title: 'Features: Leads, Calling, WhatsApp, Invoices, Field Sales and HR',
+  description: DESC,
+  path: '/features',
+  keywords: FEATURE_GROUPS.flatMap((g) => g.features.map((f) => f.title.toLowerCase())),
+});
 
 /** Every UBOS feature, grouped, each with an anchor the menus link to. */
 export default function FeaturesPage() {
   return (
     <>
+      <JsonLd data={[webPageSchema({ name: 'Features', description: DESC, path: '/features' }), breadcrumbSchema([{ name: 'Features', path: '/features' }])]} />
       <section className="s-page-head"><div className="s-wrap"><h1>Features that run your whole sales and business</h1><p>Everything below is part of UBOS today.</p>
         <nav className="s-jump">{FEATURE_GROUPS.map((g) => <a key={g.title} href={`#${g.features[0].id}`}>{g.title}</a>)}</nav></div></section>
       {FEATURE_GROUPS.map((g, gi) => (
