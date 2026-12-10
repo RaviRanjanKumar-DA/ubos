@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 /** @type {import('next').NextConfig} */
 const prod = process.env.NODE_ENV === 'production';
 
@@ -15,6 +17,10 @@ const noFraming = [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Content-Se
 const sameOrigin = [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" }];
 
 const nextConfig = {
+  // NEXT_OUTPUT=standalone: self-contained server for hosts without npm install (cPanel Node.js App, see docs/DEPLOY_CPANEL.md).
+  ...(process.env.NEXT_OUTPUT === 'standalone'
+    ? { output: 'standalone', outputFileTracingRoot: fileURLToPath(new URL('../../', import.meta.url)) }
+    : {}),
   reactStrictMode: true,
   poweredByHeader: false, // don't advertise the framework
   async headers() {
