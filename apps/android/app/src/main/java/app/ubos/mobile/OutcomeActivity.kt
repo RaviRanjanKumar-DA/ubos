@@ -72,7 +72,7 @@ class OutcomeActivity : Activity() {
         // Move the lead along the pipeline in the same step (optional).
         val meta = Meta(sync)
         val stages = meta.stages(lead?.str("pipelineId"))
-        if (stages.isNotEmpty() && meta.me.optJSONArray("canUpdateIn").strings().contains(lead?.optString("workspaceId"))) {
+        if (lead != null && stages.isNotEmpty() && meta.me.optJSONArray("canUpdateIn").strings().contains(lead.optString("workspaceId"))) {
             box.addView(gap(label("Stage", 15f, Ui.ink, true), 14))
             lateinit var stageBtn: Button
             stageBtn = outline((lead?.str("stage") ?: "Choose") + " ▾") {

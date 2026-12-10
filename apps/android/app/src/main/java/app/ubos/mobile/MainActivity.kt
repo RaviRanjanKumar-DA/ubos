@@ -166,7 +166,7 @@ class MainActivity : Activity() {
 
     // ── Home ──
 
-    private fun loadStats() = work({ Crm(this).stats(range) }, { }) { stats = it; if (tab == "home") render() }
+    private fun loadStats(): Unit = work({ Crm(this).stats(range) }, { }) { stats = it; if (tab == "home") render() }
 
     private fun home(): View {
         val m = meta()

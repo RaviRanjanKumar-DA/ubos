@@ -47,7 +47,7 @@ class LeadActivity : Activity() {
 
     override fun onResume() { super.onResume(); load() }
 
-    private fun load() = work({ Crm(this).lead(id) }, { msg -> if (lead == null) { box.removeAllViews(); box.addView(label(msg, 15f, Ui.bad)); box.addView(gap(outline("Try again") { load() }, 10)) } else toast(msg) }) { lead = it; render(it) }
+    private fun load(): Unit = work({ Crm(this).lead(id) }, { msg -> if (lead == null) { box.removeAllViews(); box.addView(label(msg, 15f, Ui.bad)); box.addView(gap(outline("Try again") { load() }, 10)) } else toast(msg) }) { lead = it; render(it) }
 
     private fun skeleton(l: JSONObject) {
         box.removeAllViews()
@@ -202,7 +202,7 @@ class LeadActivity : Activity() {
         }
     }
 
-    private fun moveTo(stage: JSONObject, lostReason: String?) = work({ Crm(this).stage(id, stage.getString("id"), lostReason) }) { toast("Moved to " + stage.optString("name")); load() }
+    private fun moveTo(stage: JSONObject, lostReason: String?): Unit = work({ Crm(this).stage(id, stage.getString("id"), lostReason) }) { toast("Moved to " + stage.optString("name")); load() }
 
     private fun planFollowUp() {
         val now = System.currentTimeMillis()
