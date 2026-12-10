@@ -1,0 +1,93 @@
+# Builds the cPanel package on every push to main and publishes it to the `deploy` branch.
+# If the CPANEL_API_TOKEN secret is set, it then asks cPanel to pull that branch and run its .cpanel.yml
+# (copy into ~/ubos-app, migrate, restart). See docs/DEPLOY_CPANEL.md → "Automatic deploys from GitHub".
+#
+# Repository variables (Settings → Secrets and variables → Actions → Variables):
+#   CPANEL_WEB_URL   https://ubos.cosmiccount.com
+#   CPANEL_API_URL   https://ubos-api.cosmiccount.com
+#   CPANEL_HOME      /home/cosmicco
+#   CPANEL_HOST      server.shodns.in            (only for the automatic step)
+#   CPANEL_USER      cosmicco                    (only for the automatic step)
+# Secret:
+#   CPANEL_API_TOKEN cPanel → Security → Manage API Tokens (only for the automatic step)
+name: Deploy to cPanel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cpanel
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: vars.CPANEL_WEB_URL != '' && vars.CPANEL_API_URL != '' && vars.CPANEL_HOME != ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the cPanel package
+        env:
+          WEB_URL: ${{ vars.CPANEL_WEB_URL }}
+          API_URL: ${{ vars.CPANEL_API_URL }}
+        run: bash scripts/cpanel/build-package.sh
+
+      - name: Publish to the deploy branch
+        env:
+          CPANEL_HOME: ${{ vars.CPANEL_HOME }}
+        run: |
+          set -euo pipefail
+          SRC="$GITHUB_WORKSPACE/dist-cpanel/ubos-app"
+          OUT="$RUNNER_TEMP/deploy"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin deploy >/dev/null; then
+            git clone --quiet --depth 1 --branch deploy "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$OUT"
+          else
+            mkdir -p "$OUT" && git -C "$OUT" init --quiet -b deploy
+            git -C "$OUT" remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          fi
+          # Replace everything but .git with the new build (fast-forward history, so cPanel can always pull).
+          find "$OUT" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$SRC/." "$OUT/"
+          bash scripts/cpanel/make-cpanel-yml.sh "$CPANEL_HOME" > "$OUT/.cpanel.yml"
+          printf '%s\n' "Built from ${{ github.sha }} — do not edit; see docs/DEPLOY_CPANEL.md on main." > "$OUT/DEPLOY_BRANCH.txt"
+          cd "$OUT"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git commit --quiet -m "Build ${GITHUB_SHA::7} from main"
+          git push --quiet origin HEAD:deploy
+
+      - name: Deploy on cPanel (pull + .cpanel.yml)
+        env:
+          TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          HOST: ${{ vars.CPANEL_HOST }}
+          CPUSER: ${{ vars.CPANEL_USER }}
+          REPO_ROOT: ${{ vars.CPANEL_HOME }}/repositories/ubos-deploy
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ] || [ -z "$HOST" ] || [ -z "$CPUSER" ]; then
+            echo "CPANEL_API_TOKEN / CPANEL_HOST / CPANEL_USER not set: the deploy branch is updated; deploy from cPanel → Git Version Control."
+            exit 0
+          fi
+          call() {
+            local out
+            out=$(curl -sS --fail-with-body -G -H "Authorization: cpanel ${CPUSER}:${TOKEN}" "https://${HOST}:2083/execute/$1" "${@:2}")
+            echo "$out" | head -c 2000; echo
+            echo "$out" | grep -q '"status":1' || { echo "::error::cPanel call $1 failed"; exit 1; }
+          }
+          call VersionControl/update --data-urlencode "repository_root=${REPO_ROOT}" --data-urlencode "branch=deploy"
+          call VersionControlDeployment/create --data-urlencode "repository_root=${REPO_ROOT}"
+          echo "Deployment queued. Its log: cPanel → Git Version Control → Manage → Pull or Deploy → last deployment."
