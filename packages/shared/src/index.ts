@@ -43,3 +43,4 @@ export * from './chat-apps';
 export * from './mcp';
 export * from './compliance';
 export * from './orders';
+export * from './projects';

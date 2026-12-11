@@ -38,3 +38,15 @@ export function OrderFromQuote({ quoteId, workspace }: { quoteId: string; worksp
   };
   return <><button className="btn sm ghost" onClick={make}>Order</button><Err text={err} /></>;
 }
+
+/** Starts a project for a (won) lead (6.12). */
+export function ProjectFromLead({ leadId, name, workspace }: { leadId: string; name: string; workspace: string }) {
+  const router = useRouter();
+  const [err, setErr] = useState('');
+  const make = async () => {
+    setErr('');
+    try { router.push(`/app/projects/${(await api<{ id: string }>('/api/v1/projects', { method: 'POST', body: { leadId, name: name.slice(0, 120) }, workspace })).id}`); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Failed'); }
+  };
+  return <><button className="btn sm outline" onClick={make}>Start project</button><Err text={err} /></>;
+}

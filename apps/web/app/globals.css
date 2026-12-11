@@ -1682,3 +1682,8 @@ ol.journey li.after { border-left-color: var(--brand); }
 .cp-stat b { display: block; font-size: 22px; }
 .cp-row-open { background: var(--brand-50); }
 .lvl-low { color: var(--ok); } .lvl-medium { color: var(--warn); } .lvl-high, .lvl-critical { color: var(--bad); font-weight: 600; }
+
+/* Projects & time (6.12) */
+.bad-text { color: var(--bad); }
+.ts-grid td, .ts-grid th { text-align: center; }
+.ts-grid td:first-child, .ts-grid th:first-child { text-align: left; }
