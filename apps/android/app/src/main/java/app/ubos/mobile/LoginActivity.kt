@@ -325,7 +325,7 @@ class LoginActivity : Activity() {
 
     private fun setEnabled(v: View, on: Boolean) { v.isEnabled = on; if (v is android.view.ViewGroup) for (i in 0 until v.childCount) setEnabled(v.getChildAt(i), on) }
 
-    private fun friendly(e: Exception) = when {
+    private fun friendly(e: Throwable) = when {
         e is ApiError && e.code == "TENANT_NOT_FOUND" -> "Organization code not found."
         e is ApiError && e.code == "PLAN_UPGRADE_REQUIRED" -> "Your organization's plan does not include the phone app (SIM calling)."
         e is ApiError && e.code == "PASSWORD_CHANGE_REQUIRED" -> "Change your password on the website first, then log in here."
