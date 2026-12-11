@@ -3,6 +3,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException
 import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { RequirePermission } from '../common/auth.guard';
 import { tenantId } from '../common/context';
@@ -17,11 +18,19 @@ const SecurityBody = z.object({
   sessionIdleMinutes: z.number().int().min(5).max(7 * 24 * 60),
   ipAllowlist: z.array(z.string().trim().regex(IP_ENTRY, 'Use an IP like 203.0.113.10 or a range like 203.0.113.0/24')).max(50),
   require2faRoles: z.array(z.string().trim().min(1).max(60)).max(50),
-  loginMethods: z.array(z.enum(['password', 'google', 'microsoft', 'email_code'])).min(1, 'Keep at least one sign-in method'),
+  loginMethods: z.array(z.enum(['password', 'google', 'microsoft', 'email_code', 'whatsapp_code'])).min(1, 'Keep at least one sign-in method'),
   allowedEmailDomains: z.array(z.string().trim().toLowerCase().regex(/^@?[a-z0-9.-]+\.[a-z]{2,}$/, 'Use a domain like company.com')).max(20),
   maxFailedLogins: z.number().int().min(3).max(20),
   lockMinutes: z.number().int().min(1).max(24 * 60),
+  // Sign in with a WhatsApp code: the approved authentication template (Meta) and its language.
+  whatsappOtpTemplate: z.string().trim().regex(/^[a-z0-9_]{1,100}$/, 'Template name: lowercase letters, numbers and _').optional(),
+  whatsappOtpLanguage: z.string().trim().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'Language like en or en_US').optional(),
 });
+
+/** The organization's own WhatsApp Business number is connected (needed to send sign-in codes). */
+export async function whatsappConnected(tx: Tx) {
+  return !!(await tx.integrationConnection.findFirst({ where: { key: 'whatsapp', workspaceId: null, status: 'active' }, select: { id: true } }));
+}
 
 @Controller('api/v1')
 export class SecurityController {
@@ -38,7 +47,7 @@ export class SecurityController {
       settings,
       roles: roles.map((r) => r.name),
       yourIp: normalizeIp(req.ip),
-      providers: { google: oauthConfigured('google'), microsoft: oauthConfigured('microsoft') },
+      providers: { google: oauthConfigured('google'), microsoft: oauthConfigured('microsoft'), whatsapp: await this.db.tenant((tx) => whatsappConnected(tx)) },
     };
   }
 
@@ -53,6 +62,9 @@ export class SecurityController {
       });
     }
     return this.db.tenant(async (tx) => {
+      if (input.loginMethods.includes('whatsapp_code') && !(await whatsappConnected(tx))) {
+        throw new BadRequestException({ code: 'WHATSAPP_NOT_CONNECTED', message: 'Connect your WhatsApp Business number in Apps first, then switch on sign-in with a WhatsApp code' });
+      }
       const old = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
       const saved = await tx.organizationSetting.upsert({
         where: { tenantId: tenantId() },

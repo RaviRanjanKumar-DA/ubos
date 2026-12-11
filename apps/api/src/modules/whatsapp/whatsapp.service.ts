@@ -131,6 +131,20 @@ export class WhatsAppService {
     return b.messages[0].id;
   }
 
+  /**
+   * A sign-in code with the organization's approved "authentication" template (Meta's format: the code in the body
+   * and in the copy-code button). Not stored as a conversation message, so the code never shows in the inbox.
+   */
+  async sendAuthCode(cfg: IntegrationConfig, waId: string, template: string, language: string, code: string) {
+    return this.graph(cfg, {
+      to: waId, type: 'template',
+      template: { name: template, language: { code: language }, components: [
+        { type: 'body', parameters: [{ type: 'text', text: code }] },
+        { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
+      ] },
+    });
+  }
+
   /** A free-text reply: only inside the 24-hour window after the customer's last message (WhatsApp rule). */
   async sendText(tenantId: string, conversationId: string, userId: string, text: string) {
     const { cfg, conv } = await this.db.tenant(async (tx) => ({ cfg: await this.config(tx), conv: await tx.conversation.findUniqueOrThrow({ where: { id: conversationId } }) }));

@@ -80,7 +80,8 @@
     "verify:chatapps": "node scripts/verify-chatapps.mjs",
     "verify:mcp": "node scripts/verify-mcp.mjs",
     "verify:compliance": "node scripts/verify-compliance.mjs",
-    "verify:keys": "node scripts/verify-keys.mjs"
+    "verify:keys": "node scripts/verify-keys.mjs",
+    "verify:walogin": "node scripts/verify-walogin.mjs"
   },
   "engines": {
     "node": ">=20"
