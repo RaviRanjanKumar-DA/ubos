@@ -32,6 +32,7 @@
     "verify:process": "node scripts/verify-process.mjs",
     "verify:integrations": "node scripts/verify-integrations.mjs",
     "verify:calling": "node scripts/verify-calling.mjs",
+    "verify:mobilecrm": "node scripts/verify-mobile-crm.mjs",
     "verify:whatsapp": "node scripts/verify-whatsapp.mjs",
     "verify:messaging": "node scripts/verify-messaging.mjs",
     "verify:automation": "node scripts/verify-automation.mjs",

@@ -18,6 +18,7 @@ import app.ubos.mobile.Ui.gap
 import app.ubos.mobile.Ui.input
 import app.ubos.mobile.Ui.label
 import app.ubos.mobile.Ui.outline
+import app.ubos.mobile.Ui.pick
 import app.ubos.mobile.Ui.primary
 import app.ubos.mobile.Ui.round
 import app.ubos.mobile.Ui.row
@@ -31,6 +32,7 @@ class OutcomeActivity : Activity() {
     private var saved = false
     private var picked: String? = null
     private var followUp: Long? = null
+    private var newStage: JSONObject? = null
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -67,6 +69,18 @@ class OutcomeActivity : Activity() {
         box.addView(gap(grid, 6))
         val remark = input("Remark (optional)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         box.addView(gap(remark, 12))
+        // Move the lead along the pipeline in the same step (optional).
+        val meta = Meta(sync)
+        val stages = meta.stages(lead?.str("pipelineId"))
+        if (lead != null && stages.isNotEmpty() && meta.me.optJSONArray("canUpdateIn").strings().contains(lead.optString("workspaceId"))) {
+            box.addView(gap(label("Stage", 15f, Ui.ink, true), 14))
+            lateinit var stageBtn: Button
+            stageBtn = outline((lead?.str("stage") ?: "Choose") + " ▾") {
+                val open = stages.filter { !it.optBoolean("isLost") }
+                pick("Move to stage", open.map { it.optString("name") }) { i -> newStage = open[i]; stageBtn.text = open[i].optString("name") + " ▾" }
+            }
+            box.addView(gap(stageBtn, 6))
+        }
         box.addView(gap(label("Next follow-up", 15f, Ui.ink, true), 14))
         val shown = label("None", 14f, Ui.muted)
         fun setFollow(v: Long?) { followUp = v; shown.text = if (v == null) "None" else Ist.dateTime(v) + " IST" }
@@ -86,6 +100,12 @@ class OutcomeActivity : Activity() {
             if (required && picked == null) { err.text = "Choose what happened."; return@primary }
             queue.saveOutcome(call.externalId, picked, remark.text.toString().trim().ifEmpty { null }, followUp, System.currentTimeMillis())
             saved = true
+            val st = newStage
+            val leadId = call.leadId
+            if (st != null && leadId != null && st.optString("id") != lead?.str("stageId")) {
+                val app = applicationContext
+                thread { try { Crm(app).stage(leadId, st.getString("id"), null); Sync(app).down() } catch (e: Exception) { runOnUiThread { android.widget.Toast.makeText(app, "Stage not changed: " + (e.message ?: "no connection"), android.widget.Toast.LENGTH_LONG).show() } } }
+            }
             thread { try { Sync(this).flush() } catch (_: Exception) { SyncJob.soon(this) } }
             finish()
         }, 6))

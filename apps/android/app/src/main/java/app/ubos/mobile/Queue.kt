@@ -37,6 +37,7 @@ class Queue(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db", null, 1) {
     fun unsynced(limit: Int) = list("synced = 0", emptyArray(), "startedAt ASC", limit)
     fun waitingCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM calls WHERE synced = 0", null).use { it.moveToFirst(); it.getInt(0) }
     fun nextOutcome(): QCall? = list("needsOutcome = 1", emptyArray(), "startedAt DESC", 1).firstOrNull()
+    fun has(id: String): Boolean = readableDatabase.rawQuery("SELECT 1 FROM calls WHERE externalId = ?", arrayOf(id)).use { it.moveToFirst() }
     fun get(id: String): QCall? = list("externalId = ?", arrayOf(id), "startedAt DESC", 1).firstOrNull()
     fun knownSince(since: Long): List<String> = list("startedAt >= ?", arrayOf(since.toString()), "startedAt DESC", 5000).map { it.externalId }
     fun recordingDue(since: Long) = list("synced = 1 AND talkSec > 0 AND recState IS NULL AND startedAt >= ?", arrayOf(since.toString()), "startedAt ASC", 10)

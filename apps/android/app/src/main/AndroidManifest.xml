@@ -21,7 +21,7 @@
         android:supportsRtl="false"
         android:theme="@style/Ubos">
 
-        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -29,6 +29,10 @@
         </activity>
         <activity android:name=".PairActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".OutcomeActivity" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize" />
+
+        <activity android:name=".LeadActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AddLeadActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".DialerActivity" android:exported="false" android:launchMode="singleTop" />
 
         <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
@@ -38,5 +42,6 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".ReminderReceiver" android:exported="false" />
     </application>
 </manifest>

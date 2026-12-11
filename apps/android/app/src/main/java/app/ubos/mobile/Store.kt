@@ -31,6 +31,31 @@ class Store(private val ctx: Context) {
     var dialLead: String get() = p.getString("dialLead", "") ?: ""; set(v) = p.edit().putString("dialLead", v).apply()
     var dialNumber: String get() = p.getString("dialNumber", "") ?: ""; set(v) = p.edit().putString("dialNumber", v).apply()
 
+    /** Numbers UBOS was asked about: key → lead id ("" = not a customer). A "no" is asked again after 6 hours. */
+    fun matches(now: Long): MutableMap<String, String> {
+        val j = try { JSONObject(p.getString("matches", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val out = HashMap<String, String>()
+        for (k in j.keys()) { val e = j.getJSONObject(k); val fresh = now - e.optLong("at") < if (e.optString("lead").isEmpty()) 6 * 3_600_000L else 7 * 86_400_000L; if (fresh) out[k] = e.optString("lead") }
+        return out
+    }
+    fun rememberMatches(found: Map<String, String?>, now: Long) {
+        val j = try { JSONObject(p.getString("matches", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        found.forEach { (k, v) -> j.put(k, JSONObject().put("lead", v ?: "").put("at", now)) }
+        // Keep the newest 2,000 answers.
+        if (j.length() > 2000) { val keep = j.keys().asSequence().map { it to j.getJSONObject(it).optLong("at") }.sortedByDescending { it.second }.take(2000).map { it.first }.toSet(); j.keys().asSequence().toList().filter { it !in keep }.forEach { j.remove(it) } }
+        p.edit().putString("matches", j.toString()).apply()
+    }
+
+    /** Auto-dialer: the leads to call in order, where it stands, and whether it waits for a call to finish. */
+    var dialerIds: List<String>
+        get() = (p.getString("dialerIds", "") ?: "").split(",").filter { it.isNotEmpty() }
+        set(v) = p.edit().putString("dialerIds", v.joinToString(",")).apply()
+    var dialerPos: Int get() = p.getInt("dialerPos", 0); set(v) = p.edit().putInt("dialerPos", v).apply()
+    var dialerWaiting: Long get() = p.getLong("dialerWaiting", 0); set(v) = p.edit().putLong("dialerWaiting", v).apply()
+    var dialerGapSec: Int get() = p.getInt("dialerGap", 5); set(v) = p.edit().putInt("dialerGap", v).apply()
+    /** Follow-up reminders already planned (id@time), so a sync does not ring twice. */
+    var planned: Set<String> get() = p.getStringSet("planned", emptySet()) ?: emptySet(); set(v) = p.edit().putStringSet("planned", v).apply()
+
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -61,5 +86,5 @@ class Store(private val ctx: Context) {
     fun saveSync(j: JSONObject) { cache.writeText(j.toString()) }
     fun loadSync(): JSONObject? = try { if (cache.exists()) JSONObject(cache.readText()) else null } catch (_: Exception) { null }
 
-    fun unpair() { token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; cache.delete() }
+    fun unpair() { token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; p.edit().remove("matches").remove("planned").apply(); cache.delete() }
 }

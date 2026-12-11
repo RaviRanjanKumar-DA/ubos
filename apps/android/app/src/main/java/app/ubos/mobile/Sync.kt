@@ -14,6 +14,8 @@ import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 
+const val APP_VERSION = "0.2.0"
+
 private data class Recording(val uri: android.net.Uri, val size: Long, val mime: String, val mark: String)
 
 /** Everything that moves data between the phone and UBOS. Safe to run repeatedly. */
@@ -38,7 +40,12 @@ class Sync(private val ctx: Context) {
         j.optJSONArray("dial") ?: JSONArray()
     }
 
-    /** Reads the phone's call log. Only calls with known leads are kept, unless the organization also wants unknown callers. */
+    /**
+     * Reads the phone's call log. Only calls with a customer or lead in UBOS are kept: my leads from the last sync,
+     * the lead just dialled from the app, or a number UBOS recognises as a customer (asked once per number, and the
+     * answer kept for a while). Personal calls never leave the phone. Unknown inbound callers are kept only when the
+     * organization has chosen to turn them into leads.
+     */
     fun capture(windowMs: Long = 48 * 3_600_000L): Int {
         if (!has(Manifest.permission.READ_CALL_LOG) || store.deviceId.isEmpty() || store.token == null) return 0
         val sync = store.loadSync() ?: return 0
@@ -46,7 +53,8 @@ class Sync(private val ctx: Context) {
         sync.optJSONArray("leads")?.let { a -> for (i in 0 until a.length()) { val l = a.getJSONObject(i); val k = Phones.key(l.optString("dialNumber")); if (k.isNotEmpty()) leads[k] = l.getString("id") } }
         val unknownToo = sync.optBoolean("captureUnknown", false)
         val now = System.currentTimeMillis()
-        var added = 0
+        data class Row(val id: Long, val number: String, val key: String, val outbound: Boolean, val start: Long, val talk: Int, var leadId: String?)
+        val rows = ArrayList<Row>()
         ctx.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION), "${CallLog.Calls.DATE} > ?", arrayOf(maxOf(now - windowMs, store.pairedAt).toString()), "${CallLog.Calls.DATE} DESC")?.use { r ->
             while (r.moveToNext()) {
                 val number = r.getString(1) ?: continue
@@ -54,14 +62,28 @@ class Sync(private val ctx: Context) {
                 if (key.length < 6) continue
                 val dialed = store.dialNumber == key
                 val leadId = if (dialed && store.dialLead.isNotEmpty()) store.dialLead else leads[key]
-                val type = r.getInt(2)
-                val outbound = type == CallLog.Calls.OUTGOING_TYPE
-                if (leadId == null && (outbound || !unknownToo)) continue
-                val start = r.getLong(3)
-                val talk = r.getInt(4)
-                val isNew = queue.add(QCall(Phones.externalId(store.installId, r.getLong(0), start), leadId, number, if (outbound) "outbound" else "inbound", start, talk, talk > 0, null, null, null, null, leadId != null && now - start < 30 * 60_000L, null))
-                if (isNew) added++
+                rows += Row(r.getLong(0), number, key, r.getInt(2) == CallLog.Calls.OUTGOING_TYPE, r.getLong(3), r.getInt(4), leadId)
             }
+        }
+        // Numbers that are not my leads: ask UBOS whether they belong to any customer (a colleague's lead, an old lead…).
+        val unresolved = rows.filter { it.leadId == null && !queue.has(Phones.externalId(store.installId, it.id, it.start)) }
+        if (unresolved.isNotEmpty()) {
+            val known = store.matches(now)
+            val ask = unresolved.map { it.key }.distinct().filter { it !in known }
+            if (ask.isNotEmpty()) {
+                try {
+                    val found = Crm(ctx).match(ask).mapKeys { Phones.key(it.key) }
+                    store.rememberMatches(ask.associateWith { found[it] }, now)
+                } catch (_: Exception) { /* offline: asked again on the next pass, the call log keeps 48 hours */ }
+            }
+            val all = store.matches(now)
+            unresolved.forEach { r -> all[r.key]?.takeIf { it.isNotEmpty() }?.let { r.leadId = it } }
+        }
+        var added = 0
+        for (r in rows) {
+            if (r.leadId == null && (r.outbound || !unknownToo)) continue
+            val isNew = queue.add(QCall(Phones.externalId(store.installId, r.id, r.start), r.leadId, r.number, if (r.outbound) "outbound" else "inbound", r.start, r.talk, r.talk > 0, null, null, null, null, r.leadId != null && now - r.start < 30 * 60_000L, null))
+            if (isNew) added++
         }
         return added
     }
@@ -138,13 +160,14 @@ class Sync(private val ctx: Context) {
         }
     }
 
-    fun heartbeat() = authed { t -> Api.json(store.server, "/mobile/v1/heartbeat", "POST", t, JSONObject().put("appVersion", "0.1.0").put("pending", queue.waitingCount())) }
+    fun heartbeat() = authed { t -> Api.json(store.server, "/mobile/v1/heartbeat", "POST", t, JSONObject().put("appVersion", APP_VERSION).put("pending", queue.waitingCount())) }
 
     /** One full pass, used by the background job. */
     fun all(): JSONArray {
         // The call log is read first, so calls are kept and outcomes asked for even with no network.
         capture()
         val dial = down()
+        Reminders.plan(ctx)
         capture()
         flush()
         reconcile()

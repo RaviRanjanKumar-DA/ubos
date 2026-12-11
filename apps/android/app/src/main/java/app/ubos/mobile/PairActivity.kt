@@ -42,7 +42,7 @@ class PairActivity : Activity() {
             go.isEnabled = false; go.text = "Connecting…"
             thread {
                 try {
-                    val r = Api.json(s, "/mobile/v1/pair", "POST", null, JSONObject().put("org", o).put("code", c).put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}".take(60)).put("platform", "android").put("appVersion", "0.1.0"))
+                    val r = Api.json(s, "/mobile/v1/pair", "POST", null, JSONObject().put("org", o).put("code", c).put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}".take(60)).put("platform", "android").put("appVersion", APP_VERSION))
                     val who = r.getJSONObject("user")
                     // Calls waiting from a previous person on this phone must not go out under the new person.
                     if (store.userId.isNotEmpty() && store.userId != who.getString("id")) Queue(this).clear()

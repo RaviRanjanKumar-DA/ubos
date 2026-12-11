@@ -1,0 +1,127 @@
+// End-to-end checks for the phone app's CRM screens: sync lists (stages, statuses, templates, permissions), lead
+// search beyond my own leads, lead detail with calls, adding a lead, stage / status / remark / follow-up, messages sent
+// from the phone, number matching (only customers' calls leave the phone), call history and my performance.
+// Usage: npm run verify:mobilecrm   (API running, freshly seeded; run `npm run db:seed` afterwards)
+
+const API = process.env.API_URL ?? 'http://localhost:4000';
+const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password
+let failures = 0;
+
+function check(name, cond, detail) {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && detail !== undefined ? `  → ${JSON.stringify(detail).slice(0, 400)}` : ''}`);
+  if (!cond) failures++;
+}
+async function call(path, { tenant = 'mycompany', token, device, workspace, method = 'GET', body } = {}) {
+  const h = { 'Content-Type': 'application/json' };
+  if (tenant && !device) h['X-Tenant'] = tenant;
+  if (token) h.Authorization = `Bearer ${token}`;
+  if (device) h.Authorization = `Device ${device}`;
+  if (workspace) h['X-Workspace'] = workspace;
+  const res = await fetch(API + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  return { status: res.status, body: json };
+}
+const login = async (identifier) => (await call('/api/v1/auth/login', { method: 'POST', body: { identifier, password: PASSWORD } })).body.accessToken;
+async function pairPhone(token, name) {
+  const code = await call('/api/v1/devices/pair-code', { token, method: 'POST' });
+  const pair = await call('/mobile/v1/pair', { tenant: null, method: 'POST', body: { org: 'mycompany', code: code.body.code, deviceName: name, platform: 'android', appVersion: '0.2.0' } });
+  return pair.body.token;
+}
+
+const admin = await login('admin@mycompany.local');
+const rm = await login('arjun');
+const me = (await call('/api/v1/auth/me', { token: admin })).body;
+const ws = Object.fromEntries(me.workspaces.map((w) => [w.name, w.id]));
+const VASTU = ws['Vastu Consultation / Audit'];
+const users = (await call('/api/v1/users', { token: admin })).body;
+const ARJUN = users.find((u) => u.email === 'rm@mycompany.local').id;
+const vastu = (await call('/api/v1/leads', { token: admin, workspace: VASTU })).body;
+const arjunLead = vastu.find((l) => l.ownerId === ARJUN);
+const otherLead = vastu.find((l) => l.ownerId && l.ownerId !== ARJUN);
+
+const T = await pairPhone(rm, 'Arjun phone');
+const A = await pairPhone(admin, 'Admin phone');
+
+// ── Sync carries the CRM lists ──
+const sync = await call('/mobile/v1/sync', { device: T });
+const s = sync.body;
+check('sync sends business lines, pipelines with stages, statuses and templates', sync.status === 200 && s.workspaces?.some((w) => w.id === VASTU) && s.pipelines?.some((p) => p.workspaceId === VASTU && p.stages.length > 1) && Array.isArray(s.options) && Array.isArray(s.templates), Object.keys(s));
+check('sync says what this person may do', s.me?.id === ARJUN && typeof s.me.canUpdate === 'boolean' && Array.isArray(s.me.canCreateIn), s.me);
+check('synced leads carry stage, pipeline and city', s.leads.every((l) => l.stageId && l.pipelineId && 'city' in l), s.leads[0]);
+
+// ── Search ──
+const all = await call('/mobile/v1/leads?limit=300', { device: T });
+check('lead search answers within the person’s scope', all.status === 200 && Array.isArray(all.body) && all.body.some((l) => l.id === arjunLead.id), all.status);
+const adminAll = await call('/mobile/v1/leads?limit=300&closed=1', { device: A });
+check('an admin’s phone sees leads of other people too', adminAll.status === 200 && adminAll.body.some((l) => l.ownerId !== null && l.ownerId !== ARJUN), adminAll.body.length);
+const byName = await call(`/mobile/v1/leads?q=${encodeURIComponent(arjunLead.name.slice(0, 4))}`, { device: T });
+check('search by name finds the lead', byName.status === 200 && byName.body.some((l) => l.id === arjunLead.id), byName.body);
+const noAuth = await call('/mobile/v1/leads', { tenant: null });
+check('the CRM endpoints need the device token', noAuth.status === 401, noAuth.status);
+
+// ── Detail ──
+const det = await call(`/mobile/v1/leads/${arjunLead.id}`, { device: T });
+check('lead detail has the journey, stages, follow-ups and calls', det.status === 200 && Array.isArray(det.body.activities) && det.body.pipeline.stages.length > 1 && Array.isArray(det.body.calls) && Array.isArray(det.body.followUps) && 'dialNumber' in det.body, Object.keys(det.body));
+if (otherLead) {
+  const outside = await call(`/mobile/v1/leads/${otherLead.id}`, { device: T });
+  check('a rep cannot open a lead outside their scope', outside.status === 404 || outside.status === 403, outside.status);
+}
+
+// ── Stage, status, remark, follow-up ──
+const target = det.body.pipeline.stages.find((x) => !x.isWon && !x.isLost && x.id !== det.body.stageId);
+const mv = await call(`/mobile/v1/leads/${arjunLead.id}/stage`, { device: T, method: 'POST', body: { stageId: target.id } });
+check('moving the stage from the phone follows the stage rules', mv.status === 200 && mv.body.stage === target.name || mv.status === 400, mv.body);
+const status = s.options.find((o) => o.workspaceId === VASTU && o.kind === 'lead_status');
+if (status) {
+  const st = await call(`/mobile/v1/leads/${arjunLead.id}/status`, { device: T, method: 'POST', body: { status: status.value } });
+  check('lead status can be set from the phone', st.status === 200, st.body);
+}
+const note = await call(`/mobile/v1/leads/${arjunLead.id}/notes`, { device: T, method: 'POST', body: { remark: 'Spoke on WhatsApp, sending brochure' } });
+const empty = await call(`/mobile/v1/leads/${arjunLead.id}/notes`, { device: T, method: 'POST', body: { remark: '' } });
+check('a remark is saved (an empty one is refused)', note.status === 200 && empty.status === 400, [note.body, empty.status]);
+const due = new Date(Date.now() + 2 * 3_600_000).toISOString();
+const fu = await call(`/mobile/v1/leads/${arjunLead.id}/follow-ups`, { device: T, method: 'POST', body: { dueAt: due, note: 'Call back about site visit' } });
+check('a follow-up can be planned', fu.status === 200 && fu.body.id, fu.body);
+const done = await call(`/mobile/v1/follow-ups/${fu.body.id}/done`, { device: T, method: 'POST', body: { outcome: 'Called' } });
+check('a follow-up can be marked done', done.status === 200, done.body);
+const msg = await call(`/mobile/v1/leads/${arjunLead.id}/messages`, { device: T, method: 'POST', body: { channel: 'whatsapp', text: 'Hello from UBOS', template: 'welcome' } });
+check('a WhatsApp sent from the phone is logged', msg.status === 200, msg.body);
+const after = await call(`/mobile/v1/leads/${arjunLead.id}`, { device: T });
+check('the journey shows the remark, the follow-up and the message', after.body.activities.some((x) => x.type === 'remark' && /brochure/.test(x.remark ?? '')) && after.body.activities.some((x) => x.type === 'message' && /WhatsApp/.test(x.remark ?? '')) && after.body.followUps.some((f) => f.id === fu.body.id && f.doneAt), after.body.activities.slice(0, 5));
+
+// ── Add a lead ──
+const mobile = '98' + String(Date.now()).slice(-8);
+const required = s.fields.filter((f) => f.workspaceId === VASTU && f.required);
+check('sync lists the custom fields the Add lead form must ask for', Array.isArray(s.fields), s.fields);
+const missing = await call('/mobile/v1/leads', { device: T, method: 'POST', body: { workspaceId: VASTU, name: 'Phone Added Lead', mobile, city: 'Patna' } });
+if (required.length) check('a required custom field left empty is refused', missing.status === 400 && missing.body.code === 'INVALID_FIELDS', missing.body);
+const customFields = Object.fromEntries(required.map((f) => [f.key, ['dropdown', 'multiselect'].includes(f.type) ? (f.type === 'multiselect' ? [f.options[0]] : f.options[0]) : f.type === 'number' || f.type === 'currency' ? 1 : f.type === 'checkbox' ? true : f.type === 'date' ? '2027-01-15' : 'x']));
+const create = await call('/mobile/v1/leads', { device: T, method: 'POST', body: { workspaceId: VASTU, name: 'Phone Added Lead', mobile, city: 'Patna', remark: 'Walk-in enquiry', customFields } });
+const canCreate = s.me.canCreateIn.includes(VASTU);
+check('adding a lead follows the person’s permission in that business line', canCreate ? create.status === 200 && create.body.id : create.status === 403, [canCreate, create.status, create.body]);
+const bad = await call('/mobile/v1/leads', { device: T, method: 'POST', body: { workspaceId: '00000000-0000-4000-8000-000000000000', name: 'X Y', mobile } });
+check('a business line the person does not work in is refused', bad.status === 403, bad.status);
+
+// ── Number matching: only customers' calls leave the phone ──
+const known = det.body.dialNumber;
+const match = await call('/mobile/v1/numbers/match', { device: T, method: 'POST', body: { numbers: [known.replace('+91', '0'), '9000000001', 'abc'] } });
+check('number matching finds customers in UBOS and ignores personal numbers', match.status === 200 && match.body.matches.length === 1 && match.body.matches[0].number === known.replace('+91', '0') && match.body.matches[0].leadId, match.body);
+if (otherLead) {
+  const otherDet = await call(`/mobile/v1/leads/${otherLead.id}`, { device: A });
+  const m2 = await call('/mobile/v1/numbers/match', { device: T, method: 'POST', body: { numbers: [otherDet.body.dialNumber] } });
+  check('a customer owned by a colleague is matched too (the call lands on their lead)', m2.status === 200 && m2.body.matches[0]?.leadId === otherLead.id, m2.body);
+}
+
+// ── Call history and stats ──
+const ext = `verify-crm:${Date.now()}`;
+await call('/mobile/v1/calls', { device: T, method: 'POST', body: { calls: [{ externalId: ext, leadId: arjunLead.id, number: known, direction: 'outbound', startedAt: new Date(Date.now() - 60_000).toISOString(), talkSec: 95, answered: true }] } });
+const hist = await call('/mobile/v1/calls?days=7', { device: T });
+check('call history lists my calls with the lead name', hist.status === 200 && hist.body.some((c) => c.externalId === ext && c.name === arjunLead.name && c.talkSec === 95), hist.body.slice(0, 2));
+const stats = await call('/mobile/v1/stats?range=today', { device: T });
+check('my performance counts calls, connected calls and talk time', stats.status === 200 && stats.body.calls >= 1 && stats.body.connected >= 1 && stats.body.talkSec >= 95 && stats.body.byDay.length >= 1 && Array.isArray(stats.body.pipeline), stats.body);
+const week = await call('/mobile/v1/stats?range=week', { device: T });
+check('weekly stats work', week.status === 200 && week.body.calls >= stats.body.calls, week.body);
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll phone CRM checks passed');
+process.exit(failures ? 1 : 0);
