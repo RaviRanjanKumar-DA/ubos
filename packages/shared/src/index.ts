@@ -45,3 +45,4 @@ export * from './compliance';
 export * from './orders';
 export * from './projects';
 export * from './payroll';
+export * from './incentives';

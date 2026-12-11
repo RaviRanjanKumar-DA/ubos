@@ -94,3 +94,5 @@ jobs:
           npm run verify:projects
           npx tsx packages/database/prisma/seed.ts
           npm run verify:payroll
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:incentives

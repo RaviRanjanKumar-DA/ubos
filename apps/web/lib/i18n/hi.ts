@@ -60,6 +60,8 @@ export const hi: Record<string, string> = {
   'Leave': 'छुट्टी',
   'Assets': 'सामान',
   'Payroll': 'वेतन',
+  'My incentives': 'मेरा इंसेंटिव',
+  'Sales incentives': 'सेल्स इंसेंटिव',
   'My payslips': 'मेरी सैलरी स्लिप',
   'Workflows': 'वर्कफ़्लो',
   'Rules & sequences': 'नियम और सीक्वेंस',

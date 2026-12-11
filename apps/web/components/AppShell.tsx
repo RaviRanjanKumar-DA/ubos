@@ -48,6 +48,7 @@ const NAV: NavGroup[] = [
     { href: '/app/dashboard', label: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
     { href: '/app/reports', label: 'Reports', icon: 'trend', perm: 'dashboard.view' },
     { href: '/app/forecast', label: 'Forecast', icon: 'flag', perm: 'crm.lead.view' },
+    { href: '/app/my-incentives', label: 'My incentives', icon: 'star', perm: 'incentive.view' },
     { href: '/app/roi', label: 'Source ROI', icon: 'finance', perm: 'marketing.manage' },
     { href: '/app/bulk', label: 'Bulk tools', icon: 'upload', perm: 'crm.lead.view' },
     { href: '/app/leads', label: 'Leads', icon: 'funnel', perm: 'crm.lead.view' },
@@ -89,6 +90,7 @@ const NAV: NavGroup[] = [
   ] },
   { id: 'finance', title: 'Finance', items: [
     { href: '/app/orders', label: 'Sales orders', icon: 'receipt', perm: 'crm.order.view' },
+    { href: '/app/incentives', label: 'Sales incentives', icon: 'trend', perm: 'incentive.manage' },
     { href: '/app/projects', label: 'Projects', icon: 'checklist', perm: 'project.view' },
     { href: '/app/timesheet', label: 'Timesheet', icon: 'calendar', perm: 'project.time.log' },
     { href: '/app/inventory', label: 'Inventory', icon: 'integrations', perm: 'inventory.view' },
