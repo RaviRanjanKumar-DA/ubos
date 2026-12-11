@@ -1905,6 +1905,9 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "Correct attendance, set shifts and holidays",
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
+      "payroll.view": "See payroll runs, payslips and the salary register of everyone",
+      "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
+      "payroll.approve": "Approve a payroll run someone else prepared, download the bank transfer file, mark it paid",
       "crm.routing.manage": "Set routing and scoring rules for leads",
       "crm.chatbot.manage": "Build chatbot flows and website chat",
       "finance.invoice.view": "See invoices",
@@ -1964,7 +1967,8 @@ var require_permissions = __commonJS({
       { label: "Partners & dealers", prefix: "partner." },
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
-      { label: "Projects & time", prefix: "project." }
+      { label: "Projects & time", prefix: "project." },
+      { label: "Payroll", prefix: "payroll." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -2028,6 +2032,9 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "module.hrms",
       "hr.leave.approve": "module.hrms",
       "hr.leave.manage": "module.hrms",
+      "payroll.view": "module.hrms",
+      "payroll.manage": "module.hrms",
+      "payroll.approve": "module.hrms",
       "crm.routing.manage": "module.crm",
       "crm.chatbot.manage": "module.whatsapp",
       "finance.invoice.view": "module.finance",
@@ -6818,6 +6825,143 @@ var require_projects = __commonJS({
   }
 });
 
+// packages/shared/dist/payroll.js
+var require_payroll = __commonJS({
+  "packages/shared/dist/payroll.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.IFSC_RE = exports2.bankSafe = exports2.monthlyGross = exports2.PT_STATES = exports2.DEFAULT_PAYROLL_RATES = exports2.PAYROLL_RUN_LABELS = exports2.PAYROLL_RUN_STATUSES = void 0;
+    exports2.professionalTax = professionalTax;
+    exports2.newRegimeTax = newRegimeTax;
+    exports2.computePayslip = computePayslip;
+    exports2.structureProblems = structureProblems;
+    exports2.payrollMonthProblem = payrollMonthProblem;
+    exports2.PAYROLL_RUN_STATUSES = ["draft", "approved", "paid", "cancelled"];
+    exports2.PAYROLL_RUN_LABELS = { draft: "Draft", approved: "Approved", paid: "Paid", cancelled: "Cancelled" };
+    exports2.DEFAULT_PAYROLL_RATES = {
+      pfEmployeeBp: 1200,
+      pfEmployerBp: 1200,
+      epsBp: 833,
+      pfWageCeilingPaise: 15e5,
+      esiEmployeeBp: 75,
+      esiEmployerBp: 325,
+      esiGrossLimitPaise: 21e5,
+      standardDeductionPaise: 75e5
+    };
+    exports2.PT_STATES = {
+      none: { name: "No professional tax", slabs: [{ upTo: null, tax: 0 }] },
+      MH: { name: "Maharashtra", slabs: [{ upTo: 7500, tax: 0 }, { upTo: 1e4, tax: 175 }, { upTo: null, tax: 200 }], february: 300 },
+      KA: { name: "Karnataka", slabs: [{ upTo: 24999, tax: 0 }, { upTo: null, tax: 200 }] },
+      WB: { name: "West Bengal", slabs: [{ upTo: 1e4, tax: 0 }, { upTo: 15e3, tax: 110 }, { upTo: 25e3, tax: 130 }, { upTo: 4e4, tax: 150 }, { upTo: null, tax: 200 }] },
+      TS: { name: "Telangana", slabs: [{ upTo: 15e3, tax: 0 }, { upTo: 2e4, tax: 150 }, { upTo: null, tax: 200 }] },
+      AP: { name: "Andhra Pradesh", slabs: [{ upTo: 15e3, tax: 0 }, { upTo: 2e4, tax: 150 }, { upTo: null, tax: 200 }] },
+      GJ: { name: "Gujarat", slabs: [{ upTo: 11999, tax: 0 }, { upTo: null, tax: 200 }] },
+      MP: { name: "Madhya Pradesh", slabs: [{ upTo: 18750, tax: 0 }, { upTo: 25e3, tax: 125 }, { upTo: 33333, tax: 167 }, { upTo: null, tax: 208 }] }
+    };
+    function professionalTax(state, grossPaise, month) {
+      const s = exports2.PT_STATES[state] ?? exports2.PT_STATES.none;
+      const rupees = Math.floor(grossPaise / 100);
+      const slab = s.slabs.find((x) => x.upTo === null || rupees <= x.upTo);
+      const tax = slab.tax > 0 && s.february && month.endsWith("-02") && slab.upTo === null ? s.february : slab.tax;
+      return tax * 100;
+    }
+    function newRegimeTax(taxablePaise) {
+      const inc = Math.max(0, Math.floor(taxablePaise / 100));
+      const bands = [[4e5, 0], [8e5, 5], [12e5, 10], [16e5, 15], [2e6, 20], [24e5, 25], [Infinity, 30]];
+      let tax = 0, prev = 0;
+      for (const [top, pct] of bands) {
+        if (inc > prev)
+          tax += (Math.min(inc, top) - prev) * pct / 100;
+        prev = top;
+      }
+      if (inc <= 12e5)
+        tax = 0;
+      else
+        tax = Math.min(tax, inc - 12e5);
+      return Math.round(tax * 1.04) * 100;
+    }
+    var monthlyGross = (s) => s.basicPaise + s.hraPaise + s.specialPaise + s.others.reduce((n, o) => n + o.amountPaise, 0);
+    exports2.monthlyGross = monthlyGross;
+    var pro = (amt, payable, days) => Math.round(amt * payable / days);
+    var rupee = (p) => Math.round(p / 100) * 100;
+    var bp = (amt, b) => amt * b / 1e4;
+    function computePayslip(s, a, oneOffs = [], rates = exports2.DEFAULT_PAYROLL_RATES) {
+      const days = a.daysInMonth, payable = Math.max(0, Math.min(days, a.payableDays));
+      const earnings = [
+        { code: "BASIC", name: "Basic", amountPaise: pro(s.basicPaise, payable, days) },
+        { code: "HRA", name: "House rent allowance", amountPaise: pro(s.hraPaise, payable, days) },
+        { code: "SPECIAL", name: "Special allowance", amountPaise: pro(s.specialPaise, payable, days) },
+        ...s.others.map((o, i) => ({ code: `OTHER${i + 1}`, name: o.name, amountPaise: pro(o.amountPaise, payable, days) })),
+        ...oneOffs.filter((o) => o.kind === "earning").map((o, i) => ({ code: `ADD${i + 1}`, name: o.name, amountPaise: o.amountPaise }))
+      ].filter((l) => l.amountPaise > 0);
+      const gross = earnings.reduce((n, l) => n + l.amountPaise, 0);
+      const fullGross = (0, exports2.monthlyGross)(s);
+      const deductions = [], employer = [];
+      const basic = earnings.find((l) => l.code === "BASIC")?.amountPaise ?? 0;
+      if (s.pf !== "none" && basic > 0) {
+        const ceilingWage = Math.min(basic, rates.pfWageCeilingPaise);
+        const wage = s.pf === "capped" ? ceilingWage : basic;
+        const ee = rupee(bp(wage, rates.pfEmployeeBp));
+        const eps = rupee(bp(ceilingWage, rates.epsBp));
+        const er = rupee(bp(wage, rates.pfEmployerBp));
+        deductions.push({ code: "PF", name: "Provident fund", amountPaise: ee });
+        employer.push({ code: "EPS", name: "Pension (EPS)", amountPaise: eps }, { code: "EPF_ER", name: "Employer PF", amountPaise: Math.max(0, er - eps) });
+      }
+      if (s.esi && fullGross <= rates.esiGrossLimitPaise && gross > 0) {
+        deductions.push({ code: "ESI", name: "ESI", amountPaise: Math.ceil(bp(gross, rates.esiEmployeeBp) / 100) * 100 });
+        employer.push({ code: "ESI_ER", name: "Employer ESI", amountPaise: Math.ceil(bp(gross, rates.esiEmployerBp) / 100) * 100 });
+      }
+      const pt = gross > 0 ? professionalTax(s.ptState, gross, a.month) : 0;
+      if (pt)
+        deductions.push({ code: "PT", name: "Professional tax", amountPaise: pt });
+      const tds = s.tds === "fixed" ? s.tdsFixedPaise : s.tds === "auto" ? rupee(newRegimeTax(fullGross * 12 - rates.standardDeductionPaise) / 12) : 0;
+      if (tds > 0 && gross > 0)
+        deductions.push({ code: "TDS", name: "Income tax (TDS)", amountPaise: tds });
+      for (const [i, o] of oneOffs.filter((x) => x.kind === "deduction").entries())
+        deductions.push({ code: `LESS${i + 1}`, name: o.name, amountPaise: o.amountPaise });
+      let total = deductions.reduce((n, l) => n + l.amountPaise, 0);
+      for (let i = deductions.length - 1; i >= 0 && total > gross; i--) {
+        const cut = Math.min(deductions[i].amountPaise, total - gross);
+        deductions[i] = { ...deductions[i], amountPaise: deductions[i].amountPaise - cut };
+        total -= cut;
+      }
+      const ded = deductions.filter((l) => l.amountPaise > 0);
+      const employerCost = gross + employer.reduce((n, l) => n + l.amountPaise, 0);
+      return { daysInMonth: days, payableDays: payable, lopDays: days - payable, earnings, deductions: ded, employer, grossPaise: gross, deductionsPaise: total, netPaise: gross - total, employerCostPaise: employerCost, monthlyGrossPaise: fullGross };
+    }
+    function structureProblems(s) {
+      const p = [];
+      const all = [s.basicPaise, s.hraPaise, s.specialPaise, s.tdsFixedPaise, ...s.others.map((o) => o.amountPaise)];
+      if (all.some((n) => !Number.isInteger(n) || n < 0 || n > 1e10))
+        p.push("Amounts must be whole paise between 0 and \u20B910 crore");
+      if (s.basicPaise <= 0)
+        p.push("Basic must be more than zero");
+      if (!(s.ptState in exports2.PT_STATES))
+        p.push("Unknown professional tax state");
+      if (s.others.length > 10)
+        p.push("At most 10 other allowances");
+      if (new Set(s.others.map((o) => o.name.trim().toLowerCase())).size !== s.others.length)
+        p.push("Allowance names must be different");
+      return p;
+    }
+    function payrollMonthProblem(month, today) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+        return "Choose a month";
+      const cur = today.slice(0, 7);
+      if (month >= cur)
+        return "Payroll can only be run for a month that has ended";
+      const [y, m] = cur.split("-").map(Number);
+      const oldest = `${y - 2}-${String(m).padStart(2, "0")}`;
+      if (month < oldest)
+        return "That month is too far back";
+      return null;
+    }
+    var bankSafe = (s, max = 35) => s.normalize("NFKD").replace(/[^A-Za-z0-9 .\-/]/g, "").trim().slice(0, max);
+    exports2.bankSafe = bankSafe;
+    exports2.IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -6885,6 +7029,7 @@ var require_dist = __commonJS({
     __exportStar(require_compliance(), exports2);
     __exportStar(require_orders(), exports2);
     __exportStar(require_projects(), exports2);
+    __exportStar(require_payroll(), exports2);
   }
 });
 

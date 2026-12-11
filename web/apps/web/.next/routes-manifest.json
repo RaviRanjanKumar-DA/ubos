@@ -333,12 +333,36 @@
       "namedRegex": "^/app/leads/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/my-payslips/[id]",
+      "regex": "^/app/my\\-payslips/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/my\\-payslips/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/orders/[id]",
       "regex": "^/app/orders/([^/]+?)(?:/)?$",
       "routeKeys": {
         "nxtPid": "nxtPid"
       },
       "namedRegex": "^/app/orders/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/payroll/payslips/[id]",
+      "regex": "^/app/payroll/payslips/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/payroll/payslips/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/payroll/runs/[id]",
+      "regex": "^/app/payroll/runs/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/payroll/runs/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
       "page": "/app/projects/[id]",
@@ -910,6 +934,12 @@
       "namedRegex": "^/app/me/attendance(?:/)?$"
     },
     {
+      "page": "/app/my-payslips",
+      "regex": "^/app/my\\-payslips(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/my\\-payslips(?:/)?$"
+    },
+    {
       "page": "/app/orders",
       "regex": "^/app/orders(?:/)?$",
       "routeKeys": {},
@@ -932,6 +962,12 @@
       "regex": "^/app/partners(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/partners(?:/)?$"
+    },
+    {
+      "page": "/app/payroll",
+      "regex": "^/app/payroll(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/payroll(?:/)?$"
     },
     {
       "page": "/app/pnl",

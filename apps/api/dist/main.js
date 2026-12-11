@@ -70405,6 +70405,9 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "Correct attendance, set shifts and holidays",
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
+      "payroll.view": "See payroll runs, payslips and the salary register of everyone",
+      "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
+      "payroll.approve": "Approve a payroll run someone else prepared, download the bank transfer file, mark it paid",
       "crm.routing.manage": "Set routing and scoring rules for leads",
       "crm.chatbot.manage": "Build chatbot flows and website chat",
       "finance.invoice.view": "See invoices",
@@ -70464,7 +70467,8 @@ var require_permissions = __commonJS({
       { label: "Partners & dealers", prefix: "partner." },
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
-      { label: "Projects & time", prefix: "project." }
+      { label: "Projects & time", prefix: "project." },
+      { label: "Payroll", prefix: "payroll." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -70528,6 +70532,9 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "module.hrms",
       "hr.leave.approve": "module.hrms",
       "hr.leave.manage": "module.hrms",
+      "payroll.view": "module.hrms",
+      "payroll.manage": "module.hrms",
+      "payroll.approve": "module.hrms",
       "crm.routing.manage": "module.crm",
       "crm.chatbot.manage": "module.whatsapp",
       "finance.invoice.view": "module.finance",
@@ -75318,6 +75325,143 @@ var require_projects = __commonJS({
   }
 });
 
+// packages/shared/dist/payroll.js
+var require_payroll = __commonJS({
+  "packages/shared/dist/payroll.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.IFSC_RE = exports2.bankSafe = exports2.monthlyGross = exports2.PT_STATES = exports2.DEFAULT_PAYROLL_RATES = exports2.PAYROLL_RUN_LABELS = exports2.PAYROLL_RUN_STATUSES = void 0;
+    exports2.professionalTax = professionalTax;
+    exports2.newRegimeTax = newRegimeTax;
+    exports2.computePayslip = computePayslip;
+    exports2.structureProblems = structureProblems;
+    exports2.payrollMonthProblem = payrollMonthProblem;
+    exports2.PAYROLL_RUN_STATUSES = ["draft", "approved", "paid", "cancelled"];
+    exports2.PAYROLL_RUN_LABELS = { draft: "Draft", approved: "Approved", paid: "Paid", cancelled: "Cancelled" };
+    exports2.DEFAULT_PAYROLL_RATES = {
+      pfEmployeeBp: 1200,
+      pfEmployerBp: 1200,
+      epsBp: 833,
+      pfWageCeilingPaise: 15e5,
+      esiEmployeeBp: 75,
+      esiEmployerBp: 325,
+      esiGrossLimitPaise: 21e5,
+      standardDeductionPaise: 75e5
+    };
+    exports2.PT_STATES = {
+      none: { name: "No professional tax", slabs: [{ upTo: null, tax: 0 }] },
+      MH: { name: "Maharashtra", slabs: [{ upTo: 7500, tax: 0 }, { upTo: 1e4, tax: 175 }, { upTo: null, tax: 200 }], february: 300 },
+      KA: { name: "Karnataka", slabs: [{ upTo: 24999, tax: 0 }, { upTo: null, tax: 200 }] },
+      WB: { name: "West Bengal", slabs: [{ upTo: 1e4, tax: 0 }, { upTo: 15e3, tax: 110 }, { upTo: 25e3, tax: 130 }, { upTo: 4e4, tax: 150 }, { upTo: null, tax: 200 }] },
+      TS: { name: "Telangana", slabs: [{ upTo: 15e3, tax: 0 }, { upTo: 2e4, tax: 150 }, { upTo: null, tax: 200 }] },
+      AP: { name: "Andhra Pradesh", slabs: [{ upTo: 15e3, tax: 0 }, { upTo: 2e4, tax: 150 }, { upTo: null, tax: 200 }] },
+      GJ: { name: "Gujarat", slabs: [{ upTo: 11999, tax: 0 }, { upTo: null, tax: 200 }] },
+      MP: { name: "Madhya Pradesh", slabs: [{ upTo: 18750, tax: 0 }, { upTo: 25e3, tax: 125 }, { upTo: 33333, tax: 167 }, { upTo: null, tax: 208 }] }
+    };
+    function professionalTax(state, grossPaise, month) {
+      const s = exports2.PT_STATES[state] ?? exports2.PT_STATES.none;
+      const rupees = Math.floor(grossPaise / 100);
+      const slab = s.slabs.find((x) => x.upTo === null || rupees <= x.upTo);
+      const tax = slab.tax > 0 && s.february && month.endsWith("-02") && slab.upTo === null ? s.february : slab.tax;
+      return tax * 100;
+    }
+    function newRegimeTax(taxablePaise) {
+      const inc = Math.max(0, Math.floor(taxablePaise / 100));
+      const bands = [[4e5, 0], [8e5, 5], [12e5, 10], [16e5, 15], [2e6, 20], [24e5, 25], [Infinity, 30]];
+      let tax = 0, prev = 0;
+      for (const [top, pct] of bands) {
+        if (inc > prev)
+          tax += (Math.min(inc, top) - prev) * pct / 100;
+        prev = top;
+      }
+      if (inc <= 12e5)
+        tax = 0;
+      else
+        tax = Math.min(tax, inc - 12e5);
+      return Math.round(tax * 1.04) * 100;
+    }
+    var monthlyGross = (s) => s.basicPaise + s.hraPaise + s.specialPaise + s.others.reduce((n, o) => n + o.amountPaise, 0);
+    exports2.monthlyGross = monthlyGross;
+    var pro = (amt, payable, days) => Math.round(amt * payable / days);
+    var rupee = (p) => Math.round(p / 100) * 100;
+    var bp = (amt, b) => amt * b / 1e4;
+    function computePayslip(s, a, oneOffs = [], rates = exports2.DEFAULT_PAYROLL_RATES) {
+      const days = a.daysInMonth, payable = Math.max(0, Math.min(days, a.payableDays));
+      const earnings = [
+        { code: "BASIC", name: "Basic", amountPaise: pro(s.basicPaise, payable, days) },
+        { code: "HRA", name: "House rent allowance", amountPaise: pro(s.hraPaise, payable, days) },
+        { code: "SPECIAL", name: "Special allowance", amountPaise: pro(s.specialPaise, payable, days) },
+        ...s.others.map((o, i) => ({ code: `OTHER${i + 1}`, name: o.name, amountPaise: pro(o.amountPaise, payable, days) })),
+        ...oneOffs.filter((o) => o.kind === "earning").map((o, i) => ({ code: `ADD${i + 1}`, name: o.name, amountPaise: o.amountPaise }))
+      ].filter((l) => l.amountPaise > 0);
+      const gross = earnings.reduce((n, l) => n + l.amountPaise, 0);
+      const fullGross = (0, exports2.monthlyGross)(s);
+      const deductions = [], employer = [];
+      const basic = earnings.find((l) => l.code === "BASIC")?.amountPaise ?? 0;
+      if (s.pf !== "none" && basic > 0) {
+        const ceilingWage = Math.min(basic, rates.pfWageCeilingPaise);
+        const wage = s.pf === "capped" ? ceilingWage : basic;
+        const ee = rupee(bp(wage, rates.pfEmployeeBp));
+        const eps = rupee(bp(ceilingWage, rates.epsBp));
+        const er = rupee(bp(wage, rates.pfEmployerBp));
+        deductions.push({ code: "PF", name: "Provident fund", amountPaise: ee });
+        employer.push({ code: "EPS", name: "Pension (EPS)", amountPaise: eps }, { code: "EPF_ER", name: "Employer PF", amountPaise: Math.max(0, er - eps) });
+      }
+      if (s.esi && fullGross <= rates.esiGrossLimitPaise && gross > 0) {
+        deductions.push({ code: "ESI", name: "ESI", amountPaise: Math.ceil(bp(gross, rates.esiEmployeeBp) / 100) * 100 });
+        employer.push({ code: "ESI_ER", name: "Employer ESI", amountPaise: Math.ceil(bp(gross, rates.esiEmployerBp) / 100) * 100 });
+      }
+      const pt = gross > 0 ? professionalTax(s.ptState, gross, a.month) : 0;
+      if (pt)
+        deductions.push({ code: "PT", name: "Professional tax", amountPaise: pt });
+      const tds = s.tds === "fixed" ? s.tdsFixedPaise : s.tds === "auto" ? rupee(newRegimeTax(fullGross * 12 - rates.standardDeductionPaise) / 12) : 0;
+      if (tds > 0 && gross > 0)
+        deductions.push({ code: "TDS", name: "Income tax (TDS)", amountPaise: tds });
+      for (const [i, o] of oneOffs.filter((x) => x.kind === "deduction").entries())
+        deductions.push({ code: `LESS${i + 1}`, name: o.name, amountPaise: o.amountPaise });
+      let total = deductions.reduce((n, l) => n + l.amountPaise, 0);
+      for (let i = deductions.length - 1; i >= 0 && total > gross; i--) {
+        const cut = Math.min(deductions[i].amountPaise, total - gross);
+        deductions[i] = { ...deductions[i], amountPaise: deductions[i].amountPaise - cut };
+        total -= cut;
+      }
+      const ded = deductions.filter((l) => l.amountPaise > 0);
+      const employerCost = gross + employer.reduce((n, l) => n + l.amountPaise, 0);
+      return { daysInMonth: days, payableDays: payable, lopDays: days - payable, earnings, deductions: ded, employer, grossPaise: gross, deductionsPaise: total, netPaise: gross - total, employerCostPaise: employerCost, monthlyGrossPaise: fullGross };
+    }
+    function structureProblems(s) {
+      const p = [];
+      const all = [s.basicPaise, s.hraPaise, s.specialPaise, s.tdsFixedPaise, ...s.others.map((o) => o.amountPaise)];
+      if (all.some((n) => !Number.isInteger(n) || n < 0 || n > 1e10))
+        p.push("Amounts must be whole paise between 0 and \u20B910 crore");
+      if (s.basicPaise <= 0)
+        p.push("Basic must be more than zero");
+      if (!(s.ptState in exports2.PT_STATES))
+        p.push("Unknown professional tax state");
+      if (s.others.length > 10)
+        p.push("At most 10 other allowances");
+      if (new Set(s.others.map((o) => o.name.trim().toLowerCase())).size !== s.others.length)
+        p.push("Allowance names must be different");
+      return p;
+    }
+    function payrollMonthProblem(month, today) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+        return "Choose a month";
+      const cur = today.slice(0, 7);
+      if (month >= cur)
+        return "Payroll can only be run for a month that has ended";
+      const [y, m] = cur.split("-").map(Number);
+      const oldest = `${y - 2}-${String(m).padStart(2, "0")}`;
+      if (month < oldest)
+        return "That month is too far back";
+      return null;
+    }
+    var bankSafe = (s, max = 35) => s.normalize("NFKD").replace(/[^A-Za-z0-9 .\-/]/g, "").trim().slice(0, max);
+    exports2.bankSafe = bankSafe;
+    exports2.IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -75385,6 +75529,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_compliance(), exports2);
     __exportStar2(require_orders(), exports2);
     __exportStar2(require_projects(), exports2);
+    __exportStar2(require_payroll(), exports2);
   }
 });
 
@@ -83358,7 +83503,9 @@ var require_attendance_controller = __commonJS({
       };
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.AttendanceController = void 0;
+    exports2.AttendanceController = exports2.EMP = void 0;
+    exports2.attendanceSettings = attendanceSettings;
+    exports2.monthRows = monthRows;
     var common_12 = require_common();
     var zod_1 = require_zod();
     var shared_12 = require_dist6();
@@ -83420,7 +83567,7 @@ var require_attendance_controller = __commonJS({
       const rows = await tx.holiday.findMany({ where: { isArchived: false, day: { gte: from, lte: to } }, orderBy: { day: "asc" } });
       return new Map(rows.map((h) => [h.day, h.name]));
     }
-    var EMP = { id: true, name: true, employeeCode: true, joiningDate: true, exitDate: true, status: true, userId: true };
+    exports2.EMP = { id: true, name: true, employeeCode: true, joiningDate: true, exitDate: true, status: true, userId: true };
     async function balances(tx, emp, asOf, s) {
       const types = await leaveTypes(tx);
       const [reqs, adj] = await Promise.all([
@@ -83483,13 +83630,13 @@ var require_attendance_controller = __commonJS({
         this.db = db;
       }
       async me(tx) {
-        const e = await tx.employee.findFirst({ where: { userId: (0, context_12.auth)().userId }, select: EMP });
+        const e = await tx.employee.findFirst({ where: { userId: (0, context_12.auth)().userId }, select: exports2.EMP });
         if (!e)
           throw new common_12.NotFoundException({ code: "NO_EMPLOYEE_RECORD", message: "You do not have an employee record yet. Ask HR to add you." });
         return e;
       }
       async within(tx, id, perm) {
-        const e = await tx.employee.findFirst({ where: { AND: [{ id }, await (0, hr_controller_1.reach)(tx, perm)] }, select: EMP });
+        const e = await tx.employee.findFirst({ where: { AND: [{ id }, await (0, hr_controller_1.reach)(tx, perm)] }, select: exports2.EMP });
         if (!e)
           throw new common_12.NotFoundException({ code: "EMPLOYEE_NOT_FOUND", message: "Employee not found" });
         return e;
@@ -83565,7 +83712,7 @@ var require_attendance_controller = __commonJS({
       mine(month) {
         const m = month && Month.safeParse(month).success ? month : (0, shared_12.istToday)().slice(0, 7);
         return this.db.tenant(async (tx) => {
-          const e = await tx.employee.findFirst({ where: { userId: (0, context_12.auth)().userId }, select: EMP });
+          const e = await tx.employee.findFirst({ where: { userId: (0, context_12.auth)().userId }, select: exports2.EMP });
           const s = await attendanceSettings(tx);
           const types = (await leaveTypes(tx)).map((t) => ({ id: t.id, code: t.code, name: t.name, allowHalfDay: t.allowHalfDay, unlimited: t.allowNegative }));
           const year = (0, shared_12.leaveYear)((0, shared_12.istToday)(), s.leaveYearStartMonth);
@@ -83670,7 +83817,7 @@ var require_attendance_controller = __commonJS({
       today() {
         return this.db.tenant(async (tx) => {
           const day = (0, shared_12.istToday)();
-          const emps = await tx.employee.findMany({ where: { AND: [await (0, hr_controller_1.reach)(tx, VIEW), { status: { not: "exited" } }] }, select: { ...EMP, designation: true }, orderBy: { name: "asc" } });
+          const emps = await tx.employee.findMany({ where: { AND: [await (0, hr_controller_1.reach)(tx, VIEW), { status: { not: "exited" } }] }, select: { ...exports2.EMP, designation: true }, orderBy: { name: "asc" } });
           const s = await attendanceSettings(tx);
           const rows = await monthRows(tx, emps, day.slice(0, 7), s);
           const people = emps.map((e) => {
@@ -83686,7 +83833,7 @@ var require_attendance_controller = __commonJS({
         const days = (0, shared_12.monthDays)(month);
         const emps = await tx.employee.findMany({
           where: { AND: [await (0, hr_controller_1.reach)(tx, VIEW), { joiningDate: { lte: noon(days[days.length - 1]) } }, { OR: [{ exitDate: null }, { exitDate: { gte: noon(days[0]) } }] }] },
-          select: { ...EMP, designation: true },
+          select: { ...exports2.EMP, designation: true },
           orderBy: { employeeCode: "asc" }
         });
         const rows = await monthRows(tx, emps, month, s);
@@ -83755,7 +83902,7 @@ var require_attendance_controller = __commonJS({
           ]);
           const s = await attendanceSettings(tx);
           const withBalance = await Promise.all(leave.map(async (l) => {
-            const e = await tx.employee.findUniqueOrThrow({ where: { id: l.employeeId }, select: EMP });
+            const e = await tx.employee.findUniqueOrThrow({ where: { id: l.employeeId }, select: exports2.EMP });
             const b = (await balances(tx, e, ymd(l.fromDate), s)).find((x) => x.leaveTypeId === l.leaveTypeId);
             return { ...l, balance: b ? { available: b.available, unlimited: b.unlimited } : null };
           }));
@@ -175710,6 +175857,673 @@ var require_projects_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/hr/payroll.controller.js
+var require_payroll_controller = __commonJS({
+  "apps/api/dist/modules/hr/payroll.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MyPayslipsController = exports2.PayrollController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var notify_1 = require_notify();
+    var crypto_12 = require_crypto();
+    var attendance_controller_1 = require_attendance_controller();
+    var VIEW = "payroll.view";
+    var MANAGE = "payroll.manage";
+    var APPROVE = "payroll.approve";
+    var id = zod_1.z.string().uuid();
+    var Month = zod_1.z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a month");
+    var Paise = zod_1.z.number().int().min(0).max(1e10);
+    var Name = zod_1.z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,&()/'-]+$/u, "Use letters, digits and simple punctuation");
+    var Structure = zod_1.z.object({
+      effectiveFrom: Month,
+      basicPaise: Paise,
+      hraPaise: Paise.default(0),
+      specialPaise: Paise.default(0),
+      others: zod_1.z.array(zod_1.z.object({ name: Name, amountPaise: Paise })).max(10).default([]),
+      pf: zod_1.z.enum(["none", "capped", "full"]).default("capped"),
+      esi: zod_1.z.boolean().default(true),
+      ptState: zod_1.z.string().max(10).default("none"),
+      tds: zod_1.z.enum(["auto", "fixed", "none"]).default("auto"),
+      tdsFixedPaise: Paise.default(0),
+      note: zod_1.z.string().trim().max(300).nullable().optional()
+    }).strict();
+    var Settings = zod_1.z.object({
+      daysFrom: zod_1.z.enum(["attendance", "leave_only"]),
+      ptState: zod_1.z.string().max(10),
+      pfEmployeeBp: zod_1.z.number().int().min(0).max(2500),
+      pfEmployerBp: zod_1.z.number().int().min(0).max(2500),
+      epsBp: zod_1.z.number().int().min(0).max(2500),
+      pfWageCeilingPaise: Paise,
+      esiEmployeeBp: zod_1.z.number().int().min(0).max(1e3),
+      esiEmployerBp: zod_1.z.number().int().min(0).max(1e3),
+      esiGrossLimitPaise: Paise,
+      standardDeductionPaise: Paise,
+      requireSecondApprover: zod_1.z.boolean(),
+      pfCode: zod_1.z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/).nullable().optional(),
+      esiCode: zod_1.z.string().trim().max(30).regex(/^[A-Za-z0-9/ -]*$/).nullable().optional(),
+      tan: zod_1.z.string().trim().toUpperCase().regex(/^([A-Z]{4}\d{5}[A-Z])?$/, "TAN looks like ABCD12345E").nullable().optional(),
+      payslipNote: zod_1.z.string().trim().max(300).nullable().optional()
+    }).partial().strict();
+    var Adjustment = zod_1.z.object({ employeeId: id, month: Month, kind: zod_1.z.enum(["earning", "deduction"]), name: Name, amountPaise: Paise.refine((n) => n > 0, "Enter an amount"), note: zod_1.z.string().trim().max(300).nullable().optional() }).strict();
+    var NewRun = zod_1.z.object({ month: Month }).strict();
+    var Hold = zod_1.z.object({ hold: zod_1.z.boolean(), reason: zod_1.z.string().trim().min(3).max(200).optional() }).strict().refine((h) => !h.hold || !!h.reason, { message: "Say why the salary is held" });
+    var Paid = zod_1.z.object({ paymentRef: zod_1.z.string().trim().max(60).regex(/^[A-Za-z0-9 ./-]*$/).optional() }).strict();
+    var Cancel = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) }).strict();
+    var bad = (code, message) => new common_12.BadRequestException({ code, message });
+    var notSelf = (e) => {
+      if (e.userId && e.userId === (0, context_12.auth)().userId)
+        throw new common_12.ForbiddenException({ code: "OWN_SALARY", message: "Someone else has to change your own pay" });
+    };
+    var monthName = (m) => (/* @__PURE__ */ new Date(`${m}-15T00:00:00Z`)).toLocaleString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
+    var rupees = (p) => (p / 100).toFixed(2);
+    async function settingsOf(tx) {
+      return await tx.payrollSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } }) ?? tx.payrollSetting.create({ data: { tenantId: (0, context_12.tenantId)() } });
+    }
+    var ratesOf = (s) => ({ ...shared_12.DEFAULT_PAYROLL_RATES, ...Object.fromEntries(Object.keys(shared_12.DEFAULT_PAYROLL_RATES).map((k) => [k, s[k]])) });
+    var salaryInput = (s) => ({ basicPaise: s.basicPaise, hraPaise: s.hraPaise, specialPaise: s.specialPaise, others: s.others ?? [], pf: s.pf, esi: s.esi, ptState: s.ptState, tds: s.tds, tdsFixedPaise: s.tdsFixedPaise });
+    async function structuresFor(tx, employeeIds, month) {
+      const rows = await tx.salaryStructure.findMany({ where: { employeeId: { in: employeeIds }, effectiveFrom: { lte: month } }, orderBy: { effectiveFrom: "desc" } });
+      const out = /* @__PURE__ */ new Map();
+      for (const r of rows)
+        if (!out.has(r.employeeId))
+          out.set(r.employeeId, r);
+      return out;
+    }
+    async function slipView(tx, payslipId, employeeId) {
+      const p = id.safeParse(payslipId).success ? await tx.payslip.findFirst({ where: { id: payslipId, ...employeeId ? { employeeId, run: { status: { in: ["approved", "paid"] } } } : {} }, include: { run: { select: { status: true, month: true } } } }) : null;
+      if (!p)
+        throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Payslip not found" });
+      const [org, s] = await Promise.all([tx.tenant.findUnique({ where: { id: (0, context_12.tenantId)() }, select: { name: true } }), settingsOf(tx)]);
+      return { ...p, monthName: monthName(p.month), organization: org?.name ?? "", payslipNote: s.payslipNote, pfCode: s.pfCode, esiCode: s.esiCode, tan: s.tan };
+    }
+    var totalsOf = (slips) => ({
+      employees: slips.length,
+      held: slips.filter((s) => s.hold).length,
+      grossPaise: slips.reduce((n, s) => n + s.grossPaise, 0),
+      deductionsPaise: slips.reduce((n, s) => n + s.deductionsPaise, 0),
+      netPaise: slips.reduce((n, s) => n + s.netPaise, 0),
+      employerCostPaise: slips.reduce((n, s) => n + s.employerCostPaise, 0),
+      payNowPaise: slips.filter((s) => !s.hold).reduce((n, s) => n + s.netPaise, 0)
+    });
+    var PayrollController = class PayrollController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run(tx, runId) {
+        const r = id.safeParse(runId).success ? await tx.payrollRun.findUnique({ where: { id: runId } }) : null;
+        if (!r)
+          throw new common_12.NotFoundException({ code: "RUN_NOT_FOUND", message: "Payroll run not found" });
+        return r;
+      }
+      async lock(tx, month) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PAYROLL:${(0, context_12.tenantId)()}:${month}`}))`;
+      }
+      /** A live (not cancelled) run that has been approved or paid freezes that month's one-off pay. */
+      async frozen(tx, month) {
+        return !!await tx.payrollRun.findFirst({ where: { month, status: { in: ["approved", "paid"] } }, select: { id: true } });
+      }
+      // ── Settings ──
+      settings() {
+        return this.db.tenant(async (tx) => ({ settings: await settingsOf(tx), ptStates: Object.entries(shared_12.PT_STATES).map(([code, s]) => ({ code, name: s.name })), defaults: shared_12.DEFAULT_PAYROLL_RATES }));
+      }
+      saveSettings(body) {
+        const input = (0, errors_1.parse)(Settings, body);
+        if (input.ptState && !(input.ptState in shared_12.PT_STATES))
+          throw bad("BAD_STATE", "Unknown professional tax state");
+        return this.db.tenant(async (tx) => {
+          const before = await settingsOf(tx);
+          const s = await tx.payrollSetting.update({ where: { id: before.id }, data: { ...input, updatedById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "payroll_setting", entityId: s.id, action: "payroll.settings_changed", oldValue: Object.fromEntries(Object.keys(input).map((k) => [k, before[k]])), newValue: input });
+          return s;
+        });
+      }
+      // ── Salary structures ──
+      /** Everyone on the payroll list (not exited before the month) with the structure that applies this month. */
+      employees(month) {
+        const m = (0, errors_1.parse)(Month, month ?? (0, shared_12.istToday)().slice(0, 7));
+        return this.db.tenant(async (tx) => {
+          const emps = await tx.employee.findMany({ where: { status: { not: "exited" } }, select: { ...attendance_controller_1.EMP, designation: true, bankLast4: true, panLast4: true }, orderBy: { employeeCode: "asc" }, take: 5e3 });
+          const st = await structuresFor(tx, emps.map((e) => e.id), m);
+          return emps.map((e) => {
+            const s = st.get(e.id);
+            return { id: e.id, name: e.name, employeeCode: e.employeeCode, designation: e.designation, status: e.status, hasBank: !!e.bankLast4, hasPan: !!e.panLast4, structure: s ? { id: s.id, effectiveFrom: s.effectiveFrom, monthlyGrossPaise: s.basicPaise + s.hraPaise + s.specialPaise + salaryInput(s).others.reduce((n, o) => n + o.amountPaise, 0) } : null };
+          });
+        });
+      }
+      structures(employeeId) {
+        return this.db.tenant(async (tx) => {
+          const e = id.safeParse(employeeId).success ? await tx.employee.findUnique({ where: { id: employeeId }, select: { id: true, name: true, employeeCode: true } }) : null;
+          if (!e)
+            throw new common_12.NotFoundException({ code: "EMPLOYEE_NOT_FOUND", message: "Employee not found" });
+          const rows = await tx.salaryStructure.findMany({ where: { employeeId: e.id }, orderBy: { effectiveFrom: "desc" }, take: 60 });
+          return { employee: e, structures: rows };
+        });
+      }
+      /** Save the structure from a month on (replaces one already set for that same month). Months with an approved run keep their frozen payslips. */
+      saveStructure(employeeId, body) {
+        const input = (0, errors_1.parse)(Structure, body);
+        const problems = (0, shared_12.structureProblems)(input);
+        if (problems.length)
+          throw bad("BAD_STRUCTURE", problems.join(". "));
+        return this.db.tenant(async (tx) => {
+          const e = id.safeParse(employeeId).success ? await tx.employee.findUnique({ where: { id: employeeId }, select: { id: true, status: true, userId: true } }) : null;
+          if (!e)
+            throw new common_12.NotFoundException({ code: "EMPLOYEE_NOT_FOUND", message: "Employee not found" });
+          notSelf(e);
+          const data = { basicPaise: input.basicPaise, hraPaise: input.hraPaise, specialPaise: input.specialPaise, others: input.others, pf: input.pf, esi: input.esi, ptState: input.ptState, tds: input.tds, tdsFixedPaise: input.tdsFixedPaise, note: input.note ?? null, createdById: (0, context_12.auth)().userId };
+          const before = await tx.salaryStructure.findUnique({ where: { tenantId_employeeId_effectiveFrom: { tenantId: (0, context_12.tenantId)(), employeeId: e.id, effectiveFrom: input.effectiveFrom } } });
+          const s = await tx.salaryStructure.upsert({ where: { tenantId_employeeId_effectiveFrom: { tenantId: (0, context_12.tenantId)(), employeeId: e.id, effectiveFrom: input.effectiveFrom } }, create: { tenantId: (0, context_12.tenantId)(), employeeId: e.id, effectiveFrom: input.effectiveFrom, ...data }, update: data });
+          await this.db.audit(tx, { entity: "employee", entityId: e.id, action: before ? "payroll.structure_changed" : "payroll.structure_set", newValue: { effectiveFrom: s.effectiveFrom } });
+          return s;
+        });
+      }
+      /** Preview of one month's payslip for a structure before saving it. */
+      preview(body) {
+        const input = (0, errors_1.parse)(Structure, body);
+        const problems = (0, shared_12.structureProblems)(input);
+        if (problems.length)
+          throw bad("BAD_STRUCTURE", problems.join(". "));
+        return this.db.tenant(async (tx) => {
+          const days = (0, shared_12.monthDays)(input.effectiveFrom).length;
+          return (0, shared_12.computePayslip)(input, { month: input.effectiveFrom, daysInMonth: days, payableDays: days }, [], ratesOf(await settingsOf(tx)));
+        });
+      }
+      // ── One-off pay ──
+      adjustments(month) {
+        const m = (0, errors_1.parse)(Month, month ?? "");
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.payrollAdjustment.findMany({ where: { month: m }, include: { employee: { select: { name: true, employeeCode: true } } }, orderBy: { createdAt: "asc" }, take: 2e3 });
+          return { month: m, frozen: await this.frozen(tx, m), rows };
+        });
+      }
+      addAdjustment(body) {
+        const input = (0, errors_1.parse)(Adjustment, body);
+        return this.db.tenant(async (tx) => {
+          await this.lock(tx, input.month);
+          if (await this.frozen(tx, input.month))
+            throw new common_12.ConflictException({ code: "MONTH_CLOSED", message: "Payroll for that month is already approved" });
+          const e = await tx.employee.findUnique({ where: { id: input.employeeId }, select: { id: true, userId: true } });
+          if (!e)
+            throw new common_12.NotFoundException({ code: "EMPLOYEE_NOT_FOUND", message: "Employee not found" });
+          notSelf(e);
+          const a = await tx.payrollAdjustment.create({ data: { tenantId: (0, context_12.tenantId)(), ...input, note: input.note ?? null, createdById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "employee", entityId: e.id, action: "payroll.adjustment_added", newValue: { month: a.month, kind: a.kind, name: a.name } });
+          return a;
+        });
+      }
+      removeAdjustment(adjId) {
+        return this.db.tenant(async (tx) => {
+          const a = id.safeParse(adjId).success ? await tx.payrollAdjustment.findUnique({ where: { id: adjId }, include: { employee: { select: { userId: true } } } }) : null;
+          if (!a)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+          notSelf(a.employee);
+          await this.lock(tx, a.month);
+          if (await this.frozen(tx, a.month))
+            throw new common_12.ConflictException({ code: "MONTH_CLOSED", message: "Payroll for that month is already approved" });
+          await tx.payrollAdjustment.delete({ where: { id: a.id } });
+          await this.db.audit(tx, { entity: "employee", entityId: a.employeeId, action: "payroll.adjustment_removed", oldValue: { month: a.month, kind: a.kind, name: a.name } });
+          return { ok: true };
+        });
+      }
+      // ── Runs ──
+      runs() {
+        return this.db.tenant(async (tx) => {
+          const runs = await tx.payrollRun.findMany({ orderBy: [{ month: "desc" }, { createdAt: "desc" }], take: 60 });
+          const slips = await tx.payslip.findMany({ where: { runId: { in: runs.map((r) => r.id) } }, select: { runId: true, grossPaise: true, deductionsPaise: true, netPaise: true, employerCostPaise: true, hold: true } });
+          return runs.map((r) => ({ ...r, totals: totalsOf(slips.filter((s) => s.runId === r.id)) }));
+        });
+      }
+      /** Work out every payslip of the month. Used to start a run and to recalculate a draft. */
+      async calculate(tx, run) {
+        const m = run.month;
+        const days = (0, shared_12.monthDays)(m), first = days[0], last = days[days.length - 1];
+        const s = await settingsOf(tx), rates = ratesOf(s);
+        const emps = await tx.employee.findMany({
+          where: { joiningDate: { lte: /* @__PURE__ */ new Date(`${last}T23:59:59+05:30`) }, OR: [{ exitDate: null }, { exitDate: { gte: /* @__PURE__ */ new Date(`${first}T00:00:00+05:30`) } }] },
+          select: { ...attendance_controller_1.EMP, designation: true, panLast4: true, bankLast4: true },
+          orderBy: { employeeCode: "asc" },
+          take: 5e3
+        });
+        const st = await structuresFor(tx, emps.map((e) => e.id), m);
+        const paid = emps.filter((e) => st.has(e.id));
+        const rows = await (0, attendance_controller_1.monthRows)(tx, paid, m, await (0, attendance_controller_1.attendanceSettings)(tx));
+        const adj = await tx.payrollAdjustment.findMany({ where: { month: m, employeeId: { in: paid.map((e) => e.id) } }, orderBy: { createdAt: "asc" } });
+        await tx.payslip.deleteMany({ where: { runId: run.id, employeeId: { notIn: paid.map((e) => e.id) } } });
+        for (const e of paid) {
+          const dayRows = rows.get(e.id);
+          const employed = dayRows.filter((d) => d.kind !== "not_employed");
+          const payable = s.daysFrom === "leave_only" ? employed.length - employed.reduce((n, d) => n + (d.leavePaid === false ? d.kind === "leave" ? 1 : d.kind === "half_leave" ? 0.5 : 0 : 0), 0) : employed.reduce((n, d) => n + d.payable, 0);
+          const oneOffs = adj.filter((a) => a.employeeId === e.id).map((a) => ({ kind: a.kind, name: a.name, amountPaise: a.amountPaise }));
+          const structure = st.get(e.id);
+          const p = (0, shared_12.computePayslip)(salaryInput(structure), { month: m, daysInMonth: days.length, payableDays: payable }, oneOffs, rates);
+          const data = {
+            month: m,
+            employeeCode: e.employeeCode,
+            name: e.name,
+            designation: e.designation,
+            panLast4: e.panLast4,
+            bankLast4: e.bankLast4,
+            structureId: structure.id,
+            daysInMonth: p.daysInMonth,
+            payableDays: p.payableDays,
+            lopDays: p.lopDays,
+            earnings: p.earnings,
+            deductions: p.deductions,
+            employer: p.employer,
+            grossPaise: p.grossPaise,
+            deductionsPaise: p.deductionsPaise,
+            netPaise: p.netPaise,
+            employerCostPaise: p.employerCostPaise
+          };
+          await tx.payslip.upsert({ where: { runId_employeeId: { runId: run.id, employeeId: e.id } }, create: { tenantId: (0, context_12.tenantId)(), runId: run.id, employeeId: e.id, ...data }, update: data });
+        }
+        return { missing: emps.filter((e) => !st.has(e.id)).map((e) => ({ id: e.id, name: e.name, employeeCode: e.employeeCode })) };
+      }
+      create(body) {
+        const { month } = (0, errors_1.parse)(NewRun, body);
+        const problem = (0, shared_12.payrollMonthProblem)(month, (0, shared_12.istToday)());
+        if (problem)
+          throw bad("BAD_MONTH", problem);
+        return this.db.tenant(async (tx) => {
+          await this.lock(tx, month);
+          if (await tx.payrollRun.findFirst({ where: { month, status: { not: "cancelled" } }, select: { id: true } }))
+            throw new common_12.ConflictException({ code: "RUN_EXISTS", message: `There is already a payroll run for ${monthName(month)}` });
+          const run = await tx.payrollRun.create({ data: { tenantId: (0, context_12.tenantId)(), month, createdById: (0, context_12.auth)().userId, preparedById: (0, context_12.auth)().userId } });
+          const r = await this.calculate(tx, run);
+          await this.db.audit(tx, { entity: "payroll_run", entityId: run.id, action: "payroll.run_created", newValue: { month } });
+          return { ...run, ...r };
+        });
+      }
+      recalculate(runId) {
+        return this.db.tenant(async (tx) => {
+          const pre = await this.run(tx, runId);
+          await this.lock(tx, pre.month);
+          const run = await this.run(tx, runId);
+          if (run.status !== "draft")
+            throw new common_12.ConflictException({ code: "NOT_DRAFT", message: "Only a draft run can be recalculated" });
+          const r = await this.calculate(tx, run);
+          await tx.payrollRun.update({ where: { id: run.id }, data: { preparedById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "payroll_run", entityId: run.id, action: "payroll.run_recalculated", newValue: { month: run.month } });
+          return r;
+        });
+      }
+      detail(runId) {
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          const slips = await tx.payslip.findMany({ where: { runId: run.id }, orderBy: { employeeCode: "asc" } });
+          const people = await tx.user.findMany({ where: { id: { in: [run.createdById, run.preparedById, run.approvedById, run.paidById].filter(Boolean) } }, select: { id: true, name: true } });
+          const who = (u) => people.find((p) => p.id === u)?.name ?? null;
+          const s = await settingsOf(tx);
+          const me = (0, context_12.auth)().userId;
+          const canApprove = !!(0, context_12.auth)().permissions[APPROVE] && run.status === "draft" && (!s.requireSecondApprover || run.preparedById !== me);
+          return { ...run, createdBy: who(run.createdById), preparedBy: who(run.preparedById), approvedBy: who(run.approvedById), paidBy: who(run.paidById), monthName: monthName(run.month), canApprove, requireSecondApprover: s.requireSecondApprover, totals: totalsOf(slips), payslips: slips };
+        });
+      }
+      hold(runId, payslipId, body) {
+        const input = (0, errors_1.parse)(Hold, body);
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          if (run.status !== "draft")
+            throw new common_12.ConflictException({ code: "NOT_DRAFT", message: "Hold or release salaries before the run is approved" });
+          const p = id.safeParse(payslipId).success ? await tx.payslip.findFirst({ where: { id: payslipId, runId: run.id } }) : null;
+          if (!p)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Payslip not found" });
+          const u = await tx.payslip.update({ where: { id: p.id }, data: { hold: input.hold, holdReason: input.hold ? input.reason : null } });
+          await this.db.audit(tx, { entity: "payroll_run", entityId: run.id, action: input.hold ? "payroll.salary_held" : "payroll.salary_released", newValue: { employeeId: p.employeeId, reason: input.reason ?? null } });
+          return u;
+        });
+      }
+      /** Maker-checker: the person who last prepared the run cannot approve it (unless the organization turned that off). */
+      approve(runId) {
+        return this.db.tenant(async (tx) => {
+          const pre = await this.run(tx, runId);
+          await this.lock(tx, pre.month);
+          const run = await this.run(tx, runId);
+          if (run.status !== "draft")
+            throw new common_12.ConflictException({ code: "NOT_DRAFT", message: "This run is not waiting for approval" });
+          const s = await settingsOf(tx);
+          if (s.requireSecondApprover && run.preparedById === (0, context_12.auth)().userId)
+            throw new common_12.ForbiddenException({ code: "SECOND_APPROVER", message: "Someone other than the person who prepared this run must approve it" });
+          if (!await tx.payslip.count({ where: { runId: run.id } }))
+            throw bad("EMPTY_RUN", "This run has no payslips. Set salary structures first.");
+          const u = await tx.payrollRun.update({ where: { id: run.id }, data: { status: "approved", approvedById: (0, context_12.auth)().userId, approvedAt: /* @__PURE__ */ new Date() } });
+          const slips = await tx.payslip.findMany({ where: { runId: run.id }, select: { employee: { select: { userId: true } } } });
+          await (0, notify_1.notify)(tx, slips.map((x) => x.employee.userId).filter(Boolean), { type: "payslip", title: `Your payslip for ${monthName(run.month)} is ready`, link: "/app/my-payslips" });
+          await this.db.audit(tx, { entity: "payroll_run", entityId: run.id, action: "payroll.run_approved", newValue: { month: run.month, payslips: slips.length } });
+          return u;
+        });
+      }
+      markPaid(runId, body) {
+        const input = (0, errors_1.parse)(Paid, body ?? {});
+        return this.db.tenant(async (tx) => {
+          const r = await tx.payrollRun.updateMany({ where: { id: id.safeParse(runId).success ? runId : "00000000-0000-0000-0000-000000000000", status: "approved" }, data: { status: "paid", paidById: (0, context_12.auth)().userId, paidAt: /* @__PURE__ */ new Date(), paymentRef: input.paymentRef || null } });
+          if (!r.count)
+            throw new common_12.ConflictException({ code: "NOT_APPROVED", message: "Only an approved run can be marked paid" });
+          await this.db.audit(tx, { entity: "payroll_run", entityId: runId, action: "payroll.run_paid", newValue: { paymentRef: input.paymentRef ?? null } });
+          return this.run(tx, runId);
+        });
+      }
+      cancel(runId, body) {
+        const { reason } = (0, errors_1.parse)(Cancel, body);
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          if (run.status === "paid" || run.status === "cancelled")
+            throw new common_12.ConflictException({ code: "CANNOT_CANCEL", message: run.status === "paid" ? "A paid run cannot be cancelled" : "Already cancelled" });
+          if (run.status === "approved" && !(0, context_12.auth)().permissions[APPROVE])
+            throw new common_12.ForbiddenException({ code: "FORBIDDEN", message: "Only a payroll approver can cancel an approved run" });
+          const u = await tx.payrollRun.update({ where: { id: run.id }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelReason: reason } });
+          await this.db.audit(tx, { entity: "payroll_run", entityId: run.id, action: "payroll.run_cancelled", newValue: { month: run.month, reason } });
+          return u;
+        });
+      }
+      // ── Files ──
+      register(runId) {
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          const slips = await tx.payslip.findMany({ where: { runId: run.id }, orderBy: { employeeCode: "asc" } });
+          const amt = (lines, code) => rupees(lines.filter((l) => l.code === code || code === "*ADD" && l.code.startsWith("ADD") || code === "*OTHER" && l.code.startsWith("OTHER") || code === "*LESS" && l.code.startsWith("LESS")).reduce((n, l) => n + l.amountPaise, 0));
+          return (0, shared_12.toCsv)([
+            ["Month", "Code", "Name", "Designation", "Days", "Payable days", "LOP days", "Basic", "HRA", "Special", "Other allowances", "One-off earnings", "Gross", "PF", "ESI", "Professional tax", "TDS", "Other deductions", "Total deductions", "Net pay", "Employer PF+EPS", "Employer ESI", "Cost to company", "Held"],
+            ...slips.map((s) => [run.month, s.employeeCode, s.name, s.designation ?? "", s.daysInMonth, s.payableDays, s.lopDays, amt(s.earnings, "BASIC"), amt(s.earnings, "HRA"), amt(s.earnings, "SPECIAL"), amt(s.earnings, "*OTHER"), amt(s.earnings, "*ADD"), rupees(s.grossPaise), amt(s.deductions, "PF"), amt(s.deductions, "ESI"), amt(s.deductions, "PT"), amt(s.deductions, "TDS"), amt(s.deductions, "*LESS"), rupees(s.deductionsPaise), rupees(s.netPaise), rupees(s.employer.filter((l) => l.code !== "ESI_ER").reduce((n, l) => n + l.amountPaise, 0)), amt(s.employer, "ESI_ER"), rupees(s.employerCostPaise), s.hold ? "Yes" : ""])
+          ]);
+        });
+      }
+      /** Bank transfer file (account numbers decrypted): only for approved or paid runs, only payroll approvers, every download is audited. */
+      bankFile(runId) {
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          if (run.status !== "approved" && run.status !== "paid")
+            throw new common_12.ConflictException({ code: "NOT_APPROVED", message: "Approve the run before making the bank file" });
+          const slips = await tx.payslip.findMany({ where: { runId: run.id, hold: false, netPaise: { gt: 0 } }, include: { employee: { select: { bankEncrypted: true } } }, orderBy: { employeeCode: "asc" } });
+          const rows = [["Beneficiary name", "Account number", "IFSC", "Amount", "Narration", "Employee code", "Problem"]];
+          for (const s of slips) {
+            let bank = null;
+            try {
+              bank = s.employee.bankEncrypted ? JSON.parse((0, crypto_12.decrypt)(s.employee.bankEncrypted)) : null;
+            } catch {
+              bank = null;
+            }
+            const ok = !!bank && /^\d{6,18}$/.test(bank.account) && shared_12.IFSC_RE.test(bank.ifsc);
+            rows.push([(0, shared_12.bankSafe)(s.name), ok ? bank.account : "", ok ? bank.ifsc : "", rupees(s.netPaise), (0, shared_12.bankSafe)(`Salary ${monthName(run.month)}`, 30), (0, shared_12.bankSafe)(s.employeeCode, 20), ok ? "" : "No valid bank details"]);
+          }
+          await tx.payrollRun.update({ where: { id: run.id }, data: { bankFileAt: /* @__PURE__ */ new Date() } });
+          await this.db.audit(tx, { entity: "payroll_run", entityId: run.id, action: "payroll.bank_file_downloaded", newValue: { rows: slips.length } });
+          return (0, shared_12.toCsv)(rows);
+        });
+      }
+      statutory(runId) {
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          const slips = await tx.payslip.findMany({ where: { runId: run.id }, orderBy: { employeeCode: "asc" } });
+          const s = await settingsOf(tx);
+          const v = (lines, code) => lines.find((l) => l.code === code)?.amountPaise ?? 0;
+          return (0, shared_12.toCsv)([
+            ["Month", "Code", "Name", "PAN last 4", "PF wages", "Employee PF", "Employer EPS", "Employer EPF", "ESI wages", "Employee ESI", "Employer ESI", "Professional tax", "TDS", "PF code", "ESI code", "TAN"],
+            ...slips.map((x) => {
+              const basic = v(x.earnings, "BASIC"), pf = v(x.deductions, "PF"), esi = v(x.deductions, "ESI");
+              return [run.month, x.employeeCode, x.name, x.panLast4 ?? "", pf && s.pfEmployeeBp ? rupees(Math.min(basic, Math.round(pf * 1e4 / s.pfEmployeeBp))) : "0.00", rupees(pf), rupees(v(x.employer, "EPS")), rupees(v(x.employer, "EPF_ER")), esi ? rupees(x.grossPaise) : "0.00", rupees(esi), rupees(v(x.employer, "ESI_ER")), rupees(v(x.deductions, "PT")), rupees(v(x.deductions, "TDS")), s.pfCode ?? "", s.esiCode ?? "", s.tan ?? ""];
+            })
+          ]);
+        });
+      }
+      payslip(payslipId) {
+        return this.db.tenant((tx) => slipView(tx, payslipId, null));
+      }
+    };
+    exports2.PayrollController = PayrollController;
+    __decorate2([
+      (0, common_12.Get)("settings"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "settings", null);
+    __decorate2([
+      (0, common_12.Put)("settings"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "saveSettings", null);
+    __decorate2([
+      (0, common_12.Get)("employees"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Query)("month")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "employees", null);
+    __decorate2([
+      (0, common_12.Get)("employees/:id/structures"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "structures", null);
+    __decorate2([
+      (0, common_12.Put)("employees/:id/structure"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "saveStructure", null);
+    __decorate2([
+      (0, common_12.Post)("preview"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "preview", null);
+    __decorate2([
+      (0, common_12.Get)("adjustments"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Query)("month")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "adjustments", null);
+    __decorate2([
+      (0, common_12.Post)("adjustments"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "addAdjustment", null);
+    __decorate2([
+      (0, common_12.Delete)("adjustments/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "removeAdjustment", null);
+    __decorate2([
+      (0, common_12.Get)("runs"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "runs", null);
+    __decorate2([
+      (0, common_12.Post)("runs"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/recalculate"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "recalculate", null);
+    __decorate2([
+      (0, common_12.Get)("runs/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "detail", null);
+    __decorate2([
+      (0, common_12.Put)("runs/:id/payslips/:pid/hold"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Param)("pid")),
+      __param2(2, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "hold", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/approve"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "approve", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/paid"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "markPaid", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/cancel"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "cancel", null);
+    __decorate2([
+      (0, common_12.Get)("runs/:id/register.csv"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      (0, common_12.Header)("Content-Type", "text/csv; charset=utf-8"),
+      (0, common_12.Header)("Content-Disposition", 'attachment; filename="salary-register.csv"'),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "register", null);
+    __decorate2([
+      (0, common_12.Get)("runs/:id/bank-file.csv"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      (0, common_12.Header)("Content-Type", "text/csv; charset=utf-8"),
+      (0, common_12.Header)("Content-Disposition", 'attachment; filename="salary-bank-transfer.csv"'),
+      (0, common_12.Header)("Cache-Control", "no-store"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "bankFile", null);
+    __decorate2([
+      (0, common_12.Get)("runs/:id/statutory.csv"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      (0, common_12.Header)("Content-Type", "text/csv; charset=utf-8"),
+      (0, common_12.Header)("Content-Disposition", 'attachment; filename="pf-esi-pt-tds.csv"'),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "statutory", null);
+    __decorate2([
+      (0, common_12.Get)("payslips/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], PayrollController.prototype, "payslip", null);
+    exports2.PayrollController = PayrollController = __decorate2([
+      (0, common_12.Controller)("api/v1/payroll"),
+      (0, auth_guard_1.RequireFeature)("module.hrms"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], PayrollController);
+    var MyPayslipsController = class MyPayslipsController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async me(tx) {
+        const e = await tx.employee.findFirst({ where: { userId: (0, context_12.auth)().userId }, select: { id: true } });
+        if (!e)
+          throw new common_12.NotFoundException({ code: "NO_EMPLOYEE_RECORD", message: "You do not have an employee record yet. Ask HR to add you." });
+        return e;
+      }
+      list() {
+        return this.db.tenant(async (tx) => {
+          const e = await this.me(tx);
+          const rows = await tx.payslip.findMany({ where: { employeeId: e.id, run: { status: { in: ["approved", "paid"] } } }, select: { id: true, month: true, grossPaise: true, deductionsPaise: true, netPaise: true, hold: true, run: { select: { status: true } } }, orderBy: { month: "desc" }, take: 36 });
+          return rows.map((r) => ({ ...r, monthName: monthName(r.month) }));
+        });
+      }
+      one(payslipId) {
+        return this.db.tenant(async (tx) => slipView(tx, payslipId, (await this.me(tx)).id));
+      }
+    };
+    exports2.MyPayslipsController = MyPayslipsController;
+    __decorate2([
+      (0, common_12.Get)(),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], MyPayslipsController.prototype, "list", null);
+    __decorate2([
+      (0, common_12.Get)(":id"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], MyPayslipsController.prototype, "one", null);
+    exports2.MyPayslipsController = MyPayslipsController = __decorate2([
+      (0, common_12.Controller)("api/v1/me/payslips"),
+      (0, auth_guard_1.RequireFeature)("module.hrms"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], MyPayslipsController);
+  }
+});
+
 // apps/api/dist/modules/compliance/holders.js
 var require_holders = __commonJS({
   "apps/api/dist/modules/compliance/holders.js"(exports2) {
@@ -180653,6 +181467,7 @@ var require_app_module = __commonJS({
     var orders_controller_1 = require_orders_controller();
     var inventory_controller_1 = require_inventory_controller();
     var projects_controller_1 = require_projects_controller();
+    var payroll_controller_1 = require_payroll_controller();
     var compliance_controller_1 = require_compliance_controller();
     var security_centre_controller_1 = require_security_centre_controller();
     var keys_controller_1 = require_keys_controller();
@@ -180789,6 +181604,8 @@ var require_app_module = __commonJS({
           orders_controller_1.OrdersController,
           inventory_controller_1.InventoryController,
           projects_controller_1.ProjectsController,
+          payroll_controller_1.PayrollController,
+          payroll_controller_1.MyPayslipsController,
           compliance_controller_1.ComplianceController,
           compliance_controller_1.MyComplianceController,
           security_centre_controller_1.SecurityCentreController,
