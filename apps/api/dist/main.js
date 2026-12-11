@@ -99219,6 +99219,20 @@ var require_whatsapp_service = __commonJS({
           throw new common_12.HttpException({ code: "WHATSAPP_REFUSED", message: `WhatsApp refused the message: ${b.error?.message ?? `HTTP ${res.status}`}` }, 502);
         return b.messages[0].id;
       }
+      /**
+       * A sign-in code with the organization's approved "authentication" template (Meta's format: the code in the body
+       * and in the copy-code button). Not stored as a conversation message, so the code never shows in the inbox.
+       */
+      async sendAuthCode(cfg, waId, template, language, code) {
+        return this.graph(cfg, {
+          to: waId,
+          type: "template",
+          template: { name: template, language: { code: language }, components: [
+            { type: "body", parameters: [{ type: "text", text: code }] },
+            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] }
+          ] }
+        });
+      }
       /** A free-text reply: only inside the 24-hour window after the customer's last message (WhatsApp rule). */
       async sendText(tenantId, conversationId, userId, text) {
         const { cfg, conv } = await this.db.tenant(async (tx) => ({ cfg: await this.config(tx), conv: await tx.conversation.findUniqueOrThrow({ where: { id: conversationId } }) }));
@@ -111138,6 +111152,78 @@ var require_lib6 = __commonJS({
   }
 });
 
+// apps/api/dist/common/role-guards.js
+var require_role_guards = __commonJS({
+  "apps/api/dist/common/role-guards.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.assertCanGrant = assertCanGrant;
+    exports2.activeAdminCount = activeAdminCount;
+    exports2.lastAdminError = lastAdminError;
+    exports2.assertCanManageUser = assertCanManageUser;
+    var common_12 = require_common();
+    var shared_12 = require_dist6();
+    var context_12 = require_context();
+    var rank = (s) => shared_12.DATA_SCOPES.indexOf(s);
+    function assertCanGrant(grants, roleName) {
+      const a = (0, context_12.auth)();
+      const mine = (0, shared_12.resolvePermissions)(a.assignments, { workspaceId: null, features: null });
+      if (roleName === shared_12.ADMIN_ROLE && !a.assignments.some((r) => r.roleName === shared_12.ADMIN_ROLE && r.workspaceId === null)) {
+        throw new common_12.ForbiddenException({ code: "ESCALATION_BLOCKED", message: `Only an ${shared_12.ADMIN_ROLE} can assign the ${shared_12.ADMIN_ROLE} role` });
+      }
+      for (const g of grants) {
+        if (g.isDeny)
+          continue;
+        const held = mine[g.key];
+        if (!held || rank(held) < rank(g.scope)) {
+          throw new common_12.ForbiddenException({
+            code: "ESCALATION_BLOCKED",
+            message: `You cannot grant "${g.key}" at ${g.scope.toLowerCase()} scope because you do not have it yourself`
+          });
+        }
+      }
+    }
+    async function activeAdminCount(tx, excludeUserId) {
+      const now = /* @__PURE__ */ new Date();
+      return tx.user.count({
+        where: {
+          isActive: true,
+          ...excludeUserId ? { id: { not: excludeUserId } } : {},
+          roles: {
+            some: {
+              workspaceId: null,
+              role: { name: shared_12.ADMIN_ROLE },
+              OR: [{ validTo: null }, { validTo: { gt: now } }],
+              AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }]
+            }
+          }
+        }
+      });
+    }
+    function lastAdminError() {
+      return new common_12.ForbiddenException({
+        code: "LAST_ADMIN",
+        message: `Your organization must keep at least one active ${shared_12.ADMIN_ROLE}. Assign it to someone else first.`
+      });
+    }
+    async function assertCanManageUser(tx, userId) {
+      const a = (0, context_12.auth)();
+      if (userId === a.userId)
+        return;
+      if (a.assignments.some((r) => r.roleName === shared_12.ADMIN_ROLE && r.workspaceId === null))
+        return;
+      const roles = await tx.userRole.findMany({ where: { userId }, include: { role: { include: { permissions: { include: { permission: true } } } } } });
+      try {
+        for (const r of roles) {
+          assertCanGrant(r.role.permissions.map((p) => ({ key: p.permission.key, scope: r.workspaceId && p.scope === "ORGANIZATION" ? "WORKSPACE" : p.scope, isDeny: p.isDeny })), r.role.name);
+        }
+      } catch {
+        throw new common_12.ForbiddenException({ code: "ESCALATION_BLOCKED", message: "This person has more access than you, so only an Organization Admin can change their account" });
+      }
+    }
+  }
+});
+
 // apps/api/dist/auth/oauth.controller.js
 var require_oauth_controller = __commonJS({
   "apps/api/dist/auth/oauth.controller.js"(exports2) {
@@ -111337,6 +111423,170 @@ var require_oauth_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/security.controller.js
+var require_security_controller = __commonJS({
+  "apps/api/dist/modules/security.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    var __importDefault3 = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SecurityController = void 0;
+    exports2.whatsappConnected = whatsappConnected;
+    var role_guards_1 = require_role_guards();
+    var common_12 = require_common();
+    var bcryptjs_1 = __importDefault3(require_bcryptjs());
+    var zod_1 = require_zod();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var crypto_12 = require_crypto();
+    var ip_12 = require_ip();
+    var login_service_1 = require_login_service();
+    var oauth_controller_1 = require_oauth_controller();
+    var IP_ENTRY = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-fA-F:]+)$/;
+    var SecurityBody = zod_1.z.object({
+      sessionIdleMinutes: zod_1.z.number().int().min(5).max(7 * 24 * 60),
+      ipAllowlist: zod_1.z.array(zod_1.z.string().trim().regex(IP_ENTRY, "Use an IP like 203.0.113.10 or a range like 203.0.113.0/24")).max(50),
+      require2faRoles: zod_1.z.array(zod_1.z.string().trim().min(1).max(60)).max(50),
+      loginMethods: zod_1.z.array(zod_1.z.enum(["password", "google", "microsoft", "email_code", "whatsapp_code"])).min(1, "Keep at least one sign-in method"),
+      allowedEmailDomains: zod_1.z.array(zod_1.z.string().trim().toLowerCase().regex(/^@?[a-z0-9.-]+\.[a-z]{2,}$/, "Use a domain like company.com")).max(20),
+      maxFailedLogins: zod_1.z.number().int().min(3).max(20),
+      lockMinutes: zod_1.z.number().int().min(1).max(24 * 60),
+      // Sign in with a WhatsApp code: the approved authentication template (Meta) and its language.
+      whatsappOtpTemplate: zod_1.z.string().trim().regex(/^[a-z0-9_]{1,100}$/, "Template name: lowercase letters, numbers and _").optional(),
+      whatsappOtpLanguage: zod_1.z.string().trim().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, "Language like en or en_US").optional()
+    });
+    async function whatsappConnected(tx) {
+      return !!await tx.integrationConnection.findFirst({ where: { key: "whatsapp", workspaceId: null, status: "active" }, select: { id: true } });
+    }
+    var SecurityController = class SecurityController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async get(req) {
+        const { settings, roles } = await this.db.tenant(async (tx) => ({
+          settings: await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } }) ?? { ...login_service_1.DEFAULT_SETTINGS },
+          roles: await tx.role.findMany({ select: { name: true }, orderBy: { name: "asc" } })
+        }));
+        return {
+          settings,
+          roles: roles.map((r) => r.name),
+          yourIp: (0, ip_12.normalizeIp)(req.ip),
+          providers: { google: (0, oauth_controller_1.oauthConfigured)("google"), microsoft: (0, oauth_controller_1.oauthConfigured)("microsoft"), whatsapp: await this.db.tenant((tx) => whatsappConnected(tx)) }
+        };
+      }
+      update(body, req) {
+        const input = (0, errors_1.parse)(SecurityBody, body);
+        if (!(0, ip_12.ipAllowed)((0, ip_12.normalizeIp)(req.ip), input.ipAllowlist)) {
+          throw new common_12.BadRequestException({
+            code: "WOULD_LOCK_YOU_OUT",
+            message: `This IP list does not include your current address (${(0, ip_12.normalizeIp)(req.ip)}). Add it first so you are not locked out.`
+          });
+        }
+        return this.db.tenant(async (tx) => {
+          if (input.loginMethods.includes("whatsapp_code") && !await whatsappConnected(tx)) {
+            throw new common_12.BadRequestException({ code: "WHATSAPP_NOT_CONNECTED", message: "Connect your WhatsApp Business number in Apps first, then switch on sign-in with a WhatsApp code" });
+          }
+          const old = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
+          const saved = await tx.organizationSetting.upsert({
+            where: { tenantId: (0, context_12.tenantId)() },
+            create: { tenantId: (0, context_12.tenantId)(), ...input },
+            update: input
+          });
+          const { updatedAt: _a, tenantId: _b, ...oldValue } = old ?? { updatedAt: null, tenantId: null };
+          await this.db.audit(tx, { entity: "settings", entityId: "security", action: "settings.security_updated", oldValue, newValue: input });
+          return saved;
+        });
+      }
+      /** Admin sets a temporary password; the user must change it at next sign-in. All their sessions end. */
+      resetPassword(id) {
+        return this.db.tenant(async (tx) => {
+          const user = await tx.user.findUnique({ where: { id } });
+          if (!user)
+            throw new common_12.NotFoundException({ code: "USER_NOT_FOUND", message: "User not found" });
+          await (0, role_guards_1.assertCanManageUser)(tx, id);
+          const temporaryPassword = `Ub${(0, crypto_12.randomToken)(9)}9`;
+          await tx.user.update({
+            where: { id },
+            data: { passwordHash: await bcryptjs_1.default.hash(temporaryPassword, 12), mustChangePassword: true, failedLogins: 0, lockedUntil: null }
+          });
+          await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "admin_password_reset" } });
+          await tx.mcpGrant.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "admin_password_reset" } });
+          await this.db.audit(tx, { entity: "user", entityId: id, action: "auth.password_reset_by_admin" });
+          return { temporaryPassword };
+        });
+      }
+      unlock(id) {
+        return this.db.tenant(async (tx) => {
+          await (0, role_guards_1.assertCanManageUser)(tx, id);
+          const r = await tx.user.updateMany({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
+          if (!r.count)
+            throw new common_12.NotFoundException({ code: "USER_NOT_FOUND", message: "User not found" });
+          await this.db.audit(tx, { entity: "user", entityId: id, action: "auth.unlocked_by_admin" });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.SecurityController = SecurityController;
+    __decorate2([
+      (0, common_12.Get)("settings/security"),
+      (0, auth_guard_1.RequirePermission)("org.security.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], SecurityController.prototype, "get", null);
+    __decorate2([
+      (0, common_12.Put)("settings/security"),
+      (0, auth_guard_1.RequirePermission)("org.security.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __param2(1, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, Object]),
+      __metadata2("design:returntype", void 0)
+    ], SecurityController.prototype, "update", null);
+    __decorate2([
+      (0, common_12.Post)("users/:id/reset-password"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("org.user.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], SecurityController.prototype, "resetPassword", null);
+    __decorate2([
+      (0, common_12.Post)("users/:id/unlock"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("org.user.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], SecurityController.prototype, "unlock", null);
+    exports2.SecurityController = SecurityController = __decorate2([
+      (0, common_12.Controller)("api/v1"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], SecurityController);
+  }
+});
+
 // apps/api/dist/modules/auth.controller.js
 var require_auth_controller = __commonJS({
   "apps/api/dist/modules/auth.controller.js"(exports2) {
@@ -111371,11 +111621,16 @@ var require_auth_controller = __commonJS({
     var context_12 = require_context();
     var errors_1 = require_errors2();
     var crypto_12 = require_crypto();
+    var node_crypto_1 = require("node:crypto");
+    var shared_2 = require_dist6();
+    var rate_limit_12 = require_rate_limit();
+    var whatsapp_service_1 = require_whatsapp_service();
+    var security_controller_1 = require_security_controller();
     var login_service_1 = require_login_service();
     var mailer_1 = require_mailer2();
     var sessions_1 = require_sessions();
     var oauth_controller_1 = require_oauth_controller();
-    var rate_limit_12 = require_rate_limit();
+    var rate_limit_2 = require_rate_limit();
     otplib_1.authenticator.options = { window: 1 };
     var LoginBody = zod_1.z.object({
       identifier: zod_1.z.string().trim().min(1).max(120).optional(),
@@ -111385,6 +111640,10 @@ var require_auth_controller = __commonJS({
     });
     var CodeRequest = zod_1.z.object({ email: zod_1.z.string().email() });
     var CodeVerify = zod_1.z.object({ email: zod_1.z.string().email(), code: zod_1.z.string().regex(/^\d{6}$/) });
+    var WaRequest = zod_1.z.object({ mobile: zod_1.z.string().trim().min(8).max(20) });
+    var WaVerify = zod_1.z.object({ mobile: zod_1.z.string().trim().min(8).max(20), code: zod_1.z.string().regex(/^\d{6}$/) });
+    var WA_GENERIC = { sent: true, message: "If this number belongs to an active user, a 6-digit code has been sent on WhatsApp." };
+    var MOBILE_COOLDOWN_MS = 24 * 36e5;
     var MfaVerify = zod_1.z.object({ mfaToken: zod_1.z.string().min(10), code: zod_1.z.string().regex(/^\d{6}$/) });
     var TotpCode = zod_1.z.object({ code: zod_1.z.string().regex(/^\d{6}$/) });
     exports2.PasswordRule = zod_1.z.string().min(10, "Use at least 10 characters").max(200).refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), "Use letters and numbers");
@@ -111407,24 +111666,29 @@ var require_auth_controller = __commonJS({
       login;
       sessions;
       mailer;
-      constructor(db, login, sessions, mailer) {
+      whatsapp;
+      constructor(db, login, sessions, mailer, whatsapp) {
         this.db = db;
         this.login = login;
         this.sessions = sessions;
         this.mailer = mailer;
+        this.whatsapp = whatsapp;
       }
       /** Which sign-in options to show on this organization's login page. */
       async methods() {
         const s = await this.db.tenant((tx) => this.login.settings(tx, (0, context_12.tenantId)()));
         return {
           organization: (0, context_12.ctx)().tenant.name,
-          methods: s.loginMethods.filter((m) => m === "password" || m === "email_code" || (0, oauth_controller_1.oauthConfigured)(m))
+          methods: await this.db.tenant(async (tx) => {
+            const wa = s.loginMethods.includes("whatsapp_code") && await (0, security_controller_1.whatsappConnected)(tx);
+            return s.loginMethods.filter((m) => m === "password" || m === "email_code" || (m === "whatsapp_code" ? wa : (0, oauth_controller_1.oauthConfigured)(m)));
+          })
         };
       }
       /** Username / email / mobile + password. */
       async passwordLogin(body, req, res) {
         const input = (0, errors_1.parse)(LoginBody, body);
-        (0, rate_limit_12.authThrottle)("login-ip", req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
+        (0, rate_limit_2.authThrottle)("login-ip", req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
         const identifier = input.identifier ?? input.email;
         if (!identifier)
           throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Enter your email, username or mobile" });
@@ -111454,7 +111718,7 @@ var require_auth_controller = __commonJS({
       /** Step 1 of "Sign in with email code". Always answers the same, so it cannot be used to discover accounts. */
       async requestCode(body, req) {
         const { email } = (0, errors_1.parse)(CodeRequest, body);
-        (0, rate_limit_12.authThrottle)("code-req-ip", req.ip, 60);
+        (0, rate_limit_2.authThrottle)("code-req-ip", req.ip, 60);
         const org = (0, context_12.ctx)().tenant;
         const sent = await this.db.tenant(async (tx) => {
           const settings = await this.login.settings(tx, org.id);
@@ -111485,7 +111749,7 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
       }
       async verifyCode(body, req, res) {
         const { email, code } = (0, errors_1.parse)(CodeVerify, body);
-        (0, rate_limit_12.authThrottle)("code-verify-ip", req.ip, 60);
+        (0, rate_limit_2.authThrottle)("code-verify-ip", req.ip, 60);
         return (0, login_service_1.authTransaction)((fn) => this.db.tenant(fn), async (tx) => {
           const settings = await this.login.settings(tx, (0, context_12.tenantId)());
           this.login.assertMethodAllowed(settings, "email_code");
@@ -111508,10 +111772,74 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
           return this.login.complete(tx, user, "email_code", req, res);
         });
       }
+      /** Step 1 of "Sign in with a WhatsApp code": sent from the organization's own WhatsApp Business number. Same reply either way. */
+      async requestWaCode(body, req) {
+        const input = (0, errors_1.parse)(WaRequest, body);
+        (0, rate_limit_2.authThrottle)("wa-req-ip", req.ip, 30);
+        const mobile = (0, shared_2.normalizeMobile)(input.mobile);
+        if (!mobile)
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Enter your mobile number with country code, e.g. +91 98765 43210" });
+        (0, rate_limit_12.rateLimit)(`wa-req-mobile:${mobile}`, 3);
+        const org = (0, context_12.ctx)().tenant;
+        const job = await this.db.tenant(async (tx) => {
+          const settings = await this.login.settings(tx, org.id);
+          this.login.assertMethodAllowed(settings, "whatsapp_code");
+          const cfg = await this.whatsapp.config(tx);
+          if (!cfg)
+            return null;
+          const user = await tx.user.findFirst({ where: { mobile, isActive: true } });
+          if (!user || user.lockedUntil && user.lockedUntil > /* @__PURE__ */ new Date())
+            return null;
+          if (user.mobileChangedAt && Date.now() - user.mobileChangedAt.getTime() < MOBILE_COOLDOWN_MS)
+            return null;
+          const recent = await tx.loginCode.count({ where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 15 * 6e4) } } });
+          if (recent >= 3)
+            return null;
+          const code = (0, crypto_12.randomCode)();
+          await tx.loginCode.create({ data: { tenantId: org.id, userId: user.id, channel: "whatsapp", codeHash: (0, crypto_12.keyedHash)(`login:${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 6e4) } });
+          return { cfg, waId: mobile.replace(/[^\d]/g, ""), code, template: ("whatsappOtpTemplate" in settings ? settings.whatsappOtpTemplate : null) ?? "ubos_login_code", language: ("whatsappOtpLanguage" in settings ? settings.whatsappOtpLanguage : null) ?? "en", userId: user.id };
+        });
+        if (job) {
+          try {
+            await this.whatsapp.sendAuthCode(job.cfg, job.waId, job.template, job.language, job.code);
+          } catch (e) {
+            await this.db.tenant((tx) => this.db.audit(tx, { entity: "user", entityId: job.userId, action: "auth.whatsapp_code_failed", actorType: "system", newValue: { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }));
+          }
+        }
+        return WA_GENERIC;
+      }
+      async verifyWaCode(body, req, res) {
+        const input = (0, errors_1.parse)(WaVerify, body);
+        (0, rate_limit_2.authThrottle)("wa-verify-ip", req.ip, 60);
+        const mobile = (0, shared_2.normalizeMobile)(input.mobile);
+        const invalid = new common_12.UnauthorizedException({ code: "INVALID_CODE", message: "Wrong or expired code" });
+        if (!mobile)
+          throw invalid;
+        return (0, login_service_1.authTransaction)((fn) => this.db.tenant(fn), async (tx) => {
+          const settings = await this.login.settings(tx, (0, context_12.tenantId)());
+          this.login.assertMethodAllowed(settings, "whatsapp_code");
+          const user = await tx.user.findFirst({ where: { mobile } });
+          if (!user)
+            throw invalid;
+          this.login.assertNotLocked(user);
+          const entry = await tx.loginCode.findFirst({ where: { userId: user.id, channel: "whatsapp", usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { createdAt: "desc" } });
+          if (!entry || entry.attempts >= 5)
+            throw invalid;
+          const want = Buffer.from(entry.codeHash), got = Buffer.from((0, crypto_12.keyedHash)(`login:${user.id}:${input.code}`));
+          if (want.length !== got.length || !(0, node_crypto_1.timingSafeEqual)(want, got)) {
+            await tx.loginCode.update({ where: { id: entry.id }, data: { attempts: { increment: 1 } } });
+            return this.login.registerFailure(tx, user, settings, req, "whatsapp_code", invalid);
+          }
+          const claimed = await tx.loginCode.updateMany({ where: { id: entry.id, usedAt: null }, data: { usedAt: /* @__PURE__ */ new Date() } });
+          if (!claimed.count)
+            throw invalid;
+          return this.login.complete(tx, user, "whatsapp_code", req, res);
+        });
+      }
       /** Second step when the user has two-factor auth switched on. */
       async verifyMfa(body, req, res) {
         const { mfaToken, code } = (0, errors_1.parse)(MfaVerify, body);
-        (0, rate_limit_12.authThrottle)("mfa-ip", req.ip, 60);
+        (0, rate_limit_2.authThrottle)("mfa-ip", req.ip, 60);
         const claims = await this.login.verifyMfaToken(mfaToken);
         if (claims.tid !== (0, context_12.tenantId)())
           throw new common_12.UnauthorizedException({ code: "MFA_TOKEN_INVALID", message: "Please sign in again" });
@@ -111699,6 +112027,27 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
     ], AuthController.prototype, "verifyCode", null);
     __decorate2([
       (0, auth_guard_1.Public)(),
+      (0, common_12.Post)("whatsapp-code/request"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __param2(1, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AuthController.prototype, "requestWaCode", null);
+    __decorate2([
+      (0, auth_guard_1.Public)(),
+      (0, common_12.Post)("whatsapp-code/verify"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __param2(1, (0, common_12.Req)()),
+      __param2(2, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AuthController.prototype, "verifyWaCode", null);
+    __decorate2([
+      (0, auth_guard_1.Public)(),
       (0, common_12.Post)("2fa/verify"),
       (0, common_12.HttpCode)(200),
       __param2(0, (0, common_12.Body)()),
@@ -111782,7 +112131,8 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
         db_service_12.DbService,
         login_service_1.TenantLoginService,
         sessions_1.SessionService,
-        mailer_1.Mailer
+        mailer_1.Mailer,
+        whatsapp_service_1.WhatsAppService
       ])
     ], AuthController);
   }
@@ -115539,232 +115889,6 @@ var require_platform_controller = __commonJS({
   }
 });
 
-// apps/api/dist/common/role-guards.js
-var require_role_guards = __commonJS({
-  "apps/api/dist/common/role-guards.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.assertCanGrant = assertCanGrant;
-    exports2.activeAdminCount = activeAdminCount;
-    exports2.lastAdminError = lastAdminError;
-    exports2.assertCanManageUser = assertCanManageUser;
-    var common_12 = require_common();
-    var shared_12 = require_dist6();
-    var context_12 = require_context();
-    var rank = (s) => shared_12.DATA_SCOPES.indexOf(s);
-    function assertCanGrant(grants, roleName) {
-      const a = (0, context_12.auth)();
-      const mine = (0, shared_12.resolvePermissions)(a.assignments, { workspaceId: null, features: null });
-      if (roleName === shared_12.ADMIN_ROLE && !a.assignments.some((r) => r.roleName === shared_12.ADMIN_ROLE && r.workspaceId === null)) {
-        throw new common_12.ForbiddenException({ code: "ESCALATION_BLOCKED", message: `Only an ${shared_12.ADMIN_ROLE} can assign the ${shared_12.ADMIN_ROLE} role` });
-      }
-      for (const g of grants) {
-        if (g.isDeny)
-          continue;
-        const held = mine[g.key];
-        if (!held || rank(held) < rank(g.scope)) {
-          throw new common_12.ForbiddenException({
-            code: "ESCALATION_BLOCKED",
-            message: `You cannot grant "${g.key}" at ${g.scope.toLowerCase()} scope because you do not have it yourself`
-          });
-        }
-      }
-    }
-    async function activeAdminCount(tx, excludeUserId) {
-      const now = /* @__PURE__ */ new Date();
-      return tx.user.count({
-        where: {
-          isActive: true,
-          ...excludeUserId ? { id: { not: excludeUserId } } : {},
-          roles: {
-            some: {
-              workspaceId: null,
-              role: { name: shared_12.ADMIN_ROLE },
-              OR: [{ validTo: null }, { validTo: { gt: now } }],
-              AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }]
-            }
-          }
-        }
-      });
-    }
-    function lastAdminError() {
-      return new common_12.ForbiddenException({
-        code: "LAST_ADMIN",
-        message: `Your organization must keep at least one active ${shared_12.ADMIN_ROLE}. Assign it to someone else first.`
-      });
-    }
-    async function assertCanManageUser(tx, userId) {
-      const a = (0, context_12.auth)();
-      if (userId === a.userId)
-        return;
-      if (a.assignments.some((r) => r.roleName === shared_12.ADMIN_ROLE && r.workspaceId === null))
-        return;
-      const roles = await tx.userRole.findMany({ where: { userId }, include: { role: { include: { permissions: { include: { permission: true } } } } } });
-      try {
-        for (const r of roles) {
-          assertCanGrant(r.role.permissions.map((p) => ({ key: p.permission.key, scope: r.workspaceId && p.scope === "ORGANIZATION" ? "WORKSPACE" : p.scope, isDeny: p.isDeny })), r.role.name);
-        }
-      } catch {
-        throw new common_12.ForbiddenException({ code: "ESCALATION_BLOCKED", message: "This person has more access than you, so only an Organization Admin can change their account" });
-      }
-    }
-  }
-});
-
-// apps/api/dist/modules/security.controller.js
-var require_security_controller = __commonJS({
-  "apps/api/dist/modules/security.controller.js"(exports2) {
-    "use strict";
-    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
-      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-      return c > 3 && r && Object.defineProperty(target, key, r), r;
-    };
-    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
-      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-    };
-    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
-      return function(target, key) {
-        decorator(target, key, paramIndex);
-      };
-    };
-    var __importDefault3 = exports2 && exports2.__importDefault || function(mod) {
-      return mod && mod.__esModule ? mod : { "default": mod };
-    };
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.SecurityController = void 0;
-    var role_guards_1 = require_role_guards();
-    var common_12 = require_common();
-    var bcryptjs_1 = __importDefault3(require_bcryptjs());
-    var zod_1 = require_zod();
-    var db_service_12 = require_db_service();
-    var auth_guard_1 = require_auth_guard();
-    var context_12 = require_context();
-    var errors_1 = require_errors2();
-    var crypto_12 = require_crypto();
-    var ip_12 = require_ip();
-    var login_service_1 = require_login_service();
-    var oauth_controller_1 = require_oauth_controller();
-    var IP_ENTRY = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-fA-F:]+)$/;
-    var SecurityBody = zod_1.z.object({
-      sessionIdleMinutes: zod_1.z.number().int().min(5).max(7 * 24 * 60),
-      ipAllowlist: zod_1.z.array(zod_1.z.string().trim().regex(IP_ENTRY, "Use an IP like 203.0.113.10 or a range like 203.0.113.0/24")).max(50),
-      require2faRoles: zod_1.z.array(zod_1.z.string().trim().min(1).max(60)).max(50),
-      loginMethods: zod_1.z.array(zod_1.z.enum(["password", "google", "microsoft", "email_code"])).min(1, "Keep at least one sign-in method"),
-      allowedEmailDomains: zod_1.z.array(zod_1.z.string().trim().toLowerCase().regex(/^@?[a-z0-9.-]+\.[a-z]{2,}$/, "Use a domain like company.com")).max(20),
-      maxFailedLogins: zod_1.z.number().int().min(3).max(20),
-      lockMinutes: zod_1.z.number().int().min(1).max(24 * 60)
-    });
-    var SecurityController = class SecurityController {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      async get(req) {
-        const { settings, roles } = await this.db.tenant(async (tx) => ({
-          settings: await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } }) ?? { ...login_service_1.DEFAULT_SETTINGS },
-          roles: await tx.role.findMany({ select: { name: true }, orderBy: { name: "asc" } })
-        }));
-        return {
-          settings,
-          roles: roles.map((r) => r.name),
-          yourIp: (0, ip_12.normalizeIp)(req.ip),
-          providers: { google: (0, oauth_controller_1.oauthConfigured)("google"), microsoft: (0, oauth_controller_1.oauthConfigured)("microsoft") }
-        };
-      }
-      update(body, req) {
-        const input = (0, errors_1.parse)(SecurityBody, body);
-        if (!(0, ip_12.ipAllowed)((0, ip_12.normalizeIp)(req.ip), input.ipAllowlist)) {
-          throw new common_12.BadRequestException({
-            code: "WOULD_LOCK_YOU_OUT",
-            message: `This IP list does not include your current address (${(0, ip_12.normalizeIp)(req.ip)}). Add it first so you are not locked out.`
-          });
-        }
-        return this.db.tenant(async (tx) => {
-          const old = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
-          const saved = await tx.organizationSetting.upsert({
-            where: { tenantId: (0, context_12.tenantId)() },
-            create: { tenantId: (0, context_12.tenantId)(), ...input },
-            update: input
-          });
-          const { updatedAt: _a, tenantId: _b, ...oldValue } = old ?? { updatedAt: null, tenantId: null };
-          await this.db.audit(tx, { entity: "settings", entityId: "security", action: "settings.security_updated", oldValue, newValue: input });
-          return saved;
-        });
-      }
-      /** Admin sets a temporary password; the user must change it at next sign-in. All their sessions end. */
-      resetPassword(id) {
-        return this.db.tenant(async (tx) => {
-          const user = await tx.user.findUnique({ where: { id } });
-          if (!user)
-            throw new common_12.NotFoundException({ code: "USER_NOT_FOUND", message: "User not found" });
-          await (0, role_guards_1.assertCanManageUser)(tx, id);
-          const temporaryPassword = `Ub${(0, crypto_12.randomToken)(9)}9`;
-          await tx.user.update({
-            where: { id },
-            data: { passwordHash: await bcryptjs_1.default.hash(temporaryPassword, 12), mustChangePassword: true, failedLogins: 0, lockedUntil: null }
-          });
-          await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "admin_password_reset" } });
-          await tx.mcpGrant.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "admin_password_reset" } });
-          await this.db.audit(tx, { entity: "user", entityId: id, action: "auth.password_reset_by_admin" });
-          return { temporaryPassword };
-        });
-      }
-      unlock(id) {
-        return this.db.tenant(async (tx) => {
-          await (0, role_guards_1.assertCanManageUser)(tx, id);
-          const r = await tx.user.updateMany({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
-          if (!r.count)
-            throw new common_12.NotFoundException({ code: "USER_NOT_FOUND", message: "User not found" });
-          await this.db.audit(tx, { entity: "user", entityId: id, action: "auth.unlocked_by_admin" });
-          return { ok: true };
-        });
-      }
-    };
-    exports2.SecurityController = SecurityController;
-    __decorate2([
-      (0, common_12.Get)("settings/security"),
-      (0, auth_guard_1.RequirePermission)("org.security.manage", "ORGANIZATION"),
-      __param2(0, (0, common_12.Req)()),
-      __metadata2("design:type", Function),
-      __metadata2("design:paramtypes", [Object]),
-      __metadata2("design:returntype", Promise)
-    ], SecurityController.prototype, "get", null);
-    __decorate2([
-      (0, common_12.Put)("settings/security"),
-      (0, auth_guard_1.RequirePermission)("org.security.manage", "ORGANIZATION"),
-      __param2(0, (0, common_12.Body)()),
-      __param2(1, (0, common_12.Req)()),
-      __metadata2("design:type", Function),
-      __metadata2("design:paramtypes", [Object, Object]),
-      __metadata2("design:returntype", void 0)
-    ], SecurityController.prototype, "update", null);
-    __decorate2([
-      (0, common_12.Post)("users/:id/reset-password"),
-      (0, common_12.HttpCode)(200),
-      (0, auth_guard_1.RequirePermission)("org.user.manage", "ORGANIZATION"),
-      __param2(0, (0, common_12.Param)("id")),
-      __metadata2("design:type", Function),
-      __metadata2("design:paramtypes", [String]),
-      __metadata2("design:returntype", void 0)
-    ], SecurityController.prototype, "resetPassword", null);
-    __decorate2([
-      (0, common_12.Post)("users/:id/unlock"),
-      (0, common_12.HttpCode)(200),
-      (0, auth_guard_1.RequirePermission)("org.user.manage", "ORGANIZATION"),
-      __param2(0, (0, common_12.Param)("id")),
-      __metadata2("design:type", Function),
-      __metadata2("design:paramtypes", [String]),
-      __metadata2("design:returntype", void 0)
-    ], SecurityController.prototype, "unlock", null);
-    exports2.SecurityController = SecurityController = __decorate2([
-      (0, common_12.Controller)("api/v1"),
-      __metadata2("design:paramtypes", [db_service_12.DbService])
-    ], SecurityController);
-  }
-});
-
 // apps/api/dist/platform/signup.controller.js
 var require_signup_controller = __commonJS({
   "apps/api/dist/platform/signup.controller.js"(exports2) {
@@ -116368,7 +116492,7 @@ Use "Email me a sign-in code", or the temporary password your administrator give
           const data = {
             ...input.name !== void 0 && { name: input.name },
             ...input.username !== void 0 && { username: input.username },
-            ...mobile !== void 0 && { mobile },
+            ...mobile !== void 0 && { mobile, ...mobile !== user.mobile ? { mobileChangedAt: /* @__PURE__ */ new Date() } : {} },
             ...input.teamId !== void 0 && { teamId: input.teamId },
             ...input.reportsToId !== void 0 && { reportsToId: input.reportsToId },
             ...input.isActive !== void 0 && { isActive: input.isActive }
