@@ -38,6 +38,8 @@ function LoginForm() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
+  const [channel, setChannel] = useState<'email' | 'whatsapp'>('email');
+  const [mobile, setMobile] = useState('');
   const [code, setCode] = useState('');
   const [mfaToken, setMfaToken] = useState('');
   const [error, setError] = useState('');
@@ -103,14 +105,18 @@ function LoginForm() {
   const requestCode = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const r = await api<{ message: string }>('/api/v1/auth/email-code/request', { method: 'POST', tenant: org, body: { email } });
+      const r = channel === 'whatsapp'
+        ? await api<{ message: string }>('/api/v1/auth/whatsapp-code/request', { method: 'POST', tenant: org, body: { mobile } })
+        : await api<{ message: string }>('/api/v1/auth/email-code/request', { method: 'POST', tenant: org, body: { email } });
       setNotice(r.message);
       setCode('');
     });
   };
   const verifyCode = (e: React.FormEvent) => {
     e.preventDefault();
-    run(async () => done(await api<LoginResponse>('/api/v1/auth/email-code/verify', { method: 'POST', tenant: org, body: { email, code } })));
+    run(async () => done(channel === 'whatsapp'
+      ? await api<LoginResponse>('/api/v1/auth/whatsapp-code/verify', { method: 'POST', tenant: org, body: { mobile, code } })
+      : await api<LoginResponse>('/api/v1/auth/email-code/verify', { method: 'POST', tenant: org, body: { email, code } })));
   };
   const verifyMfa = (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,7 +130,8 @@ function LoginForm() {
   // No self-service reset: offer the email code where the organization allows it, otherwise point to the admin.
   const forgot = () => {
     setError('');
-    if (methods.includes('email_code')) { setStep('code'); setNotice(''); return; }
+    if (methods.includes('email_code')) { setChannel('email'); setStep('code'); setNotice(''); return; }
+    if (methods.includes('whatsapp_code')) { setChannel('whatsapp'); setStep('code'); setNotice(''); return; }
     setNotice(t('Ask your organization admin to reset your password (Users → Reset password). You will get a temporary password to change after signing in.'));
   };
 
@@ -180,8 +187,13 @@ function LoginForm() {
           )}
 
           {methods.includes('email_code') && (
-            <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => { setStep('code'); setNotice(''); setError(''); }}>
+            <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => { setChannel('email'); setStep('code'); setNotice(''); setError(''); }}>
               {t('Email me a sign-in code instead')}
+            </button>
+          )}
+          {methods.includes('whatsapp_code') && (
+            <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => { setChannel('whatsapp'); setStep('code'); setNotice(''); setError(''); }}>
+              {t('Send me a code on WhatsApp')}
             </button>
           )}
         </>
@@ -189,17 +201,24 @@ function LoginForm() {
 
       {step === 'code' && (
         <>
-          <h2>{t('Sign in with an email code')}</h2>
+          <h2>{channel === 'whatsapp' ? t('Sign in with a WhatsApp code') : t('Sign in with an email code')}</h2>
           {notice && <div className="notice">{notice}</div>}
           <form onSubmit={notice ? verifyCode : requestCode}>
-            <div className="field">
-              <label htmlFor="em">{t('Work email')}</label>
-              <input id="em" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!notice} />
-            </div>
+            {channel === 'whatsapp' ? (
+              <div className="field">
+                <label htmlFor="mo">{t('Mobile number on your UBOS account')}</label>
+                <input id="mo" className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" maxLength={20} value={mobile} onChange={(e) => setMobile(e.target.value)} required autoFocus={!notice} />
+              </div>
+            ) : (
+              <div className="field">
+                <label htmlFor="em">{t('Work email')}</label>
+                <input id="em" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!notice} />
+              </div>
+            )}
             {notice && (
               <div className="field">
                 <label htmlFor="cd">{t('6-digit code')}</label>
-                <input id="cd" className="input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
+                <input id="cd" className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
               </div>
             )}
             <button className="btn" style={full} disabled={busy}>{notice ? t('Verify and sign in') : t('Send code')}</button>

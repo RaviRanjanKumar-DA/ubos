@@ -152,7 +152,7 @@ export class UsersController {
       const data = {
         ...(input.name !== undefined && { name: input.name }),
         ...(input.username !== undefined && { username: input.username }),
-        ...(mobile !== undefined && { mobile }),
+        ...(mobile !== undefined && { mobile, ...(mobile !== user.mobile ? { mobileChangedAt: new Date() } : {}) }),
         ...(input.teamId !== undefined && { teamId: input.teamId }),
         ...(input.reportsToId !== undefined && { reportsToId: input.reportsToId }),
         ...(input.isActive !== undefined && { isActive: input.isActive }),

@@ -59,3 +59,19 @@ Other website settings (all optional):
 
 Prices on the Pricing page come from the licences and services set in the Platform Console (public endpoint `GET /public/v1/signup/pricing`).
 
+
+## Sign in with a WhatsApp code
+
+Uses the organization's own WhatsApp Business number (Apps → WhatsApp must be connected first).
+
+1. In WhatsApp Manager, create a message template of category **Authentication**, name `ubos_login_code`
+   (or your own name), with the "Copy code" button, and wait for Meta to approve it.
+2. Security Policy → Sign-in methods → tick **One-time code sent on WhatsApp**, check the template name and
+   language, Save.
+3. On the sign-in page people choose "Send me a code on WhatsApp" and enter the mobile number on their UBOS
+   account.
+
+Safety: codes last 10 minutes, work once and allow 5 tries; at most 3 codes per number per 15 minutes; the reply
+never says whether a number belongs to someone; after an admin changes a person's mobile, WhatsApp codes for it
+wait 24 hours; people with two-factor sign-in still need their authenticator. Meta charges for authentication
+messages per conversation.
