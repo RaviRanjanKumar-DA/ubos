@@ -684,6 +684,12 @@
       "namedRegex": "^/app/collections(?:/)?$"
     },
     {
+      "page": "/app/compliance",
+      "regex": "^/app/compliance(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/compliance(?:/)?$"
+    },
+    {
       "page": "/app/connected",
       "regex": "^/app/connected(?:/)?$",
       "routeKeys": {},
@@ -946,6 +952,12 @@
       "regex": "^/app/security(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/security(?:/)?$"
+    },
+    {
+      "page": "/app/security-centre",
+      "regex": "^/app/security\\-centre(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/security\\-centre(?:/)?$"
     },
     {
       "page": "/app/settings/security",

@@ -78,7 +78,9 @@
     "verify:currency": "node scripts/verify-currency.mjs",
     "verify:helpcentre": "node scripts/verify-helpcentre.mjs",
     "verify:chatapps": "node scripts/verify-chatapps.mjs",
-    "verify:mcp": "node scripts/verify-mcp.mjs"
+    "verify:mcp": "node scripts/verify-mcp.mjs",
+    "verify:compliance": "node scripts/verify-compliance.mjs",
+    "verify:keys": "node scripts/verify-keys.mjs"
   },
   "engines": {
     "node": ">=20"

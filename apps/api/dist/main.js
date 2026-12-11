@@ -70436,7 +70436,9 @@ var require_permissions = __commonJS({
       "custom.record.edit": "Add and edit records of custom modules",
       "custom.record.delete": "Delete records of custom modules",
       "partner.view": "See partners and dealers, their leads, commissions and channel sales reports",
-      "partner.manage": "Add and edit partners and dealers; approve and pay their commissions"
+      "partner.manage": "Add and edit partners and dealers; approve and pay their commissions",
+      "compliance.view": "See the ISO 27001 controls, policies, risks, incidents and restore drills",
+      "compliance.manage": "Edit controls, publish policies, upload evidence, handle security incidents and risks"
     };
     exports2.PERMISSION_KEYS = Object.keys(exports2.PERMISSIONS);
     exports2.PERMISSION_GROUPS = [
@@ -70450,7 +70452,8 @@ var require_permissions = __commonJS({
       { label: "Integrations", prefix: "integrations." },
       { label: "Audit", prefix: "audit." },
       { label: "Custom modules", prefix: "custom." },
-      { label: "Partners & dealers", prefix: "partner." }
+      { label: "Partners & dealers", prefix: "partner." },
+      { label: "Security & compliance", prefix: "compliance." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -74829,6 +74832,305 @@ var require_mcp = __commonJS({
   }
 });
 
+// packages/shared/dist/compliance.js
+var require_compliance = __commonJS({
+  "packages/shared/dist/compliance.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.EVIDENCE_TYPES = exports2.EVIDENCE_MAX_BYTES = exports2.RISK_TREATMENTS = exports2.DPB_HOURS = exports2.CERT_IN_HOURS = exports2.INCIDENT_CATEGORIES = exports2.INCIDENT_STATUSES = exports2.INCIDENT_SEVERITIES = exports2.POLICY_KEYS = exports2.POLICY_TEMPLATES = exports2.CONTROL_STATUSES = exports2.CONTROL_IDS = exports2.ANNEX_A_CONTROLS = exports2.CONTROL_THEMES = void 0;
+    exports2.incidentClocks = incidentClocks;
+    exports2.riskScore = riskScore;
+    exports2.riskLevel = riskLevel;
+    exports2.postureScore = postureScore;
+    exports2.evidenceType = evidenceType;
+    exports2.safeFileName = safeFileName;
+    exports2.CONTROL_THEMES = { org: "Organizational", people: "People", physical: "Physical", tech: "Technological" };
+    var ORG = [
+      "Policies for information security",
+      "Information security roles and responsibilities",
+      "Segregation of duties",
+      "Management responsibilities",
+      "Contact with authorities",
+      "Contact with special interest groups",
+      "Threat intelligence",
+      "Information security in project management",
+      "Inventory of information and other associated assets",
+      "Acceptable use of information and other associated assets",
+      "Return of assets",
+      "Classification of information",
+      "Labelling of information",
+      "Information transfer",
+      "Access control",
+      "Identity management",
+      "Authentication information",
+      "Access rights",
+      "Information security in supplier relationships",
+      "Addressing information security within supplier agreements",
+      "Managing information security in the ICT supply chain",
+      "Monitoring, review and change management of supplier services",
+      "Information security for use of cloud services",
+      "Information security incident management planning and preparation",
+      "Assessment and decision on information security events",
+      "Response to information security incidents",
+      "Learning from information security incidents",
+      "Collection of evidence",
+      "Information security during disruption",
+      "ICT readiness for business continuity",
+      "Legal, statutory, regulatory and contractual requirements",
+      "Intellectual property rights",
+      "Protection of records",
+      "Privacy and protection of PII",
+      "Independent review of information security",
+      "Compliance with policies, rules and standards for information security",
+      "Documented operating procedures"
+    ];
+    var PEOPLE = [
+      "Screening",
+      "Terms and conditions of employment",
+      "Information security awareness, education and training",
+      "Disciplinary process",
+      "Responsibilities after termination or change of employment",
+      "Confidentiality or non-disclosure agreements",
+      "Remote working",
+      "Information security event reporting"
+    ];
+    var PHYSICAL = [
+      "Physical security perimeters",
+      "Physical entry",
+      "Securing offices, rooms and facilities",
+      "Physical security monitoring",
+      "Protecting against physical and environmental threats",
+      "Working in secure areas",
+      "Clear desk and clear screen",
+      "Equipment siting and protection",
+      "Security of assets off-premises",
+      "Storage media",
+      "Supporting utilities",
+      "Cabling security",
+      "Equipment maintenance",
+      "Secure disposal or re-use of equipment"
+    ];
+    var TECH = [
+      "User end point devices",
+      "Privileged access rights",
+      "Information access restriction",
+      "Access to source code",
+      "Secure authentication",
+      "Capacity management",
+      "Protection against malware",
+      "Management of technical vulnerabilities",
+      "Configuration management",
+      "Information deletion",
+      "Data masking",
+      "Data leakage prevention",
+      "Information backup",
+      "Redundancy of information processing facilities",
+      "Logging",
+      "Monitoring activities",
+      "Clock synchronization",
+      "Use of privileged utility programs",
+      "Installation of software on operational systems",
+      "Networks security",
+      "Security of network services",
+      "Segregation of networks",
+      "Web filtering",
+      "Use of cryptography",
+      "Secure development life cycle",
+      "Application security requirements",
+      "Secure system architecture and engineering principles",
+      "Secure coding",
+      "Security testing in development and acceptance",
+      "Outsourced development",
+      "Separation of development, test and production environments",
+      "Change management",
+      "Test information",
+      "Protection of information systems during audit testing"
+    ];
+    var UBOS_EVIDENCE = {
+      "A.5.3": "Roles and permissions per business line (Roles)",
+      "A.5.15": "Role-based access, data scopes and field access (Roles, Users)",
+      "A.5.16": "One account per person, deactivation ends every session (Users)",
+      "A.5.17": "Password rules, lockout, two-factor sign-in (Security Policy)",
+      "A.5.18": "Access reviews: who has which role where (Users, Roles)",
+      "A.5.24": "Incident register with CERT-In and DPDP clocks (this page)",
+      "A.5.25": "Incident register (this page)",
+      "A.5.26": "Incident register (this page)",
+      "A.5.27": "Root cause and lessons on closed incidents (this page)",
+      "A.5.28": "Tamper-evident audit log with hash chain (Audit log)",
+      "A.5.34": "Consent records, data requests and erasure (Privacy)",
+      "A.6.3": "Policy acknowledgements by staff (this page)",
+      "A.6.8": "Every user can report a security concern (My Security)",
+      "A.8.2": "Organization-scope permissions, admin protection (Roles)",
+      "A.8.3": "Business-line and team data scopes, field masking (Roles)",
+      "A.8.5": "Two-factor sign-in, IP allow-list, session timeout (Security Policy)",
+      "A.8.11": "Masked mobile numbers and emails by field access (Roles)",
+      "A.8.12": "Export permission, audited exports (Roles, Audit log)",
+      "A.8.13": "Restore drills recorded (this page)",
+      "A.8.15": "Audit log of every change (Audit log)",
+      "A.8.16": "Security centre checks (Security centre)",
+      "A.8.24": "AES-256-GCM for secrets and files, key rotation (platform)"
+    };
+    exports2.ANNEX_A_CONTROLS = [
+      ...ORG.map((title, i) => ({ id: `A.5.${i + 1}`, title, theme: "org" })),
+      ...PEOPLE.map((title, i) => ({ id: `A.6.${i + 1}`, title, theme: "people" })),
+      ...PHYSICAL.map((title, i) => ({ id: `A.7.${i + 1}`, title, theme: "physical" })),
+      ...TECH.map((title, i) => ({ id: `A.8.${i + 1}`, title, theme: "tech" }))
+    ].map((c) => UBOS_EVIDENCE[c.id] ? { ...c, ubos: UBOS_EVIDENCE[c.id] } : c);
+    exports2.CONTROL_IDS = new Set(exports2.ANNEX_A_CONTROLS.map((c) => c.id));
+    exports2.CONTROL_STATUSES = { not_started: "Not started", in_progress: "In progress", implemented: "Implemented", not_applicable: "Not applicable" };
+    var p = (key, title, controls, lines) => ({ key, title, controls, body: lines.join("\n") });
+    exports2.POLICY_TEMPLATES = [
+      p("infosec", "Information security policy", ["A.5.1", "A.5.2", "A.5.4"], [
+        "# Purpose",
+        "We protect the information of our customers, staff and company from loss, misuse and leaks.",
+        "# Scope",
+        "All staff, contractors and systems that handle company or customer information, including UBOS.",
+        "# Rules",
+        "- Management approves this policy and reviews it every year.",
+        "- Every person has a named role and only the access the role needs.",
+        "- Security incidents are reported at once (see the Incident response policy).",
+        "- Breaking this policy can lead to disciplinary action.",
+        "# Owner",
+        "The information security owner named by management."
+      ]),
+      p("access", "Access control policy", ["A.5.15", "A.5.18", "A.8.2", "A.8.3"], [
+        "# Rules",
+        "- Access is given by role, for the business lines a person works in, and only as wide as needed.",
+        "- Admin rights are given to as few people as possible and reviewed every quarter.",
+        "- Access is removed on the last working day; accounts of leavers are switched off, not shared.",
+        "- Shared logins are not allowed.",
+        "- Access rights are reviewed every quarter by each manager."
+      ]),
+      p("password", "Password and authentication policy", ["A.5.17", "A.8.5"], [
+        "# Rules",
+        "- Passwords are at least 10 characters, unique to UBOS and never shared or written down.",
+        "- Two-factor sign-in is required for admins and managers.",
+        "- Temporary passwords are changed at first sign-in.",
+        "- Suspected password leaks are reported and the password changed at once."
+      ]),
+      p("acceptable_use", "Acceptable use policy", ["A.5.10", "A.6.7", "A.7.7", "A.8.1"], [
+        "# Rules",
+        "- Company systems and customer data are used only for work.",
+        "- Customer data is not copied to personal phones, email or chat apps.",
+        "- Screens are locked when away; laptops and phones use a screen lock and are kept updated.",
+        "- Only approved software is installed."
+      ]),
+      p("data_protection", "Data protection and privacy policy (DPDP Act)", ["A.5.34", "A.5.12", "A.8.10", "A.8.11"], [
+        "# Rules",
+        "- We collect only the personal data we need, for a stated purpose, with consent where required.",
+        "- People can ask to see, correct or erase their data; requests are answered within the legal time.",
+        "- Personal data is deleted when no longer needed.",
+        "- A personal data breach is reported to the Data Protection Board and to affected people as the law requires."
+      ]),
+      p("incident", "Incident response policy", ["A.5.24", "A.5.25", "A.5.26", "A.5.27", "A.6.8"], [
+        "# Rules",
+        "- Anyone who sees a possible security incident reports it in UBOS (My Security \u2192 Report a security concern) or to the owner at once.",
+        "- Reportable cyber incidents are reported to CERT-In within 6 hours of noticing them.",
+        "- Personal data breaches are reported to the Data Protection Board and to affected people without delay (full report within 72 hours).",
+        "- Evidence is kept; every incident ends with a root cause and actions to stop it happening again."
+      ]),
+      p("backup", "Backup and restore policy", ["A.8.13", "A.5.30"], [
+        "# Rules",
+        "- The database and files are backed up every day and kept for at least 30 days, encrypted.",
+        "- At least one copy is kept away from the main server.",
+        "- A restore is tested every quarter and recorded in UBOS (Compliance \u2192 Restore drills)."
+      ]),
+      p("supplier", "Supplier security policy", ["A.5.19", "A.5.20", "A.5.21", "A.5.22", "A.5.23"], [
+        "# Rules",
+        "- Suppliers that handle our data sign a confidentiality and data protection agreement.",
+        "- Cloud and software suppliers are reviewed every year for security.",
+        "- Suppliers get only the access they need, removed when the work ends."
+      ]),
+      p("remote", "Remote working and device policy", ["A.6.7", "A.7.9", "A.8.1"], [
+        "# Rules",
+        "- Work from public places only on trusted networks; avoid open Wi-Fi without a VPN.",
+        "- Devices used for work have a screen lock, are kept updated and are reported at once if lost.",
+        "- Customer data is not printed at home."
+      ]),
+      p("logging", "Logging and monitoring policy", ["A.8.15", "A.8.16", "A.8.17"], [
+        "# Rules",
+        "- Changes and sign-ins are logged in UBOS and the log is protected from changes.",
+        "- Admins review the Security centre every month.",
+        "- Logs are kept for at least 180 days (CERT-In direction of 28 April 2022)."
+      ])
+    ];
+    exports2.POLICY_KEYS = new Set(exports2.POLICY_TEMPLATES.map((x) => x.key));
+    exports2.INCIDENT_SEVERITIES = { low: "Low", medium: "Medium", high: "High", critical: "Critical" };
+    exports2.INCIDENT_STATUSES = { reported: "Reported", investigating: "Investigating", contained: "Contained", closed: "Closed" };
+    exports2.INCIDENT_CATEGORIES = {
+      phishing: "Phishing or fake message",
+      account: "Account misuse or stolen password",
+      malware: "Malware or ransomware",
+      data_leak: "Data leak or wrong recipient",
+      lost_device: "Lost or stolen device",
+      unauthorised_access: "Unauthorised access",
+      website: "Website defacement or outage",
+      other: "Something else"
+    };
+    exports2.CERT_IN_HOURS = 6;
+    exports2.DPB_HOURS = 72;
+    var HOUR = 36e5;
+    function incidentClocks(i, now = /* @__PURE__ */ new Date()) {
+      const t = new Date(i.detectedAt).getTime();
+      const clock = (applies, done, hours) => {
+        if (!applies)
+          return null;
+        const due = new Date(t + hours * HOUR);
+        if (done)
+          return { due, done: true, late: new Date(done).getTime() > due.getTime(), minutesLeft: 0 };
+        return { due, done: false, late: now.getTime() > due.getTime(), minutesLeft: Math.round((due.getTime() - now.getTime()) / 6e4) };
+      };
+      return { certIn: clock(i.certInReportable, i.certInReportedAt, exports2.CERT_IN_HOURS), dpb: clock(i.personalData, i.dpbNotifiedAt, exports2.DPB_HOURS) };
+    }
+    function riskScore(likelihood, impact) {
+      const l = Math.min(5, Math.max(1, Math.round(likelihood)));
+      const im = Math.min(5, Math.max(1, Math.round(impact)));
+      return l * im;
+    }
+    function riskLevel(score) {
+      return score >= 20 ? "critical" : score >= 12 ? "high" : score >= 6 ? "medium" : "low";
+    }
+    exports2.RISK_TREATMENTS = { mitigate: "Reduce it", accept: "Accept it", transfer: "Transfer it (insurance, supplier)", avoid: "Avoid it (stop the activity)" };
+    function postureScore(checks) {
+      const judged = checks.filter((c) => c.ok !== null);
+      const total = judged.reduce((s, c) => s + c.weight, 0);
+      if (!total)
+        return 0;
+      return Math.round(judged.filter((c) => c.ok).reduce((s, c) => s + c.weight, 0) / total * 100);
+    }
+    exports2.EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
+    exports2.EVIDENCE_TYPES = {
+      pdf: { mime: "application/pdf", magic: [[37, 80, 68, 70]] },
+      png: { mime: "image/png", magic: [[137, 80, 78, 71]] },
+      jpg: { mime: "image/jpeg", magic: [[255, 216, 255]] },
+      jpeg: { mime: "image/jpeg", magic: [[255, 216, 255]] },
+      docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", magic: [[80, 75, 3, 4]] },
+      xlsx: { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", magic: [[80, 75, 3, 4]] },
+      csv: { mime: "text/csv", magic: null },
+      txt: { mime: "text/plain", magic: null }
+    };
+    function evidenceType(fileName, head) {
+      const m = /\.([A-Za-z0-9]{2,5})$/.exec(fileName.trim());
+      const ext = m?.[1].toLowerCase();
+      const t = ext ? exports2.EVIDENCE_TYPES[ext] : void 0;
+      if (!ext || !t)
+        return null;
+      if (t.magic)
+        return t.magic.some((sig) => sig.every((b, i) => head[i] === b)) ? ext : null;
+      if (head.some((b) => b === 0))
+        return null;
+      const start = new TextDecoder().decode(head.slice(0, 256)).trimStart().toLowerCase();
+      if (start.startsWith("<"))
+        return null;
+      return ext;
+    }
+    function safeFileName(name) {
+      const cleaned = name.normalize("NFKC").replace(/[^A-Za-z0-9 ._-]/g, "_").replace(/\.{2,}/g, ".").replace(/^[ .]+/, "").slice(0, 120);
+      return cleaned || "file";
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -74893,6 +75195,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_business_hours(), exports2);
     __exportStar2(require_chat_apps(), exports2);
     __exportStar2(require_mcp(), exports2);
+    __exportStar2(require_compliance(), exports2);
   }
 });
 
@@ -81265,9 +81568,11 @@ var require_crypto = __commonJS({
   "apps/api/dist/auth/crypto.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.randomCode = exports2.randomToken = exports2.sha256 = void 0;
+    exports2.currentKeyId = exports2.randomCode = exports2.randomToken = exports2.sha256 = void 0;
+    exports2.keyRing = keyRing;
     exports2.encrypt = encrypt;
     exports2.decrypt = decrypt;
+    exports2.needsReencrypt = needsReencrypt;
     exports2.keyedHash = keyedHash;
     var crypto_12 = require("crypto");
     var sha256 = (v) => (0, crypto_12.createHash)("sha256").update(v).digest("hex");
@@ -81276,28 +81581,75 @@ var require_crypto = __commonJS({
     exports2.randomToken = randomToken;
     var randomCode = () => String((0, crypto_12.randomInt)(0, 1e6)).padStart(6, "0");
     exports2.randomCode = randomCode;
-    function key() {
+    var HEX64 = /^[0-9a-fA-F]{64}$/;
+    var kid = (k) => (0, crypto_12.createHash)("sha256").update(k).digest("hex").slice(0, 8);
+    var cache = null;
+    function keyRing() {
+      const raw = `${process.env.ENCRYPTION_KEY ?? ""}|${process.env.ENCRYPTION_KEYS_OLD ?? ""}`;
+      if (cache?.raw === raw)
+        return cache;
       const hex = process.env.ENCRYPTION_KEY ?? "";
-      if (hex.length !== 64)
+      if (!HEX64.test(hex))
         throw new Error("ENCRYPTION_KEY must be 32 bytes of hex");
-      return Buffer.from(hex, "hex");
+      const current = Buffer.from(hex, "hex");
+      const old = (process.env.ENCRYPTION_KEYS_OLD ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((h) => {
+        if (!HEX64.test(h))
+          throw new Error("ENCRYPTION_KEYS_OLD must be 32-byte hex keys, comma separated");
+        return Buffer.from(h, "hex");
+      }).filter((k) => !k.equals(current));
+      const byId = new Map([current, ...old].map((k) => [kid(k), k]));
+      cache = { raw, current, old, byId };
+      return cache;
     }
+    var key = () => keyRing().current;
+    var currentKeyId = () => kid(keyRing().current);
+    exports2.currentKeyId = currentKeyId;
     function encrypt(plain) {
+      const k = key();
       const iv = (0, crypto_12.randomBytes)(12);
-      const c = (0, crypto_12.createCipheriv)("aes-256-gcm", key(), iv);
+      const c = (0, crypto_12.createCipheriv)("aes-256-gcm", k, iv);
       const data = Buffer.concat([c.update(plain, "utf8"), c.final()]);
-      return ["v1", iv.toString("base64"), c.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+      return ["v2", kid(k), iv.toString("base64"), c.getAuthTag().toString("base64"), data.toString("base64")].join(".");
     }
-    function decrypt(blob) {
-      const [v, iv, tag, data] = blob.split(".");
-      if (v !== "v1")
-        throw new Error("Unknown ciphertext version");
-      const d = (0, crypto_12.createDecipheriv)("aes-256-gcm", key(), Buffer.from(iv, "base64"));
+    function open(k, iv, tag, data) {
+      const d = (0, crypto_12.createDecipheriv)("aes-256-gcm", k, Buffer.from(iv, "base64"));
       d.setAuthTag(Buffer.from(tag, "base64"));
       return Buffer.concat([d.update(Buffer.from(data, "base64")), d.final()]).toString("utf8");
     }
+    function decrypt(blob) {
+      const parts = blob.split(".");
+      const ring = keyRing();
+      if (parts[0] === "v2" && parts.length === 5) {
+        const k = ring.byId.get(parts[1]);
+        if (!k)
+          throw new Error("This value was encrypted with a key that is no longer configured");
+        return open(k, parts[2], parts[3], parts[4]);
+      }
+      if (parts[0] !== "v1" || parts.length !== 4)
+        throw new Error("Unknown ciphertext version");
+      for (const k of [ring.current, ...ring.old]) {
+        try {
+          return open(k, parts[1], parts[2], parts[3]);
+        } catch {
+        }
+      }
+      throw new Error("No configured key decrypts this value");
+    }
+    function needsReencrypt(blob) {
+      const parts = blob.split(".");
+      return parts[0] === "v1" || parts[0] === "v2" && parts[1] !== (0, exports2.currentKeyId)();
+    }
+    function lookupKey() {
+      const h = process.env.LOOKUP_HASH_KEY;
+      if (h) {
+        if (!HEX64.test(h))
+          throw new Error("LOOKUP_HASH_KEY must be 32 bytes of hex");
+        return Buffer.from(h, "hex");
+      }
+      return key();
+    }
     function keyedHash(value) {
-      return (0, crypto_12.createHmac)("sha256", key()).update(value).digest("hex");
+      return (0, crypto_12.createHmac)("sha256", lookupKey()).update(value).digest("hex");
     }
   }
 });
@@ -81930,9 +82282,22 @@ var require_storage = __commonJS({
     var crypto_12 = require("crypto");
     var fs_1 = require("fs");
     var path_12 = require("path");
+    var crypto_22 = require_crypto();
     var CHUNK = 1024 * 1024;
     var ROOT = () => (0, path_12.resolve)(process.env.STORAGE_DIR ?? (0, path_12.join)(process.cwd(), "storage"));
-    var key = () => Buffer.from(process.env.ENCRYPTION_KEY ?? "", "hex");
+    var key = () => (0, crypto_22.keyRing)().current;
+    function openAny(iv, tag, data) {
+      const ring = (0, crypto_22.keyRing)();
+      for (const [i, k] of [ring.current, ...ring.old].entries()) {
+        try {
+          const d = (0, crypto_12.createDecipheriv)("aes-256-gcm", k, iv);
+          d.setAuthTag(tag);
+          return { plain: Buffer.concat([d.update(data), d.final()]), current: i === 0 };
+        } catch {
+        }
+      }
+      throw new Error("No configured key decrypts this file");
+    }
     var safe = (k) => {
       if (!/^[A-Za-z0-9/_.-]+$/.test(k) || k.includes(".."))
         throw new Error("Invalid storage key");
@@ -81951,9 +82316,7 @@ var require_storage = __commonJS({
         const raw = await fs_1.promises.readFile(safe(k));
         if (raw.subarray(0, 3).toString() !== "UB1")
           throw new Error("Unknown file format");
-        const d = (0, crypto_12.createDecipheriv)("aes-256-gcm", key(), raw.subarray(3, 15));
-        d.setAuthTag(raw.subarray(15, 31));
-        return Buffer.concat([d.update(raw.subarray(31)), d.final()]);
+        return openAny(raw.subarray(3, 15), raw.subarray(15, 31), raw.subarray(31)).plain;
       },
       async remove(k) {
         await fs_1.promises.rm(safe(k), { force: true });
@@ -82030,9 +82393,7 @@ var require_storage = __commonJS({
             const len = Math.min(size, total - i * size);
             const rec = Buffer.alloc(28 + len);
             await f.read(rec, 0, rec.length, 15 + i * (28 + size));
-            const d = (0, crypto_12.createDecipheriv)("aes-256-gcm", key(), rec.subarray(0, 12));
-            d.setAuthTag(rec.subarray(12, 28));
-            const plain = Buffer.concat([d.update(rec.subarray(28)), d.final()]);
+            const { plain } = openAny(rec.subarray(0, 12), rec.subarray(12, 28), rec.subarray(28));
             parts.push(plain.subarray(Math.max(0, start - i * size), Math.min(len, end - i * size + 1)));
           }
           return Buffer.concat(parts);
@@ -82046,6 +82407,76 @@ var require_storage = __commonJS({
         await this.put(k, data);
         await fs_1.promises.rm(file, { force: true });
         return data.length;
+      },
+      /** Every stored file key (not unfinished uploads), for the key-rotation run. */
+      async *keys() {
+        const root = ROOT();
+        async function* walk(dir) {
+          const items = await fs_1.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+          for (const it of items) {
+            const full = (0, path_12.join)(dir, it.name);
+            if (it.isDirectory())
+              yield* walk(full);
+            else if (it.isFile() && !/\.(part|tmp)$/.test(it.name))
+              yield (0, path_12.relative)(root, full).split("\\").join("/");
+          }
+        }
+        yield* walk(root);
+      },
+      /** Re-encrypts one file with the current key when it was written with an old one. Answers whether it changed. */
+      async rewrap(k) {
+        const file = safe(k);
+        const f = await fs_1.promises.open(file, "r");
+        let kind = "";
+        try {
+          const h = Buffer.alloc(3);
+          await f.read(h, 0, 3, 0);
+          kind = h.toString();
+        } finally {
+          await f.close();
+        }
+        if (kind === "UB1") {
+          const raw = await fs_1.promises.readFile(file);
+          const r = openAny(raw.subarray(3, 15), raw.subarray(15, 31), raw.subarray(31));
+          if (r.current)
+            return false;
+          await this.put(`${k}.tmp`, r.plain);
+          await fs_1.promises.rename(`${file}.tmp`, file);
+          return true;
+        }
+        if (kind !== "UB2")
+          return false;
+        const inp = await fs_1.promises.open(file, "r");
+        const tmp = `${file}.tmp`;
+        try {
+          const head = Buffer.alloc(15);
+          await inp.read(head, 0, 15, 0);
+          const size = head.readUInt32BE(3), total = Number(head.readBigUInt64BE(7));
+          const first = Buffer.alloc(28 + Math.min(size, total));
+          await inp.read(first, 0, first.length, 15);
+          if (total === 0 || openAny(first.subarray(0, 12), first.subarray(12, 28), first.subarray(28)).current)
+            return false;
+          const out = await fs_1.promises.open(tmp, "w");
+          try {
+            await out.write(head);
+            for (let i = 0; i * size < total; i++) {
+              const len = Math.min(size, total - i * size);
+              const rec = Buffer.alloc(28 + len);
+              await inp.read(rec, 0, rec.length, 15 + i * (28 + size));
+              const { plain } = openAny(rec.subarray(0, 12), rec.subarray(12, 28), rec.subarray(28));
+              const iv = (0, crypto_12.randomBytes)(12);
+              const c = (0, crypto_12.createCipheriv)("aes-256-gcm", key(), iv);
+              const enc = Buffer.concat([c.update(plain), c.final()]);
+              await out.write(Buffer.concat([iv, c.getAuthTag(), enc]));
+            }
+          } finally {
+            await out.close();
+          }
+        } finally {
+          await inp.close();
+        }
+        await fs_1.promises.rename(tmp, file);
+        return true;
       }
     };
   }
@@ -83511,6 +83942,7 @@ var require_env = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.isDevMode = isDevMode;
     exports2.assertStrongSecrets = assertStrongSecrets;
+    exports2.assertKeyRing = assertKeyRing;
     function isDevMode() {
       return process.env.APP_ENV === "development" || process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
     }
@@ -83530,6 +83962,15 @@ var require_env = __commonJS({
         weak.push("ENCRYPTION_KEY");
       if (weak.length)
         throw new Error(`Weak or placeholder secrets: ${weak.join(", ")}. Generate long random values (see .env.example), or set APP_ENV=development on a developer machine.`);
+    }
+    function assertKeyRing() {
+      const old = (process.env.ENCRYPTION_KEYS_OLD ?? "").trim();
+      if (old && !process.env.LOOKUP_HASH_KEY) {
+        throw new Error("ENCRYPTION_KEYS_OLD is set but LOOKUP_HASH_KEY is not. Set LOOKUP_HASH_KEY to the first ENCRYPTION_KEY this server ever used (see docs/SECURITY_OPERATIONS.md).");
+      }
+      const k = process.env.LOOKUP_HASH_KEY;
+      if (k && (!/^[0-9a-fA-F]{64}$/.test(k) || !isDevMode() && /^(.)\1+$/.test(k)))
+        throw new Error("LOOKUP_HASH_KEY must be 32 bytes of random hex");
     }
   }
 });
@@ -96283,13 +96724,13 @@ var require_integration_runtime = __commonJS({
     var shared_12 = require_dist6();
     var db_service_12 = require_db_service();
     var context_12 = require_context();
-    var crypto_2 = require_crypto();
+    var crypto_22 = require_crypto();
     var lead_intake_1 = require_lead_intake();
     var readConfig = (blob) => {
       if (!blob)
         return { values: {} };
       try {
-        return JSON.parse((0, crypto_2.decrypt)(blob));
+        return JSON.parse((0, crypto_22.decrypt)(blob));
       } catch {
         return { values: {} };
       }
@@ -96418,7 +96859,7 @@ var require_integration_runtime = __commonJS({
           else
             result.updated++;
         }
-        await this.db.tenant((tx) => tx.integrationConnection.update({ where: { id: conn.id }, data: { configEncrypted: (0, crypto_2.encrypt)(JSON.stringify({ ...cfg, lastSyncAt: (/* @__PURE__ */ new Date()).toISOString() })), lastEventAt: /* @__PURE__ */ new Date() } }));
+        await this.db.tenant((tx) => tx.integrationConnection.update({ where: { id: conn.id }, data: { configEncrypted: (0, crypto_22.encrypt)(JSON.stringify({ ...cfg, lastSyncAt: (/* @__PURE__ */ new Date()).toISOString() })), lastEventAt: /* @__PURE__ */ new Date() } }));
         return result;
       }
     };
@@ -96495,7 +96936,7 @@ var require_integration_runtime = __commonJS({
         }
         const body = JSON.stringify({ id: d.id, ...d.payload });
         const t = Math.floor(Date.now() / 1e3);
-        const sig = (0, crypto_12.createHmac)("sha256", (0, crypto_2.decrypt)(sub.secretEncrypted)).update(`${t}.${body}`).digest("hex");
+        const sig = (0, crypto_12.createHmac)("sha256", (0, crypto_22.decrypt)(sub.secretEncrypted)).update(`${t}.${body}`).digest("hex");
         let status = null, text = "", error = null;
         try {
           const res = await (0, ssrf_2.publicFetch)(sub.url, {
@@ -98422,12 +98863,12 @@ var require_messaging_service = __commonJS({
     var db_service_12 = require_db_service();
     var lead_ops_1 = require_lead_ops();
     var live_1 = require_live();
-    var crypto_2 = require_crypto();
+    var crypto_22 = require_crypto();
     var mailer_1 = require_mailer2();
     var integration_runtime_1 = require_integration_runtime();
     var API = () => (process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "");
     var STATUS_ORDER = ["queued", "sent", "delivered"];
-    var unsubscribeToken = (tenantId, customerId) => `${customerId}.${(0, crypto_2.keyedHash)(`unsub:${tenantId}:${customerId}`).slice(0, 32)}`;
+    var unsubscribeToken = (tenantId, customerId) => `${customerId}.${(0, crypto_22.keyedHash)(`unsub:${tenantId}:${customerId}`).slice(0, 32)}`;
     exports2.unsubscribeToken = unsubscribeToken;
     function unsubscribeCustomerId(tenantId, token) {
       const id = token.split(".")[0];
@@ -101057,7 +101498,7 @@ var require_mail_service = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var notify_1 = require_notify();
     var scope_1 = require_scope();
-    var crypto_2 = require_crypto();
+    var crypto_22 = require_crypto();
     var providers_1 = require_providers();
     var ReconnectNeeded = class extends Error {
     };
@@ -101068,7 +101509,7 @@ var require_mail_service = __commonJS({
     var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     var oneLine = (s) => s.replace(/[\r\n]+/g, " ").trim();
     var stripHtml = (s) => s.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/[ \t]+/g, " ").trim();
-    var clickSignature = (token, url) => (0, crypto_2.keyedHash)(`click:${token}:${url}`).slice(0, 32);
+    var clickSignature = (token, url) => (0, crypto_22.keyedHash)(`click:${token}:${url}`).slice(0, 32);
     exports2.clickSignature = clickSignature;
     function emailHtml(body, track) {
       const link = (u) => track ? `${(0, providers_1.apiBase)()}/t/c/${track.slug}/${track.token}?u=${encodeURIComponent(u)}&s=${(0, exports2.clickSignature)(track.token, u)}` : u;
@@ -101084,7 +101525,7 @@ var require_mail_service = __commonJS({
       async access(a) {
         if (!a.tokensEncrypted)
           throw new ReconnectNeeded("Not connected");
-        const t = JSON.parse((0, crypto_2.decrypt)(a.tokensEncrypted));
+        const t = JSON.parse((0, crypto_22.decrypt)(a.tokensEncrypted));
         if (t.expiresAt > Date.now() + 6e4)
           return t.access;
         if (!t.refresh)
@@ -101097,7 +101538,7 @@ var require_mail_service = __commonJS({
           throw new Error(`Token refresh failed (HTTP ${res.status})`);
         const j = await res.json();
         const next = { access: j.access_token, refresh: j.refresh_token ?? t.refresh, expiresAt: Date.now() + (j.expires_in ?? 3600) * 1e3 };
-        await this.db.tenant((tx) => tx.mailAccount.update({ where: { id: a.id }, data: { tokensEncrypted: (0, crypto_2.encrypt)(JSON.stringify(next)) } }));
+        await this.db.tenant((tx) => tx.mailAccount.update({ where: { id: a.id }, data: { tokensEncrypted: (0, crypto_22.encrypt)(JSON.stringify(next)) } }));
         return next.access;
       }
       async call(token, url, init = {}) {
@@ -101274,7 +101715,7 @@ var require_mail_service = __commonJS({
             create: { tenantId, channel: "email", waId: customer.email, leadId: lead.id, customerId: lead.customerId, workspaceId: lead.workspaceId, assigneeId: lead.ownerId },
             update: { leadId: lead.id, customerId: lead.customerId, workspaceId: lead.workspaceId }
           });
-          const trackToken = input.track ? (0, crypto_2.randomToken)(24) : null;
+          const trackToken = input.track ? (0, crypto_22.randomToken)(24) : null;
           const msg = await tx.message.create({ data: { tenantId, conversationId: conv.id, direction: "out", type: "email", subject: oneLine(input.subject).slice(0, 300), body: input.body, status: "queued", userId, trackToken } });
           return { account, conv, msg, to: customer.email, trackToken };
         });
@@ -101343,7 +101784,7 @@ var require_accounting_service = __commonJS({
     var net_1 = require("net");
     var shared_12 = require_dist6();
     var db_service_12 = require_db_service();
-    var crypto_2 = require_crypto();
+    var crypto_22 = require_crypto();
     var context_12 = require_context();
     var invoice_payments_1 = require_invoice_payments();
     var standin = () => !(0, env_12.isDevMode)() ? void 0 : process.env.CONNECT_STANDIN_URL?.replace(/\/$/, "");
@@ -101571,7 +102012,7 @@ var require_accounting_service = __commonJS({
           const prev = before?.settings ?? {};
           const keep = organizations.find((o) => o.id === prev.organizationId) ?? (organizations.length === 1 ? organizations[0] : void 0);
           const settings = { ...prev, organizations, organizationId: keep?.id, orgName: keep?.name };
-          const data = { status: "active", configEncrypted: (0, crypto_2.encrypt)(JSON.stringify(secret)), settings, connectedById: userId, connectedAt: /* @__PURE__ */ new Date(), lastError: null };
+          const data = { status: "active", configEncrypted: (0, crypto_22.encrypt)(JSON.stringify(secret)), settings, connectedById: userId, connectedAt: /* @__PURE__ */ new Date(), lastError: null };
           const row = await tx.accountingLink.upsert({ where: { tenantId_provider: { tenantId: (0, context_12.tenantId)(), provider: "zoho" } }, create: { tenantId: (0, context_12.tenantId)(), provider: "zoho", syncFrom: (0, exports2.fyStart)(), ...data }, update: data });
           await this.db.audit(tx, { entity: "accounting_link", entityId: row.id, action: "accounting.zoho_connected", newValue: { organizations: organizations.map((o) => o.name) } });
         });
@@ -101585,7 +102026,7 @@ var require_accounting_service = __commonJS({
         if (!res.ok || !j.access_token)
           throw new Error(j.error === "invalid_code" || j.error === "invalid_client" ? "Zoho permission was removed. Connect Zoho Books again." : `Zoho token refresh failed (${j.error ?? res.status})`);
         const next = { ...s, access: j.access_token, expiresAt: Date.now() + (j.expires_in ?? 3600) * 1e3 };
-        await this.db.tenant((tx) => tx.accountingLink.update({ where: { id: linkId }, data: { configEncrypted: (0, crypto_2.encrypt)(JSON.stringify(next)) } }));
+        await this.db.tenant((tx) => tx.accountingLink.update({ where: { id: linkId }, data: { configEncrypted: (0, crypto_22.encrypt)(JSON.stringify(next)) } }));
         return next;
       }
       async zohoFetch(s, method, path, body, orgId, query = {}) {
@@ -101607,7 +102048,7 @@ var require_accounting_service = __commonJS({
         const s = link.settings ?? {};
         if (!s.organizationId)
           throw new common_12.BadRequestException({ code: "NO_ORGANIZATION", message: "Choose the Zoho Books organization first" });
-        let secret = JSON.parse((0, crypto_2.decrypt)(link.configEncrypted));
+        let secret = JSON.parse((0, crypto_22.decrypt)(link.configEncrypted));
         const call = async (method, path, body, query) => {
           secret = await this.zohoToken(link.id, secret);
           return this.zohoFetch(secret, method, path, body, s.organizationId, query);
@@ -101834,7 +102275,7 @@ var require_accounting_service = __commonJS({
         if (!link)
           return;
         if (link.configEncrypted) {
-          const s = JSON.parse((0, crypto_2.decrypt)(link.configEncrypted));
+          const s = JSON.parse((0, crypto_22.decrypt)(link.configEncrypted));
           await fetch(`${s.accountsUrl}/oauth/v2/token/revoke?${new URLSearchParams({ token: s.refresh })}`, { method: "POST", signal: AbortSignal.timeout(1e4) }).catch(() => void 0);
         }
         await this.db.tenant(async (tx) => {
@@ -102178,7 +102619,7 @@ var require_calendar_controller = __commonJS({
     var auth_guard_1 = require_auth_guard();
     var context_12 = require_context();
     var errors_1 = require_errors2();
-    var crypto_2 = require_crypto();
+    var crypto_22 = require_crypto();
     var connected_controller_1 = require_connected_controller();
     var calendar_service_1 = require_calendar_service();
     var providers_1 = require_providers();
@@ -102203,7 +102644,7 @@ var require_calendar_controller = __commonJS({
           throw new common_12.NotFoundException({ code: "UNKNOWN_PROVIDER", message: "Unknown provider" });
         if (!(0, providers_1.calConfigured)(provider))
           throw new common_12.BadRequestException({ code: "PROVIDER_NOT_CONFIGURED", message: "This provider has not been set up on the server yet" });
-        const verifier = (0, crypto_2.randomToken)(32);
+        const verifier = (0, crypto_22.randomToken)(32);
         const state = await (0, connected_controller_1.startState)(this.jwt, res, provider, verifier);
         const c = providers_1.CAL[provider], p = providers_1.MAIL[c.base];
         const url = new URL(p.authorize());
@@ -102302,7 +102743,7 @@ var require_calendar_controller = __commonJS({
       const email = (u.email ?? u.preferred_username ?? "").toLowerCase();
       if (!email)
         return "FAILED";
-      const tokensEncrypted = (0, crypto_2.encrypt)(JSON.stringify({ access: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + (t.expires_in ?? 3600) * 1e3 }));
+      const tokensEncrypted = (0, crypto_22.encrypt)(JSON.stringify({ access: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + (t.expires_in ?? 3600) * 1e3 }));
       const row = await db.tenant(async (tx) => {
         const key = { tenantId_userId_provider: { tenantId: (0, context_12.tenantId)(), userId: (0, context_12.auth)().userId, provider } };
         const row2 = await tx.calendarAccount.upsert({ where: key, create: { tenantId: (0, context_12.tenantId)(), userId: (0, context_12.auth)().userId, provider, email, tokensEncrypted }, update: { email, tokensEncrypted, provider, status: "active", lastError: null } });
@@ -102350,7 +102791,7 @@ var require_connected_controller = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var notify_1 = require_notify();
     var scope_1 = require_scope();
-    var crypto_2 = require_crypto();
+    var crypto_22 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
     var mail_service_1 = require_mail_service();
     var providers_1 = require_providers();
@@ -102391,7 +102832,7 @@ var require_connected_controller = __commonJS({
       return { name, mobile, email, city, customFields, remark: rest.join("\n") || null };
     }
     async function startState(jwt, res, provider, verifier) {
-      const nonce = (0, crypto_2.randomToken)(16);
+      const nonce = (0, crypto_22.randomToken)(16);
       const state = await jwt.signAsync({ nonce, tenant: (0, context_12.ctx)().tenant.slug, userId: (0, context_12.auth)().userId, provider, verifier, typ: "connect" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
       res.cookie(COOKIE, nonce, { httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path: "/connect", maxAge: 6e5 });
       return state;
@@ -102417,7 +102858,7 @@ var require_connected_controller = __commonJS({
           throw new common_12.NotFoundException({ code: "UNKNOWN_PROVIDER", message: "Unknown provider" });
         if (!(0, providers_1.mailConfigured)(provider))
           throw new common_12.BadRequestException({ code: "PROVIDER_NOT_CONFIGURED", message: "This provider has not been set up on the server yet" });
-        const verifier = (0, crypto_2.randomToken)(32);
+        const verifier = (0, crypto_22.randomToken)(32);
         const state = await startState(this.jwt, res, provider, verifier);
         const p = providers_1.MAIL[provider];
         const url = new URL(p.authorize());
@@ -102476,7 +102917,7 @@ var require_connected_controller = __commonJS({
       async forms(id) {
         const p = await this.db.tenant((tx) => this.page(tx, id));
         try {
-          const r = await (0, providers_1.graph)(`/${p.pageId}/leadgen_forms?fields=id,name,status&limit=100`, (0, crypto_2.decrypt)(p.tokenEncrypted));
+          const r = await (0, providers_1.graph)(`/${p.pageId}/leadgen_forms?fields=id,name,status&limit=100`, (0, crypto_22.decrypt)(p.tokenEncrypted));
           return r.data ?? [];
         } catch (e) {
           throw new common_12.HttpException({ code: "FACEBOOK_FAILED", message: e instanceof Error ? e.message : "Facebook could not be reached" }, 502);
@@ -102503,7 +102944,7 @@ var require_connected_controller = __commonJS({
             throw new common_12.BadRequestException({ code: "PAGE_TAKEN", message: "This page already sends its messages to another organization" });
         }
         const fields = [...p.status === "active" ? ["leadgen"] : [], ...input.on ? ["messages", "messaging_postbacks", "message_echoes"] : []];
-        const token = (0, crypto_2.decrypt)(p.tokenEncrypted);
+        const token = (0, crypto_22.decrypt)(p.tokenEncrypted);
         await (fields.length ? (0, providers_1.graph)(`/${p.pageId}/subscribed_apps`, token, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ subscribed_fields: fields.join(",") }) }) : (0, providers_1.graph)(`/${p.pageId}/subscribed_apps`, token, { method: "DELETE" })).catch((e) => {
           throw new common_12.HttpException({ code: "FACEBOOK_FAILED", message: e instanceof Error ? e.message : "Facebook could not be reached" }, 502);
         });
@@ -102528,7 +102969,7 @@ var require_connected_controller = __commonJS({
         if (other)
           throw new common_12.BadRequestException({ code: "PAGE_TAKEN", message: "This page is already connected to another organization" });
         if (p.status !== "active") {
-          await (0, providers_1.graph)(`/${p.pageId}/subscribed_apps`, (0, crypto_2.decrypt)(p.tokenEncrypted), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ subscribed_fields: "leadgen" }) }).catch((e) => {
+          await (0, providers_1.graph)(`/${p.pageId}/subscribed_apps`, (0, crypto_22.decrypt)(p.tokenEncrypted), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ subscribed_fields: "leadgen" }) }).catch((e) => {
             throw new common_12.HttpException({ code: "FACEBOOK_FAILED", message: e instanceof Error ? e.message : "Facebook could not be reached" }, 502);
           });
         }
@@ -102543,7 +102984,7 @@ var require_connected_controller = __commonJS({
       async disconnectPage(id) {
         const p = await this.db.tenant((tx) => this.page(tx, id));
         if (p.tokenEncrypted)
-          await (0, providers_1.graph)(`/${p.pageId}/subscribed_apps`, (0, crypto_2.decrypt)(p.tokenEncrypted), { method: "DELETE" }).catch(() => void 0);
+          await (0, providers_1.graph)(`/${p.pageId}/subscribed_apps`, (0, crypto_22.decrypt)(p.tokenEncrypted), { method: "DELETE" }).catch(() => void 0);
         return this.db.tenant(async (tx) => {
           await tx.metaPage.update({ where: { id }, data: { status: "disconnected", tokenEncrypted: null } });
           if (!await tx.metaPage.count({ where: { status: "active" } }))
@@ -102714,7 +103155,7 @@ var require_connected_controller = __commonJS({
           return "NO_PAGES";
         await this.db.tenant(async (tx) => {
           for (const p of pages.data) {
-            const tokenEncrypted = (0, crypto_2.encrypt)(p.access_token);
+            const tokenEncrypted = (0, crypto_22.encrypt)(p.access_token);
             const before = await tx.metaPage.findUnique({ where: { tenantId_pageId: { tenantId: (0, context_12.tenantId)(), pageId: p.id } } });
             await tx.metaPage.upsert({
               where: { tenantId_pageId: { tenantId: (0, context_12.tenantId)(), pageId: p.id } },
@@ -102739,7 +103180,7 @@ var require_connected_controller = __commonJS({
         const email = (u.email ?? u.preferred_username ?? "").toLowerCase();
         if (!email)
           return "FAILED";
-        const tokensEncrypted = (0, crypto_2.encrypt)(JSON.stringify({ access: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + (t.expires_in ?? 3600) * 1e3 }));
+        const tokensEncrypted = (0, crypto_22.encrypt)(JSON.stringify({ access: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + (t.expires_in ?? 3600) * 1e3 }));
         await this.db.tenant(async (tx) => {
           const key = { tenantId_userId_provider: { tenantId: (0, context_12.tenantId)(), userId: (0, context_12.auth)().userId, provider } };
           const row = await tx.mailAccount.upsert({ where: key, create: { tenantId: (0, context_12.tenantId)(), userId: (0, context_12.auth)().userId, provider, email, tokensEncrypted }, update: { email, tokensEncrypted, status: "active", lastError: null } });
@@ -102807,7 +103248,7 @@ var require_connected_controller = __commonJS({
         const seen = await this.db.tenant((tx) => tx.webhookInbox.findFirst({ where: { integrationKey: "facebook_leads", externalId: leadgenId, status: { in: ["processed", "skipped"] } }, select: { id: true } }));
         if (seen)
           return;
-        const lead = await (0, providers_1.graph)(`/${leadgenId}?fields=id,created_time,form_id,field_data`, (0, crypto_2.decrypt)(page.tokenEncrypted));
+        const lead = await (0, providers_1.graph)(`/${leadgenId}?fields=id,created_time,form_id,field_data`, (0, crypto_22.decrypt)(page.tokenEncrypted));
         const form = formId ?? lead.form_id ?? null;
         const workspaceId = (form ? page.formRoutes[form] : void 0) ?? page.workspaceId;
         if (!workspaceId)
@@ -110724,7 +111165,7 @@ var require_oauth_controller = __commonJS({
     var database_12 = require_dist7();
     var db_service_12 = require_db_service();
     var context_12 = require_context();
-    var crypto_2 = require_crypto();
+    var crypto_22 = require_crypto();
     var login_service_1 = require_login_service();
     var PROVIDERS = {
       google: {
@@ -110786,8 +111227,8 @@ var require_oauth_controller = __commonJS({
         if (!settings.loginMethods.includes(provider))
           return fail("LOGIN_METHOD_DISABLED");
         const p = PROVIDERS[provider];
-        const state = (0, crypto_2.randomToken)(16);
-        const verifier = (0, crypto_2.randomToken)(32);
+        const state = (0, crypto_22.randomToken)(16);
+        const verifier = (0, crypto_22.randomToken)(32);
         const challenge = (0, crypto_12.createHash)("sha256").update(verifier).digest("base64url");
         const signed = await this.jwt.signAsync({ state, verifier, tenant: tenant.slug, provider, typ: "oauth" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
         res.cookie(COOKIE, signed, { httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path: "/oauth", maxAge: 6e5 });
@@ -131135,7 +131576,7 @@ var require_review = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/beta/compliance/compliance.js
-var require_compliance = __commonJS({
+var require_compliance2 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/beta/compliance/compliance.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -147402,12 +147843,12 @@ var require_review2 = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/beta/compliance/index.js
-var require_compliance2 = __commonJS({
+var require_compliance3 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/beta/compliance/index.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.Review = exports2.Compliance = void 0;
-    var compliance_1 = require_compliance();
+    var compliance_1 = require_compliance2();
     Object.defineProperty(exports2, "Compliance", { enumerable: true, get: function() {
       return compliance_1.Compliance;
     } });
@@ -150102,7 +150543,7 @@ var require_beta = __commonJS({
     Object.defineProperty(exports2, "Environments", { enumerable: true, get: function() {
       return index_4.Environments;
     } });
-    var index_5 = require_compliance2();
+    var index_5 = require_compliance3();
     Object.defineProperty(exports2, "Compliance", { enumerable: true, get: function() {
       return index_5.Compliance;
     } });
@@ -152150,8 +152591,8 @@ var require_beta3 = __commonJS({
     var webhooks_1 = require_webhooks();
     var AgentsAPI = tslib_1.__importStar(require_agents());
     var agents_1 = require_agents();
-    var ComplianceAPI = tslib_1.__importStar(require_compliance());
-    var compliance_1 = require_compliance();
+    var ComplianceAPI = tslib_1.__importStar(require_compliance2());
+    var compliance_1 = require_compliance2();
     var EnvironmentsAPI = tslib_1.__importStar(require_environments2());
     var environments_1 = require_environments2();
     var MemoryStoresAPI = tslib_1.__importStar(require_memory_stores());
@@ -173017,6 +173458,1158 @@ var require_ai_connections_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/compliance/holders.js
+var require_holders = __commonJS({
+  "apps/api/dist/modules/compliance/holders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.activePeople = activePeople;
+    exports2.holdersOf = holdersOf;
+    var shared_12 = require_dist6();
+    async function activePeople(tx) {
+      const users = await tx.user.findMany({
+        where: { isActive: true },
+        take: 5e3,
+        select: { id: true, name: true, email: true, totpEnabled: true, mustChangePassword: true, passwordChangedAt: true, createdAt: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
+      });
+      return users.map((u) => {
+        const assignments = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
+        const { roles: _r, ...rest } = u;
+        return { ...rest, perms: (0, shared_12.resolvePermissions)(assignments, { workspaceId: null }) };
+      });
+    }
+    function holdersOf(people, keys) {
+      return people.filter((p) => keys.some((k) => p.perms[k] === "ORGANIZATION"));
+    }
+  }
+});
+
+// apps/api/dist/modules/compliance/compliance.controller.js
+var require_compliance_controller = __commonJS({
+  "apps/api/dist/modules/compliance/compliance.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MyComplianceController = exports2.ComplianceController = void 0;
+    var common_12 = require_common();
+    var node_crypto_1 = require("node:crypto");
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var notify_1 = require_notify();
+    var storage_1 = require_storage();
+    var rate_limit_12 = require_rate_limit();
+    var crypto_12 = require_crypto();
+    var holders_1 = require_holders();
+    var VIEW = "compliance.view";
+    var MANAGE = "compliance.manage";
+    var ControlId = zod_1.z.string().refine((x) => shared_12.CONTROL_IDS.has(x), "Unknown control");
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    var When = zod_1.z.string().datetime({ offset: true });
+    var Text = (max) => zod_1.z.string().trim().max(max);
+    var noon = (d) => /* @__PURE__ */ new Date(`${d}T12:00:00+05:30`);
+    var ControlBody = zod_1.z.object({
+      status: zod_1.z.enum(Object.keys(shared_12.CONTROL_STATUSES)),
+      justification: Text(1e3).nullable().optional(),
+      notes: Text(4e3).nullable().optional(),
+      ownerId: zod_1.z.string().uuid().nullable().optional(),
+      reviewOn: Day.nullable().optional()
+    }).strict();
+    var PolicyNew = zod_1.z.union([
+      zod_1.z.object({ template: zod_1.z.string().refine((k) => shared_12.POLICY_TEMPLATES.some((t) => t.key === k), "Unknown template") }).strict(),
+      zod_1.z.object({ title: Text(120).min(3), body: Text(5e4).min(10) }).strict()
+    ]);
+    var PolicyDraft = zod_1.z.object({
+      title: Text(120).min(3).optional(),
+      body: Text(5e4).min(10).optional(),
+      requireAck: zod_1.z.boolean().optional(),
+      reviewOn: Day.nullable().optional(),
+      controlIds: zod_1.z.array(ControlId).max(30).optional()
+    }).strict();
+    var Ack = zod_1.z.object({ version: zod_1.z.number().int().min(1) }).strict();
+    var LinkEvidence = zod_1.z.object({
+      kind: zod_1.z.enum(["link", "note"]),
+      title: Text(160).min(2),
+      url: zod_1.z.string().trim().max(600).url().refine((u) => u.startsWith("https://"), "Use an https:// address").optional(),
+      note: Text(4e3).optional(),
+      controlIds: zod_1.z.array(ControlId).max(20).default([]),
+      incidentId: zod_1.z.string().uuid().optional(),
+      drillId: zod_1.z.string().uuid().optional()
+    }).strict().refine((x) => x.kind === "link" ? !!x.url : !!x.note, "A link needs an address; a note needs text");
+    var FileQuery = zod_1.z.object({
+      title: Text(160).min(2),
+      fileName: zod_1.z.string().min(1).max(200),
+      controlIds: zod_1.z.string().max(400).optional(),
+      incidentId: zod_1.z.string().uuid().optional(),
+      drillId: zod_1.z.string().uuid().optional()
+    });
+    var Report = zod_1.z.object({
+      title: Text(160).min(5),
+      description: Text(5e3).min(10),
+      category: zod_1.z.enum(Object.keys(shared_12.INCIDENT_CATEGORIES)),
+      detectedAt: When.optional()
+    }).strict();
+    var IncidentPatch = zod_1.z.object({
+      title: Text(160).min(5).optional(),
+      severity: zod_1.z.enum(Object.keys(shared_12.INCIDENT_SEVERITIES)).optional(),
+      status: zod_1.z.enum(Object.keys(shared_12.INCIDENT_STATUSES)).optional(),
+      category: zod_1.z.enum(Object.keys(shared_12.INCIDENT_CATEGORIES)).optional(),
+      ownerId: zod_1.z.string().uuid().nullable().optional(),
+      detectedAt: When.optional(),
+      certInReportable: zod_1.z.boolean().optional(),
+      certInReportedAt: When.nullable().optional(),
+      certInReference: Text(80).nullable().optional(),
+      personalData: zod_1.z.boolean().optional(),
+      affectedCount: zod_1.z.number().int().min(0).max(1e8).nullable().optional(),
+      dpbNotifiedAt: When.nullable().optional(),
+      peopleNotifiedAt: When.nullable().optional(),
+      rootCause: Text(4e3).nullable().optional(),
+      lessons: Text(4e3).nullable().optional()
+    }).strict();
+    var Note = zod_1.z.object({ text: Text(4e3).min(2) }).strict();
+    var RiskBody = zod_1.z.object({
+      title: Text(160).min(3),
+      asset: Text(160).nullable().optional(),
+      threat: Text(300).nullable().optional(),
+      likelihood: zod_1.z.number().int().min(1).max(5),
+      impact: zod_1.z.number().int().min(1).max(5),
+      treatment: zod_1.z.enum(Object.keys(shared_12.RISK_TREATMENTS)).default("mitigate"),
+      plan: Text(4e3).nullable().optional(),
+      residualLikelihood: zod_1.z.number().int().min(1).max(5).nullable().optional(),
+      residualImpact: zod_1.z.number().int().min(1).max(5).nullable().optional(),
+      status: zod_1.z.enum(["open", "treated", "closed"]).default("open"),
+      ownerId: zod_1.z.string().uuid().nullable().optional(),
+      controlIds: zod_1.z.array(ControlId).max(20).default([]),
+      reviewOn: Day.nullable().optional()
+    }).strict();
+    var DrillBody = zod_1.z.object({
+      performedOn: Day,
+      scope: Text(300).min(3),
+      source: Text(300).min(3),
+      success: zod_1.z.boolean(),
+      minutes: zod_1.z.number().int().min(0).max(1e5).nullable().optional(),
+      notes: Text(4e3).nullable().optional()
+    }).strict();
+    function readBody(req, max) {
+      return new Promise((resolve, reject) => {
+        const parts = [];
+        let size = 0;
+        req.on("data", (c) => {
+          size += c.length;
+          if (size > max) {
+            req.destroy();
+            reject(new common_12.BadRequestException({ code: "FILE_TOO_LARGE", message: "Choose a file under 10 MB" }));
+            return;
+          }
+          parts.push(c);
+        });
+        req.on("end", () => resolve(Buffer.concat(parts)));
+        req.on("error", reject);
+      });
+    }
+    async function activeUser(tx, id) {
+      if (!id)
+        return null;
+      const u = await tx.user.findFirst({ where: { id, isActive: true }, select: { id: true } });
+      if (!u)
+        throw new common_12.BadRequestException({ code: "INVALID_OWNER", message: "Choose an active person of this organization" });
+      return u.id;
+    }
+    async function names(tx, ids) {
+      const list = [...new Set(ids.filter((x) => !!x))];
+      if (!list.length)
+        return /* @__PURE__ */ new Map();
+      return new Map((await tx.user.findMany({ where: { id: { in: list } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+    }
+    var ComplianceController = class ComplianceController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      overview() {
+        return this.db.tenant(async (tx) => {
+          const [controls, policies, incidents, risks, drill, people] = await Promise.all([
+            tx.complianceControl.findMany({ select: { status: true } }),
+            tx.compliancePolicy.findMany({ where: { archivedAt: null, version: { gt: 0 } }, select: { id: true, version: true, requireAck: true } }),
+            tx.securityIncident.findMany({ where: { status: { not: "closed" } }, select: { detectedAt: true, certInReportable: true, certInReportedAt: true, personalData: true, dpbNotifiedAt: true } }),
+            tx.complianceRisk.findMany({ where: { status: { not: "closed" } }, select: { likelihood: true, impact: true } }),
+            tx.restoreDrill.findFirst({ where: { success: true }, orderBy: { performedAt: "desc" }, select: { performedAt: true, minutes: true } }),
+            tx.user.count({ where: { isActive: true } })
+          ]);
+          const byStatus = Object.fromEntries(Object.keys(shared_12.CONTROL_STATUSES).map((s) => [s, 0]));
+          for (const c of controls)
+            byStatus[c.status] += 1;
+          byStatus.not_started += shared_12.ANNEX_A_CONTROLS.length - controls.length;
+          const ackNeeded = policies.filter((p) => p.requireAck);
+          const acks = ackNeeded.length ? await tx.policyAck.groupBy({ by: ["policyId", "version"], where: { OR: ackNeeded.map((p) => ({ policyId: p.id, version: p.version })) }, _count: { _all: true } }) : [];
+          const ackPct = ackNeeded.length && people ? Math.round(acks.reduce((s, a) => s + a._count._all, 0) / (ackNeeded.length * people) * 100) : null;
+          const overdue = incidents.filter((i) => {
+            const c = (0, shared_12.incidentClocks)(i);
+            return c.certIn && !c.certIn.done && c.certIn.late || c.dpb && !c.dpb.done && c.dpb.late;
+          }).length;
+          const levels = { low: 0, medium: 0, high: 0, critical: 0 };
+          for (const r of risks)
+            levels[(0, shared_12.riskLevel)((0, shared_12.riskScore)(r.likelihood, r.impact))] += 1;
+          return { controls: { total: shared_12.ANNEX_A_CONTROLS.length, ...byStatus }, policies: { published: policies.length, ackPct }, incidents: { open: incidents.length, overdue }, risks: levels, lastDrill: drill };
+        });
+      }
+      // ── Controls (Statement of Applicability) ──
+      controls() {
+        return this.db.tenant(async (tx) => {
+          const rows = new Map((await tx.complianceControl.findMany()).map((r) => [r.controlId, r]));
+          const ev = await tx.complianceEvidence.findMany({ where: { controlIds: { isEmpty: false } }, select: { controlIds: true } });
+          const evCount = /* @__PURE__ */ new Map();
+          for (const e of ev)
+            for (const c of e.controlIds)
+              evCount.set(c, (evCount.get(c) ?? 0) + 1);
+          const who = await names(tx, [...rows.values()].map((r) => r.ownerId));
+          return shared_12.ANNEX_A_CONTROLS.map((c) => {
+            const r = rows.get(c.id);
+            return { ...c, status: r?.status ?? "not_started", justification: r?.justification ?? null, notes: r?.notes ?? null, owner: r?.ownerId ? { id: r.ownerId, name: who.get(r.ownerId) ?? "?" } : null, reviewAt: r?.reviewAt ?? null, updatedAt: r?.updatedAt ?? null, evidence: evCount.get(c.id) ?? 0 };
+          });
+        });
+      }
+      saveControl(controlId, body) {
+        if (!shared_12.CONTROL_IDS.has(controlId))
+          throw new common_12.NotFoundException({ code: "CONTROL_NOT_FOUND", message: "Unknown control" });
+        const input = (0, errors_1.parse)(ControlBody, body);
+        if (input.status === "not_applicable" && !input.justification)
+          throw new common_12.BadRequestException({ code: "JUSTIFICATION_REQUIRED", message: "Say why this control does not apply (the auditor reads it)" });
+        return this.db.tenant(async (tx) => {
+          const ownerId = input.ownerId === void 0 ? void 0 : await activeUser(tx, input.ownerId);
+          const data = { status: input.status, justification: input.justification ?? null, notes: input.notes ?? null, ...ownerId !== void 0 ? { ownerId } : {}, reviewAt: input.reviewOn ? noon(input.reviewOn) : null, updatedById: (0, context_12.auth)().userId };
+          const old = await tx.complianceControl.findUnique({ where: { tenantId_controlId: { tenantId: (0, context_12.tenantId)(), controlId } } });
+          const saved = await tx.complianceControl.upsert({ where: { tenantId_controlId: { tenantId: (0, context_12.tenantId)(), controlId } }, create: { tenantId: (0, context_12.tenantId)(), controlId, ...data }, update: data });
+          await this.db.audit(tx, { entity: "compliance_control", entityId: controlId, action: "compliance.control_updated", oldValue: old ? { status: old.status } : null, newValue: { status: saved.status, ownerId: saved.ownerId } });
+          return saved;
+        });
+      }
+      async exportSoa() {
+        const list = await this.controls();
+        return (0, shared_12.toCsv)([
+          ["Control", "Title", "Theme", "Applicable", "Status", "Justification", "Owner", "Review by", "Evidence items", "Provided by UBOS"],
+          ...list.map((c) => [c.id, c.title, c.theme, c.status === "not_applicable" ? "No" : "Yes", shared_12.CONTROL_STATUSES[c.status], c.justification, c.owner?.name, c.reviewAt ? c.reviewAt.toISOString().slice(0, 10) : "", c.evidence, c.ubos ?? ""])
+        ]);
+      }
+      // ── Policies ──
+      policies() {
+        return this.db.tenant(async (tx) => {
+          const list = await tx.compliancePolicy.findMany({ where: { archivedAt: null }, orderBy: { title: "asc" } });
+          const people = await tx.user.count({ where: { isActive: true } });
+          const acks = list.length ? await tx.policyAck.groupBy({ by: ["policyId", "version"], where: { policyId: { in: list.map((p) => p.id) } }, _count: { _all: true } }) : [];
+          const used = new Set(list.map((p) => p.key));
+          return {
+            policies: list.map((p) => ({
+              id: p.id,
+              key: p.key,
+              title: p.title,
+              version: p.version,
+              publishedAt: p.publishedAt,
+              requireAck: p.requireAck,
+              reviewAt: p.reviewAt,
+              controlIds: p.controlIds,
+              hasDraft: p.draftBody !== null || p.draftTitle !== null,
+              acknowledged: acks.find((a) => a.policyId === p.id && a.version === p.version)?._count._all ?? 0,
+              people
+            })),
+            templates: shared_12.POLICY_TEMPLATES.filter((t) => !used.has(t.key)).map((t) => ({ key: t.key, title: t.title, controls: t.controls }))
+          };
+        });
+      }
+      newPolicy(body) {
+        const input = (0, errors_1.parse)(PolicyNew, body);
+        return this.db.tenant(async (tx) => {
+          const t = "template" in input ? shared_12.POLICY_TEMPLATES.find((x) => x.key === input.template) : null;
+          const key = t ? t.key : `custom_${(0, crypto_12.randomToken)(6).replace(/[^A-Za-z0-9]/g, "x").toLowerCase()}`;
+          if (t && await tx.compliancePolicy.findUnique({ where: { tenantId_key: { tenantId: (0, context_12.tenantId)(), key } } }))
+            throw new common_12.ConflictException({ code: "POLICY_EXISTS", message: "This policy is already in your list" });
+          const title = t ? t.title : input.title;
+          const text = t ? t.body : input.body;
+          const p = await tx.compliancePolicy.create({ data: { tenantId: (0, context_12.tenantId)(), key, title, body: "", draftTitle: title, draftBody: text, controlIds: t?.controls ?? [] } });
+          await this.db.audit(tx, { entity: "compliance_policy", entityId: p.id, action: "compliance.policy_created", newValue: { key, title } });
+          return { id: p.id };
+        });
+      }
+      async policy(tx, id) {
+        const p = await tx.compliancePolicy.findFirst({ where: { id, archivedAt: null } });
+        if (!p)
+          throw new common_12.NotFoundException({ code: "POLICY_NOT_FOUND", message: "Policy not found" });
+        return p;
+      }
+      onePolicy(id) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.policy(tx, id);
+          const acks = p.version ? await tx.policyAck.findMany({ where: { policyId: id, version: p.version }, select: { userId: true, ackAt: true } }) : [];
+          const people = await tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 5e3 });
+          const done = new Map(acks.map((a) => [a.userId, a.ackAt]));
+          return {
+            id: p.id,
+            key: p.key,
+            title: p.title,
+            body: p.body,
+            version: p.version,
+            publishedAt: p.publishedAt,
+            requireAck: p.requireAck,
+            reviewAt: p.reviewAt,
+            controlIds: p.controlIds,
+            draft: p.draftBody !== null || p.draftTitle !== null ? { title: p.draftTitle ?? p.title, body: p.draftBody ?? p.body } : null,
+            acknowledged: people.filter((u) => done.has(u.id)).map((u) => ({ ...u, at: done.get(u.id) })),
+            pending: p.version && p.requireAck ? people.filter((u) => !done.has(u.id)) : []
+          };
+        });
+      }
+      editPolicy(id, body) {
+        const input = (0, errors_1.parse)(PolicyDraft, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.policy(tx, id);
+          await tx.compliancePolicy.update({ where: { id }, data: {
+            ...input.title !== void 0 ? { draftTitle: input.title, draftBody: p.draftBody ?? p.body } : {},
+            ...input.body !== void 0 ? { draftBody: input.body, draftTitle: p.draftTitle ?? p.title } : {},
+            ...input.requireAck !== void 0 ? { requireAck: input.requireAck } : {},
+            ...input.reviewOn !== void 0 ? { reviewAt: input.reviewOn ? noon(input.reviewOn) : null } : {},
+            ...input.controlIds ? { controlIds: input.controlIds } : {}
+          } });
+          await this.db.audit(tx, { entity: "compliance_policy", entityId: id, action: "compliance.policy_edited", newValue: { fields: Object.keys(input) } });
+          return { ok: true };
+        });
+      }
+      /** A new version: staff are asked to read and acknowledge it again. */
+      publish(id) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.policy(tx, id);
+          if (p.draftBody === null && p.draftTitle === null)
+            throw new common_12.BadRequestException({ code: "NOTHING_TO_PUBLISH", message: "There are no changes to publish" });
+          const done = await tx.compliancePolicy.updateMany({ where: { id, version: p.version }, data: { title: p.draftTitle ?? p.title, body: p.draftBody ?? p.body, draftTitle: null, draftBody: null, version: p.version + 1, publishedAt: /* @__PURE__ */ new Date(), publishedById: (0, context_12.auth)().userId, reviewAt: p.reviewAt ?? new Date(Date.now() + 365 * 864e5) } });
+          if (!done.count)
+            throw new common_12.ConflictException({ code: "CHANGED_MEANWHILE", message: "Someone else published it just now; reload" });
+          if (p.requireAck) {
+            const people = await tx.user.findMany({ where: { isActive: true }, select: { id: true }, take: 5e3 });
+            await (0, notify_1.notify)(tx, people.map((u) => u.id), { type: "policy", title: `Please read: ${p.draftTitle ?? p.title}`, body: "A company policy was published or updated. Read it and confirm in My Security.", link: "/app/security#policies" });
+          }
+          await this.db.audit(tx, { entity: "compliance_policy", entityId: id, action: "compliance.policy_published", newValue: { version: p.version + 1, title: p.draftTitle ?? p.title } });
+          return { version: p.version + 1 };
+        });
+      }
+      discard(id) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.policy(tx, id);
+          if (!p.version)
+            throw new common_12.BadRequestException({ code: "NEVER_PUBLISHED", message: "Archive it instead: it was never published" });
+          await tx.compliancePolicy.update({ where: { id }, data: { draftBody: null, draftTitle: null } });
+          return { ok: true };
+        });
+      }
+      archive(id) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.policy(tx, id);
+          await tx.compliancePolicy.update({ where: { id }, data: { archivedAt: /* @__PURE__ */ new Date(), key: `${p.key}~${Date.now()}` } });
+          await this.db.audit(tx, { entity: "compliance_policy", entityId: id, action: "compliance.policy_archived", newValue: { title: p.title, version: p.version } });
+          return { ok: true };
+        });
+      }
+      // ── Evidence ──
+      evidence(controlId, incidentId, drillId) {
+        if (controlId && !shared_12.CONTROL_IDS.has(controlId))
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Unknown control" });
+        for (const x of [incidentId, drillId])
+          if (x && !zod_1.z.string().uuid().safeParse(x).success)
+            throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Invalid id" });
+        return this.db.tenant(async (tx) => {
+          const where = { ...controlId ? { controlIds: { has: controlId } } : {}, ...incidentId ? { incidentId } : {}, ...drillId ? { drillId } : {} };
+          const list = await tx.complianceEvidence.findMany({ where, orderBy: { createdAt: "desc" }, take: 500, select: { id: true, title: true, kind: true, controlIds: true, incidentId: true, drillId: true, fileName: true, mime: true, size: true, sha256: true, url: true, note: true, createdById: true, createdAt: true } });
+          const who = await names(tx, list.map((e) => e.createdById));
+          return list.map((e) => ({ ...e, by: who.get(e.createdById) ?? "?" }));
+        });
+      }
+      async links(tx, incidentId, drillId) {
+        if (incidentId && !await tx.securityIncident.findUnique({ where: { id: incidentId }, select: { id: true } }))
+          throw new common_12.NotFoundException({ code: "INCIDENT_NOT_FOUND", message: "Incident not found" });
+        if (drillId && !await tx.restoreDrill.findUnique({ where: { id: drillId }, select: { id: true } }))
+          throw new common_12.NotFoundException({ code: "DRILL_NOT_FOUND", message: "Restore drill not found" });
+      }
+      addEvidence(body) {
+        const input = (0, errors_1.parse)(LinkEvidence, body);
+        return this.db.tenant(async (tx) => {
+          await this.links(tx, input.incidentId, input.drillId);
+          const e = await tx.complianceEvidence.create({ data: { tenantId: (0, context_12.tenantId)(), title: input.title, kind: input.kind, url: input.kind === "link" ? input.url : null, note: input.kind === "note" ? input.note : null, controlIds: input.controlIds, incidentId: input.incidentId ?? null, drillId: input.drillId ?? null, createdById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "compliance_evidence", entityId: e.id, action: "compliance.evidence_added", newValue: { kind: e.kind, title: e.title, controlIds: e.controlIds } });
+          return { id: e.id };
+        });
+      }
+      /** Raw file body (application/octet-stream); the name and links come in the query. Stored encrypted. */
+      async addFile(query, req) {
+        const q = (0, errors_1.parse)(FileQuery, query);
+        const controlIds = (q.controlIds ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+        if (controlIds.length > 20 || controlIds.some((c) => !shared_12.CONTROL_IDS.has(c)))
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Unknown control" });
+        (0, rate_limit_12.rateLimit)(`evidence:${(0, context_12.tenantId)()}`, 30);
+        const data = await readBody(req, shared_12.EVIDENCE_MAX_BYTES);
+        if (!data.length)
+          throw new common_12.BadRequestException({ code: "EMPTY_FILE", message: "The file is empty" });
+        const ext = (0, shared_12.evidenceType)(q.fileName, data.subarray(0, 512));
+        if (!ext)
+          throw new common_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, PNG, JPG, Word, Excel, CSV or text file (its contents must match its type)" });
+        await this.db.tenant((tx) => this.links(tx, q.incidentId, q.drillId));
+        const key = `${(0, context_12.tenantId)()}/compliance/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+        await storage_1.storage.put(key, data);
+        return this.db.tenant(async (tx) => {
+          const base = (0, shared_12.safeFileName)(q.fileName).replace(/\.[A-Za-z0-9]{2,5}$/, "");
+          const e = await tx.complianceEvidence.create({ data: { tenantId: (0, context_12.tenantId)(), title: q.title, kind: "file", storageKey: key, fileName: `${base}.${ext}`, mime: shared_12.EVIDENCE_TYPES[ext].mime, size: data.length, sha256: (0, node_crypto_1.createHash)("sha256").update(data).digest("hex"), controlIds, incidentId: q.incidentId ?? null, drillId: q.drillId ?? null, createdById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "compliance_evidence", entityId: e.id, action: "compliance.evidence_added", newValue: { kind: "file", title: e.title, fileName: e.fileName, sha256: e.sha256, controlIds } });
+          return { id: e.id, fileName: e.fileName, sha256: e.sha256 };
+        });
+      }
+      async file(id, res) {
+        const e = await this.db.tenant(async (tx) => {
+          const x = await tx.complianceEvidence.findFirst({ where: { id, kind: "file" } });
+          if (!x?.storageKey)
+            throw new common_12.NotFoundException({ code: "EVIDENCE_NOT_FOUND", message: "File not found" });
+          await this.db.audit(tx, { entity: "compliance_evidence", entityId: id, action: "compliance.evidence_opened", newValue: { fileName: x.fileName } });
+          return x;
+        });
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+        return new common_12.StreamableFile(await storage_1.storage.get(e.storageKey), { type: e.mime ?? "application/octet-stream", disposition: `attachment; filename="${(0, shared_12.safeFileName)(e.fileName ?? "evidence")}"` });
+      }
+      async removeEvidence(id) {
+        const e = await this.db.tenant(async (tx) => {
+          const x = await tx.complianceEvidence.findUnique({ where: { id } });
+          if (!x)
+            throw new common_12.NotFoundException({ code: "EVIDENCE_NOT_FOUND", message: "Evidence not found" });
+          await tx.complianceEvidence.delete({ where: { id } });
+          await this.db.audit(tx, { entity: "compliance_evidence", entityId: id, action: "compliance.evidence_removed", oldValue: { title: x.title, kind: x.kind, fileName: x.fileName, sha256: x.sha256 } });
+          return x;
+        });
+        if (e.storageKey)
+          await storage_1.storage.remove(e.storageKey);
+        return { ok: true };
+      }
+      // ── Incidents ──
+      incidents(status) {
+        if (status && status !== "open" && !(status in shared_12.INCIDENT_STATUSES))
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Unknown status" });
+        return this.db.tenant(async (tx) => {
+          const list = await tx.securityIncident.findMany({ where: status === "open" ? { status: { not: "closed" } } : status ? { status } : {}, orderBy: { detectedAt: "desc" }, take: 300 });
+          const who = await names(tx, list.flatMap((i) => [i.ownerId, i.reportedById]));
+          return list.map((i) => ({ id: i.id, number: i.number, title: i.title, category: i.category, severity: i.severity, status: i.status, detectedAt: i.detectedAt, owner: i.ownerId ? who.get(i.ownerId) ?? "?" : null, reportedBy: who.get(i.reportedById) ?? "?", personalData: i.personalData, certInReportable: i.certInReportable, clocks: (0, shared_12.incidentClocks)(i), closedAt: i.closedAt }));
+        });
+      }
+      incident(id) {
+        return this.db.tenant(async (tx) => {
+          const i = await tx.securityIncident.findUnique({ where: { id } });
+          if (!i)
+            throw new common_12.NotFoundException({ code: "INCIDENT_NOT_FOUND", message: "Incident not found" });
+          const notes = await tx.incidentNote.findMany({ where: { incidentId: id }, orderBy: { createdAt: "asc" }, take: 500 });
+          const who = await names(tx, [i.ownerId, i.reportedById, ...notes.map((n) => n.userId)]);
+          return { ...i, owner: i.ownerId ? { id: i.ownerId, name: who.get(i.ownerId) ?? "?" } : null, reportedBy: who.get(i.reportedById) ?? "?", clocks: (0, shared_12.incidentClocks)(i), notes: notes.map((n) => ({ id: n.id, kind: n.kind, text: n.text, at: n.createdAt, by: who.get(n.userId) ?? "?" })) };
+        });
+      }
+      updateIncident(id, body) {
+        const input = (0, errors_1.parse)(IncidentPatch, body);
+        return this.db.tenant(async (tx) => {
+          const i = await tx.securityIncident.findUnique({ where: { id } });
+          if (!i)
+            throw new common_12.NotFoundException({ code: "INCIDENT_NOT_FOUND", message: "Incident not found" });
+          const next = { ...i, ...input };
+          if (input.status === "closed" && !(next.rootCause && next.rootCause.length >= 10))
+            throw new common_12.BadRequestException({ code: "ROOT_CAUSE_REQUIRED", message: "Write the root cause before closing the incident" });
+          const detected = input.detectedAt ? new Date(input.detectedAt) : i.detectedAt;
+          if (detected.getTime() > Date.now() + 5 * 6e4)
+            throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The time noticed cannot be in the future" });
+          for (const [k, v] of [["certInReportedAt", input.certInReportedAt], ["dpbNotifiedAt", input.dpbNotifiedAt], ["peopleNotifiedAt", input.peopleNotifiedAt]]) {
+            if (v && (new Date(v).getTime() < detected.getTime() - 6e4 || new Date(v).getTime() > Date.now() + 5 * 6e4))
+              throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: `${k}: between the time noticed and now` });
+          }
+          const ownerId = input.ownerId === void 0 ? void 0 : await activeUser(tx, input.ownerId);
+          const toDate = (v) => v === void 0 ? void 0 : v ? new Date(v) : null;
+          const data = {
+            ...input,
+            ...ownerId !== void 0 ? { ownerId } : {},
+            detectedAt: detected,
+            certInReportedAt: toDate(input.certInReportedAt),
+            dpbNotifiedAt: toDate(input.dpbNotifiedAt),
+            peopleNotifiedAt: toDate(input.peopleNotifiedAt),
+            ...input.status === "closed" && i.status !== "closed" ? { closedAt: /* @__PURE__ */ new Date() } : input.status && input.status !== "closed" ? { closedAt: null } : {}
+          };
+          const saved = await tx.securityIncident.update({ where: { id }, data });
+          const changes = [];
+          if (input.status && input.status !== i.status)
+            changes.push(`Status: ${shared_12.INCIDENT_STATUSES[input.status]}`);
+          if (input.severity && input.severity !== i.severity)
+            changes.push(`Severity: ${shared_12.INCIDENT_SEVERITIES[input.severity]}`);
+          if (input.certInReportedAt && !i.certInReportedAt)
+            changes.push("Reported to CERT-In");
+          if (input.dpbNotifiedAt && !i.dpbNotifiedAt)
+            changes.push("Data Protection Board notified");
+          if (input.peopleNotifiedAt && !i.peopleNotifiedAt)
+            changes.push("Affected people notified");
+          if (changes.length)
+            await tx.incidentNote.create({ data: { tenantId: (0, context_12.tenantId)(), incidentId: id, userId: (0, context_12.auth)().userId, kind: "status", text: changes.join(" \xB7 ") } });
+          if (ownerId && ownerId !== i.ownerId)
+            await (0, notify_1.notify)(tx, [ownerId], { type: "incident", title: `Security incident #${i.number} is yours`, body: i.title, link: `/app/compliance?incident=${id}` });
+          await this.db.audit(tx, { entity: "security_incident", entityId: id, action: "compliance.incident_updated", oldValue: { status: i.status, severity: i.severity }, newValue: { status: saved.status, severity: saved.severity, fields: Object.keys(input) } });
+          return { ...saved, clocks: (0, shared_12.incidentClocks)(saved) };
+        });
+      }
+      note(id, body) {
+        const input = (0, errors_1.parse)(Note, body);
+        return this.db.tenant(async (tx) => {
+          if (!await tx.securityIncident.findUnique({ where: { id }, select: { id: true } }))
+            throw new common_12.NotFoundException({ code: "INCIDENT_NOT_FOUND", message: "Incident not found" });
+          const n = await tx.incidentNote.create({ data: { tenantId: (0, context_12.tenantId)(), incidentId: id, userId: (0, context_12.auth)().userId, text: input.text } });
+          await this.db.audit(tx, { entity: "security_incident", entityId: id, action: "compliance.incident_note" });
+          return { id: n.id };
+        });
+      }
+      // ── Risks ──
+      risks() {
+        return this.db.tenant(async (tx) => {
+          const list = await tx.complianceRisk.findMany({ orderBy: [{ status: "asc" }, { updatedAt: "desc" }], take: 500 });
+          const who = await names(tx, list.map((r) => r.ownerId));
+          return list.map((r) => {
+            const score = (0, shared_12.riskScore)(r.likelihood, r.impact);
+            const residual = r.residualLikelihood && r.residualImpact ? (0, shared_12.riskScore)(r.residualLikelihood, r.residualImpact) : null;
+            return { ...r, score, level: (0, shared_12.riskLevel)(score), residual, residualLevel: residual ? (0, shared_12.riskLevel)(residual) : null, owner: r.ownerId ? { id: r.ownerId, name: who.get(r.ownerId) ?? "?" } : null };
+          }).sort((a, b) => (a.status === "closed" ? 1 : 0) - (b.status === "closed" ? 1 : 0) || b.score - a.score);
+        });
+      }
+      addRisk(body) {
+        const input = (0, errors_1.parse)(RiskBody, body);
+        return this.db.tenant(async (tx) => {
+          const ownerId = await activeUser(tx, input.ownerId);
+          const { reviewOn, ...rest } = input;
+          const r = await tx.complianceRisk.create({ data: { ...rest, ownerId, tenantId: (0, context_12.tenantId)(), reviewAt: reviewOn ? noon(reviewOn) : null, createdById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "compliance_risk", entityId: r.id, action: "compliance.risk_added", newValue: { title: r.title, score: (0, shared_12.riskScore)(r.likelihood, r.impact) } });
+          return { id: r.id };
+        });
+      }
+      saveRisk(id, body) {
+        const input = (0, errors_1.parse)(RiskBody, body);
+        return this.db.tenant(async (tx) => {
+          const old = await tx.complianceRisk.findUnique({ where: { id } });
+          if (!old)
+            throw new common_12.NotFoundException({ code: "RISK_NOT_FOUND", message: "Risk not found" });
+          const ownerId = await activeUser(tx, input.ownerId);
+          const { reviewOn, ...rest } = input;
+          await tx.complianceRisk.update({ where: { id }, data: { ...rest, ownerId, reviewAt: reviewOn ? noon(reviewOn) : null } });
+          await this.db.audit(tx, { entity: "compliance_risk", entityId: id, action: "compliance.risk_updated", oldValue: { score: (0, shared_12.riskScore)(old.likelihood, old.impact), status: old.status }, newValue: { score: (0, shared_12.riskScore)(input.likelihood, input.impact), status: input.status } });
+          return { ok: true };
+        });
+      }
+      // ── Restore drills ──
+      drills() {
+        return this.db.tenant(async (tx) => {
+          const list = await tx.restoreDrill.findMany({ orderBy: { performedAt: "desc" }, take: 200 });
+          const who = await names(tx, list.map((d) => d.createdById));
+          return list.map((d) => ({ ...d, by: who.get(d.createdById) ?? "?" }));
+        });
+      }
+      addDrill(body) {
+        const input = (0, errors_1.parse)(DrillBody, body);
+        const at = noon(input.performedOn);
+        if (at.getTime() > Date.now() + 864e5)
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "A drill cannot be in the future" });
+        return this.db.tenant(async (tx) => {
+          const d = await tx.restoreDrill.create({ data: { tenantId: (0, context_12.tenantId)(), performedAt: at, scope: input.scope, source: input.source, success: input.success, minutes: input.minutes ?? null, notes: input.notes ?? null, createdById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "restore_drill", entityId: d.id, action: "compliance.restore_drill_recorded", newValue: { success: d.success, minutes: d.minutes } });
+          return { id: d.id };
+        });
+      }
+      people() {
+        return this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 5e3 }));
+      }
+    };
+    exports2.ComplianceController = ComplianceController;
+    __decorate2([
+      (0, common_12.Get)("overview"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "overview", null);
+    __decorate2([
+      (0, common_12.Get)("controls"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "controls", null);
+    __decorate2([
+      (0, common_12.Put)("controls/:controlId"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("controlId")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "saveControl", null);
+    __decorate2([
+      (0, common_12.Get)("controls/export"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      (0, common_12.Header)("Content-Type", "text/csv; charset=utf-8"),
+      (0, common_12.Header)("Content-Disposition", 'attachment; filename="statement-of-applicability.csv"'),
+      (0, common_12.Header)("Cache-Control", "private, no-store"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], ComplianceController.prototype, "exportSoa", null);
+    __decorate2([
+      (0, common_12.Get)("policies"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "policies", null);
+    __decorate2([
+      (0, common_12.Post)("policies"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "newPolicy", null);
+    __decorate2([
+      (0, common_12.Get)("policies/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "onePolicy", null);
+    __decorate2([
+      (0, common_12.Patch)("policies/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "editPolicy", null);
+    __decorate2([
+      (0, common_12.Post)("policies/:id/publish"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "publish", null);
+    __decorate2([
+      (0, common_12.Post)("policies/:id/discard"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "discard", null);
+    __decorate2([
+      (0, common_12.Post)("policies/:id/archive"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "archive", null);
+    __decorate2([
+      (0, common_12.Get)("evidence"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __param2(0, (0, common_12.Query)("controlId")),
+      __param2(1, (0, common_12.Query)("incidentId")),
+      __param2(2, (0, common_12.Query)("drillId")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, String]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "evidence", null);
+    __decorate2([
+      (0, common_12.Post)("evidence"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "addEvidence", null);
+    __decorate2([
+      (0, common_12.Post)("evidence/file"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Query)()),
+      __param2(1, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ComplianceController.prototype, "addFile", null);
+    __decorate2([
+      (0, common_12.Get)("evidence/:id/file"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ComplianceController.prototype, "file", null);
+    __decorate2([
+      (0, common_12.Delete)("evidence/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], ComplianceController.prototype, "removeEvidence", null);
+    __decorate2([
+      (0, common_12.Get)("incidents"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __param2(0, (0, common_12.Query)("status")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "incidents", null);
+    __decorate2([
+      (0, common_12.Get)("incidents/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "incident", null);
+    __decorate2([
+      (0, common_12.Patch)("incidents/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "updateIncident", null);
+    __decorate2([
+      (0, common_12.Post)("incidents/:id/notes"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "note", null);
+    __decorate2([
+      (0, common_12.Get)("risks"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "risks", null);
+    __decorate2([
+      (0, common_12.Post)("risks"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "addRisk", null);
+    __decorate2([
+      (0, common_12.Put)("risks/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "saveRisk", null);
+    __decorate2([
+      (0, common_12.Get)("drills"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "drills", null);
+    __decorate2([
+      (0, common_12.Post)("drills"),
+      (0, auth_guard_1.RequirePermission)(MANAGE, "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "addDrill", null);
+    __decorate2([
+      (0, common_12.Get)("people"),
+      (0, auth_guard_1.RequirePermission)(VIEW, "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ComplianceController.prototype, "people", null);
+    exports2.ComplianceController = ComplianceController = __decorate2([
+      (0, common_12.Controller)("api/v1/compliance"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], ComplianceController);
+    var MyComplianceController = class MyComplianceController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      myPolicies() {
+        return this.db.tenant(async (tx) => {
+          const list = await tx.compliancePolicy.findMany({ where: { archivedAt: null, version: { gt: 0 } }, orderBy: { title: "asc" }, select: { id: true, title: true, body: true, version: true, publishedAt: true, requireAck: true } });
+          const mine = await tx.policyAck.findMany({ where: { userId: (0, context_12.auth)().userId, policyId: { in: list.map((p) => p.id) } }, select: { policyId: true, version: true, ackAt: true } });
+          return list.map((p) => {
+            const a = mine.find((x) => x.policyId === p.id && x.version === p.version);
+            return { ...p, acknowledgedAt: a?.ackAt ?? null };
+          });
+        });
+      }
+      acknowledge(id, body, req) {
+        const input = (0, errors_1.parse)(Ack, body);
+        return this.db.tenant(async (tx) => {
+          const p = await tx.compliancePolicy.findFirst({ where: { id, archivedAt: null, version: { gt: 0 } } });
+          if (!p)
+            throw new common_12.NotFoundException({ code: "POLICY_NOT_FOUND", message: "Policy not found" });
+          if (p.version !== input.version)
+            throw new common_12.ConflictException({ code: "POLICY_CHANGED", message: "This policy was updated; read the new version" });
+          await tx.policyAck.upsert({ where: { policyId_version_userId: { policyId: id, version: p.version, userId: (0, context_12.auth)().userId } }, create: { tenantId: (0, context_12.tenantId)(), policyId: id, version: p.version, userId: (0, context_12.auth)().userId, ip: req.ip ?? null }, update: {} });
+          await this.db.audit(tx, { entity: "compliance_policy", entityId: id, action: "compliance.policy_acknowledged", newValue: { version: p.version } });
+          return { ok: true };
+        });
+      }
+      report(body) {
+        const input = (0, errors_1.parse)(Report, body);
+        (0, rate_limit_12.rateLimit)(`incident-report:${(0, context_12.auth)().userId}`, 5);
+        const detectedAt = input.detectedAt ? new Date(input.detectedAt) : /* @__PURE__ */ new Date();
+        if (detectedAt.getTime() > Date.now() + 5 * 6e4 || detectedAt.getTime() < Date.now() - 365 * 864e5)
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "When did you notice it? (within the last year)" });
+        return this.db.tenant(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`incident:${(0, context_12.tenantId)()}`}))`;
+          const last = await tx.securityIncident.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+          const number = (last?.number ?? 0) + 1;
+          const i = await tx.securityIncident.create({ data: { tenantId: (0, context_12.tenantId)(), number, title: input.title, description: input.description, category: input.category, detectedAt, reportedById: (0, context_12.auth)().userId, personalData: input.category === "data_leak" || input.category === "lost_device" } });
+          await tx.incidentNote.create({ data: { tenantId: (0, context_12.tenantId)(), incidentId: i.id, userId: (0, context_12.auth)().userId, kind: "status", text: "Reported" } });
+          const managers = (0, holders_1.holdersOf)(await (0, holders_1.activePeople)(tx), ["compliance.manage"]).map((p) => p.id);
+          await (0, notify_1.notify)(tx, managers, { type: "incident", title: `Security concern #${number}: ${input.title}`, body: "Check it now: a reportable cyber incident must reach CERT-In within 6 hours.", link: `/app/compliance?incident=${i.id}` });
+          await this.db.audit(tx, { entity: "security_incident", entityId: i.id, action: "compliance.incident_reported", newValue: { number, category: i.category } });
+          return { number };
+        });
+      }
+    };
+    exports2.MyComplianceController = MyComplianceController;
+    __decorate2([
+      (0, common_12.Get)("policies"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], MyComplianceController.prototype, "myPolicies", null);
+    __decorate2([
+      (0, common_12.Post)("policies/:id/acknowledge"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __param2(2, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MyComplianceController.prototype, "acknowledge", null);
+    __decorate2([
+      (0, common_12.Post)("security-concerns"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], MyComplianceController.prototype, "report", null);
+    exports2.MyComplianceController = MyComplianceController = __decorate2([
+      (0, common_12.Controller)("api/v1/me"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], MyComplianceController);
+  }
+});
+
+// apps/api/dist/modules/compliance/security-centre.controller.js
+var require_security_centre_controller = __commonJS({
+  "apps/api/dist/modules/compliance/security-centre.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __importDefault3 = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SecurityCentreController = void 0;
+    var common_12 = require_common();
+    var bcryptjs_1 = __importDefault3(require_bcryptjs());
+    var shared_12 = require_dist6();
+    var database_12 = require_dist7();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var holders_1 = require_holders();
+    var DAY = 864e5;
+    var KNOWN_PASSWORDS = ["Ubos@2026dev"];
+    var AUDIT_WINDOW = 5e3;
+    var weakCache = /* @__PURE__ */ new Map();
+    async function isKnown(hash) {
+      let r = weakCache.get(hash);
+      if (r === void 0) {
+        r = false;
+        for (const pw of KNOWN_PASSWORDS)
+          if (await bcryptjs_1.default.compare(pw, hash)) {
+            r = true;
+            break;
+          }
+        if (weakCache.size > 5e3)
+          weakCache.clear();
+        weakCache.set(hash, r);
+      }
+      return r;
+    }
+    var SecurityCentreController = class SecurityCentreController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      centre() {
+        return this.db.tenant(async (tx) => {
+          const now = Date.now();
+          const [settings, people, sessions, apiKeys, hooks, incidents, risks, drill, infosec, logs] = await Promise.all([
+            tx.organizationSetting.findFirst(),
+            (0, holders_1.activePeople)(tx),
+            tx.session.groupBy({ by: ["userId"], where: { userId: { not: null } }, _max: { lastUsedAt: true } }),
+            tx.apiKey.findMany({ where: { revokedAt: null }, select: { name: true, lastUsedAt: true, createdAt: true } }),
+            tx.webhookSubscription.findMany({ where: { isActive: true }, select: { url: true } }),
+            tx.securityIncident.findMany({ where: { status: { not: "closed" } }, select: { detectedAt: true, certInReportable: true, certInReportedAt: true, personalData: true, dpbNotifiedAt: true } }),
+            tx.complianceRisk.findMany({ where: { status: { not: "closed" } }, select: { likelihood: true, impact: true, ownerId: true, reviewAt: true } }),
+            tx.restoreDrill.findFirst({ where: { success: true }, orderBy: { performedAt: "desc" }, select: { performedAt: true } }),
+            tx.compliancePolicy.findFirst({ where: { key: "infosec", archivedAt: null, version: { gt: 0 } }, select: { id: true, version: true } }),
+            tx.auditLog.findMany({ orderBy: { id: "desc" }, take: AUDIT_WINDOW })
+          ]);
+          const admins = (0, holders_1.holdersOf)(people, ["org.security.manage", "org.user.manage", "org.role.manage"]);
+          const adminNo2fa = admins.filter((p) => !p.totpEnabled);
+          const with2fa = people.filter((p) => p.totpEnabled).length;
+          const lastSeen = new Map(sessions.map((s2) => [s2.userId, s2._max.lastUsedAt]));
+          const dormant = people.filter((p) => now - p.createdAt.getTime() > 90 * DAY && (!lastSeen.get(p.id) || now - lastSeen.get(p.id).getTime() > 90 * DAY));
+          const candidates = people.filter((p) => !p.passwordChangedAt).slice(0, 12);
+          const hashes = candidates.length ? await tx.user.findMany({ where: { id: { in: candidates.map((p) => p.id) } }, select: { id: true, passwordHash: true } }) : [];
+          const weak = [];
+          for (const h of hashes)
+            if (await isKnown(h.passwordHash))
+              weak.push(h.id);
+          const staleKeys = apiKeys.filter((k) => now - (k.lastUsedAt ?? k.createdAt).getTime() > 90 * DAY);
+          const plainHooks = hooks.filter((h) => !h.url.startsWith("https://"));
+          const overdue = incidents.filter((i) => {
+            const c = (0, shared_12.incidentClocks)(i);
+            return c.certIn && !c.certIn.done && c.certIn.late || c.dpb && !c.dpb.done && c.dpb.late;
+          });
+          const riskGaps = risks.filter((r) => (0, shared_12.riskLevel)((0, shared_12.riskScore)(r.likelihood, r.impact)) !== "low" && (!r.ownerId || r.reviewAt && r.reviewAt.getTime() < now));
+          const ackDone = infosec ? await tx.policyAck.count({ where: { policyId: infosec.id, version: infosec.version } }) : 0;
+          const chain = [...logs].reverse();
+          let chainOk = true;
+          for (let i = 0; i < chain.length; i++) {
+            const l = chain[i];
+            if (i > 0 && l.prevHash !== chain[i - 1].hash) {
+              chainOk = false;
+              break;
+            }
+            if ((0, database_12.computeAuditHash)({ ...l, prevHash: l.prevHash }) !== l.hash) {
+              chainOk = false;
+              break;
+            }
+          }
+          const list = (ps, max = 5) => ps.slice(0, max).map((p) => p.name).join(", ") + (ps.length > max ? ` and ${ps.length - max} more` : "");
+          const s = settings ?? { require2faRoles: [], sessionIdleMinutes: 480, maxFailedLogins: 5, lockMinutes: 15, ipAllowlist: [], mcpEnabled: false, mcpAllowWrite: true };
+          const checks = [
+            { key: "known_password", title: "No account uses a published password", weight: 4, ok: weak.length === 0, detail: weak.length ? `${weak.length} account(s) still sign in with the demo password: ${list(people.filter((p) => weak.includes(p.id)))}` : "No account uses the demo password.", fix: "/app/users" },
+            { key: "admin_2fa", title: "Every admin uses two-factor sign-in", weight: 4, ok: adminNo2fa.length === 0, detail: adminNo2fa.length ? `Without 2FA: ${list(adminNo2fa)}` : `${admins.length} admin(s), all with 2FA.`, fix: "/app/settings/security" },
+            { key: "require_2fa", title: "2FA is required for the admin role", weight: 2, ok: s.require2faRoles.includes(shared_12.ADMIN_ROLE), detail: s.require2faRoles.length ? `Required for: ${s.require2faRoles.join(", ")}` : "Not required for any role.", fix: "/app/settings/security" },
+            { key: "staff_2fa", title: "Most staff use 2FA", weight: 1, ok: people.length ? with2fa / people.length >= 0.8 : null, detail: `${with2fa} of ${people.length} people (${people.length ? Math.round(with2fa / people.length * 100) : 0}%).`, fix: "/app/settings/security" },
+            { key: "admin_count", title: "Few people hold admin rights", weight: 1, ok: admins.length <= Math.max(3, Math.ceil(people.length * 0.1)), detail: `${admins.length} of ${people.length} people can manage users, roles or security.`, fix: "/app/roles" },
+            { key: "dormant", title: "No unused accounts", weight: 2, ok: dormant.length === 0, detail: dormant.length ? `Not signed in for 90 days: ${list(dormant)}` : "Everyone signed in within 90 days.", fix: "/app/users" },
+            { key: "lockout", title: "Accounts lock after wrong passwords", weight: 1, ok: s.maxFailedLogins <= 10 && s.lockMinutes >= 5, detail: `${s.maxFailedLogins} tries, then ${s.lockMinutes} minutes locked.`, fix: "/app/settings/security" },
+            { key: "session_timeout", title: "Idle sessions end within 4 hours", weight: 1, ok: s.sessionIdleMinutes <= 240, detail: `Idle sessions end after ${s.sessionIdleMinutes} minutes.`, fix: "/app/settings/security" },
+            { key: "ip_allowlist", title: "Sign-in limited to office networks (optional)", weight: 1, ok: s.ipAllowlist.length ? true : null, detail: s.ipAllowlist.length ? `${s.ipAllowlist.length} allowed address range(s).` : "Anyone can sign in from any network (fine for field teams).", fix: "/app/settings/security" },
+            { key: "api_keys", title: "No forgotten API keys", weight: 1, ok: staleKeys.length === 0, detail: staleKeys.length ? `Unused for 90 days: ${staleKeys.slice(0, 5).map((k) => k.name).join(", ")}` : `${apiKeys.length} active key(s), all in use.`, fix: "/app/developer" },
+            { key: "webhooks", title: "Webhooks use https", weight: 1, ok: plainHooks.length === 0, detail: plainHooks.length ? `${plainHooks.length} webhook(s) send data without encryption.` : `${hooks.length} active webhook(s).`, fix: "/app/developer" },
+            { key: "ai", title: "AI assistants", weight: 1, ok: null, detail: s.mcpEnabled ? `Switched on${s.mcpAllowWrite ? ", and they may change data" : ", read only"}.` : "Switched off.", fix: "/app/ai-connections" },
+            { key: "audit_chain", title: "Audit log is untouched", weight: 3, ok: chainOk, detail: chainOk ? `The latest ${chain.length} entries are intact.` : "The audit log chain is broken: someone changed or removed entries. Treat it as an incident.", fix: "/app/audit" },
+            { key: "policy", title: "Information security policy published and read", weight: 2, ok: !!infosec && people.length > 0 && ackDone / people.length >= 0.8, detail: infosec ? `${ackDone} of ${people.length} people confirmed version ${infosec.version}.` : "Not published yet.", fix: "/app/compliance?tab=policies" },
+            { key: "restore_drill", title: "A backup restore was tested in the last 100 days", weight: 2, ok: !!drill && now - drill.performedAt.getTime() <= 100 * DAY, detail: drill ? `Last successful drill: ${drill.performedAt.toISOString().slice(0, 10)}.` : "No restore drill recorded.", fix: "/app/compliance?tab=drills" },
+            { key: "incident_clocks", title: "No overdue incident reports", weight: 3, ok: overdue.length === 0, detail: overdue.length ? `${overdue.length} incident(s) past the CERT-In (6 h) or DPDP deadline.` : `${incidents.length} open incident(s), none overdue.`, fix: "/app/compliance?tab=incidents" },
+            { key: "risks", title: "Risks have owners and current reviews", weight: 1, ok: riskGaps.length === 0, detail: riskGaps.length ? `${riskGaps.length} medium-or-higher risk(s) without an owner or past review.` : `${risks.length} open risk(s).`, fix: "/app/compliance?tab=risks" }
+          ];
+          return {
+            score: (0, shared_12.postureScore)(checks),
+            checks,
+            data: { region: process.env.DATA_REGION || null, encryption: "AES-256-GCM for secrets and stored files; TLS in transit; passwords hashed with bcrypt." }
+          };
+        });
+      }
+    };
+    exports2.SecurityCentreController = SecurityCentreController;
+    __decorate2([
+      (0, common_12.Get)(),
+      (0, auth_guard_1.RequirePermission)("org.security.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], SecurityCentreController.prototype, "centre", null);
+    exports2.SecurityCentreController = SecurityCentreController = __decorate2([
+      (0, common_12.Controller)("api/v1/security-centre"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], SecurityCentreController);
+  }
+});
+
+// apps/api/dist/platform/keys.controller.js
+var require_keys_controller = __commonJS({
+  "apps/api/dist/platform/keys.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.KeysController = void 0;
+    var common_12 = require_common();
+    var database_12 = require_dist7();
+    var db_service_12 = require_db_service();
+    var context_12 = require_context();
+    var storage_1 = require_storage();
+    var crypto_12 = require_crypto();
+    var platform_controller_1 = require_platform_controller();
+    var IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+    var BATCH = 300;
+    var KeysController = class KeysController {
+      db;
+      log = new common_12.Logger("KeyRotation");
+      constructor(db) {
+        this.db = db;
+      }
+      /** Text columns that hold encrypted values (found by name, so new slices are covered without a list to update). */
+      async columns() {
+        const rows = await this.db.platform.$queryRaw`
+      SELECT c.table_name::text AS t, c.column_name::text AS c FROM information_schema.columns c
+      WHERE c.table_schema = current_schema() AND c.data_type = 'text'
+        AND (c.column_name ~* '(enc|encrypted)$' OR c.column_name ~* 'secret')
+        AND EXISTS (SELECT 1 FROM information_schema.columns i WHERE i.table_schema = c.table_schema AND i.table_name = c.table_name AND i.column_name = 'id')
+      ORDER BY 1, 2`;
+        return rows.filter((r) => IDENT.test(r.t) && IDENT.test(r.c));
+      }
+      stale(col) {
+        return `("${col}" LIKE 'v1.%' OR ("${col}" LIKE 'v2.%' AND "${col}" NOT LIKE $1))`;
+      }
+      async status() {
+        const ring = (0, crypto_12.keyRing)();
+        const cols = await this.columns();
+        const kid = (0, crypto_12.currentKeyId)();
+        let pending = 0;
+        const where = [];
+        for (const { t, c } of cols) {
+          const [{ n }] = await this.db.platform.$queryRawUnsafe(`SELECT count(*)::bigint AS n FROM "${t}" WHERE ${this.stale(c)}`, `v2.${kid}.%`);
+          if (Number(n)) {
+            pending += Number(n);
+            where.push({ column: `${t}.${c}`, count: Number(n) });
+          }
+        }
+        const runs = await this.db.platform.keyRotation.findMany({ orderBy: { startedAt: "desc" }, take: 10 });
+        return { keyId: kid, oldKeys: ring.old.length, lookupKeySet: !!process.env.LOOKUP_HASH_KEY, columns: cols.length, pending, where, runs };
+      }
+      async start() {
+        const running = await this.db.platform.keyRotation.findFirst({ where: { status: "running", startedAt: { gt: new Date(Date.now() - 6 * 36e5) } } });
+        if (running)
+          throw new common_12.ConflictException({ code: "ALREADY_RUNNING", message: "A re-encryption run is already going" });
+        const run = await this.db.platform.keyRotation.create({ data: { keyId: (0, crypto_12.currentKeyId)(), startedById: (0, context_12.ctx)().platformUserId } });
+        await this.db.platform.$transaction((tx) => (0, database_12.appendAudit)(tx, { tenantId: null, actorType: "platform_user", actorId: (0, context_12.ctx)().platformUserId, ip: (0, context_12.ctx)().ip, entity: "key_rotation", entityId: run.id, action: "platform.reencrypt_started", newValue: { keyId: run.keyId, oldKeys: (0, crypto_12.keyRing)().old.length } }));
+        void this.run(run.id).catch(async (e) => {
+          this.log.error(`Re-encryption ${run.id} failed: ${e.message}`);
+          await this.db.platform.keyRotation.update({ where: { id: run.id }, data: { status: "failed", error: e.message.slice(0, 500), finishedAt: /* @__PURE__ */ new Date() } });
+        });
+        return { id: run.id };
+      }
+      async run(id) {
+        const kid = (0, crypto_12.currentKeyId)();
+        let values = 0, files = 0, skipped = 0;
+        for (const { t, c } of await this.columns()) {
+          const failed = [];
+          for (; ; ) {
+            const rows = await this.db.platform.$queryRawUnsafe(`SELECT "id"::text AS id, "${c}" AS v FROM "${t}" WHERE ${this.stale(c)} AND NOT ("id"::text = ANY($2::text[])) LIMIT ${BATCH}`, `v2.${kid}.%`, failed);
+            if (!rows.length)
+              break;
+            for (const r of rows) {
+              let next;
+              try {
+                next = (0, crypto_12.encrypt)((0, crypto_12.decrypt)(r.v));
+              } catch {
+                failed.push(r.id);
+                skipped++;
+                continue;
+              }
+              const n = await this.db.platform.$executeRawUnsafe(`UPDATE "${t}" SET "${c}" = $1 WHERE "id"::text = $2 AND "${c}" = $3`, next, r.id, r.v);
+              if (n)
+                values++;
+              else
+                failed.push(r.id);
+            }
+            await this.db.platform.keyRotation.update({ where: { id }, data: { values, skipped } });
+          }
+        }
+        for await (const k of storage_1.storage.keys()) {
+          try {
+            if (await storage_1.storage.rewrap(k))
+              files++;
+          } catch {
+            skipped++;
+          }
+          if (files % 50 === 0)
+            await this.db.platform.keyRotation.update({ where: { id }, data: { files, skipped } });
+        }
+        await this.db.platform.keyRotation.update({ where: { id }, data: { status: "done", values, files, skipped, finishedAt: /* @__PURE__ */ new Date() } });
+        await this.db.platform.$transaction((tx) => (0, database_12.appendAudit)(tx, { tenantId: null, actorType: "system", actorId: null, ip: null, entity: "key_rotation", entityId: id, action: "platform.reencrypt_finished", newValue: { values, files, skipped, keyId: kid } }));
+        this.log.log(`Re-encryption ${id}: ${values} values, ${files} files, ${skipped} skipped`);
+      }
+    };
+    exports2.KeysController = KeysController;
+    __decorate2([
+      (0, common_12.Get)(),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], KeysController.prototype, "status", null);
+    __decorate2([
+      (0, common_12.Post)("reencrypt"),
+      (0, common_12.HttpCode)(202),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], KeysController.prototype, "start", null);
+    exports2.KeysController = KeysController = __decorate2([
+      (0, common_12.Controller)("platform/v1/keys"),
+      (0, common_12.UseGuards)(platform_controller_1.PlatformGuard),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], KeysController);
+  }
+});
+
 // apps/api/dist/modules/calling/calls.controller.js
 var require_calls_controller = __commonJS({
   "apps/api/dist/modules/calling/calls.controller.js"(exports2) {
@@ -176804,6 +178397,9 @@ var require_app_module = __commonJS({
     var oauth_controller_2 = require_oauth_controller2();
     var mcp_controller_1 = require_mcp_controller();
     var ai_connections_controller_1 = require_ai_connections_controller();
+    var compliance_controller_1 = require_compliance_controller();
+    var security_centre_controller_1 = require_security_centre_controller();
+    var keys_controller_1 = require_keys_controller();
     var calls_controller_1 = require_calls_controller();
     var tickets_controller_1 = require_tickets_controller();
     var kb_controller_1 = require_kb_controller();
@@ -176932,6 +178528,10 @@ var require_app_module = __commonJS({
           oauth_controller_2.OAuthConsentController,
           mcp_controller_1.McpController,
           ai_connections_controller_1.AiConnectionsController,
+          compliance_controller_1.ComplianceController,
+          compliance_controller_1.MyComplianceController,
+          security_centre_controller_1.SecurityCentreController,
+          keys_controller_1.KeysController,
           portal_controller_1.PortalController,
           portal_admin_controller_1.PortalAdminController,
           notifications_settings_controller_1.NotificationsSettingsController,
@@ -177016,6 +178616,7 @@ var ip_1 = require_ip();
 var database_1 = require_dist7();
 var shared_1 = require_dist6();
 var env_1 = require_env();
+var crypto_2 = require_crypto();
 async function bootstrap() {
   for (const key of ["APP_DATABASE_URL", "PLATFORM_DATABASE_URL", "JWT_ACCESS_SECRET", "JWT_PLATFORM_SECRET"]) {
     if (!process.env[key])
@@ -177026,6 +178627,8 @@ async function bootstrap() {
       throw new Error(`Missing environment variable ${key}`);
   }
   (0, env_1.assertStrongSecrets)();
+  (0, env_1.assertKeyRing)();
+  (0, crypto_2.keyRing)();
   const app = await core_1.NestFactory.create(app_module_1.AppModule, { rawBody: true });
   app.use((0, cookie_parser_1.default)());
   const expressApp = app.getHttpAdapter().getInstance();

@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/compliance/layout,_N_T_/app/compliance/page,_N_T_/app/compliance"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/99fc973c2872c29c6289f3feee472f1e8859882c19dc69c1368fee45d50ca5f2/$/app/compliance",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/compliance/page"
+    },
+    "isFallback": false
+  }
+}
