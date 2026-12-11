@@ -81,7 +81,8 @@
     "verify:mcp": "node scripts/verify-mcp.mjs",
     "verify:compliance": "node scripts/verify-compliance.mjs",
     "verify:keys": "node scripts/verify-keys.mjs",
-    "verify:walogin": "node scripts/verify-walogin.mjs"
+    "verify:walogin": "node scripts/verify-walogin.mjs",
+    "verify:extension": "node scripts/verify-extension.mjs"
   },
   "engines": {
     "node": ">=20"

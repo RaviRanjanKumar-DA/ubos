@@ -13,7 +13,7 @@ import { webBase } from '../connected/providers';
 /** A tool error the assistant should read and explain (not a protocol error). */
 export class ToolError extends Error {}
 
-interface Ctx { db: DbService; tx: Tx; base: AuthInfo; tenantId: string; client: string }
+export interface Ctx { db: DbService; tx: Tx; base: AuthInfo; tenantId: string; client: string; via?: 'ai_assistant' | 'browser_extension' }
 interface Tool {
   name: string; title: string; description: string; scope: McpScope; input: z.ZodTypeAny; schema: Record<string, unknown>;
   annotations: { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: false };
@@ -55,7 +55,8 @@ async function names(tx: Tx, userIds: (string | null)[], stageIds: string[], wsI
 }
 
 async function audit(c: Ctx, workspaceId: string | null, entity: string, entityId: string, action: string, newValue: Record<string, unknown>) {
-  await c.db.audit(c.tx, { workspaceId, entity, entityId, action, newValue: { ...newValue, via: 'ai_assistant', client: c.client } });
+  if (c.via === 'browser_extension') action = action.replace(/_by_assistant$/, '_by_extension');
+  await c.db.audit(c.tx, { workspaceId, entity, entityId, action, newValue: { ...newValue, via: c.via ?? 'ai_assistant', client: c.client } });
 }
 
 const T = <I extends z.ZodTypeAny>(t: Omit<Tool, 'input' | 'run'> & { input: I; run(c: Ctx, args: z.infer<I>): Promise<unknown> }) => t as unknown as Tool;
@@ -100,7 +101,7 @@ export const TOOLS: Tool[] = [
     async run(c, a) {
       const scopes = (await leadScopes(c, 'crm.lead.view')).filter((s) => !a.businessLineId || s.ws === a.businessLineId);
       if (!scopes.length) throw new ToolError('You cannot see leads there.');
-      const q = a.query, digits = (q ?? '').replace(/\D/g, '');
+      const q = a.query, digits = /^[+\d\s().-]+$/.test(q ?? '') ? (q ?? '').replace(/\D/g, '') : ''; // only a phone-like query searches mobiles
       const filter: Prisma.LeadWhereInput[] = [];
       if (q) filter.push({ customer: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { code: { equals: q.toUpperCase() } }, { email: { equals: q.toLowerCase() } }, ...(digits.length >= 5 ? [{ mobile: { contains: digits } }] : [])] } });
       if (a.stage) filter.push({ stageId: { in: (await c.tx.leadStage.findMany({ where: { name: { equals: a.stage, mode: 'insensitive' } }, select: { id: true } })).map((x) => x.id) } });
@@ -201,7 +202,7 @@ export const TOOLS: Tool[] = [
     async run(c, a) {
       if (!a.mobile && !a.email) throw new ToolError('Give a mobile number or an email.');
       const r = await inWorkspace(c.base, a.businessLineId, 'crm.lead.create', async () => {
-        const out = await intakeLead(c.tx, c.tenantId, a.businessLineId, { name: a.name, mobile: a.mobile, email: a.email, city: a.city, source: a.source ?? 'ai_assistant', remark: a.remark }, 'add_remark', 'ai assistant');
+        const out = await intakeLead(c.tx, c.tenantId, a.businessLineId, { name: a.name, mobile: a.mobile, email: a.email, city: a.city, source: a.source ?? 'ai_assistant', remark: a.remark }, 'add_remark', c.via === 'browser_extension' ? 'browser extension' : 'ai assistant');
         if (out.outcome === 'rejected' || !out.leadId) throw new ToolError(out.errors.join('. ') || 'The lead could not be added.');
         await audit(c, a.businessLineId, 'lead', out.leadId, 'lead.created_by_assistant', { outcome: out.outcome });
         return { leadId: out.leadId, result: out.outcome === 'created' ? 'New lead added' : 'Added to the customer’s open lead', url: leadUrl(out.leadId) };

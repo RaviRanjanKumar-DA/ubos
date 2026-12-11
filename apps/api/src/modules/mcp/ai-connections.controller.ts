@@ -5,7 +5,7 @@ import { DbService } from '../../common/db.service';
 import { RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
-import { resourceFor } from './oauth';
+import { onlyKind, resourceFor } from './oauth';
 
 const Settings = z.object({ mcpEnabled: z.boolean().optional(), mcpAllowWrite: z.boolean().optional() });
 const view = (g: { id: string; clientName: string; scopes: string[]; createdAt: Date; lastUsedAt: Date | null; calls: number }) =>
@@ -20,7 +20,7 @@ export class AiConnectionsController {
   mine() {
     return this.db.tenant(async (tx) => {
       const s = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
-      const grants = await tx.mcpGrant.findMany({ where: { userId: auth().userId, revokedAt: null, refreshExpiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
+      const grants = await tx.mcpGrant.findMany({ where: { userId: auth().userId, revokedAt: null, refreshExpiresAt: { gt: new Date() }, ...onlyKind(ctx().tenant!.slug, 'mcp') }, orderBy: { createdAt: 'desc' } });
       return { enabled: !!s?.mcpEnabled, allowWrite: s?.mcpAllowWrite ?? true, url: resourceFor(ctx().tenant!.slug), connections: grants.map(view) };
     });
   }
@@ -28,7 +28,7 @@ export class AiConnectionsController {
   @Delete('me/:id')
   revokeMine(@Param('id') id: string) {
     return this.db.tenant(async (tx) => {
-      const g = await tx.mcpGrant.findFirst({ where: { id, userId: auth().userId, revokedAt: null } });
+      const g = await tx.mcpGrant.findFirst({ where: { id, userId: auth().userId, revokedAt: null, ...onlyKind(ctx().tenant!.slug, 'mcp') } });
       if (!g) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       await tx.mcpGrant.update({ where: { id }, data: { revokedAt: new Date(), revokedReason: 'revoked_by_user' } });
       await this.db.audit(tx, { entity: 'mcp_grant', entityId: id, action: 'mcp.revoked', oldValue: { client: g.clientName, userId: g.userId } });
@@ -41,7 +41,7 @@ export class AiConnectionsController {
   all() {
     return this.db.tenant(async (tx) => {
       const s = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
-      const grants = await tx.mcpGrant.findMany({ where: { revokedAt: null, refreshExpiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' }, take: 500 });
+      const grants = await tx.mcpGrant.findMany({ where: { revokedAt: null, refreshExpiresAt: { gt: new Date() }, ...onlyKind(ctx().tenant!.slug, 'mcp') }, orderBy: { createdAt: 'desc' }, take: 500 });
       const users = new Map((await tx.user.findMany({ where: { id: { in: grants.map((g) => g.userId) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
       return { enabled: !!s?.mcpEnabled, allowWrite: s?.mcpAllowWrite ?? true, url: resourceFor(ctx().tenant!.slug), connections: grants.map((g) => ({ ...view(g), user: users.get(g.userId) ?? 'Former user' })) };
     });
@@ -56,7 +56,7 @@ export class AiConnectionsController {
       const old = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
       await tx.organizationSetting.upsert({ where: { tenantId: tenantId() }, create: { tenantId: tenantId(), ...input }, update: input });
       let ended = 0;
-      if (input.mcpEnabled === false) ended = (await tx.mcpGrant.updateMany({ where: { revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'switched_off' } })).count;
+      if (input.mcpEnabled === false) ended = (await tx.mcpGrant.updateMany({ where: { revokedAt: null, ...onlyKind(ctx().tenant!.slug, 'mcp') }, data: { revokedAt: new Date(), revokedReason: 'switched_off' } })).count;
       await this.db.audit(tx, { entity: 'organization_setting', entityId: tenantId(), action: 'mcp.settings_changed', oldValue: { mcpEnabled: old?.mcpEnabled ?? false, mcpAllowWrite: old?.mcpAllowWrite ?? true }, newValue: { ...input, ended } });
       return { ok: true, ended };
     });
@@ -66,7 +66,7 @@ export class AiConnectionsController {
   @RequirePermission('integrations.manage', 'ORGANIZATION')
   revoke(@Param('id') id: string) {
     return this.db.tenant(async (tx) => {
-      const g = await tx.mcpGrant.findFirst({ where: { id, revokedAt: null } });
+      const g = await tx.mcpGrant.findFirst({ where: { id, revokedAt: null, ...onlyKind(ctx().tenant!.slug, 'mcp') } });
       if (!g) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       await tx.mcpGrant.update({ where: { id }, data: { revokedAt: new Date(), revokedReason: 'revoked_by_admin' } });
       await this.db.audit(tx, { entity: 'mcp_grant', entityId: id, action: 'mcp.revoked', oldValue: { client: g.clientName, userId: g.userId } });

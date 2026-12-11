@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, ApiError, session } from '@/lib/api';
 
-interface Req { client: { name: string; site: string; verified: string | null }; organization: string; user: string; scopes: { value: string; label: string }[]; enabled: boolean; allowWrite: boolean }
+interface Req { kind?: 'mcp' | 'ext'; client: { name: string; site: string; verified: string | null }; organization: string; user: string; scopes: { value: string; label: string }[]; enabled: boolean; allowWrite: boolean }
 
 /** An AI assistant (Claude, ChatGPT…) asks to act as the signed-in person. Nothing is shared until they approve. */
 function Consent() {
@@ -40,8 +40,23 @@ function Consent() {
         <p className="small muted">UBOS</p>
         {!req && !err && <p className="muted">Loading…</p>}
         {err && <><div className="error">{err.text}</div>{err.signIn && <a className="btn" href={loginUrl}>Sign in</a>}</>}
-        {req && !req.enabled && <div className="error">Your administrator has not allowed AI assistants for {req.organization}. Ask them to switch it on in UBOS → AI assistants.</div>}
-        {req && req.enabled && (
+        {req && !req.enabled && <div className="error">{req.kind === 'ext' ? <>Your administrator has switched off the browser extension for {req.organization}.</> : <>Your administrator has not allowed AI assistants for {req.organization}. Ask them to switch it on in UBOS → AI assistants.</>}</div>}
+        {req && req.enabled && req.kind === 'ext' && (
+          <>
+            <h1 className="consent-h">Connect the <b>UBOS browser extension</b>?</h1>
+            <p className="small muted">It will be sent back to <b>{req.client.site}</b> (your browser). Only continue if you just clicked Connect in the UBOS extension.</p>
+            <ul className="consent-list">
+              <li>✓ Look up people from LinkedIn, Gmail and WhatsApp Web among the leads <b>{req.user}</b> can see in <b>{req.organization}</b></li>
+              <li>✓ Save leads, notes and follow-ups as you</li>
+            </ul>
+            <p className="small muted">It gets exactly your UBOS permissions, never more. You can sign it out at any time in UBOS → Browser extension. Changing your password signs it out too.</p>
+            <div className="row">
+              <button className="btn" disabled={busy} onClick={() => decide(true)}>Connect</button>
+              <button className="btn ghost" disabled={busy} onClick={() => decide(false)}>Cancel</button>
+            </div>
+          </>
+        )}
+        {req && req.enabled && req.kind !== 'ext' && (
           <>
             <h1 className="consent-h">Allow <b>{req.client.name}</b> to use UBOS as you?</h1>
             <p className="small muted">It will be sent back to <b>{req.client.site}</b>{req.client.verified ? <> (identified by {req.client.verified})</> : null}. Only continue if you started this from that assistant.</p>
