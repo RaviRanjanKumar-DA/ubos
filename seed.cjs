@@ -1884,6 +1884,10 @@ var require_permissions = __commonJS({
       "crm.order.dispatch": "Pack and dispatch orders, and mark dispatches delivered or returned",
       "inventory.view": "See stock per product and location, stock moves and low-stock lists",
       "inventory.manage": "Receive, adjust and transfer stock; stock locations and reorder levels",
+      "project.view": "See projects, their tasks, milestones and hours (own = projects you are on)",
+      "project.manage": "Create projects (also from won leads); manage members, milestones and tasks",
+      "project.time.log": "Log your own hours on projects you are a member of",
+      "project.time.approve": "Approve or reject timesheets and bill approved hours to an invoice",
       "crm.contract.manage": "Contract templates; make contracts from leads and send them for e-signature",
       "marketing.manage": "Email campaigns and landing pages of a business line",
       "crm.form.manage": "Web forms of a business line (hosted page and embed code)",
@@ -1959,7 +1963,8 @@ var require_permissions = __commonJS({
       { label: "Custom modules", prefix: "custom." },
       { label: "Partners & dealers", prefix: "partner." },
       { label: "Security & compliance", prefix: "compliance." },
-      { label: "Inventory", prefix: "inventory." }
+      { label: "Inventory", prefix: "inventory." },
+      { label: "Projects & time", prefix: "project." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -2001,6 +2006,10 @@ var require_permissions = __commonJS({
       "crm.order.dispatch": "module.crm",
       "inventory.view": "module.crm",
       "inventory.manage": "module.crm",
+      "project.view": "module.crm",
+      "project.manage": "module.crm",
+      "project.time.log": "module.crm",
+      "project.time.approve": "module.crm",
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.crm",
       "crm.automation.manage": "module.workflows",
@@ -2078,6 +2087,10 @@ var require_permissions = __commonJS({
           { key: "crm.order.dispatch", scope: "WORKSPACE" },
           { key: "inventory.view", scope: "WORKSPACE" },
           { key: "inventory.manage", scope: "WORKSPACE" },
+          { key: "project.view", scope: "WORKSPACE" },
+          { key: "project.manage", scope: "WORKSPACE" },
+          { key: "project.time.log", scope: "WORKSPACE" },
+          { key: "project.time.approve", scope: "WORKSPACE" },
           { key: "crm.form.manage", scope: "WORKSPACE" },
           { key: "crm.call.recording", scope: "WORKSPACE" },
           { key: "crm.campaign.manage", scope: "WORKSPACE" },
@@ -2138,6 +2151,9 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "TEAM" },
           { key: "crm.order.manage", scope: "TEAM" },
           { key: "inventory.view", scope: "TEAM" },
+          { key: "project.view", scope: "TEAM" },
+          { key: "project.time.log", scope: "TEAM" },
+          { key: "project.time.approve", scope: "TEAM" },
           { key: "crm.call.recording", scope: "TEAM" },
           { key: "crm.campaign.manage", scope: "TEAM" },
           { key: "crm.list.manage", scope: "TEAM" },
@@ -2178,6 +2194,8 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "OWN" },
           { key: "crm.order.manage", scope: "OWN" },
           { key: "inventory.view", scope: "OWN" },
+          { key: "project.view", scope: "OWN" },
+          { key: "project.time.log", scope: "OWN" },
           { key: "crm.call.recording", scope: "OWN" },
           { key: "support.ticket.view", scope: "OWN" },
           { key: "custom.record.view", scope: "OWN" },
@@ -2211,6 +2229,7 @@ var require_permissions = __commonJS({
           { key: "custom.record.edit", scope: "ORGANIZATION", isDeny: true },
           { key: "crm.order.view", scope: "ORGANIZATION" },
           { key: "inventory.view", scope: "ORGANIZATION" },
+          { key: "project.view", scope: "ORGANIZATION" },
           { key: "custom.record.delete", scope: "ORGANIZATION", isDeny: true },
           { key: "partner.view", scope: "ORGANIZATION" },
           { key: "partner.manage", scope: "ORGANIZATION", isDeny: true },
@@ -6727,6 +6746,78 @@ var require_orders = __commonJS({
   }
 });
 
+// packages/shared/dist/projects.js
+var require_projects = __commonJS({
+  "packages/shared/dist/projects.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PROJECT_TASK_LABELS = exports2.PROJECT_STATUS_LABELS = exports2.TIME_STATUSES = exports2.PROJECT_TASK_STATUSES = exports2.PROJECT_STATUSES = void 0;
+    exports2.validDay = validDay;
+    exports2.weekStart = weekStart;
+    exports2.weekDays = weekDays;
+    exports2.workDateProblem = workDateProblem;
+    exports2.hoursLabel = hoursLabel;
+    exports2.budgetUsedPct = budgetUsedPct;
+    exports2.billingLines = billingLines;
+    exports2.PROJECT_STATUSES = ["planning", "active", "on_hold", "done", "cancelled"];
+    exports2.PROJECT_TASK_STATUSES = ["todo", "doing", "review", "done"];
+    exports2.TIME_STATUSES = ["draft", "submitted", "approved", "rejected"];
+    exports2.PROJECT_STATUS_LABELS = { planning: "Planning", active: "Active", on_hold: "On hold", done: "Done", cancelled: "Cancelled" };
+    exports2.PROJECT_TASK_LABELS = { todo: "To do", doing: "Doing", review: "Review", done: "Done" };
+    var DAY = 864e5;
+    var isoDay = /^\d{4}-\d{2}-\d{2}$/;
+    function validDay(s) {
+      if (!isoDay.test(s))
+        return false;
+      const d = /* @__PURE__ */ new Date(`${s}T00:00:00Z`);
+      return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+    }
+    function weekStart(day) {
+      const d = /* @__PURE__ */ new Date(`${day}T00:00:00Z`);
+      const back = (d.getUTCDay() + 6) % 7;
+      return new Date(d.getTime() - back * DAY).toISOString().slice(0, 10);
+    }
+    function weekDays(monday) {
+      const d = (/* @__PURE__ */ new Date(`${monday}T00:00:00Z`)).getTime();
+      return Array.from({ length: 7 }, (_, i) => new Date(d + i * DAY).toISOString().slice(0, 10));
+    }
+    function workDateProblem(day, today, backDays = 45) {
+      if (!validDay(day))
+        return "Choose a valid date";
+      if (day > today)
+        return "Time cannot be logged for a future date";
+      const age = ((/* @__PURE__ */ new Date(`${today}T00:00:00Z`)).getTime() - (/* @__PURE__ */ new Date(`${day}T00:00:00Z`)).getTime()) / DAY;
+      if (age > backDays)
+        return `Time older than ${backDays} days cannot be logged`;
+      return null;
+    }
+    function hoursLabel(minutes) {
+      const h = Math.floor(minutes / 60), m = minutes % 60;
+      return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`;
+    }
+    function budgetUsedPct(minutes, budgetHours) {
+      return budgetHours && budgetHours > 0 ? Math.round(minutes / (budgetHours * 60) * 100) : null;
+    }
+    function billingLines(entries) {
+      const groups = /* @__PURE__ */ new Map();
+      const unpriced = [];
+      for (const e of entries) {
+        if (!e.ratePaise || e.ratePaise <= 0) {
+          unpriced.push(e.id);
+          continue;
+        }
+        const k = `${e.userId}:${e.ratePaise}`;
+        const g = groups.get(k) ?? { userName: e.userName, ratePaise: e.ratePaise, minutes: 0, ids: [] };
+        g.minutes += e.minutes;
+        g.ids.push(e.id);
+        groups.set(k, g);
+      }
+      const lines = [...groups.values()].map((g) => ({ description: `${g.userName}: ${hoursLabel(g.minutes)} @ \u20B9${(g.ratePaise / 100).toLocaleString("en-IN")}/h`, minutes: g.minutes, ratePaise: g.ratePaise, amountPaise: Math.round(g.minutes * g.ratePaise / 60), ids: g.ids }));
+      return { lines, unpriced };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -6793,6 +6884,7 @@ var require_dist = __commonJS({
     __exportStar(require_mcp(), exports2);
     __exportStar(require_compliance(), exports2);
     __exportStar(require_orders(), exports2);
+    __exportStar(require_projects(), exports2);
   }
 });
 

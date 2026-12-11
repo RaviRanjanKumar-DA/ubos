@@ -70384,6 +70384,10 @@ var require_permissions = __commonJS({
       "crm.order.dispatch": "Pack and dispatch orders, and mark dispatches delivered or returned",
       "inventory.view": "See stock per product and location, stock moves and low-stock lists",
       "inventory.manage": "Receive, adjust and transfer stock; stock locations and reorder levels",
+      "project.view": "See projects, their tasks, milestones and hours (own = projects you are on)",
+      "project.manage": "Create projects (also from won leads); manage members, milestones and tasks",
+      "project.time.log": "Log your own hours on projects you are a member of",
+      "project.time.approve": "Approve or reject timesheets and bill approved hours to an invoice",
       "crm.contract.manage": "Contract templates; make contracts from leads and send them for e-signature",
       "marketing.manage": "Email campaigns and landing pages of a business line",
       "crm.form.manage": "Web forms of a business line (hosted page and embed code)",
@@ -70459,7 +70463,8 @@ var require_permissions = __commonJS({
       { label: "Custom modules", prefix: "custom." },
       { label: "Partners & dealers", prefix: "partner." },
       { label: "Security & compliance", prefix: "compliance." },
-      { label: "Inventory", prefix: "inventory." }
+      { label: "Inventory", prefix: "inventory." },
+      { label: "Projects & time", prefix: "project." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -70501,6 +70506,10 @@ var require_permissions = __commonJS({
       "crm.order.dispatch": "module.crm",
       "inventory.view": "module.crm",
       "inventory.manage": "module.crm",
+      "project.view": "module.crm",
+      "project.manage": "module.crm",
+      "project.time.log": "module.crm",
+      "project.time.approve": "module.crm",
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.crm",
       "crm.automation.manage": "module.workflows",
@@ -70578,6 +70587,10 @@ var require_permissions = __commonJS({
           { key: "crm.order.dispatch", scope: "WORKSPACE" },
           { key: "inventory.view", scope: "WORKSPACE" },
           { key: "inventory.manage", scope: "WORKSPACE" },
+          { key: "project.view", scope: "WORKSPACE" },
+          { key: "project.manage", scope: "WORKSPACE" },
+          { key: "project.time.log", scope: "WORKSPACE" },
+          { key: "project.time.approve", scope: "WORKSPACE" },
           { key: "crm.form.manage", scope: "WORKSPACE" },
           { key: "crm.call.recording", scope: "WORKSPACE" },
           { key: "crm.campaign.manage", scope: "WORKSPACE" },
@@ -70638,6 +70651,9 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "TEAM" },
           { key: "crm.order.manage", scope: "TEAM" },
           { key: "inventory.view", scope: "TEAM" },
+          { key: "project.view", scope: "TEAM" },
+          { key: "project.time.log", scope: "TEAM" },
+          { key: "project.time.approve", scope: "TEAM" },
           { key: "crm.call.recording", scope: "TEAM" },
           { key: "crm.campaign.manage", scope: "TEAM" },
           { key: "crm.list.manage", scope: "TEAM" },
@@ -70678,6 +70694,8 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "OWN" },
           { key: "crm.order.manage", scope: "OWN" },
           { key: "inventory.view", scope: "OWN" },
+          { key: "project.view", scope: "OWN" },
+          { key: "project.time.log", scope: "OWN" },
           { key: "crm.call.recording", scope: "OWN" },
           { key: "support.ticket.view", scope: "OWN" },
           { key: "custom.record.view", scope: "OWN" },
@@ -70711,6 +70729,7 @@ var require_permissions = __commonJS({
           { key: "custom.record.edit", scope: "ORGANIZATION", isDeny: true },
           { key: "crm.order.view", scope: "ORGANIZATION" },
           { key: "inventory.view", scope: "ORGANIZATION" },
+          { key: "project.view", scope: "ORGANIZATION" },
           { key: "custom.record.delete", scope: "ORGANIZATION", isDeny: true },
           { key: "partner.view", scope: "ORGANIZATION" },
           { key: "partner.manage", scope: "ORGANIZATION", isDeny: true },
@@ -75227,6 +75246,78 @@ var require_orders = __commonJS({
   }
 });
 
+// packages/shared/dist/projects.js
+var require_projects = __commonJS({
+  "packages/shared/dist/projects.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PROJECT_TASK_LABELS = exports2.PROJECT_STATUS_LABELS = exports2.TIME_STATUSES = exports2.PROJECT_TASK_STATUSES = exports2.PROJECT_STATUSES = void 0;
+    exports2.validDay = validDay;
+    exports2.weekStart = weekStart;
+    exports2.weekDays = weekDays;
+    exports2.workDateProblem = workDateProblem;
+    exports2.hoursLabel = hoursLabel;
+    exports2.budgetUsedPct = budgetUsedPct;
+    exports2.billingLines = billingLines;
+    exports2.PROJECT_STATUSES = ["planning", "active", "on_hold", "done", "cancelled"];
+    exports2.PROJECT_TASK_STATUSES = ["todo", "doing", "review", "done"];
+    exports2.TIME_STATUSES = ["draft", "submitted", "approved", "rejected"];
+    exports2.PROJECT_STATUS_LABELS = { planning: "Planning", active: "Active", on_hold: "On hold", done: "Done", cancelled: "Cancelled" };
+    exports2.PROJECT_TASK_LABELS = { todo: "To do", doing: "Doing", review: "Review", done: "Done" };
+    var DAY = 864e5;
+    var isoDay = /^\d{4}-\d{2}-\d{2}$/;
+    function validDay(s) {
+      if (!isoDay.test(s))
+        return false;
+      const d = /* @__PURE__ */ new Date(`${s}T00:00:00Z`);
+      return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+    }
+    function weekStart(day) {
+      const d = /* @__PURE__ */ new Date(`${day}T00:00:00Z`);
+      const back = (d.getUTCDay() + 6) % 7;
+      return new Date(d.getTime() - back * DAY).toISOString().slice(0, 10);
+    }
+    function weekDays(monday) {
+      const d = (/* @__PURE__ */ new Date(`${monday}T00:00:00Z`)).getTime();
+      return Array.from({ length: 7 }, (_, i) => new Date(d + i * DAY).toISOString().slice(0, 10));
+    }
+    function workDateProblem(day, today, backDays = 45) {
+      if (!validDay(day))
+        return "Choose a valid date";
+      if (day > today)
+        return "Time cannot be logged for a future date";
+      const age = ((/* @__PURE__ */ new Date(`${today}T00:00:00Z`)).getTime() - (/* @__PURE__ */ new Date(`${day}T00:00:00Z`)).getTime()) / DAY;
+      if (age > backDays)
+        return `Time older than ${backDays} days cannot be logged`;
+      return null;
+    }
+    function hoursLabel(minutes) {
+      const h = Math.floor(minutes / 60), m = minutes % 60;
+      return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`;
+    }
+    function budgetUsedPct(minutes, budgetHours) {
+      return budgetHours && budgetHours > 0 ? Math.round(minutes / (budgetHours * 60) * 100) : null;
+    }
+    function billingLines(entries) {
+      const groups = /* @__PURE__ */ new Map();
+      const unpriced = [];
+      for (const e of entries) {
+        if (!e.ratePaise || e.ratePaise <= 0) {
+          unpriced.push(e.id);
+          continue;
+        }
+        const k = `${e.userId}:${e.ratePaise}`;
+        const g = groups.get(k) ?? { userName: e.userName, ratePaise: e.ratePaise, minutes: 0, ids: [] };
+        g.minutes += e.minutes;
+        g.ids.push(e.id);
+        groups.set(k, g);
+      }
+      const lines = [...groups.values()].map((g) => ({ description: `${g.userName}: ${hoursLabel(g.minutes)} @ \u20B9${(g.ratePaise / 100).toLocaleString("en-IN")}/h`, minutes: g.minutes, ratePaise: g.ratePaise, amountPaise: Math.round(g.minutes * g.ratePaise / 60), ids: g.ids }));
+      return { lines, unpriced };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -75293,6 +75384,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_mcp(), exports2);
     __exportStar2(require_compliance(), exports2);
     __exportStar2(require_orders(), exports2);
+    __exportStar2(require_projects(), exports2);
   }
 });
 
@@ -140334,7 +140426,7 @@ var require_users = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/chat/projects.js
-var require_projects = __commonJS({
+var require_projects2 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/beta/organization/analytics/apps/chat/projects.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -140394,8 +140486,8 @@ var require_chat2 = __commonJS({
     exports2.Chat = void 0;
     var tslib_1 = require_tslib();
     var resource_1 = require_resource();
-    var ProjectsAPI = tslib_1.__importStar(require_projects());
-    var projects_1 = require_projects();
+    var ProjectsAPI = tslib_1.__importStar(require_projects2());
+    var projects_1 = require_projects2();
     var Chat = /* @__PURE__ */ (() => {
       class Chat2 extends resource_1.APIResource {
         constructor() {
@@ -140516,7 +140608,7 @@ var require_chat3 = __commonJS({
     Object.defineProperty(exports2, "Chat", { enumerable: true, get: function() {
       return chat_1.Chat;
     } });
-    var projects_1 = require_projects();
+    var projects_1 = require_projects2();
     Object.defineProperty(exports2, "Projects", { enumerable: true, get: function() {
       return projects_1.Projects;
     } });
@@ -144912,7 +145004,7 @@ var require_data_controls = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/beta/organization/providers/google/projects/projects.js
-var require_projects2 = __commonJS({
+var require_projects3 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/beta/organization/providers/google/projects/projects.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -144943,8 +145035,8 @@ var require_google = __commonJS({
     exports2.Google = void 0;
     var tslib_1 = require_tslib();
     var resource_1 = require_resource();
-    var ProjectsAPI = tslib_1.__importStar(require_projects2());
-    var projects_1 = require_projects2();
+    var ProjectsAPI = tslib_1.__importStar(require_projects3());
+    var projects_1 = require_projects3();
     var Google = /* @__PURE__ */ (() => {
       class Google2 extends resource_1.APIResource {
         constructor() {
@@ -147699,7 +147791,7 @@ var require_federation2 = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/beta/organization/providers/google/projects/index.js
-var require_projects3 = __commonJS({
+var require_projects4 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/beta/organization/providers/google/projects/index.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -147708,7 +147800,7 @@ var require_projects3 = __commonJS({
     Object.defineProperty(exports2, "DataControls", { enumerable: true, get: function() {
       return data_controls_1.DataControls;
     } });
-    var projects_1 = require_projects2();
+    var projects_1 = require_projects3();
     Object.defineProperty(exports2, "Projects", { enumerable: true, get: function() {
       return projects_1.Projects;
     } });
@@ -147725,7 +147817,7 @@ var require_google2 = __commonJS({
     Object.defineProperty(exports2, "Google", { enumerable: true, get: function() {
       return google_1.Google;
     } });
-    var index_1 = require_projects3();
+    var index_1 = require_projects4();
     Object.defineProperty(exports2, "Projects", { enumerable: true, get: function() {
       return index_1.Projects;
     } });
@@ -155373,7 +155465,7 @@ var require_users4 = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/organization/analytics/apps/chat/projects.js
-var require_projects4 = __commonJS({
+var require_projects5 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/organization/analytics/apps/chat/projects.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -155432,8 +155524,8 @@ var require_chat4 = __commonJS({
     exports2.Chat = void 0;
     var tslib_1 = require_tslib();
     var resource_1 = require_resource();
-    var ProjectsAPI = tslib_1.__importStar(require_projects4());
-    var projects_1 = require_projects4();
+    var ProjectsAPI = tslib_1.__importStar(require_projects5());
+    var projects_1 = require_projects5();
     var Chat = /* @__PURE__ */ (() => {
       class Chat2 extends resource_1.APIResource {
         constructor() {
@@ -174931,6 +175023,693 @@ var require_inventory_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/projects/projects.controller.js
+var require_projects_controller = __commonJS({
+  "apps/api/dist/modules/projects/projects.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ProjectsController = void 0;
+    exports2.projectScope = projectScope;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var scope_1 = require_scope();
+    var notify_1 = require_notify();
+    var lead_ops_1 = require_lead_ops();
+    var invoices_controller_1 = require_invoices_controller();
+    var VIEW = "project.view";
+    var MANAGE = "project.manage";
+    var LOG = "project.time.log";
+    var APPROVE = "project.time.approve";
+    var id = zod_1.z.string().uuid();
+    var day = zod_1.z.string().refine(shared_12.validDay, "Use a date like 2026-12-31");
+    var rate = zod_1.z.number().int().min(0).max(1e7);
+    var ProjectIn = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(120),
+      description: zod_1.z.string().trim().max(4e3).nullable().optional(),
+      leadId: id.nullable().optional(),
+      ownerId: id.optional(),
+      status: zod_1.z.enum(["planning", "active", "on_hold", "done", "cancelled"]).optional(),
+      startOn: day.nullable().optional(),
+      dueOn: day.nullable().optional(),
+      budgetHours: zod_1.z.number().int().min(1).max(1e5).nullable().optional(),
+      billable: zod_1.z.boolean().optional(),
+      hourlyRatePaise: rate.nullable().optional(),
+      memberIds: zod_1.z.array(id).max(50).optional()
+    }).strict();
+    var ProjectEdit = ProjectIn.omit({ leadId: true, memberIds: true }).partial().strict();
+    var MemberIn = zod_1.z.object({ userId: id, hourlyRatePaise: rate.nullable().optional() }).strict();
+    var MilestoneIn = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), dueOn: day.nullable().optional(), done: zod_1.z.boolean().optional() }).strict();
+    var TaskIn = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(200), description: zod_1.z.string().trim().max(4e3).nullable().optional(), assigneeId: id.nullable().optional(), milestoneId: id.nullable().optional(), dueOn: day.nullable().optional(), estimateHours: zod_1.z.number().min(0).max(1e4).nullable().optional(), status: zod_1.z.enum(["todo", "doing", "review", "done"]).optional() }).strict();
+    var TimeIn = zod_1.z.object({ projectId: id, taskId: id.nullable().optional(), workDate: day, minutes: zod_1.z.number().int().min(5).max(1440), note: zod_1.z.string().trim().max(1e3).nullable().optional(), billable: zod_1.z.boolean().optional() }).strict();
+    var TimeEdit = TimeIn.omit({ projectId: true }).partial().strict();
+    var Ids = zod_1.z.object({ ids: zod_1.z.array(id).min(1).max(500) }).strict();
+    var Reject = Ids.extend({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["open", "all", "planning", "active", "on_hold", "done", "cancelled"]).default("open"), q: zod_1.z.string().trim().max(80).optional() }).strict();
+    var Invoice = zod_1.z.object({ gstBp: zod_1.z.number().int().refine((n) => shared_12.GST_RATES_BP.includes(n), "Choose a GST rate").default(1800), hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/).nullable().optional() }).strict();
+    var todayIst = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    async function peopleIn(tx, scope) {
+      const me = (0, context_12.auth)().userId;
+      const people = [me, ...await (0, scope_1.coveredUserIds)(tx, me)];
+      if (scope === "OWN")
+        return people;
+      const u = await tx.user.findUnique({ where: { id: me }, include: { team: { include: { department: true } } } });
+      if (!u?.team)
+        return people;
+      const teamWhere = scope === "TEAM" ? { id: u.team.id } : scope === "DEPARTMENT" ? { departmentId: u.team.departmentId } : { department: { branchId: u.team.department.branchId } };
+      return [...people, ...(await tx.user.findMany({ where: { team: teamWhere }, select: { id: true } })).map((x) => x.id)];
+    }
+    async function projectScope(tx, perm) {
+      const a = (0, context_12.auth)();
+      const scope = a.permissions[perm];
+      if (!scope)
+        return { id: "__none__" };
+      const base = a.workspaceId ? { workspaceId: a.workspaceId } : { workspaceId: { in: a.accessibleWorkspaceIds } };
+      if (scope === "WORKSPACE" || scope === "ORGANIZATION")
+        return base;
+      const people = await peopleIn(tx, scope);
+      return { ...base, OR: [{ ownerId: { in: people } }, { members: { some: { userId: { in: people } } } }] };
+    }
+    var ProjectsController = class ProjectsController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async find(tx, projectId, perm) {
+        const p = id.safeParse(projectId).success ? await tx.project.findFirst({ where: { AND: [{ id: projectId }, await projectScope(tx, perm)] }, include: { members: true } }) : null;
+        if (!p)
+          throw new common_12.NotFoundException({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
+        return p;
+      }
+      /** Owners and members must be active people who can open the project's business line. */
+      async people(tx, workspaceId, ids) {
+        const uniq = [...new Set(ids)];
+        if (!uniq.length)
+          return [];
+        const ok = await tx.user.findMany({ where: { id: { in: uniq }, isActive: true, roles: { some: { OR: [{ workspaceId }, { workspaceId: null }] } } }, select: { id: true, name: true } });
+        if (ok.length !== uniq.length)
+          throw new common_12.BadRequestException({ code: "INVALID_PERSON", message: "Someone chosen is not active or cannot open this business line" });
+        return ok;
+      }
+      async nextCode(tx) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PRJ:${(0, context_12.tenantId)()}`}))`;
+        const prefix = `PRJ-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
+        return `${prefix}${String(await tx.project.count({ where: { code: { startsWith: prefix } } }) + 1).padStart(4, "0")}`;
+      }
+      // ── Projects ──
+      /** People who can be put on a project of the current business line. */
+      peopleList() {
+        const ws = (0, context_12.auth)().workspaceId;
+        if (!ws)
+          throw new common_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }] } } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1e3 }));
+      }
+      list(query) {
+        const q = (0, errors_1.parse)(ListQ, query);
+        return this.db.tenant(async (tx) => {
+          const where = { AND: [await projectScope(tx, VIEW)] };
+          if (q.status === "open")
+            where.status = { in: ["planning", "active", "on_hold"] };
+          else if (q.status !== "all")
+            where.status = q.status;
+          if (q.q)
+            where.OR = [{ name: { contains: q.q, mode: "insensitive" } }, { code: { contains: q.q.toUpperCase() } }];
+          const rows = await tx.project.findMany({ where, orderBy: { createdAt: "desc" }, take: 300 });
+          const ids = rows.map((r) => r.id);
+          const [mins, tasks, owners] = await Promise.all([
+            tx.timeEntry.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, status: { in: ["submitted", "approved"] } }, _sum: { minutes: true } }),
+            tx.projectTask.groupBy({ by: ["projectId", "status"], where: { projectId: { in: ids } }, _count: true }),
+            tx.user.findMany({ where: { id: { in: rows.map((r) => r.ownerId) } }, select: { id: true, name: true } })
+          ]);
+          return rows.map((p) => {
+            const m = mins.find((x) => x.projectId === p.id)?._sum.minutes ?? 0;
+            const t = tasks.filter((x) => x.projectId === p.id);
+            return { id: p.id, code: p.code, name: p.name, status: p.status, dueOn: p.dueOn, owner: owners.find((o) => o.id === p.ownerId)?.name ?? null, minutes: m, budgetHours: p.budgetHours, budgetPct: (0, shared_12.budgetUsedPct)(m, p.budgetHours), tasksOpen: t.filter((x) => x.status !== "done").reduce((n, x) => n + x._count, 0), tasksDone: t.filter((x) => x.status === "done").reduce((n, x) => n + x._count, 0) };
+          });
+        });
+      }
+      create(body) {
+        const input = (0, errors_1.parse)(ProjectIn, body);
+        return this.db.tenant(async (tx) => {
+          let workspaceId = (0, context_12.auth)().workspaceId, customerId = null;
+          let lead = null;
+          if (input.leadId) {
+            lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] } });
+            if (!lead)
+              throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+            workspaceId = lead.workspaceId;
+            customerId = lead.customerId;
+          }
+          if (!workspaceId)
+            throw new common_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+          if (!(0, context_12.auth)().accessibleWorkspaceIds.includes(workspaceId))
+            throw new common_12.ForbiddenException({ code: "FORBIDDEN", message: "Not your business line" });
+          const ownerId = input.ownerId ?? (0, context_12.auth)().userId;
+          await this.people(tx, workspaceId, [ownerId, ...input.memberIds ?? []]);
+          if (input.startOn && input.dueOn && input.dueOn < input.startOn)
+            throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The due date is before the start" });
+          const p = await tx.project.create({
+            data: {
+              tenantId: (0, context_12.tenantId)(),
+              workspaceId,
+              code: await this.nextCode(tx),
+              name: input.name,
+              description: input.description ?? null,
+              leadId: lead?.id ?? null,
+              customerId,
+              status: input.status ?? "active",
+              ownerId,
+              startOn: input.startOn ?? null,
+              dueOn: input.dueOn ?? null,
+              budgetHours: input.budgetHours ?? null,
+              billable: input.billable ?? true,
+              hourlyRatePaise: input.hourlyRatePaise ?? null,
+              createdById: (0, context_12.auth)().userId,
+              members: { create: [.../* @__PURE__ */ new Set([ownerId, ...input.memberIds ?? []])].map((userId) => ({ tenantId: (0, context_12.tenantId)(), userId })) }
+            }
+          });
+          if (lead)
+            await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_12.auth)().userId, { type: "remark", remark: `Project ${p.code} started: ${p.name}` }) });
+          await (0, notify_1.notify)(tx, [ownerId, ...input.memberIds ?? []], { type: "project", title: `You are on project ${p.code}: ${p.name}`, link: `/app/projects/${p.id}` });
+          await this.db.audit(tx, { workspaceId, entity: "project", entityId: p.id, action: "project.created", newValue: { code: p.code, name: p.name, leadId: p.leadId } });
+          return p;
+        });
+      }
+      one(projectId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, VIEW);
+          const a = (0, context_12.auth)().permissions;
+          const canManage = !!a[MANAGE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, MANAGE)] }, select: { id: true } });
+          const canApprove = !!a[APPROVE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, APPROVE)] }, select: { id: true } });
+          const [milestones, tasks, time, users, lead] = await Promise.all([
+            tx.projectMilestone.findMany({ where: { projectId: p.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
+            tx.projectTask.findMany({ where: { projectId: p.id }, orderBy: [{ status: "asc" }, { position: "asc" }, { createdAt: "asc" }] }),
+            tx.timeEntry.groupBy({ by: ["userId", "status"], where: { projectId: p.id }, _sum: { minutes: true } }),
+            tx.user.findMany({ where: { id: { in: [p.ownerId, ...p.members.map((m) => m.userId)] } }, select: { id: true, name: true } }),
+            p.leadId ? tx.lead.findUnique({ where: { id: p.leadId }, select: { id: true, customer: { select: { name: true } } } }) : null
+          ]);
+          const name = (uid) => users.find((u) => u.id === uid)?.name ?? null;
+          const logged = time.filter((t) => t.status === "submitted" || t.status === "approved").reduce((n, t) => n + (t._sum.minutes ?? 0), 0);
+          return {
+            ...p,
+            owner: name(p.ownerId),
+            lead: lead ? { id: lead.id, name: lead.customer.name } : null,
+            hourlyRatePaise: canManage || canApprove ? p.hourlyRatePaise : void 0,
+            members: p.members.map((m) => ({ userId: m.userId, name: name(m.userId), hourlyRatePaise: canManage || canApprove ? m.hourlyRatePaise : void 0 })),
+            milestones,
+            tasks: tasks.map((t) => ({ ...t, assignee: name(t.assigneeId) })),
+            time: { minutes: logged, budgetPct: (0, shared_12.budgetUsedPct)(logged, p.budgetHours), byPerson: p.members.map((m) => ({ name: name(m.userId), minutes: time.filter((t) => t.userId === m.userId && t.status !== "rejected").reduce((n, t) => n + (t._sum.minutes ?? 0), 0) })) },
+            can: { manage: canManage, approve: canApprove, log: !!a[LOG] && p.members.some((m) => m.userId === (0, context_12.auth)().userId), invoice: canApprove && !!a["finance.invoice.manage"] && !!p.leadId }
+          };
+        });
+      }
+      update(projectId, body) {
+        const input = (0, errors_1.parse)(ProjectEdit, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          if (input.ownerId)
+            await this.people(tx, p.workspaceId, [input.ownerId]);
+          const startOn = input.startOn === void 0 ? p.startOn : input.startOn, dueOn = input.dueOn === void 0 ? p.dueOn : input.dueOn;
+          if (startOn && dueOn && dueOn < startOn)
+            throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The due date is before the start" });
+          const u = await tx.project.update({ where: { id: p.id }, data: input });
+          if (input.ownerId && !p.members.some((m) => m.userId === input.ownerId))
+            await tx.projectMember.create({ data: { tenantId: (0, context_12.tenantId)(), projectId: p.id, userId: input.ownerId } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.updated", oldValue: { status: p.status, ownerId: p.ownerId }, newValue: input });
+          return u;
+        });
+      }
+      addMember(projectId, body) {
+        const input = (0, errors_1.parse)(MemberIn, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          await this.people(tx, p.workspaceId, [input.userId]);
+          const m = await tx.projectMember.upsert({ where: { projectId_userId: { projectId: p.id, userId: input.userId } }, create: { tenantId: (0, context_12.tenantId)(), projectId: p.id, userId: input.userId, hourlyRatePaise: input.hourlyRatePaise ?? null }, update: { hourlyRatePaise: input.hourlyRatePaise ?? null } });
+          await (0, notify_1.notify)(tx, [input.userId], { type: "project", title: `You are on project ${p.code}: ${p.name}`, link: `/app/projects/${p.id}` });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.member_added", newValue: { userId: input.userId } });
+          return m;
+        });
+      }
+      removeMember(projectId, userId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          if (userId === p.ownerId)
+            throw new common_12.BadRequestException({ code: "IS_OWNER", message: "Choose another owner first" });
+          const r = await tx.projectMember.deleteMany({ where: { projectId: p.id, userId } });
+          if (!r.count)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not on this project" });
+          await tx.projectTask.updateMany({ where: { projectId: p.id, assigneeId: userId, status: { not: "done" } }, data: { assigneeId: null } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.member_removed", oldValue: { userId } });
+          return { ok: true };
+        });
+      }
+      addMilestone(projectId, body) {
+        const input = (0, errors_1.parse)(MilestoneIn, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          return tx.projectMilestone.create({ data: { tenantId: (0, context_12.tenantId)(), projectId: p.id, name: input.name, dueOn: input.dueOn ?? null, doneAt: input.done ? /* @__PURE__ */ new Date() : null, position: await tx.projectMilestone.count({ where: { projectId: p.id } }) } });
+        });
+      }
+      editMilestone(milestoneId, body) {
+        const input = (0, errors_1.parse)(MilestoneIn.partial(), body);
+        return this.db.tenant(async (tx) => {
+          const m = id.safeParse(milestoneId).success ? await tx.projectMilestone.findUnique({ where: { id: milestoneId } }) : null;
+          if (!m)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Milestone not found" });
+          const p = await this.find(tx, m.projectId, MANAGE);
+          const { done, ...rest } = input;
+          const u = await tx.projectMilestone.update({ where: { id: m.id }, data: { ...rest, ...done === void 0 ? {} : { doneAt: done ? m.doneAt ?? /* @__PURE__ */ new Date() : null } } });
+          if (done && !m.doneAt)
+            await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.milestone_done", newValue: { milestone: m.name } });
+          return u;
+        });
+      }
+      addTask(projectId, body) {
+        const input = (0, errors_1.parse)(TaskIn, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          await this.checkTaskRefs(tx, p, input);
+          const t = await tx.projectTask.create({ data: { tenantId: (0, context_12.tenantId)(), projectId: p.id, title: input.title, description: input.description ?? null, assigneeId: input.assigneeId ?? null, milestoneId: input.milestoneId ?? null, dueOn: input.dueOn ?? null, estimateHours: input.estimateHours ?? null, status: input.status ?? "todo", completedAt: input.status === "done" ? /* @__PURE__ */ new Date() : null, createdById: (0, context_12.auth)().userId, position: await tx.projectTask.count({ where: { projectId: p.id } }) } });
+          if (t.assigneeId)
+            await (0, notify_1.notify)(tx, [t.assigneeId], { type: "project", title: `New task on ${p.code}: ${t.title}`, link: `/app/projects/${p.id}` });
+          return t;
+        });
+      }
+      async checkTaskRefs(tx, p, input) {
+        if (input.assigneeId && !p.members.some((m) => m.userId === input.assigneeId))
+          throw new common_12.BadRequestException({ code: "NOT_A_MEMBER", message: "Add this person to the project first" });
+        if (input.milestoneId && !await tx.projectMilestone.findFirst({ where: { id: input.milestoneId, projectId: p.id } }))
+          throw new common_12.BadRequestException({ code: "NOT_FOUND", message: "Milestone not found on this project" });
+      }
+      /** Managers change anything; the person a task is assigned to may move its status. */
+      editTask(taskId, body) {
+        const input = (0, errors_1.parse)(TaskIn.partial(), body);
+        return this.db.tenant(async (tx) => {
+          const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
+          if (!t)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Task not found" });
+          const p = await this.find(tx, t.projectId, VIEW);
+          const manager = !!(0, context_12.auth)().permissions[MANAGE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, MANAGE)] }, select: { id: true } });
+          if (!manager) {
+            if (t.assigneeId !== (0, context_12.auth)().userId)
+              throw new common_12.ForbiddenException({ code: "FORBIDDEN", message: "Only the project manager or the person on this task can change it" });
+            if (Object.keys(input).some((k) => k !== "status"))
+              throw new common_12.ForbiddenException({ code: "FORBIDDEN", message: "You can only move your task between to do, doing, review and done" });
+          }
+          await this.checkTaskRefs(tx, p, input);
+          const u = await tx.projectTask.update({ where: { id: t.id }, data: { ...input, ...input.status ? { completedAt: input.status === "done" ? t.completedAt ?? /* @__PURE__ */ new Date() : null } : {} } });
+          if (input.assigneeId && input.assigneeId !== t.assigneeId)
+            await (0, notify_1.notify)(tx, [input.assigneeId], { type: "project", title: `Task on ${p.code}: ${u.title}`, link: `/app/projects/${p.id}` });
+          return u;
+        });
+      }
+      deleteTask(taskId) {
+        return this.db.tenant(async (tx) => {
+          const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
+          if (!t)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Task not found" });
+          await this.find(tx, t.projectId, MANAGE);
+          if (await tx.timeEntry.findFirst({ where: { taskId: t.id } }))
+            throw new common_12.BadRequestException({ code: "HAS_TIME", message: "Hours are logged on this task. Mark it done instead." });
+          await tx.projectTask.delete({ where: { id: t.id } });
+          return { ok: true };
+        });
+      }
+      // ── Time ──
+      /** My week: entries, and the projects I may log on. */
+      week(start) {
+        const monday = (0, shared_12.weekStart)(start && (0, shared_12.validDay)(start) ? start : todayIst());
+        const days = (0, shared_12.weekDays)(monday);
+        return this.db.tenant(async (tx) => {
+          const [entries, projects] = await Promise.all([
+            tx.timeEntry.findMany({ where: { userId: (0, context_12.auth)().userId, workDate: { gte: days[0], lte: days[6] } }, orderBy: [{ workDate: "asc" }, { createdAt: "asc" }] }),
+            tx.project.findMany({ where: { members: { some: { userId: (0, context_12.auth)().userId } }, status: { in: ["planning", "active"] }, workspaceId: { in: (0, context_12.auth)().accessibleWorkspaceIds } }, select: { id: true, code: true, name: true, billable: true, tasks: { where: { status: { not: "done" } }, select: { id: true, title: true } } }, orderBy: { name: "asc" } })
+          ]);
+          const names = new Map((await tx.project.findMany({ where: { id: { in: entries.map((e) => e.projectId) } }, select: { id: true, code: true, name: true } })).map((p) => [p.id, p]));
+          return { start: monday, days, today: todayIst(), projects, entries: entries.map((e) => ({ ...e, project: names.get(e.projectId) ?? null })) };
+        });
+      }
+      async checkTime(tx, userId, projectId, taskId, workDate, minutes, except) {
+        const problem = (0, shared_12.workDateProblem)(workDate, todayIst());
+        if (problem)
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: problem });
+        const p = await tx.project.findFirst({ where: { id: projectId, members: { some: { userId } }, workspaceId: { in: (0, context_12.auth)().accessibleWorkspaceIds } } });
+        if (!p)
+          throw new common_12.BadRequestException({ code: "NOT_A_MEMBER", message: "You can only log time on projects you are on" });
+        if (!["planning", "active"].includes(p.status))
+          throw new common_12.BadRequestException({ code: "PROJECT_CLOSED", message: "This project is not open for time" });
+        if (taskId && !await tx.projectTask.findFirst({ where: { id: taskId, projectId } }))
+          throw new common_12.BadRequestException({ code: "NOT_FOUND", message: "Task not found on this project" });
+        const sum = await tx.timeEntry.aggregate({ where: { userId, workDate, status: { not: "rejected" }, ...except ? { id: { not: except } } : {} }, _sum: { minutes: true } });
+        if ((sum._sum.minutes ?? 0) + minutes > 1440)
+          throw new common_12.BadRequestException({ code: "TOO_MANY_HOURS", message: "More than 24 hours in one day" });
+        return p;
+      }
+      logTime(body) {
+        const input = (0, errors_1.parse)(TimeIn, body);
+        return this.db.tenant(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`TIME:${(0, context_12.auth)().userId}:${input.workDate}`}))`;
+          const p = await this.checkTime(tx, (0, context_12.auth)().userId, input.projectId, input.taskId, input.workDate, input.minutes);
+          return tx.timeEntry.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: p.workspaceId, projectId: p.id, taskId: input.taskId ?? null, userId: (0, context_12.auth)().userId, workDate: input.workDate, minutes: input.minutes, note: input.note ?? null, billable: p.billable && (input.billable ?? true) } });
+        });
+      }
+      async mine(tx, entryId) {
+        const e = id.safeParse(entryId).success ? await tx.timeEntry.findFirst({ where: { id: entryId, userId: (0, context_12.auth)().userId } }) : null;
+        if (!e)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Entry not found" });
+        if (!["draft", "rejected"].includes(e.status))
+          throw new common_12.BadRequestException({ code: "LOCKED", message: "Submitted or approved hours cannot be changed" });
+        return e;
+      }
+      editTime(entryId, body) {
+        const input = (0, errors_1.parse)(TimeEdit, body);
+        return this.db.tenant(async (tx) => {
+          const e = await this.mine(tx, entryId);
+          const workDate = input.workDate ?? e.workDate, minutes = input.minutes ?? e.minutes;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`TIME:${(0, context_12.auth)().userId}:${workDate}`}))`;
+          const p = await this.checkTime(tx, e.userId, e.projectId, input.taskId === void 0 ? e.taskId : input.taskId, workDate, minutes, e.id);
+          return tx.timeEntry.update({ where: { id: e.id }, data: { ...input, billable: p.billable && (input.billable ?? e.billable), status: "draft", rejectReason: null } });
+        });
+      }
+      deleteTime(entryId) {
+        return this.db.tenant(async (tx) => {
+          const e = await this.mine(tx, entryId);
+          await tx.timeEntry.delete({ where: { id: e.id } });
+          return { ok: true };
+        });
+      }
+      submit(body) {
+        const { weekStart: start } = (0, errors_1.parse)(zod_1.z.object({ weekStart: day }).strict(), body);
+        const days = (0, shared_12.weekDays)((0, shared_12.weekStart)(start));
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.timeEntry.findMany({ where: { userId: (0, context_12.auth)().userId, workDate: { gte: days[0], lte: days[6] }, status: { in: ["draft", "rejected"] } }, select: { id: true, projectId: true } });
+          if (!rows.length)
+            throw new common_12.BadRequestException({ code: "NOTHING_TO_SUBMIT", message: "No hours to submit for this week" });
+          await tx.timeEntry.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: { in: ["draft", "rejected"] } }, data: { status: "submitted", rejectReason: null } });
+          const owners = (await tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, select: { ownerId: true } })).map((p) => p.ownerId);
+          await (0, notify_1.notify)(tx, owners, { type: "timesheet", title: `${(0, context_12.auth)().name} submitted hours for the week of ${days[0]}`, link: "/app/timesheet?tab=approve" });
+          return { submitted: rows.length };
+        });
+      }
+      approvals() {
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.timeEntry.findMany({ where: { status: "submitted", userId: { not: (0, context_12.auth)().userId }, projectId: { in: (await tx.project.findMany({ where: await projectScope(tx, APPROVE), select: { id: true } })).map((p) => p.id) } }, orderBy: [{ userId: "asc" }, { workDate: "asc" }], take: 1e3 });
+          const [users, projects, tasks] = await Promise.all([
+            tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true } }),
+            tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, select: { id: true, code: true, name: true } }),
+            tx.projectTask.findMany({ where: { id: { in: rows.map((r) => r.taskId).filter(Boolean) } }, select: { id: true, title: true } })
+          ]);
+          return rows.map((r) => ({ ...r, user: users.find((u) => u.id === r.userId)?.name ?? null, project: projects.find((p) => p.id === r.projectId) ?? null, task: tasks.find((t) => t.id === r.taskId)?.title ?? null }));
+        });
+      }
+      /** Submitted hours of others on projects in the approver's scope; never one's own. Rates are fixed at approval. */
+      async decidable(tx, ids) {
+        const scope = await projectScope(tx, APPROVE);
+        const rows = await tx.timeEntry.findMany({ where: { id: { in: ids }, status: "submitted", userId: { not: (0, context_12.auth)().userId }, projectId: { in: (await tx.project.findMany({ where: scope, select: { id: true } })).map((p) => p.id) } } });
+        if (rows.length !== new Set(ids).size)
+          throw new common_12.BadRequestException({ code: "NOT_DECIDABLE", message: "Some hours are not waiting for your approval (your own hours go to someone else)" });
+        return rows;
+      }
+      approve(body) {
+        const { ids } = (0, errors_1.parse)(Ids, body);
+        return this.db.tenant(async (tx) => {
+          const rows = await this.decidable(tx, ids);
+          const projects = await tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, include: { members: true } });
+          for (const r of rows) {
+            const p = projects.find((x) => x.id === r.projectId);
+            const ratePaise = r.billable ? p.members.find((m) => m.userId === r.userId)?.hourlyRatePaise ?? p.hourlyRatePaise ?? null : null;
+            await tx.timeEntry.updateMany({ where: { id: r.id, status: "submitted" }, data: { status: "approved", ratePaise, approvedById: (0, context_12.auth)().userId, approvedAt: /* @__PURE__ */ new Date() } });
+          }
+          await (0, notify_1.notify)(tx, rows.map((r) => r.userId), { type: "timesheet", title: "Your hours were approved", link: "/app/timesheet" });
+          await this.db.audit(tx, { entity: "time_entry", entityId: rows[0].id, action: "time.approved", newValue: { count: rows.length, minutes: rows.reduce((n, r) => n + r.minutes, 0) } });
+          return { approved: rows.length };
+        });
+      }
+      reject(body) {
+        const { ids, reason } = (0, errors_1.parse)(Reject, body);
+        return this.db.tenant(async (tx) => {
+          const rows = await this.decidable(tx, ids);
+          await tx.timeEntry.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: "submitted" }, data: { status: "rejected", rejectReason: reason } });
+          await (0, notify_1.notify)(tx, rows.map((r) => r.userId), { type: "timesheet", title: "Some of your hours were sent back", body: reason, link: "/app/timesheet" });
+          await this.db.audit(tx, { entity: "time_entry", entityId: rows[0].id, action: "time.rejected", newValue: { count: rows.length, reason } });
+          return { rejected: rows.length };
+        });
+      }
+      // ── Billing ──
+      async billable(tx, projectId) {
+        const linked = [...new Set((await tx.timeEntry.findMany({ where: { projectId, invoiceId: { not: null } }, select: { invoiceId: true }, distinct: ["invoiceId"] })).map((r) => r.invoiceId))];
+        const cancelled = linked.length ? (await tx.invoice.findMany({ where: { id: { in: linked }, status: "cancelled" }, select: { id: true } })).map((i) => i.id) : [];
+        if (cancelled.length)
+          await tx.timeEntry.updateMany({ where: { projectId, invoiceId: { in: cancelled } }, data: { invoiceId: null } });
+        const rows = await tx.timeEntry.findMany({ where: { projectId, status: "approved", billable: true, invoiceId: null }, orderBy: { workDate: "asc" } });
+        const users = await tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true } });
+        return (0, shared_12.billingLines)(rows.map((r) => ({ id: r.id, userId: r.userId, userName: users.find((u) => u.id === r.userId)?.name ?? "Someone", minutes: r.minutes, ratePaise: r.ratePaise ?? 0 })));
+      }
+      billing(projectId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, APPROVE);
+          const b = await this.billable(tx, p.id);
+          const invoiced = await tx.timeEntry.groupBy({ by: ["invoiceId"], where: { projectId: p.id, invoiceId: { not: null } }, _sum: { minutes: true } });
+          return { ...b, lines: b.lines.map(({ ids, ...l }) => ({ ...l, entries: ids.length })), invoices: invoiced.map((i) => ({ invoiceId: i.invoiceId, minutes: i._sum.minutes ?? 0 })) };
+        });
+      }
+      invoice(projectId, body) {
+        const input = (0, errors_1.parse)(Invoice, body ?? {});
+        if (!(0, context_12.auth)().permissions["finance.invoice.manage"])
+          throw new common_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, APPROVE);
+          if (!p.leadId)
+            throw new common_12.BadRequestException({ code: "NO_LEAD", message: "Only a project made from a lead can be billed (the invoice goes to that customer)" });
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: p.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
+          if (!lead)
+            throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "You cannot invoice this project\u2019s customer" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PRJINV:${p.id}`}))`;
+          const { lines } = await this.billable(tx, p.id);
+          if (!lines.length)
+            throw new common_12.BadRequestException({ code: "NOTHING_TO_BILL", message: "No approved billable hours with a rate are waiting" });
+          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items: lines.map((l) => ({ description: l.description.slice(0, 300), hsnSac: input.hsnSac ?? "998313", qty: 1, unitPaise: l.amountPaise, discountPaise: 0, gstBp: input.gstBp })), notes: `Project ${p.code}: ${p.name}`, terms: null }, null);
+          const ids = lines.flatMap((l) => l.ids);
+          const marked = await tx.timeEntry.updateMany({ where: { id: { in: ids }, invoiceId: null, status: "approved" }, data: { invoiceId: inv.id } });
+          if (marked.count !== ids.length)
+            throw new common_12.ConflictException({ code: "CHANGED", message: "Hours changed while billing. Try again." });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.invoiced", newValue: { invoiceId: inv.id, entries: ids.length, totalPaise: inv.totalPaise } });
+          return inv;
+        });
+      }
+    };
+    exports2.ProjectsController = ProjectsController;
+    __decorate2([
+      (0, common_12.Get)("project-people"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "peopleList", null);
+    __decorate2([
+      (0, common_12.Get)("projects"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "list", null);
+    __decorate2([
+      (0, common_12.Post)("projects"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Get)("projects/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "one", null);
+    __decorate2([
+      (0, common_12.Put)("projects/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "update", null);
+    __decorate2([
+      (0, common_12.Post)("projects/:id/members"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "addMember", null);
+    __decorate2([
+      (0, common_12.Delete)("projects/:id/members/:userId"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Param)("userId")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "removeMember", null);
+    __decorate2([
+      (0, common_12.Post)("projects/:id/milestones"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "addMilestone", null);
+    __decorate2([
+      (0, common_12.Put)("milestones/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "editMilestone", null);
+    __decorate2([
+      (0, common_12.Post)("projects/:id/tasks"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "addTask", null);
+    __decorate2([
+      (0, common_12.Put)("project-tasks/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "editTask", null);
+    __decorate2([
+      (0, common_12.Delete)("project-tasks/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "deleteTask", null);
+    __decorate2([
+      (0, common_12.Get)("time/week"),
+      (0, auth_guard_1.RequirePermission)(LOG),
+      __param2(0, (0, common_12.Query)("start")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "week", null);
+    __decorate2([
+      (0, common_12.Post)("time"),
+      (0, auth_guard_1.RequirePermission)(LOG),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "logTime", null);
+    __decorate2([
+      (0, common_12.Put)("time/:id"),
+      (0, auth_guard_1.RequirePermission)(LOG),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "editTime", null);
+    __decorate2([
+      (0, common_12.Delete)("time/:id"),
+      (0, auth_guard_1.RequirePermission)(LOG),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "deleteTime", null);
+    __decorate2([
+      (0, common_12.Post)("time/submit"),
+      (0, auth_guard_1.RequirePermission)(LOG),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "submit", null);
+    __decorate2([
+      (0, common_12.Get)("time/approvals"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "approvals", null);
+    __decorate2([
+      (0, common_12.Post)("time/approve"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "approve", null);
+    __decorate2([
+      (0, common_12.Post)("time/reject"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "reject", null);
+    __decorate2([
+      (0, common_12.Get)("projects/:id/billing"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "billing", null);
+    __decorate2([
+      (0, common_12.Post)("projects/:id/invoice"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], ProjectsController.prototype, "invoice", null);
+    exports2.ProjectsController = ProjectsController = __decorate2([
+      (0, common_12.Controller)("api/v1"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], ProjectsController);
+  }
+});
+
 // apps/api/dist/modules/compliance/holders.js
 var require_holders = __commonJS({
   "apps/api/dist/modules/compliance/holders.js"(exports2) {
@@ -179873,6 +180652,7 @@ var require_app_module = __commonJS({
     var extension_controller_1 = require_extension_controller();
     var orders_controller_1 = require_orders_controller();
     var inventory_controller_1 = require_inventory_controller();
+    var projects_controller_1 = require_projects_controller();
     var compliance_controller_1 = require_compliance_controller();
     var security_centre_controller_1 = require_security_centre_controller();
     var keys_controller_1 = require_keys_controller();
@@ -180008,6 +180788,7 @@ var require_app_module = __commonJS({
           extension_controller_1.ExtensionSettingsController,
           orders_controller_1.OrdersController,
           inventory_controller_1.InventoryController,
+          projects_controller_1.ProjectsController,
           compliance_controller_1.ComplianceController,
           compliance_controller_1.MyComplianceController,
           security_centre_controller_1.SecurityCentreController,

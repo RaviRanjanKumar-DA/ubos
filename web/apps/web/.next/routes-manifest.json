@@ -341,6 +341,14 @@
       "namedRegex": "^/app/orders/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/projects/[id]",
+      "regex": "^/app/projects/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/projects/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/records/[key]",
       "regex": "^/app/records/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -956,6 +964,12 @@
       "namedRegex": "^/app/products(?:/)?$"
     },
     {
+      "page": "/app/projects",
+      "regex": "^/app/projects(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/projects(?:/)?$"
+    },
+    {
       "page": "/app/reports",
       "regex": "^/app/reports(?:/)?$",
       "routeKeys": {},
@@ -1002,6 +1016,12 @@
       "regex": "^/app/tickets(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/tickets(?:/)?$"
+    },
+    {
+      "page": "/app/timesheet",
+      "regex": "^/app/timesheet(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/timesheet(?:/)?$"
     },
     {
       "page": "/app/tracking",
