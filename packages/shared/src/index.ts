@@ -41,3 +41,4 @@ export * from './currency';
 export * from './business-hours';
 export * from './chat-apps';
 export * from './mcp';
+export * from './compliance';

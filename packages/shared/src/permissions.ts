@@ -87,6 +87,8 @@ export const PERMISSIONS = {
   'custom.record.delete': 'Delete records of custom modules',
   'partner.view': 'See partners and dealers, their leads, commissions and channel sales reports',
   'partner.manage': 'Add and edit partners and dealers; approve and pay their commissions',
+  'compliance.view': 'See the ISO 27001 controls, policies, risks, incidents and restore drills',
+  'compliance.manage': 'Edit controls, publish policies, upload evidence, handle security incidents and risks',
 } as const;
 export type PermissionKey = keyof typeof PERMISSIONS;
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as PermissionKey[];
@@ -104,6 +106,7 @@ export const PERMISSION_GROUPS: { label: string; prefix: string }[] = [
   { label: 'Audit', prefix: 'audit.' },
   { label: 'Custom modules', prefix: 'custom.' },
   { label: 'Partners & dealers', prefix: 'partner.' },
+  { label: 'Security & compliance', prefix: 'compliance.' },
 ];
 
 /**

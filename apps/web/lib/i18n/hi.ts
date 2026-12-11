@@ -68,6 +68,8 @@ export const hi: Record<string, string> = {
   'Apps': 'ऐप्स',
   'Slack & Teams': 'Slack और Teams',
   'AI assistants': 'AI असिस्टेंट',
+  'Security centre': 'सुरक्षा केंद्र',
+  'Compliance (ISO 27001)': 'अनुपालन (ISO 27001)',
   'Setup Guide': 'सेटअप गाइड',
   'Workspaces': 'वर्कस्पेस',
   'Users': 'यूज़र',

@@ -125,6 +125,8 @@ const NAV: NavGroup[] = [
     { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage' },
     { href: '/app/audit', label: 'Audit Log', icon: 'history', perm: 'audit.view' },
     { href: '/app/settings/security', label: 'Security Policy', icon: 'lock', perm: 'org.security.manage' },
+    { href: '/app/security-centre', label: 'Security centre', icon: 'lock', perm: 'org.security.manage' },
+    { href: '/app/compliance', label: 'Compliance (ISO 27001)', icon: 'checklist', perm: 'compliance.view' },
     { href: '/app/billing', label: 'Billing & Licences', icon: 'receipt', perm: 'org.billing.manage' },
   ] },
   { id: 'soon', title: 'Coming soon', startClosed: true, items: [
