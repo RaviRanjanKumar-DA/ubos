@@ -750,6 +750,12 @@
       "namedRegex": "^/app/expenses(?:/)?$"
     },
     {
+      "page": "/app/extension",
+      "regex": "^/app/extension(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/extension(?:/)?$"
+    },
+    {
       "page": "/app/field",
       "regex": "^/app/field(?:/)?$",
       "routeKeys": {},

@@ -172451,9 +172451,9 @@ var require_oauth = __commonJS({
   "apps/api/dist/modules/mcp/oauth.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.newToken = exports2.hashToken = exports2.resourceMetadataUrl = exports2.resourceFor = exports2.issuer = exports2.REQUEST_TTL_MS = exports2.CODE_TTL_MS = exports2.REFRESH_TTL_MS = exports2.ACCESS_TTL_MS = void 0;
+    exports2.slugOfResource = exports2.kindOf = exports2.newToken = exports2.hashToken = exports2.onlyKind = exports2.resourceMetadataUrl = exports2.resourceFor = exports2.issuer = exports2.REQUEST_TTL_MS = exports2.CODE_TTL_MS = exports2.REFRESH_TTL_MS = exports2.ACCESS_TTL_MS = void 0;
     exports2.pkceOk = pkceOk;
-    exports2.slugOfResource = slugOfResource;
+    exports2.parseResource = parseResource;
     exports2.findClient = findClient;
     exports2.clientName = clientName;
     var node_crypto_1 = require("node:crypto");
@@ -172466,10 +172466,12 @@ var require_oauth = __commonJS({
     exports2.REQUEST_TTL_MS = 10 * 6e4;
     var issuer = () => (0, providers_1.apiBase)();
     exports2.issuer = issuer;
-    var resourceFor = (slug) => `${(0, providers_1.apiBase)()}/mcp/${slug}`;
+    var resourceFor = (slug, kind = "mcp") => `${(0, providers_1.apiBase)()}/${kind}/${slug}`;
     exports2.resourceFor = resourceFor;
-    var resourceMetadataUrl = (slug) => `${(0, providers_1.apiBase)()}/.well-known/oauth-protected-resource/mcp/${slug}`;
+    var resourceMetadataUrl = (slug, kind = "mcp") => `${(0, providers_1.apiBase)()}/.well-known/oauth-protected-resource/${kind}/${slug}`;
     exports2.resourceMetadataUrl = resourceMetadataUrl;
+    var onlyKind = (slug, kind) => kind === "ext" ? { resource: { endsWith: `/ext/${slug}` } } : { NOT: { resource: { endsWith: `/ext/${slug}` } } };
+    exports2.onlyKind = onlyKind;
     var hashToken = (t) => (0, node_crypto_1.createHash)("sha256").update(t).digest("hex");
     exports2.hashToken = hashToken;
     var newToken = (prefix) => `${prefix}${(0, node_crypto_1.randomBytes)(32).toString("base64url")}`;
@@ -172481,16 +172483,23 @@ var require_oauth = __commonJS({
       const b = Buffer.from(challenge);
       return a.length === b.length && (0, node_crypto_1.timingSafeEqual)(a, b);
     }
-    function slugOfResource(resource) {
+    function parseResource(resource) {
       if (!resource)
         return null;
-      const base = `${(0, providers_1.apiBase)()}/mcp/`.toLowerCase();
       const r = resource.replace(/\/$/, "");
-      if (!r.toLowerCase().startsWith(base))
-        return null;
-      const slug = r.slice(base.length);
-      return /^[a-z0-9-]{2,60}$/i.test(slug) ? slug.toLowerCase() : null;
+      for (const kind of ["mcp", "ext"]) {
+        const base = `${(0, providers_1.apiBase)()}/${kind}/`.toLowerCase();
+        if (!r.toLowerCase().startsWith(base))
+          continue;
+        const slug = r.slice(base.length);
+        return /^[a-z0-9-]{2,60}$/i.test(slug) ? { slug: slug.toLowerCase(), kind } : null;
+      }
+      return null;
     }
+    var kindOf = (resource) => parseResource(resource)?.kind ?? "mcp";
+    exports2.kindOf = kindOf;
+    var slugOfResource = (resource) => parseResource(resource)?.kind === "mcp" ? parseResource(resource).slug : null;
+    exports2.slugOfResource = slugOfResource;
     async function findClient(db, clientId) {
       if (!clientId || clientId.length > 300)
         return null;
@@ -172546,6 +172555,7 @@ var require_oauth_controller2 = __commonJS({
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.OAuthConsentController = exports2.McpOAuthController = void 0;
+    exports2.extensionRedirectOk = extensionRedirectOk;
     var common_12 = require_common();
     var node_crypto_1 = require("node:crypto");
     var zod_1 = require_zod();
@@ -172557,6 +172567,19 @@ var require_oauth_controller2 = __commonJS({
     var providers_1 = require_providers();
     var oauth_1 = require_oauth();
     var LIVE = shared_12.LIVE_TENANT_STATUSES;
+    function extensionRedirectOk(raw) {
+      let u;
+      try {
+        u = new URL(raw);
+      } catch {
+        return false;
+      }
+      const m = /^([a-p]{32})\.chromiumapp\.org$/.exec(u.hostname) ?? /^([0-9a-f]{40})\.extensions\.allizom\.org$/.exec(u.hostname);
+      if (u.protocol !== "https:" || !m || u.port || u.search)
+        return false;
+      const ids = (process.env.EXTENSION_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      return !ids.length || ids.includes(m[1]);
+    }
     var oauthError = (res, status, error, description) => res.status(status).set({ "Cache-Control": "no-store", Pragma: "no-cache" }).json({ error, ...description ? { error_description: description } : {} });
     var errorPage = (res, text) => res.status(400).type("text/plain; charset=utf-8").set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).send(`UBOS could not start the sign-in: ${text}
 Please close this window and try connecting again.`);
@@ -172589,6 +172612,13 @@ Please close this window and try connecting again.`);
         if (!t || !LIVE.includes(t.status))
           throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
         return { resource: (0, oauth_1.resourceFor)(t.slug), authorization_servers: [(0, oauth_1.issuer)()], scopes_supported: Object.keys(shared_12.MCP_SCOPES), bearer_methods_supported: ["header"], resource_name: `UBOS \u2013 ${t.name}`, resource_documentation: `${(0, providers_1.webBase)()}/app/ai-connections` };
+      }
+      /** The browser extension's API of one organization (6.10): the extension reads this to find where to sign in. */
+      async extResourceMetadata(org) {
+        const t = /^[a-z0-9-]{2,60}$/i.test(org) ? await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } }) : null;
+        if (!t || !LIVE.includes(t.status))
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        return { resource: (0, oauth_1.resourceFor)(t.slug, "ext"), authorization_servers: [(0, oauth_1.issuer)()], scopes_supported: Object.keys(shared_12.MCP_SCOPES), bearer_methods_supported: ["header"], resource_name: `UBOS \u2013 ${t.name}`, resource_documentation: `${(0, providers_1.webBase)()}/app/extension` };
       }
       /** Dynamic client registration: public clients with safe redirect addresses only. */
       async register(body, ip, res) {
@@ -172637,21 +172667,29 @@ Please close this window and try connecting again.`);
           return back("unsupported_response_type", "Only response_type=code is supported");
         if (!q.code_challenge || q.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(q.code_challenge))
           return back("invalid_request", "PKCE with S256 is required");
-        const scopes = q.scope?.trim() ? (0, shared_12.parseScopes)(q.scope) : ["ubos.read", "ubos.write"];
+        let scopes = q.scope?.trim() ? (0, shared_12.parseScopes)(q.scope) : ["ubos.read", "ubos.write"];
         if (!scopes)
           return back("invalid_scope", "Unknown scope");
         let slug = null;
+        let kind = "mcp";
         if (q.resource) {
-          slug = (0, oauth_1.slugOfResource)(q.resource);
-          if (!slug)
+          const target = (0, oauth_1.parseResource)(q.resource);
+          if (!target)
             return back("invalid_target", "Unknown resource");
+          slug = target.slug;
+          kind = target.kind;
+          if (kind === "ext") {
+            scopes = ["ubos.read", "ubos.write"];
+            if (!extensionRedirectOk(redirect))
+              return back("invalid_request", "The browser extension must use its chromiumapp.org or allizom.org return address");
+          }
           const t = await this.db.app.tenant.findUnique({ where: { slug } });
           if (!t || !LIVE.includes(t.status))
             return back("invalid_target", "Unknown resource");
         }
         if ((q.state ?? "").length > 500)
           return back("invalid_request", "state is too long");
-        const r = await this.db.platform.oAuthRequest.create({ data: { clientId: client.clientId, redirectUri: redirect, state: q.state ?? null, codeChallenge: q.code_challenge, scopes, resource: slug ? (0, oauth_1.resourceFor)(slug) : "", tenantSlug: slug ?? "", expiresAt: new Date(Date.now() + oauth_1.REQUEST_TTL_MS) } });
+        const r = await this.db.platform.oAuthRequest.create({ data: { clientId: client.clientId, redirectUri: redirect, state: q.state ?? null, codeChallenge: q.code_challenge, scopes, resource: slug ? (0, oauth_1.resourceFor)(slug, kind) : "", tenantSlug: slug ?? "", expiresAt: new Date(Date.now() + oauth_1.REQUEST_TTL_MS) } });
         await this.db.platform.oAuthClient.update({ where: { clientId: client.clientId }, data: { lastUsedAt: /* @__PURE__ */ new Date() } });
         await this.db.platform.oAuthRequest.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 864e5) } } });
         return res.redirect(302, `${(0, providers_1.webBase)()}/oauth/consent?request=${r.id}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
@@ -172681,7 +172719,7 @@ Please close this window and try connecting again.`);
           const claimed = await p.oAuthCode.updateMany({ where: { id: code.id, usedAt: null }, data: { usedAt: /* @__PURE__ */ new Date() } });
           if (!claimed.count)
             return oauthError(res, 400, "invalid_grant", "Code already used");
-          if (!await this.stillAllowed(code.tenantId, code.userId))
+          if (!await this.stillAllowed(code.tenantId, code.userId, (0, oauth_1.kindOf)(code.resource)))
             return oauthError(res, 400, "invalid_grant", "Access is no longer allowed");
           const client = await p.oAuthClient.findUnique({ where: { clientId: code.clientId } });
           const access = (0, oauth_1.newToken)("ubos_at_"), refresh = (0, oauth_1.newToken)("ubos_rt_");
@@ -172702,7 +172740,7 @@ Please close this window and try connecting again.`);
             return oauthError(res, 400, "invalid_grant", "The connection was ended or has expired");
           if (b.resource && b.resource.replace(/\/$/, "").toLowerCase() !== g.resource.toLowerCase())
             return oauthError(res, 400, "invalid_target", "Another resource");
-          if (!await this.stillAllowed(g.tenantId, g.userId)) {
+          if (!await this.stillAllowed(g.tenantId, g.userId, (0, oauth_1.kindOf)(g.resource))) {
             await p.mcpGrant.update({ where: { id: g.id }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "no_longer_allowed" } });
             return oauthError(res, 400, "invalid_grant", "Access is no longer allowed");
           }
@@ -172733,14 +172771,14 @@ Please close this window and try connecting again.`);
       tokens(res, access, refresh, scopes) {
         return res.status(200).set({ "Cache-Control": "no-store", Pragma: "no-cache" }).json({ access_token: access, token_type: "Bearer", expires_in: oauth_1.ACCESS_TTL_MS / 1e3, refresh_token: refresh, scope: scopes.join(" ") });
       }
-      async stillAllowed(tenant, userId) {
+      async stillAllowed(tenant, userId, kind) {
         const p = this.db.platform;
         const [t, user, s] = await Promise.all([
           p.tenant.findUnique({ where: { id: tenant } }),
           p.user.findFirst({ where: { id: userId, tenantId: tenant, isActive: true }, select: { id: true } }),
           p.organizationSetting.findUnique({ where: { tenantId: tenant } })
         ]);
-        return !!t && LIVE.includes(t.status) && !!user && !!s?.mcpEnabled;
+        return !!t && LIVE.includes(t.status) && !!user && !!(kind === "ext" ? s?.extensionEnabled : s?.mcpEnabled);
       }
     };
     exports2.McpOAuthController = McpOAuthController;
@@ -172759,6 +172797,14 @@ Please close this window and try connecting again.`);
       __metadata2("design:paramtypes", [String]),
       __metadata2("design:returntype", Promise)
     ], McpOAuthController.prototype, "resourceMetadata", null);
+    __decorate2([
+      (0, common_12.Get)(".well-known/oauth-protected-resource/ext/:org"),
+      (0, common_12.Header)("Cache-Control", "public, max-age=3600"),
+      __param2(0, (0, common_12.Param)("org")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], McpOAuthController.prototype, "extResourceMetadata", null);
     __decorate2([
       (0, common_12.Post)("oauth/register"),
       __param2(0, (0, common_12.Body)()),
@@ -172818,23 +172864,28 @@ Please close this window and try connecting again.`);
         const r = await this.request(id);
         const client = await this.db.platform.oAuthClient.findUnique({ where: { clientId: r.clientId } });
         const s = await this.db.tenant((tx) => tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } }));
+        const kind = (0, oauth_1.kindOf)(r.resource);
         return {
-          client: { name: client?.name ?? "AI assistant", site: new URL(r.redirectUri).host, verified: client?.kind === "cimd" ? new URL(r.clientId).host : null },
+          kind,
+          client: { name: client?.name ?? (kind === "ext" ? "UBOS browser extension" : "AI assistant"), site: new URL(r.redirectUri).host, verified: client?.kind === "cimd" ? new URL(r.clientId).host : null },
           organization: (0, context_12.ctx)().tenant.name,
           user: (0, context_12.auth)().name,
           scopes: r.scopes.map((sc) => ({ value: sc, label: shared_12.MCP_SCOPES[sc] ?? sc })),
-          enabled: !!s?.mcpEnabled,
-          allowWrite: s?.mcpAllowWrite ?? true
+          enabled: kind === "ext" ? !!s?.extensionEnabled : !!s?.mcpEnabled,
+          allowWrite: kind === "ext" ? true : s?.mcpAllowWrite ?? true
         };
       }
       async approve(id, body) {
         const input = (0, errors_1.parse)(Approve, body ?? {});
         const r = await this.request(id);
         const s = await this.db.tenant((tx) => tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } }));
-        if (!s?.mcpEnabled)
+        const kind = (0, oauth_1.kindOf)(r.resource);
+        if (kind === "ext" && !s?.extensionEnabled)
+          throw new common_12.ForbiddenException({ code: "EXTENSION_DISABLED", message: "Your administrator has switched off the browser extension for this organization." });
+        if (kind === "mcp" && !s?.mcpEnabled)
           throw new common_12.ForbiddenException({ code: "MCP_DISABLED", message: "Your administrator has not allowed AI assistants for this organization." });
-        let scopes = (input.scopes ?? r.scopes).filter((x) => r.scopes.includes(x));
-        if (!s.mcpAllowWrite)
+        let scopes = kind === "ext" ? r.scopes : (input.scopes ?? r.scopes).filter((x) => r.scopes.includes(x));
+        if (kind === "mcp" && !s?.mcpAllowWrite)
           scopes = scopes.filter((x) => x !== "ubos.write");
         if (!scopes.length)
           scopes = ["ubos.read"];
@@ -172844,10 +172895,10 @@ Please close this window and try connecting again.`);
         if (!claimed.count)
           throw new common_12.NotFoundException({ code: "REQUEST_EXPIRED", message: "This sign-in request was already used." });
         const code = (0, oauth_1.newToken)("");
-        const resource = (0, oauth_1.resourceFor)((0, context_12.ctx)().tenant.slug);
+        const resource = (0, oauth_1.resourceFor)((0, context_12.ctx)().tenant.slug, kind);
         await this.db.tenant(async (tx) => {
           await tx.oAuthCode.create({ data: { tenantId: (0, context_12.tenantId)(), codeHash: (0, oauth_1.hashToken)(code), clientId: r.clientId, userId: (0, context_12.auth)().userId, redirectUri: r.redirectUri, codeChallenge: r.codeChallenge, scopes, resource, expiresAt: new Date(Date.now() + oauth_1.CODE_TTL_MS) } });
-          await this.db.audit(tx, { entity: "mcp_grant", entityId: r.clientId, action: "mcp.authorized", newValue: { client: r.clientId, scopes, redirect: new URL(r.redirectUri).host } });
+          await this.db.audit(tx, { entity: "mcp_grant", entityId: r.clientId, action: kind === "ext" ? "extension.authorized" : "mcp.authorized", newValue: { client: r.clientId, scopes, redirect: new URL(r.redirectUri).host } });
         });
         const u = new URL(r.redirectUri);
         u.searchParams.set("code", code);
@@ -172946,7 +172997,9 @@ var require_mcp_tools = __commonJS({
       return { user: m(u), stage: m(s), ws: m(w) };
     }
     async function audit(c, workspaceId, entity, entityId, action, newValue) {
-      await c.db.audit(c.tx, { workspaceId, entity, entityId, action, newValue: { ...newValue, via: "ai_assistant", client: c.client } });
+      if (c.via === "browser_extension")
+        action = action.replace(/_by_assistant$/, "_by_extension");
+      await c.db.audit(c.tx, { workspaceId, entity, entityId, action, newValue: { ...newValue, via: c.via ?? "ai_assistant", client: c.client } });
     }
     var T = (t) => t;
     var RO = { readOnlyHint: true, openWorldHint: false };
@@ -173002,7 +173055,7 @@ var require_mcp_tools = __commonJS({
           const scopes = (await leadScopes(c, "crm.lead.view")).filter((s) => !a.businessLineId || s.ws === a.businessLineId);
           if (!scopes.length)
             throw new ToolError("You cannot see leads there.");
-          const q = a.query, digits = (q ?? "").replace(/\D/g, "");
+          const q = a.query, digits = /^[+\d\s().-]+$/.test(q ?? "") ? (q ?? "").replace(/\D/g, "") : "";
           const filter = [];
           if (q)
             filter.push({ customer: { OR: [{ name: { contains: q, mode: "insensitive" } }, { code: { equals: q.toUpperCase() } }, { email: { equals: q.toLowerCase() } }, ...digits.length >= 5 ? [{ mobile: { contains: digits } }] : []] } });
@@ -173146,7 +173199,7 @@ var require_mcp_tools = __commonJS({
           if (!a.mobile && !a.email)
             throw new ToolError("Give a mobile number or an email.");
           const r = await (0, per_workspace_1.inWorkspace)(c.base, a.businessLineId, "crm.lead.create", async () => {
-            const out = await (0, lead_intake_1.intakeLead)(c.tx, c.tenantId, a.businessLineId, { name: a.name, mobile: a.mobile, email: a.email, city: a.city, source: a.source ?? "ai_assistant", remark: a.remark }, "add_remark", "ai assistant");
+            const out = await (0, lead_intake_1.intakeLead)(c.tx, c.tenantId, a.businessLineId, { name: a.name, mobile: a.mobile, email: a.email, city: a.city, source: a.source ?? "ai_assistant", remark: a.remark }, "add_remark", c.via === "browser_extension" ? "browser extension" : "ai assistant");
             if (out.outcome === "rejected" || !out.leadId)
               throw new ToolError(out.errors.join(". ") || "The lead could not be added.");
             await audit(c, a.businessLineId, "lead", out.leadId, "lead.created_by_assistant", { outcome: out.outcome });
@@ -173492,13 +173545,13 @@ var require_ai_connections_controller = __commonJS({
       mine() {
         return this.db.tenant(async (tx) => {
           const s = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
-          const grants = await tx.mcpGrant.findMany({ where: { userId: (0, context_12.auth)().userId, revokedAt: null, refreshExpiresAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { createdAt: "desc" } });
+          const grants = await tx.mcpGrant.findMany({ where: { userId: (0, context_12.auth)().userId, revokedAt: null, refreshExpiresAt: { gt: /* @__PURE__ */ new Date() }, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "mcp") }, orderBy: { createdAt: "desc" } });
           return { enabled: !!s?.mcpEnabled, allowWrite: s?.mcpAllowWrite ?? true, url: (0, oauth_1.resourceFor)((0, context_12.ctx)().tenant.slug), connections: grants.map(view) };
         });
       }
       revokeMine(id) {
         return this.db.tenant(async (tx) => {
-          const g = await tx.mcpGrant.findFirst({ where: { id, userId: (0, context_12.auth)().userId, revokedAt: null } });
+          const g = await tx.mcpGrant.findFirst({ where: { id, userId: (0, context_12.auth)().userId, revokedAt: null, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "mcp") } });
           if (!g)
             throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
           await tx.mcpGrant.update({ where: { id }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "revoked_by_user" } });
@@ -173509,7 +173562,7 @@ var require_ai_connections_controller = __commonJS({
       all() {
         return this.db.tenant(async (tx) => {
           const s = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
-          const grants = await tx.mcpGrant.findMany({ where: { revokedAt: null, refreshExpiresAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { createdAt: "desc" }, take: 500 });
+          const grants = await tx.mcpGrant.findMany({ where: { revokedAt: null, refreshExpiresAt: { gt: /* @__PURE__ */ new Date() }, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "mcp") }, orderBy: { createdAt: "desc" }, take: 500 });
           const users = new Map((await tx.user.findMany({ where: { id: { in: grants.map((g) => g.userId) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
           return { enabled: !!s?.mcpEnabled, allowWrite: s?.mcpAllowWrite ?? true, url: (0, oauth_1.resourceFor)((0, context_12.ctx)().tenant.slug), connections: grants.map((g) => ({ ...view(g), user: users.get(g.userId) ?? "Former user" })) };
         });
@@ -173522,14 +173575,14 @@ var require_ai_connections_controller = __commonJS({
           await tx.organizationSetting.upsert({ where: { tenantId: (0, context_12.tenantId)() }, create: { tenantId: (0, context_12.tenantId)(), ...input }, update: input });
           let ended = 0;
           if (input.mcpEnabled === false)
-            ended = (await tx.mcpGrant.updateMany({ where: { revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "switched_off" } })).count;
+            ended = (await tx.mcpGrant.updateMany({ where: { revokedAt: null, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "mcp") }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "switched_off" } })).count;
           await this.db.audit(tx, { entity: "organization_setting", entityId: (0, context_12.tenantId)(), action: "mcp.settings_changed", oldValue: { mcpEnabled: old?.mcpEnabled ?? false, mcpAllowWrite: old?.mcpAllowWrite ?? true }, newValue: { ...input, ended } });
           return { ok: true, ended };
         });
       }
       revoke(id) {
         return this.db.tenant(async (tx) => {
-          const g = await tx.mcpGrant.findFirst({ where: { id, revokedAt: null } });
+          const g = await tx.mcpGrant.findFirst({ where: { id, revokedAt: null, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "mcp") } });
           if (!g)
             throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
           await tx.mcpGrant.update({ where: { id }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "revoked_by_admin" } });
@@ -173579,6 +173632,341 @@ var require_ai_connections_controller = __commonJS({
       (0, common_12.Controller)("api/v1/ai-connections"),
       __metadata2("design:paramtypes", [db_service_12.DbService])
     ], AiConnectionsController);
+  }
+});
+
+// apps/api/dist/modules/mcp/extension.controller.js
+var require_extension_controller = __commonJS({
+  "apps/api/dist/modules/mcp/extension.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ExtensionSettingsController = exports2.ExtensionController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var auth_for_1 = require_auth_for();
+    var errors_1 = require_errors2();
+    var integration_runtime_1 = require_integration_runtime();
+    var providers_1 = require_providers();
+    var oauth_1 = require_oauth();
+    var mcp_tools_1 = require_mcp_tools();
+    function originAllowed(origin) {
+      if (!origin)
+        return true;
+      const m = /^(chrome-extension|moz-extension|safari-web-extension):\/\/([a-z0-9-]{8,64})$/i.exec(origin.replace(/\/$/, ""));
+      if (!m)
+        return false;
+      const ids = (process.env.EXTENSION_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      return !ids.length || ids.includes(m[2]);
+    }
+    var SOURCES = ["linkedin", "gmail", "whatsapp_web", "browser_extension"];
+    var Lookup = zod_1.z.object({
+      email: zod_1.z.string().trim().toLowerCase().email().max(160).optional(),
+      mobile: zod_1.z.string().trim().max(20).regex(/^\+?[0-9 ()-]{5,20}$/).optional(),
+      name: zod_1.z.string().trim().min(2).max(120).optional()
+    }).strict();
+    var NewLead = zod_1.z.object({
+      businessLineId: zod_1.z.string().uuid(),
+      name: zod_1.z.string().trim().min(2).max(120),
+      mobile: zod_1.z.string().trim().max(20).optional(),
+      email: zod_1.z.string().trim().email().max(160).optional(),
+      city: zod_1.z.string().trim().max(80).optional(),
+      company: zod_1.z.string().trim().max(120).optional(),
+      title: zod_1.z.string().trim().max(120).optional(),
+      source: zod_1.z.enum(SOURCES).default("browser_extension"),
+      remark: zod_1.z.string().trim().max(2e3).optional(),
+      pageUrl: zod_1.z.string().trim().max(500).url().refine((u) => u.startsWith("https://"), "https only").optional()
+    }).strict();
+    var Note = zod_1.z.object({ note: zod_1.z.string().trim().min(1).max(2e3) }).strict();
+    var FollowUp = zod_1.z.object({ dueAt: zod_1.z.string().datetime({ offset: true }), note: zod_1.z.string().trim().max(500).optional() }).strict();
+    var Settings = zod_1.z.object({ extensionEnabled: zod_1.z.boolean() }).strict();
+    var ExtensionController = class ExtensionController {
+      db;
+      log = new common_12.Logger("Extension");
+      constructor(db) {
+        this.db = db;
+      }
+      /** Checks the caller and returns a runner for one tool. */
+      async session(orgRaw, req, res, write) {
+        res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        if (!originAllowed(req.headers.origin))
+          throw new common_12.ForbiddenException({ code: "ORIGIN_NOT_ALLOWED", message: "Origin not allowed" });
+        const org = orgRaw.toLowerCase();
+        const t = /^[a-z0-9-]{2,60}$/.test(org) ? await this.db.app.tenant.findUnique({ where: { slug: org } }) : null;
+        if (!t || !shared_12.LIVE_TENANT_STATUSES.includes(t.status))
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        const deny = (message, error = "invalid_token") => {
+          res.set("WWW-Authenticate", `Bearer resource_metadata="${(0, oauth_1.resourceMetadataUrl)(t.slug, "ext")}", error="${error}"`);
+          return new common_12.UnauthorizedException({ code: "EXTENSION_SIGN_IN", message });
+        };
+        const m = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(req.headers.authorization ?? "");
+        if (!m)
+          throw deny("Sign in to UBOS from the extension.");
+        const g = await this.db.platform.mcpGrant.findUnique({ where: { accessHash: (0, oauth_1.hashToken)(m[1]) } });
+        if (!g || g.revokedAt || g.accessExpiresAt < /* @__PURE__ */ new Date() || g.tenantId !== t.id || g.resource !== (0, oauth_1.resourceFor)(t.slug, "ext"))
+          throw deny("Your UBOS sign-in has expired. Sign in again.");
+        try {
+          (0, integration_runtime_1.rateLimit)(`ext:${g.id}`, 120);
+          if (write)
+            (0, integration_runtime_1.rateLimit)(`ext-write:${g.id}`, 30);
+        } catch {
+          throw new common_12.HttpException({ code: "RATE_LIMITED", message: "Too many requests. Wait a minute." }, 429);
+        }
+        const tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+        (0, context_12.ctx)().tenant = tenant;
+        const setting = await this.db.tenant((tx) => tx.organizationSetting.findUnique({ where: { tenantId: t.id } }));
+        if (!setting?.extensionEnabled)
+          throw new common_12.ForbiddenException({ code: "EXTENSION_DISABLED", message: "Your administrator has switched off the browser extension." });
+        const user = await this.db.tenant((tx) => tx.user.findFirst({ where: { id: g.userId, isActive: true }, select: { id: true } }));
+        if (!user)
+          throw deny("This account is switched off.");
+        await this.db.platform.mcpGrant.update({ where: { id: g.id }, data: { lastUsedAt: /* @__PURE__ */ new Date(), calls: { increment: 1 } } });
+        (0, context_12.ctx)().auth = await (0, auth_for_1.authFor)(this.db, tenant, g.userId, `ext:${g.id}`);
+        const base = (0, context_12.ctx)().auth;
+        const run = async (name, args) => {
+          const tool = mcp_tools_1.toolByName.get(name);
+          const input = (0, errors_1.parse)(tool.input, args);
+          try {
+            return await this.db.tenant((tx) => tool.run({ db: this.db, tx, base, tenantId: t.id, client: g.clientName, via: "browser_extension" }, input));
+          } catch (e) {
+            if (e instanceof mcp_tools_1.ToolError)
+              throw new common_12.HttpException({ code: "NOT_ALLOWED", message: e.message }, 400);
+            if (e instanceof common_12.HttpException)
+              throw e;
+            this.log.error(`${name} failed: ${e.message}`);
+            throw new common_12.HttpException({ code: "FAILED", message: "Something went wrong in UBOS. Please try again." }, 500);
+          }
+        };
+        return { run, tenant, base };
+      }
+      async me(org, req, res) {
+        const { run, tenant, base } = await this.session(org, req, res, false);
+        const { businessLines } = await run("list_business_lines", {});
+        return { user: base.name, organization: tenant.name, app: (0, providers_1.webBase)(), businessLines: businessLines.filter((b) => b.canViewLeads || b.canCreateLeads) };
+      }
+      /** Strong matches (email, mobile) first; a name alone only gives "possible" matches. */
+      async lookup(org, q, req, res) {
+        const a = (0, errors_1.parse)(Lookup, q);
+        const { run } = await this.session(org, req, res, false);
+        const seen = /* @__PURE__ */ new Map();
+        const add = (rows, match) => {
+          for (const r of rows)
+            if (!seen.has(r.id))
+              seen.set(r.id, { ...r, match });
+        };
+        const search = async (query) => (await run("search_leads", { query, limit: 5 }).catch((e) => {
+          if (e instanceof common_12.HttpException && e.getStatus() === 400)
+            return { leads: [] };
+          throw e;
+        })).leads;
+        if (a.email)
+          add(await search(a.email), "email");
+        if (a.mobile && a.mobile.replace(/\D/g, "").length >= 8)
+          add(await search(a.mobile.replace(/\D/g, "").slice(-10)), "mobile");
+        if (!seen.size && a.name)
+          add(await search(a.name), "name");
+        const matches = [...seen.values()].slice(0, 8).map((r) => ({ id: r.id, name: r.name, businessLine: r.businessLine, stage: r.stage, owner: r.owner, url: r.url, match: r.match }));
+        const strong = matches.find((m) => m.match !== "name");
+        return { matches, lead: strong ? await run("get_lead", { leadId: strong.id }) : null };
+      }
+      async lead(org, id, req, res) {
+        const { run } = await this.session(org, req, res, false);
+        return run("get_lead", { leadId: id });
+      }
+      async create(org, body, req, res) {
+        const a = (0, errors_1.parse)(NewLead, body ?? {});
+        const { run } = await this.session(org, req, res, true);
+        const lines = [a.title && a.company ? `${a.title} at ${a.company}` : a.title || a.company, a.remark, a.pageUrl ? `Saved from ${a.pageUrl}` : null].filter(Boolean);
+        return run("create_lead", { businessLineId: a.businessLineId, name: a.name, mobile: a.mobile, email: a.email, city: a.city, source: a.source, remark: lines.join("\n").slice(0, 2e3) || void 0 });
+      }
+      async note(org, id, body, req, res) {
+        const a = (0, errors_1.parse)(Note, body ?? {});
+        const { run } = await this.session(org, req, res, true);
+        return run("add_lead_note", { leadId: id, note: a.note });
+      }
+      async followUp(org, id, body, req, res) {
+        const a = (0, errors_1.parse)(FollowUp, body ?? {});
+        const { run } = await this.session(org, req, res, true);
+        return run("schedule_follow_up", { leadId: id, dueAt: a.dueAt, note: a.note });
+      }
+    };
+    exports2.ExtensionController = ExtensionController;
+    __decorate2([
+      (0, common_12.Get)("me"),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Req)()),
+      __param2(2, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ExtensionController.prototype, "me", null);
+    __decorate2([
+      (0, common_12.Get)("lookup"),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Query)()),
+      __param2(2, (0, common_12.Req)()),
+      __param2(3, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ExtensionController.prototype, "lookup", null);
+    __decorate2([
+      (0, common_12.Get)("leads/:id"),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Req)()),
+      __param2(3, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ExtensionController.prototype, "lead", null);
+    __decorate2([
+      (0, common_12.Post)("leads"),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Body)()),
+      __param2(2, (0, common_12.Req)()),
+      __param2(3, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ExtensionController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Post)("leads/:id/notes"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __param2(3, (0, common_12.Req)()),
+      __param2(4, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ExtensionController.prototype, "note", null);
+    __decorate2([
+      (0, common_12.Post)("leads/:id/follow-ups"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __param2(3, (0, common_12.Req)()),
+      __param2(4, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], ExtensionController.prototype, "followUp", null);
+    exports2.ExtensionController = ExtensionController = __decorate2([
+      (0, common_12.Controller)("ext/v1/:org"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], ExtensionController);
+    var view = (g) => ({ id: g.id, client: g.clientName, createdAt: g.createdAt, lastUsedAt: g.lastUsedAt, calls: g.calls });
+    var ExtensionSettingsController = class ExtensionSettingsController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      mine() {
+        return this.db.tenant(async (tx) => {
+          const s = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
+          const grants = await tx.mcpGrant.findMany({ where: { userId: (0, context_12.auth)().userId, revokedAt: null, refreshExpiresAt: { gt: /* @__PURE__ */ new Date() }, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "ext") }, orderBy: { createdAt: "desc" } });
+          return { enabled: s?.extensionEnabled ?? true, address: (0, oauth_1.resourceFor)((0, context_12.ctx)().tenant.slug, "ext"), connections: grants.map(view) };
+        });
+      }
+      revokeMine(id) {
+        return this.end(id, true);
+      }
+      all() {
+        return this.db.tenant(async (tx) => {
+          const s = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
+          const grants = await tx.mcpGrant.findMany({ where: { revokedAt: null, refreshExpiresAt: { gt: /* @__PURE__ */ new Date() }, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "ext") }, orderBy: { createdAt: "desc" }, take: 500 });
+          const users = new Map((await tx.user.findMany({ where: { id: { in: grants.map((g) => g.userId) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+          return { enabled: s?.extensionEnabled ?? true, connections: grants.map((g) => ({ ...view(g), user: users.get(g.userId) ?? "Former user" })) };
+        });
+      }
+      /** Switching the extension off also signs out every browser at once. */
+      save(body) {
+        const input = (0, errors_1.parse)(Settings, body);
+        return this.db.tenant(async (tx) => {
+          const old = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
+          await tx.organizationSetting.upsert({ where: { tenantId: (0, context_12.tenantId)() }, create: { tenantId: (0, context_12.tenantId)(), ...input }, update: input });
+          let ended = 0;
+          if (!input.extensionEnabled)
+            ended = (await tx.mcpGrant.updateMany({ where: { revokedAt: null, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "ext") }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "switched_off" } })).count;
+          await this.db.audit(tx, { entity: "organization_setting", entityId: (0, context_12.tenantId)(), action: "extension.settings_changed", oldValue: { extensionEnabled: old?.extensionEnabled ?? true }, newValue: { ...input, ended } });
+          return { ok: true, ended };
+        });
+      }
+      revoke(id) {
+        return this.end(id, false);
+      }
+      end(id, mine) {
+        return this.db.tenant(async (tx) => {
+          const g = /^[0-9a-f-]{36}$/i.test(id) ? await tx.mcpGrant.findFirst({ where: { id, revokedAt: null, ...mine ? { userId: (0, context_12.auth)().userId } : {}, ...(0, oauth_1.onlyKind)((0, context_12.ctx)().tenant.slug, "ext") } }) : null;
+          if (!g)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+          await tx.mcpGrant.update({ where: { id }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: mine ? "revoked_by_user" : "revoked_by_admin" } });
+          await this.db.audit(tx, { entity: "mcp_grant", entityId: id, action: "extension.revoked", oldValue: { client: g.clientName, userId: g.userId } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.ExtensionSettingsController = ExtensionSettingsController;
+    __decorate2([
+      (0, common_12.Get)("me"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ExtensionSettingsController.prototype, "mine", null);
+    __decorate2([
+      (0, common_12.Delete)("me/:id"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ExtensionSettingsController.prototype, "revokeMine", null);
+    __decorate2([
+      (0, common_12.Get)(),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], ExtensionSettingsController.prototype, "all", null);
+    __decorate2([
+      (0, common_12.Put)("settings"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], ExtensionSettingsController.prototype, "save", null);
+    __decorate2([
+      (0, common_12.Delete)(":id"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], ExtensionSettingsController.prototype, "revoke", null);
+    exports2.ExtensionSettingsController = ExtensionSettingsController = __decorate2([
+      (0, common_12.Controller)("api/v1/extension"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], ExtensionSettingsController);
   }
 });
 
@@ -178521,6 +178909,7 @@ var require_app_module = __commonJS({
     var oauth_controller_2 = require_oauth_controller2();
     var mcp_controller_1 = require_mcp_controller();
     var ai_connections_controller_1 = require_ai_connections_controller();
+    var extension_controller_1 = require_extension_controller();
     var compliance_controller_1 = require_compliance_controller();
     var security_centre_controller_1 = require_security_centre_controller();
     var keys_controller_1 = require_keys_controller();
@@ -178652,6 +179041,8 @@ var require_app_module = __commonJS({
           oauth_controller_2.OAuthConsentController,
           mcp_controller_1.McpController,
           ai_connections_controller_1.AiConnectionsController,
+          extension_controller_1.ExtensionController,
+          extension_controller_1.ExtensionSettingsController,
           compliance_controller_1.ComplianceController,
           compliance_controller_1.MyComplianceController,
           security_centre_controller_1.SecurityCentreController,
