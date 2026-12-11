@@ -110,6 +110,7 @@ const NAV: NavGroup[] = [
     { href: '/app/developer', label: 'Webhooks & API', icon: 'share', perm: 'integrations.developer' },
     { href: '/app/integrations', label: 'Apps', icon: 'integrations', perm: 'integrations.view' },
     { href: '/app/chat-apps', label: 'Slack & Teams', icon: 'chat', perm: 'integrations.manage' },
+    { href: '/app/ai-connections', label: 'AI assistants', icon: 'share', perm: 'crm.lead.view' },
   ] },
   { id: 'org', title: 'Organization', startClosed: true, items: [
     { href: '/app/setup', label: 'Setup Guide', icon: 'checklist', perm: 'org.workspace.manage' },

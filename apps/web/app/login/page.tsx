@@ -90,7 +90,10 @@ function LoginForm() {
       return;
     }
     session.set({ tenant: org, workspaceId: null });
-    router.push(r.mustChangePassword ? '/app/security?reason=password' : '/app/dashboard');
+    // After signing in from an AI assistant's approval page, go back there (only that page: no open redirects).
+    const next = params.get('next');
+    const back = next && /^\/oauth\/consent\?request=[0-9a-f-]{36}(&org=[a-z0-9-]{2,60})?$/.test(next) ? next : null;
+    router.push(r.mustChangePassword ? '/app/security?reason=password' : back ?? '/app/dashboard');
   }
 
   const passwordLogin = (e: React.FormEvent) => {

@@ -1658,3 +1658,9 @@ ol.journey li.after { border-left-color: var(--brand); }
 .chat-url { margin: 2px 0; }
 .chat-url code, .chat-code { word-break: break-all; background: var(--surface-2); padding: 2px 6px; border-radius: 4px; }
 .chat-links { list-style: none; padding: 0; margin: 0 0 10px; line-height: 2; }
+
+/* AI assistants (6.8) */
+.consent { max-width: 560px; }
+.consent-h { font-size: 20px; margin: 4px 0 8px; font-weight: 500; }
+.consent-list { list-style: none; padding: 0; margin: 14px 0; line-height: 1.7; }
+.ai-steps { line-height: 1.7; padding-left: 18px; }

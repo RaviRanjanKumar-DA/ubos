@@ -67,6 +67,7 @@ export const hi: Record<string, string> = {
   'Webhooks & API': 'वेबहुक और API',
   'Apps': 'ऐप्स',
   'Slack & Teams': 'Slack और Teams',
+  'AI assistants': 'AI असिस्टेंट',
   'Setup Guide': 'सेटअप गाइड',
   'Workspaces': 'वर्कस्पेस',
   'Users': 'यूज़र',

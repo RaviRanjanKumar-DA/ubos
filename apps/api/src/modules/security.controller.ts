@@ -80,6 +80,7 @@ export class SecurityController {
         data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true, failedLogins: 0, lockedUntil: null },
       });
       await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'admin_password_reset' } });
+      await tx.mcpGrant.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'admin_password_reset' } }); // AI assistant connections too
       await this.db.audit(tx, { entity: 'user', entityId: id, action: 'auth.password_reset_by_admin' });
       // Shown once to the admin; it is never stored in readable form.
       return { temporaryPassword };

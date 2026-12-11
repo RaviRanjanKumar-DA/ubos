@@ -252,6 +252,7 @@ export class AuthController {
         where: { userId: user.id, revokedAt: null, id: { not: auth().sessionId } },
         data: { revokedAt: new Date(), revokedReason: 'password_changed' },
       });
+      await tx.mcpGrant.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'password_changed' } }); // and AI assistant connections
       await this.db.audit(tx, { entity: 'user', entityId: user.id, action: 'auth.password_changed' });
       return { ok: true };
     });
