@@ -14,7 +14,7 @@ import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val APP_VERSION = "0.2.0"
+const val APP_VERSION = "0.3.0"
 
 private data class Recording(val uri: android.net.Uri, val size: Long, val mime: String, val mark: String)
 
@@ -25,6 +25,7 @@ class Sync(private val ctx: Context) {
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     private inline fun <T> authed(fn: (String) -> T): T {
+        if (store.expired()) { signOut(); throw ApiError(401, "DEVICE_REVOKED", "Signed out: log in again") }
         val t = store.token ?: throw ApiError(401, "NOT_PAIRED", "This phone is not paired")
         try { return fn(t) } catch (e: ApiError) {
             if (e.code == "DEVICE_REVOKED") store.unpair()
@@ -158,6 +159,14 @@ class Sync(private val ctx: Context) {
             }
             if (sent >= size) queue.setRec(c.externalId, mark)
         }
+    }
+
+    /** Revokes this phone's token on the server (when there is a connection) and forgets the sign-in here. */
+    fun signOut() {
+        val t = store.token
+        val server = store.server
+        store.unpair()
+        if (t != null) Thread { runCatching { Api.json(server, "/mobile/v1/unpair", "POST", t, JSONObject()) } }.start()
     }
 
     fun heartbeat() = authed { t -> Api.json(store.server, "/mobile/v1/heartbeat", "POST", t, JSONObject().put("appVersion", APP_VERSION).put("pending", queue.waitingCount())) }

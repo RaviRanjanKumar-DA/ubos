@@ -9,17 +9,21 @@ interface Settings {
   ipAllowlist: string[];
   require2faRoles: string[];
   loginMethods: string[];
+  loginWhatsappTemplateId?: string | null;
+  loginSmsTemplateId?: string | null;
   allowedEmailDomains: string[];
   maxFailedLogins: number;
   lockMinutes: number;
 }
-interface Data { settings: Settings; roles: string[]; yourIp: string; providers: { google: boolean; microsoft: boolean } }
+interface CodeTemplate { id: string; channel: string; name: string; language: string; category: string }
+interface Data { settings: Settings; roles: string[]; yourIp: string; providers: { google: boolean; microsoft: boolean }; codeTemplates?: CodeTemplate[] }
 
 const METHODS = [
   { key: 'password', label: 'Email / username / mobile + password' },
   { key: 'google', label: 'Continue with Google (Gmail, Google Workspace)' },
   { key: 'microsoft', label: 'Continue with Microsoft (Outlook, Office 365)' },
   { key: 'email_code', label: 'One-time code sent by email' },
+  { key: 'phone_code', label: 'One-time code sent to the mobile number by WhatsApp or SMS (phone app and web)' },
 ];
 
 const lines = (v: string) => v.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
@@ -86,6 +90,25 @@ export default function SecurityPolicyPage() {
               </label>
             );
           })}
+          {form.loginMethods.includes('phone_code') && (
+            <div className="row" style={{ gap: 10, marginTop: 6 }}>
+              <div className="field" style={{ flex: 1, minWidth: 180 }}>
+                <label>WhatsApp template for codes</label>
+                <select className="input" value={form.loginWhatsappTemplateId ?? ''} onChange={(e) => setForm({ ...form, loginWhatsappTemplateId: e.target.value || null })}>
+                  <option value="">Off</option>
+                  {(data.codeTemplates ?? []).filter((t) => t.channel === 'whatsapp').map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language}{t.category === 'authentication' ? ', authentication' : ''})</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ flex: 1, minWidth: 180 }}>
+                <label>SMS (DLT) template for codes</label>
+                <select className="input" value={form.loginSmsTemplateId ?? ''} onChange={(e) => setForm({ ...form, loginSmsTemplateId: e.target.value || null })}>
+                  <option value="">Off</option>
+                  {(data.codeTemplates ?? []).filter((t) => t.channel === 'sms').map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
+                </select>
+              </div>
+              <div className="small muted" style={{ width: '100%' }}>The code fills {'{{1}}'} of the WhatsApp template (use an approved Authentication template) or the {'{#var#}'} of the SMS template. Users sign in with the mobile number saved on their profile.</div>
+            </div>
+          )}
           <div className="field" style={{ marginTop: 10 }}>
             <label>Allowed email domains (Google / Microsoft / email code)</label>
             <textarea className="input" style={{ height: 70, paddingTop: 8 }} value={domainText} onChange={(e) => setDomainText(e.target.value)} placeholder={'company.com\none per line — leave empty to allow any'} />

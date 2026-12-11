@@ -40,6 +40,26 @@ Until it is done, these buttons stay hidden and everything else works (password,
 Works out of the box locally. Codes go to the local mailbox at http://localhost:8025 (Mailpit), and no real email is sent.
 At go-live, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` to a real mail service.
 
+## Code by WhatsApp or SMS (phone app and web)
+
+People sign in with the mobile number saved on their UBOS profile and a 6-digit code (10 minutes, 3 codes per 15 minutes).
+
+1. Connect **Integrations → WhatsApp Cloud API** and/or **Integrations → SMS (DLT)**.
+2. Register a template that carries the code:
+   - WhatsApp: in Inbox → Templates, category **Authentication**, body `{{1}} is your verification code.` with variable `text:code` (create the same Authentication template in WhatsApp Manager; Meta adds the copy-code button).
+   - SMS: in Outreach → Templates, a DLT-registered template with one `{#var#}` for the code, e.g. `{#var#} is your UBOS sign-in code. Do not share it.`
+3. **Settings → Security Policy**: tick *One-time code sent to the mobile number*, pick the WhatsApp and/or SMS template, save.
+
+The phone app then shows *Login via WhatsApp* and *Login via SMS*. If a code cannot be sent, the person sees the usual
+"code sent" reply (so numbers cannot be probed) and the failure is in the audit log (`auth.code_send_failed`).
+
+## Google in the phone app
+
+Uses the same Google client and redirect URI as the website: no extra set-up. The app opens
+`/oauth/google/start?tenant=<org>&app=<challenge>` in the browser; after Google, the browser returns to the app
+(`ubos://login`) with a one-time token that only the app that started the sign-in can redeem (`POST /mobile/v1/pair/app`
+with its secret). No browser session is created.
+
 ## At go-live
 
 Add the production redirect URIs, e.g. `https://api.yourdomain.com/oauth/google/callback`, publish the Google consent screen, and set `API_PUBLIC_URL`, `WEB_ORIGIN` and `COOKIE_SECURE=true`.

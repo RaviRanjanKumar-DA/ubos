@@ -50,7 +50,7 @@ class PairActivity : Activity() {
                     store.userId = who.getString("id"); store.pairedAt = System.currentTimeMillis()
                     store.userName = who.getString("name"); store.organization = r.getString("organization")
                     SyncJob.schedule(this)
-                    runOnUiThread { startActivity(Intent(this, MainActivity::class.java)); finish() }
+                    runOnUiThread { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); finish() }
                 } catch (e: Exception) {
                     runOnUiThread { err.text = if (e is ApiError) e.message else "Could not reach the server. Check the address and your internet."; go.isEnabled = true; go.text = "Connect" }
                 }

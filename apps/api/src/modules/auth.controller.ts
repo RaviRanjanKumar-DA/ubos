@@ -7,7 +7,7 @@ import bcrypt from 'bcryptjs';
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { billingState } from '@ubos/shared';
+import { billingState, normalizeMobile } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { Public } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
@@ -18,6 +18,8 @@ import { Mailer } from '../auth/mailer';
 import { SessionService } from '../auth/sessions';
 import { oauthConfigured } from '../auth/oauth.controller';
 import { authThrottle } from '../common/rate-limit';
+import { MessagingService } from './messaging/messaging.service';
+import { WhatsAppService } from './whatsapp/whatsapp.service';
 
 authenticator.options = { window: 1 };
 
@@ -28,6 +30,8 @@ const LoginBody = z.object({
 });
 const CodeRequest = z.object({ email: z.string().email() });
 const CodeVerify = z.object({ email: z.string().email(), code: z.string().regex(/^\d{6}$/) });
+const PhoneCodeRequest = z.object({ mobile: z.string().trim().min(6).max(20), channel: z.enum(['whatsapp', 'sms']) });
+const PhoneCodeVerify = z.object({ mobile: z.string().trim().min(6).max(20), code: z.string().regex(/^\d{6}$/) });
 const MfaVerify = z.object({ mfaToken: z.string().min(10), code: z.string().regex(/^\d{6}$/) });
 const TotpCode = z.object({ code: z.string().regex(/^\d{6}$/) });
 export const PasswordRule = z
@@ -37,6 +41,7 @@ export const PasswordRule = z
   .refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), 'Use letters and numbers');
 const ChangePassword = z.object({ currentPassword: z.string().min(1), newPassword: PasswordRule });
 
+const GENERIC_PHONE_REPLY = { sent: true, message: 'If this number belongs to an active user, a 6-digit code has been sent.' };
 const GENERIC_CODE_REPLY = { sent: true, message: 'If this email belongs to an active user, a 6-digit code has been sent.' };
 
 /**
@@ -60,16 +65,27 @@ export class AuthController {
     private login: TenantLoginService,
     private sessions: SessionService,
     private mailer: Mailer,
+    private messaging: MessagingService,
+    private whatsapp: WhatsAppService,
   ) {}
 
   /** Which sign-in options to show on this organization's login page. */
   @Public()
   @Get('methods')
   async methods() {
-    const s = await this.db.tenant((tx) => this.login.settings(tx, tenantId()));
+    const { s, wa, sms } = await this.db.tenant(async (tx) => {
+      const s = await this.login.settings(tx, tenantId());
+      const on = (key: string) => tx.integrationConnection.count({ where: { key, workspaceId: null, status: 'active' } });
+      return { s, wa: !!s.loginWhatsappTemplateId && (await on('whatsapp')) > 0, sms: !!s.loginSmsTemplateId && (await on('sms_dlt')) > 0 };
+    });
+    const phone = s.loginMethods.includes('phone_code');
     return {
       organization: ctx().tenant!.name,
-      methods: s.loginMethods.filter((m) => m === 'password' || m === 'email_code' || oauthConfigured(m)),
+      methods: [
+        ...s.loginMethods.filter((m) => m === 'password' || m === 'email_code' || oauthConfigured(m)),
+        // A code to the mobile number: shown only when the organization has picked a template and the channel is connected.
+        ...(phone && wa ? ['whatsapp_code'] : []), ...(phone && sms ? ['sms_code'] : []),
+      ],
     };
   }
 
@@ -161,6 +177,70 @@ export class AuthController {
       }
       await tx.loginCode.update({ where: { id: entry.id }, data: { usedAt: new Date() } });
       return this.login.complete(tx, user, 'email_code', req, res);
+    });
+  }
+
+  /**
+   * Step 1 of "Sign in with a code on WhatsApp / SMS": the code goes to the mobile number saved on the user. Always
+   * answers the same for unknown numbers, so it cannot be used to discover accounts.
+   */
+  @Public()
+  @Post('phone-code/request')
+  @HttpCode(200)
+  async requestPhoneCode(@Body() body: unknown, @Req() req: Request) {
+    const { mobile: raw, channel } = parse(PhoneCodeRequest, body);
+    authThrottle('code-req-ip', req.ip, 60);
+    const mobile = normalizeMobile(raw);
+    if (!mobile) throw new BadRequestException({ code: 'INVALID_MOBILE', message: 'Enter a valid mobile number' });
+    const org = ctx().tenant!;
+    const prep = await this.db.tenant(async (tx) => {
+      const settings = await this.login.settings(tx, org.id);
+      this.login.assertMethodAllowed(settings, 'phone_code');
+      const templateId = channel === 'whatsapp' ? settings.loginWhatsappTemplateId : settings.loginSmsTemplateId;
+      if (!templateId) throw new BadRequestException({ code: 'PHONE_CODE_OFF', message: `${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} sign-in codes are not set up for your organization. Ask your admin, or sign in another way.` });
+      const user = await tx.user.findFirst({ where: { mobile, isActive: true } });
+      if (!user || (user.lockedUntil && user.lockedUntil > new Date())) return null;
+      const recent = await tx.loginCode.count({ where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 15 * 60_000) } } });
+      if (recent >= 3) return null; // rate limit: 3 codes per 15 minutes
+      const code = randomCode();
+      await tx.loginCode.create({ data: { tenantId: org.id, userId: user.id, codeHash: sha256(`${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) } });
+      return { userId: user.id, templateId, code };
+    });
+    if (prep) {
+      try {
+        if (channel === 'whatsapp') await this.whatsapp.sendCode(prep.templateId, mobile, prep.code);
+        else await this.messaging.sendCodeSms(prep.templateId, mobile, prep.code);
+      } catch (e) {
+        // Same reply either way (no account discovery); the failure is in the audit log for the admin.
+        await this.db.tenant((tx) => this.db.audit(tx, { actorType: 'tenant_user', actorId: prep.userId, entity: 'user', entityId: prep.userId, action: 'auth.code_send_failed', newValue: { channel, error: e instanceof Error ? e.message.slice(0, 200) : 'failed' } }));
+      }
+    }
+    return GENERIC_PHONE_REPLY;
+  }
+
+  @Public()
+  @Post('phone-code/verify')
+  @HttpCode(200)
+  async verifyPhoneCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const { mobile: raw, code } = parse(PhoneCodeVerify, body);
+    authThrottle('code-verify-ip', req.ip, 60);
+    const mobile = normalizeMobile(raw);
+    const invalid = new UnauthorizedException({ code: 'INVALID_CODE', message: 'Wrong or expired code' });
+    if (!mobile) throw invalid;
+    return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
+      const settings = await this.login.settings(tx, tenantId());
+      this.login.assertMethodAllowed(settings, 'phone_code');
+      const user = await tx.user.findFirst({ where: { mobile } });
+      if (!user) throw invalid;
+      this.login.assertNotLocked(user);
+      const entry = await tx.loginCode.findFirst({ where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
+      if (!entry || entry.attempts >= 5) throw invalid;
+      if (entry.codeHash !== sha256(`${user.id}:${code}`)) {
+        await tx.loginCode.update({ where: { id: entry.id }, data: { attempts: { increment: 1 } } });
+        return this.login.registerFailure(tx, user, settings, req, 'phone_code', invalid);
+      }
+      await tx.loginCode.update({ where: { id: entry.id }, data: { usedAt: new Date() } });
+      return this.login.complete(tx, user, 'phone_code', req, res);
     });
   }
 

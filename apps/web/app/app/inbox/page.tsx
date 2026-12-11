@@ -141,7 +141,7 @@ function Templates() {
           <div className="field"><label>Name (exactly as approved)</label><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required placeholder="audit_followup" /></div>
           <div className="grid cols-2">
             <div className="field"><label>Language</label><input className="input" value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })} required /></div>
-            <div className="field"><label>Category</label><select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="marketing">Marketing</option><option value="utility">Utility</option></select></div>
+            <div className="field"><label>Category</label><select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="marketing">Marketing</option><option value="utility">Utility</option><option value="authentication">Authentication (sign-in codes)</option></select></div>
           </div>
           <div className="field"><label>Text</label><textarea className="input" style={{ height: 90, paddingTop: 8 }} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} required placeholder="Hello {{1}}, this is {{2}}…" /></div>
           <div className="field"><label>What fills the blanks{n ? ` (${n}, comma separated)` : ''}</label><input className="input" value={f.variables} onChange={(e) => setF({ ...f, variables: e.target.value })} placeholder="name, owner" /><div className="small muted" style={{ marginTop: 4 }}>{VAR_HELP}</div></div>

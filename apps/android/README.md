@@ -18,6 +18,13 @@ Kotlin, no third-party libraries. Design: `docs/design/SIM-CALLING.md`.
 
 Follow-up reminders ring 10 minutes before each follow-up.
 
+## Log in
+
+Mobile number (+91) with a code on **WhatsApp** or **SMS**, **Google**, or **email** (password or a code by email), with
+"Remember my login" (off: the phone signs itself out 12 hours later). Every way ends with the phone getting its own
+device token, so calls keep syncing in the background. *Have a pairing code?* still opens the old pairing screen.
+Set-up for WhatsApp / SMS codes: `docs/LOGIN_SETUP.md`. *Log out* (More tab) revokes the phone's token on the server.
+
 ## Call and recording sync
 
 Only calls whose number belongs to a customer or lead in UBOS leave the phone: my leads from the last sync, the lead

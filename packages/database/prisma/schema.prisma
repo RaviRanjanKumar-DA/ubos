@@ -181,7 +181,9 @@ model OrganizationSetting {
   require2faRoles          String[] @default([]) // role names that must use two-factor auth
   mcpEnabled               Boolean  @default(false) // AI assistants (Claude, ChatGPT) may connect (6.8)
   mcpAllowWrite            Boolean  @default(true) // ...and may add or change data, when the person allows it
-  loginMethods             String[] @default(["password", "google", "microsoft", "email_code"])
+  loginMethods             String[] @default(["password", "google", "microsoft", "email_code", "phone_code"])
+  loginWhatsappTemplateId  String? // phone app / web: sign-in code by WhatsApp (an approved template with {{1}} = the code)
+  loginSmsTemplateId       String? // ...and by SMS (a DLT template with one {#var#} = the code)
   allowedEmailDomains      String[] @default([]) // empty = any domain (for Google / Microsoft / email-code login)
   leadIdentifier           String   @default("mobile") // Lead ID: the unique key that identifies a customer — mobile | email
   maxFailedLogins          Int      @default(5)

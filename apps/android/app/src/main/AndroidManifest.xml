@@ -27,6 +27,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Sign-in; Google sends the browser back here (ubos://login). -->
+        <activity android:name=".LoginActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ubos" android:host="login" />
+            </intent-filter>
+        </activity>
         <activity android:name=".PairActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".OutcomeActivity" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize" />
 
