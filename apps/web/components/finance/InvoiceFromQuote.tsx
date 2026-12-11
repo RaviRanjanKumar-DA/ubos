@@ -26,3 +26,15 @@ export function NewInvoice({ leadId, workspace }: { leadId: string; workspace: s
   const { err, open } = useOpenDraft();
   return <><button className="btn sm outline" onClick={() => open(() => api<{ id: string }>('/api/v1/invoices', { method: 'POST', workspace, body: { leadId, items: [{ description: 'Item', qty: 1, unitPaise: 0, gstBp: 1800 }] } }))}>New invoice</button><Err text={err} /></>;
 }
+
+/** Turns a quote into a draft sales order (6.11). */
+export function OrderFromQuote({ quoteId, workspace }: { quoteId: string; workspace: string }) {
+  const router = useRouter();
+  const [err, setErr] = useState('');
+  const make = async () => {
+    setErr('');
+    try { router.push(`/app/orders/${(await api<{ id: string }>(`/api/v1/orders/from-quote/${quoteId}`, { method: 'POST', body: {}, workspace })).id}`); }
+    catch (e) { if (e instanceof ApiError && e.code === 'ALREADY_ORDERED' && (e.details as { id?: string } | undefined)?.id) router.push(`/app/orders/${(e.details as { id: string }).id}`); else setErr(e instanceof ApiError ? e.message : 'Failed'); }
+  };
+  return <><button className="btn sm ghost" onClick={make}>Order</button><Err text={err} /></>;
+}

@@ -88,3 +88,5 @@ jobs:
           npm run verify:automation
           npx tsx packages/database/prisma/seed.ts
           npm run verify:extension
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:orders
