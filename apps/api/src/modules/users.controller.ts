@@ -145,6 +145,7 @@ export class UsersController {
         if (id === auth().userId) throw new ForbiddenException({ code: 'CANNOT_DEACTIVATE_SELF', message: 'You cannot deactivate your own account' });
         if ((await activeAdminCount(tx, id)) === 0) throw lastAdminError();
         await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'user_deactivated' } });
+        await tx.mcpGrant.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'user_deactivated' } });
       }
       if (input.isActive === true && !user.isActive) await this.assertLicence(tx);
 

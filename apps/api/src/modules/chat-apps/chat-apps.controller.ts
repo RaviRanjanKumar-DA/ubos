@@ -2,12 +2,12 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import type { Request } from 'express';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { resolvePermissions, CHAT_EVENTS, CHAT_HELP, CHAT_PROVIDERS, LINK_CODE_ALPHABET, parseChatCommand, slackEscape, teamsEscape, validChatWebhook, validLinkCode, type ChatEvent, type ChatProvider } from '@ubos/shared';
+import { CHAT_EVENTS, CHAT_HELP, CHAT_PROVIDERS, LINK_CODE_ALPHABET, parseChatCommand, slackEscape, teamsEscape, validChatWebhook, validLinkCode, type ChatEvent, type ChatProvider } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
-import type { PermissionKey } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { RequireFeature, RequirePermission } from '../../common/auth.guard';
-import { auth, ctx, tenantId, type AuthInfo } from '../../common/context';
+import { auth, ctx, tenantId } from '../../common/context';
+import { perWorkspace } from '../../common/per-workspace';
 import { parse } from '../../common/errors';
 import { authFor } from '../../common/auth-for';
 import { scopeFilter, ticketScope } from '../../common/scope';
@@ -355,23 +355,6 @@ export class PublicChatCommandController {
       return { text: `Ticket #${tk.number}: ${tk.subject}`, lines: [`${tk.customer.name} · ${tk.status} · ${tk.priority} priority`, `Resolve by ${tk.resolutionDueAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, `${webBase()}/app/tickets/${tk.id}`] };
     });
   }
-}
-
-/**
- * Permissions differ per business line (an RM in one, a manager in another), so each business line the person can open
- * gets its own filter, built exactly as a signed-in request for that business line would build it.
- */
-async function perWorkspace<T>(base: AuthInfo, perm: PermissionKey, build: () => Promise<T>): Promise<T[]> {
-  const out: T[] = [];
-  try {
-    for (const ws of base.accessibleWorkspaceIds) {
-      const permissions = resolvePermissions(base.assignments, { workspaceId: ws, features: base.features });
-      if (!permissions[perm]) continue;
-      ctx().auth = { ...base, workspaceId: ws, permissions };
-      out.push(await build());
-    }
-  } finally { ctx().auth = base; }
-  return out;
 }
 
 function verify(provider: ChatProvider, secret: string, raw: Buffer, h: Record<string, string | undefined>) {

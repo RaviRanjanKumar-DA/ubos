@@ -26,7 +26,7 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: baseline },
-      ...['/app/:path*', '/login', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
+      ...['/app/:path*', '/login', '/oauth/:path*', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
       ...['/', '/pricing', '/features', '/features/:path*', '/industries', '/industries/:path*', '/legal/:path*', '/signup'].map((source) => ({ source, headers: sameOrigin })),
     ];
   },

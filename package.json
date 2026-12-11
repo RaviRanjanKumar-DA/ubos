@@ -77,7 +77,8 @@
     "verify:tracking": "node scripts/verify-tracking.mjs",
     "verify:currency": "node scripts/verify-currency.mjs",
     "verify:helpcentre": "node scripts/verify-helpcentre.mjs",
-    "verify:chatapps": "node scripts/verify-chatapps.mjs"
+    "verify:chatapps": "node scripts/verify-chatapps.mjs",
+    "verify:mcp": "node scripts/verify-mcp.mjs"
   },
   "engines": {
     "node": ">=20"
