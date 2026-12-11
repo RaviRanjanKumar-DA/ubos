@@ -88,6 +88,8 @@ const NAV: NavGroup[] = [
     { href: '/app/partners', label: 'Partners & dealers', icon: 'share', perm: 'partner.view' },
   ] },
   { id: 'finance', title: 'Finance', items: [
+    { href: '/app/orders', label: 'Sales orders', icon: 'receipt', perm: 'crm.order.view' },
+    { href: '/app/inventory', label: 'Inventory', icon: 'integrations', perm: 'inventory.view' },
     { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
     { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
     { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },

@@ -69,6 +69,8 @@ export const hi: Record<string, string> = {
   'Slack & Teams': 'Slack और Teams',
   'AI assistants': 'AI असिस्टेंट',
   'Browser extension': 'ब्राउज़र एक्सटेंशन',
+  'Sales orders': 'सेल्स ऑर्डर',
+  'Inventory': 'इन्वेंटरी',
   'Security centre': 'सुरक्षा केंद्र',
   'Send me a code on WhatsApp': 'मुझे WhatsApp पर कोड भेजें',
   'Sign in with a WhatsApp code': 'WhatsApp कोड से साइन इन करें',
