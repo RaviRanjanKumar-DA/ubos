@@ -100,10 +100,12 @@ const NAV: NavGroup[] = [
   ] },
   { id: 'people', title: 'People', items: [
     { href: '/app/me/attendance', label: 'My attendance', icon: 'clock', perm: 'feature:module.hrms' },
+    { href: '/app/my-payslips', label: 'My payslips', icon: 'receipt', perm: 'feature:module.hrms' },
     { href: '/app/hr', label: 'Employees', icon: 'hr', perm: 'hr.employee.view' },
     { href: '/app/hr/attendance', label: 'Attendance', icon: 'calendar', perm: 'hr.attendance.view' },
     { href: '/app/hr/leave', label: 'Leave', icon: 'checklist', perm: 'hr.leave.approve' },
     { href: '/app/hr/assets', label: 'Assets', icon: 'tag', perm: 'hr.asset.manage' },
+    { href: '/app/payroll', label: 'Payroll', icon: 'finance', perm: 'payroll.view' },
   ] },
   { id: 'automations', title: 'Automations', items: [
     { href: '/app/automation/flows', label: 'Workflows', icon: 'tree', perm: 'crm.automation.manage' },

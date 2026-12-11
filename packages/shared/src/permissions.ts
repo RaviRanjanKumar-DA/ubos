@@ -55,6 +55,9 @@ export const PERMISSIONS = {
   'hr.attendance.manage': 'Correct attendance, set shifts and holidays',
   'hr.leave.approve': 'Approve leave and attendance corrections',
   'hr.leave.manage': 'Set leave types, adjust balances and record leave for others',
+  'payroll.view': 'See payroll runs, payslips and the salary register of everyone',
+  'payroll.manage': 'Set salary structures, payroll settings and one-off pay; prepare payroll runs',
+  'payroll.approve': 'Approve a payroll run someone else prepared, download the bank transfer file, mark it paid',
   'crm.routing.manage': 'Set routing and scoring rules for leads',
   'crm.chatbot.manage': 'Build chatbot flows and website chat',
   'finance.invoice.view': 'See invoices',
@@ -118,6 +121,7 @@ export const PERMISSION_GROUPS: { label: string; prefix: string }[] = [
   { label: 'Security & compliance', prefix: 'compliance.' },
   { label: 'Inventory', prefix: 'inventory.' },
   { label: 'Projects & time', prefix: 'project.' },
+  { label: 'Payroll', prefix: 'payroll.' },
 ];
 
 /**
@@ -191,6 +195,9 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'hr.attendance.manage': 'module.hrms',
   'hr.leave.approve': 'module.hrms',
   'hr.leave.manage': 'module.hrms',
+  'payroll.view': 'module.hrms',
+  'payroll.manage': 'module.hrms',
+  'payroll.approve': 'module.hrms',
   'crm.routing.manage': 'module.crm',
   'crm.chatbot.manage': 'module.whatsapp',
   'finance.invoice.view': 'module.finance',
