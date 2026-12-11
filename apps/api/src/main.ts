@@ -16,7 +16,8 @@ import { overLimit, throttleExempt } from './common/rate-limit';
 import { normalizeIp } from './auth/ip';
 import { syncPermissionCatalog } from '@ubos/database';
 import { isLanOrigin } from '@ubos/shared';
-import { assertStrongSecrets, isDevMode } from './common/env';
+import { assertKeyRing, assertStrongSecrets, isDevMode } from './common/env';
+import { keyRing } from './auth/crypto';
 
 async function bootstrap() {
   for (const key of ['APP_DATABASE_URL', 'PLATFORM_DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_PLATFORM_SECRET']) {
@@ -26,6 +27,8 @@ async function bootstrap() {
     if (!process.env[key]) throw new Error(`Missing environment variable ${key}`);
   }
   assertStrongSecrets();
+  assertKeyRing();
+  keyRing(); // fails fast on a malformed key
   // rawBody: webhook signatures (WhatsApp / Meta) are checked against the exact bytes received.
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());
