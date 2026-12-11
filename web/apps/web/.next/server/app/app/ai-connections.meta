@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/ai-connections/layout,_N_T_/app/ai-connections/page,_N_T_/app/ai-connections"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/2df36e883401a5007f9c3ea547e717a249b0b3128c7defcdac9f95415f524b5a/$/app/ai-connections",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/ai-connections/page"
+    },
+    "isFallback": false
+  }
+}

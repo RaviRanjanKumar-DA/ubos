@@ -6259,6 +6259,76 @@ var require_chat_apps = __commonJS({
   }
 });
 
+// packages/shared/dist/mcp.js
+var require_mcp = __commonJS({
+  "packages/shared/dist/mcp.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MCP_LEGACY_VERSIONS = exports2.MCP_MODERN_VERSIONS = exports2.MCP_SCOPES = void 0;
+    exports2.parseScopes = parseScopes;
+    exports2.validRedirectUri = validRedirectUri;
+    exports2.decodeMcpHeader = decodeMcpHeader;
+    exports2.isMetadataClientId = isMetadataClientId;
+    exports2.MCP_SCOPES = {
+      "ubos.read": "Read leads, customers, tasks and tickets you can see in UBOS",
+      "ubos.write": "Add leads, notes, follow-ups and tasks, and move leads between stages, as you"
+    };
+    exports2.MCP_MODERN_VERSIONS = ["2026-07-28"];
+    exports2.MCP_LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
+    function parseScopes(raw) {
+      const parts = (raw ?? "").split(/\s+/).filter(Boolean);
+      if (!parts.length)
+        return ["ubos.read"];
+      const out = /* @__PURE__ */ new Set();
+      for (const p of parts) {
+        if (p === "offline_access")
+          continue;
+        if (!(p in exports2.MCP_SCOPES))
+          return null;
+        out.add(p);
+      }
+      if (out.has("ubos.write"))
+        out.add("ubos.read");
+      return [...out];
+    }
+    function validRedirectUri(raw) {
+      if (raw.length > 500)
+        return false;
+      let u;
+      try {
+        u = new URL(raw);
+      } catch {
+        return false;
+      }
+      if (u.hash || u.username || u.password)
+        return false;
+      if (u.protocol === "https:")
+        return !!u.hostname;
+      if (u.protocol === "http:")
+        return u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
+      return false;
+    }
+    function decodeMcpHeader(v) {
+      const m = /^=\?base64\?([A-Za-z0-9+/=]*)\?=$/.exec(v);
+      if (!m)
+        return v;
+      try {
+        return Buffer.from(m[1], "base64").toString("utf8");
+      } catch {
+        return null;
+      }
+    }
+    function isMetadataClientId(id) {
+      try {
+        const u = new URL(id);
+        return u.protocol === "https:" && u.pathname.length > 1 && !u.hash && !u.username && !u.password;
+      } catch {
+        return false;
+      }
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -6322,6 +6392,7 @@ var require_dist = __commonJS({
     __exportStar(require_currency(), exports2);
     __exportStar(require_business_hours(), exports2);
     __exportStar(require_chat_apps(), exports2);
+    __exportStar(require_mcp(), exports2);
   }
 });
 

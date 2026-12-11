@@ -68,6 +68,20 @@
       "regex": "^/login(?:/)?$"
     },
     {
+      "source": "/oauth/:path*",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'none'"
+        }
+      ],
+      "regex": "^/oauth(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
+    },
+    {
       "source": "/console/:path*",
       "headers": [
         {
@@ -562,6 +576,12 @@
       "namedRegex": "^/app/ai(?:/)?$"
     },
     {
+      "page": "/app/ai-connections",
+      "regex": "^/app/ai\\-connections(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/ai\\-connections(?:/)?$"
+    },
+    {
       "page": "/app/approvals",
       "regex": "^/app/approvals(?:/)?$",
       "routeKeys": {},
@@ -1010,6 +1030,12 @@
       "regex": "^/login/callback(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/login/callback(?:/)?$"
+    },
+    {
+      "page": "/oauth/consent",
+      "regex": "^/oauth/consent(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/oauth/consent(?:/)?$"
     },
     {
       "page": "/opengraph-image-12o0cb",
