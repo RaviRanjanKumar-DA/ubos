@@ -1879,6 +1879,11 @@ var require_permissions = __commonJS({
       "crm.customer.merge": "Merge duplicate customers (organization-wide)",
       "crm.product.manage": "Products, packages, price lists and payment rules of a business line",
       "crm.quote.manage": "Create quotes from leads and send them",
+      "crm.order.view": "See sales orders and their dispatches (of leads in your scope)",
+      "crm.order.manage": "Make sales orders from quotes, confirm (reserves stock), cancel, and invoice them",
+      "crm.order.dispatch": "Pack and dispatch orders, and mark dispatches delivered or returned",
+      "inventory.view": "See stock per product and location, stock moves and low-stock lists",
+      "inventory.manage": "Receive, adjust and transfer stock; stock locations and reorder levels",
       "crm.contract.manage": "Contract templates; make contracts from leads and send them for e-signature",
       "marketing.manage": "Email campaigns and landing pages of a business line",
       "crm.form.manage": "Web forms of a business line (hosted page and embed code)",
@@ -1953,7 +1958,8 @@ var require_permissions = __commonJS({
       { label: "Audit", prefix: "audit." },
       { label: "Custom modules", prefix: "custom." },
       { label: "Partners & dealers", prefix: "partner." },
-      { label: "Security & compliance", prefix: "compliance." }
+      { label: "Security & compliance", prefix: "compliance." },
+      { label: "Inventory", prefix: "inventory." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -1990,6 +1996,11 @@ var require_permissions = __commonJS({
       "crm.customer.merge": "module.crm",
       "crm.product.manage": "module.crm",
       "crm.quote.manage": "module.crm",
+      "crm.order.view": "module.crm",
+      "crm.order.manage": "module.crm",
+      "crm.order.dispatch": "module.crm",
+      "inventory.view": "module.crm",
+      "inventory.manage": "module.crm",
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.crm",
       "crm.automation.manage": "module.workflows",
@@ -2062,6 +2073,11 @@ var require_permissions = __commonJS({
           { key: "crm.customer.view", scope: "WORKSPACE" },
           { key: "crm.customer.update", scope: "WORKSPACE" },
           { key: "crm.quote.manage", scope: "WORKSPACE" },
+          { key: "crm.order.view", scope: "WORKSPACE" },
+          { key: "crm.order.manage", scope: "WORKSPACE" },
+          { key: "crm.order.dispatch", scope: "WORKSPACE" },
+          { key: "inventory.view", scope: "WORKSPACE" },
+          { key: "inventory.manage", scope: "WORKSPACE" },
           { key: "crm.form.manage", scope: "WORKSPACE" },
           { key: "crm.call.recording", scope: "WORKSPACE" },
           { key: "crm.campaign.manage", scope: "WORKSPACE" },
@@ -2119,6 +2135,9 @@ var require_permissions = __commonJS({
           { key: "crm.lead.assign", scope: "TEAM" },
           { key: "crm.customer.view", scope: "TEAM" },
           { key: "crm.quote.manage", scope: "TEAM" },
+          { key: "crm.order.view", scope: "TEAM" },
+          { key: "crm.order.manage", scope: "TEAM" },
+          { key: "inventory.view", scope: "TEAM" },
           { key: "crm.call.recording", scope: "TEAM" },
           { key: "crm.campaign.manage", scope: "TEAM" },
           { key: "crm.list.manage", scope: "TEAM" },
@@ -2156,6 +2175,9 @@ var require_permissions = __commonJS({
           { key: "crm.lead.update", scope: "OWN" },
           { key: "crm.customer.view", scope: "OWN" },
           { key: "crm.quote.manage", scope: "OWN" },
+          { key: "crm.order.view", scope: "OWN" },
+          { key: "crm.order.manage", scope: "OWN" },
+          { key: "inventory.view", scope: "OWN" },
           { key: "crm.call.recording", scope: "OWN" },
           { key: "support.ticket.view", scope: "OWN" },
           { key: "custom.record.view", scope: "OWN" },
@@ -2187,6 +2209,8 @@ var require_permissions = __commonJS({
           { key: "support.ticket.view", scope: "ORGANIZATION" },
           { key: "custom.record.view", scope: "ORGANIZATION" },
           { key: "custom.record.edit", scope: "ORGANIZATION", isDeny: true },
+          { key: "crm.order.view", scope: "ORGANIZATION" },
+          { key: "inventory.view", scope: "ORGANIZATION" },
           { key: "custom.record.delete", scope: "ORGANIZATION", isDeny: true },
           { key: "partner.view", scope: "ORGANIZATION" },
           { key: "partner.manage", scope: "ORGANIZATION", isDeny: true },
@@ -6631,6 +6655,78 @@ var require_compliance = __commonJS({
   }
 });
 
+// packages/shared/dist/orders.js
+var require_orders = __commonJS({
+  "packages/shared/dist/orders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.availableQty = exports2.ORDER_STATUS_LABELS = exports2.STOCK_MOVE_KINDS = exports2.DISPATCH_STATUSES = exports2.ORDER_STATUSES = void 0;
+    exports2.orderStatusFrom = orderStatusFrom;
+    exports2.isLowStock = isLowStock;
+    exports2.dispatchProblems = dispatchProblems;
+    exports2.safeTrackingUrl = safeTrackingUrl;
+    exports2.ORDER_STATUSES = ["draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"];
+    exports2.DISPATCH_STATUSES = ["shipped", "delivered", "returned"];
+    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "return"];
+    exports2.ORDER_STATUS_LABELS = {
+      draft: "Draft",
+      confirmed: "Confirmed",
+      partially_dispatched: "Part dispatched",
+      dispatched: "Dispatched",
+      delivered: "Delivered",
+      cancelled: "Cancelled"
+    };
+    function orderStatusFrom(current, lines, dispatches) {
+      if (current === "draft" || current === "cancelled")
+        return current;
+      const sent = lines.reduce((n, l) => n + l.dispatchedQty, 0);
+      const all = lines.length > 0 && lines.every((l) => l.dispatchedQty >= l.qty);
+      if (!sent)
+        return "confirmed";
+      if (!all)
+        return "partially_dispatched";
+      const live = dispatches.filter((d) => d.status !== "returned");
+      return live.length > 0 && live.every((d) => d.status === "delivered") ? "delivered" : "dispatched";
+    }
+    var availableQty = (s) => s.onHand - s.reserved;
+    exports2.availableQty = availableQty;
+    function isLowStock(s, reorderLevel) {
+      return reorderLevel != null && reorderLevel >= 0 && (0, exports2.availableQty)(s) <= reorderLevel;
+    }
+    function dispatchProblems(lines, take) {
+      const out = [];
+      const seen = /* @__PURE__ */ new Set();
+      if (!take.length || take.every((t) => t.qty <= 0))
+        out.push("Choose at least one item to send");
+      for (const t of take) {
+        const l = lines.find((x) => x.id === t.itemId);
+        if (!l) {
+          out.push("An item is not on this order");
+          continue;
+        }
+        if (seen.has(t.itemId))
+          out.push("An item is listed twice");
+        seen.add(t.itemId);
+        if (!Number.isInteger(t.qty) || t.qty < 0)
+          out.push("Quantities are whole numbers");
+        else if (t.qty > l.qty - l.dispatchedQty)
+          out.push(`Only ${l.qty - l.dispatchedQty} left to send of an item`);
+      }
+      return [...new Set(out)];
+    }
+    function safeTrackingUrl(raw) {
+      if (!raw)
+        return null;
+      try {
+        const u = new URL(raw.trim());
+        return u.protocol === "https:" && !u.username && !u.password && u.toString().length <= 500 ? u.toString() : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -6696,6 +6792,7 @@ var require_dist = __commonJS({
     __exportStar(require_chat_apps(), exports2);
     __exportStar(require_mcp(), exports2);
     __exportStar(require_compliance(), exports2);
+    __exportStar(require_orders(), exports2);
   }
 });
 

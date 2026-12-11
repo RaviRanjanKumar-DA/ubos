@@ -70379,6 +70379,11 @@ var require_permissions = __commonJS({
       "crm.customer.merge": "Merge duplicate customers (organization-wide)",
       "crm.product.manage": "Products, packages, price lists and payment rules of a business line",
       "crm.quote.manage": "Create quotes from leads and send them",
+      "crm.order.view": "See sales orders and their dispatches (of leads in your scope)",
+      "crm.order.manage": "Make sales orders from quotes, confirm (reserves stock), cancel, and invoice them",
+      "crm.order.dispatch": "Pack and dispatch orders, and mark dispatches delivered or returned",
+      "inventory.view": "See stock per product and location, stock moves and low-stock lists",
+      "inventory.manage": "Receive, adjust and transfer stock; stock locations and reorder levels",
       "crm.contract.manage": "Contract templates; make contracts from leads and send them for e-signature",
       "marketing.manage": "Email campaigns and landing pages of a business line",
       "crm.form.manage": "Web forms of a business line (hosted page and embed code)",
@@ -70453,7 +70458,8 @@ var require_permissions = __commonJS({
       { label: "Audit", prefix: "audit." },
       { label: "Custom modules", prefix: "custom." },
       { label: "Partners & dealers", prefix: "partner." },
-      { label: "Security & compliance", prefix: "compliance." }
+      { label: "Security & compliance", prefix: "compliance." },
+      { label: "Inventory", prefix: "inventory." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -70490,6 +70496,11 @@ var require_permissions = __commonJS({
       "crm.customer.merge": "module.crm",
       "crm.product.manage": "module.crm",
       "crm.quote.manage": "module.crm",
+      "crm.order.view": "module.crm",
+      "crm.order.manage": "module.crm",
+      "crm.order.dispatch": "module.crm",
+      "inventory.view": "module.crm",
+      "inventory.manage": "module.crm",
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.crm",
       "crm.automation.manage": "module.workflows",
@@ -70562,6 +70573,11 @@ var require_permissions = __commonJS({
           { key: "crm.customer.view", scope: "WORKSPACE" },
           { key: "crm.customer.update", scope: "WORKSPACE" },
           { key: "crm.quote.manage", scope: "WORKSPACE" },
+          { key: "crm.order.view", scope: "WORKSPACE" },
+          { key: "crm.order.manage", scope: "WORKSPACE" },
+          { key: "crm.order.dispatch", scope: "WORKSPACE" },
+          { key: "inventory.view", scope: "WORKSPACE" },
+          { key: "inventory.manage", scope: "WORKSPACE" },
           { key: "crm.form.manage", scope: "WORKSPACE" },
           { key: "crm.call.recording", scope: "WORKSPACE" },
           { key: "crm.campaign.manage", scope: "WORKSPACE" },
@@ -70619,6 +70635,9 @@ var require_permissions = __commonJS({
           { key: "crm.lead.assign", scope: "TEAM" },
           { key: "crm.customer.view", scope: "TEAM" },
           { key: "crm.quote.manage", scope: "TEAM" },
+          { key: "crm.order.view", scope: "TEAM" },
+          { key: "crm.order.manage", scope: "TEAM" },
+          { key: "inventory.view", scope: "TEAM" },
           { key: "crm.call.recording", scope: "TEAM" },
           { key: "crm.campaign.manage", scope: "TEAM" },
           { key: "crm.list.manage", scope: "TEAM" },
@@ -70656,6 +70675,9 @@ var require_permissions = __commonJS({
           { key: "crm.lead.update", scope: "OWN" },
           { key: "crm.customer.view", scope: "OWN" },
           { key: "crm.quote.manage", scope: "OWN" },
+          { key: "crm.order.view", scope: "OWN" },
+          { key: "crm.order.manage", scope: "OWN" },
+          { key: "inventory.view", scope: "OWN" },
           { key: "crm.call.recording", scope: "OWN" },
           { key: "support.ticket.view", scope: "OWN" },
           { key: "custom.record.view", scope: "OWN" },
@@ -70687,6 +70709,8 @@ var require_permissions = __commonJS({
           { key: "support.ticket.view", scope: "ORGANIZATION" },
           { key: "custom.record.view", scope: "ORGANIZATION" },
           { key: "custom.record.edit", scope: "ORGANIZATION", isDeny: true },
+          { key: "crm.order.view", scope: "ORGANIZATION" },
+          { key: "inventory.view", scope: "ORGANIZATION" },
           { key: "custom.record.delete", scope: "ORGANIZATION", isDeny: true },
           { key: "partner.view", scope: "ORGANIZATION" },
           { key: "partner.manage", scope: "ORGANIZATION", isDeny: true },
@@ -75131,6 +75155,78 @@ var require_compliance = __commonJS({
   }
 });
 
+// packages/shared/dist/orders.js
+var require_orders = __commonJS({
+  "packages/shared/dist/orders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.availableQty = exports2.ORDER_STATUS_LABELS = exports2.STOCK_MOVE_KINDS = exports2.DISPATCH_STATUSES = exports2.ORDER_STATUSES = void 0;
+    exports2.orderStatusFrom = orderStatusFrom;
+    exports2.isLowStock = isLowStock;
+    exports2.dispatchProblems = dispatchProblems;
+    exports2.safeTrackingUrl = safeTrackingUrl;
+    exports2.ORDER_STATUSES = ["draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"];
+    exports2.DISPATCH_STATUSES = ["shipped", "delivered", "returned"];
+    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "return"];
+    exports2.ORDER_STATUS_LABELS = {
+      draft: "Draft",
+      confirmed: "Confirmed",
+      partially_dispatched: "Part dispatched",
+      dispatched: "Dispatched",
+      delivered: "Delivered",
+      cancelled: "Cancelled"
+    };
+    function orderStatusFrom(current, lines, dispatches) {
+      if (current === "draft" || current === "cancelled")
+        return current;
+      const sent = lines.reduce((n, l) => n + l.dispatchedQty, 0);
+      const all = lines.length > 0 && lines.every((l) => l.dispatchedQty >= l.qty);
+      if (!sent)
+        return "confirmed";
+      if (!all)
+        return "partially_dispatched";
+      const live = dispatches.filter((d) => d.status !== "returned");
+      return live.length > 0 && live.every((d) => d.status === "delivered") ? "delivered" : "dispatched";
+    }
+    var availableQty = (s) => s.onHand - s.reserved;
+    exports2.availableQty = availableQty;
+    function isLowStock(s, reorderLevel) {
+      return reorderLevel != null && reorderLevel >= 0 && (0, exports2.availableQty)(s) <= reorderLevel;
+    }
+    function dispatchProblems(lines, take) {
+      const out = [];
+      const seen = /* @__PURE__ */ new Set();
+      if (!take.length || take.every((t) => t.qty <= 0))
+        out.push("Choose at least one item to send");
+      for (const t of take) {
+        const l = lines.find((x) => x.id === t.itemId);
+        if (!l) {
+          out.push("An item is not on this order");
+          continue;
+        }
+        if (seen.has(t.itemId))
+          out.push("An item is listed twice");
+        seen.add(t.itemId);
+        if (!Number.isInteger(t.qty) || t.qty < 0)
+          out.push("Quantities are whole numbers");
+        else if (t.qty > l.qty - l.dispatchedQty)
+          out.push(`Only ${l.qty - l.dispatchedQty} left to send of an item`);
+      }
+      return [...new Set(out)];
+    }
+    function safeTrackingUrl(raw) {
+      if (!raw)
+        return null;
+      try {
+        const u = new URL(raw.trim());
+        return u.protocol === "https:" && !u.username && !u.password && u.toString().length <= 500 ? u.toString() : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -75196,6 +75292,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_chat_apps(), exports2);
     __exportStar2(require_mcp(), exports2);
     __exportStar2(require_compliance(), exports2);
+    __exportStar2(require_orders(), exports2);
   }
 });
 
@@ -98303,6 +98400,7 @@ var require_invoices_controller = __commonJS({
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.InvoicesController = void 0;
+    exports2.draftInvoice = draftInvoice;
     var common_12 = require_common();
     var zod_1 = require_zod();
     var shared_12 = require_dist6();
@@ -98346,6 +98444,39 @@ var require_invoices_controller = __commonJS({
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     var rupees = (p) => (p / 100).toFixed(2);
+    async function draftInvoice(db, tx, lead, raw, quoteId) {
+      const input = (0, errors_1.parse)(Details, raw);
+      const seller = await tx.billingProfile.findUnique({ where: { workspaceId: lead.workspaceId } });
+      if (!seller)
+        throw new common_12.BadRequestException({ code: "NO_BILLING_PROFILE", message: "Add your billing details first (Invoices \u2192 Billing details)" });
+      const c = await tx.customer.findUniqueOrThrow({ where: { id: lead.customerId } });
+      const gstin = input.customerGstin === void 0 ? c.gstin : input.customerGstin;
+      const placeOfSupply = input.placeOfSupply || (gstin ? gstin.slice(0, 2) : null) || c.stateCode || seller.stateCode;
+      const calc = (0, shared_12.computeInvoice)(input.items, { intraState: placeOfSupply === seller.stateCode, registered: !!seller.gstin });
+      const { lines, ...head } = calc;
+      const inv = await tx.invoice.create({
+        data: {
+          tenantId: (0, context_12.tenantId)(),
+          workspaceId: lead.workspaceId,
+          leadId: lead.id,
+          customerId: lead.customerId,
+          quoteId,
+          placeOfSupply,
+          customerName: c.name,
+          customerGstin: gstin ?? null,
+          customerAddress: input.customerAddress ?? c.billingAddress,
+          dueAt: input.dueAt ?? null,
+          notes: input.notes ?? null,
+          terms: input.terms ?? seller.terms,
+          createdById: (0, context_12.auth)().userId,
+          ...head,
+          items: { create: input.items.map((i, position) => ({ tenantId: (0, context_12.tenantId)(), position, description: i.description, hsnSac: i.hsnSac ?? null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp, ...lines[position] })) }
+        },
+        include: { items: true }
+      });
+      await db.audit(tx, { workspaceId: lead.workspaceId, entity: "invoice", entityId: inv.id, action: "invoice.drafted", newValue: { totalPaise: inv.totalPaise, quoteId } });
+      return inv;
+    }
     var InvoicesController = class InvoicesController {
       db;
       constructor(db) {
@@ -98399,18 +98530,8 @@ var require_invoices_controller = __commonJS({
         const { lines: _l, ...t } = calc;
         return t;
       }
-      async buildDraft(tx, lead, input, quoteId) {
-        const seller = await this.needProfile(tx, lead.workspaceId);
-        const c = await tx.customer.findUniqueOrThrow({ where: { id: lead.customerId } });
-        const gstin = input.customerGstin === void 0 ? c.gstin : input.customerGstin;
-        const placeOfSupply = this.place(input.placeOfSupply, gstin, c.stateCode, seller.stateCode);
-        const calc = this.totals(input.items, placeOfSupply, seller);
-        const inv = await tx.invoice.create({
-          data: { tenantId: (0, context_12.tenantId)(), workspaceId: lead.workspaceId, leadId: lead.id, customerId: lead.customerId, quoteId, placeOfSupply, customerName: c.name, customerGstin: gstin ?? null, customerAddress: input.customerAddress ?? c.billingAddress, dueAt: input.dueAt ?? null, notes: input.notes ?? null, terms: input.terms ?? seller.terms, createdById: (0, context_12.auth)().userId, ...this.head(calc), items: { create: this.itemRows(input.items, calc) } },
-          include: { items: true }
-        });
-        await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "invoice", entityId: inv.id, action: "invoice.drafted", newValue: { totalPaise: inv.totalPaise, quoteId } });
-        return inv;
+      buildDraft(tx, lead, input, quoteId) {
+        return draftInvoice(this.db, tx, lead, input, quoteId);
       }
       create(body) {
         const { leadId, ...rest } = (0, errors_1.parse)(zod_1.z.object({ leadId: zod_1.z.string().uuid() }).merge(Details), body);
@@ -173970,6 +174091,846 @@ var require_extension_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/orders/stock.js
+var require_stock = __commonJS({
+  "apps/api/dist/modules/orders/stock.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.changeStock = changeStock;
+    exports2.managersOf = managersOf;
+    var common_12 = require_common();
+    var shared_12 = require_dist6();
+    var context_12 = require_context();
+    var notify_1 = require_notify();
+    async function changeStock(tx, c) {
+      const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
+      await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
+    VALUES (gen_random_uuid()::text, ${(0, context_12.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
+    ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
+      const rows = await tx.$queryRaw`UPDATE "StockLevel"
+    SET "onHand" = "onHand" + ${dOn}::int, "reserved" = "reserved" + ${dRes}::int, "updatedAt" = now()
+    WHERE "tenantId" = ${(0, context_12.tenantId)()} AND "packageId" = ${c.packageId} AND "locationId" = ${c.locationId}
+      AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
+    RETURNING "onHand", "reserved"`;
+      if (!rows.length) {
+        const p = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
+        const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_12.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
+        throw new common_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p?.name ?? "a product"}: ${now ? (0, shared_12.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_12.availableQty)(now) : 0 } });
+      }
+      const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
+      const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
+      await tx.stockMove.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_12.auth)().userId } });
+      if (dOn - dRes < 0)
+        await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
+      return after;
+    }
+    async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
+      const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
+      if (!p || !(0, shared_12.isLowStock)(after, p.reorderLevel))
+        return;
+      const today = /* @__PURE__ */ new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const marked = await tx.stockLevel.updateMany({ where: { packageId, locationId, OR: [{ lowAlertAt: null }, { lowAlertAt: { lt: today } }] }, data: { lowAlertAt: /* @__PURE__ */ new Date() } });
+      if (!marked.count)
+        return;
+      const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
+      await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_12.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
+    }
+    async function managersOf(tx, workspaceId) {
+      const users = await tx.user.findMany({
+        where: { isActive: true },
+        take: 5e3,
+        select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
+      });
+      return users.filter((u) => {
+        const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
+        return !!(0, shared_12.resolvePermissions)(a, { workspaceId })["inventory.manage"];
+      }).map((u) => u.id);
+    }
+  }
+});
+
+// apps/api/dist/modules/orders/orders.controller.js
+var require_orders_controller = __commonJS({
+  "apps/api/dist/modules/orders/orders.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.OrdersController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var scope_1 = require_scope();
+    var lead_ops_1 = require_lead_ops();
+    var notify_1 = require_notify();
+    var invoices_controller_1 = require_invoices_controller();
+    var stock_1 = require_stock();
+    var VIEW = "crm.order.view";
+    var MANAGE = "crm.order.manage";
+    var DISPATCH = "crm.order.dispatch";
+    var id = zod_1.z.string().uuid();
+    var Head = zod_1.z.object({ locationId: id.nullable().optional(), shipTo: zod_1.z.string().trim().max(500).nullable().optional(), expectedAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional() }).strict();
+    var Lines = zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100);
+    var NewOrder = Head.extend({ leadId: id, items: Lines }).strict();
+    var EditOrder = Head.extend({ items: Lines.optional() }).strict();
+    var FromQuote = Head.pick({ locationId: true, shipTo: true, expectedAt: true }).strict();
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var NewDispatch = zod_1.z.object({
+      items: zod_1.z.array(zod_1.z.object({ itemId: id, qty: zod_1.z.number().int().min(0).max(1e5) }).strict()).min(1).max(100),
+      carrier: zod_1.z.string().trim().max(80).nullable().optional(),
+      trackingNo: zod_1.z.string().trim().max(80).regex(/^[A-Za-z0-9 _./-]*$/, "Letters, digits and - / . only").nullable().optional(),
+      trackingUrl: zod_1.z.string().trim().max(500).nullable().optional(),
+      note: zod_1.z.string().trim().max(1e3).nullable().optional()
+    }).strict();
+    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["all", "open", "draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() }).strict();
+    var OPEN = ["confirmed", "partially_dispatched", "dispatched"];
+    var OrdersController = class OrdersController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async find(tx, orderId, perm) {
+        if (!id.safeParse(orderId).success)
+          throw new common_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        const o = await tx.salesOrder.findFirst({ where: { id: orderId, lead: await (0, scope_1.scopeFilter)(tx, perm) }, include: { items: { orderBy: { position: "asc" } }, dispatches: { orderBy: { createdAt: "asc" } } } });
+        if (!o)
+          throw new common_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        return o;
+      }
+      /** Numbers run per organization and year without gaps, under a lock (SO-2026-0001, DN-2026-0001). */
+      async nextNumber(tx, kind) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${(0, context_12.tenantId)()}`}))`;
+        const prefix = `${kind}-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
+        const n = kind === "SO" ? await tx.salesOrder.count({ where: { number: { startsWith: prefix } } }) : await tx.dispatch.count({ where: { number: { startsWith: prefix } } });
+        return `${prefix}${String(n + 1).padStart(4, "0")}`;
+      }
+      async location(tx, workspaceId, locationId) {
+        if (!locationId)
+          return (await tx.stockLocation.findFirst({ where: { workspaceId, isArchived: false }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] }))?.id ?? null;
+        const l = await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId, isArchived: false } });
+        if (!l)
+          throw new common_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
+        return l.id;
+      }
+      /** Products of the lead's business line, priced from the product (offer price, else MRP). */
+      async productLines(tx, workspaceId, lines) {
+        const products = await tx.package.findMany({ where: { id: { in: lines.map((l) => l.packageId) }, workspaceId, isArchived: false } });
+        return lines.map((l, position) => {
+          const p = products.find((x) => x.id === l.packageId);
+          if (!p)
+            throw new common_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
+          return { tenantId: (0, context_12.tenantId)(), packageId: p.id, name: p.name, qty: l.qty, pricePaise: p.offerPaise ?? p.mrpPaise, gstRate: Number(p.gstRate), position };
+        });
+      }
+      totals(items) {
+        const subtotalPaise = items.reduce((n, i) => n + i.qty * i.pricePaise, 0);
+        const taxPaise = items.reduce((n, i) => n + Math.round(i.qty * i.pricePaise * i.gstRate / 100), 0);
+        return { subtotalPaise, taxPaise, totalPaise: subtotalPaise + taxPaise };
+      }
+      view(o) {
+        const a = (0, context_12.auth)().permissions;
+        return {
+          ...o,
+          dispatches: o.dispatches.map((d) => ({ ...d, trackingUrl: (0, shared_12.safeTrackingUrl)(d.trackingUrl) })),
+          can: { manage: !!a[MANAGE], dispatch: !!a[DISPATCH], invoice: !!a["finance.invoice.manage"] }
+        };
+      }
+      list(query) {
+        const q = (0, errors_1.parse)(ListQ, query);
+        return this.db.tenant(async (tx) => {
+          const where = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
+          if (q.status === "open")
+            where.status = { in: OPEN };
+          else if (q.status !== "all")
+            where.status = q.status;
+          if (q.q)
+            where.OR = [{ number: { contains: q.q.toUpperCase() } }, { lead: { customer: { name: { contains: q.q, mode: "insensitive" } } } }];
+          const rows = await tx.salesOrder.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: { lead: { select: { customer: { select: { name: true } } } }, items: { select: { qty: true, dispatchedQty: true } } } });
+          return rows.map(({ lead, items, ...o }) => ({ ...o, customer: lead.customer.name, units: items.reduce((n, i) => n + i.qty, 0), sent: items.reduce((n, i) => n + i.dispatchedQty, 0) }));
+        });
+      }
+      forLead(leadId) {
+        if (!id.safeParse(leadId).success)
+          throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        return this.db.tenant(async (tx) => tx.salesOrder.findMany({ where: { leadId, lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, currency: true, createdAt: true, quoteId: true } }));
+      }
+      one(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, VIEW);
+          const [lead, location, invoice, quote] = await Promise.all([
+            tx.lead.findUnique({ where: { id: o.leadId }, select: { id: true, customer: { select: { name: true, code: true } } } }),
+            o.locationId ? tx.stockLocation.findUnique({ where: { id: o.locationId }, select: { id: true, name: true } }) : null,
+            o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
+            o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null
+          ]);
+          return { ...this.view(o), customer: lead?.customer, location, invoice, quote };
+        });
+      }
+      create(body) {
+        const input = (0, errors_1.parse)(NewOrder, body);
+        return this.db.tenant(async (tx) => {
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } });
+          if (!lead)
+            throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+          const items = await this.productLines(tx, lead.workspaceId, input.items);
+          const o = await tx.salesOrder.create({
+            data: { tenantId: (0, context_12.tenantId)(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, "SO"), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: (0, context_12.auth)().userId, ...this.totals(items), items: { create: items } }
+          });
+          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, totalPaise: o.totalPaise } });
+          return o;
+        });
+      }
+      fromQuote(quoteId, body) {
+        const input = (0, errors_1.parse)(FromQuote, body ?? {});
+        if (!id.safeParse(quoteId).success)
+          throw new common_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
+        return this.db.tenant(async (tx) => {
+          const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: "asc" } } } });
+          const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } }) : null;
+          if (!q || !lead)
+            throw new common_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
+          if (!["approved", "sent", "accepted"].includes(q.status))
+            throw new common_12.BadRequestException({ code: "QUOTE_NOT_READY", message: "Only an approved, sent or accepted quote can become an order" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOQ:${quoteId}`}))`;
+          const existing = await tx.salesOrder.findFirst({ where: { quoteId, status: { not: "cancelled" } }, select: { id: true, number: true } });
+          if (existing)
+            throw new common_12.ConflictException({ code: "ALREADY_ORDERED", message: `This quote already has order ${existing.number}`, details: { id: existing.id } });
+          const tracked = new Map((await tx.package.findMany({ where: { id: { in: q.items.map((i) => i.packageId).filter(Boolean) }, workspaceId: lead.workspaceId }, select: { id: true } })).map((p) => [p.id, true]));
+          const items = q.items.map((i, position) => ({ tenantId: (0, context_12.tenantId)(), packageId: i.packageId && tracked.has(i.packageId) ? i.packageId : null, name: i.name, qty: i.qty, pricePaise: i.pricePaise, gstRate: i.gstRate, position }));
+          const t = this.totals(items);
+          const o = await tx.salesOrder.create({
+            data: {
+              tenantId: (0, context_12.tenantId)(),
+              workspaceId: lead.workspaceId,
+              number: await this.nextNumber(tx, "SO"),
+              leadId: lead.id,
+              customerId: lead.customerId,
+              quoteId: q.id,
+              currency: q.currency,
+              locationId: await this.location(tx, lead.workspaceId, input.locationId),
+              shipTo: input.shipTo ?? null,
+              expectedAt: input.expectedAt ?? null,
+              notes: q.notes,
+              createdById: (0, context_12.auth)().userId,
+              subtotalPaise: q.subtotalPaise - q.discountPaise,
+              taxPaise: q.taxPaise,
+              totalPaise: q.totalPaise || t.totalPaise,
+              items: { create: items }
+            }
+          });
+          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_12.auth)().userId, { type: "remark", remark: `Sales order ${o.number} made from quote ${q.number}` }) });
+          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, quote: q.number, totalPaise: o.totalPaise } });
+          return o;
+        });
+      }
+      update(orderId, body) {
+        const input = (0, errors_1.parse)(EditOrder, body);
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          if (o.status !== "draft")
+            throw new common_12.BadRequestException({ code: "NOT_DRAFT", message: "Only a draft order can be changed" });
+          if (input.items && o.quoteId)
+            throw new common_12.BadRequestException({ code: "FROM_QUOTE", message: "Items of an order made from a quote follow the quote. Change the quote instead." });
+          const data = {};
+          if (input.locationId !== void 0)
+            data.locationId = await this.location(tx, o.workspaceId, input.locationId);
+          if (input.shipTo !== void 0)
+            data.shipTo = input.shipTo;
+          if (input.expectedAt !== void 0)
+            data.expectedAt = input.expectedAt;
+          if (input.notes !== void 0)
+            data.notes = input.notes;
+          if (input.items) {
+            const items = await this.productLines(tx, o.workspaceId, input.items);
+            await tx.salesOrderItem.deleteMany({ where: { orderId: o.id } });
+            Object.assign(data, this.totals(items), { items: { create: items } });
+          }
+          await tx.salesOrder.update({ where: { id: o.id }, data });
+          return this.view(await this.find(tx, o.id, MANAGE));
+        });
+      }
+      /** Reserves stock for every product that is counted, at the order's location. All or nothing. */
+      confirm(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: "draft" }, data: { status: "confirmed", confirmedAt: /* @__PURE__ */ new Date() } });
+          if (!claimed.count)
+            throw new common_12.BadRequestException({ code: "NOT_DRAFT", message: "This order is already confirmed or cancelled" });
+          const products = new Map((await tx.package.findMany({ where: { id: { in: o.items.map((i) => i.packageId).filter(Boolean) } }, select: { id: true, trackStock: true } })).map((p) => [p.id, p.trackStock]));
+          const tracked = o.items.filter((i) => i.packageId && products.get(i.packageId));
+          if (tracked.length && !o.locationId)
+            throw new common_12.BadRequestException({ code: "LOCATION_REQUIRED", message: "Choose the stock location this order is sent from" });
+          for (const i of tracked) {
+            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "reserve", reserved: i.qty, orderId: o.id, note: o.number });
+            await tx.salesOrderItem.update({ where: { id: i.id }, data: { trackStock: true, reservedQty: i.qty } });
+          }
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.confirmed", newValue: { number: o.number, reservedLines: tracked.length } });
+          return this.view(await this.find(tx, o.id, MANAGE));
+        });
+      }
+      /** Releases what is still held. Not possible once something is on its way or delivered (return it first). */
+      cancel(orderId, body) {
+        const { reason } = (0, errors_1.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          if (o.dispatches.some((d) => d.status !== "returned"))
+            throw new common_12.BadRequestException({ code: "HAS_DISPATCHES", message: "Part of this order has been sent. Mark those dispatches returned first." });
+          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: { in: ["draft", "confirmed"] } }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelReason: reason } });
+          if (!claimed.count)
+            throw new common_12.BadRequestException({ code: "CANNOT_CANCEL", message: "This order cannot be cancelled now" });
+          for (const i of o.items.filter((x) => x.trackStock && x.reservedQty > 0 && x.packageId && o.locationId)) {
+            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "release", reserved: -i.reservedQty, orderId: o.id, note: `${o.number} cancelled` });
+            await tx.salesOrderItem.update({ where: { id: i.id }, data: { reservedQty: 0 } });
+          }
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.cancelled", newValue: { number: o.number, reason } });
+          return { ok: true };
+        });
+      }
+      dispatch(orderId, body) {
+        const input = (0, errors_1.parse)(NewDispatch, body);
+        const trackingUrl = input.trackingUrl ? (0, shared_12.safeTrackingUrl)(input.trackingUrl) : null;
+        if (input.trackingUrl && !trackingUrl)
+          throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The tracking link must be an https address" });
+        return this.db.tenant(async (tx) => {
+          const o0 = await this.find(tx, orderId, DISPATCH);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`DISPATCH:${o0.id}`}))`;
+          const o = await this.find(tx, orderId, DISPATCH);
+          if (!["confirmed", "partially_dispatched"].includes(o.status))
+            throw new common_12.BadRequestException({ code: "NOT_DISPATCHABLE", message: o.status === "draft" ? "Confirm the order first" : "Nothing is left to send on this order" });
+          const take = input.items.filter((t) => t.qty > 0);
+          const problems = (0, shared_12.dispatchProblems)(o.items, take);
+          if (problems.length)
+            throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: problems.join(". ") });
+          const d = await tx.dispatch.create({ data: { tenantId: (0, context_12.tenantId)(), orderId: o.id, number: await this.nextNumber(tx, "DN"), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take, createdById: (0, context_12.auth)().userId } });
+          for (const t of take) {
+            const line = o.items.find((i) => i.id === t.itemId);
+            if (line.trackStock && line.packageId && o.locationId) {
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "dispatch", onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number });
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
+            } else
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
+          }
+          await this.restatus(tx, o.id);
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.dispatched", newValue: { order: o.number, dispatch: d.number, units: take.reduce((n, t) => n + t.qty, 0) } });
+          const lead = await tx.lead.findUnique({ where: { id: o.leadId } });
+          if (lead?.ownerId)
+            await (0, notify_1.notify)(tx, [lead.ownerId], { type: "order", title: `${o.number} dispatched (${d.number})`, body: input.carrier ? `Sent with ${input.carrier}${input.trackingNo ? `, ${input.trackingNo}` : ""}.` : null, link: `/app/orders/${o.id}` });
+          return d;
+        });
+      }
+      delivered(dispatchId) {
+        return this.db.tenant(async (tx) => {
+          const d = await this.dispatchOf(tx, dispatchId);
+          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt: /* @__PURE__ */ new Date() } });
+          if (!done.count)
+            throw new common_12.BadRequestException({ code: "NOT_SHIPPED", message: "Only a dispatch on its way can be marked delivered" });
+          await this.restatus(tx, d.orderId);
+          await this.db.audit(tx, { entity: "dispatch", entityId: d.id, action: "order.delivered", newValue: { dispatch: d.number } });
+          return { ok: true };
+        });
+      }
+      /** Goods came back: they are counted in stock again and held for the order (cancel the order to free them). */
+      returned(dispatchId, body) {
+        const { reason } = (0, errors_1.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const d = await this.dispatchOf(tx, dispatchId);
+          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: { in: ["shipped", "delivered"] } }, data: { status: "returned", returnedAt: /* @__PURE__ */ new Date(), note: [d.note, `Returned: ${reason}`].filter(Boolean).join("\n").slice(0, 1500) } });
+          if (!done.count)
+            throw new common_12.BadRequestException({ code: "ALREADY_RETURNED", message: "This dispatch was already returned" });
+          const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: d.orderId }, include: { items: true } });
+          for (const t of d.items) {
+            const line = o.items.find((i) => i.id === t.itemId);
+            if (!line)
+              continue;
+            if (line.trackStock && line.packageId && o.locationId) {
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "return", onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}` });
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
+            } else
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
+          }
+          await this.restatus(tx, o.id);
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.returned", newValue: { dispatch: d.number, reason } });
+          return { ok: true };
+        });
+      }
+      /** A draft GST invoice for the whole order (needs the invoice permission too). One live invoice per order and quote. */
+      invoice(orderId) {
+        if (!(0, context_12.auth)().permissions["finance.invoice.manage"])
+          throw new common_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: o.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
+          if (!lead)
+            throw new common_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+          if (o.status === "draft" || o.status === "cancelled")
+            throw new common_12.BadRequestException({ code: "NOT_CONFIRMED", message: "Confirm the order first" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOINV:${o.id}`}))`;
+          const current = o.invoiceId ? await tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, status: true } }) : null;
+          if (current && current.status !== "cancelled")
+            throw new common_12.ConflictException({ code: "ALREADY_INVOICED", message: "This order already has an invoice", details: { id: current.id } });
+          const byQuote = o.quoteId ? await tx.invoice.findFirst({ where: { quoteId: o.quoteId, status: { not: "cancelled" } }, select: { id: true } }) : null;
+          if (byQuote)
+            throw new common_12.ConflictException({ code: "ALREADY_INVOICED", message: "The quote of this order already has an invoice", details: { id: byQuote.id } });
+          const foreign = o.currency !== shared_12.BASE_CURRENCY;
+          const q = foreign && o.quoteId ? await tx.quote.findUnique({ where: { id: o.quoteId }, select: { fxRate: true } }) : null;
+          const items = o.items.map((i) => ({ description: i.name.slice(0, 300), hsnSac: null, qty: i.qty, unitPaise: foreign ? (0, shared_12.toInrPaise)(i.pricePaise, o.currency, q?.fxRate ?? 1) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
+          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items, notes: `Sales order ${o.number}`, terms: null }, o.quoteId);
+          await tx.salesOrder.update({ where: { id: o.id }, data: { invoiceId: inv.id } });
+          return inv;
+        });
+      }
+      async dispatchOf(tx, dispatchId) {
+        const d = id.safeParse(dispatchId).success ? await tx.dispatch.findUnique({ where: { id: dispatchId } }) : null;
+        if (!d)
+          throw new common_12.NotFoundException({ code: "DISPATCH_NOT_FOUND", message: "Dispatch not found" });
+        await this.find(tx, d.orderId, DISPATCH);
+        return d;
+      }
+      async restatus(tx, orderId) {
+        const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
+        const next = (0, shared_12.orderStatusFrom)(o.status, o.items, o.dispatches);
+        if (next !== o.status)
+          await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === "delivered" ? /* @__PURE__ */ new Date() : null } });
+      }
+    };
+    exports2.OrdersController = OrdersController;
+    __decorate2([
+      (0, common_12.Get)("orders"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "list", null);
+    __decorate2([
+      (0, common_12.Get)("leads/:id/orders"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "forLead", null);
+    __decorate2([
+      (0, common_12.Get)("orders/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "one", null);
+    __decorate2([
+      (0, common_12.Post)("orders"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Post)("orders/from-quote/:quoteId"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("quoteId")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "fromQuote", null);
+    __decorate2([
+      (0, common_12.Put)("orders/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "update", null);
+    __decorate2([
+      (0, common_12.Post)("orders/:id/confirm"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "confirm", null);
+    __decorate2([
+      (0, common_12.Post)("orders/:id/cancel"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "cancel", null);
+    __decorate2([
+      (0, common_12.Post)("orders/:id/dispatches"),
+      (0, auth_guard_1.RequirePermission)(DISPATCH),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "dispatch", null);
+    __decorate2([
+      (0, common_12.Post)("dispatches/:id/delivered"),
+      (0, auth_guard_1.RequirePermission)(DISPATCH),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "delivered", null);
+    __decorate2([
+      (0, common_12.Post)("dispatches/:id/returned"),
+      (0, auth_guard_1.RequirePermission)(DISPATCH),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "returned", null);
+    __decorate2([
+      (0, common_12.Post)("orders/:id/invoice"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], OrdersController.prototype, "invoice", null);
+    exports2.OrdersController = OrdersController = __decorate2([
+      (0, common_12.Controller)("api/v1"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], OrdersController);
+  }
+});
+
+// apps/api/dist/modules/orders/inventory.controller.js
+var require_inventory_controller = __commonJS({
+  "apps/api/dist/modules/orders/inventory.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.InventoryController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var stock_1 = require_stock();
+    var VIEW = "inventory.view";
+    var MANAGE = "inventory.manage";
+    var id = zod_1.z.string().uuid();
+    var Location = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), code: zod_1.z.string().trim().max(20).regex(/^[A-Za-z0-9_-]*$/, "Letters, digits, - and _").nullable().optional(), address: zod_1.z.string().trim().max(500).nullable().optional(), isDefault: zod_1.z.boolean().optional(), isArchived: zod_1.z.boolean().optional() }).strict();
+    var Note = zod_1.z.string().trim().max(500).nullable().optional();
+    var Receive = zod_1.z.object({ locationId: id, items: zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e6) }).strict()).min(1).max(200), reference: zod_1.z.string().trim().max(80).nullable().optional(), note: Note }).strict();
+    var Adjust = zod_1.z.object({ locationId: id, packageId: id, countedQty: zod_1.z.number().int().min(0).max(1e7), reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var Transfer = zod_1.z.object({ fromLocationId: id, toLocationId: id, packageId: id, qty: zod_1.z.number().int().min(1).max(1e6), note: Note }).strict().refine((t) => t.fromLocationId !== t.toLocationId, { message: "Choose two different locations", path: ["toLocationId"] });
+    var ProductStock = zod_1.z.object({ trackStock: zod_1.z.boolean().optional(), reorderLevel: zod_1.z.number().int().min(0).max(1e7).nullable().optional() }).strict();
+    var StockQ = zod_1.z.object({ locationId: id.optional(), q: zod_1.z.string().trim().max(80).optional(), low: zod_1.z.enum(["1", "0"]).optional(), all: zod_1.z.enum(["1", "0"]).optional() }).strict();
+    var MovesQ = zod_1.z.object({ packageId: id.optional(), locationId: id.optional(), limit: zod_1.z.coerce.number().int().min(1).max(500).default(100) }).strict();
+    var InventoryController = class InventoryController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      ws() {
+        const w = (0, context_12.auth)().workspaceId;
+        if (!w)
+          throw new common_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return w;
+      }
+      async loc(tx, ws, locationId) {
+        const l = await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId: ws, isArchived: false } });
+        if (!l)
+          throw new common_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
+        return l;
+      }
+      async product(tx, ws, packageId, mustTrack = true) {
+        const p = await tx.package.findFirst({ where: { id: packageId, workspaceId: ws, isArchived: false } });
+        if (!p)
+          throw new common_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
+        if (mustTrack && !p.trackStock)
+          throw new common_12.BadRequestException({ code: "NOT_TRACKED", message: `Stock is not counted for ${p.name}. Switch on \u201CCount stock\u201D for it first.` });
+        return p;
+      }
+      /** Locations are needed to confirm orders, so anyone who works on leads may list them. */
+      locations() {
+        const ws = this.ws();
+        return this.db.tenant((tx) => tx.stockLocation.findMany({ where: { workspaceId: ws }, orderBy: [{ isArchived: "asc" }, { isDefault: "desc" }, { name: "asc" }] }));
+      }
+      addLocation(body) {
+        const input = (0, errors_1.parse)(Location, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          if (await tx.stockLocation.findFirst({ where: { workspaceId: ws, name: input.name } }))
+            throw new common_12.BadRequestException({ code: "DUPLICATE", message: "A location with this name exists" });
+          const first = !await tx.stockLocation.count({ where: { workspaceId: ws, isArchived: false } });
+          if (input.isDefault || first)
+            await tx.stockLocation.updateMany({ where: { workspaceId: ws }, data: { isDefault: false } });
+          const l = await tx.stockLocation.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: ws, name: input.name, code: input.code ?? null, address: input.address ?? null, isDefault: input.isDefault || first } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "stock_location", entityId: l.id, action: "inventory.location_added", newValue: { name: l.name } });
+          return l;
+        });
+      }
+      editLocation(locationId, body) {
+        const input = (0, errors_1.parse)(Location.partial(), body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const l = id.safeParse(locationId).success ? await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId: ws } }) : null;
+          if (!l)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Location not found" });
+          if (input.isArchived) {
+            const held = await tx.stockLevel.findFirst({ where: { locationId: l.id, OR: [{ onHand: { gt: 0 } }, { reserved: { gt: 0 } }] } });
+            if (held)
+              throw new common_12.BadRequestException({ code: "HAS_STOCK", message: "Move or count out the stock in this location before archiving it" });
+            const open = await tx.salesOrder.findFirst({ where: { locationId: l.id, status: { in: ["draft", "confirmed", "partially_dispatched"] } }, select: { number: true } });
+            if (open)
+              throw new common_12.BadRequestException({ code: "HAS_ORDERS", message: `Order ${open.number} is sent from this location` });
+          }
+          if (input.name && input.name !== l.name && await tx.stockLocation.findFirst({ where: { workspaceId: ws, name: input.name } }))
+            throw new common_12.BadRequestException({ code: "DUPLICATE", message: "A location with this name exists" });
+          if (input.isDefault)
+            await tx.stockLocation.updateMany({ where: { workspaceId: ws }, data: { isDefault: false } });
+          const u = await tx.stockLocation.update({ where: { id: l.id }, data: { ...input, isDefault: input.isArchived ? false : input.isDefault ?? l.isDefault } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "stock_location", entityId: l.id, action: "inventory.location_changed", oldValue: { name: l.name, isArchived: l.isArchived }, newValue: input });
+          return u;
+        });
+      }
+      async stockRows(tx, ws, q) {
+        const products = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, ...q.all === "1" ? {} : { trackStock: true }, ...q.q ? { OR: [{ name: { contains: q.q, mode: "insensitive" } }, { code: { contains: q.q, mode: "insensitive" } }] } : {} }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, code: true, unit: true, trackStock: true, reorderLevel: true } });
+        const locs = await tx.stockLocation.findMany({ where: { workspaceId: ws, isArchived: false, ...q.locationId ? { id: q.locationId } : {} }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } });
+        const levels = await tx.stockLevel.findMany({ where: { workspaceId: ws, packageId: { in: products.map((p) => p.id) }, locationId: { in: locs.map((l) => l.id) } } });
+        const rows = products.map((p) => {
+          const at = locs.map((l) => {
+            const s = levels.find((x) => x.packageId === p.id && x.locationId === l.id) ?? { onHand: 0, reserved: 0 };
+            return { locationId: l.id, onHand: s.onHand, reserved: s.reserved, available: (0, shared_12.availableQty)(s), low: p.trackStock && (0, shared_12.isLowStock)(s, p.reorderLevel) };
+          });
+          const total = { onHand: at.reduce((n, x) => n + x.onHand, 0), reserved: at.reduce((n, x) => n + x.reserved, 0) };
+          return { ...p, locations: at, onHand: total.onHand, reserved: total.reserved, available: (0, shared_12.availableQty)(total), low: at.some((x) => x.low) };
+        });
+        return { locations: locs, rows: q.low === "1" ? rows.filter((r) => r.low) : rows };
+      }
+      stock(query) {
+        const q = (0, errors_1.parse)(StockQ, query);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => ({ ...await this.stockRows(tx, ws, q), canManage: !!(0, context_12.auth)().permissions[MANAGE] }));
+      }
+      async csv(query) {
+        const q = (0, errors_1.parse)(StockQ, query);
+        const ws = this.ws();
+        const { locations, rows } = await this.db.tenant((tx) => this.stockRows(tx, ws, q));
+        const out = [["Product", "Code", "Unit", "Reorder level", ...locations.flatMap((l) => [`${l.name} on hand`, `${l.name} reserved`]), "Available", "Low"]];
+        for (const r of rows)
+          out.push([r.name, r.code, r.unit, r.reorderLevel, ...r.locations.flatMap((l) => [l.onHand, l.reserved]), r.available, r.low ? "yes" : ""]);
+        return "\uFEFF" + (0, shared_12.toCsv)(out);
+      }
+      productStock(packageId, body) {
+        const input = (0, errors_1.parse)(ProductStock, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          if (!id.safeParse(packageId).success)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Product not found" });
+          const p = await this.product(tx, ws, packageId, false);
+          if (input.trackStock === false && p.trackStock) {
+            const held = await tx.stockLevel.findFirst({ where: { packageId: p.id, OR: [{ onHand: { gt: 0 } }, { reserved: { gt: 0 } }] } });
+            if (held)
+              throw new common_12.BadRequestException({ code: "HAS_STOCK", message: "Count this product down to zero (and finish its orders) before you stop counting it" });
+          }
+          const u = await tx.package.update({ where: { id: p.id }, data: input, select: { id: true, name: true, trackStock: true, reorderLevel: true } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: p.id, action: "inventory.product_settings", oldValue: { trackStock: p.trackStock, reorderLevel: p.reorderLevel }, newValue: input });
+          return u;
+        });
+      }
+      receive(body) {
+        const input = (0, errors_1.parse)(Receive, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const l = await this.loc(tx, ws, input.locationId);
+          const note = [input.reference ? `Ref ${input.reference}` : null, input.note].filter(Boolean).join(" \xB7 ") || null;
+          const out = [];
+          for (const i of input.items) {
+            await this.product(tx, ws, i.packageId);
+            out.push({ packageId: i.packageId, ...await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: i.packageId, locationId: l.id, kind: "receive", onHand: i.qty, note }) });
+          }
+          await this.db.audit(tx, { workspaceId: ws, entity: "stock_location", entityId: l.id, action: "inventory.received", newValue: { lines: input.items.length, units: input.items.reduce((n, i) => n + i.qty, 0), reference: input.reference ?? null } });
+          return { ok: true, levels: out };
+        });
+      }
+      /** A stock count: the counted number replaces what the system had; the difference goes to the ledger with the reason. */
+      adjust(body) {
+        const input = (0, errors_1.parse)(Adjust, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const l = await this.loc(tx, ws, input.locationId);
+          await this.product(tx, ws, input.packageId);
+          const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_12.tenantId)(), packageId: input.packageId, locationId: l.id } } });
+          const delta = input.countedQty - (now?.onHand ?? 0);
+          if (!delta)
+            return { ok: true, changed: 0 };
+          if (now && input.countedQty < now.reserved)
+            throw new common_12.BadRequestException({ code: "BELOW_RESERVED", message: `${now.reserved} are held for confirmed orders. Cancel or dispatch those first.` });
+          const after = await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: l.id, kind: "adjust", onHand: delta, note: input.reason });
+          await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: input.packageId, action: "inventory.adjusted", newValue: { location: l.name, delta, reason: input.reason } });
+          return { ok: true, changed: delta, ...after };
+        });
+      }
+      transfer(body) {
+        const input = (0, errors_1.parse)(Transfer, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const from = await this.loc(tx, ws, input.fromLocationId), to = await this.loc(tx, ws, input.toLocationId);
+          await this.product(tx, ws, input.packageId);
+          await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: from.id, kind: "transfer_out", onHand: -input.qty, note: [`To ${to.name}`, input.note].filter(Boolean).join(" \xB7 ") });
+          await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: to.id, kind: "transfer_in", onHand: input.qty, note: [`From ${from.name}`, input.note].filter(Boolean).join(" \xB7 ") });
+          await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: input.packageId, action: "inventory.transferred", newValue: { from: from.name, to: to.name, qty: input.qty } });
+          return { ok: true };
+        });
+      }
+      moves(query) {
+        const q = (0, errors_1.parse)(MovesQ, query);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.stockMove.findMany({ where: { workspaceId: ws, ...q.packageId ? { packageId: q.packageId } : {}, ...q.locationId ? { locationId: q.locationId } : {} }, orderBy: { createdAt: "desc" }, take: q.limit });
+          const [products, locs, users, orders] = await Promise.all([
+            tx.package.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.packageId))] } }, select: { id: true, name: true } }),
+            tx.stockLocation.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.locationId))] } }, select: { id: true, name: true } }),
+            tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true } }),
+            tx.salesOrder.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.orderId).filter(Boolean))] } }, select: { id: true, number: true } })
+          ]);
+          const n = (list, k) => {
+            const x = list.find((y) => y.id === k);
+            return x ? x.name ?? x.number ?? null : null;
+          };
+          return rows.map((r) => ({ ...r, product: n(products, r.packageId), location: n(locs, r.locationId), user: n(users, r.userId), order: n(orders, r.orderId) }));
+        });
+      }
+    };
+    exports2.InventoryController = InventoryController;
+    __decorate2([
+      (0, common_12.Get)("locations"),
+      (0, auth_guard_1.RequirePermission)("crm.lead.view"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "locations", null);
+    __decorate2([
+      (0, common_12.Post)("locations"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "addLocation", null);
+    __decorate2([
+      (0, common_12.Put)("locations/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "editLocation", null);
+    __decorate2([
+      (0, common_12.Get)("stock"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "stock", null);
+    __decorate2([
+      (0, common_12.Get)("stock.csv"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      (0, common_12.Header)("Content-Type", "text/csv; charset=utf-8"),
+      (0, common_12.Header)("Content-Disposition", 'attachment; filename="stock.csv"'),
+      (0, common_12.Header)("Cache-Control", "no-store"),
+      __param2(0, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], InventoryController.prototype, "csv", null);
+    __decorate2([
+      (0, common_12.Put)("products/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "productStock", null);
+    __decorate2([
+      (0, common_12.Post)("receive"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "receive", null);
+    __decorate2([
+      (0, common_12.Post)("adjust"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "adjust", null);
+    __decorate2([
+      (0, common_12.Post)("transfer"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "transfer", null);
+    __decorate2([
+      (0, common_12.Get)("moves"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], InventoryController.prototype, "moves", null);
+    exports2.InventoryController = InventoryController = __decorate2([
+      (0, common_12.Controller)("api/v1/inventory"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], InventoryController);
+  }
+});
+
 // apps/api/dist/modules/compliance/holders.js
 var require_holders = __commonJS({
   "apps/api/dist/modules/compliance/holders.js"(exports2) {
@@ -178910,6 +179871,8 @@ var require_app_module = __commonJS({
     var mcp_controller_1 = require_mcp_controller();
     var ai_connections_controller_1 = require_ai_connections_controller();
     var extension_controller_1 = require_extension_controller();
+    var orders_controller_1 = require_orders_controller();
+    var inventory_controller_1 = require_inventory_controller();
     var compliance_controller_1 = require_compliance_controller();
     var security_centre_controller_1 = require_security_centre_controller();
     var keys_controller_1 = require_keys_controller();
@@ -179043,6 +180006,8 @@ var require_app_module = __commonJS({
           ai_connections_controller_1.AiConnectionsController,
           extension_controller_1.ExtensionController,
           extension_controller_1.ExtensionSettingsController,
+          orders_controller_1.OrdersController,
+          inventory_controller_1.InventoryController,
           compliance_controller_1.ComplianceController,
           compliance_controller_1.MyComplianceController,
           security_centre_controller_1.SecurityCentreController,

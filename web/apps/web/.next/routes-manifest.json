@@ -333,6 +333,14 @@
       "namedRegex": "^/app/leads/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/orders/[id]",
+      "regex": "^/app/orders/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/orders/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/records/[key]",
       "regex": "^/app/records/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -828,6 +836,12 @@
       "namedRegex": "^/app/integrations(?:/)?$"
     },
     {
+      "page": "/app/inventory",
+      "regex": "^/app/inventory(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/inventory(?:/)?$"
+    },
+    {
       "page": "/app/invoices",
       "regex": "^/app/invoices(?:/)?$",
       "routeKeys": {},
@@ -886,6 +900,12 @@
       "regex": "^/app/me/attendance(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/me/attendance(?:/)?$"
+    },
+    {
+      "page": "/app/orders",
+      "regex": "^/app/orders(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/orders(?:/)?$"
     },
     {
       "page": "/app/org",
