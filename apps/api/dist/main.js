@@ -172847,6 +172847,507 @@ var require_campaigns_controller2 = __commonJS({
   }
 });
 
+// apps/api/dist/modules/calling/mobile-crm.js
+var require_mobile_crm = __commonJS({
+  "apps/api/dist/modules/calling/mobile-crm.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MobileCrmController = void 0;
+    exports2.mobileMeta = mobileMeta;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var scope_1 = require_scope();
+    var lead_ops_1 = require_lead_ops();
+    var field_access_1 = require_field_access();
+    var leads_controller_1 = require_leads_controller();
+    var lead_work_controller_1 = require_lead_work_controller();
+    var mobile_controller_1 = require_mobile_controller();
+    var Search = zod_1.z.object({ q: zod_1.z.string().trim().max(60).optional(), stageId: zod_1.z.string().uuid().optional(), closed: zod_1.z.enum(["0", "1"]).default("0"), limit: zod_1.z.coerce.number().int().min(1).max(300).default(100) });
+    var NewLead = zod_1.z.object({ workspaceId: zod_1.z.string().uuid() }).passthrough();
+    var Stage = zod_1.z.object({ stageId: zod_1.z.string().uuid(), lostReason: zod_1.z.string().trim().max(120).optional() });
+    var Status = zod_1.z.object({ status: zod_1.z.string().max(60).nullable() });
+    var Note = zod_1.z.object({ remark: zod_1.z.string().trim().min(1).max(2e3) });
+    var FollowUpIn = zod_1.z.object({ dueAt: zod_1.z.coerce.date(), note: zod_1.z.string().trim().max(300).optional() });
+    var Done = zod_1.z.object({ outcome: zod_1.z.string().trim().max(300).optional() });
+    var MessageLog = zod_1.z.object({ channel: zod_1.z.enum(["whatsapp", "sms"]), text: zod_1.z.string().trim().min(1).max(4e3), template: zod_1.z.string().max(120).optional() });
+    var Match = zod_1.z.object({ numbers: zod_1.z.array(zod_1.z.string().max(30)).max(500) });
+    var Range = zod_1.z.object({ range: zod_1.z.enum(["today", "week", "month"]).default("today") });
+    var CallsQuery = zod_1.z.object({ days: zod_1.z.coerce.number().int().min(1).max(90).default(7) });
+    async function mobileMeta(tx) {
+      const a = (0, context_12.auth)();
+      const wsIds = a.accessibleWorkspaceIds;
+      const [workspaces, pipelines, options, templates, fields] = await Promise.all([
+        tx.workspace.findMany({ where: { id: { in: wsIds }, isArchived: false }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+        tx.pipeline.findMany({ where: { workspaceId: { in: wsIds } }, include: { stages: { orderBy: { position: "asc" } } }, orderBy: { position: "asc" } }),
+        tx.workspaceOption.findMany({ where: { workspaceId: { in: wsIds }, kind: { in: ["lead_status", "lost_reason", "lead_source"] }, isArchived: false }, orderBy: { position: "asc" } }),
+        tx.messageTemplate.findMany({ where: { channel: { in: ["whatsapp", "sms"] }, isArchived: false }, orderBy: { name: "asc" }, take: 200 }),
+        tx.leadField.findMany({ where: { workspaceId: { in: wsIds }, isArchived: false }, orderBy: { position: "asc" } })
+      ]);
+      const perms = workspaces.map((w) => ({ id: w.id, p: (0, shared_12.resolvePermissions)(a.assignments, { workspaceId: w.id, features: a.features }) }));
+      const where = (k) => perms.filter((x) => !!x.p[k]).map((x) => x.id);
+      return {
+        me: { id: a.userId, name: a.name, canUpdate: where("crm.lead.update").length > 0, canUpdateIn: where("crm.lead.update"), canCreateIn: where("crm.lead.create"), canHearRecordings: where("crm.call.recording").length > 0 },
+        workspaces,
+        pipelines: pipelines.map((p) => ({ id: p.id, workspaceId: p.workspaceId, name: p.name, stages: p.stages.map((s) => ({ id: s.id, name: s.name, color: s.color, isWon: s.isWon, isLost: s.isLost })) })),
+        options: options.map((o) => ({ workspaceId: o.workspaceId, kind: o.kind, value: o.value, label: o.label, isDefault: o.isDefault })),
+        // Custom lead fields, so the Add lead form can ask for the required ones.
+        fields: fields.map((f) => ({ workspaceId: f.workspaceId, key: f.key, label: f.label, type: f.type, options: f.options, required: f.required })),
+        templates: templates.map((t) => ({ id: t.id, channel: t.channel, name: t.name, language: t.language, body: t.body, variables: t.variables }))
+      };
+    }
+    function asWorkspace(workspaceId) {
+      const a = (0, context_12.auth)();
+      if (!a.accessibleWorkspaceIds.includes(workspaceId))
+        throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+      (0, context_12.ctx)().auth = { ...a, workspaceId, permissions: (0, shared_12.resolvePermissions)(a.assignments, { workspaceId, features: a.features }) };
+    }
+    function need(perm) {
+      const a = (0, context_12.auth)();
+      if (!a.features.has("module.crm"))
+        throw new common_12.ForbiddenException({ code: "PLAN_UPGRADE_REQUIRED", message: "Your plan does not include the CRM" });
+      if (!a.permissions[perm])
+        throw new common_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You do not have permission to do this" });
+    }
+    var MobileCrmController = class MobileCrmController {
+      db;
+      leads;
+      work;
+      constructor(db) {
+        this.db = db;
+        this.leads = new leads_controller_1.LeadsController(db);
+        this.work = new lead_work_controller_1.LeadWorkController(db);
+      }
+      /** Takes the permissions of the lead's business line (a lead that does not exist is "not found"). */
+      async onLead(id) {
+        if (!/^[0-9a-f-]{36}$/i.test(id))
+          throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        const lead = await this.db.tenant((tx) => tx.lead.findFirst({ where: { id, deletedAt: null }, select: { workspaceId: true } }));
+        if (!lead)
+          throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        asWorkspace(lead.workspaceId);
+      }
+      /** Search all leads this person may see (not only the ones assigned to them), including won and lost with closed=1. */
+      search(authz, query) {
+        const q = (0, errors_1.parse)(Search, query);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, () => this.db.tenant(async (tx) => {
+          const base = (0, context_12.auth)();
+          if (!base.features.has("module.crm"))
+            throw new common_12.ForbiddenException({ code: "PLAN_UPGRADE_REQUIRED", message: "Your plan does not include the CRM" });
+          const scopes = [];
+          for (const w of base.accessibleWorkspaceIds) {
+            (0, context_12.ctx)().auth = base;
+            asWorkspace(w);
+            if ((0, context_12.auth)().permissions["crm.lead.view"])
+              scopes.push(await (0, scope_1.scopeFilter)(tx, "crm.lead.view"));
+          }
+          (0, context_12.ctx)().auth = base;
+          if (!scopes.length)
+            return [];
+          const scope = { OR: scopes };
+          const open = q.closed === "1" ? null : (await tx.leadStage.findMany({ where: { isWon: false, isLost: false }, select: { id: true } })).map((s) => s.id);
+          const digits = (q.q ?? "").replace(/\D/g, "");
+          const text = q.q && digits.length < 4 ? q.q : null;
+          const rows = await tx.lead.findMany({
+            where: {
+              AND: [
+                scope,
+                q.stageId ? { stageId: q.stageId } : open ? { stageId: { in: open } } : {},
+                text ? { customer: { OR: [{ name: { contains: text, mode: "insensitive" } }, { code: { contains: text, mode: "insensitive" } }, { city: { contains: text, mode: "insensitive" } }] } } : {},
+                digits.length >= 4 ? { customer: { OR: [{ mobile: { contains: digits } }, { alternateMobiles: { has: (0, shared_12.normalizeMobile)(digits) ?? digits } }] } } : {}
+              ]
+            },
+            include: { customer: true },
+            orderBy: [{ updatedAt: "desc" }],
+            take: q.limit
+          });
+          const fa = await (0, field_access_1.fieldAccess)(tx);
+          const stages = new Map((await tx.leadStage.findMany({ where: { id: { in: [...new Set(rows.map((l) => l.stageId))] } }, select: { id: true, name: true } })).map((s) => [s.id, s.name]));
+          return rows.map((l) => ({
+            id: l.id,
+            workspaceId: l.workspaceId,
+            name: l.customer.name,
+            customerCode: l.customer.code,
+            dialNumber: l.customer.mobile,
+            phoneDisplay: (0, field_access_1.contact)(fa, "mobile", l.customer.mobile),
+            stage: stages.get(l.stageId) ?? null,
+            stageId: l.stageId,
+            pipelineId: l.pipelineId,
+            status: l.status,
+            city: l.customer.city,
+            source: l.source,
+            nextFollowUpAt: l.nextFollowUpAt,
+            lastDisposition: l.lastDisposition,
+            updatedAt: l.updatedAt,
+            createdAt: l.createdAt,
+            lastActivityAt: l.lastActivityAt,
+            score: l.score,
+            ownerId: l.ownerId
+          }));
+        }));
+      }
+      /** The lead with its journey (calls, remarks, stage changes, messages), follow-ups and calls with recordings. */
+      detail(authz, id) {
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          await this.onLead(id);
+          need("crm.lead.view");
+          const d = await this.work.detail(id);
+          return this.db.tenant(async (tx) => {
+            const lead = await tx.lead.findUniqueOrThrow({ where: { id }, include: { customer: { select: { mobile: true, whatsappOptOut: true, smsOptOut: true } } } });
+            const calls = await tx.call.findMany({ where: { leadId: id }, orderBy: { startedAt: "desc" }, take: 50 });
+            return {
+              ...d,
+              dialNumber: lead.customer.mobile,
+              whatsappOptOut: lead.customer.whatsappOptOut,
+              smsOptOut: lead.customer.smsOptOut,
+              calls: calls.map((c) => ({ id: c.id, direction: c.direction, channel: c.channel, startedAt: c.startedAt, talkSec: c.talkSec, answered: c.answered, disposition: c.disposition, remark: c.remark, recording: c.recordingStatus, mine: c.userId === (0, context_12.auth)().userId }))
+            };
+          });
+        });
+      }
+      /** Adds a lead in a business line where this person may create leads (the same rules as the website). */
+      create(authz, body) {
+        const { workspaceId, ...rest } = (0, errors_1.parse)(NewLead, body);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          if (!(0, context_12.auth)().accessibleWorkspaceIds.includes(workspaceId))
+            throw new common_12.ForbiddenException({ code: "WORKSPACE_DENIED", message: "You do not work in that business line" });
+          asWorkspace(workspaceId);
+          need("crm.lead.create");
+          return this.leads.create({ source: "manual", ...rest });
+        });
+      }
+      stage(authz, id, body) {
+        const input = (0, errors_1.parse)(Stage, body);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          await this.onLead(id);
+          need("crm.lead.update");
+          return this.leads.moveStage(id, input);
+        });
+      }
+      status(authz, id, body) {
+        const input = (0, errors_1.parse)(Status, body);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          await this.onLead(id);
+          need("crm.lead.update");
+          return this.work.patch(id, { status: input.status });
+        });
+      }
+      note(authz, id, body) {
+        const input = (0, errors_1.parse)(Note, body);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          await this.onLead(id);
+          need("crm.lead.update");
+          return this.work.log(id, { type: "remark", remark: input.remark });
+        });
+      }
+      followUp(authz, id, body) {
+        const input = (0, errors_1.parse)(FollowUpIn, body);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          await this.onLead(id);
+          need("crm.lead.update");
+          return this.work.createFollowUp(id, input);
+        });
+      }
+      followUpDone(authz, id, body) {
+        const input = (0, errors_1.parse)(Done, body ?? {});
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          const f = await this.db.tenant((tx) => tx.followUp.findUnique({ where: { id }, select: { leadId: true } }));
+          if (!f)
+            throw new common_12.NotFoundException({ code: "FOLLOW_UP_NOT_FOUND", message: "Follow-up not found" });
+          await this.onLead(f.leadId);
+          need("crm.lead.update");
+          return this.work.completeFollowUp(id, { done: true, outcome: input.outcome });
+        });
+      }
+      /** Marks one of my own tasks done. */
+      taskDone(authz, id) {
+        return (0, mobile_controller_1.withDevice)(this.db, authz, (d) => this.db.tenant(async (tx) => {
+          const t = await tx.task.findFirst({ where: { id, assigneeId: d.userId } });
+          if (!t)
+            throw new common_12.NotFoundException({ code: "TASK_NOT_FOUND", message: "Task not found" });
+          if (!t.doneAt)
+            await tx.task.update({ where: { id }, data: { doneAt: /* @__PURE__ */ new Date() } });
+          return { ok: true };
+        }));
+      }
+      /** A WhatsApp or SMS message sent from the phone's own app: goes on the lead's journey. */
+      message(authz, id, body) {
+        const input = (0, errors_1.parse)(MessageLog, body);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          await this.onLead(id);
+          need("crm.lead.update");
+          return this.db.tenant(async (tx) => {
+            const scope = await (0, scope_1.scopeFilter)(tx, "crm.lead.update");
+            const lead = await tx.lead.findFirst({ where: { AND: [scope, { id }] } });
+            if (!lead)
+              throw new common_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+            const label = input.channel === "whatsapp" ? "WhatsApp" : "SMS";
+            await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_12.auth)().userId, { type: "message", remark: `${label} sent from phone: ${input.text}`.slice(0, 2e3), data: { channel: input.channel, via: "phone", template: input.template ?? null } }) });
+            const now = /* @__PURE__ */ new Date();
+            await tx.lead.update({ where: { id }, data: { lastActivityAt: now, ...!lead.firstResponseAt ? { firstResponseAt: now } : {} } });
+            return { ok: true };
+          });
+        });
+      }
+      /**
+       * Which numbers from the phone's call log belong to a customer in UBOS. The phone sends only calls with these
+       * numbers, so personal calls never leave the phone. Answers with the lead each number would be logged on.
+       */
+      match(authz, body) {
+        const input = (0, errors_1.parse)(Match, body);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, (d) => this.db.tenant(async (tx) => {
+          const byE164 = /* @__PURE__ */ new Map();
+          for (const n of input.numbers) {
+            const e = (0, shared_12.normalizeMobile)(n);
+            if (e)
+              byE164.set(e, n);
+          }
+          if (!byE164.size)
+            return { matches: [] };
+          const phones = [...byE164.keys()];
+          const customers = await tx.customer.findMany({ where: { mergedIntoId: null, erasedAt: null, OR: [{ mobile: { in: phones } }, { alternateMobiles: { hasSome: phones } }] }, select: { id: true, name: true, mobile: true, alternateMobiles: true } });
+          if (!customers.length)
+            return { matches: [] };
+          const leads = await tx.lead.findMany({ where: { customerId: { in: customers.map((c) => c.id) }, deletedAt: null }, orderBy: { updatedAt: "desc" }, select: { id: true, customerId: true, ownerId: true, stageId: true } });
+          const closed = new Set((await tx.leadStage.findMany({ where: { id: { in: leads.map((l) => l.stageId) }, OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } })).map((s) => s.id));
+          const matches = [];
+          for (const c of customers) {
+            const own = leads.filter((l) => l.customerId === c.id);
+            if (!own.length)
+              continue;
+            const open = own.filter((l) => !closed.has(l.stageId));
+            const lead = open.find((l) => l.ownerId === d.userId) ?? open[0] ?? own.find((l) => l.ownerId === d.userId) ?? own[0];
+            for (const p of [c.mobile, ...c.alternateMobiles])
+              if (p && byE164.has(p))
+                matches.push({ number: byE164.get(p), leadId: lead.id, name: lead.ownerId === d.userId ? c.name : null });
+          }
+          return { matches };
+        }));
+      }
+      /** My calls from every channel (phone, cloud, logged by hand) for the call history screen. */
+      myCalls(authz, query) {
+        const q = (0, errors_1.parse)(CallsQuery, query);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, (d) => this.db.tenant(async (tx) => {
+          const calls = await tx.call.findMany({ where: { userId: d.userId, startedAt: { gte: new Date(Date.now() - q.days * 864e5) } }, orderBy: { startedAt: "desc" }, take: 500 });
+          const leads = await tx.lead.findMany({ where: { id: { in: [...new Set(calls.map((c) => c.leadId).filter(Boolean))] } }, select: { id: true, customer: { select: { name: true } } } });
+          const name = new Map(leads.map((l) => [l.id, l.customer.name]));
+          const fa = await (0, field_access_1.fieldAccess)(tx);
+          return calls.map((c) => ({
+            id: c.id,
+            externalId: c.externalId,
+            leadId: c.leadId,
+            name: c.leadId ? name.get(c.leadId) ?? null : null,
+            phoneDisplay: (0, field_access_1.contact)(fa, "mobile", c.phone),
+            direction: c.direction,
+            channel: c.channel,
+            startedAt: c.startedAt,
+            talkSec: c.talkSec,
+            answered: c.answered,
+            disposition: c.disposition,
+            remark: c.remark,
+            recording: c.recordingStatus
+          }));
+        }));
+      }
+      /** My performance: calls, talk time, follow-ups, leads added and won, day by day; open leads by stage. */
+      stats(authz, query) {
+        const { range } = (0, errors_1.parse)(Range, query);
+        return (0, mobile_controller_1.withDevice)(this.db, authz, (d) => this.db.tenant(async (tx) => {
+          const since = istDayStart(range === "today" ? 0 : range === "week" ? 6 : 29);
+          const [calls, followDone, followDue, overdue, added, stageMoves, openLeads] = await Promise.all([
+            tx.call.findMany({ where: { userId: d.userId, startedAt: { gte: since } }, select: { startedAt: true, answered: true, talkSec: true, direction: true, leadId: true } }),
+            tx.followUp.count({ where: { userId: d.userId, doneAt: { gte: since } } }),
+            tx.followUp.count({ where: { userId: d.userId, doneAt: null, dueAt: { lt: istDayStart(-1) } } }),
+            tx.followUp.count({ where: { userId: d.userId, doneAt: null, dueAt: { lt: /* @__PURE__ */ new Date() } } }),
+            tx.lead.count({ where: { ownerId: d.userId, createdAt: { gte: since }, deletedAt: null } }),
+            tx.leadActivity.findMany({ where: { userId: d.userId, type: "stage", createdAt: { gte: since } }, select: { data: true } }),
+            tx.lead.groupBy({ by: ["stageId"], where: { ownerId: d.userId, deletedAt: null }, _count: { _all: true } })
+          ]);
+          const stages = await tx.leadStage.findMany({ where: { id: { in: [...openLeads.map((g) => g.stageId), ...stageMoves.map((m) => m.data?.to ?? "")].filter(Boolean) } } });
+          const stageById = new Map(stages.map((s) => [s.id, s]));
+          const won = stageMoves.filter((m) => stageById.get(m.data?.to ?? "")?.isWon).length;
+          const days = /* @__PURE__ */ new Map();
+          for (const c of calls) {
+            const key = istDay(c.startedAt);
+            const row = days.get(key) ?? { day: key, calls: 0, connected: 0, talkSec: 0 };
+            row.calls++;
+            if (c.answered)
+              row.connected++;
+            row.talkSec += c.talkSec;
+            days.set(key, row);
+          }
+          return {
+            range,
+            since,
+            calls: calls.length,
+            outgoing: calls.filter((c) => c.direction === "outbound").length,
+            incoming: calls.filter((c) => c.direction === "inbound").length,
+            connected: calls.filter((c) => c.answered).length,
+            talkSec: calls.reduce((s, c) => s + c.talkSec, 0),
+            uniqueLeads: new Set(calls.map((c) => c.leadId).filter(Boolean)).size,
+            followUpsDone: followDone,
+            followUpsDueToday: followDue,
+            followUpsOverdue: overdue,
+            leadsAdded: added,
+            leadsWon: won,
+            byDay: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
+            pipeline: openLeads.map((g) => ({ stageId: g.stageId, stage: stageById.get(g.stageId)?.name ?? "?", isWon: !!stageById.get(g.stageId)?.isWon, isLost: !!stageById.get(g.stageId)?.isLost, count: g._count._all })).filter((p) => !p.isLost).sort((a, b) => b.count - a.count)
+          };
+        }));
+      }
+    };
+    exports2.MobileCrmController = MobileCrmController;
+    __decorate2([
+      (0, common_12.Get)("leads"),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "search", null);
+    __decorate2([
+      (0, common_12.Get)("leads/:id"),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "detail", null);
+    __decorate2([
+      (0, common_12.Post)("leads"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Post)("leads/:id/stage"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "stage", null);
+    __decorate2([
+      (0, common_12.Post)("leads/:id/status"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "status", null);
+    __decorate2([
+      (0, common_12.Post)("leads/:id/notes"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "note", null);
+    __decorate2([
+      (0, common_12.Post)("leads/:id/follow-ups"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "followUp", null);
+    __decorate2([
+      (0, common_12.Post)("follow-ups/:id/done"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "followUpDone", null);
+    __decorate2([
+      (0, common_12.Post)("tasks/:id/done"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "taskDone", null);
+    __decorate2([
+      (0, common_12.Post)("leads/:id/messages"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "message", null);
+    __decorate2([
+      (0, common_12.Post)("numbers/match"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "match", null);
+    __decorate2([
+      (0, common_12.Get)("calls"),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "myCalls", null);
+    __decorate2([
+      (0, common_12.Get)("stats"),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __param2(1, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], MobileCrmController.prototype, "stats", null);
+    exports2.MobileCrmController = MobileCrmController = __decorate2([
+      (0, common_12.Controller)("mobile/v1"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], MobileCrmController);
+    var IST_MS = 330 * 6e4;
+    function istDayStart(back) {
+      const ist = new Date(Date.now() + IST_MS);
+      return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - back) - IST_MS);
+    }
+    function istDay(d) {
+      return new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
+    }
+  }
+});
+
 // apps/api/dist/modules/calling/mobile.controller.js
 var require_mobile_controller = __commonJS({
   "apps/api/dist/modules/calling/mobile.controller.js"(exports2) {
@@ -172867,6 +173368,7 @@ var require_mobile_controller = __commonJS({
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.MobileController = void 0;
+    exports2.withDevice = withDevice;
     var common_12 = require_common();
     var zod_1 = require_zod();
     var chat_controller_1 = require_chat_controller();
@@ -172880,6 +173382,7 @@ var require_mobile_controller = __commonJS({
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
+    var mobile_crm_1 = require_mobile_crm();
     var shared_12 = require_dist6();
     var Pair = zod_1.z.object({ org: zod_1.z.string().trim().min(2).max(60), code: zod_1.z.string().regex(/^\d{6}$/), deviceName: zod_1.z.string().trim().min(1).max(60), platform: zod_1.z.enum(["android", "ios"]).default("android"), appVersion: zod_1.z.string().max(20).optional() });
     var CallIn = zod_1.z.object({
@@ -172977,8 +173480,17 @@ var require_mobile_controller = __commonJS({
               status: l.status,
               nextFollowUpAt: l.nextFollowUpAt,
               lastDisposition: l.lastDisposition,
-              updatedAt: l.updatedAt
+              updatedAt: l.updatedAt,
+              stageId: l.stageId,
+              pipelineId: l.pipelineId,
+              city: l.customer.city,
+              source: l.source,
+              createdAt: l.createdAt,
+              lastActivityAt: l.lastActivityAt,
+              score: l.score
             })),
+            // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
+            ...await (0, mobile_crm_1.mobileMeta)(tx),
             followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
             tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
             dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
@@ -173086,26 +173598,8 @@ var require_mobile_controller = __commonJS({
           throw new common_12.NotFoundException({ code: "CALL_NOT_FOUND", message: "Send the call before its recording" });
         return call;
       }
-      /** Finds the phone by its token (across organizations), checks it is not revoked and the plan has SIM calling. */
-      async withDevice(authz, fn) {
-        const raw = authz?.match(/^Device\s+(dev_[A-Za-z0-9]{20,})$/)?.[1];
-        if (!raw)
-          throw new common_12.UnauthorizedException({ code: "DEVICE_TOKEN_REQUIRED", message: "Send Authorization: Device <token>" });
-        const d = await this.db.platform.device.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(raw) } });
-        if (!d || d.revokedAt)
-          throw new common_12.UnauthorizedException({ code: "DEVICE_REVOKED", message: "This phone is no longer paired \u2014 pair it again" });
-        const t = await this.db.platform.tenant.findUnique({ where: { id: d.tenantId } });
-        const u = await this.db.platform.user.findUnique({ where: { id: d.userId } });
-        if (!t || !shared_12.LIVE_TENANT_STATUSES.includes(t.status) || !u?.isActive)
-          throw new common_12.UnauthorizedException({ code: "DEVICE_REVOKED", message: "This phone is no longer paired \u2014 pair it again" });
-        const info = { id: t.id, slug: t.slug, name: t.name, status: t.status };
-        (0, context_12.ctx)().tenant = info;
-        (0, integration_runtime_1.rateLimit)(`device:${d.id}`, 240);
-        const a = await (0, auth_for_1.authFor)(this.db, info, d.userId, `device:${d.id}`);
-        if (!a.features.has("module.sim_calling"))
-          throw new common_12.ForbiddenException({ code: "PLAN_UPGRADE_REQUIRED", message: "Your plan does not include SIM calling" });
-        (0, context_12.ctx)().auth = a;
-        return fn({ id: d.id, tenantId: d.tenantId, userId: d.userId });
+      withDevice(authz, fn) {
+        return withDevice(this.db, authz, fn);
       }
     };
     exports2.MobileController = MobileController;
@@ -173176,6 +173670,26 @@ var require_mobile_controller = __commonJS({
       (0, common_12.Controller)("mobile/v1"),
       __metadata2("design:paramtypes", [db_service_12.DbService])
     ], MobileController);
+    async function withDevice(db, authz, fn) {
+      const raw = authz?.match(/^Device\s+(dev_[A-Za-z0-9]{20,})$/)?.[1];
+      if (!raw)
+        throw new common_12.UnauthorizedException({ code: "DEVICE_TOKEN_REQUIRED", message: "Send Authorization: Device <token>" });
+      const d = await db.platform.device.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(raw) } });
+      if (!d || d.revokedAt)
+        throw new common_12.UnauthorizedException({ code: "DEVICE_REVOKED", message: "This phone is no longer paired \u2014 pair it again" });
+      const t = await db.platform.tenant.findUnique({ where: { id: d.tenantId } });
+      const u = await db.platform.user.findUnique({ where: { id: d.userId } });
+      if (!t || !shared_12.LIVE_TENANT_STATUSES.includes(t.status) || !u?.isActive)
+        throw new common_12.UnauthorizedException({ code: "DEVICE_REVOKED", message: "This phone is no longer paired \u2014 pair it again" });
+      const info = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+      (0, context_12.ctx)().tenant = info;
+      (0, integration_runtime_1.rateLimit)(`device:${d.id}`, 240);
+      const a = await (0, auth_for_1.authFor)(db, info, d.userId, `device:${d.id}`);
+      if (!a.features.has("module.sim_calling"))
+        throw new common_12.ForbiddenException({ code: "PLAN_UPGRADE_REQUIRED", message: "Your plan does not include SIM calling" });
+      (0, context_12.ctx)().auth = a;
+      return fn({ id: d.id, tenantId: d.tenantId, userId: d.userId });
+    }
     function readBody(req, expected) {
       return new Promise((resolve, reject) => {
         const parts = [];
@@ -175052,6 +175566,7 @@ var require_app_module = __commonJS({
     var kb_controller_1 = require_kb_controller();
     var campaigns_controller_2 = require_campaigns_controller2();
     var mobile_controller_1 = require_mobile_controller();
+    var mobile_crm_1 = require_mobile_crm();
     var calling_service_1 = require_calling_service();
     var whatsapp_controller_1 = require_whatsapp_controller();
     var whatsapp_service_1 = require_whatsapp_service();
@@ -175189,6 +175704,7 @@ var require_app_module = __commonJS({
           tickets_controller_1.TicketsController,
           kb_controller_1.KbController,
           mobile_controller_1.MobileController,
+          mobile_crm_1.MobileCrmController,
           whatsapp_controller_1.WhatsAppController,
           messaging_controller_1.MessagingController,
           messaging_controller_1.UnsubscribeController,
