@@ -83,7 +83,8 @@
     "verify:keys": "node scripts/verify-keys.mjs",
     "verify:walogin": "node scripts/verify-walogin.mjs",
     "verify:extension": "node scripts/verify-extension.mjs",
-    "verify:orders": "node scripts/verify-orders.mjs"
+    "verify:orders": "node scripts/verify-orders.mjs",
+    "verify:projects": "node scripts/verify-projects.mjs"
   },
   "engines": {
     "node": ">=20"
