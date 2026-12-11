@@ -1908,6 +1908,9 @@ var require_permissions = __commonJS({
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
       "payroll.approve": "Approve a payroll run someone else prepared, download the bank transfer file, mark it paid",
+      "incentive.view": "See incentive statements (own = your own incentive and progress)",
+      "incentive.manage": "Set incentive plans and targets; prepare monthly incentive runs",
+      "incentive.approve": "Approve an incentive run someone else prepared (adds it to payroll) and mark it paid",
       "crm.routing.manage": "Set routing and scoring rules for leads",
       "crm.chatbot.manage": "Build chatbot flows and website chat",
       "finance.invoice.view": "See invoices",
@@ -1968,7 +1971,8 @@ var require_permissions = __commonJS({
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
       { label: "Projects & time", prefix: "project." },
-      { label: "Payroll", prefix: "payroll." }
+      { label: "Payroll", prefix: "payroll." },
+      { label: "Sales incentives", prefix: "incentive." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -2035,6 +2039,9 @@ var require_permissions = __commonJS({
       "payroll.view": "module.hrms",
       "payroll.manage": "module.hrms",
       "payroll.approve": "module.hrms",
+      "incentive.view": "module.crm",
+      "incentive.manage": "module.crm",
+      "incentive.approve": "module.crm",
       "crm.routing.manage": "module.crm",
       "crm.chatbot.manage": "module.whatsapp",
       "finance.invoice.view": "module.finance",
@@ -2098,6 +2105,7 @@ var require_permissions = __commonJS({
           { key: "project.manage", scope: "WORKSPACE" },
           { key: "project.time.log", scope: "WORKSPACE" },
           { key: "project.time.approve", scope: "WORKSPACE" },
+          { key: "incentive.view", scope: "WORKSPACE" },
           { key: "crm.form.manage", scope: "WORKSPACE" },
           { key: "crm.call.recording", scope: "WORKSPACE" },
           { key: "crm.campaign.manage", scope: "WORKSPACE" },
@@ -2161,6 +2169,7 @@ var require_permissions = __commonJS({
           { key: "project.view", scope: "TEAM" },
           { key: "project.time.log", scope: "TEAM" },
           { key: "project.time.approve", scope: "TEAM" },
+          { key: "incentive.view", scope: "TEAM" },
           { key: "crm.call.recording", scope: "TEAM" },
           { key: "crm.campaign.manage", scope: "TEAM" },
           { key: "crm.list.manage", scope: "TEAM" },
@@ -2203,6 +2212,7 @@ var require_permissions = __commonJS({
           { key: "inventory.view", scope: "OWN" },
           { key: "project.view", scope: "OWN" },
           { key: "project.time.log", scope: "OWN" },
+          { key: "incentive.view", scope: "OWN" },
           { key: "crm.call.recording", scope: "OWN" },
           { key: "support.ticket.view", scope: "OWN" },
           { key: "custom.record.view", scope: "OWN" },
@@ -2237,6 +2247,7 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "ORGANIZATION" },
           { key: "inventory.view", scope: "ORGANIZATION" },
           { key: "project.view", scope: "ORGANIZATION" },
+          { key: "incentive.view", scope: "ORGANIZATION" },
           { key: "custom.record.delete", scope: "ORGANIZATION", isDeny: true },
           { key: "partner.view", scope: "ORGANIZATION" },
           { key: "partner.manage", scope: "ORGANIZATION", isDeny: true },
@@ -6962,6 +6973,81 @@ var require_payroll = __commonJS({
   }
 });
 
+// packages/shared/dist/incentives.js
+var require_incentives = __commonJS({
+  "packages/shared/dist/incentives.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isValueMetric = exports2.INCENTIVE_METRIC_LABELS = exports2.INCENTIVE_METRICS = void 0;
+    exports2.planProblems = planProblems;
+    exports2.incentiveFor = incentiveFor;
+    exports2.monthRange = monthRange;
+    exports2.INCENTIVE_METRICS = ["won_value", "collections", "won_count"];
+    exports2.INCENTIVE_METRIC_LABELS = { won_value: "Won deal value", collections: "Payments collected", won_count: "Deals won (count)" };
+    var isValueMetric = (m) => m === "won_value" || m === "collections";
+    exports2.isValueMetric = isValueMetric;
+    function planProblems(p) {
+      const out = [];
+      if (!exports2.INCENTIVE_METRICS.includes(p.metric))
+        out.push("Choose what the incentive is paid on");
+      if (!p.slabs.length)
+        out.push("Add at least one slab");
+      if (p.slabs.length > 12)
+        out.push("At most 12 slabs");
+      if (p.slabs.length && p.slabs[0].fromPct !== 0)
+        out.push("The first slab must start at 0%");
+      for (let i = 1; i < p.slabs.length; i++)
+        if (!(p.slabs[i].fromPct > p.slabs[i - 1].fromPct))
+          out.push("Slabs must go up in achievement %");
+      for (const s of p.slabs) {
+        if (!Number.isFinite(s.fromPct) || s.fromPct < 0 || s.fromPct > 1e3)
+          out.push("Achievement % must be between 0 and 1000");
+        if (!Number.isInteger(s.rateBp) || s.rateBp < 0 || s.rateBp > 5e3)
+          out.push("Rate must be between 0% and 50%");
+        if (![s.perUnitPaise, s.bonusPaise].every((n) => Number.isInteger(n) && n >= 0 && n <= 1e9))
+          out.push("Amounts must be between \u20B90 and \u20B91 crore");
+      }
+      if (p.capPaise !== null && (!Number.isInteger(p.capPaise) || p.capPaise <= 0))
+        out.push("Cap must be more than zero");
+      return [...new Set(out)];
+    }
+    function incentiveFor(p, achieved, target) {
+      const a = Math.max(0, achieved);
+      const pct = target > 0 ? a / target * 100 : null;
+      const reach = pct ?? 0;
+      let idx = 0;
+      p.slabs.forEach((s, i) => {
+        if (reach >= s.fromPct)
+          idx = i;
+      });
+      const value = (0, exports2.isValueMetric)(p.metric);
+      const pay = (s, base) => value ? Math.round(base * s.rateBp / 1e4) : Math.round(base * s.perUnitPaise);
+      const bands = [];
+      if (p.mode === "step" && target > 0) {
+        for (let i = 0; i <= idx; i++) {
+          const lo = target * p.slabs[i].fromPct / 100;
+          const hi = i < idx ? target * p.slabs[i + 1].fromPct / 100 : a;
+          const base = Math.max(0, Math.min(a, hi) - lo);
+          bands.push({ fromPct: p.slabs[i].fromPct, base, amountPaise: pay(p.slabs[i], base) + p.slabs[i].bonusPaise });
+        }
+      } else {
+        const s = p.slabs[idx];
+        bands.push({ fromPct: s?.fromPct ?? 0, base: a, amountPaise: s ? pay(s, a) + s.bonusPaise : 0 });
+      }
+      let amount = bands.reduce((n, b) => n + b.amountPaise, 0);
+      const capped = p.capPaise !== null && amount > p.capPaise;
+      if (capped)
+        amount = p.capPaise;
+      return { achievementPct: pct === null ? null : Math.round(pct * 10) / 10, slabIndex: idx, amountPaise: amount, capped, bands };
+    }
+    function monthRange(month) {
+      const [y, m] = month.split("-").map(Number);
+      const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+      return { from: /* @__PURE__ */ new Date(`${month}-01T00:00:00+05:30`), to: /* @__PURE__ */ new Date(`${next}-01T00:00:00+05:30`) };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -7030,6 +7116,7 @@ var require_dist = __commonJS({
     __exportStar(require_orders(), exports2);
     __exportStar(require_projects(), exports2);
     __exportStar(require_payroll(), exports2);
+    __exportStar(require_incentives(), exports2);
   }
 });
 

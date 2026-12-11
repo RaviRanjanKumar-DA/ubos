@@ -309,6 +309,14 @@
       "namedRegex": "^/app/hr/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/incentives/runs/[id]",
+      "regex": "^/app/incentives/runs/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/incentives/runs/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/invoices/[id]",
       "regex": "^/app/invoices/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -862,6 +870,12 @@
       "namedRegex": "^/app/inbox(?:/)?$"
     },
     {
+      "page": "/app/incentives",
+      "regex": "^/app/incentives(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/incentives(?:/)?$"
+    },
+    {
       "page": "/app/integrations",
       "regex": "^/app/integrations(?:/)?$",
       "routeKeys": {},
@@ -932,6 +946,12 @@
       "regex": "^/app/me/attendance(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/me/attendance(?:/)?$"
+    },
+    {
+      "page": "/app/my-incentives",
+      "regex": "^/app/my\\-incentives(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/my\\-incentives(?:/)?$"
     },
     {
       "page": "/app/my-payslips",

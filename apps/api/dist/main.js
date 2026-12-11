@@ -70408,6 +70408,9 @@ var require_permissions = __commonJS({
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
       "payroll.approve": "Approve a payroll run someone else prepared, download the bank transfer file, mark it paid",
+      "incentive.view": "See incentive statements (own = your own incentive and progress)",
+      "incentive.manage": "Set incentive plans and targets; prepare monthly incentive runs",
+      "incentive.approve": "Approve an incentive run someone else prepared (adds it to payroll) and mark it paid",
       "crm.routing.manage": "Set routing and scoring rules for leads",
       "crm.chatbot.manage": "Build chatbot flows and website chat",
       "finance.invoice.view": "See invoices",
@@ -70468,7 +70471,8 @@ var require_permissions = __commonJS({
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
       { label: "Projects & time", prefix: "project." },
-      { label: "Payroll", prefix: "payroll." }
+      { label: "Payroll", prefix: "payroll." },
+      { label: "Sales incentives", prefix: "incentive." }
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
@@ -70535,6 +70539,9 @@ var require_permissions = __commonJS({
       "payroll.view": "module.hrms",
       "payroll.manage": "module.hrms",
       "payroll.approve": "module.hrms",
+      "incentive.view": "module.crm",
+      "incentive.manage": "module.crm",
+      "incentive.approve": "module.crm",
       "crm.routing.manage": "module.crm",
       "crm.chatbot.manage": "module.whatsapp",
       "finance.invoice.view": "module.finance",
@@ -70598,6 +70605,7 @@ var require_permissions = __commonJS({
           { key: "project.manage", scope: "WORKSPACE" },
           { key: "project.time.log", scope: "WORKSPACE" },
           { key: "project.time.approve", scope: "WORKSPACE" },
+          { key: "incentive.view", scope: "WORKSPACE" },
           { key: "crm.form.manage", scope: "WORKSPACE" },
           { key: "crm.call.recording", scope: "WORKSPACE" },
           { key: "crm.campaign.manage", scope: "WORKSPACE" },
@@ -70661,6 +70669,7 @@ var require_permissions = __commonJS({
           { key: "project.view", scope: "TEAM" },
           { key: "project.time.log", scope: "TEAM" },
           { key: "project.time.approve", scope: "TEAM" },
+          { key: "incentive.view", scope: "TEAM" },
           { key: "crm.call.recording", scope: "TEAM" },
           { key: "crm.campaign.manage", scope: "TEAM" },
           { key: "crm.list.manage", scope: "TEAM" },
@@ -70703,6 +70712,7 @@ var require_permissions = __commonJS({
           { key: "inventory.view", scope: "OWN" },
           { key: "project.view", scope: "OWN" },
           { key: "project.time.log", scope: "OWN" },
+          { key: "incentive.view", scope: "OWN" },
           { key: "crm.call.recording", scope: "OWN" },
           { key: "support.ticket.view", scope: "OWN" },
           { key: "custom.record.view", scope: "OWN" },
@@ -70737,6 +70747,7 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "ORGANIZATION" },
           { key: "inventory.view", scope: "ORGANIZATION" },
           { key: "project.view", scope: "ORGANIZATION" },
+          { key: "incentive.view", scope: "ORGANIZATION" },
           { key: "custom.record.delete", scope: "ORGANIZATION", isDeny: true },
           { key: "partner.view", scope: "ORGANIZATION" },
           { key: "partner.manage", scope: "ORGANIZATION", isDeny: true },
@@ -75462,6 +75473,81 @@ var require_payroll = __commonJS({
   }
 });
 
+// packages/shared/dist/incentives.js
+var require_incentives = __commonJS({
+  "packages/shared/dist/incentives.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isValueMetric = exports2.INCENTIVE_METRIC_LABELS = exports2.INCENTIVE_METRICS = void 0;
+    exports2.planProblems = planProblems;
+    exports2.incentiveFor = incentiveFor;
+    exports2.monthRange = monthRange;
+    exports2.INCENTIVE_METRICS = ["won_value", "collections", "won_count"];
+    exports2.INCENTIVE_METRIC_LABELS = { won_value: "Won deal value", collections: "Payments collected", won_count: "Deals won (count)" };
+    var isValueMetric = (m) => m === "won_value" || m === "collections";
+    exports2.isValueMetric = isValueMetric;
+    function planProblems(p) {
+      const out = [];
+      if (!exports2.INCENTIVE_METRICS.includes(p.metric))
+        out.push("Choose what the incentive is paid on");
+      if (!p.slabs.length)
+        out.push("Add at least one slab");
+      if (p.slabs.length > 12)
+        out.push("At most 12 slabs");
+      if (p.slabs.length && p.slabs[0].fromPct !== 0)
+        out.push("The first slab must start at 0%");
+      for (let i = 1; i < p.slabs.length; i++)
+        if (!(p.slabs[i].fromPct > p.slabs[i - 1].fromPct))
+          out.push("Slabs must go up in achievement %");
+      for (const s of p.slabs) {
+        if (!Number.isFinite(s.fromPct) || s.fromPct < 0 || s.fromPct > 1e3)
+          out.push("Achievement % must be between 0 and 1000");
+        if (!Number.isInteger(s.rateBp) || s.rateBp < 0 || s.rateBp > 5e3)
+          out.push("Rate must be between 0% and 50%");
+        if (![s.perUnitPaise, s.bonusPaise].every((n) => Number.isInteger(n) && n >= 0 && n <= 1e9))
+          out.push("Amounts must be between \u20B90 and \u20B91 crore");
+      }
+      if (p.capPaise !== null && (!Number.isInteger(p.capPaise) || p.capPaise <= 0))
+        out.push("Cap must be more than zero");
+      return [...new Set(out)];
+    }
+    function incentiveFor(p, achieved, target) {
+      const a = Math.max(0, achieved);
+      const pct = target > 0 ? a / target * 100 : null;
+      const reach = pct ?? 0;
+      let idx = 0;
+      p.slabs.forEach((s, i) => {
+        if (reach >= s.fromPct)
+          idx = i;
+      });
+      const value = (0, exports2.isValueMetric)(p.metric);
+      const pay = (s, base) => value ? Math.round(base * s.rateBp / 1e4) : Math.round(base * s.perUnitPaise);
+      const bands = [];
+      if (p.mode === "step" && target > 0) {
+        for (let i = 0; i <= idx; i++) {
+          const lo = target * p.slabs[i].fromPct / 100;
+          const hi = i < idx ? target * p.slabs[i + 1].fromPct / 100 : a;
+          const base = Math.max(0, Math.min(a, hi) - lo);
+          bands.push({ fromPct: p.slabs[i].fromPct, base, amountPaise: pay(p.slabs[i], base) + p.slabs[i].bonusPaise });
+        }
+      } else {
+        const s = p.slabs[idx];
+        bands.push({ fromPct: s?.fromPct ?? 0, base: a, amountPaise: s ? pay(s, a) + s.bonusPaise : 0 });
+      }
+      let amount = bands.reduce((n, b) => n + b.amountPaise, 0);
+      const capped = p.capPaise !== null && amount > p.capPaise;
+      if (capped)
+        amount = p.capPaise;
+      return { achievementPct: pct === null ? null : Math.round(pct * 10) / 10, slabIndex: idx, amountPaise: amount, capped, bands };
+    }
+    function monthRange(month) {
+      const [y, m] = month.split("-").map(Number);
+      const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+      return { from: /* @__PURE__ */ new Date(`${month}-01T00:00:00+05:30`), to: /* @__PURE__ */ new Date(`${next}-01T00:00:00+05:30`) };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -75530,6 +75616,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_orders(), exports2);
     __exportStar2(require_projects(), exports2);
     __exportStar2(require_payroll(), exports2);
+    __exportStar2(require_incentives(), exports2);
   }
 });
 
@@ -176524,6 +176611,540 @@ var require_payroll_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/sales/incentives.controller.js
+var require_incentives_controller = __commonJS({
+  "apps/api/dist/modules/sales/incentives.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.IncentivesController = void 0;
+    exports2.achievements = achievements;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var notify_1 = require_notify();
+    var scope_1 = require_scope();
+    var process_engine_1 = require_process_engine();
+    var VIEW = "incentive.view";
+    var MANAGE = "incentive.manage";
+    var APPROVE = "incentive.approve";
+    var id = zod_1.z.string().uuid();
+    var Month = zod_1.z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a month");
+    var Slab = zod_1.z.object({ fromPct: zod_1.z.number().min(0).max(1e3), rateBp: zod_1.z.number().int().min(0).max(5e3).default(0), perUnitPaise: zod_1.z.number().int().min(0).max(1e9).default(0), bonusPaise: zod_1.z.number().int().min(0).max(1e9).default(0) }).strict();
+    var Plan = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80).regex(/^[\p{L}\p{N} .,&()/'+%-]+$/u, "Use letters, digits and simple punctuation"),
+      workspaceId: id.nullable().optional(),
+      metric: zod_1.z.enum(shared_12.INCENTIVE_METRICS),
+      mode: zod_1.z.enum(["whole", "step"]).default("whole"),
+      slabs: zod_1.z.array(Slab).min(1).max(12),
+      capPaise: zod_1.z.number().int().min(1).max(1e9).nullable().optional()
+    }).strict();
+    var Members = zod_1.z.object({ members: zod_1.z.array(zod_1.z.object({ userId: id, target: zod_1.z.number().min(0).max(1e13) }).strict()).max(1e3) }).strict();
+    var NewRun = zod_1.z.object({ month: Month }).strict();
+    var Cancel = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) }).strict();
+    var bad = (code, message) => new common_12.BadRequestException({ code, message });
+    var monthName = (m) => (/* @__PURE__ */ new Date(`${m}-15T00:00:00Z`)).toLocaleString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
+    var calcOf = (p) => ({ metric: p.metric, mode: p.mode, slabs: p.slabs, capPaise: p.capPaise });
+    async function viewable(tx) {
+      const a = (0, context_12.auth)();
+      const scope = a.permissions[VIEW];
+      if (!scope)
+        return [];
+      if (scope === "ORGANIZATION")
+        return null;
+      if (scope === "OWN")
+        return [a.userId];
+      if (scope === "WORKSPACE") {
+        const ws = a.workspaceId ? [a.workspaceId] : a.accessibleWorkspaceIds;
+        return (await tx.user.findMany({ where: { roles: { some: { workspaceId: { in: ws } } } }, select: { id: true } })).map((u) => u.id).concat(a.userId);
+      }
+      return (await (0, scope_1.scopedPeople)(tx, scope) ?? []).filter(Boolean);
+    }
+    async function achievements(tx, plan, userIds, month) {
+      const { from, to } = (0, shared_12.monthRange)(month);
+      const out = new Map(userIds.map((u) => [u, { value: 0, items: [] }]));
+      if (!userIds.length)
+        return out;
+      const ws = plan.workspaceId ? { workspaceId: plan.workspaceId } : {};
+      if (plan.metric === "collections") {
+        const pays = await tx.payment.findMany({ where: { ...ws, isVoided: false, receivedAt: { gte: from, lt: to }, leadId: { not: null } }, select: { amountPaise: true, receivedAt: true, leadId: true }, take: 2e4 });
+        const leads = await tx.lead.findMany({ where: { id: { in: [...new Set(pays.map((p) => p.leadId))] }, ownerId: { in: userIds } }, select: { id: true, ownerId: true, customer: { select: { name: true } } } });
+        const byId = new Map(leads.map((l) => [l.id, l]));
+        for (const p of pays) {
+          const l = byId.get(p.leadId);
+          if (!l?.ownerId)
+            continue;
+          const a = out.get(l.ownerId);
+          a.value += p.amountPaise;
+          if (a.items.length < 500)
+            a.items.push({ leadId: l.id, name: l.customer?.name ?? "Lead", valuePaise: p.amountPaise, at: p.receivedAt.toISOString() });
+        }
+        return out;
+      }
+      const wonStages = (await tx.leadStage.findMany({ where: { isWon: true }, select: { id: true } })).map((s) => s.id);
+      const won = await tx.lead.findMany({
+        where: { ...ws, ownerId: { in: userIds }, stageId: { in: wonStages }, stageChangedAt: { gte: from, lt: to } },
+        select: { id: true, tenantId: true, workspaceId: true, customerId: true, ownerId: true, customFields: true, stageChangedAt: true, customer: { select: { name: true } } },
+        take: 2e4
+      });
+      for (const l of won) {
+        const a = out.get(l.ownerId);
+        let v = 1;
+        if (plan.metric === "won_value") {
+          const quote = await tx.quote.findFirst({ where: { leadId: l.id, status: "accepted" }, orderBy: { decidedAt: "desc" }, select: { id: true } });
+          v = await (0, process_engine_1.dealValueOf)(tx, l, quote?.id);
+        }
+        a.value += v;
+        if (a.items.length < 500)
+          a.items.push({ leadId: l.id, name: l.customer?.name ?? "Lead", valuePaise: plan.metric === "won_value" ? v : 0, at: l.stageChangedAt.toISOString() });
+      }
+      return out;
+    }
+    var IncentivesController = class IncentivesController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async plan(tx, planId) {
+        const p = id.safeParse(planId).success ? await tx.incentivePlan.findUnique({ where: { id: planId }, include: { members: true } }) : null;
+        if (!p)
+          throw new common_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Plan not found" });
+        return p;
+      }
+      async run(tx, runId) {
+        const r = id.safeParse(runId).success ? await tx.incentiveRun.findUnique({ where: { id: runId } }) : null;
+        if (!r)
+          throw new common_12.NotFoundException({ code: "RUN_NOT_FOUND", message: "Incentive run not found" });
+        return r;
+      }
+      async lock(tx, month) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`INCENTIVE:${(0, context_12.tenantId)()}:${month}`}))`;
+      }
+      async secondApprover(tx) {
+        return (await tx.payrollSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() }, select: { requireSecondApprover: true } }))?.requireSecondApprover ?? true;
+      }
+      // ── Plans ──
+      plans(archived) {
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.incentivePlan.findMany({ where: { isArchived: archived === "1" }, include: { members: true }, orderBy: { createdAt: "asc" }, take: 200 });
+          const users = await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => r.members.map((m) => m.userId)))] } }, select: { id: true, name: true } });
+          return rows.map((r) => ({ ...r, members: r.members.map((m) => ({ ...m, name: users.find((u) => u.id === m.userId)?.name ?? "Someone" })) }));
+        });
+      }
+      /** Active people and business lines for the plan editor. */
+      options() {
+        return this.db.tenant(async (tx) => ({
+          people: await tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 2e3 }),
+          workspaces: await tx.workspace.findMany({ where: { isArchived: false }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+          metrics: shared_12.INCENTIVE_METRICS.map((k) => ({ key: k, label: shared_12.INCENTIVE_METRIC_LABELS[k] }))
+        }));
+      }
+      async checkPlan(tx, input) {
+        const problems = (0, shared_12.planProblems)({ metric: input.metric, mode: input.mode, slabs: input.slabs, capPaise: input.capPaise ?? null });
+        if (problems.length)
+          throw bad("BAD_PLAN", problems.join(". "));
+        if (input.workspaceId && !await tx.workspace.findUnique({ where: { id: input.workspaceId }, select: { id: true } }))
+          throw bad("BAD_WORKSPACE", "Business line not found");
+      }
+      createPlan(body) {
+        const input = (0, errors_1.parse)(Plan, body);
+        return this.db.tenant(async (tx) => {
+          await this.checkPlan(tx, input);
+          const p = await tx.incentivePlan.create({ data: { tenantId: (0, context_12.tenantId)(), name: input.name, workspaceId: input.workspaceId ?? null, metric: input.metric, mode: input.mode, slabs: input.slabs, capPaise: input.capPaise ?? null, createdById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "incentive_plan", entityId: p.id, action: "incentive.plan_created", newValue: { name: p.name, metric: p.metric, mode: p.mode, slabs: input.slabs, capPaise: p.capPaise } });
+          return p;
+        });
+      }
+      updatePlan(planId, body) {
+        const input = (0, errors_1.parse)(Plan, body);
+        return this.db.tenant(async (tx) => {
+          const before = await this.plan(tx, planId);
+          await this.checkPlan(tx, input);
+          const p = await tx.incentivePlan.update({ where: { id: before.id }, data: { name: input.name, workspaceId: input.workspaceId ?? null, metric: input.metric, mode: input.mode, slabs: input.slabs, capPaise: input.capPaise ?? null } });
+          await this.db.audit(tx, { entity: "incentive_plan", entityId: p.id, action: "incentive.plan_changed", oldValue: { metric: before.metric, mode: before.mode, slabs: before.slabs, capPaise: before.capPaise }, newValue: { metric: p.metric, mode: p.mode, slabs: input.slabs, capPaise: p.capPaise } });
+          return p;
+        });
+      }
+      archive(planId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.plan(tx, planId);
+          const u = await tx.incentivePlan.update({ where: { id: p.id }, data: { isArchived: !p.isArchived } });
+          await this.db.audit(tx, { entity: "incentive_plan", entityId: p.id, action: u.isArchived ? "incentive.plan_archived" : "incentive.plan_restored" });
+          return u;
+        });
+      }
+      /** Replace who is on the plan and their monthly targets. Nobody sets their own target. */
+      setMembers(planId, body) {
+        const { members } = (0, errors_1.parse)(Members, body);
+        if (new Set(members.map((m) => m.userId)).size !== members.length)
+          throw bad("DUPLICATE", "Someone is listed twice");
+        return this.db.tenant(async (tx) => {
+          const p = await this.plan(tx, planId);
+          const ids = members.map((m) => m.userId);
+          const ok = await tx.user.count({ where: { id: { in: ids }, isActive: true } });
+          if (ok !== ids.length)
+            throw bad("INVALID_PERSON", "Someone chosen is not an active user");
+          const meBefore = p.members.find((m) => m.userId === (0, context_12.auth)().userId);
+          const meAfter = members.find((m) => m.userId === (0, context_12.auth)().userId);
+          if (!!meBefore !== !!meAfter || meBefore?.target !== meAfter?.target)
+            throw new common_12.ForbiddenException({ code: "OWN_TARGET", message: "Someone else has to set your own incentive or target" });
+          if (!(0, shared_12.isValueMetric)(p.metric) && members.some((m) => !Number.isInteger(m.target)))
+            throw bad("BAD_TARGET", "Targets for deal counts are whole numbers");
+          await tx.incentiveMember.deleteMany({ where: { planId: p.id, userId: { notIn: ids } } });
+          for (const m of members)
+            await tx.incentiveMember.upsert({ where: { planId_userId: { planId: p.id, userId: m.userId } }, create: { tenantId: (0, context_12.tenantId)(), planId: p.id, userId: m.userId, target: m.target }, update: { target: m.target } });
+          await this.db.audit(tx, { entity: "incentive_plan", entityId: p.id, action: "incentive.members_set", newValue: { members: members.length } });
+          return { members: members.length };
+        });
+      }
+      // ── My progress ──
+      /** The signed-in person's plans with live progress for this month, and their approved statements. */
+      me() {
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_12.auth)().userId, month = (0, shared_12.istToday)().slice(0, 7);
+          const mem = await tx.incentiveMember.findMany({ where: { userId: me, plan: { isArchived: false } }, include: { plan: true } });
+          const plans = [];
+          for (const m of mem) {
+            const a = (await achievements(tx, m.plan, [me], month)).get(me);
+            const r = (0, shared_12.incentiveFor)(calcOf(m.plan), a.value, m.target);
+            const next = m.plan.slabs[r.slabIndex + 1];
+            plans.push({ planId: m.planId, name: m.plan.name, metric: m.plan.metric, target: m.target, achieved: a.value, ...r, nextSlabPct: next?.fromPct ?? null, deals: a.items.length });
+          }
+          const statements = await tx.incentiveStatement.findMany({ where: { userId: me, run: { status: { in: ["approved", "paid"] } } }, select: { id: true, planName: true, metric: true, target: true, achieved: true, achievementPct: true, amountPaise: true, run: { select: { month: true, status: true } } }, orderBy: { createdAt: "desc" }, take: 36 });
+          return { month, plans, statements: statements.map((s) => ({ ...s, monthName: monthName(s.run.month) })) };
+        });
+      }
+      // ── Runs ──
+      runs() {
+        return this.db.tenant(async (tx) => {
+          const runs = await tx.incentiveRun.findMany({ orderBy: [{ month: "desc" }, { createdAt: "desc" }], take: 60 });
+          const sums = await tx.incentiveStatement.groupBy({ by: ["runId"], where: { runId: { in: runs.map((r) => r.id) } }, _sum: { amountPaise: true }, _count: true });
+          return runs.map((r) => ({ ...r, monthName: monthName(r.month), totalPaise: sums.find((s) => s.runId === r.id)?._sum.amountPaise ?? 0, statements: sums.find((s) => s.runId === r.id)?._count ?? 0 }));
+        });
+      }
+      async calculate(tx, run) {
+        const plans = await tx.incentivePlan.findMany({ where: { isArchived: false }, include: { members: true } });
+        const keep = [];
+        for (const p of plans) {
+          const ach = await achievements(tx, p, p.members.map((m) => m.userId), run.month);
+          for (const m of p.members) {
+            const a = ach.get(m.userId);
+            const r = (0, shared_12.incentiveFor)(calcOf(p), a.value, m.target);
+            const data = { planName: p.name, metric: p.metric, target: m.target, achieved: a.value, achievementPct: r.achievementPct, slabIndex: r.slabIndex, amountPaise: r.amountPaise, capped: r.capped, items: a.items };
+            const s = await tx.incentiveStatement.upsert({ where: { runId_planId_userId: { runId: run.id, planId: p.id, userId: m.userId } }, create: { tenantId: (0, context_12.tenantId)(), runId: run.id, planId: p.id, userId: m.userId, ...data }, update: data });
+            keep.push(s.id);
+          }
+        }
+        await tx.incentiveStatement.deleteMany({ where: { runId: run.id, id: { notIn: keep } } });
+        return { statements: keep.length };
+      }
+      createRun(body) {
+        const { month } = (0, errors_1.parse)(NewRun, body);
+        const problem = (0, shared_12.payrollMonthProblem)(month, (0, shared_12.istToday)());
+        if (problem)
+          throw bad("BAD_MONTH", problem.replace("Payroll", "Incentives"));
+        return this.db.tenant(async (tx) => {
+          await this.lock(tx, month);
+          if (await tx.incentiveRun.findFirst({ where: { month, status: { not: "cancelled" } }, select: { id: true } }))
+            throw new common_12.ConflictException({ code: "RUN_EXISTS", message: `There is already an incentive run for ${monthName(month)}` });
+          const run = await tx.incentiveRun.create({ data: { tenantId: (0, context_12.tenantId)(), month, createdById: (0, context_12.auth)().userId, preparedById: (0, context_12.auth)().userId } });
+          const r = await this.calculate(tx, run);
+          await this.db.audit(tx, { entity: "incentive_run", entityId: run.id, action: "incentive.run_created", newValue: { month } });
+          return { ...run, ...r };
+        });
+      }
+      recalculate(runId) {
+        return this.db.tenant(async (tx) => {
+          await this.lock(tx, (await this.run(tx, runId)).month);
+          const run = await this.run(tx, runId);
+          if (run.status !== "draft")
+            throw new common_12.ConflictException({ code: "NOT_DRAFT", message: "Only a draft run can be recalculated" });
+          const r = await this.calculate(tx, run);
+          await tx.incentiveRun.update({ where: { id: run.id }, data: { preparedById: (0, context_12.auth)().userId } });
+          await this.db.audit(tx, { entity: "incentive_run", entityId: run.id, action: "incentive.run_recalculated" });
+          return r;
+        });
+      }
+      /** A run with the statements the caller may see (managers: their people; incentive managers: everyone). */
+      detail(runId) {
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          const canManage = !!(0, context_12.auth)().permissions[MANAGE];
+          if (!canManage && run.status === "draft")
+            throw new common_12.NotFoundException({ code: "RUN_NOT_FOUND", message: "Incentive run not found" });
+          const people = canManage ? null : await viewable(tx);
+          const rows = await tx.incentiveStatement.findMany({ where: { runId: run.id, ...people ? { userId: { in: people } } : {} }, orderBy: [{ planName: "asc" }, { amountPaise: "desc" }] });
+          const users = await tx.user.findMany({ where: { id: { in: [...new Set([...rows.map((r) => r.userId), run.preparedById, run.approvedById].filter(Boolean))] } }, select: { id: true, name: true } });
+          const who = (u) => users.find((x) => x.id === u)?.name ?? null;
+          const second = await this.secondApprover(tx);
+          return {
+            ...run,
+            monthName: monthName(run.month),
+            preparedBy: who(run.preparedById),
+            approvedBy: who(run.approvedById),
+            requireSecondApprover: second,
+            canApprove: !!(0, context_12.auth)().permissions[APPROVE] && run.status === "draft" && (!second || run.preparedById !== (0, context_12.auth)().userId),
+            totalPaise: rows.reduce((n, r) => n + r.amountPaise, 0),
+            statements: rows.map((r) => ({ ...r, name: who(r.userId) ?? "Someone" }))
+          };
+        });
+      }
+      /**
+       * Maker-checker approval. Each incentive above zero becomes one-off pay in that month's payroll when the person has an
+       * employee record and that payroll month is not approved yet; otherwise the statement says why it was not added.
+       */
+      approve(runId) {
+        return this.db.tenant(async (tx) => {
+          await this.lock(tx, (await this.run(tx, runId)).month);
+          const run = await this.run(tx, runId);
+          if (run.status !== "draft")
+            throw new common_12.ConflictException({ code: "NOT_DRAFT", message: "This run is not waiting for approval" });
+          if (await this.secondApprover(tx) && run.preparedById === (0, context_12.auth)().userId)
+            throw new common_12.ForbiddenException({ code: "SECOND_APPROVER", message: "Someone other than the person who prepared this run must approve it" });
+          const rows = await tx.incentiveStatement.findMany({ where: { runId: run.id } });
+          const mine = rows.find((r) => r.userId === (0, context_12.auth)().userId && r.amountPaise > 0);
+          if (mine)
+            throw new common_12.ForbiddenException({ code: "OWN_INCENTIVE", message: "Your own incentive is in this run, so someone else has to approve it" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PAYROLL:${(0, context_12.tenantId)()}:${run.month}`}))`;
+          const payrollClosed = !!await tx.payrollRun.findFirst({ where: { month: run.month, status: { in: ["approved", "paid"] } }, select: { id: true } });
+          const emps = await tx.employee.findMany({ where: { userId: { in: rows.map((r) => r.userId) } }, select: { id: true, userId: true } });
+          let linked = 0;
+          for (const s of rows.filter((r) => r.amountPaise > 0)) {
+            const e = emps.find((x) => x.userId === s.userId);
+            let note = null, adjustmentId = null;
+            if (!e)
+              note = "No employee record, pay it outside payroll";
+            else if (payrollClosed)
+              note = `Payroll for ${monthName(run.month)} is already approved, add it to a later month`;
+            else {
+              const adj = await tx.payrollAdjustment.create({ data: { tenantId: (0, context_12.tenantId)(), employeeId: e.id, month: run.month, kind: "earning", name: `Incentive: ${s.planName}`.slice(0, 60), amountPaise: s.amountPaise, note: `incentive:${s.id}`, createdById: (0, context_12.auth)().userId } });
+              adjustmentId = adj.id;
+              linked++;
+            }
+            await tx.incentiveStatement.update({ where: { id: s.id }, data: { adjustmentId, payrollNote: note } });
+          }
+          const u = await tx.incentiveRun.update({ where: { id: run.id }, data: { status: "approved", approvedById: (0, context_12.auth)().userId, approvedAt: /* @__PURE__ */ new Date() } });
+          for (const s of rows.filter((r) => r.amountPaise > 0))
+            await (0, notify_1.notify)(tx, [s.userId], { type: "incentive", title: `Your ${s.planName} incentive for ${monthName(run.month)} is approved`, link: "/app/my-incentives" });
+          await this.db.audit(tx, { entity: "incentive_run", entityId: run.id, action: "incentive.run_approved", newValue: { month: run.month, statements: rows.length, addedToPayroll: linked, totalPaise: rows.reduce((n, r) => n + r.amountPaise, 0) } });
+          return { ...u, addedToPayroll: linked };
+        });
+      }
+      paid(runId) {
+        return this.db.tenant(async (tx) => {
+          const r = await tx.incentiveRun.updateMany({ where: { id: id.safeParse(runId).success ? runId : "00000000-0000-0000-0000-000000000000", status: "approved" }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date() } });
+          if (!r.count)
+            throw new common_12.ConflictException({ code: "NOT_APPROVED", message: "Only an approved run can be marked paid" });
+          await this.db.audit(tx, { entity: "incentive_run", entityId: runId, action: "incentive.run_paid" });
+          return this.run(tx, runId);
+        });
+      }
+      /** Cancel a draft, or an approved run while its payroll month is still open (its payroll one-off pay is removed). */
+      cancel(runId, body) {
+        const { reason } = (0, errors_1.parse)(Cancel, body);
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          if (run.status === "paid" || run.status === "cancelled")
+            throw new common_12.ConflictException({ code: "CANNOT_CANCEL", message: run.status === "paid" ? "A paid run cannot be cancelled" : "Already cancelled" });
+          if (run.status === "approved") {
+            if (!(0, context_12.auth)().permissions[APPROVE])
+              throw new common_12.ForbiddenException({ code: "FORBIDDEN", message: "Only an incentive approver can cancel an approved run" });
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PAYROLL:${(0, context_12.tenantId)()}:${run.month}`}))`;
+            if (await tx.payrollRun.findFirst({ where: { month: run.month, status: { in: ["approved", "paid"] } }, select: { id: true } }))
+              throw new common_12.ConflictException({ code: "PAYROLL_CLOSED", message: "Payroll for that month is already approved, so these incentives cannot be taken back here" });
+            const adj = (await tx.incentiveStatement.findMany({ where: { runId: run.id, adjustmentId: { not: null } }, select: { adjustmentId: true } })).map((s) => s.adjustmentId);
+            await tx.payrollAdjustment.deleteMany({ where: { id: { in: adj } } });
+            await tx.incentiveStatement.updateMany({ where: { runId: run.id }, data: { adjustmentId: null } });
+          }
+          const u = await tx.incentiveRun.update({ where: { id: run.id }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelReason: reason } });
+          await this.db.audit(tx, { entity: "incentive_run", entityId: run.id, action: "incentive.run_cancelled", newValue: { reason } });
+          return u;
+        });
+      }
+      csv(runId) {
+        return this.db.tenant(async (tx) => {
+          const run = await this.run(tx, runId);
+          const rows = await tx.incentiveStatement.findMany({ where: { runId: run.id }, orderBy: [{ planName: "asc" }, { amountPaise: "desc" }] });
+          const users = await tx.user.findMany({ where: { id: { in: rows.map((r) => r.userId) } }, select: { id: true, name: true } });
+          const unit = (m, v) => (0, shared_12.isValueMetric)(m) ? (v / 100).toFixed(2) : String(v);
+          return (0, shared_12.toCsv)([
+            ["Month", "Plan", "Person", "Paid on", "Target", "Achieved", "Achievement %", "Incentive", "Capped", "Payroll"],
+            ...rows.map((r) => [run.month, r.planName, users.find((u) => u.id === r.userId)?.name ?? "", shared_12.INCENTIVE_METRIC_LABELS[r.metric] ?? r.metric, unit(r.metric, r.target), unit(r.metric, r.achieved), r.achievementPct ?? "", (r.amountPaise / 100).toFixed(2), r.capped ? "Yes" : "", r.adjustmentId ? "Added" : r.payrollNote ?? ""])
+          ]);
+        });
+      }
+      statement(statementId) {
+        return this.db.tenant(async (tx) => {
+          const s = id.safeParse(statementId).success ? await tx.incentiveStatement.findUnique({ where: { id: statementId }, include: { run: { select: { month: true, status: true } } } }) : null;
+          const canManage = !!(0, context_12.auth)().permissions[MANAGE];
+          const people = canManage ? null : await viewable(tx);
+          if (!s || people && !people.includes(s.userId) || !canManage && s.run.status === "draft")
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Statement not found" });
+          const u = await tx.user.findUnique({ where: { id: s.userId }, select: { name: true } });
+          return { ...s, name: u?.name ?? "Someone", monthName: monthName(s.run.month) };
+        });
+      }
+    };
+    exports2.IncentivesController = IncentivesController;
+    __decorate2([
+      (0, common_12.Get)("plans"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Query)("archived")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "plans", null);
+    __decorate2([
+      (0, common_12.Get)("options"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "options", null);
+    __decorate2([
+      (0, common_12.Post)("plans"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "createPlan", null);
+    __decorate2([
+      (0, common_12.Put)("plans/:id"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "updatePlan", null);
+    __decorate2([
+      (0, common_12.Post)("plans/:id/archive"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "archive", null);
+    __decorate2([
+      (0, common_12.Put)("plans/:id/members"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "setMembers", null);
+    __decorate2([
+      (0, common_12.Get)("me"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "me", null);
+    __decorate2([
+      (0, common_12.Get)("runs"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "runs", null);
+    __decorate2([
+      (0, common_12.Post)("runs"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "createRun", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/recalculate"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "recalculate", null);
+    __decorate2([
+      (0, common_12.Get)("runs/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "detail", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/approve"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "approve", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/paid"),
+      (0, auth_guard_1.RequirePermission)(APPROVE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "paid", null);
+    __decorate2([
+      (0, common_12.Post)("runs/:id/cancel"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "cancel", null);
+    __decorate2([
+      (0, common_12.Get)("runs/:id/statement.csv"),
+      (0, auth_guard_1.RequirePermission)(MANAGE),
+      (0, common_12.Header)("Content-Type", "text/csv; charset=utf-8"),
+      (0, common_12.Header)("Content-Disposition", 'attachment; filename="incentives.csv"'),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "csv", null);
+    __decorate2([
+      (0, common_12.Get)("statements/:id"),
+      (0, auth_guard_1.RequirePermission)(VIEW),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], IncentivesController.prototype, "statement", null);
+    exports2.IncentivesController = IncentivesController = __decorate2([
+      (0, common_12.Controller)("api/v1/incentives"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], IncentivesController);
+  }
+});
+
 // apps/api/dist/modules/compliance/holders.js
 var require_holders = __commonJS({
   "apps/api/dist/modules/compliance/holders.js"(exports2) {
@@ -181468,6 +182089,7 @@ var require_app_module = __commonJS({
     var inventory_controller_1 = require_inventory_controller();
     var projects_controller_1 = require_projects_controller();
     var payroll_controller_1 = require_payroll_controller();
+    var incentives_controller_1 = require_incentives_controller();
     var compliance_controller_1 = require_compliance_controller();
     var security_centre_controller_1 = require_security_centre_controller();
     var keys_controller_1 = require_keys_controller();
@@ -181606,6 +182228,7 @@ var require_app_module = __commonJS({
           projects_controller_1.ProjectsController,
           payroll_controller_1.PayrollController,
           payroll_controller_1.MyPayslipsController,
+          incentives_controller_1.IncentivesController,
           compliance_controller_1.ComplianceController,
           compliance_controller_1.MyComplianceController,
           security_centre_controller_1.SecurityCentreController,
