@@ -59,6 +59,8 @@ export const hi: Record<string, string> = {
   'Attendance': 'हाज़िरी',
   'Leave': 'छुट्टी',
   'Assets': 'सामान',
+  'Payroll': 'वेतन',
+  'My payslips': 'मेरी सैलरी स्लिप',
   'Workflows': 'वर्कफ़्लो',
   'Rules & sequences': 'नियम और सीक्वेंस',
   'Schedules': 'शेड्यूल',
