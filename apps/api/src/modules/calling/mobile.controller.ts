@@ -1,5 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Ip, NotFoundException, Param, Post, Put, Query, Req, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
+import { JwtService } from '@nestjs/jwt';
+import { createHash } from 'crypto';
 import { z } from 'zod';
 import { chatUnread } from '../chat/chat.controller';
 import { DbService } from '../../common/db.service';
@@ -16,6 +18,16 @@ import { mobileMeta } from './mobile-crm';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 
 const Pair = z.object({ org: z.string().trim().min(2).max(60), code: z.string().regex(/^\d{6}$/), deviceName: z.string().trim().min(1).max(60), platform: z.enum(['android', 'ios']).default('android'), appVersion: z.string().max(20).optional() });
+const PairApp = z.object({ token: z.string().min(20).max(2000), verifier: z.string().min(43).max(128), deviceName: z.string().trim().min(1).max(60), platform: z.enum(['android', 'ios']).default('android'), appVersion: z.string().max(20).optional() });
+/** One-time tokens already redeemed (until they expire). One API instance, like the 2FA replay guard. */
+const usedTokens = new Map<string, number>();
+function useOnce(jti: string, exp: number) {
+  const now = Date.now();
+  for (const [k, e] of usedTokens) if (e < now) usedTokens.delete(k);
+  if (usedTokens.has(jti)) return false;
+  usedTokens.set(jti, Math.max(exp, now + 60_000));
+  return true;
+}
 const CallIn = z.object({
   externalId: z.string().trim().min(6).max(120), leadId: z.string().uuid().nullable().optional(), number: z.string().trim().min(3).max(30),
   direction: z.enum(['outbound', 'inbound']), startedAt: z.coerce.date(), ringSec: z.number().min(0).max(36_000).default(0), talkSec: z.number().min(0).max(36_000).default(0),
@@ -33,7 +45,7 @@ const MAX_RECORDING = 50 * 1024 * 1024;
  */
 @Controller('mobile/v1')
 export class MobileController {
-  constructor(private db: DbService) {}
+  constructor(private db: DbService, private jwt: JwtService) {}
 
   @Post('pair')
   @HttpCode(200)
@@ -50,13 +62,53 @@ export class MobileController {
       const user = await tx.user.findFirst({ where: { id: pc.userId, isActive: true } });
       if (!user) throw new UnauthorizedException({ code: 'PAIRING_FAILED', message: 'Organization code or pairing code is wrong' });
       await tx.pairingCode.update({ where: { id: pc.id }, data: { usedAt: new Date() } });
-      // One active phone per person: pairing a new phone retires the old one.
-      await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
-      const token = `dev_${randomToken(32).replace(/[^A-Za-z0-9]/g, '')}`;
-      const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: sha256(token), lastSeenAt: new Date() } });
-      await this.db.audit(tx, { actorType: 'tenant_user', actorId: user.id, entity: 'device', entityId: d.id, action: 'device.paired', newValue: { name: d.name, platform: d.platform } });
-      return { deviceId: d.id, token, user: { id: user.id, name: user.name }, organization: t.name };
+      return this.issueDevice(tx, t, user, input, 'code');
     });
+  }
+
+  /**
+   * "Continue with Google / Microsoft" in the phone app: the browser hands the app a one-time token (5 minutes); the
+   * app proves it started the sign-in with the secret behind the challenge it sent, and gets a device token.
+   */
+  @Post('pair/app')
+  @HttpCode(200)
+  async pairApp(@Body() body: unknown, @Ip() ip: string) {
+    const input = parse(PairApp, body);
+    rateLimit(`pair:${ip}`, 10);
+    const bad = new UnauthorizedException({ code: 'SIGN_IN_EXPIRED', message: 'Sign-in expired, please try again' });
+    const p = await this.jwt.verifyAsync(input.token, { secret: process.env.JWT_ACCESS_SECRET }).catch(() => null) as { sub?: string; tid?: string; ch?: string; typ?: string; jti?: string; exp?: number } | null;
+    if (!p || p.typ !== 'app_login' || !p.sub || !p.tid || !p.jti) throw bad;
+    if (createHash('sha256').update(input.verifier).digest('base64url') !== p.ch) throw bad;
+    if (!useOnce(p.jti, (p.exp ?? 0) * 1000)) throw bad;
+    const t = await this.db.app.tenant.findUnique({ where: { id: p.tid } });
+    if (!t || !LIVE_TENANT_STATUSES.includes(t.status)) throw bad;
+    ctx().tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+    return this.db.tenant(async (tx) => {
+      if (!(await tenantFeatures(tx)).features.has('module.sim_calling')) throw new ForbiddenException({ code: 'PLAN_UPGRADE_REQUIRED', message: 'Your plan does not include SIM calling' });
+      const user = await tx.user.findFirst({ where: { id: p.sub, isActive: true } });
+      if (!user) throw bad;
+      return this.issueDevice(tx, t, user, input, 'oauth');
+    });
+  }
+
+  /** Sign out on the phone: the device token stops working at once (same as revoking it on the web). */
+  @Post('unpair')
+  @HttpCode(200)
+  unpair(@Headers('authorization') authz: string) {
+    return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
+      await tx.device.update({ where: { id: d.id }, data: { revokedAt: new Date() } });
+      await this.db.audit(tx, { actorType: 'tenant_user', actorId: d.userId, entity: 'device', entityId: d.id, action: 'device.revoked', newValue: { by: 'phone' } });
+      return { ok: true };
+    }));
+  }
+
+  /** One active phone per person: a new phone retires the old one. */
+  private async issueDevice(tx: Parameters<Parameters<DbService['tenant']>[0]>[0], t: { id: string; name: string }, user: { id: string; name: string }, input: { deviceName: string; platform: string; appVersion?: string }, via: string) {
+    await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    const token = `dev_${randomToken(32).replace(/[^A-Za-z0-9]/g, '')}`;
+    const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: sha256(token), lastSeenAt: new Date() } });
+    await this.db.audit(tx, { actorType: 'tenant_user', actorId: user.id, entity: 'device', entityId: d.id, action: 'device.paired', newValue: { name: d.name, platform: d.platform, via } });
+    return { deviceId: d.id, token, user: { id: user.id, name: user.name }, organization: t.name };
   }
 
   /** My leads (open), today's follow-ups and tasks, call outcomes and scripts, and phone calls requested from the web. */

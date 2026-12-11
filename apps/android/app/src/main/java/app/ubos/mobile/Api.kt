@@ -33,13 +33,28 @@ object Api {
         try { val t = text(c); return try { JSONArray(t) } catch (_: Exception) { JSONArray() } } finally { c.disconnect() }
     }
 
-    private fun open(url: String, method: String, token: String?): HttpURLConnection =
+    private fun open(url: String, method: String, token: String?, headers: Map<String, String> = emptyMap()): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = 30_000
             if (token != null) setRequestProperty("Authorization", "Device $token")
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
+
+    /** The website's API (sign-in): the organization goes in X-Tenant, a signed-in session as a Bearer token. */
+    fun web(server: String, org: String, path: String, method: String, bearer: String? = null, body: JSONObject? = null): JSONObject {
+        val h = buildMap { put("X-Tenant", org); if (bearer != null) put("Authorization", "Bearer $bearer") }
+        val c = open(server.trimEnd('/') + path, method, null, h)
+        try {
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            return read(c)
+        } finally { c.disconnect() }
+    }
 
     fun json(server: String, path: String, method: String, token: String?, body: JSONObject? = null): JSONObject {
         val c = open(server.trimEnd('/') + path, method, token)

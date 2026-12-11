@@ -17,7 +17,9 @@ const SecurityBody = z.object({
   sessionIdleMinutes: z.number().int().min(5).max(7 * 24 * 60),
   ipAllowlist: z.array(z.string().trim().regex(IP_ENTRY, 'Use an IP like 203.0.113.10 or a range like 203.0.113.0/24')).max(50),
   require2faRoles: z.array(z.string().trim().min(1).max(60)).max(50),
-  loginMethods: z.array(z.enum(['password', 'google', 'microsoft', 'email_code'])).min(1, 'Keep at least one sign-in method'),
+  loginMethods: z.array(z.enum(['password', 'google', 'microsoft', 'email_code', 'phone_code'])).min(1, 'Keep at least one sign-in method'),
+  loginWhatsappTemplateId: z.string().uuid().nullable().optional(),
+  loginSmsTemplateId: z.string().uuid().nullable().optional(),
   allowedEmailDomains: z.array(z.string().trim().toLowerCase().regex(/^@?[a-z0-9.-]+\.[a-z]{2,}$/, 'Use a domain like company.com')).max(20),
   maxFailedLogins: z.number().int().min(3).max(20),
   lockMinutes: z.number().int().min(1).max(24 * 60),
@@ -30,15 +32,18 @@ export class SecurityController {
   @Get('settings/security')
   @RequirePermission('org.security.manage', 'ORGANIZATION')
   async get(@Req() req: Request) {
-    const { settings, roles } = await this.db.tenant(async (tx) => ({
+    const { settings, roles, templates } = await this.db.tenant(async (tx) => ({
       settings: (await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } })) ?? { ...DEFAULT_SETTINGS },
       roles: await tx.role.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+      templates: await tx.messageTemplate.findMany({ where: { channel: { in: ['whatsapp', 'sms'] }, isArchived: false }, select: { id: true, channel: true, name: true, language: true, category: true }, orderBy: { name: 'asc' } }),
     }));
     return {
       settings,
       roles: roles.map((r) => r.name),
       yourIp: normalizeIp(req.ip),
       providers: { google: oauthConfigured('google'), microsoft: oauthConfigured('microsoft') },
+      // Templates that can carry a sign-in code (WhatsApp / SMS code login).
+      codeTemplates: templates,
     };
   }
 
@@ -53,6 +58,9 @@ export class SecurityController {
       });
     }
     return this.db.tenant(async (tx) => {
+      for (const [id, channel] of [[input.loginWhatsappTemplateId, 'whatsapp'], [input.loginSmsTemplateId, 'sms']] as const) {
+        if (id && !(await tx.messageTemplate.findFirst({ where: { id, channel, isArchived: false } }))) throw new BadRequestException({ code: 'INVALID_TEMPLATE', message: `Choose an active ${channel === 'sms' ? 'SMS' : 'WhatsApp'} template for sign-in codes` });
+      }
       const old = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
       const saved = await tx.organizationSetting.upsert({
         where: { tenantId: tenantId() },

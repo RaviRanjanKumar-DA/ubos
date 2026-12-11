@@ -31,6 +31,16 @@ class Store(private val ctx: Context) {
     var dialLead: String get() = p.getString("dialLead", "") ?: ""; set(v) = p.edit().putString("dialLead", v).apply()
     var dialNumber: String get() = p.getString("dialNumber", "") ?: ""; set(v) = p.edit().putString("dialNumber", v).apply()
 
+    /** Sign-in screen: the number typed last time, and whether to stay signed in. */
+    var phone: String get() = p.getString("phone", "") ?: ""; set(v) = p.edit().putString("phone", v).apply()
+    var email: String get() = p.getString("email", "") ?: ""; set(v) = p.edit().putString("email", v).apply()
+    var remember: Boolean get() = p.getBoolean("remember", true); set(v) = p.edit().putBoolean("remember", v).apply()
+    /** Without "remember my login", the phone signs out by itself 12 hours after signing in (0 = stays signed in). */
+    var signedInUntil: Long get() = p.getLong("signedInUntil", 0); set(v) = p.edit().putLong("signedInUntil", v).apply()
+    fun expired(now: Long = System.currentTimeMillis()) = signedInUntil in 1 until now
+    /** Google sign-in: the secret behind the challenge sent to the browser (proves this app started it). */
+    var oauthVerifier: String get() = p.getString("oauthVerifier", "") ?: ""; set(v) = p.edit().putString("oauthVerifier", v).apply()
+
     /** Numbers UBOS was asked about: key → lead id ("" = not a customer). A "no" is asked again after 6 hours. */
     fun matches(now: Long): MutableMap<String, String> {
         val j = try { JSONObject(p.getString("matches", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
@@ -86,5 +96,5 @@ class Store(private val ctx: Context) {
     fun saveSync(j: JSONObject) { cache.writeText(j.toString()) }
     fun loadSync(): JSONObject? = try { if (cache.exists()) JSONObject(cache.readText()) else null } catch (_: Exception) { null }
 
-    fun unpair() { token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; p.edit().remove("matches").remove("planned").apply(); cache.delete() }
+    fun unpair() { signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; p.edit().remove("matches").remove("planned").apply(); cache.delete() }
 }

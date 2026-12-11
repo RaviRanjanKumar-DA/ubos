@@ -182,6 +182,18 @@ export class WhatsAppService {
     return this.deliver(tenantId, prep.conv.id, prep.conv.waId, userId, { type: 'template', body: prep.body, templateName: prep.t.name, broadcastId }, () => this.graph(prep.cfg, payload));
   }
 
+  /**
+   * A one-time sign-in code to a staff member's WhatsApp: an approved template whose {{1}} is the code. Authentication
+   * templates (Meta's OTP category) also carry the code on their copy-code button. Not stored in the inbox.
+   */
+  async sendCode(templateId: string, to: string, code: string) {
+    const { cfg, t } = await this.db.tenant(async (tx) => ({ cfg: await this.config(tx), t: await tx.messageTemplate.findFirst({ where: { id: templateId, channel: 'whatsapp', isArchived: false } }) }));
+    if (!cfg || !t) throw new BadRequestException({ code: 'WHATSAPP_CODE_OFF', message: 'WhatsApp sign-in codes are not set up' });
+    const components: Record<string, unknown>[] = [{ type: 'body', parameters: [{ type: 'text', text: code }] }];
+    if (t.category === 'authentication') components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] });
+    return this.graph(cfg, { to: toWaId(to), type: 'template', template: { name: t.name, language: { code: t.language }, components } });
+  }
+
   /** Stores the message as queued, sends it, then records sent (with WhatsApp's id) or failed (with the reason). */
   private async deliver(tenantId: string, conversationId: string, _waId: string, userId: string | null, m: { type: string; body: string; templateName?: string; broadcastId?: string; options?: string[]; keepUnread?: boolean }, send: () => Promise<string>) {
     const msg = await this.db.tenant((tx) => tx.message.create({ data: { tenantId, conversationId, direction: 'out', type: m.type, body: m.body, options: m.options ?? [], templateName: m.templateName ?? null, status: 'queued', userId, broadcastId: m.broadcastId ?? null } }));

@@ -52,6 +52,9 @@ export const oauthConfigured = (p: string) =>
   p in PROVIDERS && !!PROVIDERS[p as Provider].clientId() && !!PROVIDERS[p as Provider].clientSecret();
 
 const COOKIE = 'ubos_oauth';
+/** Where the phone app is sent back to (its registered link). Everything travels in the fragment, never to a server. */
+const APP_RETURN = 'ubos://login';
+const appReturn = (fields: Record<string, string>) => `${APP_RETURN}#${new URLSearchParams(fields).toString()}`;
 const web = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0];
 const callbackUrl = (p: Provider) => `${process.env.API_PUBLIC_URL ?? 'http://localhost:4000'}/oauth/${p}/callback`;
 
@@ -59,10 +62,14 @@ const callbackUrl = (p: Provider) => `${process.env.API_PUBLIC_URL ?? 'http://lo
 export class OAuthController {
   constructor(private db: DbService, private jwt: JwtService, private login: TenantLoginService) {}
 
-  /** Browser navigates here from the login page: /oauth/google/start?tenant=mycompany */
+  /**
+   * Browser navigates here from the login page: /oauth/google/start?tenant=mycompany. The phone app adds
+   * app=<challenge> (base64url SHA-256 of a secret it keeps) and gets a one-time token back that only it can redeem.
+   */
   @Get(':provider/start')
-  async start(@Param('provider') provider: string, @Query('tenant') slug: string, @Res() res: Response) {
-    const fail = (code: string) => res.redirect(`${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
+  async start(@Param('provider') provider: string, @Query('tenant') slug: string, @Query('app') app: string | undefined, @Res() res: Response) {
+    const forApp = !!app && /^[A-Za-z0-9_-]{43}$/.test(app);
+    const fail = (code: string) => res.redirect(forApp ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
     if (!(provider in PROVIDERS)) return fail('UNKNOWN_PROVIDER');
     if (!oauthConfigured(provider)) return fail('PROVIDER_NOT_CONFIGURED');
     const tenant = slug ? await this.db.app.tenant.findUnique({ where: { slug: slug.toLowerCase() } }) : null;
@@ -75,7 +82,7 @@ export class OAuthController {
     const verifier = randomToken(32);
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const signed = await this.jwt.signAsync(
-      { state, verifier, tenant: tenant.slug, provider, typ: 'oauth' },
+      { state, verifier, tenant: tenant.slug, provider, typ: 'oauth', ...(forApp ? { app } : {}) },
       { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 },
     );
     res.cookie(COOKIE, signed, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path: '/oauth', maxAge: 600_000 });
@@ -90,7 +97,8 @@ export class OAuthController {
   @Get(':provider/callback')
   async callback(@Param('provider') provider: string, @Query() q: Record<string, string>, @Req() req: Request, @Res() res: Response) {
     let slug = '';
-    const fail = (code: string) => res.redirect(`${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
+    let app: string | null = null;
+    const fail = (code: string) => res.redirect(app ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
     try {
       const raw = req.cookies?.[COOKIE];
       res.clearCookie(COOKIE, { path: '/oauth' });
@@ -98,6 +106,7 @@ export class OAuthController {
       const st = await this.jwt.verifyAsync(raw, { secret: process.env.JWT_ACCESS_SECRET }).catch(() => null);
       if (!st || st.typ !== 'oauth' || st.provider !== provider || st.state !== q.state) return fail('OAUTH_STATE_INVALID');
       slug = st.tenant;
+      app = typeof st.app === 'string' ? st.app : null;
       if (q.error || !q.code) return fail('OAUTH_CANCELLED');
 
       const p = PROVIDERS[provider as Provider];
@@ -125,6 +134,27 @@ export class OAuthController {
       const tenant = await this.db.app.tenant.findUnique({ where: { slug } });
       if (!tenant || tenant.status === 'suspended' || tenant.status === 'cancelled') return fail('TENANT_NOT_FOUND');
       ctx().tenant = { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status };
+
+      if (app) {
+        // Phone app: no browser session. The app redeems the token (with its secret) for a device token.
+        const forApp: { mfa?: string; token?: string } | null = await authTransaction(
+          (fn) => withTenant(this.db.app, tenant.id, fn),
+          async (tx) => {
+            const settings = await this.login.settings(tx, tenant.id);
+            this.login.assertMethodAllowed(settings, provider as 'google' | 'microsoft');
+            this.login.assertDomainAllowed(settings, email);
+            const user = await tx.user.findFirst({ where: { email } });
+            if (!user) return null;
+            this.login.assertNotLocked(user);
+            await this.login.precheck(tx, user, provider as 'google' | 'microsoft', req);
+            if (user.totpEnabled) return { mfa: (await this.login.mfaToken(user, provider as 'google' | 'microsoft')) as string };
+            const token = await this.jwt.signAsync({ sub: user.id, tid: tenant.id, ch: app, typ: 'app_login', jti: randomToken(12) }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 300 });
+            return { token: token as string };
+          },
+        );
+        if (!forApp) return fail('NO_ACCOUNT');
+        return res.redirect(appReturn(forApp.mfa ? { org: slug, mfa: forApp.mfa } : { org: slug, token: forApp.token ?? '' }));
+      }
 
       const result: LoginResult | null = await authTransaction(
         (fn) => withTenant(this.db.app, tenant.id, fn),
