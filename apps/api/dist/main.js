@@ -82332,6 +82332,7 @@ var require_login_service = __commonJS({
       ipAllowlist: [],
       require2faRoles: [],
       loginMethods: ["password", "google", "microsoft", "email_code"],
+      loginSmsTemplateId: null,
       allowedEmailDomains: [],
       maxFailedLogins: 5,
       lockMinutes: 15
@@ -82393,8 +82394,8 @@ var require_login_service = __commonJS({
         });
         throw new tx_1.CommitThenThrow(error);
       }
-      /** Primary factor passed. Applies IP rules, then either asks for the 2FA code or opens a session. */
-      async complete(tx, user, method, req, res) {
+      /** Checks every sign-in must pass once the person is identified: active, allowed network; clears failed attempts. */
+      async precheck(tx, user, method, req) {
         if (!user.isActive)
           throw new common_12.UnauthorizedException({ code: "USER_INACTIVE", message: "Your account is inactive" });
         const settings = await this.settings(tx, user.tenantId);
@@ -82414,11 +82415,17 @@ var require_login_service = __commonJS({
         if (user.failedLogins || user.lockedUntil) {
           await tx.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
         }
-        if (user.totpEnabled) {
-          const mfaToken = await this.jwt.signAsync({ sub: user.id, tid: user.tenantId, method, typ: "mfa" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 300 });
-          return { mfaRequired: true, mfaToken };
-        }
+      }
+      /** Primary factor passed. Applies IP rules, then either asks for the 2FA code or opens a session. */
+      async complete(tx, user, method, req, res) {
+        await this.precheck(tx, user, method, req);
+        if (user.totpEnabled)
+          return { mfaRequired: true, mfaToken: await this.mfaToken(user, method) };
         return this.finish(tx, user, method, req, res);
+      }
+      /** A short-lived 2FA step token (the authenticator code is checked by POST /api/v1/auth/2fa/verify). */
+      mfaToken(user, method) {
+        return this.jwt.signAsync({ sub: user.id, tid: user.tenantId, method, typ: "mfa" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 300 });
       }
       async finish(tx, user, method, req, res) {
         const { accessToken } = await this.sessions.issue(tx, "tenant", { userId: user.id, tenantId: user.tenantId }, req, res);
@@ -111735,6 +111742,8 @@ var require_oauth_controller = __commonJS({
     var oauthConfigured = (p) => p in PROVIDERS && !!PROVIDERS[p].clientId() && !!PROVIDERS[p].clientSecret();
     exports2.oauthConfigured = oauthConfigured;
     var COOKIE = "ubos_oauth";
+    var APP_RETURN = "ubos://login";
+    var appReturn = (fields) => `${APP_RETURN}#${new URLSearchParams(fields).toString()}`;
     var web = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0];
     var callbackUrl = (p) => `${process.env.API_PUBLIC_URL ?? "http://localhost:4000"}/oauth/${p}/callback`;
     var OAuthController = class OAuthController {
@@ -111746,9 +111755,13 @@ var require_oauth_controller = __commonJS({
         this.jwt = jwt;
         this.login = login;
       }
-      /** Browser navigates here from the login page: /oauth/google/start?tenant=mycompany */
-      async start(provider, slug, res) {
-        const fail = (code) => res.redirect(`${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
+      /**
+       * Browser navigates here from the login page: /oauth/google/start?tenant=mycompany. The phone app adds
+       * app=<challenge> (base64url SHA-256 of a secret it keeps) and gets a one-time token back that only it can redeem.
+       */
+      async start(provider, slug, app, res) {
+        const forApp = !!app && /^[A-Za-z0-9_-]{43}$/.test(app);
+        const fail = (code) => res.redirect(forApp ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
         if (!(provider in PROVIDERS))
           return fail("UNKNOWN_PROVIDER");
         if (!(0, exports2.oauthConfigured)(provider))
@@ -111763,7 +111776,7 @@ var require_oauth_controller = __commonJS({
         const state = (0, crypto_22.randomToken)(16);
         const verifier = (0, crypto_22.randomToken)(32);
         const challenge = (0, crypto_12.createHash)("sha256").update(verifier).digest("base64url");
-        const signed = await this.jwt.signAsync({ state, verifier, tenant: tenant.slug, provider, typ: "oauth" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
+        const signed = await this.jwt.signAsync({ state, verifier, tenant: tenant.slug, provider, typ: "oauth", ...forApp ? { app } : {} }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
         res.cookie(COOKIE, signed, { httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path: "/oauth", maxAge: 6e5 });
         const url = new URL(p.authorize);
         url.search = new URLSearchParams({
@@ -111780,7 +111793,8 @@ var require_oauth_controller = __commonJS({
       }
       async callback(provider, q, req, res) {
         let slug = "";
-        const fail = (code) => res.redirect(`${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
+        let app = null;
+        const fail = (code) => res.redirect(app ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ""}`);
         try {
           const raw = req.cookies?.[COOKIE];
           res.clearCookie(COOKIE, { path: "/oauth" });
@@ -111790,6 +111804,7 @@ var require_oauth_controller = __commonJS({
           if (!st || st.typ !== "oauth" || st.provider !== provider || st.state !== q.state)
             return fail("OAUTH_STATE_INVALID");
           slug = st.tenant;
+          app = typeof st.app === "string" ? st.app : null;
           if (q.error || !q.code)
             return fail("OAUTH_CANCELLED");
           const p = PROVIDERS[provider];
@@ -111821,6 +111836,25 @@ var require_oauth_controller = __commonJS({
           if (!tenant || tenant.status === "suspended" || tenant.status === "cancelled")
             return fail("TENANT_NOT_FOUND");
           (0, context_12.ctx)().tenant = { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status };
+          if (app) {
+            const forApp = await (0, login_service_1.authTransaction)((fn) => (0, database_12.withTenant)(this.db.app, tenant.id, fn), async (tx) => {
+              const settings = await this.login.settings(tx, tenant.id);
+              this.login.assertMethodAllowed(settings, provider);
+              this.login.assertDomainAllowed(settings, email);
+              const user = await tx.user.findFirst({ where: { email } });
+              if (!user)
+                return null;
+              this.login.assertNotLocked(user);
+              await this.login.precheck(tx, user, provider, req);
+              if (user.totpEnabled)
+                return { mfa: await this.login.mfaToken(user, provider) };
+              const token = await this.jwt.signAsync({ sub: user.id, tid: tenant.id, ch: app, typ: "app_login", jti: (0, crypto_22.randomToken)(12) }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 300 });
+              return { token };
+            });
+            if (!forApp)
+              return fail("NO_ACCOUNT");
+            return res.redirect(appReturn(forApp.mfa ? { org: slug, mfa: forApp.mfa } : { org: slug, token: forApp.token ?? "" }));
+          }
           const result = await (0, login_service_1.authTransaction)((fn) => (0, database_12.withTenant)(this.db.app, tenant.id, fn), async (tx) => {
             const settings = await this.login.settings(tx, tenant.id);
             this.login.assertMethodAllowed(settings, provider);
@@ -111848,9 +111882,10 @@ var require_oauth_controller = __commonJS({
       (0, common_12.Get)(":provider/start"),
       __param2(0, (0, common_12.Param)("provider")),
       __param2(1, (0, common_12.Query)("tenant")),
-      __param2(2, (0, common_12.Res)()),
+      __param2(2, (0, common_12.Query)("app")),
+      __param2(3, (0, common_12.Res)()),
       __metadata2("design:type", Function),
-      __metadata2("design:paramtypes", [String, String, Object]),
+      __metadata2("design:paramtypes", [String, String, Object, Object]),
       __metadata2("design:returntype", Promise)
     ], OAuthController.prototype, "start", null);
     __decorate2([
@@ -111894,6 +111929,7 @@ var require_security_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.SecurityController = void 0;
     exports2.whatsappConnected = whatsappConnected;
+    exports2.smsConnected = smsConnected;
     var role_guards_1 = require_role_guards();
     var common_12 = require_common();
     var bcryptjs_1 = __importDefault3(require_bcryptjs());
@@ -111911,7 +111947,8 @@ var require_security_controller = __commonJS({
       sessionIdleMinutes: zod_1.z.number().int().min(5).max(7 * 24 * 60),
       ipAllowlist: zod_1.z.array(zod_1.z.string().trim().regex(IP_ENTRY, "Use an IP like 203.0.113.10 or a range like 203.0.113.0/24")).max(50),
       require2faRoles: zod_1.z.array(zod_1.z.string().trim().min(1).max(60)).max(50),
-      loginMethods: zod_1.z.array(zod_1.z.enum(["password", "google", "microsoft", "email_code", "whatsapp_code"])).min(1, "Keep at least one sign-in method"),
+      loginMethods: zod_1.z.array(zod_1.z.enum(["password", "google", "microsoft", "email_code", "whatsapp_code", "sms_code"])).min(1, "Keep at least one sign-in method"),
+      loginSmsTemplateId: zod_1.z.string().uuid().nullable().optional(),
       allowedEmailDomains: zod_1.z.array(zod_1.z.string().trim().toLowerCase().regex(/^@?[a-z0-9.-]+\.[a-z]{2,}$/, "Use a domain like company.com")).max(20),
       maxFailedLogins: zod_1.z.number().int().min(3).max(20),
       lockMinutes: zod_1.z.number().int().min(1).max(24 * 60),
@@ -111922,21 +111959,27 @@ var require_security_controller = __commonJS({
     async function whatsappConnected(tx) {
       return !!await tx.integrationConnection.findFirst({ where: { key: "whatsapp", workspaceId: null, status: "active" }, select: { id: true } });
     }
+    async function smsConnected(tx) {
+      return !!await tx.integrationConnection.findFirst({ where: { key: "sms_dlt", workspaceId: null, status: "active" }, select: { id: true } });
+    }
     var SecurityController = class SecurityController {
       db;
       constructor(db) {
         this.db = db;
       }
       async get(req) {
-        const { settings, roles } = await this.db.tenant(async (tx) => ({
+        const { settings, roles, templates } = await this.db.tenant(async (tx) => ({
           settings: await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } }) ?? { ...login_service_1.DEFAULT_SETTINGS },
-          roles: await tx.role.findMany({ select: { name: true }, orderBy: { name: "asc" } })
+          roles: await tx.role.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+          templates: await tx.messageTemplate.findMany({ where: { channel: "sms", isArchived: false }, select: { id: true, name: true, language: true }, orderBy: { name: "asc" } })
         }));
         return {
           settings,
           roles: roles.map((r) => r.name),
           yourIp: (0, ip_12.normalizeIp)(req.ip),
-          providers: { google: (0, oauth_controller_1.oauthConfigured)("google"), microsoft: (0, oauth_controller_1.oauthConfigured)("microsoft"), whatsapp: await this.db.tenant((tx) => whatsappConnected(tx)) }
+          providers: { google: (0, oauth_controller_1.oauthConfigured)("google"), microsoft: (0, oauth_controller_1.oauthConfigured)("microsoft"), whatsapp: await this.db.tenant((tx) => whatsappConnected(tx)), sms: await this.db.tenant((tx) => smsConnected(tx)) },
+          // SMS templates that can carry a sign-in code (SMS code login).
+          smsTemplates: templates
         };
       }
       update(body, req) {
@@ -111950,6 +111993,12 @@ var require_security_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           if (input.loginMethods.includes("whatsapp_code") && !await whatsappConnected(tx)) {
             throw new common_12.BadRequestException({ code: "WHATSAPP_NOT_CONNECTED", message: "Connect your WhatsApp Business number in Apps first, then switch on sign-in with a WhatsApp code" });
+          }
+          if (input.loginSmsTemplateId && !await tx.messageTemplate.findFirst({ where: { id: input.loginSmsTemplateId, channel: "sms", isArchived: false }, select: { id: true } })) {
+            throw new common_12.BadRequestException({ code: "INVALID_TEMPLATE", message: "Choose an active SMS template for sign-in codes" });
+          }
+          if (input.loginMethods.includes("sms_code") && (!input.loginSmsTemplateId || !await smsConnected(tx))) {
+            throw new common_12.BadRequestException({ code: "SMS_NOT_CONNECTED", message: "Connect your SMS gateway in Apps and choose the SMS template for codes, then switch on sign-in with an SMS code" });
           }
           const old = await tx.organizationSetting.findUnique({ where: { tenantId: (0, context_12.tenantId)() } });
           const saved = await tx.organizationSetting.upsert({
@@ -112078,6 +112127,7 @@ var require_auth_controller = __commonJS({
     var sessions_1 = require_sessions();
     var oauth_controller_1 = require_oauth_controller();
     var rate_limit_2 = require_rate_limit();
+    var messaging_service_1 = require_messaging_service();
     otplib_1.authenticator.options = { window: 1 };
     var LoginBody = zod_1.z.object({
       identifier: zod_1.z.string().trim().min(1).max(120).optional(),
@@ -112087,9 +112137,9 @@ var require_auth_controller = __commonJS({
     });
     var CodeRequest = zod_1.z.object({ email: zod_1.z.string().email() });
     var CodeVerify = zod_1.z.object({ email: zod_1.z.string().email(), code: zod_1.z.string().regex(/^\d{6}$/) });
-    var WaRequest = zod_1.z.object({ mobile: zod_1.z.string().trim().min(8).max(20) });
-    var WaVerify = zod_1.z.object({ mobile: zod_1.z.string().trim().min(8).max(20), code: zod_1.z.string().regex(/^\d{6}$/) });
-    var WA_GENERIC = { sent: true, message: "If this number belongs to an active user, a 6-digit code has been sent on WhatsApp." };
+    var MobileCodeRequest = zod_1.z.object({ mobile: zod_1.z.string().trim().min(8).max(20) });
+    var MobileCodeVerify = zod_1.z.object({ mobile: zod_1.z.string().trim().min(8).max(20), code: zod_1.z.string().regex(/^\d{6}$/) });
+    var MOBILE_CODE = { whatsapp: { method: "whatsapp_code", by: "on WhatsApp" }, sms: { method: "sms_code", by: "by SMS" } };
     var MOBILE_COOLDOWN_MS = 24 * 36e5;
     var MfaVerify = zod_1.z.object({ mfaToken: zod_1.z.string().min(10), code: zod_1.z.string().regex(/^\d{6}$/) });
     var TotpCode = zod_1.z.object({ code: zod_1.z.string().regex(/^\d{6}$/) });
@@ -112113,12 +112163,14 @@ var require_auth_controller = __commonJS({
       login;
       sessions;
       mailer;
+      messaging;
       whatsapp;
-      constructor(db, login, sessions, mailer, whatsapp) {
+      constructor(db, login, sessions, mailer, messaging, whatsapp) {
         this.db = db;
         this.login = login;
         this.sessions = sessions;
         this.mailer = mailer;
+        this.messaging = messaging;
         this.whatsapp = whatsapp;
       }
       /** Which sign-in options to show on this organization's login page. */
@@ -112128,7 +112180,8 @@ var require_auth_controller = __commonJS({
           organization: (0, context_12.ctx)().tenant.name,
           methods: await this.db.tenant(async (tx) => {
             const wa = s.loginMethods.includes("whatsapp_code") && await (0, security_controller_1.whatsappConnected)(tx);
-            return s.loginMethods.filter((m) => m === "password" || m === "email_code" || (m === "whatsapp_code" ? wa : (0, oauth_controller_1.oauthConfigured)(m)));
+            const sms = s.loginMethods.includes("sms_code") && !!s.loginSmsTemplateId && await (0, security_controller_1.smsConnected)(tx);
+            return s.loginMethods.filter((m) => m === "password" || m === "email_code" || (m === "whatsapp_code" ? wa : m === "sms_code" ? sms : (0, oauth_controller_1.oauthConfigured)(m)));
           })
         };
       }
@@ -112206,7 +112259,7 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
             throw invalid;
           this.login.assertNotLocked(user);
           const entry = await tx.loginCode.findFirst({
-            where: { userId: user.id, usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } },
+            where: { userId: user.id, channel: "email", usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } },
             orderBy: { createdAt: "desc" }
           });
           if (!entry || entry.attempts >= 5)
@@ -112219,20 +112272,36 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
           return this.login.complete(tx, user, "email_code", req, res);
         });
       }
-      /** Step 1 of "Sign in with a WhatsApp code": sent from the organization's own WhatsApp Business number. Same reply either way. */
-      async requestWaCode(body, req) {
-        const input = (0, errors_1.parse)(WaRequest, body);
-        (0, rate_limit_2.authThrottle)("wa-req-ip", req.ip, 30);
+      /**
+       * Step 1 of "Sign in with a code on WhatsApp / SMS" (web and phone app): the code goes to the mobile number saved on
+       * the user, from the organization's own WhatsApp Business number or SMS gateway. Same reply either way.
+       */
+      requestWaCode(body, req) {
+        return this.requestMobileCode("whatsapp", body, req);
+      }
+      verifyWaCode(body, req, res) {
+        return this.verifyMobileCode("whatsapp", body, req, res);
+      }
+      requestSmsCode(body, req) {
+        return this.requestMobileCode("sms", body, req);
+      }
+      verifySmsCode(body, req, res) {
+        return this.verifyMobileCode("sms", body, req, res);
+      }
+      async requestMobileCode(channel, body, req) {
+        const input = (0, errors_1.parse)(MobileCodeRequest, body);
+        (0, rate_limit_2.authThrottle)(`${channel}-req-ip`, req.ip, 30);
         const mobile = (0, shared_2.normalizeMobile)(input.mobile);
         if (!mobile)
           throw new common_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Enter your mobile number with country code, e.g. +91 98765 43210" });
-        (0, rate_limit_12.rateLimit)(`wa-req-mobile:${mobile}`, 3);
+        (0, rate_limit_12.rateLimit)(`${channel}-req-mobile:${mobile}`, 3);
         const org = (0, context_12.ctx)().tenant;
+        const method = MOBILE_CODE[channel].method;
         const job = await this.db.tenant(async (tx) => {
           const settings = await this.login.settings(tx, org.id);
-          this.login.assertMethodAllowed(settings, "whatsapp_code");
-          const cfg = await this.whatsapp.config(tx);
-          if (!cfg)
+          this.login.assertMethodAllowed(settings, method);
+          const wa = channel === "whatsapp" ? await this.whatsapp.config(tx) : null;
+          if (channel === "whatsapp" ? !wa : !settings.loginSmsTemplateId)
             return null;
           const user = await tx.user.findFirst({ where: { mobile, isActive: true } });
           if (!user || user.lockedUntil && user.lockedUntil > /* @__PURE__ */ new Date())
@@ -112243,44 +112312,55 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
           if (recent >= 3)
             return null;
           const code = (0, crypto_12.randomCode)();
-          await tx.loginCode.create({ data: { tenantId: org.id, userId: user.id, channel: "whatsapp", codeHash: (0, crypto_12.keyedHash)(`login:${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 6e4) } });
-          return { cfg, waId: mobile.replace(/[^\d]/g, ""), code, template: ("whatsappOtpTemplate" in settings ? settings.whatsappOtpTemplate : null) ?? "ubos_login_code", language: ("whatsappOtpLanguage" in settings ? settings.whatsappOtpLanguage : null) ?? "en", userId: user.id };
+          await tx.loginCode.create({ data: { tenantId: org.id, userId: user.id, channel, codeHash: (0, crypto_12.keyedHash)(`login:${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 6e4) } });
+          return {
+            code,
+            userId: user.id,
+            wa,
+            smsTemplateId: settings.loginSmsTemplateId,
+            template: ("whatsappOtpTemplate" in settings ? settings.whatsappOtpTemplate : null) ?? "ubos_login_code",
+            language: ("whatsappOtpLanguage" in settings ? settings.whatsappOtpLanguage : null) ?? "en"
+          };
         });
         if (job) {
           try {
-            await this.whatsapp.sendAuthCode(job.cfg, job.waId, job.template, job.language, job.code);
+            if (job.wa)
+              await this.whatsapp.sendAuthCode(job.wa, mobile.replace(/[^\d]/g, ""), job.template, job.language, job.code);
+            else
+              await this.messaging.sendCodeSms(job.smsTemplateId, mobile, job.code);
           } catch (e) {
-            await this.db.tenant((tx) => this.db.audit(tx, { entity: "user", entityId: job.userId, action: "auth.whatsapp_code_failed", actorType: "system", newValue: { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }));
+            await this.db.tenant((tx) => this.db.audit(tx, { entity: "user", entityId: job.userId, action: `auth.${channel}_code_failed`, actorType: "system", newValue: { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }));
           }
         }
-        return WA_GENERIC;
+        return { sent: true, message: `If this number belongs to an active user, a 6-digit code has been sent ${MOBILE_CODE[channel].by}.` };
       }
-      async verifyWaCode(body, req, res) {
-        const input = (0, errors_1.parse)(WaVerify, body);
-        (0, rate_limit_2.authThrottle)("wa-verify-ip", req.ip, 60);
+      async verifyMobileCode(channel, body, req, res) {
+        const input = (0, errors_1.parse)(MobileCodeVerify, body);
+        (0, rate_limit_2.authThrottle)(`${channel}-verify-ip`, req.ip, 60);
         const mobile = (0, shared_2.normalizeMobile)(input.mobile);
+        const method = MOBILE_CODE[channel].method;
         const invalid = new common_12.UnauthorizedException({ code: "INVALID_CODE", message: "Wrong or expired code" });
         if (!mobile)
           throw invalid;
         return (0, login_service_1.authTransaction)((fn) => this.db.tenant(fn), async (tx) => {
           const settings = await this.login.settings(tx, (0, context_12.tenantId)());
-          this.login.assertMethodAllowed(settings, "whatsapp_code");
+          this.login.assertMethodAllowed(settings, method);
           const user = await tx.user.findFirst({ where: { mobile } });
           if (!user)
             throw invalid;
           this.login.assertNotLocked(user);
-          const entry = await tx.loginCode.findFirst({ where: { userId: user.id, channel: "whatsapp", usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { createdAt: "desc" } });
+          const entry = await tx.loginCode.findFirst({ where: { userId: user.id, channel, usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { createdAt: "desc" } });
           if (!entry || entry.attempts >= 5)
             throw invalid;
           const want = Buffer.from(entry.codeHash), got = Buffer.from((0, crypto_12.keyedHash)(`login:${user.id}:${input.code}`));
           if (want.length !== got.length || !(0, node_crypto_1.timingSafeEqual)(want, got)) {
             await tx.loginCode.update({ where: { id: entry.id }, data: { attempts: { increment: 1 } } });
-            return this.login.registerFailure(tx, user, settings, req, "whatsapp_code", invalid);
+            return this.login.registerFailure(tx, user, settings, req, method, invalid);
           }
           const claimed = await tx.loginCode.updateMany({ where: { id: entry.id, usedAt: null }, data: { usedAt: /* @__PURE__ */ new Date() } });
           if (!claimed.count)
             throw invalid;
-          return this.login.complete(tx, user, "whatsapp_code", req, res);
+          return this.login.complete(tx, user, method, req, res);
         });
       }
       /** Second step when the user has two-factor auth switched on. */
@@ -112480,7 +112560,7 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
       __param2(1, (0, common_12.Req)()),
       __metadata2("design:type", Function),
       __metadata2("design:paramtypes", [Object, Object]),
-      __metadata2("design:returntype", Promise)
+      __metadata2("design:returntype", void 0)
     ], AuthController.prototype, "requestWaCode", null);
     __decorate2([
       (0, auth_guard_1.Public)(),
@@ -112491,8 +112571,29 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
       __param2(2, (0, common_12.Res)({ passthrough: true })),
       __metadata2("design:type", Function),
       __metadata2("design:paramtypes", [Object, Object, Object]),
-      __metadata2("design:returntype", Promise)
+      __metadata2("design:returntype", void 0)
     ], AuthController.prototype, "verifyWaCode", null);
+    __decorate2([
+      (0, auth_guard_1.Public)(),
+      (0, common_12.Post)("sms-code/request"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __param2(1, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, Object]),
+      __metadata2("design:returntype", void 0)
+    ], AuthController.prototype, "requestSmsCode", null);
+    __decorate2([
+      (0, auth_guard_1.Public)(),
+      (0, common_12.Post)("sms-code/verify"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __param2(1, (0, common_12.Req)()),
+      __param2(2, (0, common_12.Res)({ passthrough: true })),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, Object, Object]),
+      __metadata2("design:returntype", void 0)
+    ], AuthController.prototype, "verifySmsCode", null);
     __decorate2([
       (0, auth_guard_1.Public)(),
       (0, common_12.Post)("2fa/verify"),
@@ -112579,6 +112680,7 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
         login_service_1.TenantLoginService,
         sessions_1.SessionService,
         mailer_1.Mailer,
+        messaging_service_1.MessagingService,
         whatsapp_service_1.WhatsAppService
       ])
     ], AuthController);
@@ -179890,6 +179992,8 @@ var require_mobile_controller = __commonJS({
     exports2.MobileController = void 0;
     exports2.withDevice = withDevice;
     var common_12 = require_common();
+    var jwt_1 = require_jwt();
+    var crypto_12 = require("crypto");
     var zod_1 = require_zod();
     var chat_controller_1 = require_chat_controller();
     var db_service_12 = require_db_service();
@@ -179899,12 +180003,24 @@ var require_mobile_controller = __commonJS({
     var field_access_1 = require_field_access();
     var live_1 = require_live();
     var storage_1 = require_storage();
-    var crypto_12 = require_crypto();
+    var crypto_22 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
     var mobile_crm_1 = require_mobile_crm();
     var shared_12 = require_dist6();
     var Pair = zod_1.z.object({ org: zod_1.z.string().trim().min(2).max(60), code: zod_1.z.string().regex(/^\d{6}$/), deviceName: zod_1.z.string().trim().min(1).max(60), platform: zod_1.z.enum(["android", "ios"]).default("android"), appVersion: zod_1.z.string().max(20).optional() });
+    var PairApp = zod_1.z.object({ token: zod_1.z.string().min(20).max(2e3), verifier: zod_1.z.string().min(43).max(128), deviceName: zod_1.z.string().trim().min(1).max(60), platform: zod_1.z.enum(["android", "ios"]).default("android"), appVersion: zod_1.z.string().max(20).optional() });
+    var usedTokens = /* @__PURE__ */ new Map();
+    function useOnce(jti, exp) {
+      const now = Date.now();
+      for (const [k, e] of usedTokens)
+        if (e < now)
+          usedTokens.delete(k);
+      if (usedTokens.has(jti))
+        return false;
+      usedTokens.set(jti, Math.max(exp, now + 6e4));
+      return true;
+    }
     var CallIn = zod_1.z.object({
       externalId: zod_1.z.string().trim().min(6).max(120),
       leadId: zod_1.z.string().uuid().nullable().optional(),
@@ -179924,8 +180040,10 @@ var require_mobile_controller = __commonJS({
     var MAX_RECORDING = 50 * 1024 * 1024;
     var MobileController = class MobileController {
       db;
-      constructor(db) {
+      jwt;
+      constructor(db, jwt) {
         this.db = db;
+        this.jwt = jwt;
       }
       async pair(body, ip) {
         const input = (0, errors_1.parse)(Pair, body);
@@ -179937,19 +180055,59 @@ var require_mobile_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           if (!(await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.sim_calling"))
             throw new common_12.ForbiddenException({ code: "PLAN_UPGRADE_REQUIRED", message: "Your plan does not include SIM calling" });
-          const pc = await tx.pairingCode.findFirst({ where: { codeHash: (0, crypto_12.sha256)(`${t.id}:${input.code}`), usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } } });
+          const pc = await tx.pairingCode.findFirst({ where: { codeHash: (0, crypto_22.sha256)(`${t.id}:${input.code}`), usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } } });
           if (!pc || pc.attempts >= 5)
             throw new common_12.UnauthorizedException({ code: "PAIRING_FAILED", message: "Organization code or pairing code is wrong" });
           const user = await tx.user.findFirst({ where: { id: pc.userId, isActive: true } });
           if (!user)
             throw new common_12.UnauthorizedException({ code: "PAIRING_FAILED", message: "Organization code or pairing code is wrong" });
           await tx.pairingCode.update({ where: { id: pc.id }, data: { usedAt: /* @__PURE__ */ new Date() } });
-          await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
-          const token = `dev_${(0, crypto_12.randomToken)(32).replace(/[^A-Za-z0-9]/g, "")}`;
-          const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: (0, crypto_12.sha256)(token), lastSeenAt: /* @__PURE__ */ new Date() } });
-          await this.db.audit(tx, { actorType: "tenant_user", actorId: user.id, entity: "device", entityId: d.id, action: "device.paired", newValue: { name: d.name, platform: d.platform } });
-          return { deviceId: d.id, token, user: { id: user.id, name: user.name }, organization: t.name };
+          return this.issueDevice(tx, t, user, input, "code");
         });
+      }
+      /**
+       * "Continue with Google / Microsoft" in the phone app: the browser hands the app a one-time token (5 minutes); the
+       * app proves it started the sign-in with the secret behind the challenge it sent, and gets a device token.
+       */
+      async pairApp(body, ip) {
+        const input = (0, errors_1.parse)(PairApp, body);
+        (0, integration_runtime_1.rateLimit)(`pair:${ip}`, 10);
+        const bad = new common_12.UnauthorizedException({ code: "SIGN_IN_EXPIRED", message: "Sign-in expired, please try again" });
+        const p = await this.jwt.verifyAsync(input.token, { secret: process.env.JWT_ACCESS_SECRET }).catch(() => null);
+        if (!p || p.typ !== "app_login" || !p.sub || !p.tid || !p.jti)
+          throw bad;
+        if ((0, crypto_12.createHash)("sha256").update(input.verifier).digest("base64url") !== p.ch)
+          throw bad;
+        if (!useOnce(p.jti, (p.exp ?? 0) * 1e3))
+          throw bad;
+        const t = await this.db.app.tenant.findUnique({ where: { id: p.tid } });
+        if (!t || !shared_12.LIVE_TENANT_STATUSES.includes(t.status))
+          throw bad;
+        (0, context_12.ctx)().tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+        return this.db.tenant(async (tx) => {
+          if (!(await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.sim_calling"))
+            throw new common_12.ForbiddenException({ code: "PLAN_UPGRADE_REQUIRED", message: "Your plan does not include SIM calling" });
+          const user = await tx.user.findFirst({ where: { id: p.sub, isActive: true } });
+          if (!user)
+            throw bad;
+          return this.issueDevice(tx, t, user, input, "oauth");
+        });
+      }
+      /** Sign out on the phone: the device token stops working at once (same as revoking it on the web). */
+      unpair(authz) {
+        return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
+          await tx.device.update({ where: { id: d.id }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+          await this.db.audit(tx, { actorType: "tenant_user", actorId: d.userId, entity: "device", entityId: d.id, action: "device.revoked", newValue: { by: "phone" } });
+          return { ok: true };
+        }));
+      }
+      /** One active phone per person: a new phone retires the old one. */
+      async issueDevice(tx, t, user, input, via) {
+        await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+        const token = `dev_${(0, crypto_22.randomToken)(32).replace(/[^A-Za-z0-9]/g, "")}`;
+        const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: (0, crypto_22.sha256)(token), lastSeenAt: /* @__PURE__ */ new Date() } });
+        await this.db.audit(tx, { actorType: "tenant_user", actorId: user.id, entity: "device", entityId: d.id, action: "device.paired", newValue: { name: d.name, platform: d.platform, via } });
+        return { deviceId: d.id, token, user: { id: user.id, name: user.name }, organization: t.name };
       }
       /** My leads (open), today's follow-ups and tasks, call outcomes and scripts, and phone calls requested from the web. */
       sync(authz, since) {
@@ -180133,6 +180291,23 @@ var require_mobile_controller = __commonJS({
       __metadata2("design:returntype", Promise)
     ], MobileController.prototype, "pair", null);
     __decorate2([
+      (0, common_12.Post)("pair/app"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __param2(1, (0, common_12.Ip)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, String]),
+      __metadata2("design:returntype", Promise)
+    ], MobileController.prototype, "pairApp", null);
+    __decorate2([
+      (0, common_12.Post)("unpair"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Headers)("authorization")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], MobileController.prototype, "unpair", null);
+    __decorate2([
       (0, common_12.Get)("sync"),
       __param2(0, (0, common_12.Headers)("authorization")),
       __param2(1, (0, common_12.Query)("since")),
@@ -180188,13 +180363,13 @@ var require_mobile_controller = __commonJS({
     ], MobileController.prototype, "heartbeat", null);
     exports2.MobileController = MobileController = __decorate2([
       (0, common_12.Controller)("mobile/v1"),
-      __metadata2("design:paramtypes", [db_service_12.DbService])
+      __metadata2("design:paramtypes", [db_service_12.DbService, jwt_1.JwtService])
     ], MobileController);
     async function withDevice(db, authz, fn) {
       const raw = authz?.match(/^Device\s+(dev_[A-Za-z0-9]{20,})$/)?.[1];
       if (!raw)
         throw new common_12.UnauthorizedException({ code: "DEVICE_TOKEN_REQUIRED", message: "Send Authorization: Device <token>" });
-      const d = await db.platform.device.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(raw) } });
+      const d = await db.platform.device.findUnique({ where: { tokenHash: (0, crypto_22.sha256)(raw) } });
       if (!d || d.revokedAt)
         throw new common_12.UnauthorizedException({ code: "DEVICE_REVOKED", message: "This phone is no longer paired \u2014 pair it again" });
       const t = await db.platform.tenant.findUnique({ where: { id: d.tenantId } });
@@ -180266,7 +180441,7 @@ var require_whatsapp_controller = __commonJS({
     var TemplateBody = zod_1.z.object({
       name: zod_1.z.string().trim().regex(/^[a-z0-9_]{1,512}$/, "Use the template name exactly as approved (lowercase, digits, _)"),
       language: zod_1.z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/).default("en"),
-      category: zod_1.z.enum(["marketing", "utility"]).default("marketing"),
+      category: zod_1.z.enum(["marketing", "utility", "authentication"]).default("marketing"),
       body: zod_1.z.string().trim().min(1).max(1024),
       variables: zod_1.z.array(Variable).max(10).default([])
     });
