@@ -48,6 +48,7 @@ const NAV: NavGroup[] = [
     { href: '/app/dashboard', label: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
     { href: '/app/reports', label: 'Reports', icon: 'trend', perm: 'dashboard.view' },
     { href: '/app/forecast', label: 'Forecast', icon: 'flag', perm: 'crm.lead.view' },
+    { href: '/app/my-incentives', label: 'My incentives', icon: 'star', perm: 'incentive.view' },
     { href: '/app/roi', label: 'Source ROI', icon: 'finance', perm: 'marketing.manage' },
     { href: '/app/bulk', label: 'Bulk tools', icon: 'upload', perm: 'crm.lead.view' },
     { href: '/app/leads', label: 'Leads', icon: 'funnel', perm: 'crm.lead.view' },
@@ -88,6 +89,11 @@ const NAV: NavGroup[] = [
     { href: '/app/partners', label: 'Partners & dealers', icon: 'share', perm: 'partner.view' },
   ] },
   { id: 'finance', title: 'Finance', items: [
+    { href: '/app/orders', label: 'Sales orders', icon: 'receipt', perm: 'crm.order.view' },
+    { href: '/app/incentives', label: 'Sales incentives', icon: 'trend', perm: 'incentive.manage' },
+    { href: '/app/projects', label: 'Projects', icon: 'checklist', perm: 'project.view' },
+    { href: '/app/timesheet', label: 'Timesheet', icon: 'calendar', perm: 'project.time.log' },
+    { href: '/app/inventory', label: 'Inventory', icon: 'integrations', perm: 'inventory.view' },
     { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
     { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
     { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },
@@ -96,10 +102,12 @@ const NAV: NavGroup[] = [
   ] },
   { id: 'people', title: 'People', items: [
     { href: '/app/me/attendance', label: 'My attendance', icon: 'clock', perm: 'feature:module.hrms' },
+    { href: '/app/my-payslips', label: 'My payslips', icon: 'receipt', perm: 'feature:module.hrms' },
     { href: '/app/hr', label: 'Employees', icon: 'hr', perm: 'hr.employee.view' },
     { href: '/app/hr/attendance', label: 'Attendance', icon: 'calendar', perm: 'hr.attendance.view' },
     { href: '/app/hr/leave', label: 'Leave', icon: 'checklist', perm: 'hr.leave.approve' },
     { href: '/app/hr/assets', label: 'Assets', icon: 'tag', perm: 'hr.asset.manage' },
+    { href: '/app/payroll', label: 'Payroll', icon: 'finance', perm: 'payroll.view' },
   ] },
   { id: 'automations', title: 'Automations', items: [
     { href: '/app/automation/flows', label: 'Workflows', icon: 'tree', perm: 'crm.automation.manage' },
@@ -111,6 +119,7 @@ const NAV: NavGroup[] = [
     { href: '/app/integrations', label: 'Apps', icon: 'integrations', perm: 'integrations.view' },
     { href: '/app/chat-apps', label: 'Slack & Teams', icon: 'chat', perm: 'integrations.manage' },
     { href: '/app/ai-connections', label: 'AI assistants', icon: 'share', perm: 'crm.lead.view' },
+    { href: '/app/extension', label: 'Browser extension', icon: 'integrations', perm: 'crm.lead.view' },
   ] },
   { id: 'org', title: 'Organization', startClosed: true, items: [
     { href: '/app/setup', label: 'Setup Guide', icon: 'checklist', perm: 'org.workspace.manage' },
@@ -125,6 +134,8 @@ const NAV: NavGroup[] = [
     { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage' },
     { href: '/app/audit', label: 'Audit Log', icon: 'history', perm: 'audit.view' },
     { href: '/app/settings/security', label: 'Security Policy', icon: 'lock', perm: 'org.security.manage' },
+    { href: '/app/security-centre', label: 'Security centre', icon: 'lock', perm: 'org.security.manage' },
+    { href: '/app/compliance', label: 'Compliance (ISO 27001)', icon: 'checklist', perm: 'compliance.view' },
     { href: '/app/billing', label: 'Billing & Licences', icon: 'receipt', perm: 'org.billing.manage' },
   ] },
   { id: 'soon', title: 'Coming soon', startClosed: true, items: [

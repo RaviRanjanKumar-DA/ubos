@@ -49,8 +49,8 @@ try {
   // ── Not set up yet ──
   const m0 = await call('/api/v1/auth/methods');
   check('without templates, the login page offers no WhatsApp / SMS code', m0.status === 200 && !m0.body.methods.includes('whatsapp_code') && !m0.body.methods.includes('sms_code'), m0.body);
-  const off = await call('/api/v1/auth/phone-code/request', { method: 'POST', body: { mobile: '9876511111', channel: 'sms' } });
-  check('asking for an SMS code before it is set up says so', off.status === 400 && off.body.code === 'PHONE_CODE_OFF', off.body);
+  const off = await call('/api/v1/auth/sms-code/request', { method: 'POST', body: { mobile: '9876511111' } });
+  check('asking for an SMS code before it is switched on is refused', off.status === 403 && off.body.code === 'LOGIN_METHOD_DISABLED', off.body);
 
   // ── Admin sets it up ──
   await call('/api/v1/integrations/sms_dlt/setup', { token: admin, method: 'PUT', body: { values: { provider: 'Other', apiKey: 'k', senderId: 'UBOSIN', entityId: '1201159000000000001', gatewayUrl: `${LOCAL}/send?to={to}&message={text}&dlt={dlt}` }, activate: true } });
@@ -59,25 +59,30 @@ try {
   const waT = await call('/api/v1/message-templates', { token: admin, method: 'POST', body: { name: 'login_code', language: 'en', category: 'authentication', body: '{{1}} is your verification code.', variables: ['text:code'] } });
   check('an Authentication WhatsApp template and a DLT SMS template can be registered', [200, 201].includes(smsT.status) && [200, 201].includes(waT.status), [smsT.body, waT.body]);
   const sec = (await call('/api/v1/settings/security', { token: admin })).body;
-  check('the security page lists templates that can carry a code', sec.codeTemplates?.some((t) => t.id === waT.body.id) && sec.codeTemplates.some((t) => t.id === smsT.body.id), sec.codeTemplates);
+  check('the security page lists SMS templates that can carry a code', sec.smsTemplates?.some((t) => t.id === smsT.body.id) && !sec.smsTemplates.some((t) => t.id === waT.body.id) && sec.providers.sms === true, sec.smsTemplates);
   const { updatedAt: _u, tenantId: _t, ...cur } = sec.settings;
-  const badTpl = await call('/api/v1/settings/security', { token: admin, method: 'PUT', body: { ...cur, loginMethods: [...new Set([...cur.loginMethods, 'phone_code'])], loginWhatsappTemplateId: smsT.body.id } });
-  check('an SMS template cannot be picked for WhatsApp codes', badTpl.status === 400 && badTpl.body.code === 'INVALID_TEMPLATE', badTpl.body);
-  const put = await call('/api/v1/settings/security', { token: admin, method: 'PUT', body: { ...cur, loginMethods: [...new Set([...cur.loginMethods, 'phone_code'])], loginWhatsappTemplateId: waT.body.id, loginSmsTemplateId: smsT.body.id } });
+  const both = [...new Set([...cur.loginMethods, 'whatsapp_code', 'sms_code'])];
+  const badTpl = await call('/api/v1/settings/security', { token: admin, method: 'PUT', body: { ...cur, loginMethods: both, loginSmsTemplateId: waT.body.id } });
+  check('a WhatsApp template cannot be picked for SMS codes', badTpl.status === 400 && badTpl.body.code === 'INVALID_TEMPLATE', badTpl.body);
+  const noTpl = await call('/api/v1/settings/security', { token: admin, method: 'PUT', body: { ...cur, loginMethods: both, loginSmsTemplateId: null } });
+  check('SMS codes cannot be switched on without a template', noTpl.status === 400 && noTpl.body.code === 'SMS_NOT_CONNECTED', noTpl.body);
+  const put = await call('/api/v1/settings/security', { token: admin, method: 'PUT', body: { ...cur, loginMethods: both, loginSmsTemplateId: smsT.body.id, whatsappOtpTemplate: 'login_code', whatsappOtpLanguage: 'en' } });
   check('the admin turns on codes by WhatsApp and SMS', put.status === 200 && put.body.loginSmsTemplateId === smsT.body.id, put.body);
   const m1 = await call('/api/v1/auth/methods');
   check('the login page now offers WhatsApp and SMS codes', m1.body.methods.includes('whatsapp_code') && m1.body.methods.includes('sms_code'), m1.body);
 
   // ── SMS code ──
-  const unknown = await call('/api/v1/auth/phone-code/request', { method: 'POST', body: { mobile: '9000000009', channel: 'sms' } });
-  const req1 = await call('/api/v1/auth/phone-code/request', { method: 'POST', body: { mobile: '98765 11111', channel: 'sms' } });
+  const unknown = await call('/api/v1/auth/sms-code/request', { method: 'POST', body: { mobile: '9000000009' } });
+  const req1 = await call('/api/v1/auth/sms-code/request', { method: 'POST', body: { mobile: '98765 11111' } });
   await sleep(300);
   check('an unknown number gets the same answer and no SMS', unknown.status === 200 && req1.status === 200 && unknown.body.message === req1.body.message && sms.length === 1, [unknown.body, sms]);
   const code = (sms[0]?.message ?? '').match(/\d{6}/)?.[0];
   check('the SMS goes to the user’s saved mobile with the DLT template and the code', sms[0]?.to === '919876511111' && !!code && sms[0].dlt === '1207161234567890999', sms[0]);
-  const wrong = await call('/api/v1/auth/phone-code/verify', { method: 'POST', body: { mobile: '9876511111', code: code === '000000' ? '111111' : '000000' } });
-  const ok = await call('/api/v1/auth/phone-code/verify', { method: 'POST', body: { mobile: '+91 98765 11111', code } });
-  const reuse = await call('/api/v1/auth/phone-code/verify', { method: 'POST', body: { mobile: '9876511111', code } });
+  const cross = await call('/api/v1/auth/whatsapp-code/verify', { method: 'POST', body: { mobile: '9876511111', code } });
+  check('an SMS code does not work on the WhatsApp step', cross.status === 401, cross.body);
+  const wrong = await call('/api/v1/auth/sms-code/verify', { method: 'POST', body: { mobile: '9876511111', code: code === '000000' ? '111111' : '000000' } });
+  const ok = await call('/api/v1/auth/sms-code/verify', { method: 'POST', body: { mobile: '+91 98765 11111', code } });
+  const reuse = await call('/api/v1/auth/sms-code/verify', { method: 'POST', body: { mobile: '9876511111', code } });
   check('the right code signs in once (wrong or reused codes fail)', wrong.status === 401 && ok.status === 200 && ok.body.accessToken && ok.body.user.email === 'rm@mycompany.local' && reuse.status === 401, [wrong.status, ok.body, reuse.status]);
 
   // ── The phone app: sign-in, then pairing code, then device token; web session closed ──
@@ -90,12 +95,12 @@ try {
   check('the phone works with that device token', sync.status === 200 && Array.isArray(sync.body.leads), sync.status);
 
   // ── WhatsApp code ──
-  const reqWa = await call('/api/v1/auth/phone-code/request', { method: 'POST', body: { mobile: '9876511111', channel: 'whatsapp' } });
+  const reqWa = await call('/api/v1/auth/whatsapp-code/request', { method: 'POST', body: { mobile: '9876511111' } });
   await sleep(300);
   const w = wa.at(-1);
   const waCode = w?.template?.components?.[0]?.parameters?.[0]?.text;
   check('the WhatsApp code goes as the authentication template, with the copy-code button', reqWa.status === 200 && w?.to === '919876511111' && w.template.name === 'login_code' && /^\d{6}$/.test(waCode ?? '') && w.template.components[1]?.type === 'button' && w.template.components[1].parameters[0].text === waCode, w);
-  const okWa = await call('/api/v1/auth/phone-code/verify', { method: 'POST', body: { mobile: '9876511111', code: waCode } });
+  const okWa = await call('/api/v1/auth/whatsapp-code/verify', { method: 'POST', body: { mobile: '9876511111', code: waCode } });
   check('the WhatsApp code signs in', okWa.status === 200 && okWa.body.accessToken, okWa.body);
   await call('/api/v1/auth/logout', { token: okWa.body.accessToken, method: 'POST' });
 
@@ -114,8 +119,8 @@ try {
   check('a made-up app token is refused', fake.status === 401 && fake.body.code === 'SIGN_IN_EXPIRED', fake.body);
 
   // ── Turning the method off ──
-  await call('/api/v1/settings/security', { token: admin, method: 'PUT', body: { ...cur, loginMethods: cur.loginMethods.filter((m) => m !== 'phone_code') } });
-  const offAgain = await call('/api/v1/auth/phone-code/request', { method: 'POST', body: { mobile: '9876511111', channel: 'sms' } });
+  await call('/api/v1/settings/security', { token: admin, method: 'PUT', body: { ...cur, loginMethods: cur.loginMethods.filter((m) => m !== 'whatsapp_code' && m !== 'sms_code') } });
+  const offAgain = await call('/api/v1/auth/sms-code/request', { method: 'POST', body: { mobile: '9876511112' } });
   check('with the method switched off, codes are refused', offAgain.status === 403 && offAgain.body.code === 'LOGIN_METHOD_DISABLED', offAgain.body);
 } finally {
   server.close();

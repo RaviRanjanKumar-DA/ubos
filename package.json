@@ -79,7 +79,15 @@
     "verify:currency": "node scripts/verify-currency.mjs",
     "verify:helpcentre": "node scripts/verify-helpcentre.mjs",
     "verify:chatapps": "node scripts/verify-chatapps.mjs",
-    "verify:mcp": "node scripts/verify-mcp.mjs"
+    "verify:mcp": "node scripts/verify-mcp.mjs",
+    "verify:compliance": "node scripts/verify-compliance.mjs",
+    "verify:keys": "node scripts/verify-keys.mjs",
+    "verify:walogin": "node scripts/verify-walogin.mjs",
+    "verify:extension": "node scripts/verify-extension.mjs",
+    "verify:orders": "node scripts/verify-orders.mjs",
+    "verify:projects": "node scripts/verify-projects.mjs",
+    "verify:payroll": "node scripts/verify-payroll.mjs",
+    "verify:incentives": "node scripts/verify-incentives.mjs"
   },
   "engines": {
     "node": ">=20"

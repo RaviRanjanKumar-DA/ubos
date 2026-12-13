@@ -134,7 +134,7 @@ class LoginActivity : Activity() {
             if (digits.length != 10) { err.text = "Enter your 10-digit mobile number."; return }
             if (methods != null && "${channel}_code" !in methods!!) { err.text = "${if (channel == "whatsapp") "WhatsApp" else "SMS"} codes are not switched on for your organization. Try another way."; return }
             store.phone = digits
-            busy { Api.web(server, org, "/api/v1/auth/phone-code/request", "POST", null, JSONObject().put("mobile", "+91$digits").put("channel", channel)) }.then { codeStep("+91$digits", channel) }
+            busy { Api.web(server, org, "/api/v1/auth/$channel-code/request", "POST", null, JSONObject().put("mobile", "+91$digits")) }.then { codeStep("+91$digits", channel) }
         }
         sheet.addView(gap(big("Login via WhatsApp", waGreen) { sendCode("whatsapp") }, 18))
         sheet.addView(gap(big("Login via SMS", Ui.brand) { sendCode("sms") }, 12))
@@ -169,12 +169,12 @@ class LoginActivity : Activity() {
         sheet.addView(gap(big("Verify and log in", if (channel == "whatsapp") waGreen else Ui.brand) {
             val c = code.text.toString().trim()
             if (c.length != 6) { err.text = "Enter the 6 digits."; return@big }
-            busy { Api.web(server, org, "/api/v1/auth/phone-code/verify", "POST", null, JSONObject().put("mobile", mobile).put("code", c)) }.then { signedIn(it) }
+            busy { Api.web(server, org, "/api/v1/auth/$channel-code/verify", "POST", null, JSONObject().put("mobile", mobile).put("code", c)) }.then { signedIn(it) }
         }, 14))
         val resend = label("", 14f, Ui.brand, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(4)) }
         var left = 30
         val tick = object : Runnable { override fun run() { if (left > 0) { resend.text = "Resend code in ${left}s"; resend.setTextColor(Ui.muted); left--; handler.postDelayed(this, 1000) } else { resend.text = "Resend code"; resend.setTextColor(Ui.brand) } } }
-        resend.setOnClickListener { if (left <= 0) busy { Api.web(server, org, "/api/v1/auth/phone-code/request", "POST", null, JSONObject().put("mobile", mobile).put("channel", channel)) }.then { left = 30; handler.post(tick); toast("Code sent again") } }
+        resend.setOnClickListener { if (left <= 0) busy { Api.web(server, org, "/api/v1/auth/$channel-code/request", "POST", null, JSONObject().put("mobile", mobile)) }.then { left = 30; handler.post(tick); toast("Code sent again") } }
         handler.post(tick)
         sheet.addView(resend)
         sheet.addView(label("Change number", 14f, Ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)); setOnClickListener { handler.removeCallbacksAndMessages(null); start() } })

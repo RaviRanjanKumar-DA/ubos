@@ -83,8 +83,20 @@ jobs:
           npx tsx packages/database/prisma/seed.ts
           npm run verify:phonelogin
           npx tsx packages/database/prisma/seed.ts
+          npm run verify:walogin
+          npx tsx packages/database/prisma/seed.ts
           npm run verify:whatsapp
           npx tsx packages/database/prisma/seed.ts
           npm run verify:messaging
           npx tsx packages/database/prisma/seed.ts
           npm run verify:automation
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:extension
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:orders
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:projects
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:payroll
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:incentives

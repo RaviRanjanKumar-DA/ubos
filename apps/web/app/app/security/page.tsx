@@ -1,6 +1,7 @@
 'use client';
 
 import { MyChatLinksCard } from '@/components/chat-apps/MyChatLinksCard';
+import { MyPoliciesCard, ReportConcernCard } from '@/components/compliance/MyComplianceCards';
 import { MyNotificationsCard } from '@/components/NotificationSettings';
 import { AvailabilityCard } from '@/components/deals/AvailabilityCard';
 import { MyPhoneCard } from '@/components/calls/MyPhone';
@@ -124,6 +125,8 @@ function SecurityInner() {
       <AvailabilityCard />
       <MyPhoneCard />
       <MyChatLinksCard />
+      <MyPoliciesCard />
+      <ReportConcernCard />
     </>
   );
 }

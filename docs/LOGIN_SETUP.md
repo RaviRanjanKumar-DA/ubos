@@ -45,13 +45,15 @@ At go-live, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FRO
 People sign in with the mobile number saved on their UBOS profile and a 6-digit code (10 minutes, 3 codes per 15 minutes).
 
 1. Connect **Integrations → WhatsApp Cloud API** and/or **Integrations → SMS (DLT)**.
-2. Register a template that carries the code:
-   - WhatsApp: in Inbox → Templates, category **Authentication**, body `{{1}} is your verification code.` with variable `text:code` (create the same Authentication template in WhatsApp Manager; Meta adds the copy-code button).
+2. Templates that carry the code:
+   - WhatsApp: an approved template of category **Authentication** in WhatsApp Manager (Meta adds the copy-code button). Its name and language go in Security Policy (default `ubos_login_code`, `en`).
    - SMS: in Outreach → Templates, a DLT-registered template with one `{#var#}` for the code, e.g. `{#var#} is your UBOS sign-in code. Do not share it.`
-3. **Settings → Security Policy**: tick *One-time code sent to the mobile number*, pick the WhatsApp and/or SMS template, save.
+3. **Settings → Security Policy**: tick *One-time code sent on WhatsApp* and/or *One-time code sent by SMS* (pick the SMS template), save.
 
-The phone app then shows *Login via WhatsApp* and *Login via SMS*. If a code cannot be sent, the person sees the usual
-"code sent" reply (so numbers cannot be probed) and the failure is in the audit log (`auth.code_send_failed`).
+The website and the phone app then offer the code by WhatsApp and/or SMS (`/api/v1/auth/whatsapp-code/*`, `/api/v1/auth/sms-code/*`).
+If a code cannot be sent, the person sees the usual "code sent" reply (so numbers cannot be probed) and the failure is in
+the audit log (`auth.whatsapp_code_failed` / `auth.sms_code_failed`). After an admin changes someone's mobile number, codes
+to the new number start after 24 hours.
 
 ## Google in the phone app
 
@@ -79,3 +81,19 @@ Other website settings (all optional):
 
 Prices on the Pricing page come from the licences and services set in the Platform Console (public endpoint `GET /public/v1/signup/pricing`).
 
+
+## Sign in with a WhatsApp code
+
+Uses the organization's own WhatsApp Business number (Apps → WhatsApp must be connected first).
+
+1. In WhatsApp Manager, create a message template of category **Authentication**, name `ubos_login_code`
+   (or your own name), with the "Copy code" button, and wait for Meta to approve it.
+2. Security Policy → Sign-in methods → tick **One-time code sent on WhatsApp**, check the template name and
+   language, Save.
+3. On the sign-in page people choose "Send me a code on WhatsApp" and enter the mobile number on their UBOS
+   account.
+
+Safety: codes last 10 minutes, work once and allow 5 tries; at most 3 codes per number per 15 minutes; the reply
+never says whether a number belongs to someone; after an admin changes a person's mobile, WhatsApp codes for it
+wait 24 hours; people with two-factor sign-in still need their authenticator. Meta charges for authentication
+messages per conversation.

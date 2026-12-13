@@ -8,9 +8,19 @@ import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
-import { ACCESS_TTL_MS, clientName, CODE_TTL_MS, findClient, hashToken, issuer, newToken, pkceOk, REFRESH_TTL_MS, REQUEST_TTL_MS, resourceFor, slugOfResource } from './oauth';
+import { ACCESS_TTL_MS, clientName, CODE_TTL_MS, findClient, hashToken, issuer, newToken, pkceOk, REFRESH_TTL_MS, REQUEST_TTL_MS, kindOf, parseResource, resourceFor, type ResourceKind } from './oauth';
 
 const LIVE: string[] = LIVE_TENANT_STATUSES;
+
+/** https://<extension id>.chromiumapp.org/ (Chrome, Edge) or https://<id>.extensions.allizom.org/ (Firefox); EXTENSION_IDS limits the ids. */
+export function extensionRedirectOk(raw: string) {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  const m = /^([a-p]{32})\.chromiumapp\.org$/.exec(u.hostname) ?? /^([0-9a-f]{40})\.extensions\.allizom\.org$/.exec(u.hostname);
+  if (u.protocol !== 'https:' || !m || u.port || u.search) return false;
+  const ids = (process.env.EXTENSION_IDS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return !ids.length || ids.includes(m[1]);
+}
 
 type OAuthErr = { error: string; error_description?: string };
 const oauthError = (res: Response, status: number, error: string, description?: string) =>
@@ -51,6 +61,15 @@ export class McpOAuthController {
     return { resource: resourceFor(t.slug), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${webBase()}/app/ai-connections` };
   }
 
+  /** The browser extension's API of one organization (6.10): the extension reads this to find where to sign in. */
+  @Get('.well-known/oauth-protected-resource/ext/:org')
+  @Header('Cache-Control', 'public, max-age=3600')
+  async extResourceMetadata(@Param('org') org: string) {
+    const t = /^[a-z0-9-]{2,60}$/i.test(org) ? await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } }) : null;
+    if (!t || !LIVE.includes(t.status)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+    return { resource: resourceFor(t.slug, 'ext'), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${webBase()}/app/extension` };
+  }
+
   /** Dynamic client registration: public clients with safe redirect addresses only. */
   @Post('oauth/register')
   async register(@Body() body: Record<string, unknown>, @Ip() ip: string, @Res() res: Response) {
@@ -86,17 +105,26 @@ export class McpOAuthController {
     if (q.response_type !== 'code') return back('unsupported_response_type', 'Only response_type=code is supported');
     if (!q.code_challenge || q.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(q.code_challenge)) return back('invalid_request', 'PKCE with S256 is required');
     // No scope asked: offer both; the person decides on the approval page (changes are a separate tick box).
-    const scopes: McpScope[] | null = q.scope?.trim() ? parseScopes(q.scope) : ['ubos.read', 'ubos.write'];
+    let scopes: McpScope[] | null = q.scope?.trim() ? parseScopes(q.scope) : ['ubos.read', 'ubos.write'];
     if (!scopes) return back('invalid_scope', 'Unknown scope');
     let slug: string | null = null;
+    let kind: ResourceKind = 'mcp';
     if (q.resource) {
-      slug = slugOfResource(q.resource);
-      if (!slug) return back('invalid_target', 'Unknown resource');
+      const target = parseResource(q.resource);
+      if (!target) return back('invalid_target', 'Unknown resource');
+      slug = target.slug; kind = target.kind;
+      // The extension saves leads and notes; what it may really do is still the person's own UBOS permissions.
+      if (kind === 'ext') {
+        scopes = ['ubos.read', 'ubos.write'];
+        // Only a browser extension's own sign-in address: the browser hands the answer to that extension alone, so a
+        // phishing link that names a website (or someone else's extension) can never collect the code.
+        if (!extensionRedirectOk(redirect)) return back('invalid_request', 'The browser extension must use its chromiumapp.org or allizom.org return address');
+      }
       const t = await this.db.app.tenant.findUnique({ where: { slug } });
       if (!t || !LIVE.includes(t.status)) return back('invalid_target', 'Unknown resource');
     }
     if ((q.state ?? '').length > 500) return back('invalid_request', 'state is too long');
-    const r = await this.db.platform.oAuthRequest.create({ data: { clientId: client.clientId, redirectUri: redirect, state: q.state ?? null, codeChallenge: q.code_challenge, scopes, resource: slug ? resourceFor(slug) : '', tenantSlug: slug ?? '', expiresAt: new Date(Date.now() + REQUEST_TTL_MS) } });
+    const r = await this.db.platform.oAuthRequest.create({ data: { clientId: client.clientId, redirectUri: redirect, state: q.state ?? null, codeChallenge: q.code_challenge, scopes, resource: slug ? resourceFor(slug, kind) : '', tenantSlug: slug ?? '', expiresAt: new Date(Date.now() + REQUEST_TTL_MS) } });
     await this.db.platform.oAuthClient.update({ where: { clientId: client.clientId }, data: { lastUsedAt: new Date() } });
     await this.db.platform.oAuthRequest.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 86_400_000) } } });
     return res.redirect(302, `${webBase()}/oauth/consent?request=${r.id}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
@@ -119,7 +147,7 @@ export class McpOAuthController {
       if (b.resource && b.resource.replace(/\/$/, '').toLowerCase() !== code.resource.toLowerCase()) return oauthError(res, 400, 'invalid_target', 'The code was issued for another resource');
       const claimed = await p.oAuthCode.updateMany({ where: { id: code.id, usedAt: null }, data: { usedAt: new Date() } });
       if (!claimed.count) return oauthError(res, 400, 'invalid_grant', 'Code already used');
-      if (!(await this.stillAllowed(code.tenantId, code.userId))) return oauthError(res, 400, 'invalid_grant', 'Access is no longer allowed');
+      if (!(await this.stillAllowed(code.tenantId, code.userId, kindOf(code.resource)))) return oauthError(res, 400, 'invalid_grant', 'Access is no longer allowed');
       const client = await p.oAuthClient.findUnique({ where: { clientId: code.clientId } });
       const access = newToken('ubos_at_'), refresh = newToken('ubos_rt_');
       const g = await p.mcpGrant.create({ data: { tenantId: code.tenantId, userId: code.userId, clientId: code.clientId, clientName: client?.name ?? 'AI assistant', scopes: code.scopes, resource: code.resource, accessHash: hashToken(access), accessExpiresAt: new Date(Date.now() + ACCESS_TTL_MS), refreshHash: hashToken(refresh), refreshExpiresAt: new Date(Date.now() + REFRESH_TTL_MS), ip } });
@@ -137,7 +165,7 @@ export class McpOAuthController {
       }
       if (g.revokedAt || g.refreshExpiresAt < new Date() || g.clientId !== b.client_id) return oauthError(res, 400, 'invalid_grant', 'The connection was ended or has expired');
       if (b.resource && b.resource.replace(/\/$/, '').toLowerCase() !== g.resource.toLowerCase()) return oauthError(res, 400, 'invalid_target', 'Another resource');
-      if (!(await this.stillAllowed(g.tenantId, g.userId))) {
+      if (!(await this.stillAllowed(g.tenantId, g.userId, kindOf(g.resource)))) {
         await p.mcpGrant.update({ where: { id: g.id }, data: { revokedAt: new Date(), revokedReason: 'no_longer_allowed' } });
         return oauthError(res, 400, 'invalid_grant', 'Access is no longer allowed');
       }
@@ -167,14 +195,14 @@ export class McpOAuthController {
     return res.status(200).set({ 'Cache-Control': 'no-store', Pragma: 'no-cache' }).json({ access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_MS / 1000, refresh_token: refresh, scope: scopes.join(' ') });
   }
 
-  private async stillAllowed(tenant: string, userId: string) {
+  private async stillAllowed(tenant: string, userId: string, kind: ResourceKind) {
     const p = this.db.platform;
     const [t, user, s] = await Promise.all([
       p.tenant.findUnique({ where: { id: tenant } }),
       p.user.findFirst({ where: { id: userId, tenantId: tenant, isActive: true }, select: { id: true } }),
       p.organizationSetting.findUnique({ where: { tenantId: tenant } }),
     ]);
-    return !!t && LIVE.includes(t.status) && !!user && !!s?.mcpEnabled;
+    return !!t && LIVE.includes(t.status) && !!user && !!(kind === 'ext' ? s?.extensionEnabled : s?.mcpEnabled);
   }
 }
 
@@ -198,11 +226,13 @@ export class OAuthConsentController {
     const r = await this.request(id);
     const client = await this.db.platform.oAuthClient.findUnique({ where: { clientId: r.clientId } });
     const s = await this.db.tenant((tx) => tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } }));
+    const kind = kindOf(r.resource);
     return {
-      client: { name: client?.name ?? 'AI assistant', site: new URL(r.redirectUri).host, verified: client?.kind === 'cimd' ? new URL(r.clientId).host : null },
+      kind,
+      client: { name: client?.name ?? (kind === 'ext' ? 'UBOS browser extension' : 'AI assistant'), site: new URL(r.redirectUri).host, verified: client?.kind === 'cimd' ? new URL(r.clientId).host : null },
       organization: ctx().tenant!.name, user: auth().name,
       scopes: r.scopes.map((sc) => ({ value: sc, label: MCP_SCOPES[sc as McpScope] ?? sc })),
-      enabled: !!s?.mcpEnabled, allowWrite: s?.mcpAllowWrite ?? true,
+      enabled: kind === 'ext' ? !!s?.extensionEnabled : !!s?.mcpEnabled, allowWrite: kind === 'ext' ? true : s?.mcpAllowWrite ?? true,
     };
   }
 
@@ -212,18 +242,20 @@ export class OAuthConsentController {
     const input = parse(Approve, body ?? {});
     const r = await this.request(id);
     const s = await this.db.tenant((tx) => tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } }));
-    if (!s?.mcpEnabled) throw new ForbiddenException({ code: 'MCP_DISABLED', message: 'Your administrator has not allowed AI assistants for this organization.' });
-    let scopes = (input.scopes ?? r.scopes).filter((x) => r.scopes.includes(x));
-    if (!s.mcpAllowWrite) scopes = scopes.filter((x) => x !== 'ubos.write');
+    const kind = kindOf(r.resource);
+    if (kind === 'ext' && !s?.extensionEnabled) throw new ForbiddenException({ code: 'EXTENSION_DISABLED', message: 'Your administrator has switched off the browser extension for this organization.' });
+    if (kind === 'mcp' && !s?.mcpEnabled) throw new ForbiddenException({ code: 'MCP_DISABLED', message: 'Your administrator has not allowed AI assistants for this organization.' });
+    let scopes = kind === 'ext' ? r.scopes : (input.scopes ?? r.scopes).filter((x) => r.scopes.includes(x));
+    if (kind === 'mcp' && !s?.mcpAllowWrite) scopes = scopes.filter((x) => x !== 'ubos.write');
     if (!scopes.length) scopes = ['ubos.read'];
     if (scopes.includes('ubos.write') && !scopes.includes('ubos.read')) scopes.push('ubos.read');
     const claimed = await this.db.platform.oAuthRequest.updateMany({ where: { id, usedAt: null }, data: { usedAt: new Date() } });
     if (!claimed.count) throw new NotFoundException({ code: 'REQUEST_EXPIRED', message: 'This sign-in request was already used.' });
     const code = newToken('');
-    const resource = resourceFor(ctx().tenant!.slug);
+    const resource = resourceFor(ctx().tenant!.slug, kind);
     await this.db.tenant(async (tx) => {
       await tx.oAuthCode.create({ data: { tenantId: tenantId(), codeHash: hashToken(code), clientId: r.clientId, userId: auth().userId, redirectUri: r.redirectUri, codeChallenge: r.codeChallenge, scopes, resource, expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
-      await this.db.audit(tx, { entity: 'mcp_grant', entityId: r.clientId, action: 'mcp.authorized', newValue: { client: r.clientId, scopes, redirect: new URL(r.redirectUri).host } });
+      await this.db.audit(tx, { entity: 'mcp_grant', entityId: r.clientId, action: kind === 'ext' ? 'extension.authorized' : 'mcp.authorized', newValue: { client: r.clientId, scopes, redirect: new URL(r.redirectUri).host } });
     });
     const u = new URL(r.redirectUri);
     u.searchParams.set('code', code);

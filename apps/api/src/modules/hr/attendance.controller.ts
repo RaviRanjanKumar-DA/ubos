@@ -36,7 +36,7 @@ const ymd = (d: Date) => istClock(d).day;
 const bad = (code: string, message: string, extra: object = {}) => new BadRequestException({ code, message, ...extra });
 const SETTING_KEYS = Object.keys(DEFAULT_ATTENDANCE) as (keyof AttendanceSettings)[];
 
-async function attendanceSettings(tx: Tx): Promise<AttendanceSettings> {
+export async function attendanceSettings(tx: Tx): Promise<AttendanceSettings> {
   const s = (await tx.hrSetting.findUnique({ where: { tenantId: tenantId() } }))?.attendance as Partial<AttendanceSettings> | null;
   return { ...DEFAULT_ATTENDANCE, ...Object.fromEntries(SETTING_KEYS.filter((k) => s?.[k] !== undefined).map((k) => [k, s![k]])) };
 }
@@ -54,8 +54,8 @@ async function holidays(tx: Tx, from: string, to: string) {
   return new Map(rows.map((h) => [h.day, h.name]));
 }
 
-type Emp = { id: string; name: string; employeeCode: string; joiningDate: Date; exitDate: Date | null; status: string; userId: string | null };
-const EMP = { id: true, name: true, employeeCode: true, joiningDate: true, exitDate: true, status: true, userId: true } satisfies Prisma.EmployeeSelect;
+export type Emp = { id: string; name: string; employeeCode: string; joiningDate: Date; exitDate: Date | null; status: string; userId: string | null };
+export const EMP = { id: true, name: true, employeeCode: true, joiningDate: true, exitDate: true, status: true, userId: true } satisfies Prisma.EmployeeSelect;
 
 /** Leave balances for the leave year that contains `asOf`. Earned leave carries forward (up to the type's limit) from earlier years. */
 async function balances(tx: Tx, emp: Emp, asOf: string, s: AttendanceSettings) {
@@ -89,7 +89,7 @@ async function balances(tx: Tx, emp: Emp, asOf: string, s: AttendanceSettings) {
 type DayRow = DayResult & { day: string; checkInAt: Date | null; checkOutAt: Date | null; override: string | null; note: string | null; holiday: string | null; leaveCode: string | null; leavePaid?: boolean };
 
 /** Every day of a month for some employees, worked out from check-ins, approved leave, holidays and weekly offs. */
-async function monthRows(tx: Tx, emps: Emp[], month: string, s: AttendanceSettings) {
+export async function monthRows(tx: Tx, emps: Emp[], month: string, s: AttendanceSettings) {
   const days = monthDays(month), from = days[0], to = days[days.length - 1], today = istToday();
   const ids = emps.map((e) => e.id);
   const [hol, records, leaves] = await Promise.all([

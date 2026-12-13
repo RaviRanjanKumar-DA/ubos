@@ -10,8 +10,12 @@ export const CODE_TTL_MS = 5 * 60_000;
 export const REQUEST_TTL_MS = 10 * 60_000;
 
 export const issuer = () => apiBase();
-export const resourceFor = (slug: string) => `${apiBase()}/mcp/${slug}`;
-export const resourceMetadataUrl = (slug: string) => `${apiBase()}/.well-known/oauth-protected-resource/mcp/${slug}`;
+/** What a token is for: an AI assistant's MCP address (6.8) or the UBOS browser extension's API (6.10). */
+export type ResourceKind = 'mcp' | 'ext';
+export const resourceFor = (slug: string, kind: ResourceKind = 'mcp') => `${apiBase()}/${kind}/${slug}`;
+export const resourceMetadataUrl = (slug: string, kind: ResourceKind = 'mcp') => `${apiBase()}/.well-known/oauth-protected-resource/${kind}/${slug}`;
+/** Prisma filters that keep the two kinds of connection apart (a slug never holds a slash). */
+export const onlyKind = (slug: string, kind: ResourceKind) => (kind === 'ext' ? { resource: { endsWith: `/ext/${slug}` } } : { NOT: { resource: { endsWith: `/ext/${slug}` } } });
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 export const newToken = (prefix: string) => `${prefix}${randomBytes(32).toString('base64url')}`;
 
@@ -23,15 +27,20 @@ export function pkceOk(verifier: string, challenge: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** The slug in a resource address of this server (`<api>/mcp/<slug>`), or null for anything else. */
-export function slugOfResource(resource: string | null | undefined): string | null {
+/** The organization and kind of a resource address of this server (`<api>/mcp/<slug>` or `<api>/ext/<slug>`), or null. */
+export function parseResource(resource: string | null | undefined): { slug: string; kind: ResourceKind } | null {
   if (!resource) return null;
-  const base = `${apiBase()}/mcp/`.toLowerCase();
   const r = resource.replace(/\/$/, '');
-  if (!r.toLowerCase().startsWith(base)) return null;
-  const slug = r.slice(base.length);
-  return /^[a-z0-9-]{2,60}$/i.test(slug) ? slug.toLowerCase() : null;
+  for (const kind of ['mcp', 'ext'] as const) {
+    const base = `${apiBase()}/${kind}/`.toLowerCase();
+    if (!r.toLowerCase().startsWith(base)) continue;
+    const slug = r.slice(base.length);
+    return /^[a-z0-9-]{2,60}$/i.test(slug) ? { slug: slug.toLowerCase(), kind } : null;
+  }
+  return null;
 }
+export const kindOf = (resource: string | null | undefined): ResourceKind => parseResource(resource)?.kind ?? 'mcp';
+export const slugOfResource = (resource: string | null | undefined) => (parseResource(resource)?.kind === 'mcp' ? parseResource(resource)!.slug : null);
 
 export interface ClientInfo { clientId: string; name: string; redirectUris: string[] }
 

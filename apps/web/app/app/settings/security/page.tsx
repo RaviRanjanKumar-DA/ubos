@@ -9,21 +9,23 @@ interface Settings {
   ipAllowlist: string[];
   require2faRoles: string[];
   loginMethods: string[];
-  loginWhatsappTemplateId?: string | null;
   loginSmsTemplateId?: string | null;
   allowedEmailDomains: string[];
   maxFailedLogins: number;
   lockMinutes: number;
+  whatsappOtpTemplate?: string;
+  whatsappOtpLanguage?: string;
 }
-interface CodeTemplate { id: string; channel: string; name: string; language: string; category: string }
-interface Data { settings: Settings; roles: string[]; yourIp: string; providers: { google: boolean; microsoft: boolean }; codeTemplates?: CodeTemplate[] }
+interface SmsTemplate { id: string; name: string; language: string }
+interface Data { settings: Settings; roles: string[]; yourIp: string; providers: { google: boolean; microsoft: boolean; whatsapp?: boolean; sms?: boolean }; smsTemplates?: SmsTemplate[] }
 
 const METHODS = [
   { key: 'password', label: 'Email / username / mobile + password' },
   { key: 'google', label: 'Continue with Google (Gmail, Google Workspace)' },
   { key: 'microsoft', label: 'Continue with Microsoft (Outlook, Office 365)' },
   { key: 'email_code', label: 'One-time code sent by email' },
-  { key: 'phone_code', label: 'One-time code sent to the mobile number by WhatsApp or SMS (phone app and web)' },
+  { key: 'whatsapp_code', label: 'One-time code sent on WhatsApp (to the mobile number on the account; web and phone app)' },
+  { key: 'sms_code', label: 'One-time code sent by SMS (to the mobile number on the account; web and phone app)' },
 ];
 
 const lines = (v: string) => v.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
@@ -80,33 +82,34 @@ export default function SecurityPolicyPage() {
           <h2>Sign-in methods</h2>
           {METHODS.map((m) => {
             const missing = (m.key === 'google' && !data.providers.google) || (m.key === 'microsoft' && !data.providers.microsoft);
+            const noWa = m.key === 'whatsapp_code' && !data.providers.whatsapp;
+            const noSms = m.key === 'sms_code' && !data.providers.sms;
             return (
               <label key={m.key} className="row" style={{ marginBottom: 8, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
                 <input type="checkbox" style={{ marginTop: 3, flex: 'none' }} checked={form.loginMethods.includes(m.key)} onChange={() => setForm({ ...form, loginMethods: toggle(form.loginMethods, m.key) })} />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   {m.label}
                   {missing && <span className="small muted" style={{ display: 'block' }}>Not connected yet: add the OAuth client ID in the server settings (see docs/LOGIN_SETUP.md).</span>}
+                  {noWa && <span className="small muted" style={{ display: 'block' }}>Connect your WhatsApp Business number in Apps first.</span>}
+                  {noSms && <span className="small muted" style={{ display: 'block' }}>Connect your SMS (DLT) gateway in Apps first.</span>}
                 </span>
               </label>
             );
           })}
-          {form.loginMethods.includes('phone_code') && (
-            <div className="row" style={{ gap: 10, marginTop: 6 }}>
-              <div className="field" style={{ flex: 1, minWidth: 180 }}>
-                <label>WhatsApp template for codes</label>
-                <select className="input" value={form.loginWhatsappTemplateId ?? ''} onChange={(e) => setForm({ ...form, loginWhatsappTemplateId: e.target.value || null })}>
-                  <option value="">Off</option>
-                  {(data.codeTemplates ?? []).filter((t) => t.channel === 'whatsapp').map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language}{t.category === 'authentication' ? ', authentication' : ''})</option>)}
-                </select>
-              </div>
-              <div className="field" style={{ flex: 1, minWidth: 180 }}>
-                <label>SMS (DLT) template for codes</label>
-                <select className="input" value={form.loginSmsTemplateId ?? ''} onChange={(e) => setForm({ ...form, loginSmsTemplateId: e.target.value || null })}>
-                  <option value="">Off</option>
-                  {(data.codeTemplates ?? []).filter((t) => t.channel === 'sms').map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
-                </select>
-              </div>
-              <div className="small muted" style={{ width: '100%' }}>The code fills {'{{1}}'} of the WhatsApp template (use an approved Authentication template) or the {'{#var#}'} of the SMS template. Users sign in with the mobile number saved on their profile.</div>
+          {form.loginMethods.includes('whatsapp_code') && (
+            <div className="grid cols-2">
+              <div className="field"><label htmlFor="wa-t">WhatsApp code template</label><input id="wa-t" className="input" maxLength={100} value={form.whatsappOtpTemplate ?? 'ubos_login_code'} onChange={(e) => setForm({ ...form, whatsappOtpTemplate: e.target.value.trim() })} /><span className="small muted">An approved template of category Authentication in your WhatsApp Manager, with a copy-code button.</span></div>
+              <div className="field"><label htmlFor="wa-l">Template language</label><input id="wa-l" className="input" maxLength={8} value={form.whatsappOtpLanguage ?? 'en'} onChange={(e) => setForm({ ...form, whatsappOtpLanguage: e.target.value.trim() })} /></div>
+            </div>
+          )}
+          {form.loginMethods.includes('sms_code') && (
+            <div className="field">
+              <label htmlFor="sms-t">SMS (DLT) template for codes</label>
+              <select id="sms-t" className="input" value={form.loginSmsTemplateId ?? ''} onChange={(e) => setForm({ ...form, loginSmsTemplateId: e.target.value || null })}>
+                <option value="">Choose a template</option>
+                {(data.smsTemplates ?? []).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
+              </select>
+              <span className="small muted">The code fills the {'{#var#}'} of the SMS template. Users sign in with the mobile number saved on their profile.</span>
             </div>
           )}
           <div className="field" style={{ marginTop: 10 }}>

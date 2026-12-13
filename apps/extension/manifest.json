@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "UBOS",
+  "short_name": "UBOS",
+  "version": "1.0.0",
+  "description": "Save leads from LinkedIn, Gmail and WhatsApp Web to UBOS, and see the person's CRM record beside the page.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "UBOS", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["sidePanel", "storage", "identity", "scripting"],
+  "host_permissions": ["https://www.linkedin.com/*", "https://mail.google.com/*", "https://web.whatsapp.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "content_security_policy": { "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" }
+}

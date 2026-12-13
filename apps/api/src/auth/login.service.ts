@@ -8,15 +8,14 @@ import { SessionService } from './sessions';
 import { CommitThenThrow } from './tx';
 export { authTransaction, CommitThenThrow } from './tx';
 
-export type LoginMethod = 'password' | 'google' | 'microsoft' | 'email_code' | 'phone_code';
+export type LoginMethod = 'password' | 'google' | 'microsoft' | 'email_code' | 'whatsapp_code' | 'sms_code';
 export type TenantUser = NonNullable<Awaited<ReturnType<Tx['user']['findFirst']>>>;
 
 export const DEFAULT_SETTINGS = {
   sessionIdleMinutes: 480,
   ipAllowlist: [] as string[],
   require2faRoles: [] as string[],
-  loginMethods: ['password', 'google', 'microsoft', 'email_code', 'phone_code'],
-  loginWhatsappTemplateId: null as string | null,
+  loginMethods: ['password', 'google', 'microsoft', 'email_code'],
   loginSmsTemplateId: null as string | null,
   allowedEmailDomains: [] as string[],
   maxFailedLogins: 5,

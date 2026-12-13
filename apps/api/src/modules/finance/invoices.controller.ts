@@ -30,6 +30,27 @@ const money = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFr
 const cell = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const rupees = (p: number) => (p / 100).toFixed(2);
 
+export type InvoiceDraftInput = z.infer<typeof Details>;
+
+/** A draft GST invoice for a lead (also used by sales orders, 6.11). Needs the business line's billing details. */
+export async function draftInvoice(db: DbService, tx: Tx, lead: { id: string; workspaceId: string; customerId: string }, raw: InvoiceDraftInput, quoteId: string | null) {
+  const input = parse(Details, raw);
+  const seller = await tx.billingProfile.findUnique({ where: { workspaceId: lead.workspaceId } });
+  if (!seller) throw new BadRequestException({ code: 'NO_BILLING_PROFILE', message: 'Add your billing details first (Invoices → Billing details)' });
+  const c = await tx.customer.findUniqueOrThrow({ where: { id: lead.customerId } });
+  const gstin = input.customerGstin === undefined ? c.gstin : input.customerGstin;
+  const placeOfSupply = input.placeOfSupply || (gstin ? gstin.slice(0, 2) : null) || c.stateCode || seller.stateCode;
+  const calc = computeInvoice(input.items, { intraState: placeOfSupply === seller.stateCode, registered: !!seller.gstin });
+  const { lines, ...head } = calc;
+  const inv = await tx.invoice.create({
+    data: { tenantId: tenantId(), workspaceId: lead.workspaceId, leadId: lead.id, customerId: lead.customerId, quoteId, placeOfSupply, customerName: c.name, customerGstin: gstin ?? null, customerAddress: input.customerAddress ?? c.billingAddress, dueAt: input.dueAt ?? null, notes: input.notes ?? null, terms: input.terms ?? seller.terms, createdById: auth().userId, ...head,
+      items: { create: input.items.map((i, position) => ({ tenantId: tenantId(), position, description: i.description, hsnSac: i.hsnSac ?? null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp, ...lines[position] })) } },
+    include: { items: true },
+  });
+  await db.audit(tx, { workspaceId: lead.workspaceId, entity: 'invoice', entityId: inv.id, action: 'invoice.drafted', newValue: { totalPaise: inv.totalPaise, quoteId } });
+  return inv;
+}
+
 /** GST invoices. Once issued an invoice cannot be edited; it can only be cancelled with a reason, and its number is never reused. */
 @Controller('api/v1')
 @RequireFeature('module.finance')
@@ -87,18 +108,8 @@ export class InvoicesController {
     return t;
   }
 
-  private async buildDraft(tx: Tx, lead: { id: string; workspaceId: string; customerId: string }, input: z.infer<typeof Details>, quoteId: string | null) {
-    const seller = await this.needProfile(tx, lead.workspaceId);
-    const c = await tx.customer.findUniqueOrThrow({ where: { id: lead.customerId } });
-    const gstin = input.customerGstin === undefined ? c.gstin : input.customerGstin;
-    const placeOfSupply = this.place(input.placeOfSupply, gstin, c.stateCode, seller.stateCode);
-    const calc = this.totals(input.items, placeOfSupply, seller);
-    const inv = await tx.invoice.create({
-      data: { tenantId: tenantId(), workspaceId: lead.workspaceId, leadId: lead.id, customerId: lead.customerId, quoteId, placeOfSupply, customerName: c.name, customerGstin: gstin ?? null, customerAddress: input.customerAddress ?? c.billingAddress, dueAt: input.dueAt ?? null, notes: input.notes ?? null, terms: input.terms ?? seller.terms, createdById: auth().userId, ...this.head(calc), items: { create: this.itemRows(input.items, calc) } },
-      include: { items: true },
-    });
-    await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'invoice', entityId: inv.id, action: 'invoice.drafted', newValue: { totalPaise: inv.totalPaise, quoteId } });
-    return inv;
+  private buildDraft(tx: Tx, lead: { id: string; workspaceId: string; customerId: string }, input: z.infer<typeof Details>, quoteId: string | null) {
+    return draftInvoice(this.db, tx, lead, input, quoteId);
   }
 
   @Post('invoices')

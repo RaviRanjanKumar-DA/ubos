@@ -131,6 +131,20 @@ export class WhatsAppService {
     return b.messages[0].id;
   }
 
+  /**
+   * A sign-in code with the organization's approved "authentication" template (Meta's format: the code in the body
+   * and in the copy-code button). Not stored as a conversation message, so the code never shows in the inbox.
+   */
+  async sendAuthCode(cfg: IntegrationConfig, waId: string, template: string, language: string, code: string) {
+    return this.graph(cfg, {
+      to: waId, type: 'template',
+      template: { name: template, language: { code: language }, components: [
+        { type: 'body', parameters: [{ type: 'text', text: code }] },
+        { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
+      ] },
+    });
+  }
+
   /** A free-text reply: only inside the 24-hour window after the customer's last message (WhatsApp rule). */
   async sendText(tenantId: string, conversationId: string, userId: string, text: string) {
     const { cfg, conv } = await this.db.tenant(async (tx) => ({ cfg: await this.config(tx), conv: await tx.conversation.findUniqueOrThrow({ where: { id: conversationId } }) }));
@@ -180,18 +194,6 @@ export class WhatsAppService {
     });
     const payload = { to: prep.conv.waId, type: 'template', template: { name: prep.t.name, language: { code: prep.t.language }, ...(prep.params.length ? { components: [{ type: 'body', parameters: prep.params.map((text) => ({ type: 'text', text })) }] } : {}) } };
     return this.deliver(tenantId, prep.conv.id, prep.conv.waId, userId, { type: 'template', body: prep.body, templateName: prep.t.name, broadcastId }, () => this.graph(prep.cfg, payload));
-  }
-
-  /**
-   * A one-time sign-in code to a staff member's WhatsApp: an approved template whose {{1}} is the code. Authentication
-   * templates (Meta's OTP category) also carry the code on their copy-code button. Not stored in the inbox.
-   */
-  async sendCode(templateId: string, to: string, code: string) {
-    const { cfg, t } = await this.db.tenant(async (tx) => ({ cfg: await this.config(tx), t: await tx.messageTemplate.findFirst({ where: { id: templateId, channel: 'whatsapp', isArchived: false } }) }));
-    if (!cfg || !t) throw new BadRequestException({ code: 'WHATSAPP_CODE_OFF', message: 'WhatsApp sign-in codes are not set up' });
-    const components: Record<string, unknown>[] = [{ type: 'body', parameters: [{ type: 'text', text: code }] }];
-    if (t.category === 'authentication') components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] });
-    return this.graph(cfg, { to: toWaId(to), type: 'template', template: { name: t.name, language: { code: t.language }, components } });
   }
 
   /** Stores the message as queued, sends it, then records sent (with WhatsApp's id) or failed (with the reason). */

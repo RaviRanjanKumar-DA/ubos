@@ -15,3 +15,6 @@ storage/
 dist-cpanel/
 dist-seed/
 packages/database/prisma/schema.cpanel.prisma
+
+# Browser extension zip (scripts/build-extension.mjs, made at web build)
+apps/web/public/downloads/
