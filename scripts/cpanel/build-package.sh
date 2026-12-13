@@ -3,6 +3,7 @@
 # Run on Linux x64 (or WSL) from the repo root after `npm ci`. See docs/DEPLOY_CPANEL.md.
 #
 #   WEB_URL=https://ubos.example.com API_URL=https://ubos-api.example.com bash scripts/cpanel/build-package.sh
+#   (optional SITE_URL=https://... when the public website address differs from WEB_URL)
 #
 # Output: dist-cpanel/ubos-app.zip with this layout (unzip it in the cPanel home folder, NOT in a website folder):
 #   ubos-app/
@@ -32,7 +33,9 @@ trap 'rm -f "$ROOT/$CPANEL_SCHEMA"; (cd "$ROOT" && npm run generate -w @ubos/dat
 (cd packages/database && npx prisma generate --schema prisma/schema.cpanel.prisma >/dev/null)
 npm run build -w @ubos/database >/dev/null
 npm run build -w @ubos/api >/dev/null
-NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_TELEMETRY_DISABLED=1 npm run build -w @ubos/web >/dev/null
+# NEXT_PUBLIC_* values are fixed at build time: the site address feeds canonical links, sitemap.xml and robots.txt.
+NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_TELEMETRY_DISABLED=1 \
+  npm run build -w @ubos/web >/dev/null
 
 rm -rf "$OUT" && mkdir -p "$PKG/apps/api/dist" "$PKG/node_modules"
 

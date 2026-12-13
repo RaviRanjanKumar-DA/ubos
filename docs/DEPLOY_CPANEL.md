@@ -77,3 +77,16 @@ Setup, once:
 
 Rolling back: cPanel → Git Version Control → Manage → check out an older commit of `deploy` and deploy it, or revert on
 `main`. Migrations only move forward, so roll back code only to builds that share the same database schema.
+
+## Moving to another domain or cPanel account
+
+1. New account: database, three users, `.env`, both Node apps, cron, exactly as above, with the new paths
+   (`STORAGE_DIR`, `CPANEL_HOME`) and URLs (`WEB_ORIGIN`, `API_PUBLIC_URL`, `NEXT_PUBLIC_API_URL`).
+2. GitHub → repository Variables `CPANEL_WEB_URL`, `CPANEL_API_URL`, `CPANEL_HOME`, `CPANEL_USER`, and a new
+   `CPANEL_API_TOKEN` from the new account. The web address is built into the package (API address, canonical links,
+   sitemap), so run the workflow again after changing them.
+3. Keeping data: copy it before the first `setup-db --seed` (data-only dump from the old database into the new one,
+   after `setup-db` without `--seed` has created the tables), copy `storage/`, and keep the same `ENCRYPTION_KEY`
+   (2FA secrets and integration keys are encrypted with it).
+4. OAuth apps (Google, Microsoft, Zoho, Meta): add the new callback URLs (`<API>/oauth/google/callback`,
+   `<API>/oauth/microsoft/callback`, `<API>/connect/zoho/callback`) before switching.
