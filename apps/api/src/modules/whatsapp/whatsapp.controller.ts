@@ -15,7 +15,7 @@ import { toWaId, windowOpen, WhatsAppService } from './whatsapp.service';
 const Variable = z.string().regex(/^(name|mobile|city|owner|cf:[a-z][a-z0-9_]*|text:.{1,60})$/, 'Use name, mobile, city, owner, cf:<field> or text:<fixed text>');
 const TemplateBody = z.object({
   name: z.string().trim().regex(/^[a-z0-9_]{1,512}$/, 'Use the template name exactly as approved (lowercase, digits, _)'), language: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/).default('en'),
-  category: z.enum(['marketing', 'utility']).default('marketing'), body: z.string().trim().min(1).max(1024), variables: z.array(Variable).max(10).default([]),
+  category: z.enum(['marketing', 'utility', 'authentication']).default('marketing'), body: z.string().trim().min(1).max(1024), variables: z.array(Variable).max(10).default([]),
 });
 const ListQuery = z.object({ view: z.enum(['mine', 'unassigned', 'all']).default('all'), q: z.string().trim().max(60).optional(), channel: z.enum(['all', 'whatsapp', 'messenger', 'instagram', 'webchat']).default('all') });
 

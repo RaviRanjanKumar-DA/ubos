@@ -80,6 +80,8 @@ export const hi: Record<string, string> = {
   'Security centre': 'सुरक्षा केंद्र',
   'Send me a code on WhatsApp': 'मुझे WhatsApp पर कोड भेजें',
   'Sign in with a WhatsApp code': 'WhatsApp कोड से साइन इन करें',
+  'Send me a code by SMS': 'मुझे SMS से कोड भेजें',
+  'Sign in with an SMS code': 'SMS कोड से साइन इन करें',
   'Mobile number on your UBOS account': 'आपके UBOS अकाउंट का मोबाइल नंबर',
   'Compliance (ISO 27001)': 'अनुपालन (ISO 27001)',
   'Setup Guide': 'सेटअप गाइड',

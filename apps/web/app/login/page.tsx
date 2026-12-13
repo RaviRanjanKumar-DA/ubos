@@ -38,7 +38,7 @@ function LoginForm() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
-  const [channel, setChannel] = useState<'email' | 'whatsapp'>('email');
+  const [channel, setChannel] = useState<'email' | 'whatsapp' | 'sms'>('email');
   const [mobile, setMobile] = useState('');
   const [code, setCode] = useState('');
   const [mfaToken, setMfaToken] = useState('');
@@ -105,8 +105,8 @@ function LoginForm() {
   const requestCode = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const r = channel === 'whatsapp'
-        ? await api<{ message: string }>('/api/v1/auth/whatsapp-code/request', { method: 'POST', tenant: org, body: { mobile } })
+      const r = channel !== 'email'
+        ? await api<{ message: string }>(`/api/v1/auth/${channel}-code/request`, { method: 'POST', tenant: org, body: { mobile } })
         : await api<{ message: string }>('/api/v1/auth/email-code/request', { method: 'POST', tenant: org, body: { email } });
       setNotice(r.message);
       setCode('');
@@ -114,8 +114,8 @@ function LoginForm() {
   };
   const verifyCode = (e: React.FormEvent) => {
     e.preventDefault();
-    run(async () => done(channel === 'whatsapp'
-      ? await api<LoginResponse>('/api/v1/auth/whatsapp-code/verify', { method: 'POST', tenant: org, body: { mobile, code } })
+    run(async () => done(channel !== 'email'
+      ? await api<LoginResponse>(`/api/v1/auth/${channel}-code/verify`, { method: 'POST', tenant: org, body: { mobile, code } })
       : await api<LoginResponse>('/api/v1/auth/email-code/verify', { method: 'POST', tenant: org, body: { email, code } })));
   };
   const verifyMfa = (e: React.FormEvent) => {
@@ -132,6 +132,7 @@ function LoginForm() {
     setError('');
     if (methods.includes('email_code')) { setChannel('email'); setStep('code'); setNotice(''); return; }
     if (methods.includes('whatsapp_code')) { setChannel('whatsapp'); setStep('code'); setNotice(''); return; }
+    if (methods.includes('sms_code')) { setChannel('sms'); setStep('code'); setNotice(''); return; }
     setNotice(t('Ask your organization admin to reset your password (Users → Reset password). You will get a temporary password to change after signing in.'));
   };
 
@@ -196,15 +197,20 @@ function LoginForm() {
               {t('Send me a code on WhatsApp')}
             </button>
           )}
+          {methods.includes('sms_code') && (
+            <button type="button" className="btn ghost" style={{ ...full, marginTop: 8 }} onClick={() => { setChannel('sms'); setStep('code'); setNotice(''); setError(''); }}>
+              {t('Send me a code by SMS')}
+            </button>
+          )}
         </>
       )}
 
       {step === 'code' && (
         <>
-          <h2>{channel === 'whatsapp' ? t('Sign in with a WhatsApp code') : t('Sign in with an email code')}</h2>
+          <h2>{channel === 'whatsapp' ? t('Sign in with a WhatsApp code') : channel === 'sms' ? t('Sign in with an SMS code') : t('Sign in with an email code')}</h2>
           {notice && <div className="notice">{notice}</div>}
           <form onSubmit={notice ? verifyCode : requestCode}>
-            {channel === 'whatsapp' ? (
+            {channel !== 'email' ? (
               <div className="field">
                 <label htmlFor="mo">{t('Mobile number on your UBOS account')}</label>
                 <input id="mo" className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" maxLength={20} value={mobile} onChange={(e) => setMobile(e.target.value)} required autoFocus={!notice} />

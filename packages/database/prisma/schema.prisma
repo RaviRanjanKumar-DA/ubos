@@ -185,6 +185,7 @@ model OrganizationSetting {
   loginMethods             String[] @default(["password", "google", "microsoft", "email_code"])
   whatsappOtpTemplate      String   @default("ubos_login_code") // approved WhatsApp "authentication" template for sign-in codes
   whatsappOtpLanguage      String   @default("en")
+  loginSmsTemplateId       String? // sign-in code by SMS: a DLT template with one {#var#} = the code
   allowedEmailDomains      String[] @default([]) // empty = any domain (for Google / Microsoft / email-code login)
   leadIdentifier           String   @default("mobile") // Lead ID: the unique key that identifies a customer — mobile | email
   maxFailedLogins          Int      @default(5)

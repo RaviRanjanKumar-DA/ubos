@@ -76,7 +76,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         store = Store(this); queue = Queue(this)
-        if (store.token == null) { startActivity(Intent(this, PairActivity::class.java)); finish(); return }
+        if (store.token == null || store.expired()) { signOut(); return }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val head = column(14).apply { setBackgroundColor(Ui.brand) }
         val top = row()
@@ -117,7 +117,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); front = true; opening = false
-        if (store.token == null) { startActivity(Intent(this, PairActivity::class.java)); finish(); return }
+        if (store.token == null || store.expired()) { signOut(); return }
         updateBanner(); header(); render(); handler.post(tick)
         if (tab == "home") loadStats()
     }
@@ -128,7 +128,7 @@ class MainActivity : Activity() {
             var problem: String? = null
             var dial: org.json.JSONArray? = null
             try { dial = Sync(this).all() }
-            catch (e: ApiError) { problem = e.message; if (e.code == "DEVICE_REVOKED") { runOnUiThread { startActivity(Intent(this, PairActivity::class.java)); finish() }; return@thread } }
+            catch (e: ApiError) { problem = e.message; if (e.code == "DEVICE_REVOKED") { runOnUiThread { signOut() }; return@thread } }
             catch (_: Exception) { problem = "No connection. Calls are saved on this phone." }
             runOnUiThread {
                 if (!front) return@runOnUiThread // a pass that finished after another screen opened
@@ -445,15 +445,22 @@ class MainActivity : Activity() {
         box.addView(gap(outline("Sync now") { toast("Syncing…"); refresh() }, 8))
         box.addView(gap(outline("Allow calling, call log and recordings") { askPermissions() }, 8))
         box.addView(section("PHONE"))
-        box.addView(outline("Disconnect this phone") {
-            android.app.AlertDialog.Builder(this).setTitle("Disconnect this phone?").setMessage("Calls stop reaching UBOS until you connect again.").setNegativeButton("Go back", null)
-                .setPositiveButton("Disconnect") { _, _ -> store.unpair(); startActivity(Intent(this, PairActivity::class.java)); finish() }.show()
-        })
+        box.addView(label(if (store.signedInUntil > 0) "Signed in until " + Ist.dateTime(store.signedInUntil) + " (remember my login was off)" else "Stays signed in on this phone", 13f, Ui.muted))
+        box.addView(gap(outline("Log out") {
+            android.app.AlertDialog.Builder(this).setTitle("Log out of UBOS?").setMessage("Calls stop reaching UBOS until you log in again.").setNegativeButton("Go back", null)
+                .setPositiveButton("Log out") { _, _ -> signOut() }.show()
+        }, 8))
         box.addView(gap(label("UBOS phone app $APP_VERSION", 12f, Ui.muted), 16))
         return scroll(box)
     }
 
     // ── Actions ──
+
+    /** Ends this phone's sign-in on the server too (best effort), then shows the login screen. */
+    private fun signOut() {
+        Sync(applicationContext).signOut()
+        startActivity(Intent(this, LoginActivity::class.java)); finish()
+    }
 
     private fun openLead(id: String) = startActivity(Intent(this, LeadActivity::class.java).putExtra("id", id))
     private fun addLead() {

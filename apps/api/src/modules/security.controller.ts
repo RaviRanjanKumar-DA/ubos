@@ -18,7 +18,8 @@ const SecurityBody = z.object({
   sessionIdleMinutes: z.number().int().min(5).max(7 * 24 * 60),
   ipAllowlist: z.array(z.string().trim().regex(IP_ENTRY, 'Use an IP like 203.0.113.10 or a range like 203.0.113.0/24')).max(50),
   require2faRoles: z.array(z.string().trim().min(1).max(60)).max(50),
-  loginMethods: z.array(z.enum(['password', 'google', 'microsoft', 'email_code', 'whatsapp_code'])).min(1, 'Keep at least one sign-in method'),
+  loginMethods: z.array(z.enum(['password', 'google', 'microsoft', 'email_code', 'whatsapp_code', 'sms_code'])).min(1, 'Keep at least one sign-in method'),
+  loginSmsTemplateId: z.string().uuid().nullable().optional(),
   allowedEmailDomains: z.array(z.string().trim().toLowerCase().regex(/^@?[a-z0-9.-]+\.[a-z]{2,}$/, 'Use a domain like company.com')).max(20),
   maxFailedLogins: z.number().int().min(3).max(20),
   lockMinutes: z.number().int().min(1).max(24 * 60),
@@ -32,6 +33,11 @@ export async function whatsappConnected(tx: Tx) {
   return !!(await tx.integrationConnection.findFirst({ where: { key: 'whatsapp', workspaceId: null, status: 'active' }, select: { id: true } }));
 }
 
+/** The organization's SMS (DLT) gateway is connected (needed to send sign-in codes by SMS). */
+export async function smsConnected(tx: Tx) {
+  return !!(await tx.integrationConnection.findFirst({ where: { key: 'sms_dlt', workspaceId: null, status: 'active' }, select: { id: true } }));
+}
+
 @Controller('api/v1')
 export class SecurityController {
   constructor(private db: DbService) {}
@@ -39,15 +45,18 @@ export class SecurityController {
   @Get('settings/security')
   @RequirePermission('org.security.manage', 'ORGANIZATION')
   async get(@Req() req: Request) {
-    const { settings, roles } = await this.db.tenant(async (tx) => ({
+    const { settings, roles, templates } = await this.db.tenant(async (tx) => ({
       settings: (await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } })) ?? { ...DEFAULT_SETTINGS },
       roles: await tx.role.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+      templates: await tx.messageTemplate.findMany({ where: { channel: 'sms', isArchived: false }, select: { id: true, name: true, language: true }, orderBy: { name: 'asc' } }),
     }));
     return {
       settings,
       roles: roles.map((r) => r.name),
       yourIp: normalizeIp(req.ip),
-      providers: { google: oauthConfigured('google'), microsoft: oauthConfigured('microsoft'), whatsapp: await this.db.tenant((tx) => whatsappConnected(tx)) },
+      providers: { google: oauthConfigured('google'), microsoft: oauthConfigured('microsoft'), whatsapp: await this.db.tenant((tx) => whatsappConnected(tx)), sms: await this.db.tenant((tx) => smsConnected(tx)) },
+      // SMS templates that can carry a sign-in code (SMS code login).
+      smsTemplates: templates,
     };
   }
 
@@ -64,6 +73,12 @@ export class SecurityController {
     return this.db.tenant(async (tx) => {
       if (input.loginMethods.includes('whatsapp_code') && !(await whatsappConnected(tx))) {
         throw new BadRequestException({ code: 'WHATSAPP_NOT_CONNECTED', message: 'Connect your WhatsApp Business number in Apps first, then switch on sign-in with a WhatsApp code' });
+      }
+      if (input.loginSmsTemplateId && !(await tx.messageTemplate.findFirst({ where: { id: input.loginSmsTemplateId, channel: 'sms', isArchived: false }, select: { id: true } }))) {
+        throw new BadRequestException({ code: 'INVALID_TEMPLATE', message: 'Choose an active SMS template for sign-in codes' });
+      }
+      if (input.loginMethods.includes('sms_code') && (!input.loginSmsTemplateId || !(await smsConnected(tx)))) {
+        throw new BadRequestException({ code: 'SMS_NOT_CONNECTED', message: 'Connect your SMS gateway in Apps and choose the SMS template for codes, then switch on sign-in with an SMS code' });
       }
       const old = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
       const saved = await tx.organizationSetting.upsert({

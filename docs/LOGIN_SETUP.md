@@ -40,6 +40,28 @@ Until it is done, these buttons stay hidden and everything else works (password,
 Works out of the box locally. Codes go to the local mailbox at http://localhost:8025 (Mailpit), and no real email is sent.
 At go-live, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` to a real mail service.
 
+## Code by WhatsApp or SMS (phone app and web)
+
+People sign in with the mobile number saved on their UBOS profile and a 6-digit code (10 minutes, 3 codes per 15 minutes).
+
+1. Connect **Integrations → WhatsApp Cloud API** and/or **Integrations → SMS (DLT)**.
+2. Templates that carry the code:
+   - WhatsApp: an approved template of category **Authentication** in WhatsApp Manager (Meta adds the copy-code button). Its name and language go in Security Policy (default `ubos_login_code`, `en`).
+   - SMS: in Outreach → Templates, a DLT-registered template with one `{#var#}` for the code, e.g. `{#var#} is your UBOS sign-in code. Do not share it.`
+3. **Settings → Security Policy**: tick *One-time code sent on WhatsApp* and/or *One-time code sent by SMS* (pick the SMS template), save.
+
+The website and the phone app then offer the code by WhatsApp and/or SMS (`/api/v1/auth/whatsapp-code/*`, `/api/v1/auth/sms-code/*`).
+If a code cannot be sent, the person sees the usual "code sent" reply (so numbers cannot be probed) and the failure is in
+the audit log (`auth.whatsapp_code_failed` / `auth.sms_code_failed`). After an admin changes someone's mobile number, codes
+to the new number start after 24 hours.
+
+## Google in the phone app
+
+Uses the same Google client and redirect URI as the website: no extra set-up. The app opens
+`/oauth/google/start?tenant=<org>&app=<challenge>` in the browser; after Google, the browser returns to the app
+(`ubos://login`) with a one-time token that only the app that started the sign-in can redeem (`POST /mobile/v1/pair/app`
+with its secret). No browser session is created.
+
 ## At go-live
 
 Add the production redirect URIs, e.g. `https://api.yourdomain.com/oauth/google/callback`, publish the Google consent screen, and set `API_PUBLIC_URL`, `WEB_ORIGIN` and `COOKIE_SECURE=true`.

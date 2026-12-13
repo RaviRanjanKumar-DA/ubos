@@ -17,12 +17,13 @@ import { timingSafeEqual } from 'node:crypto';
 import { normalizeMobile } from '@ubos/shared';
 import { rateLimit } from '../common/rate-limit';
 import { WhatsAppService } from './whatsapp/whatsapp.service';
-import { whatsappConnected } from './security.controller';
+import { smsConnected, whatsappConnected } from './security.controller';
 import { authTransaction, CommitThenThrow, TenantLoginService } from '../auth/login.service';
 import { Mailer } from '../auth/mailer';
 import { SessionService } from '../auth/sessions';
 import { oauthConfigured } from '../auth/oauth.controller';
 import { authThrottle } from '../common/rate-limit';
+import { MessagingService } from './messaging/messaging.service';
 
 authenticator.options = { window: 1 };
 
@@ -33,10 +34,11 @@ const LoginBody = z.object({
 });
 const CodeRequest = z.object({ email: z.string().email() });
 const CodeVerify = z.object({ email: z.string().email(), code: z.string().regex(/^\d{6}$/) });
-const WaRequest = z.object({ mobile: z.string().trim().min(8).max(20) });
-const WaVerify = z.object({ mobile: z.string().trim().min(8).max(20), code: z.string().regex(/^\d{6}$/) });
-const WA_GENERIC = { sent: true, message: 'If this number belongs to an active user, a 6-digit code has been sent on WhatsApp.' };
-/** After an admin changes someone's mobile, WhatsApp codes wait a day (so a changed number cannot take over an account at once). */
+const MobileCodeRequest = z.object({ mobile: z.string().trim().min(8).max(20) });
+const MobileCodeVerify = z.object({ mobile: z.string().trim().min(8).max(20), code: z.string().regex(/^\d{6}$/) });
+type MobileChannel = 'whatsapp' | 'sms';
+const MOBILE_CODE = { whatsapp: { method: 'whatsapp_code', by: 'on WhatsApp' }, sms: { method: 'sms_code', by: 'by SMS' } } as const;
+/** After an admin changes someone's mobile, WhatsApp / SMS codes wait a day (so a changed number cannot take over an account at once). */
 const MOBILE_COOLDOWN_MS = 24 * 3_600_000;
 const MfaVerify = z.object({ mfaToken: z.string().min(10), code: z.string().regex(/^\d{6}$/) });
 const TotpCode = z.object({ code: z.string().regex(/^\d{6}$/) });
@@ -70,6 +72,7 @@ export class AuthController {
     private login: TenantLoginService,
     private sessions: SessionService,
     private mailer: Mailer,
+    private messaging: MessagingService,
     private whatsapp: WhatsAppService,
   ) {}
 
@@ -81,8 +84,10 @@ export class AuthController {
     return {
       organization: ctx().tenant!.name,
       methods: await this.db.tenant(async (tx) => {
+        // A code to the mobile number is offered only when its channel is connected (and, for SMS, a template is chosen).
         const wa = s.loginMethods.includes('whatsapp_code') && await whatsappConnected(tx);
-        return s.loginMethods.filter((m) => m === 'password' || m === 'email_code' || (m === 'whatsapp_code' ? wa : oauthConfigured(m)));
+        const sms = s.loginMethods.includes('sms_code') && !!s.loginSmsTemplateId && await smsConnected(tx);
+        return s.loginMethods.filter((m) => m === 'password' || m === 'email_code' || (m === 'whatsapp_code' ? wa : m === 'sms_code' ? sms : oauthConfigured(m)));
       }),
     };
   }
@@ -165,7 +170,7 @@ export class AuthController {
       if (!user) throw invalid;
       this.login.assertNotLocked(user);
       const entry = await tx.loginCode.findFirst({
-        where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } },
+        where: { userId: user.id, channel: 'email', usedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: 'desc' },
       });
       if (!entry || entry.attempts >= 5) throw invalid;
@@ -178,67 +183,101 @@ export class AuthController {
     });
   }
 
-  /** Step 1 of "Sign in with a WhatsApp code": sent from the organization's own WhatsApp Business number. Same reply either way. */
+  /**
+   * Step 1 of "Sign in with a code on WhatsApp / SMS" (web and phone app): the code goes to the mobile number saved on
+   * the user, from the organization's own WhatsApp Business number or SMS gateway. Same reply either way.
+   */
   @Public()
   @Post('whatsapp-code/request')
   @HttpCode(200)
-  async requestWaCode(@Body() body: unknown, @Req() req: Request) {
-    const input = parse(WaRequest, body);
-    authThrottle('wa-req-ip', req.ip, 30);
+  requestWaCode(@Body() body: unknown, @Req() req: Request) {
+    return this.requestMobileCode('whatsapp', body, req);
+  }
+
+  @Public()
+  @Post('whatsapp-code/verify')
+  @HttpCode(200)
+  verifyWaCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.verifyMobileCode('whatsapp', body, req, res);
+  }
+
+  @Public()
+  @Post('sms-code/request')
+  @HttpCode(200)
+  requestSmsCode(@Body() body: unknown, @Req() req: Request) {
+    return this.requestMobileCode('sms', body, req);
+  }
+
+  @Public()
+  @Post('sms-code/verify')
+  @HttpCode(200)
+  verifySmsCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.verifyMobileCode('sms', body, req, res);
+  }
+
+  private async requestMobileCode(channel: MobileChannel, body: unknown, req: Request) {
+    const input = parse(MobileCodeRequest, body);
+    authThrottle(`${channel}-req-ip`, req.ip, 30);
     const mobile = normalizeMobile(input.mobile);
     if (!mobile) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Enter your mobile number with country code, e.g. +91 98765 43210' });
-    rateLimit(`wa-req-mobile:${mobile}`, 3); // per number, also in development
+    rateLimit(`${channel}-req-mobile:${mobile}`, 3); // per number, also in development
     const org = ctx().tenant!;
+    const method = MOBILE_CODE[channel].method;
     const job = await this.db.tenant(async (tx) => {
       const settings = await this.login.settings(tx, org.id);
-      this.login.assertMethodAllowed(settings, 'whatsapp_code');
-      const cfg = await this.whatsapp.config(tx);
-      if (!cfg) return null;
+      this.login.assertMethodAllowed(settings, method);
+      // WhatsApp: the connected Business number and its approved authentication template. SMS: the chosen DLT template.
+      const wa = channel === 'whatsapp' ? await this.whatsapp.config(tx) : null;
+      if (channel === 'whatsapp' ? !wa : !settings.loginSmsTemplateId) return null;
       const user = await tx.user.findFirst({ where: { mobile, isActive: true } });
       if (!user || (user.lockedUntil && user.lockedUntil > new Date())) return null;
       if (user.mobileChangedAt && Date.now() - user.mobileChangedAt.getTime() < MOBILE_COOLDOWN_MS) return null;
       const recent = await tx.loginCode.count({ where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 15 * 60_000) } } });
       if (recent >= 3) return null; // 3 codes per 15 minutes, all channels together
       const code = randomCode();
-      await tx.loginCode.create({ data: { tenantId: org.id, userId: user.id, channel: 'whatsapp', codeHash: keyedHash(`login:${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) } });
-      return { cfg, waId: mobile.replace(/[^\d]/g, ''), code, template: ('whatsappOtpTemplate' in settings ? settings.whatsappOtpTemplate : null) ?? 'ubos_login_code', language: ('whatsappOtpLanguage' in settings ? settings.whatsappOtpLanguage : null) ?? 'en', userId: user.id };
+      await tx.loginCode.create({ data: { tenantId: org.id, userId: user.id, channel, codeHash: keyedHash(`login:${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) } });
+      return {
+        code, userId: user.id, wa, smsTemplateId: settings.loginSmsTemplateId,
+        template: ('whatsappOtpTemplate' in settings ? settings.whatsappOtpTemplate : null) ?? 'ubos_login_code',
+        language: ('whatsappOtpLanguage' in settings ? settings.whatsappOtpLanguage : null) ?? 'en',
+      };
     });
     if (job) {
-      try { await this.whatsapp.sendAuthCode(job.cfg, job.waId, job.template, job.language, job.code); }
-      catch (e) {
+      try {
+        if (job.wa) await this.whatsapp.sendAuthCode(job.wa, mobile.replace(/[^\d]/g, ''), job.template, job.language, job.code);
+        else await this.messaging.sendCodeSms(job.smsTemplateId!, mobile, job.code);
+      } catch (e) {
         // The reply stays the same (no account discovery); the admin sees why in the audit log.
-        await this.db.tenant((tx) => this.db.audit(tx, { entity: 'user', entityId: job.userId, action: 'auth.whatsapp_code_failed', actorType: 'system', newValue: { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }));
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: 'user', entityId: job.userId, action: `auth.${channel}_code_failed`, actorType: 'system', newValue: { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }));
       }
     }
-    return WA_GENERIC;
+    return { sent: true, message: `If this number belongs to an active user, a 6-digit code has been sent ${MOBILE_CODE[channel].by}.` };
   }
 
-  @Public()
-  @Post('whatsapp-code/verify')
-  @HttpCode(200)
-  async verifyWaCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const input = parse(WaVerify, body);
-    authThrottle('wa-verify-ip', req.ip, 60);
+  private async verifyMobileCode(channel: MobileChannel, body: unknown, req: Request, res: Response) {
+    const input = parse(MobileCodeVerify, body);
+    authThrottle(`${channel}-verify-ip`, req.ip, 60);
     const mobile = normalizeMobile(input.mobile);
+    const method = MOBILE_CODE[channel].method;
     const invalid = new UnauthorizedException({ code: 'INVALID_CODE', message: 'Wrong or expired code' });
     if (!mobile) throw invalid;
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
       const settings = await this.login.settings(tx, tenantId());
-      this.login.assertMethodAllowed(settings, 'whatsapp_code');
+      this.login.assertMethodAllowed(settings, method);
       const user = await tx.user.findFirst({ where: { mobile } });
       if (!user) throw invalid;
       this.login.assertNotLocked(user);
-      const entry = await tx.loginCode.findFirst({ where: { userId: user.id, channel: 'whatsapp', usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
+      const entry = await tx.loginCode.findFirst({ where: { userId: user.id, channel, usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
       if (!entry || entry.attempts >= 5) throw invalid;
       const want = Buffer.from(entry.codeHash), got = Buffer.from(keyedHash(`login:${user.id}:${input.code}`));
       if (want.length !== got.length || !timingSafeEqual(want, got)) {
         await tx.loginCode.update({ where: { id: entry.id }, data: { attempts: { increment: 1 } } });
-        return this.login.registerFailure(tx, user, settings, req, 'whatsapp_code', invalid);
+        return this.login.registerFailure(tx, user, settings, req, method, invalid);
       }
       // Claimed once, even if two requests race.
       const claimed = await tx.loginCode.updateMany({ where: { id: entry.id, usedAt: null }, data: { usedAt: new Date() } });
       if (!claimed.count) throw invalid;
-      return this.login.complete(tx, user, 'whatsapp_code', req, res);
+      return this.login.complete(tx, user, method, req, res);
     });
   }
 
