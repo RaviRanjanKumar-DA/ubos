@@ -11,5 +11,5 @@ Disallow: /chat/
 Disallow: /b/*/cancel/
 Disallow: /e/*/t/
 
-Host: http://localhost:3030
-Sitemap: http://localhost:3030/sitemap.xml
+Host: https://ubos.cosmiccount.com
+Sitemap: https://ubos.cosmiccount.com/sitemap.xml
