@@ -11,5 +11,5 @@ Disallow: /chat/
 Disallow: /b/*/cancel/
 Disallow: /e/*/t/
 
-Host: https://ubos.cosmiccount.com
-Sitemap: https://ubos.cosmiccount.com/sitemap.xml
+Host: https://ubos.in
+Sitemap: https://ubos.in/sitemap.xml

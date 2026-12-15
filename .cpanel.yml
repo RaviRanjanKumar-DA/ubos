@@ -1,8 +1,8 @@
 ---
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/cosmicco/ubos-app
-    - export NODEBIN=$(ls -d /home/cosmicco/nodevenv/ubos-app/apps/api/*/bin/node 2>/dev/null | sort -V | tail -1)
+    - export DEPLOYPATH=/home/ubos/ubos-app
+    - export NODEBIN=$(ls -d /home/ubos/nodevenv/ubos-app/apps/api/*/bin/node 2>/dev/null | sort -V | tail -1)
     - test -n "$NODEBIN" || { echo "Node.js app ubos-app/apps/api not found in Setup Node.js App"; exit 1; }
     - test -f $DEPLOYPATH/.env || { echo "$DEPLOYPATH/.env missing, create it first (docs/DEPLOY_CPANEL.md)"; exit 1; }
     - mkdir -p $DEPLOYPATH
