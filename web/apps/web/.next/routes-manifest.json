@@ -632,6 +632,12 @@
       "namedRegex": "^/app/ai(?:/)?$"
     },
     {
+      "page": "/app/ai-agents",
+      "regex": "^/app/ai\\-agents(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/ai\\-agents(?:/)?$"
+    },
+    {
       "page": "/app/ai-connections",
       "regex": "^/app/ai\\-connections(?:/)?$",
       "routeKeys": {},

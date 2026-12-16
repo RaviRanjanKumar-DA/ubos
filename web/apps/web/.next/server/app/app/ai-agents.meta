@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/ai-agents/layout,_N_T_/app/ai-agents/page,_N_T_/app/ai-agents"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/8f159927e62e6e1d41b232af8036c0ef4eff2d234f2412be0aecf6f79319e347/$/app/ai-agents",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/ai-agents/page"
+    },
+    "isFallback": false
+  }
+}
