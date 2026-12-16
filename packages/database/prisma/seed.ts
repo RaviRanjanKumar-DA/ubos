@@ -59,9 +59,18 @@ async function main() {
     ],
   });
 
+  // SEED_OWNER_EMAIL lets a hosted install sign in with a real address instead of owner@ubos.local.
+  const ownerEmail = (process.env.SEED_OWNER_EMAIL || 'owner@ubos.local').trim().toLowerCase();
   const owner = await prisma.platformUser.create({
-    data: { name: 'Platform Owner', email: 'owner@ubos.local', passwordHash: await bcrypt.hash(DEV_PASSWORD, 10), role: 'owner' },
+    data: { name: 'Platform Owner', email: ownerEmail, passwordHash: await bcrypt.hash(DEV_PASSWORD, 10), role: 'owner' },
   });
+
+  // SEED_MODE=clean (hosted installs): plans, permissions, products and the Platform Owner only. No demo
+  // organizations, users, leads or customers; the real organizations are created from the Platform Console.
+  if (process.env.SEED_MODE === 'clean') {
+    console.log(`Seed complete (clean): plans, permissions, products and Platform Owner ${ownerEmail}. No organizations.`);
+    return;
+  }
 
   // ── Tenant #1: your own company ──
   const own = await prisma.$transaction((tx) =>
