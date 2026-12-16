@@ -1943,6 +1943,7 @@ var require_permissions = __commonJS({
       "org.billing.manage": "Buy licences and services, see orders and transactions",
       "org.security.manage": "Security policy: login methods, 2FA rules, IP allow-list, session timeout",
       "org.sandbox.manage": "Make and remove a sandbox (test copy of the organization) and deploy its settings to live",
+      "org.apps.manage": "Install and remove marketplace apps, and build your own apps",
       "integrations.view": "View integrations",
       "integrations.manage": "Activate / deactivate integrations",
       "integrations.developer": "API keys and outgoing webhooks (organization-wide)",
@@ -7750,6 +7751,135 @@ var require_sandbox = __commonJS({
   }
 });
 
+// packages/shared/dist/marketplace.js
+var require_marketplace = __commonJS({
+  "packages/shared/dist/marketplace.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.eventText = exports2.scopeText = exports2.SETTING_KEY = exports2.APP_KEY = exports2.APP_LIMITS = exports2.APP_CATEGORIES = void 0;
+    exports2.manifestUrls = manifestUrls;
+    exports2.manifestProblems = manifestProblems;
+    exports2.checkAppSettings = checkAppSettings;
+    exports2.compareVersions = compareVersions;
+    exports2.updateAsks = updateAsks;
+    var developer_1 = require_developer();
+    exports2.APP_CATEGORIES = {
+      accounting: "Accounting",
+      communication: "Communication",
+      marketing: "Marketing",
+      productivity: "Productivity",
+      reporting: "Reports",
+      sales: "Sales",
+      support: "Support",
+      other: "Other"
+    };
+    exports2.APP_LIMITS = { settings: 10, actions: 5, appsPerOrganization: 20, settingLength: 500 };
+    exports2.APP_KEY = /^[a-z][a-z0-9-]{2,39}$/;
+    exports2.SETTING_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+    function manifestUrls(m) {
+      return [m.webhookUrl, m.installUrl, m.uninstallUrl, m.leadTab?.url, ...m.leadActions.map((a) => a.url)].filter((u) => !!u);
+    }
+    function manifestProblems(m, httpOk = false) {
+      const out = [];
+      const scopes = new Set(Object.keys(developer_1.API_SCOPES));
+      const events = new Set(Object.keys(developer_1.WEBHOOK_EVENTS));
+      for (const s of m.scopes)
+        if (!scopes.has(s))
+          out.push(`Unknown permission ${s}`);
+      for (const e of m.events)
+        if (!events.has(e))
+          out.push(`Unknown event ${e}`);
+      if (m.events.length && !m.webhookUrl)
+        out.push("Events need a webhook address");
+      if ((m.leadTab || m.leadActions.length) && !m.scopes.includes("leads:read"))
+        out.push("A lead tab or lead buttons need the leads:read permission");
+      for (const u of manifestUrls(m)) {
+        let url = null;
+        try {
+          url = new URL(u);
+        } catch {
+        }
+        if (!url || !(url.protocol === "https:" || httpOk && url.protocol === "http:"))
+          out.push(`${u} must be an https:// address`);
+        else if (url.username || url.password)
+          out.push(`${u} must not contain a user name or password`);
+      }
+      const keys = /* @__PURE__ */ new Set();
+      for (const s of m.settings) {
+        if (!exports2.SETTING_KEY.test(s.key))
+          out.push(`Setting key ${s.key} must be lowercase letters, digits and _`);
+        if (keys.has(s.key))
+          out.push(`Setting ${s.key} is listed twice`);
+        keys.add(s.key);
+        if (s.type === "select" && !s.options?.length)
+          out.push(`Setting ${s.key} needs options`);
+      }
+      if (m.settings.length > exports2.APP_LIMITS.settings)
+        out.push(`At most ${exports2.APP_LIMITS.settings} settings`);
+      if (m.leadActions.length > exports2.APP_LIMITS.actions)
+        out.push(`At most ${exports2.APP_LIMITS.actions} lead buttons`);
+      const actionKeys = new Set(m.leadActions.map((a) => a.key));
+      if (actionKeys.size !== m.leadActions.length)
+        out.push("Lead button keys must be different");
+      return out;
+    }
+    function checkAppSettings(defs, input, oldSecrets = {}) {
+      const plain = {};
+      const secrets = {};
+      const errors = [];
+      for (const d of defs) {
+        const v = input[d.key];
+        if (d.type === "checkbox") {
+          plain[d.key] = v === true;
+          continue;
+        }
+        const text = typeof v === "string" ? v.trim() : "";
+        if (text.length > exports2.APP_LIMITS.settingLength) {
+          errors.push(`${d.label} is too long`);
+          continue;
+        }
+        if (d.type === "secret") {
+          const value = text || oldSecrets[d.key] || "";
+          if (d.required && !value)
+            errors.push(`${d.label} is required`);
+          if (value)
+            secrets[d.key] = value;
+          continue;
+        }
+        if (d.type === "select" && text && !d.options?.includes(text)) {
+          errors.push(`${d.label}: choose one of the options`);
+          continue;
+        }
+        if (d.required && !text)
+          errors.push(`${d.label} is required`);
+        if (text)
+          plain[d.key] = text;
+      }
+      return { plain, secrets, errors };
+    }
+    function compareVersions(a, b) {
+      const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
+      const pb = b.split(".").map((x) => parseInt(x, 10) || 0);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+        if (d)
+          return d > 0 ? 1 : -1;
+      }
+      return 0;
+    }
+    function updateAsks(granted, next) {
+      return {
+        scopes: next.scopes.filter((s) => !granted.scopes.includes(s)),
+        events: next.events.filter((e) => !granted.events.includes(e))
+      };
+    }
+    var scopeText = (s) => developer_1.API_SCOPES[s] ?? s;
+    exports2.scopeText = scopeText;
+    var eventText = (e) => developer_1.WEBHOOK_EVENTS[e] ?? e;
+    exports2.eventText = eventText;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -7824,6 +7954,7 @@ var require_dist = __commonJS({
     __exportStar(require_journeys(), exports2);
     __exportStar(require_stale_build(), exports2);
     __exportStar(require_sandbox(), exports2);
+    __exportStar(require_marketplace(), exports2);
   }
 });
 

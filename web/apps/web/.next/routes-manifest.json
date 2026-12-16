@@ -956,6 +956,12 @@
       "namedRegex": "^/app/lists(?:/)?$"
     },
     {
+      "page": "/app/marketplace",
+      "regex": "^/app/marketplace(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/marketplace(?:/)?$"
+    },
+    {
       "page": "/app/me/attendance",
       "regex": "^/app/me/attendance(?:/)?$",
       "routeKeys": {},

@@ -70443,6 +70443,7 @@ var require_permissions = __commonJS({
       "org.billing.manage": "Buy licences and services, see orders and transactions",
       "org.security.manage": "Security policy: login methods, 2FA rules, IP allow-list, session timeout",
       "org.sandbox.manage": "Make and remove a sandbox (test copy of the organization) and deploy its settings to live",
+      "org.apps.manage": "Install and remove marketplace apps, and build your own apps",
       "integrations.view": "View integrations",
       "integrations.manage": "Activate / deactivate integrations",
       "integrations.developer": "API keys and outgoing webhooks (organization-wide)",
@@ -76250,6 +76251,135 @@ var require_sandbox = __commonJS({
   }
 });
 
+// packages/shared/dist/marketplace.js
+var require_marketplace = __commonJS({
+  "packages/shared/dist/marketplace.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.eventText = exports2.scopeText = exports2.SETTING_KEY = exports2.APP_KEY = exports2.APP_LIMITS = exports2.APP_CATEGORIES = void 0;
+    exports2.manifestUrls = manifestUrls;
+    exports2.manifestProblems = manifestProblems;
+    exports2.checkAppSettings = checkAppSettings;
+    exports2.compareVersions = compareVersions;
+    exports2.updateAsks = updateAsks;
+    var developer_1 = require_developer();
+    exports2.APP_CATEGORIES = {
+      accounting: "Accounting",
+      communication: "Communication",
+      marketing: "Marketing",
+      productivity: "Productivity",
+      reporting: "Reports",
+      sales: "Sales",
+      support: "Support",
+      other: "Other"
+    };
+    exports2.APP_LIMITS = { settings: 10, actions: 5, appsPerOrganization: 20, settingLength: 500 };
+    exports2.APP_KEY = /^[a-z][a-z0-9-]{2,39}$/;
+    exports2.SETTING_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+    function manifestUrls(m) {
+      return [m.webhookUrl, m.installUrl, m.uninstallUrl, m.leadTab?.url, ...m.leadActions.map((a) => a.url)].filter((u) => !!u);
+    }
+    function manifestProblems(m, httpOk = false) {
+      const out = [];
+      const scopes = new Set(Object.keys(developer_1.API_SCOPES));
+      const events = new Set(Object.keys(developer_1.WEBHOOK_EVENTS));
+      for (const s of m.scopes)
+        if (!scopes.has(s))
+          out.push(`Unknown permission ${s}`);
+      for (const e of m.events)
+        if (!events.has(e))
+          out.push(`Unknown event ${e}`);
+      if (m.events.length && !m.webhookUrl)
+        out.push("Events need a webhook address");
+      if ((m.leadTab || m.leadActions.length) && !m.scopes.includes("leads:read"))
+        out.push("A lead tab or lead buttons need the leads:read permission");
+      for (const u of manifestUrls(m)) {
+        let url = null;
+        try {
+          url = new URL(u);
+        } catch {
+        }
+        if (!url || !(url.protocol === "https:" || httpOk && url.protocol === "http:"))
+          out.push(`${u} must be an https:// address`);
+        else if (url.username || url.password)
+          out.push(`${u} must not contain a user name or password`);
+      }
+      const keys = /* @__PURE__ */ new Set();
+      for (const s of m.settings) {
+        if (!exports2.SETTING_KEY.test(s.key))
+          out.push(`Setting key ${s.key} must be lowercase letters, digits and _`);
+        if (keys.has(s.key))
+          out.push(`Setting ${s.key} is listed twice`);
+        keys.add(s.key);
+        if (s.type === "select" && !s.options?.length)
+          out.push(`Setting ${s.key} needs options`);
+      }
+      if (m.settings.length > exports2.APP_LIMITS.settings)
+        out.push(`At most ${exports2.APP_LIMITS.settings} settings`);
+      if (m.leadActions.length > exports2.APP_LIMITS.actions)
+        out.push(`At most ${exports2.APP_LIMITS.actions} lead buttons`);
+      const actionKeys = new Set(m.leadActions.map((a) => a.key));
+      if (actionKeys.size !== m.leadActions.length)
+        out.push("Lead button keys must be different");
+      return out;
+    }
+    function checkAppSettings(defs, input, oldSecrets = {}) {
+      const plain = {};
+      const secrets = {};
+      const errors = [];
+      for (const d of defs) {
+        const v = input[d.key];
+        if (d.type === "checkbox") {
+          plain[d.key] = v === true;
+          continue;
+        }
+        const text = typeof v === "string" ? v.trim() : "";
+        if (text.length > exports2.APP_LIMITS.settingLength) {
+          errors.push(`${d.label} is too long`);
+          continue;
+        }
+        if (d.type === "secret") {
+          const value = text || oldSecrets[d.key] || "";
+          if (d.required && !value)
+            errors.push(`${d.label} is required`);
+          if (value)
+            secrets[d.key] = value;
+          continue;
+        }
+        if (d.type === "select" && text && !d.options?.includes(text)) {
+          errors.push(`${d.label}: choose one of the options`);
+          continue;
+        }
+        if (d.required && !text)
+          errors.push(`${d.label} is required`);
+        if (text)
+          plain[d.key] = text;
+      }
+      return { plain, secrets, errors };
+    }
+    function compareVersions(a, b) {
+      const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
+      const pb = b.split(".").map((x) => parseInt(x, 10) || 0);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+        if (d)
+          return d > 0 ? 1 : -1;
+      }
+      return 0;
+    }
+    function updateAsks(granted, next) {
+      return {
+        scopes: next.scopes.filter((s) => !granted.scopes.includes(s)),
+        events: next.events.filter((e) => !granted.events.includes(e))
+      };
+    }
+    var scopeText = (s) => developer_1.API_SCOPES[s] ?? s;
+    exports2.scopeText = scopeText;
+    var eventText = (e) => developer_1.WEBHOOK_EVENTS[e] ?? e;
+    exports2.eventText = eventText;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -76324,6 +76454,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_journeys(), exports2);
     __exportStar2(require_stale_build(), exports2);
     __exportStar2(require_sandbox(), exports2);
+    __exportStar2(require_marketplace(), exports2);
   }
 });
 
@@ -78663,6 +78794,7 @@ var require_sandbox2 = __commonJS({
           throw new Error(`Could not empty: ${failed.map((f) => f.name).join(", ")}`);
         pending = failed;
       }
+      await tx.$executeRawUnsafe('DELETE FROM "MarketApp" WHERE "ownerTenantId" = $1', sandboxId);
       await tx.tenant.update({ where: { id: sandboxId }, data: { status: "cancelled", statusChangedAt: /* @__PURE__ */ new Date(), sandboxExpiresAt: /* @__PURE__ */ new Date() } });
     }
     function createSandbox(client, input) {
@@ -115364,6 +115496,12 @@ var require_public_controller = __commonJS({
           throw new common_12.UnauthorizedException({ code: "API_KEY_INVALID", message: "This API key is not valid" });
         (0, context_12.ctx)().tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
         (0, integration_runtime_1.rateLimit)(`key:${key.id}`, 120);
+        if (key.appInstallId) {
+          const inst = await this.db.platform.appInstall.findFirst({ where: { id: key.appInstallId, tenantId: key.tenantId }, select: { status: true, appId: true } });
+          const app = inst ? await this.db.platform.marketApp.findUnique({ where: { id: inst.appId }, select: { status: true } }) : null;
+          if (!inst || inst.status !== "active" || !app || app.status === "suspended")
+            throw new common_12.ForbiddenException({ code: "APP_DISABLED", message: "This app is switched off in this organization" });
+        }
         if (scope && !key.scopes.includes(scope))
           throw new common_12.ForbiddenException({ code: "SCOPE_MISSING", message: `This key does not have the ${scope} scope` });
         if (!key.lastUsedAt || Date.now() - key.lastUsedAt.getTime() > 6e4)
@@ -169208,6 +169346,895 @@ var require_sandbox_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/marketplace/app-runtime.js
+var require_app_runtime = __commonJS({
+  "apps/api/dist/modules/marketplace/app-runtime.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.asManifest = exports2.AppBody = exports2.AppMeta = exports2.ManifestSchema = void 0;
+    exports2.checkManifest = checkManifest;
+    exports2.signature = signature;
+    exports2.contextToken = contextToken;
+    exports2.callApp = callApp;
+    var common_12 = require_common();
+    var crypto_12 = require("crypto");
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var crypto_22 = require_crypto();
+    var env_12 = require_env();
+    var ssrf_1 = require_ssrf();
+    var Url = zod_1.z.string().trim().url().max(500);
+    var Label = zod_1.z.string().trim().min(1).max(60);
+    exports2.ManifestSchema = zod_1.z.object({
+      scopes: zod_1.z.array(zod_1.z.enum(Object.keys(shared_12.API_SCOPES))).max(10).default([]),
+      events: zod_1.z.array(zod_1.z.enum(Object.keys(shared_12.WEBHOOK_EVENTS))).max(20).default([]),
+      webhookUrl: Url.nullable().optional(),
+      installUrl: Url.nullable().optional(),
+      uninstallUrl: Url.nullable().optional(),
+      settings: zod_1.z.array(zod_1.z.object({
+        key: zod_1.z.string().regex(shared_12.SETTING_KEY),
+        label: Label,
+        type: zod_1.z.enum(["text", "secret", "select", "checkbox"]),
+        options: zod_1.z.array(zod_1.z.string().trim().min(1).max(60)).max(30).optional(),
+        required: zod_1.z.boolean().optional(),
+        help: zod_1.z.string().trim().max(200).optional()
+      }).strict()).max(10).default([]),
+      leadTab: zod_1.z.object({ label: Label, url: Url }).strict().nullable().optional(),
+      leadActions: zod_1.z.array(zod_1.z.object({ key: zod_1.z.string().regex(shared_12.SETTING_KEY), label: Label, url: Url }).strict()).max(5).default([])
+    }).strict();
+    exports2.AppMeta = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(60),
+      tagline: zod_1.z.string().trim().min(5).max(120),
+      description: zod_1.z.string().trim().min(10).max(4e3),
+      publisher: zod_1.z.string().trim().min(2).max(80),
+      website: Url.refine((u) => /^https?:\/\//i.test(u)).nullable().optional(),
+      category: zod_1.z.enum(Object.keys(shared_12.APP_CATEGORIES)),
+      color: zod_1.z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#5b3fd6")
+    }).strict();
+    exports2.AppBody = exports2.AppMeta.extend({
+      key: zod_1.z.string().regex(shared_12.APP_KEY, "Use 3-40 lowercase letters, digits and -"),
+      version: zod_1.z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/, "Use a version like 1.0.0").default("1.0.0"),
+      manifest: exports2.ManifestSchema
+    }).strict();
+    async function checkManifest(m) {
+      const problems = (0, shared_12.manifestProblems)(m, (0, env_12.isDevMode)());
+      if (problems.length)
+        throw new common_12.BadRequestException({ code: "INVALID_MANIFEST", message: problems[0], details: { problems } });
+      const own = new Set([process.env.WEB_ORIGIN ?? "http://localhost:3030", process.env.API_PUBLIC_URL ?? "http://localhost:4000"].flatMap((x) => x.split(",")).map((x) => {
+        try {
+          return new URL(x.trim()).origin;
+        } catch {
+          return "";
+        }
+      }));
+      for (const u of (0, shared_12.manifestUrls)(m)) {
+        if (own.has(new URL(u).origin))
+          throw new common_12.BadRequestException({ code: "INVALID_MANIFEST", message: `${u} is a UBOS address; apps must use their own site`, details: { problems: ["App addresses must not be on UBOS"] } });
+        await (0, ssrf_1.assertPublicUrl)(u);
+      }
+    }
+    var asManifest = (v) => exports2.ManifestSchema.parse(v ?? {});
+    exports2.asManifest = asManifest;
+    function signature(secret, body, t = Math.floor(Date.now() / 1e3)) {
+      return `t=${t},v1=${(0, crypto_12.createHmac)("sha256", secret).update(`${t}.${body}`).digest("hex")}`;
+    }
+    function contextToken(secret, payload, ttlSec = 600) {
+      const body = Buffer.from(JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1e3) + ttlSec })).toString("base64url");
+      return `${body}.${(0, crypto_12.createHmac)("sha256", secret).update(body).digest("hex")}`;
+    }
+    async function callApp(url, secretEncrypted, payload, installId) {
+      const body = JSON.stringify(payload);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8e3);
+      try {
+        const res = await (0, ssrf_1.publicFetch)(url, {
+          method: "POST",
+          signal: ctrl.signal,
+          body,
+          headers: { "Content-Type": "application/json", "User-Agent": "UBOS-Apps/1.0", "X-UBOS-App-Install": installId, "X-UBOS-Signature": signature((0, crypto_22.decrypt)(secretEncrypted), body) }
+        });
+        const text = (await res.text()).slice(0, 4e3);
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch {
+        }
+        return { ok: res.ok, status: res.status, json };
+      } catch (e) {
+        if (e instanceof common_12.HttpException)
+          throw e;
+        return { ok: false, status: 0, json: null, error: e instanceof Error ? e.message : String(e) };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+});
+
+// apps/api/dist/modules/marketplace/apps.controller.js
+var require_apps_controller = __commonJS({
+  "apps/api/dist/modules/marketplace/apps.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.AppsController = exports2.visibleTo = void 0;
+    exports2.appCard = appCard;
+    exports2.rollOut = rollOut;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var rate_limit_12 = require_rate_limit();
+    var scope_1 = require_scope();
+    var crypto_12 = require_crypto();
+    var providers_1 = require_providers();
+    var app_runtime_1 = require_app_runtime();
+    var Install = zod_1.z.object({
+      accept: zod_1.z.literal(true, { errorMap: () => ({ message: "Agree to what the app may do" }) }),
+      settings: zod_1.z.record(zod_1.z.unknown()).default({}),
+      workspaceId: zod_1.z.string().uuid().nullable().default(null)
+    }).strict();
+    var Settings = zod_1.z.object({ settings: zod_1.z.record(zod_1.z.unknown()) }).strict();
+    var Accept = zod_1.z.object({ accept: zod_1.z.literal(true) }).strict();
+    var Action = zod_1.z.object({ installId: zod_1.z.string().uuid(), key: zod_1.z.string().min(1).max(40) }).strict();
+    var visibleTo = (tid) => ({ status: { not: "suspended" }, OR: [{ visibility: "public", publishedAt: { not: null } }, { ownerTenantId: tid }] });
+    exports2.visibleTo = visibleTo;
+    function appCard(a, tid) {
+      const m = (0, app_runtime_1.asManifest)(a.manifest);
+      return {
+        id: a.id,
+        key: a.key,
+        name: a.name,
+        tagline: a.tagline,
+        description: a.description,
+        publisher: a.publisher,
+        website: a.website,
+        category: a.category,
+        categoryLabel: shared_12.APP_CATEGORIES[a.category] ?? a.category,
+        color: a.color,
+        version: a.version,
+        installs: a.installs,
+        own: a.ownerTenantId === tid,
+        listed: a.visibility === "public" && !!a.publishedAt,
+        scopes: m.scopes.map((s) => ({ key: s, text: (0, shared_12.scopeText)(s) })),
+        events: m.events.map((e) => ({ key: e, text: (0, shared_12.eventText)(e) })),
+        settings: m.settings,
+        hasLeadTab: !!m.leadTab,
+        leadActions: m.leadActions.map((x) => x.label)
+      };
+    }
+    async function rollOut(db, app) {
+      const m = (0, app_runtime_1.asManifest)(app.manifest);
+      const installs = await db.platform.appInstall.findMany({ where: { appId: app.id } });
+      for (const i of installs) {
+        if ((0, shared_12.compareVersions)(app.version, i.version) <= 0)
+          continue;
+        const asks = (0, shared_12.updateAsks)(i, m);
+        if (asks.scopes.length || asks.events.length)
+          continue;
+        await db.platform.$transaction((tx) => applyVersion(tx, i, app, m));
+      }
+    }
+    async function applyVersion(tx, i, app, m) {
+      if (i.apiKeyId)
+        await tx.apiKey.updateMany({ where: { id: i.apiKeyId, tenantId: i.tenantId }, data: { scopes: m.scopes } });
+      let webhookId = i.webhookId;
+      if (webhookId && (!m.events.length || !m.webhookUrl)) {
+        await tx.webhookSubscription.updateMany({ where: { id: webhookId, tenantId: i.tenantId }, data: { isActive: false } });
+      } else if (webhookId)
+        await tx.webhookSubscription.updateMany({ where: { id: webhookId, tenantId: i.tenantId }, data: { url: m.webhookUrl, events: m.events, isActive: i.status === "active" } });
+      else if (m.events.length && m.webhookUrl)
+        webhookId = (await makeHook(tx, i.tenantId, app, m, i.workspaceId, i.installedById, i.id)).id;
+      await tx.appInstall.update({ where: { id: i.id }, data: { version: app.version, scopes: m.scopes, events: m.events, webhookId } });
+    }
+    async function makeHook(tx, tid, app, m, workspaceId, userId, installId) {
+      const secret = `whsec_${(0, crypto_12.randomToken)(24).replace(/[^A-Za-z0-9]/g, "")}`;
+      const hook = await tx.webhookSubscription.create({ data: { tenantId: tid, name: `App: ${app.name}`.slice(0, 60), url: m.webhookUrl, events: m.events, workspaceId, secretEncrypted: (0, crypto_12.encrypt)(secret), createdById: userId, appInstallId: installId } });
+      return { id: hook.id, secret };
+    }
+    var AppsController = class AppsController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async catalogue() {
+        const tid = (0, context_12.tenantId)();
+        const apps = await this.db.platform.marketApp.findMany({ where: (0, exports2.visibleTo)(tid), orderBy: [{ installs: "desc" }, { name: "asc" }] });
+        const installs = await this.db.tenant((tx) => tx.appInstall.findMany());
+        const mine = new Map(installs.map((i) => [i.appId, i]));
+        return {
+          categories: shared_12.APP_CATEGORIES,
+          apps: apps.map((a) => ({ ...appCard(a, tid), installed: mine.has(a.id) }))
+        };
+      }
+      async installed() {
+        const tid = (0, context_12.tenantId)();
+        const installs = await this.db.tenant((tx) => tx.appInstall.findMany({ orderBy: { installedAt: "asc" } }));
+        const apps = new Map((await this.db.platform.marketApp.findMany({ where: { id: { in: installs.map((i) => i.appId) } } })).map((a) => [a.id, a]));
+        const lines = new Map((await this.db.tenant((tx) => tx.workspace.findMany({ select: { id: true, name: true } }))).map((w) => [w.id, w.name]));
+        return {
+          installs: installs.map((i) => {
+            const a = apps.get(i.appId);
+            const m = (0, app_runtime_1.asManifest)(a.manifest);
+            const newer = (0, shared_12.compareVersions)(a.version, i.version) > 0;
+            const asks = newer ? (0, shared_12.updateAsks)(i, m) : { scopes: [], events: [] };
+            const secrets = i.secretsEncrypted ? Object.keys(JSON.parse((0, crypto_12.decrypt)(i.secretsEncrypted))) : [];
+            return {
+              id: i.id,
+              app: appCard(a, tid),
+              version: i.version,
+              status: a.status === "suspended" ? "suspended" : i.status,
+              installedAt: i.installedAt,
+              workspace: i.workspaceId ? lines.get(i.workspaceId) ?? null : null,
+              scopes: i.scopes.map((s) => ({ key: s, text: (0, shared_12.scopeText)(s) })),
+              settings: i.settings,
+              secretsSet: secrets,
+              update: newer ? { version: a.version, scopes: asks.scopes.map((s) => ({ key: s, text: (0, shared_12.scopeText)(s) })), events: asks.events.map((e) => ({ key: e, text: (0, shared_12.eventText)(e) })) } : null
+            };
+          })
+        };
+      }
+      async install(id, body) {
+        const input = (0, errors_1.parse)(Install, body);
+        const tid = (0, context_12.tenantId)();
+        (0, rate_limit_12.rateLimit)(`app-install:${tid}`, 10);
+        const app = await this.app(id);
+        const m = (0, app_runtime_1.asManifest)(app.manifest);
+        const { plain, secrets, errors } = (0, shared_12.checkAppSettings)(m.settings, input.settings);
+        if (errors.length)
+          throw new common_12.BadRequestException({ code: "INVALID_SETTINGS", message: errors[0], details: { errors } });
+        const raw = `ubos_${(0, crypto_12.randomToken)(30).replace(/[^A-Za-z0-9]/g, "").slice(0, 36)}`;
+        const made = await this.db.tenant(async (tx) => {
+          if (await tx.appInstall.findFirst({ where: { appId: app.id } }))
+            throw new common_12.ConflictException({ code: "ALREADY_INSTALLED", message: "This app is already installed" });
+          if (input.workspaceId && !await tx.workspace.findFirst({ where: { id: input.workspaceId } }))
+            throw new common_12.BadRequestException({ code: "INVALID_WORKSPACE", message: "Unknown business line" });
+          const i = await tx.appInstall.create({ data: { tenantId: tid, appId: app.id, version: app.version, scopes: m.scopes, events: m.events, workspaceId: input.workspaceId, settings: plain, secretsEncrypted: Object.keys(secrets).length ? (0, crypto_12.encrypt)(JSON.stringify(secrets)) : null, installedById: (0, context_12.auth)().userId } });
+          const key = await tx.apiKey.create({ data: { tenantId: tid, name: `App: ${app.name}`.slice(0, 60), prefix: raw.slice(0, 12), keyHash: (0, crypto_12.sha256)(raw), scopes: m.scopes, workspaceId: input.workspaceId, createdById: (0, context_12.auth)().userId, appInstallId: i.id } });
+          const hook = m.events.length && m.webhookUrl ? await makeHook(tx, tid, app, m, input.workspaceId, (0, context_12.auth)().userId, i.id) : null;
+          await tx.appInstall.update({ where: { id: i.id }, data: { apiKeyId: key.id, webhookId: hook?.id ?? null } });
+          await this.db.audit(tx, { entity: "app_install", entityId: i.id, action: "app.installed", newValue: { app: app.key, version: app.version, scopes: m.scopes, events: m.events, workspaceId: input.workspaceId } });
+          return { install: i, hook };
+        });
+        await this.db.platform.marketApp.update({ where: { id: app.id }, data: { installs: { increment: 1 } } });
+        if (m.installUrl) {
+          const r = await (0, app_runtime_1.callApp)(m.installUrl, app.signingSecretEncrypted, {
+            type: "install",
+            installId: made.install.id,
+            organization: { slug: (0, context_12.ctx)().tenant.slug, name: (0, context_12.ctx)().tenant.name },
+            apiBase: (0, providers_1.apiBase)(),
+            apiKey: raw,
+            webhookSecret: made.hook?.secret ?? null,
+            scopes: m.scopes,
+            events: m.events,
+            workspaceId: input.workspaceId,
+            settings: { ...plain, ...secrets }
+          }, made.install.id);
+          if (!r.ok) {
+            await this.removeInstall(made.install.id, false);
+            throw new common_12.BadGatewayException({ code: "APP_SETUP_FAILED", message: `${app.name} did not accept the setup (${r.status || "no answer"}). Nothing was installed.` });
+          }
+          return { id: made.install.id, apiKey: null };
+        }
+        return { id: made.install.id, apiKey: raw, webhookSecret: made.hook?.secret ?? null };
+      }
+      async settings(id, body) {
+        const input = (0, errors_1.parse)(Settings, body);
+        const i = await this.installOf(id);
+        const app = await this.db.platform.marketApp.findUniqueOrThrow({ where: { id: i.appId } });
+        const m = (0, app_runtime_1.asManifest)(app.manifest);
+        const old = i.secretsEncrypted ? JSON.parse((0, crypto_12.decrypt)(i.secretsEncrypted)) : {};
+        const { plain, secrets, errors } = (0, shared_12.checkAppSettings)(m.settings, input.settings, old);
+        if (errors.length)
+          throw new common_12.BadRequestException({ code: "INVALID_SETTINGS", message: errors[0], details: { errors } });
+        await this.db.tenant(async (tx) => {
+          await tx.appInstall.update({ where: { id: i.id }, data: { settings: plain, secretsEncrypted: Object.keys(secrets).length ? (0, crypto_12.encrypt)(JSON.stringify(secrets)) : null } });
+          await this.db.audit(tx, { entity: "app_install", entityId: i.id, action: "app.settings_changed", newValue: { app: app.key, settings: plain, secretsSet: Object.keys(secrets) } });
+        });
+        if (m.installUrl)
+          await (0, app_runtime_1.callApp)(m.installUrl, app.signingSecretEncrypted, { type: "settings", installId: i.id, organization: { slug: (0, context_12.ctx)().tenant.slug }, settings: { ...plain, ...secrets } }, i.id);
+        return { ok: true };
+      }
+      disable(id) {
+        return this.setStatus(id, "disabled");
+      }
+      enable(id) {
+        return this.setStatus(id, "active");
+      }
+      /** Moves to the app's newest version after the admin agreed to what it newly asks for. */
+      async update(id, body) {
+        (0, errors_1.parse)(Accept, body);
+        const i = await this.installOf(id);
+        const app = await this.db.platform.marketApp.findUniqueOrThrow({ where: { id: i.appId } });
+        if ((0, shared_12.compareVersions)(app.version, i.version) <= 0)
+          return { version: i.version };
+        const m = (0, app_runtime_1.asManifest)(app.manifest);
+        await this.db.tenant(async (tx) => {
+          await applyVersion(tx, i, app, m);
+          await this.db.audit(tx, { entity: "app_install", entityId: i.id, action: "app.updated", oldValue: { version: i.version, scopes: i.scopes, events: i.events }, newValue: { version: app.version, scopes: m.scopes, events: m.events } });
+        });
+        return { version: app.version };
+      }
+      async uninstall(id) {
+        await this.installOf(id);
+        await this.removeInstall(id, true);
+        return { ok: true };
+      }
+      // ── Lead page: app tabs and buttons ──
+      /** Tabs and buttons of active apps for a lead the person can see. Tabs carry a signed, 10-minute context (ids only). */
+      async forLead(leadId) {
+        const { lead, installs } = await this.leadApps(leadId);
+        const tabs = [], actions = [];
+        for (const { i, app, m } of installs) {
+          if (m.leadTab) {
+            const token = (0, app_runtime_1.contextToken)((0, crypto_12.decrypt)(app.signingSecretEncrypted), { iss: "ubos", org: (0, context_12.ctx)().tenant.slug, installId: i.id, leadId: lead.id, userId: (0, context_12.auth)().userId });
+            const u = new URL(m.leadTab.url);
+            u.searchParams.set("ubos", token);
+            tabs.push({ installId: i.id, app: app.name, color: app.color, label: m.leadTab.label, src: u.toString() });
+          }
+          for (const a of m.leadActions)
+            actions.push({ installId: i.id, app: app.name, key: a.key, label: a.label });
+        }
+        return { tabs, actions };
+      }
+      /** Runs an app's lead button: UBOS sends the app a signed request with the lead id; the app may answer with a message. */
+      async runAction(leadId, body) {
+        const input = (0, errors_1.parse)(Action, body);
+        (0, rate_limit_12.rateLimit)(`app-action:${(0, context_12.auth)().userId}`, 20);
+        const { lead, installs } = await this.leadApps(leadId);
+        const found = installs.find((x) => x.i.id === input.installId);
+        const action = found?.m.leadActions.find((a) => a.key === input.key);
+        if (!found || !action)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "This app button is not available" });
+        const r = await (0, app_runtime_1.callApp)(action.url, found.app.signingSecretEncrypted, { type: "lead_action", action: action.key, installId: found.i.id, organization: { slug: (0, context_12.ctx)().tenant.slug }, leadId: lead.id, user: { id: (0, context_12.auth)().userId, name: (0, context_12.auth)().name } }, found.i.id);
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "lead", entityId: lead.id, action: "app.action_run", newValue: { app: found.app.key, button: action.key, status: r.status } }));
+        if (!r.ok)
+          throw new common_12.BadGatewayException({ code: "APP_ACTION_FAILED", message: `${found.app.name} did not answer (${r.status || "no answer"})` });
+        const j = r.json ?? {};
+        const link = typeof j.link === "string" && /^https:\/\//i.test(j.link) ? j.link.slice(0, 500) : null;
+        return { message: typeof j.message === "string" ? j.message.slice(0, 300) : "Done", link };
+      }
+      // ── helpers ──
+      async app(id) {
+        const app = await this.db.platform.marketApp.findFirst({ where: { id, ...(0, exports2.visibleTo)((0, context_12.tenantId)()) } });
+        if (!app)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "App not found" });
+        return app;
+      }
+      async installOf(id) {
+        const i = await this.db.tenant((tx) => tx.appInstall.findFirst({ where: { id } }));
+        if (!i)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "App not installed" });
+        return i;
+      }
+      async setStatus(id, status) {
+        const i = await this.installOf(id);
+        await this.db.tenant(async (tx) => {
+          await tx.appInstall.update({ where: { id: i.id }, data: { status } });
+          if (i.webhookId)
+            await tx.webhookSubscription.updateMany({ where: { id: i.webhookId }, data: { isActive: status === "active" } });
+          await this.db.audit(tx, { entity: "app_install", entityId: i.id, action: status === "active" ? "app.enabled" : "app.disabled" });
+        });
+        return { status };
+      }
+      /** Revokes the app's key, stops its webhook, forgets its settings and tells the app (best effort). */
+      async removeInstall(id, tell) {
+        const i = await this.installOf(id);
+        const app = await this.db.platform.marketApp.findUnique({ where: { id: i.appId } });
+        await this.db.tenant(async (tx) => {
+          if (i.apiKeyId)
+            await tx.apiKey.updateMany({ where: { id: i.apiKeyId }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+          if (i.webhookId)
+            await tx.webhookSubscription.updateMany({ where: { id: i.webhookId }, data: { isActive: false } });
+          await tx.appInstall.delete({ where: { id: i.id } });
+          await this.db.audit(tx, { entity: "app_install", entityId: i.id, action: "app.uninstalled", oldValue: { app: app?.key, version: i.version } });
+        });
+        if (app) {
+          await this.db.platform.marketApp.updateMany({ where: { id: app.id, installs: { gt: 0 } }, data: { installs: { decrement: 1 } } });
+          const m = (0, app_runtime_1.asManifest)(app.manifest);
+          if (tell && m.uninstallUrl)
+            await (0, app_runtime_1.callApp)(m.uninstallUrl, app.signingSecretEncrypted, { type: "uninstall", installId: i.id, organization: { slug: (0, context_12.ctx)().tenant.slug } }, i.id).catch(() => void 0);
+        }
+      }
+      /** The lead (inside the person's scope) and the active installs that may show on it. */
+      async leadApps(leadId) {
+        const { lead, installs } = await this.db.tenant(async (tx) => ({
+          lead: await tx.lead.findFirst({ where: { id: leadId, AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true, workspaceId: true } }),
+          installs: await tx.appInstall.findMany({ where: { status: "active" } })
+        }));
+        if (!lead)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Lead not found" });
+        const fits = installs.filter((i) => i.scopes.includes("leads:read") && (!i.workspaceId || i.workspaceId === lead.workspaceId));
+        const apps = new Map((await this.db.platform.marketApp.findMany({ where: { id: { in: fits.map((i) => i.appId) }, status: { not: "suspended" } } })).map((a) => [a.id, a]));
+        return {
+          lead,
+          installs: fits.filter((i) => apps.has(i.appId)).map((i) => ({ i, app: apps.get(i.appId), m: (0, app_runtime_1.asManifest)(apps.get(i.appId).manifest) }))
+        };
+      }
+    };
+    exports2.AppsController = AppsController;
+    __decorate2([
+      (0, common_12.Get)(),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "catalogue", null);
+    __decorate2([
+      (0, common_12.Get)("installed"),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "installed", null);
+    __decorate2([
+      (0, common_12.Post)(":id/install"),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "install", null);
+    __decorate2([
+      (0, common_12.Put)("installed/:id/settings"),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "settings", null);
+    __decorate2([
+      (0, common_12.Post)("installed/:id/disable"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], AppsController.prototype, "disable", null);
+    __decorate2([
+      (0, common_12.Post)("installed/:id/enable"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], AppsController.prototype, "enable", null);
+    __decorate2([
+      (0, common_12.Post)("installed/:id/update"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "update", null);
+    __decorate2([
+      (0, common_12.Delete)("installed/:id"),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "uninstall", null);
+    __decorate2([
+      (0, common_12.Get)("lead/:leadId"),
+      (0, auth_guard_1.RequirePermission)("crm.lead.view"),
+      __param2(0, (0, common_12.Param)("leadId", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "forLead", null);
+    __decorate2([
+      (0, common_12.Post)("lead/:leadId/action"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("crm.lead.view"),
+      __param2(0, (0, common_12.Param)("leadId", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppsController.prototype, "runAction", null);
+    exports2.AppsController = AppsController = __decorate2([
+      (0, common_12.Controller)("api/v1/apps"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], AppsController);
+  }
+});
+
+// apps/api/dist/modules/marketplace/builder.controller.js
+var require_builder_controller = __commonJS({
+  "apps/api/dist/modules/marketplace/builder.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.AppBuilderController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var rate_limit_12 = require_rate_limit();
+    var crypto_12 = require_crypto();
+    var app_runtime_1 = require_app_runtime();
+    var apps_controller_1 = require_apps_controller();
+    var Edit = app_runtime_1.AppMeta.extend({ version: zod_1.z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/, "Use a version like 1.0.0"), manifest: app_runtime_1.ManifestSchema }).strict();
+    var newSecret = () => `appsec_${(0, crypto_12.randomToken)(30).replace(/[^A-Za-z0-9]/g, "")}`;
+    var AppBuilderController = class AppBuilderController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async list() {
+        const apps = await this.db.platform.marketApp.findMany({ where: { ownerTenantId: (0, context_12.tenantId)() }, orderBy: { createdAt: "asc" } });
+        return { apps: apps.map((a) => this.view(a)) };
+      }
+      async create(body) {
+        const input = (0, errors_1.parse)(app_runtime_1.AppBody, body);
+        (0, rate_limit_12.rateLimit)(`app-create:${(0, context_12.tenantId)()}`, 10);
+        await (0, app_runtime_1.checkManifest)(input.manifest);
+        if (await this.db.platform.marketApp.count({ where: { ownerTenantId: (0, context_12.tenantId)() } }) >= shared_12.APP_LIMITS.appsPerOrganization)
+          throw new common_12.BadRequestException({ code: "APP_LIMIT", message: `At most ${shared_12.APP_LIMITS.appsPerOrganization} apps per organization` });
+        if (await this.db.platform.marketApp.findUnique({ where: { key: input.key }, select: { id: true } }))
+          throw new common_12.ConflictException({ code: "KEY_TAKEN", message: "This app address is taken" });
+        const secret = newSecret();
+        const { manifest, version, key, ...meta } = input;
+        const a = await this.db.platform.marketApp.create({ data: { ...meta, key, version, manifest, ownerTenantId: (0, context_12.tenantId)(), createdById: (0, context_12.auth)().userId, signingSecretEncrypted: (0, crypto_12.encrypt)(secret) } });
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "market_app", entityId: a.id, action: "app.created", newValue: { key, version, scopes: manifest.scopes } }));
+        return { ...this.view(a), signingSecret: secret };
+      }
+      /**
+       * Private or never-listed apps change straight away (a manifest change needs a higher version, and installs
+       * that need no new consent move to it). A listed app keeps its approved version live and saves a draft for review.
+       */
+      async update(id, body) {
+        const input = (0, errors_1.parse)(Edit, body);
+        const a = await this.mine(id);
+        const manifest = input.manifest;
+        await (0, app_runtime_1.checkManifest)(manifest);
+        const { version, manifest: _m, ...meta } = input;
+        const changedManifest = (0, shared_12.stable)(manifest) !== (0, shared_12.stable)((0, app_runtime_1.asManifest)(a.manifest));
+        if (changedManifest && (0, shared_12.compareVersions)(version, a.version) <= 0)
+          throw new common_12.BadRequestException({ code: "VERSION_NOT_HIGHER", message: `A changed manifest needs a version higher than ${a.version}` });
+        if (a.publishedAt) {
+          const draft = { meta, manifest, version: changedManifest ? version : a.version };
+          const saved2 = await this.db.platform.marketApp.update({ where: { id: a.id }, data: { draftManifest: draft, draftVersion: draft.version } });
+          await this.db.tenant((tx) => this.db.audit(tx, { entity: "market_app", entityId: a.id, action: "app.draft_saved", newValue: { version: draft.version } }));
+          return this.view(saved2);
+        }
+        const saved = await this.db.platform.marketApp.update({ where: { id: a.id }, data: { ...meta, version, manifest, ...a.status === "rejected" ? { status: "draft" } : {} } });
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "market_app", entityId: a.id, action: "app.updated", newValue: { version, scopes: manifest.scopes } }));
+        if (changedManifest)
+          await (0, apps_controller_1.rollOut)(this.db, saved);
+        return this.view(saved);
+      }
+      /** Ask UBOS to list the app publicly (or to approve the waiting draft of a listed app). */
+      async submit(id) {
+        const a = await this.mine(id);
+        if ((await this.db.platform.tenant.findUnique({ where: { id: (0, context_12.tenantId)() }, select: { sandboxOfId: true } }))?.sandboxOfId)
+          throw new common_12.BadRequestException({ code: "IN_SANDBOX", message: "Apps are listed from the live organization, not from a sandbox" });
+        if (a.status === "submitted")
+          return this.view(a);
+        if (a.publishedAt && !a.draftManifest)
+          throw new common_12.BadRequestException({ code: "NOTHING_TO_REVIEW", message: "Save a change first; the listed version is already approved" });
+        const saved = await this.db.platform.marketApp.update({ where: { id: a.id }, data: { status: "submitted", reviewNote: null } });
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "market_app", entityId: a.id, action: "app.submitted", newValue: { version: a.draftVersion ?? a.version } }));
+        return this.view(saved);
+      }
+      async rotate(id) {
+        const a = await this.mine(id);
+        const secret = newSecret();
+        await this.db.platform.marketApp.update({ where: { id: a.id }, data: { signingSecretEncrypted: (0, crypto_12.encrypt)(secret) } });
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "market_app", entityId: a.id, action: "app.secret_rotated" }));
+        return { signingSecret: secret };
+      }
+      /** Only an app nobody has installed can be deleted. */
+      async remove(id) {
+        const a = await this.mine(id);
+        if (await this.db.platform.appInstall.count({ where: { appId: a.id } }))
+          throw new common_12.BadRequestException({ code: "APP_IN_USE", message: "Organizations have this app installed. It cannot be deleted." });
+        await this.db.platform.marketApp.delete({ where: { id: a.id } });
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "market_app", entityId: a.id, action: "app.deleted", oldValue: { key: a.key } }));
+        return { ok: true };
+      }
+      async mine(id) {
+        const a = await this.db.platform.marketApp.findFirst({ where: { id, ownerTenantId: (0, context_12.tenantId)() } });
+        if (!a)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "App not found" });
+        return a;
+      }
+      view(a) {
+        const d = a.draftManifest;
+        return {
+          id: a.id,
+          key: a.key,
+          name: a.name,
+          tagline: a.tagline,
+          description: a.description,
+          publisher: a.publisher,
+          website: a.website,
+          category: a.category,
+          color: a.color,
+          version: a.version,
+          manifest: (0, app_runtime_1.asManifest)(a.manifest),
+          status: a.status,
+          reviewNote: a.reviewNote,
+          listed: !!a.publishedAt,
+          installs: a.installs,
+          draft: d ? { version: d.version, meta: d.meta, manifest: d.manifest } : null,
+          createdAt: a.createdAt
+        };
+      }
+    };
+    exports2.AppBuilderController = AppBuilderController;
+    __decorate2([
+      (0, common_12.Get)(),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], AppBuilderController.prototype, "list", null);
+    __decorate2([
+      (0, common_12.Post)(),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppBuilderController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Put)(":id"),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppBuilderController.prototype, "update", null);
+    __decorate2([
+      (0, common_12.Post)(":id/submit"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppBuilderController.prototype, "submit", null);
+    __decorate2([
+      (0, common_12.Post)(":id/rotate-secret"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppBuilderController.prototype, "rotate", null);
+    __decorate2([
+      (0, common_12.Delete)(":id"),
+      (0, auth_guard_1.RequirePermission)("org.apps.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppBuilderController.prototype, "remove", null);
+    exports2.AppBuilderController = AppBuilderController = __decorate2([
+      (0, common_12.Controller)("api/v1/app-builder"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], AppBuilderController);
+  }
+});
+
+// apps/api/dist/modules/marketplace/review.controller.js
+var require_review_controller = __commonJS({
+  "apps/api/dist/modules/marketplace/review.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.AppReviewController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var database_12 = require_dist7();
+    var db_service_12 = require_db_service();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var platform_controller_1 = require_platform_controller();
+    var app_runtime_1 = require_app_runtime();
+    var apps_controller_1 = require_apps_controller();
+    var Note = zod_1.z.object({ note: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var AppReviewController = class AppReviewController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async list(status) {
+        const where = status && ["draft", "submitted", "approved", "rejected", "suspended"].includes(status) ? { status } : {};
+        const apps = await this.db.platform.marketApp.findMany({ where, orderBy: [{ updatedAt: "desc" }], take: 200 });
+        const owners = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: apps.map((a) => a.ownerTenantId).filter(Boolean) } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
+        return {
+          apps: apps.map((a) => {
+            const d = a.draftManifest;
+            const m = d?.manifest ?? (0, app_runtime_1.asManifest)(a.manifest);
+            return {
+              id: a.id,
+              key: a.key,
+              name: a.name,
+              tagline: a.tagline,
+              description: a.description,
+              publisher: a.publisher,
+              website: a.website,
+              status: a.status,
+              visibility: a.visibility,
+              listed: !!a.publishedAt,
+              version: a.version,
+              reviewVersion: d?.version ?? a.version,
+              reviewNote: a.reviewNote,
+              installs: a.installs,
+              owner: a.ownerTenantId ? owners.get(a.ownerTenantId) ?? null : null,
+              updatedAt: a.updatedAt,
+              draftMeta: d?.meta ?? null,
+              scopes: m.scopes.map((s) => ({ key: s, text: (0, shared_12.scopeText)(s) })),
+              events: m.events.map((e) => ({ key: e, text: (0, shared_12.eventText)(e) })),
+              urls: { webhook: m.webhookUrl ?? null, install: m.installUrl ?? null, uninstall: m.uninstallUrl ?? null, leadTab: m.leadTab?.url ?? null, actions: m.leadActions.map((x) => x.url) }
+            };
+          })
+        };
+      }
+      async approve(id) {
+        const a = await this.find(id);
+        if (a.status !== "submitted")
+          throw new common_12.BadRequestException({ code: "NOT_SUBMITTED", message: "Only an app waiting for review can be approved" });
+        const d = a.draftManifest;
+        const saved = await this.db.platform.marketApp.update({
+          where: { id: a.id },
+          data: {
+            ...d ? { ...d.meta, manifest: d.manifest, version: d.version, draftManifest: database_12.Prisma.DbNull, draftVersion: null } : {},
+            status: "approved",
+            visibility: "public",
+            reviewNote: null,
+            publishedAt: a.publishedAt ?? /* @__PURE__ */ new Date()
+          }
+        });
+        await this.audit(a.id, "app.approved", { key: a.key, version: saved.version });
+        await (0, apps_controller_1.rollOut)(this.db, saved);
+        return { status: saved.status, version: saved.version };
+      }
+      /** A first listing goes back to draft; a listed app keeps its approved version and its draft waits for changes. */
+      async reject(id, body) {
+        const { note } = (0, errors_1.parse)(Note, body);
+        const a = await this.find(id);
+        if (a.status !== "submitted")
+          throw new common_12.BadRequestException({ code: "NOT_SUBMITTED", message: "Only an app waiting for review can be rejected" });
+        await this.db.platform.marketApp.update({ where: { id: a.id }, data: { status: a.publishedAt ? "approved" : "rejected", reviewNote: note } });
+        await this.audit(a.id, "app.rejected", { key: a.key, note });
+        return { ok: true };
+      }
+      async suspend(id, body) {
+        const { note } = (0, errors_1.parse)(Note, body);
+        const a = await this.find(id);
+        await this.db.platform.marketApp.update({ where: { id: a.id }, data: { status: "suspended", reviewNote: note } });
+        await this.db.platform.webhookSubscription.updateMany({ where: { appInstallId: { in: (await this.db.platform.appInstall.findMany({ where: { appId: a.id }, select: { id: true } })).map((i) => i.id) } }, data: { isActive: false } });
+        await this.audit(a.id, "app.suspended", { key: a.key, note });
+        return { ok: true };
+      }
+      async restore(id) {
+        const a = await this.find(id);
+        if (a.status !== "suspended")
+          throw new common_12.BadRequestException({ code: "NOT_SUSPENDED", message: "This app is not suspended" });
+        await this.db.platform.marketApp.update({ where: { id: a.id }, data: { status: a.publishedAt ? "approved" : "draft", reviewNote: null } });
+        const active = await this.db.platform.appInstall.findMany({ where: { appId: a.id, status: "active" }, select: { id: true } });
+        await this.db.platform.webhookSubscription.updateMany({ where: { appInstallId: { in: active.map((i) => i.id) } }, data: { isActive: true } });
+        await this.audit(a.id, "app.restored", { key: a.key });
+        return { ok: true };
+      }
+      async find(id) {
+        const a = await this.db.platform.marketApp.findUnique({ where: { id } });
+        if (!a)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "App not found" });
+        return a;
+      }
+      audit(entityId, action, newValue) {
+        return (0, database_12.appendAudit)(this.db.platform, { tenantId: null, actorType: "platform_user", actorId: (0, context_12.ctx)().platformUserId, ip: (0, context_12.ctx)().ip, entity: "market_app", entityId, action, newValue });
+      }
+    };
+    exports2.AppReviewController = AppReviewController;
+    __decorate2([
+      (0, common_12.Get)(),
+      __param2(0, (0, common_12.Query)("status")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppReviewController.prototype, "list", null);
+    __decorate2([
+      (0, common_12.Post)(":id/approve"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppReviewController.prototype, "approve", null);
+    __decorate2([
+      (0, common_12.Post)(":id/reject"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppReviewController.prototype, "reject", null);
+    __decorate2([
+      (0, common_12.Post)(":id/suspend"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], AppReviewController.prototype, "suspend", null);
+    __decorate2([
+      (0, common_12.Post)(":id/restore"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], AppReviewController.prototype, "restore", null);
+    exports2.AppReviewController = AppReviewController = __decorate2([
+      (0, common_12.Controller)("platform/v1/apps"),
+      (0, common_12.UseGuards)(platform_controller_1.PlatformGuard),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], AppReviewController);
+  }
+});
+
 // apps/api/dist/modules/grid.controller.js
 var require_grid_controller = __commonJS({
   "apps/api/dist/modules/grid.controller.js"(exports2) {
@@ -174688,6 +175715,8 @@ var require_developer_controller = __commonJS({
           const s = await tx.webhookSubscription.findUnique({ where: { id } });
           if (!s)
             throw new common_12.NotFoundException({ code: "WEBHOOK_NOT_FOUND", message: "Webhook not found" });
+          if (s.appInstallId)
+            throw new common_12.BadRequestException({ code: "APP_OWNED", message: "This webhook belongs to an installed app. Manage it on the Apps page." });
           await tx.webhookSubscription.update({ where: { id }, data: { ...input, ...input.isActive ? { failureCount: 0 } : {} } });
           await this.db.audit(tx, { entity: "webhook", entityId: id, action: input.isActive === false ? "webhook.paused" : input.isActive ? "webhook.resumed" : "webhook.updated", oldValue: { url: s.url, events: s.events, isActive: s.isActive }, newValue: input });
           return { ok: true };
@@ -174698,6 +175727,8 @@ var require_developer_controller = __commonJS({
           const s = await tx.webhookSubscription.findUnique({ where: { id } });
           if (!s)
             throw new common_12.NotFoundException({ code: "WEBHOOK_NOT_FOUND", message: "Webhook not found" });
+          if (s.appInstallId)
+            throw new common_12.BadRequestException({ code: "APP_OWNED", message: "This webhook belongs to an installed app. Manage it on the Apps page." });
           const secret = `whsec_${(0, crypto_12.randomToken)(24).replace(/[^A-Za-z0-9]/g, "")}`;
           await tx.webhookSubscription.update({ where: { id }, data: { secretEncrypted: (0, crypto_12.encrypt)(secret) } });
           await this.db.audit(tx, { entity: "webhook", entityId: id, action: "webhook.secret_rotated" });
@@ -184927,6 +185958,9 @@ var require_app_module = __commonJS({
     var forecast_controller_1 = require_forecast_controller();
     var journeys_controller_1 = require_journeys_controller();
     var sandbox_controller_1 = require_sandbox_controller();
+    var apps_controller_1 = require_apps_controller();
+    var builder_controller_1 = require_builder_controller();
+    var review_controller_1 = require_review_controller();
     var grid_controller_1 = require_grid_controller();
     var chat_controller_1 = require_chat_controller();
     var portal_controller_1 = require_portal_controller();
@@ -185068,6 +186102,9 @@ var require_app_module = __commonJS({
           forecast_controller_1.ForecastController,
           journeys_controller_1.JourneysController,
           sandbox_controller_1.SandboxController,
+          apps_controller_1.AppsController,
+          builder_controller_1.AppBuilderController,
+          review_controller_1.AppReviewController,
           grid_controller_1.GridController,
           chat_controller_1.ChatController,
           calendar_controller_1.CalendarSyncController,
