@@ -23,6 +23,7 @@ struct ApiError: LocalizedError {
 
 /// Calls to UBOS. Sign-in uses the website API (organization in X-Tenant); after pairing, the phone uses its own device
 /// token (`Authorization: Device …`) for everything, like the Android app. https only outside debug builds.
+@MainActor
 enum Api {
     static var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0" }
     static var deviceName: String { String("\(UIDevice.current.name)".prefix(60)) }
@@ -37,7 +38,7 @@ enum Api {
         let s = Store.shared
         guard let token = s.token else { throw ApiError(status: 401, code: "NOT_PAIRED", message: "Please sign in again") }
         do { return try await send(s.server, path, method: method, headers: ["Authorization": "Device \(token)"], body: body) }
-        catch let e as ApiError where e.status == 401 { await MainActor.run { s.signedOut(reason: "Your sign-in on this phone ended. Please sign in again.") }; throw e }
+        catch let e as ApiError where e.status == 401 { s.signedOut(reason: "Your sign-in on this phone ended. Please sign in again."); throw e }
     }
 
     private static func send(_ server: String, _ path: String, method: String, headers: [String: String], body: [String: Any?]?) async throws -> J {

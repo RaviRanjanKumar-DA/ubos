@@ -7,7 +7,12 @@ struct LoginView: View {
     enum Step { case org, method, password, emailCode, mobile, mobileCode, mfa }
     @State private var step: Step = .org
     @State private var methods: Set<String> = []
-    @State private var identifier = "", password = "", code = "", mobile = "", channel = "whatsapp", mfaToken = ""
+    @State private var identifier = ""
+    @State private var password = ""
+    @State private var code = ""
+    @State private var mobile = ""
+    @State private var channel = "whatsapp"
+    @State private var mfaToken = ""
     @State private var busy = false
     @State private var error: String?
 

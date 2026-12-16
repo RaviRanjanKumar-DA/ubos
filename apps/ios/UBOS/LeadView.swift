@@ -36,7 +36,7 @@ struct LeadView: View {
                 }
                 let ws = l["workspace"]["id"].str
                 Menu(l["status"].str.map { "Status: \($0)" } ?? "Set status") {
-                    ForEach(store.options(ws, kind: "lead_status"), id: \.self["value"].str) { o in Button(o["label"].str ?? "") { post("/mobile/v1/leads/\(leadId)/status", ["status": o["value"].str]) } }
+                    ForEach(store.options(ws, kind: "lead_status"), id: \.optionKey) { o in Button(o["label"].str ?? "") { post("/mobile/v1/leads/\(leadId)/status", ["status": o["value"].str]) } }
                     Button("No status") { post("/mobile/v1/leads/\(leadId)/status", ["status": NSNull()]) }
                 }
             }
@@ -121,7 +121,7 @@ struct OutcomeSheet: View {
                 Section("Outcome") {
                     Picker("Outcome", selection: Binding(get: { record.disposition ?? "" }, set: { record.disposition = $0.isEmpty ? nil : $0 })) {
                         Text("Choose…").tag("")
-                        ForEach(store.dispositions(lead?["workspaceId"].str), id: \.self["value"].str) { d in Text(d["label"].str ?? "").tag(d["value"].str ?? "") }
+                        ForEach(store.dispositions(lead?["workspaceId"].str), id: \.optionKey) { d in Text(d["label"].str ?? "").tag(d["value"].str ?? "") }
                     }
                     TextField("Remark", text: Binding(get: { record.remark ?? "" }, set: { record.remark = $0.isEmpty ? nil : $0 }), axis: .vertical)
                 }

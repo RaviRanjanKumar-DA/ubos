@@ -20,7 +20,7 @@ struct CallsView: View {
                 }
                 Section("Last 7 days") {
                     ForEach(list, id: \.id) { c in
-                        let row = CallRow(name: c["name"].str, number: c["phoneDisplay"].str, at: c["startedAt"].date, answered: c["answered"].bool, talkSec: c["talkSec"].int ?? 0, disposition: c["disposition"].str)
+                        let row = CallRow(name: c["name"].str, number: c["phoneDisplay"].str, at: c["startedAt"].date, answered: c["answered"].bool, talkSec: c["talkSec"].int, disposition: c["disposition"].str)
                         if let leadId = c["leadId"].str { NavigationLink(value: leadId) { row } } else { row }
                     }
                     if list.isEmpty { Text("No calls yet.").foregroundStyle(.secondary) }
