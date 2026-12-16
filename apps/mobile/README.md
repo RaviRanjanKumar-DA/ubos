@@ -1,2 +1,2 @@
 # apps/mobile
-React Native Android app (Phase 5).
+Placeholder. The phone apps are `apps/android` (Kotlin) and `apps/ios` (SwiftUI).
