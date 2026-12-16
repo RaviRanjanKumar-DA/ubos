@@ -32,7 +32,7 @@ const checkSteps = (steps: FlowStep[], ctx: z.RefinementCtx) => {
 const FlowFields = { name: z.string().trim().min(2).max(80), channel: z.enum(['whatsapp', 'webchat']).default('whatsapp'), trigger: z.enum(['first_message', 'keyword']).default('first_message'), keywords: z.array(z.string().trim().min(1).max(40)).max(20).default([]), steps: z.array(Step).min(1).max(30) };
 const NewFlow = z.object(FlowFields).superRefine((f, ctx) => { checkSteps(f.steps as FlowStep[], ctx); if (f.trigger === 'keyword' && !f.keywords.length) ctx.addIssue({ code: 'custom', message: 'Add at least one keyword' }); });
 const EditFlow = z.object(FlowFields).partial().extend({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() }).superRefine((f, ctx) => { if (f.steps) checkSteps(f.steps as FlowStep[], ctx); });
-const WidgetBody = z.object({ name: z.string().trim().min(2).max(80), greeting: z.string().trim().min(1).max(300), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#4a2bc2') });
+const WidgetBody = z.object({ name: z.string().trim().min(2).max(80), greeting: z.string().trim().min(1).max(300), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#0f5c4c') });
 const Start = z.object({ name: z.string().trim().min(2).max(120), mobile: z.string().trim().min(6).max(30), email: z.string().trim().email().max(160).optional().or(z.literal('')), message: z.string().trim().max(2000).optional().or(z.literal('')), _hp: z.string().optional(), _vid: z.string().max(64).optional() });
 const Say = z.object({ text: z.string().trim().min(1).max(2000) });
 const Later = z.object({ templateId: z.string().uuid(), sendAt: z.coerce.date() });
