@@ -42,6 +42,7 @@ import { SessionService } from './auth/sessions';
 import { TenantLoginService } from './auth/login.service';
 import { Mailer } from './auth/mailer';
 import { SignupController, PlatformBillingController, PlatformRazorpayWebhook } from './platform/signup.controller';
+import { OwnerPanelController, OwnerProfileController } from './platform/owner.controller';
 import { BillingLifecycle } from './platform/billing-lifecycle';
 import { UsersController } from './modules/users.controller';
 import { RolesController } from './modules/roles.controller';
@@ -143,6 +144,8 @@ class HealthController {
     AutomationsController,
     SignupController,
     PlatformBillingController,
+    OwnerPanelController,
+    OwnerProfileController,
     PlatformRazorpayWebhook,
     AccessController,
     GalleryController,

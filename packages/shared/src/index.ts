@@ -46,3 +46,4 @@ export * from './orders';
 export * from './projects';
 export * from './payroll';
 export * from './incentives';
+export * from './owner-sales';

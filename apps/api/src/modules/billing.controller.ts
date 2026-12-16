@@ -75,7 +75,10 @@ export class BillingController {
   @RequirePermission('org.billing.manage', 'ORGANIZATION')
   async details() {
     const t = await this.db.platform.tenant.findUniqueOrThrow({ where: { id: tenantId() } });
-    return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!(await platformGateway(this.db.platform)) };
+    const s = await platformSettings(this.db.platform);
+    // Where to send a bank transfer or UPI payment for an order (UBOS's company profile in the Platform Console).
+    const payTo = s.bankAccountNumber || s.upiId ? { name: s.bankAccountName || s.sellerName, bank: s.bankName, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc, upiId: s.upiId } : null;
+    return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!(await platformGateway(this.db.platform)), payTo };
   }
 
   @Put('details')

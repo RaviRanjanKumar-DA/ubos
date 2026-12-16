@@ -7,8 +7,12 @@ import { api, ApiError, platformApi } from '@/lib/api';
 import { inr } from '@/lib/money';
 
 interface Party { name: string; gstin: string | null; stateCode: string | null; address: string | null; email?: string | null }
+interface Seller extends Party {
+  tradeName?: string | null; phone?: string | null; website?: string | null; pan?: string | null; cin?: string | null;
+  bank?: { name: string | null; accountName: string | null; accountNumber: string; ifsc: string | null } | null; upiId?: string | null; terms?: string | null;
+}
 interface Item { productCode: string; name: string; quantity: number; unitPaise: number; amountPaise: number }
-interface Inv { id: string; number: string; issuedAt: string; seller: Party; buyer: Party; items: Item[]; placeOfSupply: string | null; placeOfSupplyName: string | null; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; gstPaise: number; totalPaise: number; gstPct: number; paymentRef: string | null; words: string }
+interface Inv { id: string; number: string; issuedAt: string; seller: Seller; buyer: Party; items: Item[]; placeOfSupply: string | null; placeOfSupplyName: string | null; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; gstPaise: number; totalPaise: number; gstPct: number; paymentRef: string | null; words: string }
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 /** SAC 998314: IT design and development services, including software as a service. */
@@ -34,9 +38,13 @@ function Sheet() {
       <div className="print-sheet">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: 20 }}>{s.name}</h1>
+            <h1 style={{ margin: 0, fontSize: 20 }}>{s.tradeName || s.name}</h1>
+            {s.tradeName && s.tradeName !== s.name && <div className="small">{s.name}</div>}
             {s.address && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{s.address}</div>}
-            {s.email && <div className="small">{s.email}</div>}
+            {(s.phone || s.email) && <div className="small">{[s.phone, s.email].filter(Boolean).join(' · ')}</div>}
+            {s.website && <div className="small">{s.website}</div>}
+            {s.pan && <div className="small"><b>PAN:</b> {s.pan}</div>}
+            {s.cin && <div className="small"><b>CIN:</b> {s.cin}</div>}
             {s.gstin && <div className="small"><b>GSTIN:</b> {s.gstin}</div>}
             {s.stateCode && <div className="small"><b>State:</b> {GST_STATES[s.stateCode]} ({s.stateCode})</div>}
           </div>
@@ -71,6 +79,13 @@ function Sheet() {
         </div>
         <p className="small"><b>Amount in words:</b> {v.words}</p>
         {v.paymentRef && <p className="small">Paid · reference {v.paymentRef}</p>}
+        {(s.bank || s.upiId) && (
+          <p className="small"><b>Bank details:</b>{' '}
+            {s.bank && <>{s.bank.accountName || s.name} · A/c {s.bank.accountNumber}{s.bank.ifsc && <> · IFSC {s.bank.ifsc}</>}{s.bank.name && <> · {s.bank.name}</>}</>}
+            {s.upiId && <> · UPI {s.upiId}</>}
+          </p>
+        )}
+        {s.terms && <p className="small" style={{ whiteSpace: 'pre-wrap' }}><b>Terms:</b> {s.terms}</p>}
         <p className="small" style={{ textAlign: 'right', marginTop: 28 }}>For {s.name}<br /><br />Authorised signatory</p>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { LIVE_TENANT_STATUSES, RENEWAL_REMINDER_DAYS, billingState, istClock, is
 import { DbService } from '../common/db.service';
 import { Mailer } from '../auth/mailer';
 import { webBase } from '../modules/connected/providers';
+import { licenceRows } from './owner-data';
 
 export const USAGE_METRICS = ['active_users', 'storage_mb', 'calls', 'call_minutes', 'whatsapp_out', 'sms_out', 'email_out'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
@@ -14,6 +15,8 @@ export async function platformSettings(p: Pick<PrismaClient, 'platformSetting'>)
   return (await p.platformSetting.findUnique({ where: { id: 'default' } })) ?? {
     id: 'default', signupEnabled: true, trialDays: 14, trialPlanCode: 'business', trialLicences: 5, graceDays: 7, updatedAt: new Date(),
     sellerName: null, sellerGstin: null, sellerStateCode: null, sellerAddress: null, sellerEmail: null, invoicePrefix: 'UB', razorpayKeyId: null, razorpaySecretEnc: null, razorpayWebhookSecretEnc: null, razorpayApiBase: null,
+    sellerTradeName: null, sellerPhone: null, sellerWebsite: null, sellerPan: null, sellerCin: null, bankName: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, upiId: null, invoiceTerms: null,
+    ownerDigestEnabled: true, ownerDigestDays: 30, ownerDigestLastDay: null,
   };
 }
 
@@ -97,7 +100,47 @@ export class BillingLifecycle {
         this.log.error(`${t.slug}: ${e instanceof Error ? e.message : e}`);
       }
     }
+    await this.ownerDigest().catch((e) => this.log.error(`owner digest: ${e instanceof Error ? e.message : e}`));
     return done;
+  }
+
+  /**
+   * Once a day (first run after 9 AM IST) the Platform Owner and admins get one email listing licences that end within
+   * the chosen number of days, those in grace days and those paused. Nothing is sent when there is nothing to report.
+   * `force` sends now, to the given addresses only (the "send me the list now" button).
+   */
+  async ownerDigest(opts: { force?: boolean; to?: string[] } = {}) {
+    const p = this.db.platform;
+    const s = await platformSettings(p);
+    const now = new Date();
+    const clock = istClock(now);
+    if (!opts.force) {
+      if (!s.ownerDigestEnabled || clock.minutes < 9 * 60) return { sent: false, items: 0 };
+      await p.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default' }, update: {} });
+      // Claim today's digest in the database, so two API processes (or a restart) never send it twice.
+      const claimed = await p.platformSetting.updateMany({ where: { id: 'default', OR: [{ ownerDigestLastDay: null }, { ownerDigestLastDay: { not: clock.day } }] }, data: { ownerDigestLastDay: clock.day } });
+      if (!claimed.count) return { sent: false, items: 0 };
+    }
+    const rows = (await licenceRows(p, now)).filter((r) => r.bucket === 'grace' || r.bucket === 'expired' || r.daysLeft <= s.ownerDigestDays);
+    const pending = await p.tenantOrder.count({ where: { status: 'pending' } });
+    if (!rows.length && !pending && !opts.force) return { sent: false, items: 0 };
+    const rupees = (paise: number) => `Rs ${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+    const line = (r: (typeof rows)[number]) => `- ${r.name} (${r.slug}): ${r.plan}, ${r.licences} users, ${r.subscriptionStatus === 'trialing' ? 'trial' : 'paid'}, ${r.phase === 'expired' ? 'paused since' : r.phase === 'grace' ? 'ended on' : 'ends on'} ${istClock(r.endsAt).day}${r.phase === 'trial' || r.phase === 'active' ? ` (${r.daysLeft} ${r.daysLeft === 1 ? 'day' : 'days'} left)` : ''}${r.renewalValuePaise ? `, renewal about ${rupees(r.renewalValuePaise)} + GST` : ''}`;
+    const group = (title: string, list: typeof rows) => (list.length ? [`${title} (${list.length})`, ...list.map(line), ''] : []);
+    const ending = rows.filter((r) => r.phase === 'trial' || r.phase === 'active');
+    const text = [
+      `UBOS licence reminders for ${clock.day}`, '',
+      ...group(`Ending in the next ${s.ownerDigestDays} days`, ending.filter((r) => r.subscriptionStatus !== 'trialing')),
+      ...group('Trials ending', ending.filter((r) => r.subscriptionStatus === 'trialing')),
+      ...group('In grace days (still working, not paid)', rows.filter((r) => r.phase === 'grace')),
+      ...group('Paused (not renewed)', rows.filter((r) => r.phase === 'expired')),
+      ...(pending ? [`Orders waiting for payment: ${pending}`, ''] : []),
+      ...(!rows.length && !pending ? ['Nothing is ending soon.', ''] : []),
+      `Open the Platform Console: ${webBase()}/console`,
+    ].join('\n');
+    const to = opts.to ?? (await p.platformUser.findMany({ where: { isActive: true, role: { in: ['owner', 'admin', 'finance'] } }, select: { email: true } })).map((u) => u.email);
+    for (const email of to) await this.mailer.send(email, `UBOS: ${rows.length} ${rows.length === 1 ? 'licence needs' : 'licences need'} attention`, text).catch(() => undefined);
+    return { sent: to.length > 0, items: rows.length };
   }
 
   private async remind(t: { id: string; name: string }, st: ReturnType<typeof billingState>, trial: boolean) {
