@@ -304,6 +304,12 @@ export class PublicApiController {
     if (!t || !LIVE_TENANT_STATUSES.includes(t.status)) throw new UnauthorizedException({ code: 'API_KEY_INVALID', message: 'This API key is not valid' });
     ctx().tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
     rateLimit(`key:${key.id}`, 120);
+    // A marketplace app's key (7.4) works only while the app is installed, switched on and not suspended by UBOS.
+    if (key.appInstallId) {
+      const inst = await this.db.platform.appInstall.findFirst({ where: { id: key.appInstallId, tenantId: key.tenantId }, select: { status: true, appId: true } });
+      const app = inst ? await this.db.platform.marketApp.findUnique({ where: { id: inst.appId }, select: { status: true } }) : null;
+      if (!inst || inst.status !== 'active' || !app || app.status === 'suspended') throw new ForbiddenException({ code: 'APP_DISABLED', message: 'This app is switched off in this organization' });
+    }
     if (scope && !key.scopes.includes(scope)) throw new ForbiddenException({ code: 'SCOPE_MISSING', message: `This key does not have the ${scope} scope` });
     if (!key.lastUsedAt || Date.now() - key.lastUsedAt.getTime() > 60_000) await this.db.platform.apiKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date() } });
     return fn({ id: key.id, tenantId: key.tenantId, workspaceId: key.workspaceId, scopes: key.scopes, createdById: key.createdById });

@@ -189,6 +189,8 @@ export async function purgeOrganization(tx: Tx, sandboxId: string) {
     if (failed.length === pending.length) throw new Error(`Could not empty: ${failed.map((f) => f.name).join(', ')}`);
     pending = failed;
   }
+  // Apps built inside the sandbox (7.4) go too; a sandbox cannot list an app, so nobody else has them installed.
+  await tx.$executeRawUnsafe('DELETE FROM "MarketApp" WHERE "ownerTenantId" = $1', sandboxId);
   await tx.tenant.update({ where: { id: sandboxId }, data: { status: 'cancelled', statusChangedAt: new Date(), sandboxExpiresAt: new Date() } });
 }
 

@@ -110,3 +110,5 @@ jobs:
           npm run verify:journeys
           npx tsx packages/database/prisma/seed.ts
           npm run verify:sandbox
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:marketplace

@@ -1047,6 +1047,7 @@ model ApiKey {
   keyHash     String    @unique
   scopes      String[] // leads:read, leads:write, customers:read, meta:read
   workspaceId String? // limited to one business line (null = all)
+  appInstallId String? // 7.4: made for an installed marketplace app (managed on the Apps page)
   createdById String
   lastUsedAt  DateTime?
   expiresAt   DateTime?
@@ -1065,6 +1066,7 @@ model WebhookSubscription {
   events          String[]
   workspaceId     String?
   secretEncrypted String
+  appInstallId    String? // 7.4: belongs to an installed marketplace app
   isActive        Boolean   @default(true)
   createdById     String
   failureCount    Int       @default(0) // consecutive failures; paused after too many
@@ -4689,4 +4691,57 @@ model SandboxLink {
 
   @@unique([tenantId, sandboxId])
   @@index([tenantId, model, liveId])
+}
+
+/// 7.4 App marketplace: an app anyone can list (UBOS or a partner organization). Platform table (no tenant RLS):
+/// read through the API only. Private apps are installable only by the organization that made them.
+model MarketApp {
+  id                     String    @id @default(uuid())
+  key                    String    @unique // url name, e.g. "tally-sync"
+  name                   String
+  tagline                String
+  description            String
+  publisher              String
+  website                String?
+  category               String
+  color                  String    @default("#5b3fd6")
+  ownerTenantId          String? // organization that builds it (null = made by UBOS)
+  visibility             String    @default("private") // private | public
+  status                 String    @default("draft") // draft | submitted | approved | rejected (public listing review)
+  reviewNote             String?
+  version                String    @default("1.0.0") // version of `manifest` (what installs get)
+  manifest               Json // live manifest: scopes, events, URLs, settings, lead tab / actions
+  draftManifest          Json? // next version waiting for review (public apps)
+  draftVersion           String?
+  signingSecretEncrypted String // signs install calls, lead tab contexts and actions sent to the app
+  installs               Int       @default(0)
+  createdById            String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @default(now()) @updatedAt
+  publishedAt            DateTime?
+
+  @@index([visibility, status])
+  @@index([ownerTenantId])
+}
+
+/// 7.4: an app installed in an organization, with the scopes the admin agreed to.
+model AppInstall {
+  id                String   @id @default(uuid())
+  tenantId          String
+  appId             String
+  version           String
+  scopes            String[]
+  events            String[]
+  workspaceId       String? // the app sees only this business line (null = all)
+  settings          Json     @default("{}") // plain settings
+  secretsEncrypted  String? // secret settings (JSON, encrypted)
+  apiKeyId          String?
+  webhookId         String?
+  status            String   @default("active") // active | disabled
+  installedById     String
+  installedAt       DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, appId])
+  @@index([appId])
 }

@@ -93,6 +93,7 @@ export const PERMISSIONS = {
   'org.billing.manage': 'Buy licences and services, see orders and transactions',
   'org.security.manage': 'Security policy: login methods, 2FA rules, IP allow-list, session timeout',
   'org.sandbox.manage': 'Make and remove a sandbox (test copy of the organization) and deploy its settings to live',
+  'org.apps.manage': 'Install and remove marketplace apps, and build your own apps',
   'integrations.view': 'View integrations',
   'integrations.manage': 'Activate / deactivate integrations',
   'integrations.developer': 'API keys and outgoing webhooks (organization-wide)',

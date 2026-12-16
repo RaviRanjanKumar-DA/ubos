@@ -121,6 +121,7 @@ export class DeveloperController {
     return this.db.tenant(async (tx) => {
       const s = await tx.webhookSubscription.findUnique({ where: { id } });
       if (!s) throw new NotFoundException({ code: 'WEBHOOK_NOT_FOUND', message: 'Webhook not found' });
+      if (s.appInstallId) throw new BadRequestException({ code: 'APP_OWNED', message: 'This webhook belongs to an installed app. Manage it on the Apps page.' });
       await tx.webhookSubscription.update({ where: { id }, data: { ...input, ...(input.isActive ? { failureCount: 0 } : {}) } });
       await this.db.audit(tx, { entity: 'webhook', entityId: id, action: input.isActive === false ? 'webhook.paused' : input.isActive ? 'webhook.resumed' : 'webhook.updated', oldValue: { url: s.url, events: s.events, isActive: s.isActive }, newValue: input });
       return { ok: true };
@@ -134,6 +135,7 @@ export class DeveloperController {
     return this.db.tenant(async (tx) => {
       const s = await tx.webhookSubscription.findUnique({ where: { id } });
       if (!s) throw new NotFoundException({ code: 'WEBHOOK_NOT_FOUND', message: 'Webhook not found' });
+      if (s.appInstallId) throw new BadRequestException({ code: 'APP_OWNED', message: 'This webhook belongs to an installed app. Manage it on the Apps page.' });
       const secret = `whsec_${randomToken(24).replace(/[^A-Za-z0-9]/g, '')}`;
       await tx.webhookSubscription.update({ where: { id }, data: { secretEncrypted: encrypt(secret) } });
       await this.db.audit(tx, { entity: 'webhook', entityId: id, action: 'webhook.secret_rotated' });
