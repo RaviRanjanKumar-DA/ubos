@@ -1942,6 +1942,7 @@ var require_permissions = __commonJS({
       "org.structure.manage": "Branches, departments and teams",
       "org.billing.manage": "Buy licences and services, see orders and transactions",
       "org.security.manage": "Security policy: login methods, 2FA rules, IP allow-list, session timeout",
+      "org.sandbox.manage": "Make and remove a sandbox (test copy of the organization) and deploy its settings to live",
       "integrations.view": "View integrations",
       "integrations.manage": "Activate / deactivate integrations",
       "integrations.developer": "API keys and outgoing webhooks (organization-wide)",
@@ -7330,6 +7331,212 @@ var require_abtest = __commonJS({
   }
 });
 
+// packages/shared/dist/journeys.js
+var require_journeys = __commonJS({
+  "packages/shared/dist/journeys.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.WIN_BUCKETS = void 0;
+    exports2.percentile = percentile;
+    exports2.stagePath = stagePath;
+    exports2.weekOf = weekOf;
+    exports2.journeyReport = journeyReport;
+    exports2.segmentLeads = segmentLeads;
+    var H = 36e5;
+    var D = 864e5;
+    var r1 = (n) => Math.round(n * 10) / 10;
+    function percentile(values, p) {
+      if (!values.length)
+        return null;
+      const s = values.slice().sort((a, b) => a - b);
+      const rank = Math.min(s.length, Math.max(1, Math.ceil(p / 100 * s.length)));
+      return s[rank - 1];
+    }
+    var stat = (ms, unit) => ({ count: ms.length, median: ms.length ? r1(percentile(ms, 50) / unit) : null, p75: ms.length ? r1(percentile(ms, 75) / unit) : null, p90: ms.length ? r1(percentile(ms, 90) / unit) : null, avg: ms.length ? r1(ms.reduce((a, b) => a + b, 0) / ms.length / unit) : null });
+    function stagePath(l) {
+      const out = [{ stageId: l.firstStageId, at: l.createdAt }];
+      for (const m of l.moves.slice().sort((a, b) => a.at - b.at))
+        if (m.to !== out[out.length - 1].stageId)
+          out.push({ stageId: m.to, at: m.at });
+      return out;
+    }
+    function weekOf(at, tz = "Asia/Kolkata") {
+      const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date(at));
+      const get = (t) => p.find((x) => x.type === t).value;
+      const dow = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(get("weekday"));
+      const d = new Date(Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day")) - dow));
+      return d.toISOString().slice(0, 10);
+    }
+    exports2.WIN_BUCKETS = [["Same day", 1], ["1\u20133 days", 3], ["4\u20137 days", 7], ["1\u20132 weeks", 14], ["2\u20134 weeks", 30], ["1\u20133 months", 90], ["Over 3 months", Infinity]];
+    function journeyReport(leads, stages, o) {
+      const S = new Map(stages.map((s) => [s.id, s]));
+      const maxPaths = o.maxPaths ?? 15, maxSteps = o.maxSteps ?? 6;
+      const end = (id) => S.get(id)?.isWon ? "won" : S.get(id)?.isLost ? "lost" : "open";
+      const paths = /* @__PURE__ */ new Map();
+      const trans = /* @__PURE__ */ new Map();
+      const dwell = /* @__PURE__ */ new Map();
+      const drop = /* @__PURE__ */ new Map();
+      const winMs = [];
+      const cohorts = /* @__PURE__ */ new Map();
+      const sankeyNodes = /* @__PURE__ */ new Map(), sankeyLinks = /* @__PURE__ */ new Map();
+      const touchPaths = /* @__PURE__ */ new Map();
+      const firstResponse = [];
+      for (const l of leads) {
+        const path = stagePath(l);
+        const last = path[path.length - 1];
+        const outcome = end(last.stageId);
+        const key = path.map((p) => p.stageId).join(">");
+        const pr = paths.get(key) ?? { steps: path.map((p) => p.stageId), count: 0, won: 0, lost: 0, durations: [] };
+        pr.count++;
+        if (outcome === "won")
+          pr.won++;
+        if (outcome === "lost")
+          pr.lost++;
+        if (outcome !== "open")
+          pr.durations.push(last.at - l.createdAt);
+        paths.set(key, pr);
+        for (let i = 0; i < path.length; i++) {
+          const cur = path[i], next = path[i + 1];
+          const dw = dwell.get(cur.stageId) ?? { ms: [], entered: 0 };
+          dw.entered++;
+          if (next)
+            dw.ms.push(next.at - cur.at);
+          dwell.set(cur.stageId, dw);
+          if (next) {
+            const k = `${cur.stageId}>${next.stageId}`;
+            const t = trans.get(k) ?? { from: cur.stageId, to: next.stageId, ms: [] };
+            t.ms.push(next.at - cur.at);
+            trans.set(k, t);
+          }
+          const st = S.get(cur.stageId);
+          if (st && !st.isWon && !st.isLost) {
+            const d = drop.get(cur.stageId) ?? { reached: 0, movedOn: 0, lost: 0, open: 0, stuck: 0, reasons: /* @__PURE__ */ new Map() };
+            d.reached++;
+            if (!next) {
+              d.open++;
+              if (o.now - Math.max(l.lastActivityAt, cur.at) > o.stuckDays * D)
+                d.stuck++;
+            } else if (S.get(next.stageId)?.isLost) {
+              d.lost++;
+              const r = l.lostReason || "No reason given";
+              if (i + 1 === path.length - 1)
+                d.reasons.set(r, (d.reasons.get(r) ?? 0) + 1);
+            } else
+              d.movedOn++;
+            drop.set(cur.stageId, d);
+          }
+          if (i < maxSteps) {
+            sankeyNodes.set(`${i}|${cur.stageId}`, (sankeyNodes.get(`${i}|${cur.stageId}`) ?? 0) + 1);
+            if (next && i + 1 < maxSteps)
+              sankeyLinks.set(`${i}|${cur.stageId}|${next.stageId}`, (sankeyLinks.get(`${i}|${cur.stageId}|${next.stageId}`) ?? 0) + 1);
+          }
+        }
+        const wonAt = path.find((p) => S.get(p.stageId)?.isWon)?.at;
+        if (wonAt !== void 0)
+          winMs.push(wonAt - l.createdAt);
+        const wk = weekOf(l.createdAt, o.tz);
+        const c = cohorts.get(wk) ?? { leads: 0, won7: 0, won30: 0, won90: 0, won: 0, lost: 0 };
+        c.leads++;
+        if (wonAt !== void 0) {
+          const t = wonAt - l.createdAt;
+          c.won++;
+          if (t <= 7 * D)
+            c.won7++;
+          if (t <= 30 * D)
+            c.won30++;
+          if (t <= 90 * D)
+            c.won90++;
+        } else if (outcome === "lost")
+          c.lost++;
+        cohorts.set(wk, c);
+        if (l.touches) {
+          const ts = l.touches.slice().sort((a, b) => a.at - b.at);
+          const firstHuman = ts.find((t) => t.kind === "call" || t.kind === "reply");
+          if (firstHuman && firstHuman.at >= l.createdAt)
+            firstResponse.push(firstHuman.at - l.createdAt);
+          const steps = [];
+          for (const t of ts)
+            if (t.kind !== steps[steps.length - 1] && (wonAt === void 0 || t.at <= wonAt))
+              steps.push(t.kind);
+          const short = steps.slice(0, 5);
+          if (short.length) {
+            const k2 = short.join(">");
+            const tp = touchPaths.get(k2) ?? { steps: short, count: 0, won: 0 };
+            tp.count++;
+            if (wonAt !== void 0)
+              tp.won++;
+            touchPaths.set(k2, tp);
+          }
+        }
+      }
+      const total = leads.length;
+      const pct = (a, b) => b ? r1(a / b * 100) : 0;
+      const ordered = stages.slice().sort((a, b) => a.position - b.position);
+      const winDays = winMs.map((m) => m / D);
+      return {
+        total,
+        won: leads.filter((l) => end(stagePath(l).slice(-1)[0].stageId) === "won").length,
+        paths: [...paths.values()].sort((a, b) => b.count - a.count).slice(0, maxPaths).map((p) => ({
+          steps: p.steps,
+          count: p.count,
+          share: pct(p.count, total),
+          won: p.won,
+          lost: p.lost,
+          open: p.count - p.won - p.lost,
+          winRate: pct(p.won, p.count),
+          medianDays: p.durations.length ? r1(percentile(p.durations, 50) / D) : null
+        })),
+        otherPaths: Math.max(0, paths.size - maxPaths),
+        transitions: [...trans.values()].map((t) => ({ from: t.from, to: t.to, ...stat(t.ms, H) })).sort((a, b) => b.count - a.count),
+        dwell: ordered.filter((s) => dwell.has(s.id) && !s.isWon && !s.isLost).map((s) => ({ stageId: s.id, entered: dwell.get(s.id).entered, ...stat(dwell.get(s.id).ms, H) })),
+        dropoff: ordered.filter((s) => drop.has(s.id)).map((s) => {
+          const d = drop.get(s.id);
+          return { stageId: s.id, reached: d.reached, movedOn: d.movedOn, lost: d.lost, open: d.open, stuck: d.stuck, dropRate: pct(d.lost + d.stuck, d.reached), reasons: [...d.reasons].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([reason, count]) => ({ reason, count })) };
+        }),
+        timeToWin: { ...stat(winMs, D), buckets: exports2.WIN_BUCKETS.map(([label, max], i) => ({ label, count: winDays.filter((d) => d < max && (i === 0 || d >= exports2.WIN_BUCKETS[i - 1][1])).length })) },
+        firstResponse: stat(firstResponse, H),
+        cohorts: [...cohorts].sort((a, b) => a[0].localeCompare(b[0])).map(([week, c]) => ({ week, ...c, won7Pct: pct(c.won7, c.leads), won30Pct: pct(c.won30, c.leads), won90Pct: pct(c.won90, c.leads), winPct: pct(c.won, c.leads), ageDays: Math.floor((o.now - Date.parse(`${week}T00:00:00Z`)) / D) })),
+        sankey: {
+          nodes: [...sankeyNodes].map(([k, count]) => {
+            const [step, stageId] = k.split("|");
+            return { step: Number(step), stageId, count };
+          }).sort((a, b) => a.step - b.step || (S.get(a.stageId)?.position ?? 0) - (S.get(b.stageId)?.position ?? 0)),
+          links: [...sankeyLinks].map(([k, count]) => {
+            const [step, from, to] = k.split("|");
+            return { step: Number(step), from, to, count };
+          }).sort((a, b) => a.step - b.step || b.count - a.count)
+        },
+        touchPaths: [...touchPaths.values()].sort((a, b) => b.won - a.won || b.count - a.count).slice(0, 12).map((t) => ({ ...t, winRate: pct(t.won, t.count) }))
+      };
+    }
+    function segmentLeads(leads, stages, stageId, kind, o) {
+      const S = new Map(stages.map((s) => [s.id, s]));
+      const out = [];
+      for (const l of leads) {
+        const path = stagePath(l);
+        for (let i = 0; i < path.length; i++) {
+          if (path[i].stageId !== stageId)
+            continue;
+          const next = path[i + 1];
+          if (kind === "lost" && next && S.get(next.stageId)?.isLost) {
+            out.push(l.id);
+            break;
+          }
+          if (!next && kind === "open") {
+            out.push(l.id);
+            break;
+          }
+          if (!next && kind === "stuck" && o.now - Math.max(l.lastActivityAt, path[i].at) > o.stuckDays * D) {
+            out.push(l.id);
+            break;
+          }
+        }
+      }
+      return out;
+    }
+  }
+});
+
 // packages/shared/dist/stale-build.js
 var require_stale_build = __commonJS({
   "packages/shared/dist/stale-build.js"(exports2) {
@@ -7354,6 +7561,191 @@ var require_stale_build = __commonJS({
       if (lastReloadAt === null || !Number.isFinite(lastReloadAt))
         return true;
       return now - lastReloadAt < 0 || now - lastReloadAt > exports2.STALE_RELOAD_WINDOW_MS;
+    }
+  }
+});
+
+// packages/shared/dist/sandbox.js
+var require_sandbox = __commonJS({
+  "packages/shared/dist/sandbox.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.DEPLOY_MODEL = exports2.DEPLOY_PARENT = exports2.DEPLOY_FIELDS = exports2.DEPLOY_KINDS = exports2.SAFE_FIELD_TYPES = exports2.isUuid = exports2.SANDBOX_COPY_LABELS = exports2.SANDBOX_COPY = exports2.SANDBOX_LIMITS = void 0;
+    exports2.remapIds = remapIds2;
+    exports2.unknownIds = unknownIds;
+    exports2.samplePerson = samplePerson2;
+    exports2.diffItems = diffItems;
+    exports2.stable = stable;
+    exports2.sandboxSlug = sandboxSlug;
+    exports2.naturalKey = naturalKey;
+    exports2.pickDeploy = pickDeploy;
+    exports2.sandboxTimeLeft = sandboxTimeLeft;
+    exports2.SANDBOX_LIMITS = { maxSampleLeads: 200, days: 30 };
+    exports2.SANDBOX_COPY = [
+      "OrganizationSetting",
+      "PrivacySetting",
+      "Branch",
+      "Department",
+      "Team",
+      "Workspace",
+      "Pipeline",
+      "LeadStage",
+      "LeadField",
+      "WorkspaceOption",
+      "SupportSetting",
+      "TicketSla",
+      "Role",
+      "User",
+      "UserRole",
+      "Label",
+      "CustomAction",
+      "CallScript",
+      "MessageTemplate",
+      "QuickReply",
+      "RoutingRule",
+      "ScoreRule",
+      "AutomationRule",
+      "AutomationFlow",
+      "LeadForm",
+      "LandingPage",
+      "ProcessTemplate",
+      "ProcessStep",
+      "Package",
+      "PriceList",
+      "PriceListItem",
+      "Bundle",
+      "ContractTemplate",
+      "LeaveType",
+      "Holiday",
+      "ExpenseCategory",
+      "KbArticle",
+      "CustomObject",
+      "CustomField",
+      "CustomRule",
+      "BillingProfile",
+      "InvoiceSeries",
+      "Dashboard",
+      "SavedView"
+    ];
+    exports2.SANDBOX_COPY_LABELS = {
+      Workspace: "Business lines",
+      Pipeline: "Pipelines",
+      LeadStage: "Stages",
+      LeadField: "Lead fields",
+      WorkspaceOption: "Lists of choices",
+      Role: "Roles",
+      User: "Team members",
+      AutomationRule: "Automation rules",
+      AutomationFlow: "Flows",
+      LeadForm: "Web forms",
+      MessageTemplate: "Message templates",
+      Package: "Products",
+      CustomObject: "Custom modules",
+      Label: "Labels",
+      RoutingRule: "Assignment rules",
+      ScoreRule: "Score rules"
+    };
+    var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    var isUuid = (v) => typeof v === "string" && UUID.test(v);
+    exports2.isUuid = isUuid;
+    function remapIds2(value, map) {
+      if (typeof value === "string")
+        return map.get(value) ?? value;
+      if (Array.isArray(value))
+        return value.map((v) => remapIds2(v, map));
+      if (value && typeof value === "object" && !(value instanceof Date)) {
+        const out = {};
+        for (const [k, v] of Object.entries(value))
+          out[k] = remapIds2(v, map);
+        return out;
+      }
+      return value;
+    }
+    function unknownIds(value, known, out = /* @__PURE__ */ new Set()) {
+      if ((0, exports2.isUuid)(value)) {
+        if (!known.has(value))
+          out.add(value);
+      } else if (Array.isArray(value))
+        for (const v of value)
+          unknownIds(v, known, out);
+      else if (value && typeof value === "object" && !(value instanceof Date))
+        for (const v of Object.values(value))
+          unknownIds(v, known, out);
+      return out;
+    }
+    function samplePerson2(i) {
+      const first = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Isha", "Vivaan", "Anaya", "Arjun", "Sara"][i % 10];
+      return { name: `${first} Sample ${i + 1}`, mobile: `+9190000${String(1e4 + i).slice(-5)}`, email: `sample${i + 1}@example.invalid` };
+    }
+    exports2.SAFE_FIELD_TYPES = /* @__PURE__ */ new Set(["dropdown", "select", "multiselect", "multi_select", "number", "date", "checkbox", "boolean", "currency"]);
+    exports2.DEPLOY_KINDS = { stage: "Stages", field: "Lead fields", option: "Lists of choices", label: "Labels", rule: "Automation rules" };
+    function diffItems(live, sandbox) {
+      const L = new Map(live.map((x) => [`${x.kind}|${x.key}`, x]));
+      const out = [];
+      for (const s of sandbox) {
+        const l = L.get(`${s.kind}|${s.key}`);
+        if (!l) {
+          out.push({ kind: s.kind, key: s.key, label: s.label, action: "add", changed: [] });
+          continue;
+        }
+        const changed = Object.keys({ ...s.data, ...l.data }).filter((k) => stable(s.data[k]) !== stable(l.data[k])).sort();
+        if (changed.length)
+          out.push({ kind: s.kind, key: s.key, label: s.label, action: "change", changed });
+      }
+      const order = Object.keys(exports2.DEPLOY_KINDS);
+      return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.label.localeCompare(b.label));
+    }
+    function stable(v) {
+      if (Array.isArray(v))
+        return `[${v.map(stable).join(",")}]`;
+      if (v instanceof Date)
+        return JSON.stringify(v.toISOString());
+      if (v && typeof v === "object")
+        return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
+      return JSON.stringify(v ?? null);
+    }
+    function sandboxSlug(slug, tail) {
+      return `${slug.slice(0, 40 - 9 - tail.length)}-sandbox-${tail}`.replace(/--+/g, "-");
+    }
+    exports2.DEPLOY_FIELDS = {
+      stage: ["name", "position", "isWon", "isLost", "color", "slaDays", "requiredFieldKeys", "setStatus", "followUpDays", "winProbability"],
+      field: ["key", "label", "type", "options", "required", "position", "isArchived"],
+      option: ["kind", "value", "label", "position", "isArchived", "connected", "isDefault"],
+      label: ["name", "color", "isArchived"],
+      rule: ["name", "trigger", "idleDays", "conditions", "actions", "isActive", "isArchived"]
+    };
+    exports2.DEPLOY_PARENT = {
+      stage: "pipelineId",
+      field: "workspaceId",
+      option: "workspaceId",
+      label: "workspaceId",
+      rule: "workspaceId"
+    };
+    exports2.DEPLOY_MODEL = {
+      stage: "LeadStage",
+      field: "LeadField",
+      option: "WorkspaceOption",
+      label: "Label",
+      rule: "AutomationRule"
+    };
+    function naturalKey(kind, parent, d) {
+      const low = (v) => String(v ?? "").trim().toLowerCase();
+      const own = kind === "field" ? low(d.key) : kind === "option" ? `${low(d.kind)}|${low(d.value)}` : low(d.name);
+      return `${parent ?? "-"}|${own}`;
+    }
+    function pickDeploy(kind, row) {
+      const out = {};
+      for (const k of exports2.DEPLOY_FIELDS[kind])
+        out[k] = row[k] ?? null;
+      return out;
+    }
+    function sandboxTimeLeft(expiresAt, now = /* @__PURE__ */ new Date()) {
+      const ms = new Date(expiresAt).getTime() - now.getTime();
+      if (ms <= 0)
+        return "expired";
+      const d = Math.floor(ms / 864e5);
+      const h = Math.floor(ms % 864e5 / 36e5);
+      return d > 0 ? `${d} day${d === 1 ? "" : "s"} left` : `${Math.max(h, 1)} hour${h === 1 ? "" : "s"} left`;
     }
   }
 });
@@ -7429,16 +7821,18 @@ var require_dist = __commonJS({
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
     __exportStar(require_abtest(), exports2);
+    __exportStar(require_journeys(), exports2);
     __exportStar(require_stale_build(), exports2);
+    __exportStar(require_sandbox(), exports2);
   }
 });
 
 // packages/database/prisma/seed.ts
 var import_bcryptjs2 = __toESM(require_bcryptjs());
-var import_shared2 = __toESM(require_dist());
+var import_shared3 = __toESM(require_dist());
 
 // packages/database/src/index.ts
-var import_client3 = require("@prisma/client");
+var import_client4 = require("@prisma/client");
 
 // packages/database/src/audit.ts
 var import_crypto = require("crypto");
@@ -7674,6 +8068,11 @@ function createPrismaClient(url) {
   return new import_client2.PrismaClient(url ? { datasourceUrl: url } : void 0);
 }
 
+// packages/database/src/sandbox.ts
+var import_client3 = require("@prisma/client");
+var import_shared2 = __toESM(require_dist());
+var MODELS = new Map(import_client3.Prisma.dmmf.datamodel.models.map((m) => [m.name, m]));
+
 // packages/database/prisma/seed.ts
 var DEV_PASSWORD = process.env.SEED_PASSWORD || "Ubos@2026dev";
 var prisma = createPrismaClient();
@@ -7715,7 +8114,7 @@ var PLANS = [
     maxWorkspaces: null,
     storage: 50,
     ai: 500,
-    features: Object.keys(import_shared2.FEATURES)
+    features: Object.keys(import_shared3.FEATURES)
   }
 ];
 async function reset() {
@@ -7728,7 +8127,7 @@ async function reset() {
 }
 async function main() {
   await reset();
-  await prisma.permission.createMany({ data: Object.keys(import_shared2.PERMISSIONS).map((key) => ({ key })) });
+  await prisma.permission.createMany({ data: Object.keys(import_shared3.PERMISSIONS).map((key) => ({ key })) });
   for (const p of PLANS) {
     await prisma.plan.create({
       data: {
@@ -7870,7 +8269,7 @@ async function main() {
 async function seedLeads(tenantId, workspaceId, rows) {
   const pipeline = await prisma.pipeline.findFirstOrThrow({ where: { workspaceId }, include: { stages: { orderBy: { position: "asc" } } } });
   for (const [i, [name, phone, source, ownerId]] of rows.entries()) {
-    const mobile = (0, import_shared2.normalizeMobile)(phone);
+    const mobile = (0, import_shared3.normalizeMobile)(phone);
     const customer = await prisma.customer.findFirst({ where: { tenantId, mobile } }) ?? await prisma.customer.create({
       data: { tenantId, name, mobile, code: `C${String(await prisma.customer.count({ where: { tenantId } }) + 1).padStart(5, "0")}` }
     });

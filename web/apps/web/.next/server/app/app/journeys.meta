@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/journeys/layout,_N_T_/app/journeys/page,_N_T_/app/journeys"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/c3db6ed34e7f0c64a5b3f28c141c08d01e9a1de7974b42431905211948575863/$/app/journeys",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/journeys/page"
+    },
+    "isFallback": false
+  }
+}

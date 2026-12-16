@@ -908,6 +908,12 @@
       "namedRegex": "^/app/ivr(?:/)?$"
     },
     {
+      "page": "/app/journeys",
+      "regex": "^/app/journeys(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/journeys(?:/)?$"
+    },
+    {
       "page": "/app/knowledge",
       "regex": "^/app/knowledge(?:/)?$",
       "routeKeys": {},
@@ -1050,6 +1056,12 @@
       "regex": "^/app/roles(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/roles(?:/)?$"
+    },
+    {
+      "page": "/app/sandbox",
+      "regex": "^/app/sandbox(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/sandbox(?:/)?$"
     },
     {
       "page": "/app/security",

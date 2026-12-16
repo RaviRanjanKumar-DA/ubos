@@ -70442,6 +70442,7 @@ var require_permissions = __commonJS({
       "org.structure.manage": "Branches, departments and teams",
       "org.billing.manage": "Buy licences and services, see orders and transactions",
       "org.security.manage": "Security policy: login methods, 2FA rules, IP allow-list, session timeout",
+      "org.sandbox.manage": "Make and remove a sandbox (test copy of the organization) and deploy its settings to live",
       "integrations.view": "View integrations",
       "integrations.manage": "Activate / deactivate integrations",
       "integrations.developer": "API keys and outgoing webhooks (organization-wide)",
@@ -75830,6 +75831,212 @@ var require_abtest = __commonJS({
   }
 });
 
+// packages/shared/dist/journeys.js
+var require_journeys = __commonJS({
+  "packages/shared/dist/journeys.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.WIN_BUCKETS = void 0;
+    exports2.percentile = percentile;
+    exports2.stagePath = stagePath;
+    exports2.weekOf = weekOf;
+    exports2.journeyReport = journeyReport;
+    exports2.segmentLeads = segmentLeads;
+    var H = 36e5;
+    var D = 864e5;
+    var r1 = (n) => Math.round(n * 10) / 10;
+    function percentile(values, p) {
+      if (!values.length)
+        return null;
+      const s = values.slice().sort((a, b) => a - b);
+      const rank = Math.min(s.length, Math.max(1, Math.ceil(p / 100 * s.length)));
+      return s[rank - 1];
+    }
+    var stat = (ms, unit) => ({ count: ms.length, median: ms.length ? r1(percentile(ms, 50) / unit) : null, p75: ms.length ? r1(percentile(ms, 75) / unit) : null, p90: ms.length ? r1(percentile(ms, 90) / unit) : null, avg: ms.length ? r1(ms.reduce((a, b) => a + b, 0) / ms.length / unit) : null });
+    function stagePath(l) {
+      const out = [{ stageId: l.firstStageId, at: l.createdAt }];
+      for (const m of l.moves.slice().sort((a, b) => a.at - b.at))
+        if (m.to !== out[out.length - 1].stageId)
+          out.push({ stageId: m.to, at: m.at });
+      return out;
+    }
+    function weekOf(at, tz = "Asia/Kolkata") {
+      const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date(at));
+      const get = (t) => p.find((x) => x.type === t).value;
+      const dow = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(get("weekday"));
+      const d = new Date(Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day")) - dow));
+      return d.toISOString().slice(0, 10);
+    }
+    exports2.WIN_BUCKETS = [["Same day", 1], ["1\u20133 days", 3], ["4\u20137 days", 7], ["1\u20132 weeks", 14], ["2\u20134 weeks", 30], ["1\u20133 months", 90], ["Over 3 months", Infinity]];
+    function journeyReport(leads, stages, o) {
+      const S = new Map(stages.map((s) => [s.id, s]));
+      const maxPaths = o.maxPaths ?? 15, maxSteps = o.maxSteps ?? 6;
+      const end = (id) => S.get(id)?.isWon ? "won" : S.get(id)?.isLost ? "lost" : "open";
+      const paths = /* @__PURE__ */ new Map();
+      const trans = /* @__PURE__ */ new Map();
+      const dwell = /* @__PURE__ */ new Map();
+      const drop = /* @__PURE__ */ new Map();
+      const winMs = [];
+      const cohorts = /* @__PURE__ */ new Map();
+      const sankeyNodes = /* @__PURE__ */ new Map(), sankeyLinks = /* @__PURE__ */ new Map();
+      const touchPaths = /* @__PURE__ */ new Map();
+      const firstResponse = [];
+      for (const l of leads) {
+        const path = stagePath(l);
+        const last = path[path.length - 1];
+        const outcome = end(last.stageId);
+        const key = path.map((p) => p.stageId).join(">");
+        const pr = paths.get(key) ?? { steps: path.map((p) => p.stageId), count: 0, won: 0, lost: 0, durations: [] };
+        pr.count++;
+        if (outcome === "won")
+          pr.won++;
+        if (outcome === "lost")
+          pr.lost++;
+        if (outcome !== "open")
+          pr.durations.push(last.at - l.createdAt);
+        paths.set(key, pr);
+        for (let i = 0; i < path.length; i++) {
+          const cur = path[i], next = path[i + 1];
+          const dw = dwell.get(cur.stageId) ?? { ms: [], entered: 0 };
+          dw.entered++;
+          if (next)
+            dw.ms.push(next.at - cur.at);
+          dwell.set(cur.stageId, dw);
+          if (next) {
+            const k = `${cur.stageId}>${next.stageId}`;
+            const t = trans.get(k) ?? { from: cur.stageId, to: next.stageId, ms: [] };
+            t.ms.push(next.at - cur.at);
+            trans.set(k, t);
+          }
+          const st = S.get(cur.stageId);
+          if (st && !st.isWon && !st.isLost) {
+            const d = drop.get(cur.stageId) ?? { reached: 0, movedOn: 0, lost: 0, open: 0, stuck: 0, reasons: /* @__PURE__ */ new Map() };
+            d.reached++;
+            if (!next) {
+              d.open++;
+              if (o.now - Math.max(l.lastActivityAt, cur.at) > o.stuckDays * D)
+                d.stuck++;
+            } else if (S.get(next.stageId)?.isLost) {
+              d.lost++;
+              const r = l.lostReason || "No reason given";
+              if (i + 1 === path.length - 1)
+                d.reasons.set(r, (d.reasons.get(r) ?? 0) + 1);
+            } else
+              d.movedOn++;
+            drop.set(cur.stageId, d);
+          }
+          if (i < maxSteps) {
+            sankeyNodes.set(`${i}|${cur.stageId}`, (sankeyNodes.get(`${i}|${cur.stageId}`) ?? 0) + 1);
+            if (next && i + 1 < maxSteps)
+              sankeyLinks.set(`${i}|${cur.stageId}|${next.stageId}`, (sankeyLinks.get(`${i}|${cur.stageId}|${next.stageId}`) ?? 0) + 1);
+          }
+        }
+        const wonAt = path.find((p) => S.get(p.stageId)?.isWon)?.at;
+        if (wonAt !== void 0)
+          winMs.push(wonAt - l.createdAt);
+        const wk = weekOf(l.createdAt, o.tz);
+        const c = cohorts.get(wk) ?? { leads: 0, won7: 0, won30: 0, won90: 0, won: 0, lost: 0 };
+        c.leads++;
+        if (wonAt !== void 0) {
+          const t = wonAt - l.createdAt;
+          c.won++;
+          if (t <= 7 * D)
+            c.won7++;
+          if (t <= 30 * D)
+            c.won30++;
+          if (t <= 90 * D)
+            c.won90++;
+        } else if (outcome === "lost")
+          c.lost++;
+        cohorts.set(wk, c);
+        if (l.touches) {
+          const ts = l.touches.slice().sort((a, b) => a.at - b.at);
+          const firstHuman = ts.find((t) => t.kind === "call" || t.kind === "reply");
+          if (firstHuman && firstHuman.at >= l.createdAt)
+            firstResponse.push(firstHuman.at - l.createdAt);
+          const steps = [];
+          for (const t of ts)
+            if (t.kind !== steps[steps.length - 1] && (wonAt === void 0 || t.at <= wonAt))
+              steps.push(t.kind);
+          const short = steps.slice(0, 5);
+          if (short.length) {
+            const k2 = short.join(">");
+            const tp = touchPaths.get(k2) ?? { steps: short, count: 0, won: 0 };
+            tp.count++;
+            if (wonAt !== void 0)
+              tp.won++;
+            touchPaths.set(k2, tp);
+          }
+        }
+      }
+      const total = leads.length;
+      const pct = (a, b) => b ? r1(a / b * 100) : 0;
+      const ordered = stages.slice().sort((a, b) => a.position - b.position);
+      const winDays = winMs.map((m) => m / D);
+      return {
+        total,
+        won: leads.filter((l) => end(stagePath(l).slice(-1)[0].stageId) === "won").length,
+        paths: [...paths.values()].sort((a, b) => b.count - a.count).slice(0, maxPaths).map((p) => ({
+          steps: p.steps,
+          count: p.count,
+          share: pct(p.count, total),
+          won: p.won,
+          lost: p.lost,
+          open: p.count - p.won - p.lost,
+          winRate: pct(p.won, p.count),
+          medianDays: p.durations.length ? r1(percentile(p.durations, 50) / D) : null
+        })),
+        otherPaths: Math.max(0, paths.size - maxPaths),
+        transitions: [...trans.values()].map((t) => ({ from: t.from, to: t.to, ...stat(t.ms, H) })).sort((a, b) => b.count - a.count),
+        dwell: ordered.filter((s) => dwell.has(s.id) && !s.isWon && !s.isLost).map((s) => ({ stageId: s.id, entered: dwell.get(s.id).entered, ...stat(dwell.get(s.id).ms, H) })),
+        dropoff: ordered.filter((s) => drop.has(s.id)).map((s) => {
+          const d = drop.get(s.id);
+          return { stageId: s.id, reached: d.reached, movedOn: d.movedOn, lost: d.lost, open: d.open, stuck: d.stuck, dropRate: pct(d.lost + d.stuck, d.reached), reasons: [...d.reasons].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([reason, count]) => ({ reason, count })) };
+        }),
+        timeToWin: { ...stat(winMs, D), buckets: exports2.WIN_BUCKETS.map(([label, max], i) => ({ label, count: winDays.filter((d) => d < max && (i === 0 || d >= exports2.WIN_BUCKETS[i - 1][1])).length })) },
+        firstResponse: stat(firstResponse, H),
+        cohorts: [...cohorts].sort((a, b) => a[0].localeCompare(b[0])).map(([week, c]) => ({ week, ...c, won7Pct: pct(c.won7, c.leads), won30Pct: pct(c.won30, c.leads), won90Pct: pct(c.won90, c.leads), winPct: pct(c.won, c.leads), ageDays: Math.floor((o.now - Date.parse(`${week}T00:00:00Z`)) / D) })),
+        sankey: {
+          nodes: [...sankeyNodes].map(([k, count]) => {
+            const [step, stageId] = k.split("|");
+            return { step: Number(step), stageId, count };
+          }).sort((a, b) => a.step - b.step || (S.get(a.stageId)?.position ?? 0) - (S.get(b.stageId)?.position ?? 0)),
+          links: [...sankeyLinks].map(([k, count]) => {
+            const [step, from, to] = k.split("|");
+            return { step: Number(step), from, to, count };
+          }).sort((a, b) => a.step - b.step || b.count - a.count)
+        },
+        touchPaths: [...touchPaths.values()].sort((a, b) => b.won - a.won || b.count - a.count).slice(0, 12).map((t) => ({ ...t, winRate: pct(t.won, t.count) }))
+      };
+    }
+    function segmentLeads(leads, stages, stageId, kind, o) {
+      const S = new Map(stages.map((s) => [s.id, s]));
+      const out = [];
+      for (const l of leads) {
+        const path = stagePath(l);
+        for (let i = 0; i < path.length; i++) {
+          if (path[i].stageId !== stageId)
+            continue;
+          const next = path[i + 1];
+          if (kind === "lost" && next && S.get(next.stageId)?.isLost) {
+            out.push(l.id);
+            break;
+          }
+          if (!next && kind === "open") {
+            out.push(l.id);
+            break;
+          }
+          if (!next && kind === "stuck" && o.now - Math.max(l.lastActivityAt, path[i].at) > o.stuckDays * D) {
+            out.push(l.id);
+            break;
+          }
+        }
+      }
+      return out;
+    }
+  }
+});
+
 // packages/shared/dist/stale-build.js
 var require_stale_build = __commonJS({
   "packages/shared/dist/stale-build.js"(exports2) {
@@ -75854,6 +76061,191 @@ var require_stale_build = __commonJS({
       if (lastReloadAt === null || !Number.isFinite(lastReloadAt))
         return true;
       return now - lastReloadAt < 0 || now - lastReloadAt > exports2.STALE_RELOAD_WINDOW_MS;
+    }
+  }
+});
+
+// packages/shared/dist/sandbox.js
+var require_sandbox = __commonJS({
+  "packages/shared/dist/sandbox.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.DEPLOY_MODEL = exports2.DEPLOY_PARENT = exports2.DEPLOY_FIELDS = exports2.DEPLOY_KINDS = exports2.SAFE_FIELD_TYPES = exports2.isUuid = exports2.SANDBOX_COPY_LABELS = exports2.SANDBOX_COPY = exports2.SANDBOX_LIMITS = void 0;
+    exports2.remapIds = remapIds;
+    exports2.unknownIds = unknownIds;
+    exports2.samplePerson = samplePerson;
+    exports2.diffItems = diffItems;
+    exports2.stable = stable;
+    exports2.sandboxSlug = sandboxSlug;
+    exports2.naturalKey = naturalKey;
+    exports2.pickDeploy = pickDeploy;
+    exports2.sandboxTimeLeft = sandboxTimeLeft;
+    exports2.SANDBOX_LIMITS = { maxSampleLeads: 200, days: 30 };
+    exports2.SANDBOX_COPY = [
+      "OrganizationSetting",
+      "PrivacySetting",
+      "Branch",
+      "Department",
+      "Team",
+      "Workspace",
+      "Pipeline",
+      "LeadStage",
+      "LeadField",
+      "WorkspaceOption",
+      "SupportSetting",
+      "TicketSla",
+      "Role",
+      "User",
+      "UserRole",
+      "Label",
+      "CustomAction",
+      "CallScript",
+      "MessageTemplate",
+      "QuickReply",
+      "RoutingRule",
+      "ScoreRule",
+      "AutomationRule",
+      "AutomationFlow",
+      "LeadForm",
+      "LandingPage",
+      "ProcessTemplate",
+      "ProcessStep",
+      "Package",
+      "PriceList",
+      "PriceListItem",
+      "Bundle",
+      "ContractTemplate",
+      "LeaveType",
+      "Holiday",
+      "ExpenseCategory",
+      "KbArticle",
+      "CustomObject",
+      "CustomField",
+      "CustomRule",
+      "BillingProfile",
+      "InvoiceSeries",
+      "Dashboard",
+      "SavedView"
+    ];
+    exports2.SANDBOX_COPY_LABELS = {
+      Workspace: "Business lines",
+      Pipeline: "Pipelines",
+      LeadStage: "Stages",
+      LeadField: "Lead fields",
+      WorkspaceOption: "Lists of choices",
+      Role: "Roles",
+      User: "Team members",
+      AutomationRule: "Automation rules",
+      AutomationFlow: "Flows",
+      LeadForm: "Web forms",
+      MessageTemplate: "Message templates",
+      Package: "Products",
+      CustomObject: "Custom modules",
+      Label: "Labels",
+      RoutingRule: "Assignment rules",
+      ScoreRule: "Score rules"
+    };
+    var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    var isUuid = (v) => typeof v === "string" && UUID.test(v);
+    exports2.isUuid = isUuid;
+    function remapIds(value, map) {
+      if (typeof value === "string")
+        return map.get(value) ?? value;
+      if (Array.isArray(value))
+        return value.map((v) => remapIds(v, map));
+      if (value && typeof value === "object" && !(value instanceof Date)) {
+        const out = {};
+        for (const [k, v] of Object.entries(value))
+          out[k] = remapIds(v, map);
+        return out;
+      }
+      return value;
+    }
+    function unknownIds(value, known, out = /* @__PURE__ */ new Set()) {
+      if ((0, exports2.isUuid)(value)) {
+        if (!known.has(value))
+          out.add(value);
+      } else if (Array.isArray(value))
+        for (const v of value)
+          unknownIds(v, known, out);
+      else if (value && typeof value === "object" && !(value instanceof Date))
+        for (const v of Object.values(value))
+          unknownIds(v, known, out);
+      return out;
+    }
+    function samplePerson(i) {
+      const first = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Isha", "Vivaan", "Anaya", "Arjun", "Sara"][i % 10];
+      return { name: `${first} Sample ${i + 1}`, mobile: `+9190000${String(1e4 + i).slice(-5)}`, email: `sample${i + 1}@example.invalid` };
+    }
+    exports2.SAFE_FIELD_TYPES = /* @__PURE__ */ new Set(["dropdown", "select", "multiselect", "multi_select", "number", "date", "checkbox", "boolean", "currency"]);
+    exports2.DEPLOY_KINDS = { stage: "Stages", field: "Lead fields", option: "Lists of choices", label: "Labels", rule: "Automation rules" };
+    function diffItems(live, sandbox) {
+      const L = new Map(live.map((x) => [`${x.kind}|${x.key}`, x]));
+      const out = [];
+      for (const s of sandbox) {
+        const l = L.get(`${s.kind}|${s.key}`);
+        if (!l) {
+          out.push({ kind: s.kind, key: s.key, label: s.label, action: "add", changed: [] });
+          continue;
+        }
+        const changed = Object.keys({ ...s.data, ...l.data }).filter((k) => stable(s.data[k]) !== stable(l.data[k])).sort();
+        if (changed.length)
+          out.push({ kind: s.kind, key: s.key, label: s.label, action: "change", changed });
+      }
+      const order = Object.keys(exports2.DEPLOY_KINDS);
+      return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.label.localeCompare(b.label));
+    }
+    function stable(v) {
+      if (Array.isArray(v))
+        return `[${v.map(stable).join(",")}]`;
+      if (v instanceof Date)
+        return JSON.stringify(v.toISOString());
+      if (v && typeof v === "object")
+        return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
+      return JSON.stringify(v ?? null);
+    }
+    function sandboxSlug(slug, tail) {
+      return `${slug.slice(0, 40 - 9 - tail.length)}-sandbox-${tail}`.replace(/--+/g, "-");
+    }
+    exports2.DEPLOY_FIELDS = {
+      stage: ["name", "position", "isWon", "isLost", "color", "slaDays", "requiredFieldKeys", "setStatus", "followUpDays", "winProbability"],
+      field: ["key", "label", "type", "options", "required", "position", "isArchived"],
+      option: ["kind", "value", "label", "position", "isArchived", "connected", "isDefault"],
+      label: ["name", "color", "isArchived"],
+      rule: ["name", "trigger", "idleDays", "conditions", "actions", "isActive", "isArchived"]
+    };
+    exports2.DEPLOY_PARENT = {
+      stage: "pipelineId",
+      field: "workspaceId",
+      option: "workspaceId",
+      label: "workspaceId",
+      rule: "workspaceId"
+    };
+    exports2.DEPLOY_MODEL = {
+      stage: "LeadStage",
+      field: "LeadField",
+      option: "WorkspaceOption",
+      label: "Label",
+      rule: "AutomationRule"
+    };
+    function naturalKey(kind, parent, d) {
+      const low = (v) => String(v ?? "").trim().toLowerCase();
+      const own = kind === "field" ? low(d.key) : kind === "option" ? `${low(d.kind)}|${low(d.value)}` : low(d.name);
+      return `${parent ?? "-"}|${own}`;
+    }
+    function pickDeploy(kind, row) {
+      const out = {};
+      for (const k of exports2.DEPLOY_FIELDS[kind])
+        out[k] = row[k] ?? null;
+      return out;
+    }
+    function sandboxTimeLeft(expiresAt, now = /* @__PURE__ */ new Date()) {
+      const ms = new Date(expiresAt).getTime() - now.getTime();
+      if (ms <= 0)
+        return "expired";
+      const d = Math.floor(ms / 864e5);
+      const h = Math.floor(ms % 864e5 / 36e5);
+      return d > 0 ? `${d} day${d === 1 ? "" : "s"} left` : `${Math.max(h, 1)} hour${h === 1 ? "" : "s"} left`;
     }
   }
 });
@@ -75929,7 +76321,9 @@ var require_dist6 = __commonJS({
     __exportStar2(require_incentives(), exports2);
     __exportStar2(require_owner_sales(), exports2);
     __exportStar2(require_abtest(), exports2);
+    __exportStar2(require_journeys(), exports2);
     __exportStar2(require_stale_build(), exports2);
+    __exportStar2(require_sandbox(), exports2);
   }
 });
 
@@ -78063,6 +78457,223 @@ var require_client = __commonJS({
   }
 });
 
+// packages/database/dist/sandbox.js
+var require_sandbox2 = __commonJS({
+  "packages/database/dist/sandbox.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.copyOrganization = copyOrganization;
+    exports2.purgeOrganization = purgeOrganization;
+    exports2.createSandbox = createSandbox;
+    exports2.removeSandbox = removeSandbox;
+    var crypto_12 = require("crypto");
+    var client_1 = require("@prisma/client");
+    var shared_12 = require_dist6();
+    var provision_1 = require_provision();
+    var MODELS = new Map(client_1.Prisma.dmmf.datamodel.models.map((m) => [m.name, m]));
+    var delegate = (tx, model) => tx[model[0].toLowerCase() + model.slice(1)];
+    var MAX_ROWS_PER_MODEL = 5e3;
+    function cloneRow(m, row, map, tenantId, deferred) {
+      const out = {};
+      for (const f of m.fields) {
+        if (f.kind === "object")
+          continue;
+        const v = row[f.name];
+        if (f.name === "tenantId")
+          out[f.name] = tenantId;
+        else if (f.isId && typeof v === "string")
+          out[f.name] = map.get(v) ?? v;
+        else if (deferred.has(f.name))
+          out[f.name] = null;
+        else if (f.type === "Json")
+          out[f.name] = v === null || v === void 0 ? f.isRequired ? void 0 : client_1.Prisma.DbNull : (0, shared_12.remapIds)(v, map);
+        else if (f.type === "String")
+          out[f.name] = (0, shared_12.remapIds)(v, map);
+        else
+          out[f.name] = v;
+      }
+      return out;
+    }
+    var selfKeys = (m) => new Set(m.fields.filter((f) => f.kind === "object" && f.type === m.name && f.relationFromFields?.length).flatMap((f) => f.relationFromFields));
+    async function copyOrganization(tx, input) {
+      const live = await tx.tenant.findUniqueOrThrow({ where: { id: input.liveId } });
+      if (live.sandboxOfId)
+        throw new Error("A sandbox cannot have its own sandbox");
+      const expires = new Date(Date.now() + (input.days ?? shared_12.SANDBOX_LIMITS.days) * 864e5);
+      const sb = await tx.tenant.create({
+        data: {
+          name: `${live.name} (Sandbox)`.slice(0, 120),
+          slug: input.slug,
+          status: "active",
+          industry: live.industry,
+          timezone: live.timezone,
+          currency: live.currency,
+          defaultLanguage: live.defaultLanguage,
+          signedUpVia: "sandbox",
+          sandboxOfId: live.id,
+          sandboxExpiresAt: expires,
+          sandboxCreatedBy: input.userId
+        }
+      });
+      const rows = /* @__PURE__ */ new Map();
+      const map = /* @__PURE__ */ new Map();
+      for (const name of shared_12.SANDBOX_COPY) {
+        const m = MODELS.get(name);
+        if (!m)
+          throw new Error(`Unknown model ${name}`);
+        const list = await delegate(tx, name).findMany({ where: { tenantId: live.id }, take: MAX_ROWS_PER_MODEL });
+        rows.set(name, list);
+        const idField = m.fields.find((f) => f.isId);
+        if (idField && idField.name !== "tenantId")
+          for (const r of list)
+            map.set(r[idField.name], (0, crypto_12.randomUUID)());
+      }
+      const adminRole = rows.get("Role").find((r) => r.name === shared_12.ADMIN_ROLE)?.id;
+      const signIn = /* @__PURE__ */ new Set([input.userId, ...rows.get("UserRole").filter((r) => r.roleId === adminRole).map((r) => r.userId)]);
+      const links = [];
+      for (const name of shared_12.SANDBOX_COPY) {
+        const m = MODELS.get(name);
+        const self2 = selfKeys(m);
+        const data = rows.get(name).map((r) => {
+          const c = cloneRow(m, r, map, sb.id, self2);
+          if (name === "User")
+            Object.assign(c, { failedLogins: 0, lockedUntil: null, digestEnabled: false, lastDigestAt: null, isActive: !!r.isActive && signIn.has(r.id) });
+          if (name === "OrganizationSetting")
+            Object.assign(c, { mcpEnabled: false, extensionEnabled: false });
+          if (name === "LandingPage")
+            Object.assign(c, { isPublished: false, customDomain: null, views: 0, submissions: 0, abActive: false, abStartedAt: null });
+          if (name === "AutomationRule")
+            Object.assign(c, { runCount: 0, lastRunAt: null });
+          if (typeof r.id === "string" && map.has(r.id))
+            links.push({ tenantId: sb.id, model: name, liveId: r.id, sandboxId: map.get(r.id) });
+          return c;
+        });
+        if (data.length)
+          await delegate(tx, name).createMany({ data });
+        for (const key of self2)
+          for (const r of rows.get(name)) {
+            const target = r[key];
+            if (target && map.has(target))
+              await delegate(tx, name).update({ where: { id: map.get(r.id) }, data: { [key]: map.get(target) } });
+          }
+      }
+      const roleIds = rows.get("Role").map((r) => r.id);
+      for (const name of ["RolePermission", "FieldRule"]) {
+        const m = MODELS.get(name);
+        const list = await delegate(tx, name).findMany({ where: { roleId: { in: roleIds } } });
+        const data = list.map((r) => {
+          const c = {};
+          for (const f of m.fields)
+            if (f.kind !== "object")
+              c[f.name] = f.isId ? (0, crypto_12.randomUUID)() : f.name === "roleId" ? map.get(r.roleId) : f.type === "Json" && r[f.name] === null ? client_1.Prisma.DbNull : r[f.name];
+          return c;
+        });
+        if (data.length)
+          await delegate(tx, name).createMany({ data });
+      }
+      const sub = await tx.subscription.findFirst({ where: { tenantId: live.id }, orderBy: { currentPeriodEnd: "desc" } });
+      if (sub)
+        await tx.subscription.create({ data: { tenantId: sb.id, planId: sub.planId, period: sub.period, licences: sub.licences, status: "active", currentPeriodEnd: expires } });
+      const overrides = await tx.tenantEntitlement.findMany({ where: { tenantId: live.id } });
+      if (overrides.length)
+        await tx.tenantEntitlement.createMany({ data: overrides.map((o) => ({ tenantId: sb.id, featureKey: o.featureKey, enabled: o.enabled })) });
+      await tx.integrationConnection.createMany({ data: provision_1.INTEGRATION_CATALOGUE.map((key) => ({ tenantId: sb.id, key, status: "inactive" })) });
+      if (links.length)
+        await tx.sandboxLink.createMany({ data: links });
+      const samples = await addSampleLeads(tx, sb.id, Math.min(Math.max(0, input.sampleLeads | 0), shared_12.SANDBOX_LIMITS.maxSampleLeads), map.get(input.userId) ?? null);
+      return { tenant: sb, copied: Object.fromEntries([...rows].map(([k, v]) => [k, v.length])), samples };
+    }
+    async function addSampleLeads(tx, tenantId, count, ownerId) {
+      if (!count)
+        return 0;
+      const pipelines = await tx.pipeline.findMany({ where: { tenantId }, orderBy: { position: "asc" }, include: { stages: { orderBy: { position: "asc" } } } });
+      const firstPerLine = [...new Map(pipelines.filter((p) => p.stages.length).map((p) => [p.workspaceId, p])).values()];
+      if (!firstPerLine.length)
+        return 0;
+      const fields = await tx.leadField.findMany({ where: { tenantId, isArchived: false } });
+      const sources = await tx.workspaceOption.findMany({ where: { tenantId, kind: "lead_source", isArchived: false } });
+      const pick = (a, i) => a[i % a.length];
+      for (let i = 0; i < count; i++) {
+        const p = firstPerLine[i % firstPerLine.length];
+        const person = (0, shared_12.samplePerson)(i);
+        const customFields = {};
+        for (const f of fields.filter((x) => x.workspaceId === p.workspaceId && shared_12.SAFE_FIELD_TYPES.has(x.type))) {
+          if (f.options.length)
+            customFields[f.key] = ["multiselect", "multi_select"].includes(f.type) ? [pick(f.options, i)] : pick(f.options, i * 7 + 3);
+          else if (f.type === "number" || f.type === "currency")
+            customFields[f.key] = i * 37 % 100 * 1e3;
+          else if (f.type === "date")
+            customFields[f.key] = new Date(Date.now() + (i % 60 - 20) * 864e5).toISOString().slice(0, 10);
+          else if (f.type === "checkbox" || f.type === "boolean")
+            customFields[f.key] = i % 2 === 0;
+        }
+        const customer = await tx.customer.create({ data: { tenantId, code: `C${String(i + 1).padStart(5, "0")}`, name: person.name, mobile: person.mobile, email: person.email } });
+        const stage = pick(p.stages, i * 3);
+        const lineSources = sources.filter((s) => s.workspaceId === p.workspaceId);
+        await tx.lead.create({
+          data: {
+            tenantId,
+            workspaceId: p.workspaceId,
+            pipelineId: p.id,
+            stageId: stage.id,
+            customerId: customer.id,
+            ownerId,
+            source: lineSources.length ? pick(lineSources, i).value : "manual",
+            customFields: Object.keys(customFields).length ? customFields : client_1.Prisma.DbNull,
+            createdAt: new Date(Date.now() - i % 45 * 864e5)
+          }
+        });
+      }
+      return count;
+    }
+    async function purgeOrganization(tx, sandboxId) {
+      const t = await tx.tenant.findUnique({ where: { id: sandboxId } });
+      if (!t?.sandboxOfId)
+        throw new Error("Only a sandbox can be removed this way");
+      const steps = [];
+      const hasTenant = (m) => m.fields.some((f) => f.name === "tenantId" && f.kind === "scalar");
+      for (const m of MODELS.values()) {
+        if (m.name === "AuditLog" || m.name === "Tenant")
+          continue;
+        if (hasTenant(m)) {
+          steps.push({ name: m.name, sql: `DELETE FROM "${m.name}" WHERE "tenantId" = $1` });
+          continue;
+        }
+        for (const f of m.fields) {
+          const parent = f.kind === "object" && f.relationFromFields?.length === 1 ? MODELS.get(f.type) : void 0;
+          if (parent && hasTenant(parent) && parent.name !== "AuditLog") {
+            steps.push({ name: `${m.name}.${f.name}`, sql: `DELETE FROM "${m.name}" WHERE "${f.relationFromFields[0]}" IN (SELECT "${f.relationToFields?.[0] ?? "id"}" FROM "${parent.name}" WHERE "tenantId" = $1)` });
+          }
+        }
+      }
+      let pending = steps;
+      for (let pass = 0; pending.length && pass < 30; pass++) {
+        const failed = [];
+        for (const s of pending) {
+          await tx.$executeRawUnsafe("SAVEPOINT purge_step");
+          try {
+            await tx.$executeRawUnsafe(s.sql, sandboxId);
+            await tx.$executeRawUnsafe("RELEASE SAVEPOINT purge_step");
+          } catch {
+            await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT purge_step");
+            failed.push(s);
+          }
+        }
+        if (failed.length === pending.length)
+          throw new Error(`Could not empty: ${failed.map((f) => f.name).join(", ")}`);
+        pending = failed;
+      }
+      await tx.tenant.update({ where: { id: sandboxId }, data: { status: "cancelled", statusChangedAt: /* @__PURE__ */ new Date(), sandboxExpiresAt: /* @__PURE__ */ new Date() } });
+    }
+    function createSandbox(client, input) {
+      return client.$transaction((tx) => copyOrganization(tx, input), { timeout: 12e4, maxWait: 1e4 });
+    }
+    function removeSandbox(client, sandboxId) {
+      return client.$transaction((tx) => purgeOrganization(tx, sandboxId), { timeout: 12e4, maxWait: 1e4 });
+    }
+  }
+});
+
 // packages/database/dist/index.js
 var require_dist7 = __commonJS({
   "packages/database/dist/index.js"(exports2) {
@@ -78096,6 +78707,7 @@ var require_dist7 = __commonJS({
     __exportStar2(require_audit2(), exports2);
     __exportStar2(require_provision(), exports2);
     __exportStar2(require_client(), exports2);
+    __exportStar2(require_sandbox2(), exports2);
   }
 });
 
@@ -96889,6 +97501,46 @@ var require_nodemailer = __commonJS({
   }
 });
 
+// apps/api/dist/common/sandbox-guard.js
+var require_sandbox_guard = __commonJS({
+  "apps/api/dist/common/sandbox-guard.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.holdSandboxMail = holdSandboxMail;
+    exports2.forgetSandbox = forgetSandbox;
+    var cache = /* @__PURE__ */ new Map();
+    var TTL = 6e4;
+    async function info(platform, tenantId) {
+      const hit = cache.get(tenantId);
+      if (hit && (!hit.sandbox || Date.now() - hit.at < TTL))
+        return hit;
+      const t = await platform.tenant.findUnique({ where: { id: tenantId }, select: { sandboxOfId: true } });
+      const team = t?.sandboxOfId ? new Set((await platform.user.findMany({ where: { tenantId, isActive: true }, select: { email: true } })).map((u) => u.email.toLowerCase())) : /* @__PURE__ */ new Set();
+      const out = { at: Date.now(), sandbox: !!t?.sandboxOfId, team };
+      cache.set(tenantId, out);
+      return out;
+    }
+    async function holdSandboxMail(platform, tenantId, to, subject, text) {
+      if (!tenantId)
+        return false;
+      const i = await info(platform, tenantId);
+      if (!i.sandbox)
+        return false;
+      const all = to.split(",").map((x) => (x.match(/<([^>]+)>/)?.[1] ?? x).trim().toLowerCase()).filter(Boolean);
+      if (all.length && all.every((a) => i.team.has(a)))
+        return false;
+      await platform.sandboxOutbox.create({ data: { tenantId, channel: "email", to: to.slice(0, 500), subject: subject.slice(0, 500), body: text.slice(0, 2e4) } });
+      return true;
+    }
+    function forgetSandbox(tenantId) {
+      if (tenantId)
+        cache.delete(tenantId);
+      else
+        cache.clear();
+    }
+  }
+});
+
 // apps/api/dist/auth/mailer.js
 var require_mailer2 = __commonJS({
   "apps/api/dist/auth/mailer.js"(exports2) {
@@ -96899,6 +97551,14 @@ var require_mailer2 = __commonJS({
       else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
       return c > 3 && r && Object.defineProperty(target, key, r), r;
     };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
     var __importDefault3 = exports2 && exports2.__importDefault || function(mod) {
       return mod && mod.__esModule ? mod : { "default": mod };
     };
@@ -96906,7 +97566,11 @@ var require_mailer2 = __commonJS({
     exports2.Mailer = void 0;
     var common_12 = require_common();
     var nodemailer_1 = __importDefault3(require_nodemailer());
+    var context_12 = require_context();
+    var db_service_12 = require_db_service();
+    var sandbox_guard_1 = require_sandbox_guard();
     var Mailer = class Mailer {
+      db;
       log = new common_12.Logger("Mailer");
       transport = nodemailer_1.default.createTransport({
         host: process.env.SMTP_HOST ?? "localhost",
@@ -96914,7 +97578,12 @@ var require_mailer2 = __commonJS({
         secure: process.env.SMTP_SECURE === "true",
         auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : void 0
       });
+      constructor(db) {
+        this.db = db;
+      }
       async send(to, subject, text, attachments, opts = {}) {
+        if (this.db && await (0, sandbox_guard_1.holdSandboxMail)(this.db.platform, context_12.contextStore.getStore()?.tenant?.id, to, subject, text))
+          return;
         try {
           const from = process.env.MAIL_FROM ?? "UBOS <no-reply@ubos.local>";
           const address = from.match(/<([^>]+)>/)?.[1] ?? from;
@@ -96927,7 +97596,9 @@ var require_mailer2 = __commonJS({
     };
     exports2.Mailer = Mailer;
     exports2.Mailer = Mailer = __decorate2([
-      (0, common_12.Injectable)()
+      (0, common_12.Injectable)(),
+      __param2(0, (0, common_12.Optional)()),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
     ], Mailer);
   }
 });
@@ -106626,6 +107297,15 @@ var require_tenant_middleware = __commonJS({
         if (tenant.status === "expired" && !/^\/api\/v1\/(auth|billing|notifications)(\/|$|\?)/.test(req.originalUrl)) {
           throw new common_12.HttpException({ code: "SUBSCRIPTION_EXPIRED", message: "Your UBOS subscription has ended. Open Billing to continue." }, 402);
         }
+        if (tenant.sandboxOfId) {
+          const live = await this.db.app.tenant.findUnique({ where: { id: tenant.sandboxOfId }, select: { status: true } });
+          if (!live || live.status === "suspended" || live.status === "cancelled" || tenant.sandboxExpiresAt && tenant.sandboxExpiresAt < /* @__PURE__ */ new Date()) {
+            throw new common_12.ForbiddenException({ code: "TENANT_SUSPENDED", message: "This sandbox is closed" });
+          }
+          if (req.method !== "GET" && /^\/api\/v1\/billing(\/|$|\?)/.test(req.originalUrl)) {
+            throw new common_12.ForbiddenException({ code: "SANDBOX_NO_BILLING", message: "Buy licences and services in the live organization, not in a sandbox" });
+          }
+        }
         (0, context_12.ctx)().tenant = { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status };
         next();
       }
@@ -112733,9 +113413,10 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
           }),
           sub: await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: "desc" } })
         }));
+        const tRow = await this.db.platform.tenant.findUnique({ where: { id: t.id }, select: { defaultLanguage: true, sandboxOfId: true, sandboxExpiresAt: true } });
         return {
           user: { id: a.userId, name: a.name, email: a.email, language },
-          tenant: { name: t.name, slug: t.slug, status: t.status, defaultLanguage: (await this.db.platform.tenant.findUnique({ where: { id: t.id }, select: { defaultLanguage: true } }))?.defaultLanguage ?? "en", plan: sub?.plan.name, trialEndsAt: sub?.trialEndsAt, billing: sub && t.status !== "active" ? (0, shared_12.billingState)(sub, (await this.db.platform.platformSetting.findUnique({ where: { id: "default" } }))?.graceDays ?? 7) : null },
+          tenant: { name: t.name, slug: t.slug, status: t.status, defaultLanguage: tRow?.defaultLanguage ?? "en", sandbox: tRow?.sandboxOfId ? await this.db.platform.tenant.findUnique({ where: { id: tRow.sandboxOfId }, select: { name: true, slug: true } }).then((l) => ({ liveName: l?.name ?? "", liveSlug: l?.slug ?? "", expiresAt: tRow.sandboxExpiresAt })) : null, plan: sub?.plan.name, trialEndsAt: sub?.trialEndsAt, billing: sub && t.status !== "active" ? (0, shared_12.billingState)(sub, (await this.db.platform.platformSetting.findUnique({ where: { id: "default" } }))?.graceDays ?? 7) : null },
           roles: a.assignments.map((r) => ({ role: r.roleName, workspaceId: r.workspaceId })),
           workspaces,
           currentWorkspaceId: a.workspaceId,
@@ -115732,7 +116413,7 @@ var require_owner_data = __commonJS({
     async function licenceRows(p, now = /* @__PURE__ */ new Date()) {
       const s = await (0, billing_lifecycle_1.platformSettings)(p);
       const tenants = await p.tenant.findMany({
-        where: { isInternal: false },
+        where: { isInternal: false, sandboxOfId: null },
         orderBy: { createdAt: "asc" },
         include: { subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 }, _count: { select: { users: { where: { isActive: true } } } } }
       });
@@ -115770,7 +116451,7 @@ var require_owner_data = __commonJS({
       const s = await (0, billing_lifecycle_1.platformSettings)(p);
       const [invoices, tenants, pendingOrders] = await Promise.all([
         p.platformInvoice.findMany({ where: { status: { not: "void" } }, select: { tenantId: true, issuedAt: true, taxablePaise: true, gstPaise: true, totalPaise: true, items: true } }),
-        p.tenant.findMany({ select: { id: true, name: true, createdAt: true, isInternal: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 } } }),
+        p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, name: true, createdAt: true, isInternal: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 } } }),
         p.tenantOrder.findMany({ where: { status: "pending" }, select: { totalPaise: true } })
       ]);
       const subs = tenants.flatMap((t) => t.subscriptions.map((x) => ({
@@ -115903,7 +116584,7 @@ var require_billing_lifecycle = __commonJS({
         const p = this.db.platform;
         const settings = await platformSettings(p);
         const today = (0, shared_12.istClock)(/* @__PURE__ */ new Date()).day;
-        const tenants = await p.tenant.findMany({ where: { status: { notIn: ["suspended", "cancelled"] } }, include: { subscriptions: { orderBy: { currentPeriodEnd: "desc" }, take: 1 } } });
+        const tenants = await p.tenant.findMany({ where: { status: { notIn: ["suspended", "cancelled"] }, sandboxOfId: null }, include: { subscriptions: { orderBy: { currentPeriodEnd: "desc" }, take: 1 } } });
         const done = { changed: 0, reminders: 0, snapshots: 0 };
         for (const t of tenants) {
           try {
@@ -116645,6 +117326,8 @@ var require_platform_controller = __commonJS({
       /** All customer organizations with plan, status and size. Counts only — no tenant business data. */
       async tenants() {
         const tenants = await this.db.platform.tenant.findMany({
+          where: { sandboxOfId: null },
+          // sandboxes (7.3) are test copies, not customers
           orderBy: { createdAt: "asc" },
           include: {
             subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 },
@@ -167984,6 +168667,547 @@ var require_forecast_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/analytics/journeys.controller.js
+var require_journeys_controller = __commonJS({
+  "apps/api/dist/modules/analytics/journeys.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.JourneysController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var scope_1 = require_scope();
+    var lead_lists_1 = require_lead_lists();
+    var MAX_LEADS = 2e4;
+    var CHUNK = 5e3;
+    var Filters = zod_1.z.object({
+      pipelineId: zod_1.z.string().uuid().optional(),
+      from: zod_1.z.coerce.date().optional(),
+      to: zod_1.z.coerce.date().optional(),
+      channel: zod_1.z.string().regex(/^[a-z0-9_]{1,40}$/).optional(),
+      ownerId: zod_1.z.string().uuid().optional(),
+      stuckDays: zod_1.z.coerce.number().int().min(1).max(365).default(14)
+    }).strict();
+    var Segment = Filters.extend({
+      stageId: zod_1.z.string().uuid(),
+      kind: zod_1.z.enum(["stuck", "lost", "open"]),
+      name: zod_1.z.string().trim().min(2).max(100)
+    }).strict();
+    var TOUCH_LABELS = { call: "Connected call", email_open: "Opened an email", email_click: "Clicked an email", web_visit: "Website visit" };
+    var JourneysController = class JourneysController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      /** Business lines in view: the chosen one, or (organization view) every one the person can open. */
+      lines() {
+        const a = (0, context_12.auth)();
+        return a.workspaceId ? [a.workspaceId] : a.accessibleWorkspaceIds;
+      }
+      options() {
+        return this.db.tenant(async (tx) => {
+          const ws = this.lines();
+          const pipelines = await tx.pipeline.findMany({ where: { workspaceId: { in: ws } }, select: { id: true, name: true, workspace: { select: { id: true, name: true } } }, orderBy: { name: "asc" } });
+          const channels = await tx.leadTouch.groupBy({ by: ["channel"], where: { workspaceId: { in: ws }, kind: "created" }, _count: true });
+          const owners = await tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 });
+          return {
+            pipelines: pipelines.map((p) => ({ value: p.id, label: `${p.workspace.name} \xB7 ${p.name}`, workspaceId: p.workspace.id })),
+            channels: channels.sort((a, b) => b._count - a._count).map((c) => ({ value: c.channel, label: (0, shared_12.channelLabel)(c.channel) })),
+            owners: owners.map((o) => ({ value: o.id, label: o.name }))
+          };
+        });
+      }
+      report(q) {
+        const f = (0, errors_1.parse)(Filters, q);
+        return this.db.tenant(async (tx) => {
+          const { leads, stages, pipeline, truncated, opts, range } = await this.load(tx, f, true);
+          const report = (0, shared_12.journeyReport)(leads, stages, opts);
+          const name = new Map(stages.map((s) => [s.id, s.name]));
+          const channelNames = Object.fromEntries([...new Set(leads.flatMap((l) => (l.touches ?? []).map((t) => t.kind)))].map((k) => [k, TOUCH_LABELS[k] ?? (0, shared_12.channelLabel)(k.replace(/^ch:/, ""))]));
+          return { pipeline, range, truncated, stuckDays: f.stuckDays, stages: stages.map((s) => ({ ...s })), stageNames: Object.fromEntries(name), touchNames: channelNames, ...report };
+        }, { timeoutMs: 3e4 });
+      }
+      /** Makes a static lead list from one drop-off group (stuck in / lost from / still open at a stage). */
+      segmentList(body) {
+        const input = (0, errors_1.parse)(Segment, body);
+        return this.db.tenant(async (tx) => {
+          const { leads, stages, pipeline, opts } = await this.load(tx, input, false);
+          if (!stages.some((s) => s.id === input.stageId))
+            throw new common_12.BadRequestException({ code: "STAGE_NOT_IN_PIPELINE", message: "That stage is not in this pipeline" });
+          const ids = (0, shared_12.segmentLeads)(leads, stages, input.stageId, input.kind, opts);
+          if (!ids.length)
+            throw new common_12.BadRequestException({ code: "EMPTY", message: "No leads in that group" });
+          const allowed = await tx.lead.findMany({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.list.manage"), { id: { in: ids.slice(0, MAX_LEADS) } }, { workspaceId: pipeline.workspaceId }] }, select: { id: true } });
+          const list = await tx.leadList.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: pipeline.workspaceId, name: input.name, description: `From journey analytics: ${input.kind} at a stage`, kind: "static", ownerId: (0, context_12.auth)().userId } });
+          const added = await (0, lead_lists_1.addToList)(tx, list, allowed.map((l) => l.id), (0, context_12.auth)().userId, "journey");
+          await this.db.audit(tx, { workspaceId: pipeline.workspaceId, entity: "lead_list", entityId: list.id, action: "lead_list.created", newValue: { name: list.name, kind: "static", from: "journeys", stageId: input.stageId, group: input.kind, added } });
+          return { id: list.id, added, leftOut: ids.length - allowed.length };
+        }, { timeoutMs: 3e4 });
+      }
+      async load(tx, f, withTouches) {
+        const ws = this.lines();
+        const now = Date.now();
+        const to = f.to ?? new Date(now);
+        const from = f.from ?? new Date(to.getTime() - 90 * 864e5);
+        if (from >= to)
+          throw new common_12.BadRequestException({ code: "BAD_RANGE", message: "The start must be before the end" });
+        if (to.getTime() - from.getTime() > 731 * 864e5)
+          throw new common_12.BadRequestException({ code: "BAD_RANGE", message: "Choose at most two years" });
+        let pipelineId = f.pipelineId;
+        if (!pipelineId) {
+          const top = await tx.lead.groupBy({ by: ["pipelineId"], where: { workspaceId: { in: ws }, createdAt: { gte: from, lt: to } }, _count: true, orderBy: { _count: { pipelineId: "desc" } }, take: 1 });
+          pipelineId = top[0]?.pipelineId ?? (await tx.pipeline.findFirst({ where: { workspaceId: { in: ws } }, select: { id: true } }))?.id;
+          if (!pipelineId)
+            throw new common_12.BadRequestException({ code: "NO_PIPELINE", message: "No pipeline to show" });
+        }
+        const pipeline = await tx.pipeline.findUnique({ where: { id: pipelineId }, select: { id: true, name: true, workspaceId: true } });
+        if (!pipeline || !ws.includes(pipeline.workspaceId))
+          throw new common_12.ForbiddenException({ code: "WORKSPACE_FORBIDDEN", message: "No access to this pipeline" });
+        const stages = await tx.leadStage.findMany({ where: { pipelineId }, select: { id: true, name: true, position: true, isWon: true, isLost: true, color: true }, orderBy: { position: "asc" } });
+        const where = {
+          AND: [
+            await (0, scope_1.scopeFilter)(tx, "dashboard.view"),
+            { pipelineId, createdAt: { gte: from, lt: to } },
+            f.ownerId ? { ownerId: f.ownerId } : {},
+            f.channel ? { id: { in: (await tx.leadTouch.findMany({ where: { workspaceId: pipeline.workspaceId, kind: "created", channel: f.channel, at: { gte: from } }, select: { leadId: true }, take: MAX_LEADS * 2 })).map((t) => t.leadId) } } : {}
+          ]
+        };
+        const rows = await tx.lead.findMany({ where, select: { id: true, createdAt: true, stageId: true, lostReason: true, lastActivityAt: true, updatedAt: true, customerId: true }, orderBy: { createdAt: "desc" }, take: MAX_LEADS + 1 });
+        const truncated = rows.length > MAX_LEADS;
+        const lr = rows.slice(0, MAX_LEADS);
+        const ids = lr.map((l) => l.id);
+        const moves = /* @__PURE__ */ new Map();
+        const touches = /* @__PURE__ */ new Map();
+        const push = (m, k, v) => {
+          const a = m.get(k);
+          if (a)
+            a.push(v);
+          else
+            m.set(k, [v]);
+        };
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const part = ids.slice(i, i + CHUNK);
+          const acts = await tx.leadActivity.findMany({ where: { leadId: { in: part }, OR: [{ type: "stage" }, ...withTouches ? [{ type: "call", connected: true }] : []] }, select: { leadId: true, type: true, data: true, createdAt: true }, orderBy: { createdAt: "asc" } });
+          for (const a of acts) {
+            if (a.type === "stage") {
+              const d = a.data ?? {};
+              if (d.to)
+                push(moves, a.leadId, { from: d.from ?? null, to: d.to, at: a.createdAt.getTime() });
+            } else
+              push(touches, a.leadId, { kind: "call", at: a.createdAt.getTime() });
+          }
+          if (!withTouches)
+            continue;
+          for (const t of await tx.leadTouch.findMany({ where: { leadId: { in: part } }, select: { leadId: true, channel: true, at: true } }))
+            push(touches, t.leadId, { kind: `ch:${t.channel}`, at: t.at.getTime() });
+          for (const r of await tx.emailRecipient.findMany({ where: { leadId: { in: part }, OR: [{ openedAt: { not: null } }, { clickedAt: { not: null } }] }, select: { leadId: true, openedAt: true, clickedAt: true } })) {
+            if (r.openedAt)
+              push(touches, r.leadId, { kind: "email_open", at: r.openedAt.getTime() });
+            if (r.clickedAt)
+              push(touches, r.leadId, { kind: "email_click", at: r.clickedAt.getTime() });
+          }
+          const visitors = await tx.visitor.findMany({ where: { leadId: { in: part } }, select: { id: true, leadId: true } });
+          if (visitors.length) {
+            const vLead = new Map(visitors.map((v) => [v.id, v.leadId]));
+            const views = await tx.pageView.findMany({ where: { visitorId: { in: visitors.map((v) => v.id) } }, select: { visitorId: true, visitNo: true, at: true }, orderBy: { at: "asc" }, take: 5e4 });
+            const seen = /* @__PURE__ */ new Set();
+            for (const v of views) {
+              const k = `${v.visitorId}:${v.visitNo}`;
+              if (!seen.has(k)) {
+                seen.add(k);
+                push(touches, vLead.get(v.visitorId), { kind: "web_visit", at: v.at.getTime() });
+              }
+            }
+          }
+        }
+        const stageIds = new Set(stages.map((s) => s.id));
+        const leads = lr.map((l) => {
+          const m = (moves.get(l.id) ?? []).filter((x) => stageIds.has(x.to));
+          const first = m[0]?.from && stageIds.has(m[0].from) ? m[0].from : m.length ? stages[0]?.id ?? l.stageId : l.stageId;
+          const lastMove = m.length ? m[m.length - 1].at : 0;
+          return { id: l.id, createdAt: l.createdAt.getTime(), firstStageId: first, currentStageId: l.stageId, moves: m.map((x) => ({ to: x.to, at: x.at })), lastActivityAt: Math.max(l.lastActivityAt?.getTime() ?? 0, lastMove, l.createdAt.getTime()), lostReason: l.lostReason, touches: touches.get(l.id) };
+        });
+        const tz = (await tx.tenant.findUnique({ where: { id: (0, context_12.tenantId)() }, select: { timezone: true } }))?.timezone ?? "Asia/Kolkata";
+        const opts = { now, stuckDays: f.stuckDays, tz };
+        return { leads, stages, pipeline, truncated, opts, range: { from, to } };
+      }
+    };
+    exports2.JourneysController = JourneysController;
+    __decorate2([
+      (0, common_12.Get)("options"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], JourneysController.prototype, "options", null);
+    __decorate2([
+      (0, common_12.Get)(),
+      __param2(0, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], JourneysController.prototype, "report", null);
+    __decorate2([
+      (0, common_12.Post)("segment-list"),
+      (0, common_12.HttpCode)(201),
+      (0, auth_guard_1.RequirePermission)("crm.list.manage"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", void 0)
+    ], JourneysController.prototype, "segmentList", null);
+    exports2.JourneysController = JourneysController = __decorate2([
+      (0, common_12.Controller)("api/v1/journeys"),
+      (0, auth_guard_1.RequirePermission)("dashboard.view"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], JourneysController);
+  }
+});
+
+// apps/api/dist/modules/sandbox.controller.js
+var require_sandbox_controller = __commonJS({
+  "apps/api/dist/modules/sandbox.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SandboxSweeper = exports2.SandboxController = void 0;
+    var common_12 = require_common();
+    var crypto_12 = require("crypto");
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var database_12 = require_dist7();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var rate_limit_12 = require_rate_limit();
+    var sandbox_guard_1 = require_sandbox_guard();
+    var MAX_SANDBOXES = 1;
+    var KIND_ORDER = Object.keys(shared_12.DEPLOY_KINDS);
+    var REFERABLE = ["User", "Team", "Workspace", "Pipeline", "LeadStage", "LeadField", "WorkspaceOption", "Label", "MessageTemplate", "CallScript", "QuickReply", "LeadForm", "Package", "ProcessTemplate", "CustomAction", "AutomationFlow", "AutomationRule"];
+    var model = (tx, name) => tx[name[0].toLowerCase() + name.slice(1)];
+    var Create = zod_1.z.object({ sampleLeads: zod_1.z.number().int().min(0).max(shared_12.SANDBOX_LIMITS.maxSampleLeads).default(50) }).strict();
+    var Deploy = zod_1.z.object({ items: zod_1.z.array(zod_1.z.object({ kind: zod_1.z.enum(KIND_ORDER), key: zod_1.z.string().min(1).max(80) }).strict()).min(1).max(500) }).strict();
+    var SandboxController = class SandboxController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      /** Anyone signed in: is this organization a sandbox? (for the banner on every page). */
+      async info() {
+        const t = await this.db.platform.tenant.findUniqueOrThrow({ where: { id: (0, context_12.tenantId)() }, select: { sandboxOfId: true, sandboxExpiresAt: true } });
+        if (!t.sandboxOfId)
+          return { sandbox: null };
+        const live = await this.db.platform.tenant.findUnique({ where: { id: t.sandboxOfId }, select: { name: true, slug: true } });
+        return { sandbox: { liveName: live?.name ?? "", liveSlug: live?.slug ?? "", expiresAt: t.sandboxExpiresAt } };
+      }
+      async list() {
+        const me = await this.current();
+        if (me.sandboxOfId)
+          return { inSandbox: true, sandboxes: [], limits: shared_12.SANDBOX_LIMITS, copies: shared_12.SANDBOX_COPY_LABELS };
+        const list = await this.db.platform.tenant.findMany({ where: { sandboxOfId: me.id, status: { not: "cancelled" } }, orderBy: { createdAt: "desc" }, select: { id: true, slug: true, name: true, createdAt: true, sandboxExpiresAt: true, sandboxCreatedBy: true } });
+        const people = new Map((await this.db.tenant((tx) => tx.user.findMany({ where: { id: { in: list.map((s) => s.sandboxCreatedBy).filter(Boolean) } }, select: { id: true, name: true } }))).map((u) => [u.id, u.name]));
+        const counts = await this.db.platform.sandboxOutbox.groupBy({ by: ["tenantId"], where: { tenantId: { in: list.map((s) => s.id) } }, _count: true });
+        return {
+          inSandbox: false,
+          limits: shared_12.SANDBOX_LIMITS,
+          copies: shared_12.SANDBOX_COPY_LABELS,
+          max: MAX_SANDBOXES,
+          sandboxes: list.map((s) => ({ id: s.id, slug: s.slug, name: s.name, createdAt: s.createdAt, expiresAt: s.sandboxExpiresAt, createdBy: people.get(s.sandboxCreatedBy ?? "") ?? null, heldMails: counts.find((c) => c.tenantId === s.id)?._count ?? 0 }))
+        };
+      }
+      async create(body) {
+        const { sampleLeads } = (0, errors_1.parse)(Create, body ?? {});
+        const me = await this.current();
+        if (me.sandboxOfId)
+          throw new common_12.ForbiddenException({ code: "IN_SANDBOX", message: "A sandbox cannot make its own sandbox. Open the live organization." });
+        (0, rate_limit_12.rateLimit)(`sandbox-create:${me.id}`, 5);
+        const open = await this.db.platform.tenant.count({ where: { sandboxOfId: me.id, status: { not: "cancelled" } } });
+        if (open >= MAX_SANDBOXES)
+          throw new common_12.BadRequestException({ code: "SANDBOX_LIMIT", message: "This organization already has a sandbox. Remove it before making a new one." });
+        let slug = "";
+        for (let i = 0; i < 5 && !slug; i++) {
+          const s = (0, shared_12.sandboxSlug)(me.slug, (0, crypto_12.randomBytes)(3).toString("hex").slice(0, 4));
+          if (!await this.db.platform.tenant.findUnique({ where: { slug: s }, select: { id: true } }))
+            slug = s;
+        }
+        if (!slug)
+          throw new common_12.BadRequestException({ code: "SLUG_BUSY", message: "Please try again" });
+        const out = await (0, database_12.createSandbox)(this.db.platform, { liveId: me.id, userId: (0, context_12.auth)().userId, slug, sampleLeads });
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "sandbox", entityId: out.tenant.id, action: "sandbox.created", newValue: { slug, sampleLeads: out.samples, copied: out.copied } }));
+        return { id: out.tenant.id, slug, expiresAt: out.tenant.sandboxExpiresAt, copied: out.copied, samples: out.samples };
+      }
+      async remove(id) {
+        const sb = await this.mine(id);
+        await (0, database_12.removeSandbox)(this.db.platform, sb.id);
+        (0, sandbox_guard_1.forgetSandbox)(sb.id);
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "sandbox", entityId: sb.id, action: "sandbox.removed", oldValue: { slug: sb.slug } }));
+        return { ok: true };
+      }
+      /** Mail the sandbox kept back instead of sending. */
+      async outbox(id) {
+        const sb = await this.mine(id);
+        const rows = await this.db.platform.sandboxOutbox.findMany({ where: { tenantId: sb.id }, orderBy: { at: "desc" }, take: 200 });
+        return { mails: rows.map((r) => ({ id: r.id, channel: r.channel, to: r.to, subject: r.subject, body: r.body, at: r.at })) };
+      }
+      /** What deploying would add or change in live. */
+      async changes(id) {
+        const sb = await this.mine(id);
+        return this.db.platform.$transaction(async (tx) => {
+          const plan = await this.plan(tx, sb.id, (0, context_12.tenantId)());
+          const live = await this.liveItems(tx, (0, context_12.tenantId)());
+          const diff = (0, shared_12.diffItems)(live, plan);
+          const byKey = new Map(plan.map((p) => [`${p.kind}|${p.key}`, p]));
+          return { changes: diff.map((d) => ({ ...d, kindLabel: shared_12.DEPLOY_KINDS[d.kind], blockers: byKey.get(`${d.kind}|${d.key}`)?.blockers ?? [] })) };
+        }, { timeout: 6e4 });
+      }
+      /** Applies chosen changes to live, in order (stages, fields, choices, labels, then rules that may use them). */
+      async deploy(id, body) {
+        const { items } = (0, errors_1.parse)(Deploy, body);
+        const sb = await this.mine(id);
+        (0, rate_limit_12.rateLimit)(`sandbox-deploy:${sb.id}`, 5);
+        const liveId = (0, context_12.tenantId)();
+        const wanted = new Set(items.map((i) => `${i.kind}|${i.key}`));
+        return this.db.platform.$transaction(async (tx) => {
+          const done = [];
+          const skipped = [];
+          for (const kind of KIND_ORDER) {
+            if (!items.some((i) => i.kind === kind))
+              continue;
+            const plan = (await this.plan(tx, sb.id, liveId)).filter((p) => p.kind === kind && wanted.has(`${p.kind}|${p.key}`));
+            const live = new Map((await this.liveItems(tx, liveId)).map((l) => [`${l.kind}|${l.key}`, l]));
+            for (const p of plan) {
+              if (p.blockers.length) {
+                skipped.push({ kind, label: p.label, reason: p.blockers.join("; ") });
+                continue;
+              }
+              const l = live.get(`${kind}|${p.key}`);
+              if (l && (0, shared_12.diffItems)([l], [p]).length === 0)
+                continue;
+              const m = model(tx, shared_12.DEPLOY_MODEL[kind]);
+              const data = { ...p.data };
+              for (const [k, v] of Object.entries(data))
+                if (v === null && (k === "conditions" || k === "actions"))
+                  data[k] = database_12.Prisma.DbNull;
+              if (p.liveId) {
+                if (kind === "field")
+                  delete data.key;
+                const r = await m.updateMany({ where: { id: p.liveId, tenantId: liveId }, data });
+                if (r.count)
+                  done.push({ kind, label: p.label, action: "change" });
+              } else {
+                const parent = shared_12.DEPLOY_PARENT[kind];
+                const extra = { tenantId: liveId, [parent]: p.parentLive };
+                if (kind === "rule")
+                  extra.createdById = (0, context_12.auth)().userId;
+                const made = await m.create({ data: { ...data, ...extra } });
+                await tx.sandboxLink.create({ data: { tenantId: sb.id, model: shared_12.DEPLOY_MODEL[kind], liveId: made.id, sandboxId: p.sandboxId } });
+                done.push({ kind, label: p.label, action: "add" });
+              }
+            }
+          }
+          await this.db.audit(tx, { entity: "sandbox", entityId: sb.id, action: "sandbox.deployed", newValue: { done, skipped } });
+          return { done, skipped };
+        }, { timeout: 6e4 });
+      }
+      current() {
+        return this.db.platform.tenant.findUniqueOrThrow({ where: { id: (0, context_12.tenantId)() }, select: { id: true, slug: true, sandboxOfId: true } });
+      }
+      /** A sandbox of the current (live) organization; anything else is "not found". */
+      async mine(id) {
+        const sb = await this.db.platform.tenant.findUnique({ where: { id }, select: { id: true, slug: true, sandboxOfId: true, status: true } });
+        if (!sb || sb.sandboxOfId !== (0, context_12.tenantId)() || sb.status === "cancelled")
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Sandbox not found" });
+        return sb;
+      }
+      /** Live rows of every deployable kind, keyed by their own id. */
+      async liveItems(tx, liveId) {
+        const out = [];
+        for (const kind of KIND_ORDER) {
+          for (const r of await model(tx, shared_12.DEPLOY_MODEL[kind]).findMany({ where: { tenantId: liveId } }))
+            out.push({ kind, key: r.id, label: labelOf(kind, r), data: (0, shared_12.pickDeploy)(kind, r) });
+        }
+        return out;
+      }
+      /** Sandbox rows turned into live terms: ids swapped back through the copy links, matched to live rows, blockers listed. */
+      async plan(tx, sandboxId, liveId) {
+        const links = await tx.sandboxLink.findMany({ where: { tenantId: sandboxId }, select: { liveId: true, sandboxId: true } });
+        const toLive = new Map(links.map((l) => [l.sandboxId, l.liveId]));
+        const liveRows = /* @__PURE__ */ new Map();
+        for (const kind of KIND_ORDER)
+          liveRows.set(kind, await model(tx, shared_12.DEPLOY_MODEL[kind]).findMany({ where: { tenantId: liveId } }));
+        const liveIds = /* @__PURE__ */ new Set();
+        for (const rows of liveRows.values())
+          for (const r of rows)
+            liveIds.add(r.id);
+        const sbRows = /* @__PURE__ */ new Map();
+        for (const kind of KIND_ORDER)
+          sbRows.set(kind, await model(tx, shared_12.DEPLOY_MODEL[kind]).findMany({ where: { tenantId: sandboxId } }));
+        const sandboxOnly = /* @__PURE__ */ new Set();
+        for (const name of REFERABLE)
+          for (const r of await model(tx, name).findMany({ where: { tenantId: sandboxId }, select: { id: true } }))
+            if (!toLive.has(r.id))
+              sandboxOnly.add(r.id);
+        const liveParents = /* @__PURE__ */ new Set([
+          ...(await tx.workspace.findMany({ where: { tenantId: liveId }, select: { id: true } })).map((w) => w.id),
+          ...(await tx.pipeline.findMany({ where: { tenantId: liveId }, select: { id: true } })).map((p) => p.id)
+        ]);
+        const out = [];
+        for (const kind of KIND_ORDER) {
+          const parentKey = shared_12.DEPLOY_PARENT[kind];
+          const lRows = liveRows.get(kind);
+          const byNatural = new Map(lRows.map((r) => [(0, shared_12.naturalKey)(kind, r[parentKey] ?? null, r), r]));
+          const byId = new Map(lRows.map((r) => [r.id, r]));
+          for (const r of sbRows.get(kind)) {
+            const blockers = [];
+            const sbParent = r[parentKey] ?? null;
+            const parentLive = sbParent ? toLive.get(sbParent) ?? null : null;
+            if (sbParent && !parentLive)
+              blockers.push(kind === "stage" ? "its pipeline exists only in the sandbox" : "its business line exists only in the sandbox");
+            else if (parentLive && !liveParents.has(parentLive))
+              blockers.push(kind === "stage" ? "its pipeline was removed in live" : "its business line was removed in live");
+            const data = (0, shared_12.remapIds)((0, shared_12.pickDeploy)(kind, r), toLive);
+            const linked = toLive.get(r.id);
+            const match = linked && byId.get(linked) || byNatural.get((0, shared_12.naturalKey)(kind, parentLive, data));
+            if (match && kind === "field" && match.type !== data.type)
+              blockers.push(`field type cannot change from ${String(match.type)} to ${String(data.type)}`);
+            if (match && kind === "field")
+              data.key = match.key;
+            const missing = [...(0, shared_12.unknownIds)(data, liveIds)].filter((x) => sandboxOnly.has(x));
+            if (missing.length)
+              blockers.push(missing.length === 1 ? "uses an item that exists only in the sandbox: deploy it first or together" : `uses ${missing.length} items that exist only in the sandbox: deploy them first or together`);
+            out.push({ kind, key: match ? match.id : `new:${r.id}`, label: labelOf(kind, r), data, sandboxId: r.id, liveId: match ? match.id : null, parentLive, blockers });
+          }
+        }
+        return out;
+      }
+    };
+    exports2.SandboxController = SandboxController;
+    __decorate2([
+      (0, common_12.Get)("info"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], SandboxController.prototype, "info", null);
+    __decorate2([
+      (0, common_12.Get)(),
+      (0, auth_guard_1.RequirePermission)("org.sandbox.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], SandboxController.prototype, "list", null);
+    __decorate2([
+      (0, common_12.Post)(),
+      (0, auth_guard_1.RequirePermission)("org.sandbox.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], SandboxController.prototype, "create", null);
+    __decorate2([
+      (0, common_12.Delete)(":id"),
+      (0, auth_guard_1.RequirePermission)("org.sandbox.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], SandboxController.prototype, "remove", null);
+    __decorate2([
+      (0, common_12.Get)(":id/outbox"),
+      (0, auth_guard_1.RequirePermission)("org.sandbox.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], SandboxController.prototype, "outbox", null);
+    __decorate2([
+      (0, common_12.Get)(":id/changes"),
+      (0, auth_guard_1.RequirePermission)("org.sandbox.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], SandboxController.prototype, "changes", null);
+    __decorate2([
+      (0, common_12.Post)(":id/deploy"),
+      (0, auth_guard_1.RequirePermission)("org.sandbox.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], SandboxController.prototype, "deploy", null);
+    exports2.SandboxController = SandboxController = __decorate2([
+      (0, common_12.Controller)("api/v1/sandbox"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], SandboxController);
+    var labelOf = (kind, r) => String((kind === "field" ? r.label : kind === "option" ? `${String(r.kind).replace(/_/g, " ")}: ${String(r.label)}` : r.name) ?? "").slice(0, 120);
+    var SandboxSweeper = class SandboxSweeper {
+      db;
+      log = new common_12.Logger("Sandbox");
+      timer = null;
+      constructor(db) {
+        this.db = db;
+      }
+      onModuleInit() {
+        if (process.env.SCHEDULER_DISABLED === "true")
+          return;
+        this.timer = setInterval(() => {
+          this.sweep().catch((e) => this.log.error(e instanceof Error ? e.message : e));
+        }, Number(process.env.SANDBOX_SWEEP_MS ?? 36e5));
+      }
+      onModuleDestroy() {
+        if (this.timer)
+          clearInterval(this.timer);
+      }
+      async sweep() {
+        const due = await this.db.platform.tenant.findMany({ where: { sandboxOfId: { not: null }, status: { not: "cancelled" }, sandboxExpiresAt: { lt: /* @__PURE__ */ new Date() } }, select: { id: true, slug: true } });
+        for (const s of due) {
+          await (0, database_12.removeSandbox)(this.db.platform, s.id);
+          (0, sandbox_guard_1.forgetSandbox)(s.id);
+          this.log.log(`Removed expired sandbox ${s.slug}`);
+        }
+        return due.length;
+      }
+    };
+    exports2.SandboxSweeper = SandboxSweeper;
+    exports2.SandboxSweeper = SandboxSweeper = __decorate2([
+      (0, common_12.Injectable)(),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], SandboxSweeper);
+  }
+});
+
 // apps/api/dist/modules/grid.controller.js
 var require_grid_controller = __commonJS({
   "apps/api/dist/modules/grid.controller.js"(exports2) {
@@ -183701,6 +184925,8 @@ var require_app_module = __commonJS({
     var contracts_controller_1 = require_contracts_controller();
     var signing_controller_1 = require_signing_controller();
     var forecast_controller_1 = require_forecast_controller();
+    var journeys_controller_1 = require_journeys_controller();
+    var sandbox_controller_1 = require_sandbox_controller();
     var grid_controller_1 = require_grid_controller();
     var chat_controller_1 = require_chat_controller();
     var portal_controller_1 = require_portal_controller();
@@ -183840,6 +185066,8 @@ var require_app_module = __commonJS({
           contracts_controller_1.ContractsController,
           signing_controller_1.SigningController,
           forecast_controller_1.ForecastController,
+          journeys_controller_1.JourneysController,
+          sandbox_controller_1.SandboxController,
           grid_controller_1.GridController,
           chat_controller_1.ChatController,
           calendar_controller_1.CalendarSyncController,
@@ -183905,6 +185133,7 @@ var require_app_module = __commonJS({
           sessions_1.SessionService,
           login_service_1.TenantLoginService,
           mailer_1.Mailer,
+          sandbox_controller_1.SandboxSweeper,
           billing_lifecycle_1.BillingLifecycle,
           automations_controller_1.ReportScheduleRunner,
           accounting_service_1.AccountingService,
