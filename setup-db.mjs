@@ -13,7 +13,8 @@
  *  3. With --seed, and only while the database has no organizations: loads the starting data (plans, permissions,
  *     Platform Owner, Tenant #1). Logins use SEED_PASSWORD from .env.
  *
- * Usage: node setup-db.mjs [--seed]      (reads .env next to this file or two folders up)
+ * Usage: node setup-db.mjs [--seed [--clean]]      (reads .env next to this file or two folders up)
+ *        --clean: Platform Owner, plans and permissions only, no demo organizations or sample data.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -142,8 +143,9 @@ try {
   // ── 3. starting data ──
   if (process.argv.includes('--seed')) {
     const orgs = Number((await q(`SELECT count(*)::int AS n FROM "Tenant"`)).rows[0].n);
-    if (orgs > 0) {
-      console.log(`Seed skipped: the database already has ${orgs} organization(s). (Seeding wipes everything, so it only runs on an empty database.)`);
+    const owners = Number((await q(`SELECT count(*)::int AS n FROM "PlatformUser"`)).rows[0].n);
+    if (orgs > 0 || owners > 0) {
+      console.log(`Seed skipped: the database already has ${orgs} organization(s) and ${owners} Platform Console login(s). (Seeding wipes everything, so it only runs on an empty database.)`);
     } else if (!process.env.SEED_PASSWORD || process.env.SEED_PASSWORD.length < 12) {
       console.error('Seed needs SEED_PASSWORD in .env (at least 12 characters). It becomes the first password of every starting login.');
       process.exit(1);
@@ -151,7 +153,9 @@ try {
       const seed = [join(here, 'seed.cjs'), resolve(here, '../../packages/database/dist-seed/seed.cjs')].find(existsSync);
       if (!seed) { console.error('seed.cjs not found'); process.exit(1); }
       console.log('Loading starting data...');
-      const r = spawnSync(process.execPath, ['--disable-wasm-trap-handler', seed], { stdio: 'inherit', env: process.env, cwd: dirname(seed) });
+      // --clean: no demo organizations or sample data (see SEED_MODE in prisma/seed.ts).
+      const env = process.argv.includes('--clean') ? { ...process.env, SEED_MODE: 'clean' } : process.env;
+      const r = spawnSync(process.execPath, ['--disable-wasm-trap-handler', seed], { stdio: 'inherit', env, cwd: dirname(seed) });
       if (r.status !== 0) process.exit(r.status ?? 1);
     }
   }

@@ -7441,9 +7441,14 @@ async function main() {
       { code: "data_migration", name: "Data migration", description: "We move your leads and customers from Excel or another CRM", kind: "service", priceOncePaise: 249900, position: 4 }
     ]
   });
+  const ownerEmail = (process.env.SEED_OWNER_EMAIL || "owner@ubos.local").trim().toLowerCase();
   const owner = await prisma.platformUser.create({
-    data: { name: "Platform Owner", email: "owner@ubos.local", passwordHash: await import_bcryptjs2.default.hash(DEV_PASSWORD, 10), role: "owner" }
+    data: { name: "Platform Owner", email: ownerEmail, passwordHash: await import_bcryptjs2.default.hash(DEV_PASSWORD, 10), role: "owner" }
   });
+  if (process.env.SEED_MODE === "clean") {
+    console.log(`Seed complete (clean): plans, permissions, products and Platform Owner ${ownerEmail}. No organizations.`);
+    return;
+  }
   const own = await prisma.$transaction(
     (tx) => provisionTenant(tx, {
       name: "My Company",
