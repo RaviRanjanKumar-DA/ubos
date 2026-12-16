@@ -76637,6 +76637,62 @@ var require_dialer = __commonJS({
   }
 });
 
+// packages/shared/dist/selfhost.js
+var require_selfhost = __commonJS({
+  "packages/shared/dist/selfhost.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.LICENCE_STATE_TEXT = exports2.LICENCE_LIMITS = exports2.LICENCE_GRACE_DAYS = exports2.LICENCE_PREFIX = void 0;
+    exports2.licenceProblems = licenceProblems;
+    exports2.licenceState = licenceState;
+    exports2.licenceAllows = licenceAllows;
+    exports2.LICENCE_PREFIX = "UBOS1";
+    exports2.LICENCE_GRACE_DAYS = 14;
+    exports2.LICENCE_LIMITS = { maxOrgs: { min: 1, max: 1e3 }, maxUsers: { min: 1, max: 1e5 }, years: 5 };
+    function licenceProblems(p) {
+      const out = [];
+      const o = p;
+      if (!o || typeof o !== "object")
+        return ["not a licence"];
+      if (o.v !== 1)
+        out.push("unknown licence version");
+      if (typeof o.id !== "string" || !/^[0-9a-f-]{36}$/.test(o.id))
+        out.push("bad id");
+      if (typeof o.customer !== "string" || !o.customer.trim() || o.customer.length > 120)
+        out.push("bad customer");
+      const L = exports2.LICENCE_LIMITS;
+      if (!Number.isInteger(o.maxOrgs) || o.maxOrgs < L.maxOrgs.min || o.maxOrgs > L.maxOrgs.max)
+        out.push("bad organization limit");
+      if (!Number.isInteger(o.maxUsers) || o.maxUsers < L.maxUsers.min || o.maxUsers > L.maxUsers.max)
+        out.push("bad user limit");
+      const iss = Date.parse(o.issuedAt ?? ""), exp = Date.parse(o.expiresAt ?? "");
+      if (Number.isNaN(iss) || Number.isNaN(exp) || exp <= iss)
+        out.push("bad dates");
+      return out;
+    }
+    exports2.LICENCE_STATE_TEXT = {
+      missing: "No licence",
+      invalid: "Licence not valid",
+      active: "Active",
+      grace: "Ended, in grace period",
+      expired: "Ended"
+    };
+    function licenceState(p, now = /* @__PURE__ */ new Date()) {
+      if (!p)
+        return "missing";
+      const end = Date.parse(p.expiresAt);
+      if (now.getTime() <= end)
+        return "active";
+      return now.getTime() <= end + exports2.LICENCE_GRACE_DAYS * 864e5 ? "grace" : "expired";
+    }
+    function licenceAllows(kind, state, p, used) {
+      if (!p || state === "missing" || state === "invalid" || state === "expired")
+        return false;
+      return used < (kind === "user" ? p.maxUsers : p.maxOrgs);
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -76714,6 +76770,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_marketplace(), exports2);
     __exportStar2(require_agents(), exports2);
     __exportStar2(require_dialer(), exports2);
+    __exportStar2(require_selfhost(), exports2);
   }
 });
 
@@ -116571,6 +116628,107 @@ var require_dashboard_controller = __commonJS({
   }
 });
 
+// apps/api/dist/common/self-host.js
+var require_self_host = __commonJS({
+  "apps/api/dist/common/self-host.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isSelfHosted = void 0;
+    exports2.newSigningKey = newSigningKey;
+    exports2.signLicence = signLicence;
+    exports2.readLicence = readLicence;
+    exports2.edition = edition;
+    exports2.assertInstallAllows = assertInstallAllows;
+    exports2.installFreeUsers = installFreeUsers;
+    exports2.appVersion = appVersion;
+    var common_12 = require_common();
+    var crypto_12 = require("crypto");
+    var fs_1 = require("fs");
+    var path_12 = require("path");
+    var shared_12 = require_dist6();
+    var isSelfHosted = () => process.env.SELF_HOSTED === "true";
+    exports2.isSelfHosted = isSelfHosted;
+    var b64u = (b) => Buffer.from(b).toString("base64url");
+    function newSigningKey() {
+      const { publicKey, privateKey } = (0, crypto_12.generateKeyPairSync)("ed25519");
+      return { publicKey: publicKey.export({ type: "spki", format: "der" }).toString("base64"), privatePem: privateKey.export({ type: "pkcs8", format: "pem" }).toString() };
+    }
+    function signLicence(privatePem, payload) {
+      const body = `${shared_12.LICENCE_PREFIX}.${b64u(JSON.stringify(payload))}`;
+      return `${body}.${b64u((0, crypto_12.sign)(null, Buffer.from(body), (0, crypto_12.createPrivateKey)(privatePem)))}`;
+    }
+    function readLicence(token, publicKeyB64) {
+      if (!token?.trim())
+        return { payload: null, error: null };
+      if (!publicKeyB64?.trim())
+        return { payload: null, error: "LICENCE_PUBLIC_KEY is not set" };
+      const parts = token.trim().split(".");
+      if (parts.length !== 3 || parts[0] !== shared_12.LICENCE_PREFIX)
+        return { payload: null, error: "Not a UBOS licence" };
+      try {
+        const key = (0, crypto_12.createPublicKey)({ key: Buffer.from(publicKeyB64.trim(), "base64"), format: "der", type: "spki" });
+        if (!(0, crypto_12.verify)(null, Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], "base64url")))
+          return { payload: null, error: "Signature does not match" };
+        const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+        const problems = (0, shared_12.licenceProblems)(payload);
+        return problems.length ? { payload: null, error: problems.join(", ") } : { payload, error: null };
+      } catch {
+        return { payload: null, error: "Licence could not be read" };
+      }
+    }
+    var cached = null;
+    function edition(now = /* @__PURE__ */ new Date()) {
+      const token = process.env.UBOS_LICENCE, key = process.env.LICENCE_PUBLIC_KEY;
+      if (!cached || cached.token !== token || cached.key !== key)
+        cached = { token, key, r: readLicence(token, key) };
+      const { payload, error } = cached.r;
+      const state = error ? "invalid" : (0, shared_12.licenceState)(payload, now);
+      return { selfHosted: (0, exports2.isSelfHosted)(), state, stateText: shared_12.LICENCE_STATE_TEXT[state], payload, error };
+    }
+    async function assertInstallAllows(platform, kind, adding = 1) {
+      if (!(0, exports2.isSelfHosted)())
+        return;
+      const e = edition();
+      const used = kind === "user" ? await platform.user.count({ where: { isActive: true, tenant: { sandboxOfId: null } } }) : await platform.tenant.count({ where: { status: { not: "cancelled" }, sandboxOfId: null } });
+      if ((0, shared_12.licenceAllows)(kind, e.state, e.payload, used + adding - 1))
+        return;
+      const what = kind === "user" ? `${e.payload?.maxUsers ?? 0} active users` : `${e.payload?.maxOrgs ?? 0} organizations`;
+      throw new common_12.ForbiddenException({
+        code: "INSTALL_LICENCE_LIMIT",
+        message: e.payload && (e.state === "active" || e.state === "grace") ? `This UBOS server's licence covers ${what}. Ask your UBOS provider for a bigger licence.` : `This UBOS server has no valid licence (${e.stateText.toLowerCase()}). Ask your UBOS provider for one.`
+      });
+    }
+    async function installFreeUsers(platform) {
+      if (!(0, exports2.isSelfHosted)())
+        return Number.POSITIVE_INFINITY;
+      const e = edition();
+      if (!(0, shared_12.licenceAllows)("user", e.state, e.payload, 0))
+        return 0;
+      return Math.max(0, e.payload.maxUsers - await platform.user.count({ where: { isActive: true, tenant: { sandboxOfId: null } } }));
+    }
+    var version = null;
+    function appVersion() {
+      if (version)
+        return version;
+      version = process.env.APP_VERSION || null;
+      for (let dir = __dirname, i = 0; !version && i < 5; dir = (0, path_12.join)(dir, ".."), i++) {
+        try {
+          version = (0, fs_1.readFileSync)((0, path_12.join)(dir, "VERSION"), "utf8").trim() || null;
+        } catch {
+        }
+      }
+      if (!version) {
+        try {
+          version = JSON.parse((0, fs_1.readFileSync)((0, path_12.join)(__dirname, "..", "..", "package.json"), "utf8")).version;
+        } catch {
+          version = "0.0.0";
+        }
+      }
+      return version;
+    }
+  }
+});
+
 // apps/api/dist/common/setup-guide.js
 var require_setup_guide = __commonJS({
   "apps/api/dist/common/setup-guide.js"(exports2) {
@@ -117590,6 +117748,7 @@ var require_platform_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PlatformController = exports2.PlatformGuard = void 0;
     var common_12 = require_common();
+    var self_host_1 = require_self_host();
     var bcryptjs_1 = __importDefault3(require_bcryptjs());
     var otplib_1 = require_otplib();
     var zod_1 = require_zod();
@@ -117797,6 +117956,8 @@ var require_platform_controller = __commonJS({
       }
       async createTenant(body) {
         const input = (0, errors_1.parse)(CreateTenant, body);
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "org");
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "user");
         const slug = input.slug ?? (0, database_12.slugify)(input.name);
         if (!await this.db.platform.plan.findUnique({ where: { code: input.planCode } })) {
           throw new common_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Unknown plan" });
@@ -118169,6 +118330,7 @@ var require_signup_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PlatformRazorpayWebhook = exports2.PlatformBillingController = exports2.SignupController = void 0;
     var common_12 = require_common();
+    var self_host_1 = require_self_host();
     var node_crypto_1 = require("node:crypto");
     var zod_1 = require_zod();
     var database_12 = require_dist7();
@@ -118273,6 +118435,8 @@ var require_signup_controller = __commonJS({
         const problem = await slugProblem(this.db, input.slug);
         if (problem)
           throw new common_12.ConflictException({ code: "SLUG_TAKEN", message: problem });
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "org");
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "user");
         const plan = await p.plan.findUnique({ where: { code: s.trialPlanCode } });
         if (!plan)
           throw new common_12.BadRequestException({ code: "PLAN_NOT_FOUND", message: "Trials are not set up yet" });
@@ -119120,6 +119284,7 @@ var require_users_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.UsersController = void 0;
     var common_12 = require_common();
+    var self_host_1 = require_self_host();
     var ist_1 = require_ist();
     var bcryptjs_1 = __importDefault3(require_bcryptjs());
     var zod_1 = require_zod();
@@ -119357,7 +119522,7 @@ Use "Email me a sign-in code", or the temporary password your administrator give
           const roles = await tx.role.findMany({ include: { permissions: { include: { permission: true } } } });
           const workspaces = await tx.workspace.findMany({ where: { isArchived: false } });
           const sub = await tx.subscription.findFirst({ where: { status: { in: ["active", "trialing"] } }, orderBy: { currentPeriodEnd: "desc" } });
-          let free = Math.max(0, (sub?.licences ?? 0) - await tx.user.count({ where: { isActive: true } }));
+          let free = Math.min(await (0, self_host_1.installFreeUsers)(this.db.platform), Math.max(0, (sub?.licences ?? 0) - await tx.user.count({ where: { isActive: true } })));
           const seenEmail = /* @__PURE__ */ new Set();
           const results = [];
           const toInvite = [];
@@ -119481,6 +119646,7 @@ Choose "Email me a sign-in code" with this email, then set your own password.`).
       }
       /** Paid licences: active users can never exceed the number bought in the subscription. */
       async assertLicence(tx) {
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "user");
         const sub = await tx.subscription.findFirst({ where: { status: { in: ["active", "trialing"] } }, orderBy: { currentPeriodEnd: "desc" } });
         const active = await tx.user.count({ where: { isActive: true } });
         if (sub && active >= sub.licences) {
@@ -183394,6 +183560,227 @@ var require_security_centre_controller = __commonJS({
   }
 });
 
+// apps/api/dist/platform/selfhost.controller.js
+var require_selfhost_controller = __commonJS({
+  "apps/api/dist/platform/selfhost.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.UpdateChecker = exports2.SelfHostReleaseController = exports2.SelfHostController = void 0;
+    var common_12 = require_common();
+    var crypto_12 = require("crypto");
+    var zod_1 = require_zod();
+    var database_12 = require_dist7();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var rate_limit_12 = require_rate_limit();
+    var ssrf_1 = require_ssrf();
+    var crypto_22 = require_crypto();
+    var self_host_1 = require_self_host();
+    var platform_controller_1 = require_platform_controller();
+    var Issue = zod_1.z.object({
+      customer: zod_1.z.string().trim().min(2).max(120),
+      email: zod_1.z.string().trim().email().max(200).nullable().optional(),
+      note: zod_1.z.string().trim().max(500).nullable().optional(),
+      maxOrgs: zod_1.z.number().int().min(shared_12.LICENCE_LIMITS.maxOrgs.min).max(shared_12.LICENCE_LIMITS.maxOrgs.max),
+      maxUsers: zod_1.z.number().int().min(shared_12.LICENCE_LIMITS.maxUsers.min).max(shared_12.LICENCE_LIMITS.maxUsers.max),
+      expiresAt: zod_1.z.coerce.date()
+    }).strict();
+    var latest = null;
+    var SelfHostController = class SelfHostController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async status() {
+        const p = this.db.platform;
+        const e = (0, self_host_1.edition)();
+        const [users, orgs] = await Promise.all([p.user.count({ where: { isActive: true, tenant: { sandboxOfId: null } } }), p.tenant.count({ where: { status: { not: "cancelled" }, sandboxOfId: null } })]);
+        const version = (0, self_host_1.appVersion)();
+        const install = {
+          selfHosted: e.selfHosted,
+          version,
+          state: e.state,
+          stateText: e.stateText,
+          error: e.error,
+          licence: e.payload ? { id: e.payload.id, customer: e.payload.customer, maxOrgs: e.payload.maxOrgs, maxUsers: e.payload.maxUsers, expiresAt: e.payload.expiresAt } : null,
+          used: { users, orgs },
+          update: latest ? { latest: latest.version, available: (0, shared_12.compareVersions)(latest.version, version) > 0, checkedAt: latest.checkedAt } : null
+        };
+        if (e.selfHosted)
+          return { install, issuer: null, licences: [] };
+        const [key, rows] = await Promise.all([p.licenceSigningKey.findFirst({ orderBy: { createdAt: "desc" } }), p.selfHostLicence.findMany({ orderBy: { issuedAt: "desc" }, take: 200, omit: { token: true } })]);
+        return { install, issuer: key ? { keyId: key.id, publicKey: key.publicKey } : null, licences: rows };
+      }
+      async createKey() {
+        this.issuerOnly();
+        const p = this.db.platform;
+        if (await p.licenceSigningKey.count())
+          throw new common_12.ConflictException({ code: "KEY_EXISTS", message: "A signing key already exists. Licences already issued depend on it." });
+        const k = (0, self_host_1.newSigningKey)();
+        const row = await p.licenceSigningKey.create({ data: { publicKey: k.publicKey, privateKeyEnc: (0, crypto_22.encrypt)(k.privatePem), createdById: (0, context_12.ctx)().platformUserId } });
+        await this.audit("licence_key", row.id, "platform.licence_key_created", { publicKey: k.publicKey });
+        return { keyId: row.id, publicKey: row.publicKey };
+      }
+      async issue(body) {
+        this.issuerOnly();
+        (0, rate_limit_12.rateLimit)(`licence-issue:${(0, context_12.ctx)().platformUserId}`, 20);
+        const input = (0, errors_1.parse)(Issue, body);
+        const now = /* @__PURE__ */ new Date();
+        if (input.expiresAt <= now)
+          throw new common_12.BadRequestException({ code: "BAD_DATE", message: "The end date must be in the future" });
+        if (input.expiresAt.getTime() > now.getTime() + shared_12.LICENCE_LIMITS.years * 366 * 864e5)
+          throw new common_12.BadRequestException({ code: "BAD_DATE", message: `A licence can run for up to ${shared_12.LICENCE_LIMITS.years} years` });
+        const key = await this.db.platform.licenceSigningKey.findFirst({ orderBy: { createdAt: "desc" } });
+        if (!key)
+          throw new common_12.BadRequestException({ code: "NO_KEY", message: "Create the signing key first" });
+        const payload = { v: 1, id: (0, crypto_12.randomUUID)(), customer: input.customer, maxOrgs: input.maxOrgs, maxUsers: input.maxUsers, issuedAt: now.toISOString(), expiresAt: input.expiresAt.toISOString() };
+        const token = (0, self_host_1.signLicence)((0, crypto_22.decrypt)(key.privateKeyEnc), payload);
+        if ((0, self_host_1.readLicence)(token, key.publicKey).error)
+          throw new Error("Licence self-check failed");
+        await this.db.platform.selfHostLicence.create({ data: { id: payload.id, customer: input.customer, email: input.email ?? null, note: input.note ?? null, maxOrgs: input.maxOrgs, maxUsers: input.maxUsers, issuedAt: now, expiresAt: input.expiresAt, keyId: key.id, token, issuedById: (0, context_12.ctx)().platformUserId } });
+        await this.audit("selfhost_licence", payload.id, "platform.licence_issued", { customer: input.customer, maxOrgs: input.maxOrgs, maxUsers: input.maxUsers, expiresAt: payload.expiresAt });
+        return { id: payload.id, ...this.envFor(token, key.publicKey) };
+      }
+      /** The .env lines for the customer's server. */
+      async one(id) {
+        this.issuerOnly();
+        const l = await this.db.platform.selfHostLicence.findUnique({ where: { id } });
+        if (!l)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Licence not found" });
+        const key = await this.db.platform.licenceSigningKey.findUnique({ where: { id: l.keyId } });
+        await this.audit("selfhost_licence", id, "platform.licence_viewed", {});
+        const { token, ...rest } = l;
+        return { ...rest, ...this.envFor(token, key?.publicKey ?? "") };
+      }
+      /** Marks a licence as revoked in this list. A licence works offline, so the customer's server is not changed by this. */
+      async revoke(id) {
+        this.issuerOnly();
+        const r = await this.db.platform.selfHostLicence.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+        if (!r.count)
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Licence not found or already revoked" });
+        await this.audit("selfhost_licence", id, "platform.licence_revoked", {});
+        return { ok: true };
+      }
+      envFor(token, publicKey) {
+        return { token, publicKey, env: `SELF_HOSTED=true
+LICENCE_PUBLIC_KEY=${publicKey}
+UBOS_LICENCE=${token}` };
+      }
+      issuerOnly() {
+        if ((0, self_host_1.isSelfHosted)())
+          throw new common_12.ForbiddenException({ code: "SELF_HOSTED", message: "A self-hosted server cannot issue licences" });
+      }
+      audit(entity, entityId, action, newValue) {
+        return this.db.platform.$transaction((tx) => (0, database_12.appendAudit)(tx, { tenantId: null, actorType: "platform_user", actorId: (0, context_12.ctx)().platformUserId, ip: (0, context_12.ctx)().ip, entity, entityId, action, newValue }));
+      }
+    };
+    exports2.SelfHostController = SelfHostController;
+    __decorate2([
+      (0, common_12.Get)(),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], SelfHostController.prototype, "status", null);
+    __decorate2([
+      (0, common_12.Post)("signing-key"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], SelfHostController.prototype, "createKey", null);
+    __decorate2([
+      (0, common_12.Post)("licences"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], SelfHostController.prototype, "issue", null);
+    __decorate2([
+      (0, common_12.Get)("licences/:id"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], SelfHostController.prototype, "one", null);
+    __decorate2([
+      (0, common_12.Post)("licences/:id/revoke"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], SelfHostController.prototype, "revoke", null);
+    exports2.SelfHostController = SelfHostController = __decorate2([
+      (0, common_12.Controller)("platform/v1/selfhost"),
+      (0, common_12.UseGuards)(platform_controller_1.PlatformGuard),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], SelfHostController);
+    var SelfHostReleaseController = class SelfHostReleaseController {
+      latest() {
+        (0, rate_limit_12.rateLimit)(`selfhost-latest:${(0, context_12.ctx)().ip ?? "unknown"}`, 30);
+        if ((0, self_host_1.isSelfHosted)())
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        return { version: (0, self_host_1.appVersion)() };
+      }
+    };
+    exports2.SelfHostReleaseController = SelfHostReleaseController;
+    __decorate2([
+      (0, common_12.Get)("latest"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], SelfHostReleaseController.prototype, "latest", null);
+    exports2.SelfHostReleaseController = SelfHostReleaseController = __decorate2([
+      (0, common_12.Controller)("public/selfhost")
+    ], SelfHostReleaseController);
+    var UpdateChecker = class UpdateChecker {
+      log = new common_12.Logger("UpdateCheck");
+      timers = [];
+      onModuleInit() {
+        if (!(0, self_host_1.isSelfHosted)() || process.env.UPDATE_CHECK === "off")
+          return;
+        const e = (0, self_host_1.edition)();
+        if (e.state !== "active")
+          this.log.warn(`Licence: ${e.stateText}${e.error ? ` (${e.error})` : ""}`);
+        this.timers.push(setTimeout(() => void this.check(), Number(process.env.UPDATE_CHECK_FIRST_MS ?? 6e4)));
+        this.timers.push(setInterval(() => void this.check(), 864e5));
+      }
+      onModuleDestroy() {
+        this.timers.forEach((t) => clearTimeout(t));
+      }
+      async check() {
+        try {
+          const res = await (0, ssrf_1.publicFetch)(process.env.UPDATE_CHECK_URL ?? "https://api.ubos.in/public/selfhost/latest", { headers: { "User-Agent": `UBOS-SelfHosted/${(0, self_host_1.appVersion)()}` }, signal: AbortSignal.timeout(1e4), redirect: "error" });
+          const r = await res.json();
+          if (res.ok && typeof r.version === "string" && /^\d+\.\d+(\.\d+)?(-[\w.]+)?$/.test(r.version))
+            latest = { version: r.version, checkedAt: /* @__PURE__ */ new Date() };
+        } catch (e) {
+          this.log.warn(`Update check failed: ${e instanceof Error ? e.message : e}`);
+        }
+      }
+    };
+    exports2.UpdateChecker = UpdateChecker;
+    exports2.UpdateChecker = UpdateChecker = __decorate2([
+      (0, common_12.Injectable)()
+    ], UpdateChecker);
+  }
+});
+
 // apps/api/dist/platform/keys.controller.js
 var require_keys_controller = __commonJS({
   "apps/api/dist/platform/keys.controller.js"(exports2) {
@@ -187972,6 +188359,8 @@ var require_app_module = __commonJS({
     var incentives_controller_1 = require_incentives_controller();
     var compliance_controller_1 = require_compliance_controller();
     var security_centre_controller_1 = require_security_centre_controller();
+    var self_host_1 = require_self_host();
+    var selfhost_controller_1 = require_selfhost_controller();
     var keys_controller_1 = require_keys_controller();
     var calls_controller_1 = require_calls_controller();
     var tickets_controller_1 = require_tickets_controller();
@@ -187995,7 +188384,7 @@ var require_app_module = __commonJS({
       }
       async health() {
         await this.db.app.$queryRaw`SELECT 1`;
-        return { status: "ok", time: (/* @__PURE__ */ new Date()).toISOString() };
+        return { status: "ok", version: (0, self_host_1.appVersion)(), time: (/* @__PURE__ */ new Date()).toISOString() };
       }
     };
     __decorate2([
@@ -188123,6 +188512,8 @@ var require_app_module = __commonJS({
           compliance_controller_1.MyComplianceController,
           security_centre_controller_1.SecurityCentreController,
           keys_controller_1.KeysController,
+          selfhost_controller_1.SelfHostController,
+          selfhost_controller_1.SelfHostReleaseController,
           portal_controller_1.PortalController,
           portal_admin_controller_1.PortalAdminController,
           notifications_settings_controller_1.NotificationsSettingsController,
@@ -188162,6 +188553,7 @@ var require_app_module = __commonJS({
           agent_runner_1.AgentRunner,
           voice_agent_1.VoiceDialer,
           dialer_1.DialerService,
+          selfhost_controller_1.UpdateChecker,
           billing_lifecycle_1.BillingLifecycle,
           automations_controller_1.ReportScheduleRunner,
           accounting_service_1.AccountingService,

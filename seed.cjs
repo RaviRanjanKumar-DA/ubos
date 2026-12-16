@@ -8137,6 +8137,62 @@ var require_dialer = __commonJS({
   }
 });
 
+// packages/shared/dist/selfhost.js
+var require_selfhost = __commonJS({
+  "packages/shared/dist/selfhost.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.LICENCE_STATE_TEXT = exports2.LICENCE_LIMITS = exports2.LICENCE_GRACE_DAYS = exports2.LICENCE_PREFIX = void 0;
+    exports2.licenceProblems = licenceProblems;
+    exports2.licenceState = licenceState;
+    exports2.licenceAllows = licenceAllows;
+    exports2.LICENCE_PREFIX = "UBOS1";
+    exports2.LICENCE_GRACE_DAYS = 14;
+    exports2.LICENCE_LIMITS = { maxOrgs: { min: 1, max: 1e3 }, maxUsers: { min: 1, max: 1e5 }, years: 5 };
+    function licenceProblems(p) {
+      const out = [];
+      const o = p;
+      if (!o || typeof o !== "object")
+        return ["not a licence"];
+      if (o.v !== 1)
+        out.push("unknown licence version");
+      if (typeof o.id !== "string" || !/^[0-9a-f-]{36}$/.test(o.id))
+        out.push("bad id");
+      if (typeof o.customer !== "string" || !o.customer.trim() || o.customer.length > 120)
+        out.push("bad customer");
+      const L = exports2.LICENCE_LIMITS;
+      if (!Number.isInteger(o.maxOrgs) || o.maxOrgs < L.maxOrgs.min || o.maxOrgs > L.maxOrgs.max)
+        out.push("bad organization limit");
+      if (!Number.isInteger(o.maxUsers) || o.maxUsers < L.maxUsers.min || o.maxUsers > L.maxUsers.max)
+        out.push("bad user limit");
+      const iss = Date.parse(o.issuedAt ?? ""), exp = Date.parse(o.expiresAt ?? "");
+      if (Number.isNaN(iss) || Number.isNaN(exp) || exp <= iss)
+        out.push("bad dates");
+      return out;
+    }
+    exports2.LICENCE_STATE_TEXT = {
+      missing: "No licence",
+      invalid: "Licence not valid",
+      active: "Active",
+      grace: "Ended, in grace period",
+      expired: "Ended"
+    };
+    function licenceState(p, now = /* @__PURE__ */ new Date()) {
+      if (!p)
+        return "missing";
+      const end = Date.parse(p.expiresAt);
+      if (now.getTime() <= end)
+        return "active";
+      return now.getTime() <= end + exports2.LICENCE_GRACE_DAYS * 864e5 ? "grace" : "expired";
+    }
+    function licenceAllows(kind, state, p, used) {
+      if (!p || state === "missing" || state === "invalid" || state === "expired")
+        return false;
+      return used < (kind === "user" ? p.maxUsers : p.maxOrgs);
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -8214,6 +8270,7 @@ var require_dist = __commonJS({
     __exportStar(require_marketplace(), exports2);
     __exportStar(require_agents(), exports2);
     __exportStar(require_dialer(), exports2);
+    __exportStar(require_selfhost(), exports2);
   }
 });
 
