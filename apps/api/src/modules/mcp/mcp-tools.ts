@@ -13,7 +13,7 @@ import { webBase } from '../connected/providers';
 /** A tool error the assistant should read and explain (not a protocol error). */
 export class ToolError extends Error {}
 
-export interface Ctx { db: DbService; tx: Tx; base: AuthInfo; tenantId: string; client: string; via?: 'ai_assistant' | 'browser_extension' }
+export interface Ctx { db: DbService; tx: Tx; base: AuthInfo; tenantId: string; client: string; via?: 'ai_assistant' | 'browser_extension' | 'ai_agent' }
 interface Tool {
   name: string; title: string; description: string; scope: McpScope; input: z.ZodTypeAny; schema: Record<string, unknown>;
   annotations: { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: false };
@@ -56,6 +56,7 @@ async function names(tx: Tx, userIds: (string | null)[], stageIds: string[], wsI
 
 async function audit(c: Ctx, workspaceId: string | null, entity: string, entityId: string, action: string, newValue: Record<string, unknown>) {
   if (c.via === 'browser_extension') action = action.replace(/_by_assistant$/, '_by_extension');
+  if (c.via === 'ai_agent') action = action.replace(/_by_assistant$/, '_by_agent');
   await c.db.audit(c.tx, { workspaceId, entity, entityId, action, newValue: { ...newValue, via: c.via ?? 'ai_assistant', client: c.client } });
 }
 

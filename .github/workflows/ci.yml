@@ -35,6 +35,11 @@ jobs:
       AUTOMATION_IDLE_MS: 2000 # verify:automation checks idle-lead rules; the default sweep is once a minute
       CAMPAIGN_TICK_MS: 1500 # verify:abtests waits for campaign emails; the default sender tick is 30 s
       SANDBOX_SWEEP_MS: 2000 # verify:sandbox waits for an expired sandbox to be removed; the default is hourly
+      AI_BASE_URL: http://localhost:4593/anthropic # verify:agents: Claude stand-in (used in development mode only)
+      AGENT_TICK_MS: 1000 # verify:agents: agent runs start within a second
+      VOICE_TICK_MS: 1000
+      AGENT_SWEEP_MS: 3000 # quiet-lead agents are checked every 3 s instead of hourly
+      VOICE_ANY_HOUR: 'true' # tests run at any hour; ignored outside development
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -112,3 +117,5 @@ jobs:
           npm run verify:sandbox
           npx tsx packages/database/prisma/seed.ts
           npm run verify:marketplace
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:agents

@@ -134,6 +134,7 @@ const NAV: NavGroup[] = [
     { href: '/app/custom-objects', label: 'Custom modules', icon: 'board', perm: 'custom.object.manage' },
     { href: '/app/privacy', label: 'Privacy & data requests', icon: 'lock', perm: 'privacy.manage' },
     { href: '/app/ai', label: 'AI assistant', icon: 'star', perm: 'ai.manage' },
+    { href: '/app/ai-agents', label: 'AI agents', icon: 'star', perm: 'ai.agent.use' },
     { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage' },
     { href: '/app/audit', label: 'Audit Log', icon: 'history', perm: 'audit.view' },
     { href: '/app/settings/security', label: 'Security Policy', icon: 'lock', perm: 'org.security.manage' },

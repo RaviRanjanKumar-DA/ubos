@@ -32,5 +32,12 @@ export async function holdSandboxMail(platform: PrismaClient, tenantId: string |
   return true;
 }
 
+/** True when this organization is a sandbox: the call is not placed, it is kept in the outbox to read. */
+export async function holdSandboxCall(platform: PrismaClient, tenantId: string, to: string, text: string) {
+  if (!(await info(platform, tenantId)).sandbox) return false;
+  await platform.sandboxOutbox.create({ data: { tenantId, channel: 'call', to: to.slice(0, 500), subject: 'AI voice call', body: text.slice(0, 20_000) } });
+  return true;
+}
+
 /** Forget cached team lists (after users change in a sandbox, or a sandbox is removed). */
 export function forgetSandbox(tenantId?: string) { if (tenantId) cache.delete(tenantId); else cache.clear(); }
