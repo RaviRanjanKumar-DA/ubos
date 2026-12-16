@@ -1,7 +1,7 @@
 // End-to-end checks for Phase 1.5c: labels, alternate emails, field-level security, smart views, tasks & calendar,
 // mentions & notifications, goals, call scripts, reminders / daily summary / dashboard emails, Excel bulk update,
 // past-activity import and activity export.
-// Usage: npm run verify:productivity   (API + Mailpit running, freshly seeded; run `npm run db:seed` afterwards)
+// Usage: yarn verify:productivity   (API + Mailpit running, freshly seeded; run `yarn db:seed` afterwards)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

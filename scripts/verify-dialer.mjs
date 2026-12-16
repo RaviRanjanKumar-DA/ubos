@@ -4,7 +4,7 @@
 // connect to the longest-waiting caller, abandoned calls when nobody is free (and the pacing falling back to one line),
 // the outcome on the usual campaign screen with the call counted once, provider failures, stale screens paused, the
 // managers' live view, isolation between organizations and audit. The provider is a local stand-in on :4592.
-// Usage: npm run verify:dialer   (API with DIALER_TICK_MS=1000, DIALER_ANY_HOUR=true; fresh seed; DATABASE_URL set)
+// Usage: yarn verify:dialer   (API with DIALER_TICK_MS=1000, DIALER_ANY_HOUR=true; fresh seed; DATABASE_URL set)
 
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';

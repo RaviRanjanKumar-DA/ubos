@@ -14,14 +14,14 @@ testing and early use.
 | `prisma migrate deploy` | `setup-db.mjs` applies the same migration files and keeps `_prisma_migrations` in the same format | `setup-db.mjs` |
 | Prisma native query engine | CloudLinux thread / memory limits stop it, so the package generates the client with `engineType = "client"` and connects through `@prisma/adapter-pg` when `PRISMA_DRIVER_ADAPTER=pg` | `packages/database/src/client.ts` |
 | — | `NODE_OPTIONS=--disable-wasm-trap-handler` on both Node apps, and the WebAssembly memory cap in `createPrismaClient`, keep Node under the 4 GB address-space limit | cPanel app settings |
-| `npm install` on the server | Everything prebuilt: API bundled with esbuild, web as Next.js standalone, no `node_modules` inside app roots | `scripts/cpanel/build-package.sh` |
+| Installing packages on the server | Everything prebuilt: API bundled with esbuild, web as Next.js standalone, no `node_modules` inside app roots | `scripts/cpanel/build-package.sh` |
 | Seed with the public dev password | Seed uses `SEED_PASSWORD`; `setup-db --seed` only seeds an empty database | `prisma/seed.ts`, `setup-db.mjs` |
 | Background jobs in an always-on process | Passenger stops idle apps: a cPanel cron job requests `/health` every minute | cPanel cron |
 
 ## Build the package (Linux x64 or WSL)
 
 ```bash
-npm ci
+yarn install --immutable
 WEB_URL=https://ubos.example.com API_URL=https://ubos-api.example.com bash scripts/cpanel/build-package.sh
 ```
 

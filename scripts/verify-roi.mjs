@@ -1,7 +1,7 @@
 // End-to-end checks for slice 5.7 (attribution and source ROI): touches kept on every enquiry (web form, landing
 // page referrer, repeat enquiry, added by hand), channel rules, ad spend (manual, CSV with Indian dates, re-import
 // replaces, errors, future dates, archive), ROI by channel and campaign with first/last touch, permissions, isolation.
-// Usage: npm run verify:roi   (API running, freshly seeded)
+// Usage: yarn verify:roi   (API running, freshly seeded)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

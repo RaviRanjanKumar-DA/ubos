@@ -2,7 +2,7 @@
 // offline batches), check-in / check-out with the customer's saved place, new customers from the field, voice notes
 // (encrypted, scoped), follow-ups, nearby customers, beat plans (stops kept when edited), team view, routes, the field
 // report (JSON and CSV), the system closing forgotten duty, permissions and isolation.
-// Usage: npm run verify:field   (freshly seeded test API; needs the ubos_test database for back-dating duty)
+// Usage: yarn verify:field   (freshly seeded test API; needs the ubos_test database for back-dating duty)
 
 import { execSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';

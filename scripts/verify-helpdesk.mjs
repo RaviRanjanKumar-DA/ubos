@@ -1,6 +1,6 @@
 // End-to-end checks for slice 2.7 (help desk): role access and organization isolation, ticket numbers, SLA targets and the stopped clock, replies
 // by email, internal notes, queues, past-target alerts, Customer 360 (also after a merge) and the knowledge base.
-// Usage: npm run verify:helpdesk   (API running, freshly seeded, Mailpit on; run `npm run db:seed` afterwards). Takes about 70 seconds.
+// Usage: yarn verify:helpdesk   (API running, freshly seeded, Mailpit on; run `yarn db:seed` afterwards). Takes about 70 seconds.
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

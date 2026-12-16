@@ -2,7 +2,7 @@
 // chromiumapp.org return address, the extension API (lookup, save lead, note, follow-up) with the person's own
 // permissions, token audience (extension vs AI assistant vs another organization), origin checks, the admin switch,
 // sign-out, rate limits, the packed zip and manifest, and the page readers (LinkedIn, Gmail, WhatsApp Web).
-// Usage: npm run verify:extension   (API running, fresh seed)
+// Usage: yarn verify:extension   (API running, fresh seed)
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';

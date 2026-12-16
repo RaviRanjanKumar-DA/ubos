@@ -3,7 +3,7 @@
 // as one-off pay, cancel taking them back, who sees whose incentive, and plan validation.
 // Past-month wins and payments are back-dated straight in the database (DATABASE_URL, owner role) because the API
 // only records them "now"; everything else goes through the API.
-// Usage: npm run verify:incentives   (API running, fresh seed, DATABASE_URL set)
+// Usage: yarn verify:incentives   (API running, fresh seed, DATABASE_URL set)
 
 import { PrismaClient } from '@prisma/client';
 

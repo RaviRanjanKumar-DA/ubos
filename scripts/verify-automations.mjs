@@ -1,6 +1,6 @@
 // End-to-end checks for slice 4.3: API templates (placeholders, encrypted headers, test call, "Call an API" in rules and
 // flows) and scheduled report emails (run as the creator, CSV attached).
-// Usage: npm run verify:automations   (API running, freshly seeded, Mailpit on :8025; run `npm run db:seed` afterwards).
+// Usage: yarn verify:automations   (API running, freshly seeded, Mailpit on :8025; run `yarn db:seed` afterwards).
 import { createServer } from 'node:http';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';

@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.8: AI assistants over MCP. OAuth (metadata, registration, PKCE, approval, code and
 // refresh-token reuse, audience binding, revocation), the MCP endpoint (both protocol eras, header checks), and tools
 // that act with the approving person's own permissions and scopes.
-// Usage: npm run verify:mcp   (API running, fresh seed)
+// Usage: yarn verify:mcp   (API running, fresh seed)
 import { createHash, randomBytes } from 'node:crypto';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';

@@ -3,7 +3,7 @@
 // unread counts (web and the Android sync), chat about a lead / customer / ticket only for people who can see it,
 // files (type, size, encrypted, access), edit and remove (kept), Jitsi meetings in chat, on tasks and on booking
 // links, isolation between organizations.
-// Usage: npm run verify:chat   (API running, freshly seeded, Mailpit on :8025)
+// Usage: yarn verify:chat   (API running, freshly seeded, Mailpit on :8025)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

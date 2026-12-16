@@ -1,6 +1,6 @@
 // End-to-end checks for slice 5.17: volume / tier prices, bundles, customer-group price lists, discount limits per role with
 // approval above the limit (routed to someone whose own limit covers it), and product suggestions on quotes.
-// Usage: npm run verify:pricing   (API running; seeded). Safe to run again: names carry a stamp and settings are put back.
+// Usage: yarn verify:pricing   (API running; seeded). Safe to run again: names carry a stamp and settings are put back.
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

@@ -12,12 +12,12 @@ const run = (cmd, args, env = process.env) => {
   if (r.status !== 0) { console.error(`${cmd} ${args.join(' ')} failed`); process.exit(r.status ?? 1); }
 };
 
-run('npx', ['prisma', 'migrate', 'deploy', '--schema', 'prisma/schema.prisma']);
+run('/app/node_modules/.bin/prisma', ['migrate', 'deploy', '--schema', 'prisma/schema.prisma']);
 const { PrismaClient } = require('/app/node_modules/@prisma/client');
 const db = new PrismaClient();
 const owners = await db.platformUser.count();
 await db.$disconnect();
 if (owners) { console.log('Database up to date.'); process.exit(0); }
 if (!process.env.SEED_PASSWORD || process.env.SEED_PASSWORD.length < 12) { console.error('SEED_PASSWORD (at least 12 characters) is needed for the first start.'); process.exit(1); }
-run('npx', ['tsx', 'prisma/seed.ts'], { ...process.env, SEED_MODE: 'clean' });
+run('/app/node_modules/.bin/tsx', ['prisma/seed.ts'], { ...process.env, SEED_MODE: 'clean' });
 console.log('First start: Platform Owner created. Sign in to the Platform Console and change the password.');

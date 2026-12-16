@@ -35,9 +35,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+      - run: corepack enable # Yarn version comes from "packageManager" in package.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
 
-      - run: npm ci
+      - run: yarn install --immutable
 
       - name: Build the cPanel package
         run: WEB_URL="$CPANEL_WEB_URL" API_URL="$CPANEL_API_URL" bash scripts/cpanel/build-package.sh

@@ -2,7 +2,7 @@
 // signed webhook), seats and payment holds, QR ticket and check-in, walk-ins, mark-paid, reminders a day and an hour
 // before, cancellation, permissions, isolation; class videos (links and encrypted chunked uploads), portal library gated
 // by active access, signed range streaming, watch progress, revoke. Razorpay is a local stand-in on :4597.
-// Usage: npm run verify:events   (freshly seeded API, Mailpit running)
+// Usage: yarn verify:events   (freshly seeded API, Mailpit running)
 
 import { createServer } from 'node:http';
 import { createHmac, randomBytes } from 'node:crypto';

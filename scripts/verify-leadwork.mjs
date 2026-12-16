@@ -1,6 +1,6 @@
 // End-to-end checks for Phase 1.5a: bulk upload, bulk actions, calls & dispositions, remarks, status,
 // follow-ups, assignment rules and lead detail.
-// Usage: npm run verify:leadwork   (API running, freshly seeded; run `npm run db:seed` afterwards to reset)
+// Usage: yarn verify:leadwork   (API running, freshly seeded; run `yarn db:seed` afterwards to reset)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

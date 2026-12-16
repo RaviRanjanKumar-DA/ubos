@@ -1,6 +1,6 @@
 // End-to-end checks for slice 3.8b: customers pay UBOS orders online (UBOS's own Razorpay account) and get GST tax invoices from UBOS.
 // A local server plays Razorpay on :4596, so a real Razorpay test account must still be checked before going live with real money.
-// Usage: npm run verify:payments   (API running, freshly seeded; run `npm run db:seed` afterwards).
+// Usage: yarn verify:payments   (API running, freshly seeded; run `yarn db:seed` afterwards).
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
 

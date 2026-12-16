@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "UBOS — Unified Business Operating System (multi-tenant SaaS)",
+  "packageManager": "yarn@4.19.0+sha512.2cb9e5a36f7f11f2bc6ff444830d87368d419e0d83b6a0fb6077d3e6fed0f476c9514dff4ba4d84b049bd34ef32954e550f264ad2fbbfebcba6c89e869530bba",
   "workspaces": [
     "packages/shared",
     "packages/database",
@@ -11,15 +12,15 @@
   ],
   "scripts": {
     "db:up": "docker compose -f infra/docker-compose.yml up -d postgres",
-    "db:generate": "npm run generate -w @ubos/database",
-    "db:migrate": "npm run migrate -w @ubos/database",
-    "db:seed": "npm run seed -w @ubos/database",
-    "db:demo": "npm run seed -w @ubos/database && npm run demo -w @ubos/database",
-    "build": "npm run build -w @ubos/shared && npm run build -w @ubos/api && npm run build -w @ubos/web",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
-    "dev:api": "npm run dev -w @ubos/api",
-    "dev:web": "npm run dev -w @ubos/web",
+    "db:generate": "yarn workspace @ubos/database run generate",
+    "db:migrate": "yarn workspace @ubos/database run migrate",
+    "db:seed": "yarn workspace @ubos/database run seed",
+    "db:demo": "yarn workspace @ubos/database run seed && yarn workspace @ubos/database run demo",
+    "build": "yarn workspace @ubos/shared run build && yarn workspace @ubos/api run build && yarn workspace @ubos/web run build",
+    "typecheck": "yarn workspaces foreach --all --exclude ubos run typecheck",
+    "test": "yarn workspaces foreach --all --exclude ubos run test",
+    "dev:api": "yarn workspace @ubos/api run dev",
+    "dev:web": "yarn workspace @ubos/web run dev",
     "verify:isolation": "node scripts/verify-isolation.mjs",
     "verify:auth": "node scripts/verify-auth.mjs",
     "verify:users": "node scripts/verify-users.mjs",
@@ -96,6 +97,25 @@
     "verify:agents": "node scripts/verify-agents.mjs",
     "verify:dialer": "node scripts/verify-dialer.mjs",
     "verify:selfhost": "node scripts/verify-selfhost.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "prisma": "6.19.3",
+    "tsx": "4.23.15"
+  },
+  "dependenciesMeta": {
+    "@prisma/client": {
+      "built": true
+    },
+    "@prisma/engines": {
+      "built": true
+    },
+    "esbuild": {
+      "built": true
+    },
+    "prisma": {
+      "built": true
+    }
   },
   "engines": {
     "node": ">=20"

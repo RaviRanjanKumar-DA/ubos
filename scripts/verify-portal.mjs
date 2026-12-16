@@ -2,7 +2,7 @@
 // (same answer for unknown people, wrong-code lockout, rate limit), the customer's own invoices / receipts / Pay now,
 // tickets (raise, reply, reopen, no internal notes), access with licence key, shared documents, sections switched off,
 // sign-out, invites, isolation between customers and organizations, audit.
-// Usage: npm run verify:portal   (API running, freshly seeded, Mailpit on :8025; uses a Razorpay stand-in on :4597)
+// Usage: yarn verify:portal   (API running, freshly seeded, Mailpit on :8025; uses a Razorpay stand-in on :4597)
 
 import { createServer } from 'node:http';
 

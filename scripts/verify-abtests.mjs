@@ -2,7 +2,7 @@
 // people, automatic and hand-picked winner, stop), landing page A/B tests (shares, sticky version per visitor, views
 // and enquiries per version, stop with winner), click heatmaps and scroll depth (signed view tokens, limits), plus
 // security: permissions, validation, forged / cross-page tokens, other organizations, audit.
-// Usage: npm run verify:abtests   (API running with CAMPAIGN_TICK_MS=1500, fresh seed, Mailpit on :8025, DATABASE_URL set)
+// Usage: yarn verify:abtests   (API running with CAMPAIGN_TICK_MS=1500, fresh seed, Mailpit on :8025, DATABASE_URL set)
 // The automatic winner is tested by moving the decision time into the past straight in the database (owner role).
 
 import { PrismaClient } from '@prisma/client';

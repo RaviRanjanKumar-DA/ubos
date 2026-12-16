@@ -1,5 +1,5 @@
 // End-to-end checks for slice 2.9: territory routing, scoring by rules, moving leads between business lines, property portals.
-// Usage: npm run verify:leadrules   (API running, freshly seeded; run `npm run db:seed` afterwards).
+// Usage: yarn verify:leadrules   (API running, freshly seeded; run `yarn db:seed` afterwards).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

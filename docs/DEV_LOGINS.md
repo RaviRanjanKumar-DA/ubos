@@ -1,6 +1,6 @@
 # Development logins (local seed data only)
 
-Created by `npm run db:seed`. All accounts use the dev password **`Ubos@2026dev`**.
+Created by `yarn db:seed`. All accounts use the dev password **`Ubos@2026dev`**.
 These exist only in your local Docker database. Never reuse them anywhere real.
 
 ## Platform Console — http://localhost:3030/console/login

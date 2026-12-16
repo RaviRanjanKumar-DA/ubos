@@ -1,5 +1,5 @@
-// End-to-end checks for the Phase 0 core against a running API seeded with `npm run db:seed`.
-// Usage: npm run verify:isolation   (API_URL defaults to http://localhost:4000)
+// End-to-end checks for the Phase 0 core against a running API seeded with `yarn db:seed`.
+// Usage: yarn verify:isolation   (API_URL defaults to http://localhost:4000)
 // Note: creates a few records (workspaces, a lead) and toggles one tenant's status; re-seed to reset.
 
 const API = process.env.API_URL ?? 'http://localhost:4000';

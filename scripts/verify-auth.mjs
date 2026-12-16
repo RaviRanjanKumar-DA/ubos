@@ -1,5 +1,5 @@
 // End-to-end checks for Phase 1.1 sign-in & security, against a running API (seeded) and Mailpit.
-// Usage: npm run verify:auth   — changes some users (2FA, passwords); run `npm run db:seed` afterwards to reset.
+// Usage: yarn verify:auth   — changes some users (2FA, passwords); run `yarn db:seed` afterwards to reset.
 // Includes one ~31 s wait to test refresh-token theft detection.
 import { authenticator } from 'otplib';
 

@@ -1,5 +1,5 @@
 // End-to-end checks for Phase 1.2: users, multi-role assignment, custom roles, org structure, licences.
-// Usage: npm run verify:users   (API running, freshly seeded; run `npm run db:seed` afterwards to reset)
+// Usage: yarn verify:users   (API running, freshly seeded; run `yarn db:seed` afterwards to reset)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

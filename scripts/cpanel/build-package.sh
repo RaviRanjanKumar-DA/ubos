@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds an upload-ready UBOS package for a cPanel "Setup Node.js App" host (no npm install, no superuser).
-# Run on Linux x64 (or WSL) from the repo root after `npm ci`. See docs/DEPLOY_CPANEL.md.
+# Builds an upload-ready UBOS package for a cPanel "Setup Node.js App" host (no package install on the server, no superuser).
+# Run on Linux x64 (or WSL) from the repo root after `yarn install`. See docs/DEPLOY_CPANEL.md.
 #
 #   WEB_URL=https://ubos.example.com API_URL=https://ubos-api.example.com bash scripts/cpanel/build-package.sh
 #   (optional SITE_URL=https://... when the public website address differs from WEB_URL)
@@ -23,19 +23,19 @@ PKG="$OUT/ubos-app"
 cd "$ROOT"
 
 echo "== build"
-npm run build -w @ubos/shared >/dev/null
+yarn workspace @ubos/shared run build >/dev/null
 # Shared hosting (CloudLinux) cannot start Prisma's native engine (thread limits), so this package uses the
 # TypeScript engine + node-postgres: generate the client with engineType = "client" (restored at the end).
 SCHEMA=packages/database/prisma/schema.prisma
 CPANEL_SCHEMA=packages/database/prisma/schema.cpanel.prisma
 sed 's/provider = "prisma-client-js"/provider = "prisma-client-js"\n  engineType = "client"/' "$SCHEMA" > "$CPANEL_SCHEMA"
-trap 'rm -f "$ROOT/$CPANEL_SCHEMA"; (cd "$ROOT" && npm run generate -w @ubos/database >/dev/null)' EXIT
-(cd packages/database && npx prisma generate --schema prisma/schema.cpanel.prisma >/dev/null)
-npm run build -w @ubos/database >/dev/null
-npm run build -w @ubos/api >/dev/null
+trap 'rm -f "$ROOT/$CPANEL_SCHEMA"; (cd "$ROOT" && yarn workspace @ubos/database run generate >/dev/null)' EXIT
+(cd packages/database && yarn prisma generate --schema prisma/schema.cpanel.prisma >/dev/null)
+yarn workspace @ubos/database run build >/dev/null
+yarn workspace @ubos/api run build >/dev/null
 # NEXT_PUBLIC_* values are fixed at build time: the site address feeds canonical links, sitemap.xml and robots.txt.
 NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_TELEMETRY_DISABLED=1 \
-  npm run build -w @ubos/web >/dev/null
+  yarn workspace @ubos/web run build >/dev/null
 
 rm -rf "$OUT" && mkdir -p "$PKG/apps/api/dist" "$PKG/node_modules"
 
@@ -72,7 +72,12 @@ cp -r node_modules/@prisma/client "$PKG/node_modules/@prisma/client"
 cp -r node_modules/.prisma "$PKG/node_modules/.prisma"
 find "$PKG/node_modules/.prisma/client" -name 'libquery_engine-*' -delete
 TMP=$(mktemp -d)
-(cd "$TMP" && npm init -y >/dev/null && npm install pg@8 "@prisma/adapter-pg@$(node -p "require('$ROOT/node_modules/@prisma/client/package.json').version")" --no-audit --no-fund --silent)
+PRISMA_V=$(node -p "require('$ROOT/node_modules/@prisma/client/package.json').version")
+# A throwaway Yarn project (same Yarn version and settings as the repo) that installs just these two packages.
+node -e "const r=require('$ROOT/package.json');require('fs').writeFileSync('$TMP/package.json',JSON.stringify({name:'cpanel-pg',private:true,packageManager:r.packageManager,dependencies:{pg:'^8','@prisma/adapter-pg':'$PRISMA_V'}}))"
+cp "$ROOT/.yarnrc.yml" "$TMP/.yarnrc.yml"
+touch "$TMP/yarn.lock"
+(cd "$TMP" && YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install --mode=skip-build >/dev/null)
 # adapter-pg pulls its own @prisma/* helpers; never let it replace the generated client copied above
 rm -rf "$TMP/node_modules/@prisma/client" "$TMP/node_modules/.prisma"
 cp -rn "$TMP"/node_modules/. "$PKG/node_modules/"

@@ -1,5 +1,5 @@
 // End-to-end checks for slice 2.10: chatbot flows on WhatsApp and website chat, a person taking over, saving answers, scheduled messages, website chat privacy.
-// A local server plays Meta's Graph API on :4597. Usage: npm run verify:chatbot   (API running, freshly seeded, Mailpit on; run `npm run db:seed` afterwards).
+// A local server plays Meta's Graph API on :4597. Usage: yarn verify:chatbot   (API running, freshly seeded, Mailpit on; run `yarn db:seed` afterwards).
 
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';

@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.7: Slack and Microsoft Teams. Channel alerts (only listening events and business
 // lines, details left out unless allowed, text escaped, retries), the /ubos command (signatures, replays, linking with a
 // one-time code, answers with the linked person's own permissions), and who may set it up.
-// Usage: npm run verify:chatapps   (API running with CHAT_STANDIN_URL=http://localhost:4596, seeded)
+// Usage: yarn verify:chatapps   (API running with CHAT_STANDIN_URL=http://localhost:4596, seeded)
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
 

@@ -1,7 +1,7 @@
 // End-to-end checks for slice 5.3 (lead lists and segments): permissions, static lists (add, remove, empty, copy),
 // segments that update themselves, the leads-page list filter, list report, lead page, automation triggers / condition /
 // actions, call campaigns and broadcasts from a list, archive and restore, tenant isolation.
-// Usage: npm run verify:lists   (API running, freshly seeded)
+// Usage: yarn verify:lists   (API running, freshly seeded)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

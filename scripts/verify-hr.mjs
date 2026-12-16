@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.6: employees, checklists, sensitive details, documents, assets, HR reminders, access.
-// Usage: npm run verify:hr   (API running, freshly seeded; run `npm run db:seed` afterwards).
+// Usage: yarn verify:hr   (API running, freshly seeded; run `yarn db:seed` afterwards).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

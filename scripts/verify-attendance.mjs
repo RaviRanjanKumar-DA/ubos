@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.7: check-in and out, leave types and balances, approvals, corrections, holidays, register.
-// Usage: npm run verify:attendance   (API running, freshly seeded; run `npm run db:seed` afterwards).
+// Usage: yarn verify:attendance   (API running, freshly seeded; run `yarn db:seed` afterwards).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

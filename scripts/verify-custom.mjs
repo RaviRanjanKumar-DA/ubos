@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.1 (custom modules): designing modules with fields and who sees them, records with
 // checked values, links to leads, customers and other records, scope (own / team / workspace), list filters, CSV and
 // group-by report, rules (set a field, notify, create a task), related records on a lead, audit, isolation.
-// Usage: npm run verify:custom   (API running, seeded)
+// Usage: yarn verify:custom   (API running, seeded)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

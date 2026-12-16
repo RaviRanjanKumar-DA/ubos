@@ -1,6 +1,6 @@
 // End-to-end checks for Phase 1.6: analytics engine (KPIs, groupings, trends, funnel, leaderboard, forecast),
 // data scope per role, saved & shared dashboards, deal value field and isolation.
-// Usage: npm run verify:dashboards   (API running, freshly seeded; run `npm run db:seed` afterwards to reset)
+// Usage: yarn verify:dashboards   (API running, freshly seeded; run `yarn db:seed` afterwards to reset)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

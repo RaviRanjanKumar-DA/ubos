@@ -63,7 +63,7 @@ These are the owner's responsibility and cannot be shipped in the app itself:
 2. **Strong unique secrets** for `JWT_ACCESS_SECRET`, `JWT_PLATFORM_SECRET`, `ENCRYPTION_KEY`; rotate on any suspicion; keep `ENCRYPTION_KEY` backed up (losing it makes encrypted data unreadable). Without `APP_ENV=development` the API refuses to start with short or placeholder secrets.
    **Do not set `APP_ENV=development` on the server**, and set `TRUST_PROXY` to the number of proxies in front of the API (not `true`).
 3. **Database**: least-privilege roles (already split), encrypted backups, restricted network access.
-4. **Dependencies**: run `npm audit` regularly and keep packages patched.
+4. **Dependencies**: run `yarn npm audit` regularly and keep packages patched.
 5. **A real VAPT / penetration test** before commercial launch (already on the Phase 4 roadmap), and again periodically.
 6. **Monitoring & alerting** on the audit log (repeated lockouts, token-reuse revocations, 429 spikes).
 7. For multiple API instances, back the in-memory rate limiter with **Redis**.

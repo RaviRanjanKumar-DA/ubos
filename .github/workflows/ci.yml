@@ -47,81 +47,86 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      - run: corepack enable # Yarn version comes from "packageManager" in package.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      - run: yarn install --immutable
       - name: Create runtime database roles
         run: |
           PGPASSWORD=ubos psql -h localhost -U ubos -d ubos -c "CREATE ROLE ubos_app LOGIN PASSWORD 'ubos_app_ci'; CREATE ROLE ubos_platform LOGIN PASSWORD 'ubos_platform_ci' BYPASSRLS;"
       - run: touch .env
-      - run: npx prisma generate --schema packages/database/prisma/schema.prisma
-      - run: npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
-      - run: npm run build -w @ubos/shared && npm run build -w @ubos/database
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build -w @ubos/api && npm run build -w @ubos/web
-      - run: npx tsx packages/database/prisma/seed.ts
+      - run: yarn prisma generate --schema packages/database/prisma/schema.prisma
+      - run: yarn prisma migrate deploy --schema packages/database/prisma/schema.prisma
+      - run: yarn workspace @ubos/shared run build && yarn workspace @ubos/database run build
+      - run: yarn typecheck
+      - run: yarn test
+      - run: yarn workspace @ubos/api run build && yarn workspace @ubos/web run build
+      - run: yarn tsx packages/database/prisma/seed.ts
       - name: Tenant isolation & RBAC end-to-end checks
         run: |
           node apps/api/dist/main.js &
           for i in $(seq 1 30); do curl -sf http://localhost:4000/health && break; sleep 1; done
-          npm run verify:isolation
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:auth
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:users
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:settings
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:customers
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:leadwork
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:admin
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:dashboards
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:productivity
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:process
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:integrations
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:calling
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:mobilecrm
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:phonelogin
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:walogin
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:whatsapp
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:messaging
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:automation
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:extension
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:orders
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:projects
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:payroll
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:incentives
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:owner
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:abtests
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:journeys
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:sandbox
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:marketplace
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:agents
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:dialer
-          npx tsx packages/database/prisma/seed.ts
-          npm run verify:selfhost
+          yarn verify:isolation
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:auth
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:users
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:settings
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:customers
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:leadwork
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:admin
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:dashboards
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:productivity
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:process
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:integrations
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:calling
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:mobilecrm
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:phonelogin
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:walogin
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:whatsapp
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:messaging
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:automation
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:extension
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:orders
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:projects
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:payroll
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:incentives
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:owner
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:abtests
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:journeys
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:sandbox
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:marketplace
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:agents
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:dialer
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:selfhost

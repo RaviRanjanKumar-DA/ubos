@@ -2,7 +2,7 @@
 // drop (lost with reasons, still open, stuck), time to win, weekly cohorts, first contact, touchpoint paths, the
 // stage flow, lead lists from a drop-off group, and security: dashboard scope, other organizations, validation,
 // no personal data in the report, audit.
-// Usage: npm run verify:journeys   (API running, fresh seed, DATABASE_URL set)
+// Usage: yarn verify:journeys   (API running, fresh seed, DATABASE_URL set)
 // Leads are made through the API, then their history is moved back in time straight in the database (owner role).
 
 import { PrismaClient } from '@prisma/client';

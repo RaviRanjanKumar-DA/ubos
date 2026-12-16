@@ -2,7 +2,7 @@
 // made-up sample leads, who can sign in, mail kept back from people outside the team, comparing with live and
 // deploying chosen changes (add / change only, rules that use new stages, blocked field type changes), removal,
 // expiry, and security: permissions, other organizations, validation, isolation of data, audit.
-// Usage: npm run verify:sandbox   (API running with SANDBOX_SWEEP_MS=2000, fresh seed, Mailpit on :8025, DATABASE_URL set)
+// Usage: yarn verify:sandbox   (API running with SANDBOX_SWEEP_MS=2000, fresh seed, Mailpit on :8025, DATABASE_URL set)
 // Changes inside the sandbox are made straight in the database (owner role) to keep this script about the sandbox itself.
 
 import { PrismaClient } from '@prisma/client';

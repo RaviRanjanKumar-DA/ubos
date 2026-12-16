@@ -3,7 +3,7 @@
 // users. Then extra API processes in self-hosted mode (ports 4014-4017): a valid licence (state, user and organization
 // limits across all organizations, no licence issuing, no public version endpoint), a tampered licence, a licence in
 // its grace period and one past it.
-// Usage: npm run verify:selfhost   (main API on 4000 from apps/api/dist, fresh seed; .env and DATABASE_URL set)
+// Usage: yarn verify:selfhost   (main API on 4000 from apps/api/dist, fresh seed; .env and DATABASE_URL set)
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
