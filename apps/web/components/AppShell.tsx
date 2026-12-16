@@ -118,6 +118,7 @@ const NAV: NavGroup[] = [
     { href: '/app/forms', label: 'Salesform', icon: 'form', perm: 'crm.lead.view' },
     { href: '/app/automation/api-templates', label: 'API templates', icon: 'code', perm: 'crm.automation.manage' },
     { href: '/app/developer', label: 'Webhooks & API', icon: 'share', perm: 'integrations.developer' },
+    { href: '/app/marketplace', label: 'App marketplace', icon: 'board', perm: 'org.apps.manage' },
     { href: '/app/integrations', label: 'Apps', icon: 'integrations', perm: 'integrations.view' },
     { href: '/app/chat-apps', label: 'Slack & Teams', icon: 'chat', perm: 'integrations.manage' },
     { href: '/app/ai-connections', label: 'AI assistants', icon: 'share', perm: 'crm.lead.view' },

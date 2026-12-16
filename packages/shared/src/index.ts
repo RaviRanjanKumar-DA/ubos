@@ -51,3 +51,4 @@ export * from './abtest';
 export * from './journeys';
 export * from './stale-build';
 export * from './sandbox';
+export * from './marketplace';
