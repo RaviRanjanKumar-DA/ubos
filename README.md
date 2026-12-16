@@ -29,7 +29,9 @@ Platform (you: console.ubos.app)
 | `docs/DECISIONS.md` | Questions the owner must answer before build starts |
 | `packages/database/prisma/schema.prisma` | Draft multi-tenant data model |
 | `apps/api` | Express API (TypeScript): tenant resolution, auth, multi-role RBAC, workspaces, leads, integrations, audit, Platform Console |
-| `apps/web` | Next.js tenant portal + Platform Console (design system + prototype) |
+| `apps/web` | Next.js website and tenant app (also shows the Platform Console at `/console` until it has its own address) |
+| `apps/console` | Next.js Platform Console (admin.ubos.in, `yarn dev:console` on :3040) |
+| `packages/ui` | Shared UI for web and console: shadcn/ui components, UBOS kit and styles, lucide icons, axios API client, TanStack Query hooks |
 | `packages/shared` | Permission catalogue, role templates, multi-role resolver (unit-tested) |
 | `packages/database` | Prisma schema, migrations (row-level security), provisioning, audit chain, seed |
 | `scripts/verify-isolation.mjs` | End-to-end tenant isolation & RBAC checks |

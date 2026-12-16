@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 V=$(bash scripts/release-version.sh)
 OUT=dist-selfhost; NAME="ubos-$V"
 rm -rf "$OUT" && mkdir -p "$OUT/$NAME"
-git archive --format=tar HEAD package.json yarn.lock .yarnrc.yml tsconfig.base.json packages apps/api apps/web apps/extension \
+git archive --format=tar HEAD package.json yarn.lock .yarnrc.yml tsconfig.base.json packages apps/api apps/web apps/console apps/extension \
   scripts/build-extension.mjs infra/selfhost docs/SELF_HOSTED.md | tar -x -C "$OUT/$NAME"
 echo "$V" > "$OUT/$NAME/VERSION"
 cp infra/selfhost/README.txt "$OUT/$NAME/README.txt"

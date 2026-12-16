@@ -7,13 +7,17 @@ COPY package.json yarn.lock .yarnrc.yml ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/database/package.json packages/database/
 COPY packages/database/prisma packages/database/prisma
+COPY packages/ui/package.json packages/ui/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/console/package.json apps/console/
 RUN corepack enable && yarn install --immutable
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps/api apps/api
 COPY apps/web apps/web
+# The Platform Console screens: self-hosted servers show them inside the website at /console.
+COPY apps/console apps/console
 COPY scripts/build-extension.mjs scripts/
 COPY apps/extension apps/extension
 COPY infra/selfhost/setup.mjs infra/selfhost/setup.mjs

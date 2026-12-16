@@ -63,7 +63,7 @@ jobs:
       - run: yarn workspace @ubos/shared run build && yarn workspace @ubos/database run build
       - run: yarn typecheck
       - run: yarn test
-      - run: yarn workspace @ubos/api run build && yarn workspace @ubos/web run build
+      - run: yarn workspace @ubos/api run build && yarn workspace @ubos/web run build && yarn workspace @ubos/console run build
       - run: yarn tsx packages/database/prisma/seed.ts
       - name: Tenant isolation & RBAC end-to-end checks
         run: |

@@ -1,0 +1,30 @@
+{
+  "name": "@ubos/console",
+  "version": "0.1.0",
+  "private": true,
+  "description": "UBOS Platform Console (admin.ubos.in): the Platform Owner's panel. Next.js + shadcn/ui (via @ubos/ui) + TanStack Query/axios.",
+  "exports": {
+    "./screens/*": "./screens/*.tsx"
+  },
+  "scripts": {
+    "dev": "next dev -p 3040",
+    "build": "next build",
+    "start": "next start -p 3040",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ubos/shared": "0.1.0",
+    "@ubos/ui": "0.1.0",
+    "next": "^15.5.4",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.6.3"
+  }
+}
