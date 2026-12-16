@@ -1,10 +1,10 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
+import { controller, param, query } from '../../http/router';
 
 const Fields = { title: z.string().trim().min(3).max(160), body: z.string().trim().min(1).max(50_000), category: z.string().trim().max(60).nullable().optional(), status: z.enum(['draft', 'published']).default('draft'), isPublic: z.boolean().default(false) };
 const Create = z.object(Fields);
@@ -12,14 +12,10 @@ const Update = z.object({ title: Fields.title.optional(), body: Fields.body.opti
 const ListQuery = z.object({ q: z.string().trim().max(100).optional(), category: z.string().trim().max(60).optional() });
 
 /** Knowledge base of a business line: everyone on the desk reads published answers, managers write them. */
-@Controller('api/v1/kb')
-@RequireFeature('module.support')
 export class KbController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('support.ticket.view')
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQuery, query);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -35,9 +31,7 @@ export class KbController {
     });
   }
 
-  @Get(':id')
-  @RequirePermission('support.ticket.view')
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => {
       const a = await this.article(tx, id);
       if (a.status !== 'published' && !this.canManage(a.workspaceId)) throw new NotFoundException({ code: 'ARTICLE_NOT_FOUND', message: 'Article not found' });
@@ -45,9 +39,7 @@ export class KbController {
     });
   }
 
-  @Post()
-  @RequirePermission('support.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Create, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -58,9 +50,7 @@ export class KbController {
     });
   }
 
-  @Patch(':id')
-  @RequirePermission('support.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Update, body);
     return this.db.tenant(async (tx) => {
       const a = await this.article(tx, id);
@@ -90,3 +80,11 @@ export class KbController {
     if (!this.canManage(ws)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only this business line’s managers can change articles' });
   }
 }
+
+/** Routes of KbController (Express). */
+export const KbRoutes = controller({ prefix: 'api/v1/kb', feature: 'module.support', create: (get) => new KbController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'support.ticket.view' }, (req) => c.list(query(req)));
+  r.get(':id', { perm: 'support.ticket.view' }, (req) => c.one(param(req, 'id')));
+  r.post('', { perm: 'support.manage' }, (req) => c.create(req.body));
+  r.patch(':id', { perm: 'support.manage' }, (req) => c.update(param(req, 'id'), req.body));
+});

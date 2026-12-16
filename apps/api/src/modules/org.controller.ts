@@ -1,9 +1,9 @@
-import { Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { tenantId } from '../common/context';
 import { parse } from '../common/errors';
+import { controller, param } from '../http/router';
 
 const Name = z.object({ name: z.string().trim().min(2).max(60) });
 const NewDepartment = Name.extend({ branchId: z.string().uuid() });
@@ -11,12 +11,9 @@ const NewTeam = Name.extend({ departmentId: z.string().uuid(), workspaceId: z.st
 const EditTeam = z.object({ name: z.string().trim().min(2).max(60).optional(), workspaceId: z.string().uuid().nullable().optional() });
 
 /** Branches → Departments → Teams. Used for TEAM / DEPARTMENT / BRANCH data scopes and reporting. */
-@Controller('api/v1/org')
 export class OrgController {
   constructor(private db: DbService) {}
 
-  @Get('structure')
-  @RequirePermission('org.user.view')
   structure() {
     return this.db.tenant(async (tx) => {
       const branches = await tx.branch.findMany({
@@ -42,9 +39,7 @@ export class OrgController {
     });
   }
 
-  @Post('branches')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  createBranch(@Body() body: unknown) {
+  createBranch(body: unknown) {
     const { name } = parse(Name, body);
     return this.db.tenant(async (tx) => {
       const b = await tx.branch.create({ data: { tenantId: tenantId(), name } });
@@ -53,9 +48,7 @@ export class OrgController {
     });
   }
 
-  @Patch('branches/:id')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  renameBranch(@Param('id') id: string, @Body() body: unknown) {
+  renameBranch(id: string, body: unknown) {
     const { name } = parse(Name, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.branch.findUnique({ where: { id } });
@@ -66,9 +59,7 @@ export class OrgController {
     });
   }
 
-  @Delete('branches/:id')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  deleteBranch(@Param('id') id: string) {
+  deleteBranch(id: string) {
     return this.db.tenant(async (tx) => {
       const b = await tx.branch.findUnique({ where: { id }, include: { _count: { select: { departments: true } } } });
       if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Branch not found' });
@@ -79,9 +70,7 @@ export class OrgController {
     });
   }
 
-  @Post('departments')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  createDepartment(@Body() body: unknown) {
+  createDepartment(body: unknown) {
     const { name, branchId } = parse(NewDepartment, body);
     return this.db.tenant(async (tx) => {
       if (!(await tx.branch.findUnique({ where: { id: branchId } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Branch not found' });
@@ -91,9 +80,7 @@ export class OrgController {
     });
   }
 
-  @Patch('departments/:id')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  renameDepartment(@Param('id') id: string, @Body() body: unknown) {
+  renameDepartment(id: string, body: unknown) {
     const { name } = parse(Name, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.department.findUnique({ where: { id } });
@@ -104,9 +91,7 @@ export class OrgController {
     });
   }
 
-  @Delete('departments/:id')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  deleteDepartment(@Param('id') id: string) {
+  deleteDepartment(id: string) {
     return this.db.tenant(async (tx) => {
       const d = await tx.department.findUnique({ where: { id }, include: { _count: { select: { teams: true } } } });
       if (!d) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Department not found' });
@@ -117,9 +102,7 @@ export class OrgController {
     });
   }
 
-  @Post('teams')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  createTeam(@Body() body: unknown) {
+  createTeam(body: unknown) {
     const { name, departmentId, workspaceId } = parse(NewTeam, body);
     return this.db.tenant(async (tx) => {
       if (!(await tx.department.findUnique({ where: { id: departmentId } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Department not found' });
@@ -130,9 +113,7 @@ export class OrgController {
     });
   }
 
-  @Patch('teams/:id')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  editTeam(@Param('id') id: string, @Body() body: unknown) {
+  editTeam(id: string, body: unknown) {
     const input = parse(EditTeam, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.team.findUnique({ where: { id } });
@@ -146,9 +127,7 @@ export class OrgController {
     });
   }
 
-  @Delete('teams/:id')
-  @RequirePermission('org.structure.manage', 'ORGANIZATION')
-  deleteTeam(@Param('id') id: string) {
+  deleteTeam(id: string) {
     return this.db.tenant(async (tx) => {
       const t = await tx.team.findUnique({ where: { id }, include: { _count: { select: { members: true } } } });
       if (!t) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Team not found' });
@@ -159,3 +138,17 @@ export class OrgController {
     });
   }
 }
+
+/** Routes of OrgController (Express). */
+export const OrgRoutes = controller({ prefix: 'api/v1/org', create: (get) => new OrgController(get(DbService)) }, (r, c) => {
+  r.get('structure', { perm: 'org.user.view' }, () => c.structure());
+  r.post('branches', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.createBranch(req.body));
+  r.patch('branches/:id', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.renameBranch(param(req, 'id'), req.body));
+  r.delete('branches/:id', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.deleteBranch(param(req, 'id')));
+  r.post('departments', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.createDepartment(req.body));
+  r.patch('departments/:id', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.renameDepartment(param(req, 'id'), req.body));
+  r.delete('departments/:id', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.deleteDepartment(param(req, 'id')));
+  r.post('teams', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.createTeam(req.body));
+  r.patch('teams/:id', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.editTeam(param(req, 'id'), req.body));
+  r.delete('teams/:id', { perm: 'org.structure.manage', minScope: 'ORGANIZATION' }, (req) => c.deleteTeam(param(req, 'id')));
+});

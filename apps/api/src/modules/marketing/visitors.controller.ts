@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Get, Header, Headers, HttpCode, Ip, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { attributionFrom, cleanDomain, cleanUrl, hostAllowed, isNewVisit, TRACK, validVisitorId } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -12,6 +11,7 @@ import { activity } from '../../common/lead-ops';
 import { randomToken } from '../../auth/crypto';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { apiBase, webBase } from '../connected/providers';
+import { controller, header, param, query } from '../../http/router';
 
 const Domains = z.array(z.string().trim().max(253)).min(1).max(TRACK.maxDomains).transform((list, c) => {
   const out = [...new Set(list.map((d) => cleanDomain(d)))];
@@ -50,7 +50,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 }
 
 /** Public end of website tracking (6.4): the script and the page views it sends. No sign-in; checked by site domain. */
-@Controller('public/track')
 export class PublicTrackingController {
   constructor(private db: DbService) {}
 
@@ -58,10 +57,7 @@ export class PublicTrackingController {
     return tx.trackingSite.findFirst({ where: { publicKey: key, isActive: true } });
   }
 
-  @Get(':org/:key/t.js')
-  @Header('Content-Type', 'application/javascript; charset=utf-8')
-  @Header('Cache-Control', 'public, max-age=300')
-  script(@Param('org') org: string, @Param('key') key: string) {
+  script(org: string, key: string) {
     return asTenant(this.db, org, async () => {
       const s = await this.db.tenant((tx) => this.site(tx, key));
       if (!s) return '/* this tracking code is switched off */';
@@ -70,9 +66,7 @@ export class PublicTrackingController {
   }
 
   /** One page view. Always answers 204 (the browser ignores the answer); bad or foreign page views are dropped. */
-  @Post(':org/:key/pv')
-  @HttpCode(204)
-  async pageView(@Param('org') org: string, @Param('key') key: string, @Body() raw: unknown, @Headers('origin') origin: string | undefined, @Headers('user-agent') ua: string | undefined, @Ip() ip: string) {
+  async pageView(org: string, key: string, raw: unknown, origin: string | undefined, ua: string | undefined, ip: string) {
     let b: Record<string, unknown>;
     try { b = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Record<string, unknown>; } catch { return; }
     if (!b || typeof b !== 'object' || !validVisitorId(b.vid)) return;
@@ -119,9 +113,13 @@ export class PublicTrackingController {
   }
 }
 
+/** Routes of PublicTrackingController (Express). */
+export const PublicTrackingRoutes = controller({ prefix: 'public/track', create: (get) => new PublicTrackingController(get(DbService)) }, (r, c) => {
+  r.get(':org/:key/t.js', { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }, (req) => c.script(param(req, 'org'), param(req, 'key')));
+  r.post(':org/:key/pv', { status: 204 }, (req) => c.pageView(param(req, 'org'), param(req, 'key'), req.body, header(req, 'origin'), header(req, 'user-agent'), req.ip as string));
+});
+
 /** Website tracking set-up and the visitors seen (marketing.manage), and the website journey on a lead (crm.lead.view). */
-@Controller('api/v1/tracking')
-@RequireFeature('module.crm')
 export class WebsiteTrackingController {
   constructor(private db: DbService) {}
 
@@ -131,8 +129,6 @@ export class WebsiteTrackingController {
     return s;
   }
 
-  @Get('sites')
-  @RequirePermission('marketing.manage')
   sites() {
     return this.db.tenant(async (tx) => {
       const rows = await tx.trackingSite.findMany({ where: { workspaceId: auth().workspaceId }, orderBy: { createdAt: 'asc' } });
@@ -147,9 +143,7 @@ export class WebsiteTrackingController {
     });
   }
 
-  @Post('sites')
-  @RequirePermission('marketing.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(SiteInput, body);
     return this.db.tenant(async (tx) => {
       if ((await tx.trackingSite.count({ where: { workspaceId: auth().workspaceId } })) >= 20) throw new BadRequestException({ code: 'TOO_MANY', message: 'A business line can track up to 20 websites' });
@@ -159,9 +153,7 @@ export class WebsiteTrackingController {
     });
   }
 
-  @Patch('sites/:id')
-  @RequirePermission('marketing.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(SitePatch, body);
     return this.db.tenant(async (tx) => {
       const s = await this.mySite(tx, id);
@@ -172,9 +164,7 @@ export class WebsiteTrackingController {
   }
 
   /** Most visited pages, where visitors come from, and how many became enquiries. */
-  @Get('sites/:id/report')
-  @RequirePermission('marketing.manage')
-  report(@Param('id') id: string, @Query() q: unknown) {
+  report(id: string, q: unknown) {
     const { days } = parse(ReportQuery, q);
     return this.db.tenant(async (tx) => {
       await this.mySite(tx, id);
@@ -195,9 +185,7 @@ export class WebsiteTrackingController {
   }
 
   /** Recent visitors of this business line's websites; known ones show their lead. */
-  @Get('visitors')
-  @RequirePermission('marketing.manage')
-  visitors(@Query() q: unknown) {
+  visitors(q: unknown) {
     const input = parse(VisitorsQuery, q);
     return this.db.tenant(async (tx) => {
       const sites = await tx.trackingSite.findMany({ where: { workspaceId: auth().workspaceId, ...(input.siteId ? { id: input.siteId } : {}) }, select: { id: true, name: true } });
@@ -215,9 +203,7 @@ export class WebsiteTrackingController {
     });
   }
 
-  @Get('visitors/:id')
-  @RequirePermission('marketing.manage')
-  visitor(@Param('id') id: string) {
+  visitor(id: string) {
     return this.db.tenant(async (tx) => {
       const sites = (await tx.trackingSite.findMany({ where: { workspaceId: auth().workspaceId }, select: { id: true } })).map((s) => s.id);
       const v = await tx.visitor.findFirst({ where: { id, siteId: { in: sites } } });
@@ -228,9 +214,7 @@ export class WebsiteTrackingController {
   }
 
   /** Pages a lead's person saw on the website, before and after enquiring (lead page card). */
-  @Get('lead/:leadId')
-  @RequirePermission('crm.lead.view')
-  journey(@Param('leadId') leadId: string) {
+  journey(leadId: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await scopeFilter(tx, 'crm.lead.view')] }, select: { id: true, createdAt: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -249,3 +233,14 @@ export class WebsiteTrackingController {
     });
   }
 }
+
+/** Routes of WebsiteTrackingController (Express). */
+export const WebsiteTrackingRoutes = controller({ prefix: 'api/v1/tracking', feature: 'module.crm', create: (get) => new WebsiteTrackingController(get(DbService)) }, (r, c) => {
+  r.get('sites', { perm: 'marketing.manage' }, () => c.sites());
+  r.post('sites', { perm: 'marketing.manage' }, (req) => c.create(req.body));
+  r.patch('sites/:id', { perm: 'marketing.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.get('sites/:id/report', { perm: 'marketing.manage' }, (req) => c.report(param(req, 'id'), query(req)));
+  r.get('visitors', { perm: 'marketing.manage' }, (req) => c.visitors(query(req)));
+  r.get('visitors/:id', { perm: 'marketing.manage' }, (req) => c.visitor(param(req, 'id')));
+  r.get('lead/:leadId', { perm: 'crm.lead.view' }, (req) => c.journey(param(req, 'leadId')));
+});

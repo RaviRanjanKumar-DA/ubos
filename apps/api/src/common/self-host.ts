@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '../http/exceptions';
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';

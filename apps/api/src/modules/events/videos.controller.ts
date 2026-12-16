@@ -1,16 +1,16 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { MAX_VIDEO_BYTES, VIDEO_SOURCES, videoPlayer } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { storage } from '../../common/storage';
 import { asTenant } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
 import { checkPermit, sendVideo, streamPermit } from './video-files';
+import { controller, header, param, query } from '../../http/router';
 
 const MANAGE = 'events.manage';
 const MAX_CHUNK = 8 * 1024 * 1024;
@@ -73,8 +73,6 @@ function readBody(req: Request, expected: number): Promise<Buffer> {
 }
 
 /** Class videos of courses (packages): links or uploads, ordered, with who watched how much. Archived, never deleted. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class VideosController {
   constructor(private db: DbService) {}
 
@@ -102,8 +100,6 @@ export class VideosController {
     return { id: v.id, packageId: v.packageId, eventId: v.eventId, title: v.title, description: v.description, source: v.source, url: v.url, uploadStatus: v.uploadStatus, fileBytes: n(v.fileBytes), fileTotal: n(v.fileTotal), durationSec: v.durationSec, position: v.position, createdAt: v.createdAt, ...(stats ?? { viewers: 0, completed: 0, avgPercent: 0 }) };
   }
 
-  @Get('videos/options')
-  @RequirePermission(MANAGE)
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => ({
@@ -113,9 +109,7 @@ export class VideosController {
     }));
   }
 
-  @Get('videos')
-  @RequirePermission(MANAGE)
-  list(@Query('packageId') packageId?: string) {
+  list(packageId?: string) {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const rows = await tx.classVideo.findMany({ where: { workspaceId: ws, isArchived: false, ...(packageId ? { packageId } : {}) }, orderBy: [{ packageId: 'asc' }, { position: 'asc' }, { createdAt: 'asc' }], take: 1000 });
@@ -125,9 +119,7 @@ export class VideosController {
     });
   }
 
-  @Post('videos')
-  @RequirePermission(MANAGE)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(VideoInput, body);
     return this.db.tenant(async (tx) => {
       const p = await this.pkg(tx, input.packageId);
@@ -142,9 +134,7 @@ export class VideosController {
     });
   }
 
-  @Patch('videos/:id')
-  @RequirePermission(MANAGE)
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(VideoInput.omit({ source: true }).partial(), body);
     return this.db.tenant(async (tx) => {
       const v = await this.find(tx, id);
@@ -154,10 +144,7 @@ export class VideosController {
     });
   }
 
-  @Post('videos/:id/archive')
-  @HttpCode(200)
-  @RequirePermission(MANAGE)
-  archive(@Param('id') id: string) {
+  archive(id: string) {
     return this.db.tenant(async (tx) => {
       const v = await this.find(tx, id);
       await tx.classVideo.update({ where: { id }, data: { isArchived: true } });
@@ -167,9 +154,7 @@ export class VideosController {
   }
 
   /** Resumable upload in pieces (Content-Range: bytes start-end/total); the finished file is stored encrypted. */
-  @Put('videos/:id/file')
-  @RequirePermission(MANAGE)
-  async upload(@Param('id') id: string, @Headers('content-range') range: string | undefined, @Headers('content-type') type: string | undefined, @Req() req: Request) {
+  async upload(id: string, range: string | undefined, type: string | undefined, req: Request) {
     const m = (range ?? '').match(/^bytes (\d+)-(\d+)\/(\d+)$/);
     if (!m) throw new BadRequestException({ code: 'RANGE_REQUIRED', message: 'Send Content-Range: bytes <start>-<end>/<total>' });
     const [start, end, total] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -195,9 +180,7 @@ export class VideosController {
   }
 
   /** Where an interrupted upload continues from. */
-  @Get('videos/:id/file')
-  @RequirePermission(MANAGE)
-  uploadState(@Param('id') id: string) {
+  uploadState(id: string) {
     return this.db.tenant(async (tx) => {
       const v = await this.find(tx, id);
       return { status: v.uploadStatus, received: v.uploadStatus === 'ready' ? n(v.fileBytes) : await storage.partSize(`${v.tenantId}/videos/${v.id}`) };
@@ -205,19 +188,14 @@ export class VideosController {
   }
 
   /** Staff preview, played the same way a customer sees it. */
-  @Post('videos/:id/preview')
-  @HttpCode(200)
-  @RequirePermission(MANAGE)
-  preview(@Param('id') id: string) {
+  preview(id: string) {
     return this.db.tenant(async (tx) => {
       const v = await this.find(tx, id);
       return playable(v, ctx().tenant!.slug, `staff:${auth().userId}`);
     });
   }
 
-  @Get('videos/:id/viewers')
-  @RequirePermission(MANAGE)
-  viewers(@Param('id') id: string) {
+  viewers(id: string) {
     return this.db.tenant(async (tx) => {
       await this.find(tx, id);
       const rows = await tx.videoView.findMany({ where: { videoId: id }, orderBy: { lastAt: 'desc' }, take: 1000 });
@@ -228,13 +206,24 @@ export class VideosController {
   }
 }
 
+/** Routes of VideosController (Express). */
+export const VideosRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new VideosController(get(DbService)) }, (r, c) => {
+  r.get('videos/options', { perm: MANAGE }, () => c.options());
+  r.get('videos', { perm: MANAGE }, (req) => c.list(query(req, 'packageId')));
+  r.post('videos', { perm: MANAGE }, (req) => c.create(req.body));
+  r.patch('videos/:id', { perm: MANAGE }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('videos/:id/archive', { perm: MANAGE, status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.put('videos/:id/file', { perm: MANAGE }, (req) => c.upload(param(req, 'id'), header(req, 'content-range'), header(req, 'content-type'), req));
+  r.get('videos/:id/file', { perm: MANAGE }, (req) => c.uploadState(param(req, 'id')));
+  r.post('videos/:id/preview', { perm: MANAGE, status: 200 }, (req) => c.preview(param(req, 'id')));
+  r.get('videos/:id/viewers', { perm: MANAGE }, (req) => c.viewers(param(req, 'id')));
+});
+
 /** Uploaded videos stream from here (/media/v1/<org>/videos/<id>?p=<permit>), for customers and staff previews alike. */
-@Controller('media/v1')
 export class VideoStreamController {
   constructor(private db: DbService) {}
 
-  @Get(':org/videos/:id')
-  stream(@Param('org') org: string, @Param('id') id: string, @Query('p') permit: string | undefined, @Headers('range') range: string | undefined, @Res() res: Response) {
+  stream(org: string, id: string, permit: string | undefined, range: string | undefined, res: Response) {
     return asTenant(this.db, org, async (t) => {
       const viewer = checkPermit(t.id, id, permit);
       const v = await this.db.tenant(async (tx) => {
@@ -248,3 +237,8 @@ export class VideoStreamController {
     });
   }
 }
+
+/** Routes of VideoStreamController (Express). */
+export const VideoStreamRoutes = controller({ prefix: 'media/v1', create: (get) => new VideoStreamController(get(DbService)) }, (r, c) => {
+  r.get(':org/videos/:id', { manual: true }, (req, res) => c.stream(param(req, 'org'), param(req, 'id'), query(req, 'p'), header(req, 'range'), res));
+});

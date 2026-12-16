@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import {
   DEFAULT_PAYROLL_RATES, IFSC_RE, PT_STATES, bankSafe, computePayslip, istToday, monthDays, payrollMonthProblem, structureProblems, toCsv,
@@ -6,12 +6,12 @@ import {
 } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { decrypt } from '../../auth/crypto';
 import { EMP, attendanceSettings, monthRows } from './attendance.controller';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'payroll.view', MANAGE = 'payroll.manage', APPROVE = 'payroll.approve';
 const id = z.string().uuid();
@@ -83,8 +83,6 @@ const totalsOf = (slips: { grossPaise: number; deductionsPaise: number; netPaise
  * statutory and salary registers, and payslips employees can see for themselves once a run is approved.
  * Payroll is organization-wide: every route needs a payroll permission (salaries are not shown by business line or team).
  */
-@Controller('api/v1/payroll')
-@RequireFeature('module.hrms')
 export class PayrollController {
   constructor(private db: DbService) {}
 
@@ -103,15 +101,11 @@ export class PayrollController {
 
   // ── Settings ──
 
-  @Get('settings')
-  @RequirePermission(VIEW)
   settings() {
     return this.db.tenant(async (tx) => ({ settings: await settingsOf(tx), ptStates: Object.entries(PT_STATES).map(([code, s]) => ({ code, name: s.name })), defaults: DEFAULT_PAYROLL_RATES }));
   }
 
-  @Put('settings')
-  @RequirePermission(MANAGE)
-  saveSettings(@Body() body: unknown) {
+  saveSettings(body: unknown) {
     const input = parse(Settings, body);
     if (input.ptState && !(input.ptState in PT_STATES)) throw bad('BAD_STATE', 'Unknown professional tax state');
     return this.db.tenant(async (tx) => {
@@ -125,9 +119,7 @@ export class PayrollController {
   // ── Salary structures ──
 
   /** Everyone on the payroll list (not exited before the month) with the structure that applies this month. */
-  @Get('employees')
-  @RequirePermission(MANAGE)
-  employees(@Query('month') month?: string) {
+  employees(month?: string) {
     const m = parse(Month, month ?? istToday().slice(0, 7));
     return this.db.tenant(async (tx) => {
       const emps = await tx.employee.findMany({ where: { status: { not: 'exited' } }, select: { ...EMP, designation: true, bankLast4: true, panLast4: true }, orderBy: { employeeCode: 'asc' }, take: 5000 });
@@ -139,9 +131,7 @@ export class PayrollController {
     });
   }
 
-  @Get('employees/:id/structures')
-  @RequirePermission(MANAGE)
-  structures(@Param('id') employeeId: string) {
+  structures(employeeId: string) {
     return this.db.tenant(async (tx) => {
       const e = id.safeParse(employeeId).success ? await tx.employee.findUnique({ where: { id: employeeId }, select: { id: true, name: true, employeeCode: true } }) : null;
       if (!e) throw new NotFoundException({ code: 'EMPLOYEE_NOT_FOUND', message: 'Employee not found' });
@@ -151,9 +141,7 @@ export class PayrollController {
   }
 
   /** Save the structure from a month on (replaces one already set for that same month). Months with an approved run keep their frozen payslips. */
-  @Put('employees/:id/structure')
-  @RequirePermission(MANAGE)
-  saveStructure(@Param('id') employeeId: string, @Body() body: unknown) {
+  saveStructure(employeeId: string, body: unknown) {
     const input = parse(Structure, body);
     const problems = structureProblems(input as SalaryInput);
     if (problems.length) throw bad('BAD_STRUCTURE', problems.join('. '));
@@ -171,10 +159,7 @@ export class PayrollController {
   }
 
   /** Preview of one month's payslip for a structure before saving it. */
-  @Post('preview')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  preview(@Body() body: unknown) {
+  preview(body: unknown) {
     const input = parse(Structure, body);
     const problems = structureProblems(input as SalaryInput);
     if (problems.length) throw bad('BAD_STRUCTURE', problems.join('. '));
@@ -186,9 +171,7 @@ export class PayrollController {
 
   // ── One-off pay ──
 
-  @Get('adjustments')
-  @RequirePermission(MANAGE)
-  adjustments(@Query('month') month: string) {
+  adjustments(month: string) {
     const m = parse(Month, month ?? '');
     return this.db.tenant(async (tx) => {
       const rows = await tx.payrollAdjustment.findMany({ where: { month: m }, include: { employee: { select: { name: true, employeeCode: true } } }, orderBy: { createdAt: 'asc' }, take: 2000 });
@@ -196,9 +179,7 @@ export class PayrollController {
     });
   }
 
-  @Post('adjustments')
-  @RequirePermission(MANAGE)
-  addAdjustment(@Body() body: unknown) {
+  addAdjustment(body: unknown) {
     const input = parse(Adjustment, body);
     return this.db.tenant(async (tx) => {
       await this.lock(tx, input.month);
@@ -212,9 +193,7 @@ export class PayrollController {
     });
   }
 
-  @Delete('adjustments/:id')
-  @RequirePermission(MANAGE)
-  removeAdjustment(@Param('id') adjId: string) {
+  removeAdjustment(adjId: string) {
     return this.db.tenant(async (tx) => {
       const a = id.safeParse(adjId).success ? await tx.payrollAdjustment.findUnique({ where: { id: adjId }, include: { employee: { select: { userId: true } } } }) : null;
       if (!a) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -229,8 +208,6 @@ export class PayrollController {
 
   // ── Runs ──
 
-  @Get('runs')
-  @RequirePermission(VIEW)
   runs() {
     return this.db.tenant(async (tx) => {
       const runs = await tx.payrollRun.findMany({ orderBy: [{ month: 'desc' }, { createdAt: 'desc' }], take: 60 });
@@ -273,9 +250,7 @@ export class PayrollController {
     return { missing: emps.filter((e) => !st.has(e.id)).map((e) => ({ id: e.id, name: e.name, employeeCode: e.employeeCode })) };
   }
 
-  @Post('runs')
-  @RequirePermission(MANAGE)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const { month } = parse(NewRun, body);
     const problem = payrollMonthProblem(month, istToday());
     if (problem) throw bad('BAD_MONTH', problem);
@@ -289,10 +264,7 @@ export class PayrollController {
     });
   }
 
-  @Post('runs/:id/recalculate')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  recalculate(@Param('id') runId: string) {
+  recalculate(runId: string) {
     return this.db.tenant(async (tx) => {
       const pre = await this.run(tx, runId);
       await this.lock(tx, pre.month);
@@ -305,9 +277,7 @@ export class PayrollController {
     });
   }
 
-  @Get('runs/:id')
-  @RequirePermission(VIEW)
-  detail(@Param('id') runId: string) {
+  detail(runId: string) {
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
       const slips = await tx.payslip.findMany({ where: { runId: run.id }, orderBy: { employeeCode: 'asc' } });
@@ -320,9 +290,7 @@ export class PayrollController {
     });
   }
 
-  @Put('runs/:id/payslips/:pid/hold')
-  @RequirePermission(MANAGE)
-  hold(@Param('id') runId: string, @Param('pid') payslipId: string, @Body() body: unknown) {
+  hold(runId: string, payslipId: string, body: unknown) {
     const input = parse(Hold, body);
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
@@ -336,10 +304,7 @@ export class PayrollController {
   }
 
   /** Maker-checker: the person who last prepared the run cannot approve it (unless the organization turned that off). */
-  @Post('runs/:id/approve')
-  @RequirePermission(APPROVE)
-  @HttpCode(200)
-  approve(@Param('id') runId: string) {
+  approve(runId: string) {
     return this.db.tenant(async (tx) => {
       const pre = await this.run(tx, runId);
       await this.lock(tx, pre.month);
@@ -356,10 +321,7 @@ export class PayrollController {
     });
   }
 
-  @Post('runs/:id/paid')
-  @RequirePermission(APPROVE)
-  @HttpCode(200)
-  markPaid(@Param('id') runId: string, @Body() body: unknown) {
+  markPaid(runId: string, body: unknown) {
     const input = parse(Paid, body ?? {});
     return this.db.tenant(async (tx) => {
       const r = await tx.payrollRun.updateMany({ where: { id: id.safeParse(runId).success ? runId : '00000000-0000-0000-0000-000000000000', status: 'approved' }, data: { status: 'paid', paidById: auth().userId, paidAt: new Date(), paymentRef: input.paymentRef || null } });
@@ -369,10 +331,7 @@ export class PayrollController {
     });
   }
 
-  @Post('runs/:id/cancel')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  cancel(@Param('id') runId: string, @Body() body: unknown) {
+  cancel(runId: string, body: unknown) {
     const { reason } = parse(Cancel, body);
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
@@ -386,11 +345,7 @@ export class PayrollController {
 
   // ── Files ──
 
-  @Get('runs/:id/register.csv')
-  @RequirePermission(VIEW)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="salary-register.csv"')
-  register(@Param('id') runId: string) {
+  register(runId: string) {
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
       const slips = await tx.payslip.findMany({ where: { runId: run.id }, orderBy: { employeeCode: 'asc' } });
@@ -403,12 +358,7 @@ export class PayrollController {
   }
 
   /** Bank transfer file (account numbers decrypted): only for approved or paid runs, only payroll approvers, every download is audited. */
-  @Get('runs/:id/bank-file.csv')
-  @RequirePermission(APPROVE)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="salary-bank-transfer.csv"')
-  @Header('Cache-Control', 'no-store')
-  bankFile(@Param('id') runId: string) {
+  bankFile(runId: string) {
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
       if (run.status !== 'approved' && run.status !== 'paid') throw new ConflictException({ code: 'NOT_APPROVED', message: 'Approve the run before making the bank file' });
@@ -426,11 +376,7 @@ export class PayrollController {
     });
   }
 
-  @Get('runs/:id/statutory.csv')
-  @RequirePermission(VIEW)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="pf-esi-pt-tds.csv"')
-  statutory(@Param('id') runId: string) {
+  statutory(runId: string) {
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
       const slips = await tx.payslip.findMany({ where: { runId: run.id }, orderBy: { employeeCode: 'asc' } });
@@ -446,17 +392,38 @@ export class PayrollController {
     });
   }
 
-  @Get('payslips/:id')
-  @RequirePermission(VIEW)
-  payslip(@Param('id') payslipId: string) {
+  payslip(payslipId: string) {
     return this.db.tenant((tx) => slipView(tx, payslipId, null));
   }
 }
 
+/** Routes of PayrollController (Express). */
+export const PayrollRoutes = controller({ prefix: 'api/v1/payroll', feature: 'module.hrms', create: (get) => new PayrollController(get(DbService)) }, (r, c) => {
+  r.get('settings', { perm: VIEW }, () => c.settings());
+  r.put('settings', { perm: MANAGE }, (req) => c.saveSettings(req.body));
+  r.get('employees', { perm: MANAGE }, (req) => c.employees(query(req, 'month')));
+  r.get('employees/:id/structures', { perm: MANAGE }, (req) => c.structures(param(req, 'id')));
+  r.put('employees/:id/structure', { perm: MANAGE }, (req) => c.saveStructure(param(req, 'id'), req.body));
+  r.post('preview', { perm: MANAGE, status: 200 }, (req) => c.preview(req.body));
+  r.get('adjustments', { perm: MANAGE }, (req) => c.adjustments(query(req, 'month')));
+  r.post('adjustments', { perm: MANAGE }, (req) => c.addAdjustment(req.body));
+  r.delete('adjustments/:id', { perm: MANAGE }, (req) => c.removeAdjustment(param(req, 'id')));
+  r.get('runs', { perm: VIEW }, () => c.runs());
+  r.post('runs', { perm: MANAGE }, (req) => c.create(req.body));
+  r.post('runs/:id/recalculate', { perm: MANAGE, status: 200 }, (req) => c.recalculate(param(req, 'id')));
+  r.get('runs/:id', { perm: VIEW }, (req) => c.detail(param(req, 'id')));
+  r.put('runs/:id/payslips/:pid/hold', { perm: MANAGE }, (req) => c.hold(param(req, 'id'), param(req, 'pid'), req.body));
+  r.post('runs/:id/approve', { perm: APPROVE, status: 200 }, (req) => c.approve(param(req, 'id')));
+  r.post('runs/:id/paid', { perm: APPROVE, status: 200 }, (req) => c.markPaid(param(req, 'id'), req.body));
+  r.post('runs/:id/cancel', { perm: MANAGE, status: 200 }, (req) => c.cancel(param(req, 'id'), req.body));
+  r.get('runs/:id/register.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="salary-register.csv"' } }, (req) => c.register(param(req, 'id')));
+  r.get('runs/:id/bank-file.csv', { perm: APPROVE, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="salary-bank-transfer.csv"', 'Cache-Control': 'no-store' } }, (req) => c.bankFile(param(req, 'id')));
+  r.get('runs/:id/statutory.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="pf-esi-pt-tds.csv"' } }, (req) => c.statutory(param(req, 'id')));
+  r.get('payslips/:id', { perm: VIEW }, (req) => c.payslip(param(req, 'id')));
+});
+
 
 /** Employees see their own payslips once a run is approved: no payroll permission needed, only an employee record. */
-@Controller('api/v1/me/payslips')
-@RequireFeature('module.hrms')
 export class MyPayslipsController {
   constructor(private db: DbService) {}
 
@@ -466,7 +433,6 @@ export class MyPayslipsController {
     return e;
   }
 
-  @Get()
   list() {
     return this.db.tenant(async (tx) => {
       const e = await this.me(tx);
@@ -475,8 +441,13 @@ export class MyPayslipsController {
     });
   }
 
-  @Get(':id')
-  one(@Param('id') payslipId: string) {
+  one(payslipId: string) {
     return this.db.tenant(async (tx) => slipView(tx, payslipId, (await this.me(tx)).id));
   }
 }
+
+/** Routes of MyPayslipsController (Express). */
+export const MyPayslipsRoutes = controller({ prefix: 'api/v1/me/payslips', feature: 'module.hrms', create: (get) => new MyPayslipsController(get(DbService)) }, (r, c) => {
+  r.get('', {}, () => c.list());
+  r.get(':id', {}, (req) => c.one(param(req, 'id')));
+});

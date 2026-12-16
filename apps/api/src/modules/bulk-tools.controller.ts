@@ -1,14 +1,14 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Query } from '@nestjs/common';
+import { BadRequestException } from '../http/exceptions';
 import { z } from 'zod';
 import { istInstant, normalizeMobile, toCsv } from '@ubos/shared';
-import type { Prisma, Tx } from '@ubos/database';
+import type { Prisma } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { visibleUserIds } from '../common/people';
 import { activity } from '../common/lead-ops';
+import { controller, query } from '../http/router';
 
 const Ids = z.array(z.string().uuid()).min(1).max(1000);
 const TaskRows = z.object({
@@ -35,15 +35,11 @@ function istDue(v: string): Date | null {
 }
 
 /** Bulk tools: delete and restore leads, the Excel round trip for updating leads, and cancelling or uploading tasks in bulk. */
-@Controller('api/v1')
 export class BulkToolsController {
   constructor(private db: DbService) {}
 
   /** Deleted leads are kept: they leave every list, count and report, and can be restored. Open tasks on them are cancelled. */
-  @Post('leads/delete')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.delete')
-  remove(@Body() body: unknown) {
+  remove(body: unknown) {
     const input = parse(z.object({ leadIds: Ids, reason: z.string().trim().min(3).max(300) }), body);
     return this.db.tenant(async (tx) => {
       const leads = await tx.lead.findMany({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id: { in: input.leadIds } }] }, select: { id: true, tenantId: true, workspaceId: true, pipelineId: true, stageId: true, ownerId: true, customerId: true } });
@@ -59,10 +55,7 @@ export class BulkToolsController {
     });
   }
 
-  @Post('leads/restore')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.delete')
-  restore(@Body() body: unknown) {
+  restore(body: unknown) {
     const input = parse(z.object({ leadIds: Ids }), body);
     return this.db.tenant(async (tx) => {
       const leads = await tx.lead.findMany({ where: { AND: [await scopeFilter(tx, 'crm.lead.view', { deleted: true }), { id: { in: input.leadIds } }] }, select: { id: true, tenantId: true, workspaceId: true, pipelineId: true, stageId: true, ownerId: true, customerId: true } });
@@ -76,10 +69,7 @@ export class BulkToolsController {
   }
 
   /** The business line's leads in the "Update from Excel" format: change cells, upload back on the same page. */
-  @Get('leads/update-export')
-  @RequirePermission('crm.lead.export')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  async updateExport(@Query('match') match = 'mobile') {
+  async updateExport(match = 'mobile') {
     const ws = auth().workspaceId;
     if (!ws) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose a business line first' });
     const key = match === 'email' ? 'email' : match === 'customer_code' ? 'customer_code' : 'mobile';
@@ -102,10 +92,7 @@ export class BulkToolsController {
   }
 
   /** Cancels open tasks the person may manage: their own, ones they set, or on leads they can update. */
-  @Post('tasks/cancel')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  cancelTasks(@Body() body: unknown) {
+  cancelTasks(body: unknown) {
     const input = parse(z.object({ taskIds: Ids }), body);
     return this.db.tenant(async (tx) => {
       const me = auth().userId;
@@ -121,10 +108,7 @@ export class BulkToolsController {
   }
 
   /** Uploads tasks from a sheet: assignee by email, username or name; lead by mobile or email (optional); due in India time. */
-  @Post('tasks/import')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.import')
-  importTasks(@Body() body: unknown) {
+  importTasks(body: unknown) {
     const input = parse(TaskRows, body);
     return this.db.tenant(async (tx) => {
       const users = await tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true, email: true, username: true } });
@@ -161,3 +145,12 @@ export class BulkToolsController {
     });
   }
 }
+
+/** Routes of BulkToolsController (Express). */
+export const BulkToolsRoutes = controller({ prefix: 'api/v1', create: (get) => new BulkToolsController(get(DbService)) }, (r, c) => {
+  r.post('leads/delete', { perm: 'crm.lead.delete', status: 200 }, (req) => c.remove(req.body));
+  r.post('leads/restore', { perm: 'crm.lead.delete', status: 200 }, (req) => c.restore(req.body));
+  r.get('leads/update-export', { perm: 'crm.lead.export', headers: { 'Content-Type': 'text/csv; charset=utf-8' } }, (req) => c.updateExport(query(req, 'match')));
+  r.post('tasks/cancel', { perm: 'crm.lead.view', status: 200 }, (req) => c.cancelTasks(req.body));
+  r.post('tasks/import', { perm: 'crm.lead.import', status: 200 }, (req) => c.importTasks(req.body));
+});

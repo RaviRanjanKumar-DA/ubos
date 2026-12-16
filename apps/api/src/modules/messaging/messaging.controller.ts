@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { LANGUAGE_CODES, type LanguageCode } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -11,6 +10,7 @@ import { listWhere } from '../../common/lead-filter';
 import { recordConsent } from '../../common/consent';
 import { asTenant } from '../integration-runtime';
 import { countBlanks, MessagingService, unsubscribeCustomerId } from './messaging.service';
+import { controller, param, query } from '../../http/router';
 
 const Variable = z.string().regex(/^(name|mobile|city|owner|cf:[a-z][a-z0-9_]*|text:.{1,60})$/, 'Use name, mobile, city, owner, cf:<field> or text:<fixed text>');
 const TemplateBody = z.object({
@@ -21,23 +21,17 @@ const TemplateBody = z.object({
 const OptOut = z.object({ channel: z.enum(['sms', 'email']), optedOut: z.boolean() });
 
 /** SMS and email templates, sending them to leads one by one or in bulk, and opt-outs. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class MessagingController {
   constructor(private db: DbService, private messaging: MessagingService) {}
 
-  @Get('outreach/templates')
-  @RequirePermission('crm.message.send')
-  templates(@Query('channel') channel?: string) {
+  templates(channel?: string) {
     return this.db.tenant(async (tx) => ({
       canManage: !!auth().permissions['crm.message.manage'],
       templates: await tx.messageTemplate.findMany({ where: { channel: channel === 'sms' || channel === 'email' ? channel : { in: ['sms', 'email'] }, isArchived: false }, orderBy: [{ channel: 'asc' }, { name: 'asc' }] }),
     }));
   }
 
-  @Post('outreach/templates')
-  @RequirePermission('crm.message.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(TemplateBody, body);
     if (input.channel === 'sms' && !input.dltTemplateId) throw new BadRequestException({ code: 'DLT_REQUIRED', message: 'SMS templates need their DLT template ID (India rule)' });
     if (input.channel === 'email' && !input.subject) throw new BadRequestException({ code: 'SUBJECT_REQUIRED', message: 'Write the email subject' });
@@ -51,9 +45,7 @@ export class MessagingController {
     });
   }
 
-  @Patch('outreach/templates/:id')
-  @RequirePermission('crm.message.manage')
-  archive(@Param('id') id: string, @Body() body: unknown) {
+  archive(id: string, body: unknown) {
     const { isArchived } = parse(z.object({ isArchived: z.boolean() }), body);
     return this.db.tenant(async (tx) => {
       const t = await tx.messageTemplate.findFirst({ where: { id, channel: { in: ['sms', 'email'] } } });
@@ -65,9 +57,7 @@ export class MessagingController {
   }
 
   /** SMS / email tab on a lead: what was sent, and whether the customer opted out. */
-  @Get('leads/:id/outreach')
-  @RequirePermission('crm.message.send')
-  leadLog(@Param('id') id: string) {
+  leadLog(id: string) {
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, id, 'crm.message.send');
       const convs = await tx.conversation.findMany({ where: { customerId: lead.customerId, channel: { in: ['sms', 'email'] } }, select: { id: true, channel: true } });
@@ -81,18 +71,14 @@ export class MessagingController {
     });
   }
 
-  @Post('leads/:id/outreach')
-  @RequirePermission('crm.message.send')
-  async sendOne(@Param('id') id: string, @Body() body: unknown) {
+  async sendOne(id: string, body: unknown) {
     const { templateId } = parse(z.object({ templateId: z.string().uuid() }), body);
     await this.db.tenant((tx) => this.lead(tx, id, 'crm.message.send'));
     return this.messaging.send(tenantId(), id, templateId, auth().userId);
   }
 
   /** Records that the customer asked to stop (or restart) SMS or email; audited. */
-  @Post('leads/:id/outreach/opt-out')
-  @RequirePermission('crm.lead.update')
-  optOut(@Param('id') id: string, @Body() body: unknown) {
+  optOut(id: string, body: unknown) {
     const input = parse(OptOut, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, id, 'crm.lead.update');
@@ -104,9 +90,7 @@ export class MessagingController {
   }
 
   /** One template to many leads in the person's scope. Opted-out people and leads without the address are skipped. */
-  @Post('outreach/broadcasts')
-  @RequirePermission('crm.message.manage')
-  async broadcast(@Body() body: unknown) {
+  async broadcast(body: unknown) {
     const input = parse(z.object({ name: z.string().trim().min(2).max(80), templateId: z.string().uuid(), leadIds: z.array(z.string().uuid()).max(1000).default([]), listId: z.string().uuid().optional() })
       .refine((b) => !!b.leadIds.length !== !!b.listId, 'Choose leads or a list'), body);
     const { leads, b, channel } = await this.db.tenant(async (tx) => {
@@ -134,8 +118,6 @@ export class MessagingController {
     });
   }
 
-  @Get('outreach/broadcasts')
-  @RequirePermission('crm.message.manage')
   async broadcasts() {
     return this.db.tenant(async (tx) => {
       const ids = (await tx.messageTemplate.findMany({ where: { channel: { in: ['sms', 'email'] } }, select: { id: true } })).map((t) => t.id);
@@ -150,26 +132,33 @@ export class MessagingController {
   }
 }
 
+/** Routes of MessagingController (Express). */
+export const MessagingRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new MessagingController(get(DbService), get(MessagingService)) }, (r, c) => {
+  r.get('outreach/templates', { perm: 'crm.message.send' }, (req) => c.templates(query(req, 'channel')));
+  r.post('outreach/templates', { perm: 'crm.message.manage' }, (req) => c.create(req.body));
+  r.patch('outreach/templates/:id', { perm: 'crm.message.manage' }, (req) => c.archive(param(req, 'id'), req.body));
+  r.get('leads/:id/outreach', { perm: 'crm.message.send' }, (req) => c.leadLog(param(req, 'id')));
+  r.post('leads/:id/outreach', { perm: 'crm.message.send' }, (req) => c.sendOne(param(req, 'id'), req.body));
+  r.post('leads/:id/outreach/opt-out', { perm: 'crm.lead.update' }, (req) => c.optOut(param(req, 'id'), req.body));
+  r.post('outreach/broadcasts', { perm: 'crm.message.manage' }, (req) => c.broadcast(req.body));
+  r.get('outreach/broadcasts', { perm: 'crm.message.manage' }, () => c.broadcasts());
+});
+
 const page = (title: string, inner: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui,sans-serif;max-width:420px;margin:15vh auto;padding:0 16px;text-align:center"><h2>${title}</h2>${inner}</body>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** The unsubscribe link in emails. Opening it only asks (mail scanners open links); the button does the opt-out. */
-@Controller('public/unsubscribe')
 export class UnsubscribeController {
   constructor(private db: DbService) {}
 
-  @Get(':slug/:token')
-  @Header('Content-Type', 'text/html; charset=utf-8')
-  ask(@Param('slug') slug: string, @Param('token') token: string) {
+  ask(slug: string, token: string) {
     return asTenant(this.db, slug, async (t) => {
       if (!unsubscribeCustomerId(t.id, token)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       return page('Stop these emails?', `<p>${esc(t.name)} will no longer send you emails like this.</p><form method="post"><button style="padding:10px 20px;font-size:15px">Unsubscribe</button></form>`);
     });
   }
 
-  @Post(':slug/:token')
-  @Header('Content-Type', 'text/html; charset=utf-8')
-  confirm(@Param('slug') slug: string, @Param('token') token: string) {
+  confirm(slug: string, token: string) {
     return asTenant(this.db, slug, async (t) => {
       const id = unsubscribeCustomerId(t.id, token);
       if (!id) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -182,3 +171,9 @@ export class UnsubscribeController {
     });
   }
 }
+
+/** Routes of UnsubscribeController (Express). */
+export const UnsubscribeRoutes = controller({ prefix: 'public/unsubscribe', create: (get) => new UnsubscribeController(get(DbService)) }, (r, c) => {
+  r.get(':slug/:token', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }, (req) => c.ask(param(req, 'slug'), param(req, 'token')));
+  r.post(':slug/:token', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }, (req) => c.confirm(param(req, 'slug'), param(req, 'token')));
+});

@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException } from '../../http/exceptions';
 import { createHmac } from 'crypto';
 import { z } from 'zod';
 import { API_SCOPES, APP_CATEGORIES, APP_KEY, SETTING_KEY, WEBHOOK_EVENTS, manifestProblems, manifestUrls, type ApiScope, type AppCategory, type AppManifest, type WebhookEvent } from '@ubos/shared';

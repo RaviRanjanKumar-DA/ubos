@@ -1,12 +1,12 @@
-import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { availableQty, isLowStock, toCsv } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { changeStock } from './stock';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'inventory.view', MANAGE = 'inventory.manage';
 const id = z.string().uuid();
@@ -20,7 +20,6 @@ const StockQ = z.object({ locationId: id.optional(), q: z.string().trim().max(80
 const MovesQ = z.object({ packageId: id.optional(), locationId: id.optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).strict();
 
 /** Stock locations, stock per product and location, receiving, counts, transfers and the stock ledger (6.11). */
-@Controller('api/v1/inventory')
 export class InventoryController {
   constructor(private db: DbService) {}
 
@@ -42,16 +41,12 @@ export class InventoryController {
   }
 
   /** Locations are needed to confirm orders, so anyone who works on leads may list them. */
-  @Get('locations')
-  @RequirePermission('crm.lead.view')
   locations() {
     const ws = this.ws();
     return this.db.tenant((tx) => tx.stockLocation.findMany({ where: { workspaceId: ws }, orderBy: [{ isArchived: 'asc' }, { isDefault: 'desc' }, { name: 'asc' }] }));
   }
 
-  @Post('locations')
-  @RequirePermission(MANAGE)
-  addLocation(@Body() body: unknown) {
+  addLocation(body: unknown) {
     const input = parse(Location, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -64,9 +59,7 @@ export class InventoryController {
     });
   }
 
-  @Put('locations/:id')
-  @RequirePermission(MANAGE)
-  editLocation(@Param('id') locationId: string, @Body() body: unknown) {
+  editLocation(locationId: string, body: unknown) {
     const input = parse(Location.partial(), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -98,20 +91,13 @@ export class InventoryController {
     return { locations: locs, rows: q.low === '1' ? rows.filter((r) => r.low) : rows };
   }
 
-  @Get('stock')
-  @RequirePermission(VIEW)
-  stock(@Query() query: unknown) {
+  stock(query: unknown) {
     const q = parse(StockQ, query);
     const ws = this.ws();
     return this.db.tenant(async (tx) => ({ ...(await this.stockRows(tx, ws, q)), canManage: !!auth().permissions[MANAGE] }));
   }
 
-  @Get('stock.csv')
-  @RequirePermission(VIEW)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="stock.csv"')
-  @Header('Cache-Control', 'no-store')
-  async csv(@Query() query: unknown) {
+  async csv(query: unknown) {
     const q = parse(StockQ, query);
     const ws = this.ws();
     const { locations, rows } = await this.db.tenant((tx) => this.stockRows(tx, ws, q));
@@ -120,9 +106,7 @@ export class InventoryController {
     return '﻿' + toCsv(out as never);
   }
 
-  @Put('products/:id')
-  @RequirePermission(MANAGE)
-  productStock(@Param('id') packageId: string, @Body() body: unknown) {
+  productStock(packageId: string, body: unknown) {
     const input = parse(ProductStock, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -138,9 +122,7 @@ export class InventoryController {
     });
   }
 
-  @Post('receive')
-  @RequirePermission(MANAGE)
-  receive(@Body() body: unknown) {
+  receive(body: unknown) {
     const input = parse(Receive, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -157,9 +139,7 @@ export class InventoryController {
   }
 
   /** A stock count: the counted number replaces what the system had; the difference goes to the ledger with the reason. */
-  @Post('adjust')
-  @RequirePermission(MANAGE)
-  adjust(@Body() body: unknown) {
+  adjust(body: unknown) {
     const input = parse(Adjust, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -175,9 +155,7 @@ export class InventoryController {
     });
   }
 
-  @Post('transfer')
-  @RequirePermission(MANAGE)
-  transfer(@Body() body: unknown) {
+  transfer(body: unknown) {
     const input = parse(Transfer, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -190,9 +168,7 @@ export class InventoryController {
     });
   }
 
-  @Get('moves')
-  @RequirePermission(VIEW)
-  moves(@Query() query: unknown) {
+  moves(query: unknown) {
     const q = parse(MovesQ, query);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -208,3 +184,17 @@ export class InventoryController {
     });
   }
 }
+
+/** Routes of InventoryController (Express). */
+export const InventoryRoutes = controller({ prefix: 'api/v1/inventory', create: (get) => new InventoryController(get(DbService)) }, (r, c) => {
+  r.get('locations', { perm: 'crm.lead.view' }, () => c.locations());
+  r.post('locations', { perm: MANAGE }, (req) => c.addLocation(req.body));
+  r.put('locations/:id', { perm: MANAGE }, (req) => c.editLocation(param(req, 'id'), req.body));
+  r.get('stock', { perm: VIEW }, (req) => c.stock(query(req)));
+  r.get('stock.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="stock.csv"', 'Cache-Control': 'no-store' } }, (req) => c.csv(query(req)));
+  r.put('products/:id', { perm: MANAGE }, (req) => c.productStock(param(req, 'id'), req.body));
+  r.post('receive', { perm: MANAGE }, (req) => c.receive(req.body));
+  r.post('adjust', { perm: MANAGE }, (req) => c.adjust(req.body));
+  r.post('transfer', { perm: MANAGE }, (req) => c.transfer(req.body));
+  r.get('moves', { perm: VIEW }, (req) => c.moves(query(req)));
+});

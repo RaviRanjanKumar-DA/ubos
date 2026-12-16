@@ -1,20 +1,245 @@
 import type { ControllerRoutes } from './http/router';
-import { AuthRoutes } from './modules/auth.controller';
-import { SecurityRoutes } from './modules/security.controller';
-import { SecurityCentreRoutes } from './modules/compliance/security-centre.controller';
 import { OAuthRoutes } from './auth/oauth.controller';
-import { PlatformRoutes } from './platform/platform.controller';
+import { AiAgentsRoutes } from './modules/ai/agents.controller';
+import { AiRoutes } from './modules/ai/ai.controller';
+import { VoiceResultRoutes } from './modules/ai/voice-agent';
+import { AnalyticsRoutes } from './modules/analytics/analytics.controller';
+import { ForecastRoutes } from './modules/analytics/forecast.controller';
+import { JourneysRoutes } from './modules/analytics/journeys.controller';
+import { ReportsRoutes } from './modules/analytics/reports.controller';
+import { RoiRoutes } from './modules/analytics/roi.controller';
+import { AuditRoutes } from './modules/audit.controller';
+import { AuthRoutes } from './modules/auth.controller';
+import { AutomationRoutes } from './modules/automation/automation.controller';
+import { AutomationsRoutes } from './modules/automation/automations.controller';
+import { FlowsRoutes } from './modules/automation/flows.controller';
+import { BillingRoutes } from './modules/billing.controller';
+import { BulkToolsRoutes } from './modules/bulk-tools.controller';
+import { CallsRoutes } from './modules/calling/calls.controller';
+import { CampaignsRoutes } from './modules/calling/campaigns.controller';
+import { DialerEventsRoutes, DialerRoutes } from './modules/calling/dialer';
+import { IvrRoutes, IvrRoutingRoutes } from './modules/calling/ivr.controller';
+import { MobileCrmRoutes } from './modules/calling/mobile-crm';
+import { MobileRoutes } from './modules/calling/mobile.controller';
+import { ChatAppsRoutes, MyChatLinksRoutes, PublicChatCommandRoutes } from './modules/chat-apps/chat-apps.controller';
+import { ChatRoutes } from './modules/chat/chat.controller';
+import { ChatbotRoutes, PublicChatRoutes, ScheduledMessagesRoutes } from './modules/chatbot/chatbot.controller';
+import { ComplianceRoutes, MyComplianceRoutes } from './modules/compliance/compliance.controller';
+import { SecurityCentreRoutes } from './modules/compliance/security-centre.controller';
+import { BookingLinksRoutes, PublicBookingRoutes } from './modules/connected/booking.controller';
+import { CalendarSyncRoutes } from './modules/connected/calendar.controller';
+import { ConnectCallbackRoutes, ConnectedRoutes, TrackingRoutes } from './modules/connected/connected.controller';
+import { ContractsRoutes } from './modules/contracts/contracts.controller';
+import { SigningRoutes } from './modules/contracts/signing.controller';
+import { CustomActionsRoutes } from './modules/custom-actions.controller';
+import { CustomObjectsRoutes, CustomRecordsRoutes, RelatedRecordsRoutes } from './modules/custom/custom.controller';
+import { CustomersRoutes } from './modules/customers.controller';
+import { DashboardRoutes } from './modules/dashboard.controller';
+import { DataToolsRoutes } from './modules/data-tools.controller';
+import { DealsRoutes } from './modules/deals.controller';
+import { DeveloperRoutes } from './modules/developer.controller';
+import { EventsRoutes, PublicEventsRoutes } from './modules/events/events.controller';
+import { VideoStreamRoutes, VideosRoutes } from './modules/events/videos.controller';
+import { FieldRoutes } from './modules/field/field.controller';
+import { AccountingRoutes } from './modules/finance/accounting/accounting.controller';
+import { CollectionsRoutes } from './modules/finance/collections';
+import { CurrencyRoutes } from './modules/finance/currency.controller';
+import { ExpensesRoutes } from './modules/finance/expenses.controller';
+import { InvoicesRoutes } from './modules/finance/invoices.controller';
+import { PaymentLinksRoutes } from './modules/finance/payment-links';
+import { GridRoutes } from './modules/grid.controller';
+import { AttendanceRoutes } from './modules/hr/attendance.controller';
+import { HrRoutes } from './modules/hr/hr.controller';
+import { MyPayslipsRoutes, PayrollRoutes } from './modules/hr/payroll.controller';
+import { IntegrationsRoutes } from './modules/integrations.controller';
+import { LabelsScriptsRoutes } from './modules/labels-scripts.controller';
+import { LanguageRoutes } from './modules/language.controller';
+import { LeadImportRoutes } from './modules/lead-import.controller';
+import { LeadRulesRoutes } from './modules/lead-rules.controller';
+import { LeadWorkRoutes } from './modules/lead-work.controller';
+import { LeadsRoutes } from './modules/leads.controller';
+import { ListsRoutes } from './modules/lists.controller';
+import { EmailCampaignsRoutes } from './modules/marketing/campaigns.controller';
+import { LandingPagesRoutes, PublicLandingRoutes } from './modules/marketing/landing.controller';
+import { CampaignTrackingRoutes } from './modules/marketing/tracking.controller';
+import { PublicTrackingRoutes, WebsiteTrackingRoutes } from './modules/marketing/visitors.controller';
+import { AppsRoutes } from './modules/marketplace/apps.controller';
+import { AppBuilderRoutes } from './modules/marketplace/builder.controller';
+import { AppReviewRoutes } from './modules/marketplace/review.controller';
+import { AiConnectionsRoutes } from './modules/mcp/ai-connections.controller';
+import { ExtensionRoutes, ExtensionSettingsRoutes } from './modules/mcp/extension.controller';
+import { McpRoutes } from './modules/mcp/mcp.controller';
+import { McpOAuthRoutes, OAuthConsentRoutes } from './modules/mcp/oauth.controller';
+import { MessagingRoutes, UnsubscribeRoutes } from './modules/messaging/messaging.controller';
+import { NotificationsSettingsRoutes } from './modules/notifications-settings.controller';
+import { InventoryRoutes } from './modules/orders/inventory.controller';
+import { OrdersRoutes } from './modules/orders/orders.controller';
+import { OrgRoutes } from './modules/org.controller';
+import { AccessRoutes } from './modules/packages/access';
+import { GalleryRoutes, PublicGalleryRoutes } from './modules/packages/gallery';
+import { PartnerPortalRoutes } from './modules/partners/partner-portal.controller';
+import { PartnersRoutes } from './modules/partners/partners.controller';
+import { PortalAdminRoutes } from './modules/portal/portal-admin.controller';
+import { PortalRoutes } from './modules/portal/portal.controller';
+import { PrivacyRoutes } from './modules/privacy.controller';
+import { ProcessRoutes } from './modules/process.controller';
+import { ProjectsRoutes } from './modules/projects/projects.controller';
+import { HooksRoutes, PublicApiRoutes, PublicFormsRoutes } from './modules/public.controller';
+import { RolesRoutes } from './modules/roles.controller';
+import { SalesRoutes } from './modules/sales.controller';
+import { IncentivesRoutes } from './modules/sales/incentives.controller';
+import { SandboxRoutes } from './modules/sandbox.controller';
+import { SecurityRoutes } from './modules/security.controller';
+import { SetupGuideRoutes } from './modules/setup-guide.controller';
+import { PublicHelpRoutes } from './modules/support/help-centre.controller';
+import { KbRoutes } from './modules/support/kb.controller';
+import { TicketsRoutes } from './modules/support/tickets.controller';
+import { UsersRoutes } from './modules/users.controller';
+import { ViewsTasksRoutes } from './modules/views-tasks.controller';
+import { WhatsAppRoutes } from './modules/whatsapp/whatsapp.controller';
+import { WorkspaceSettingsRoutes } from './modules/workspace-settings.controller';
+import { WorkspacesRoutes } from './modules/workspaces.controller';
 import { KeysRoutes } from './platform/keys.controller';
+import { OwnerPanelRoutes, OwnerProfileRoutes } from './platform/owner.controller';
+import { PlatformRoutes } from './platform/platform.controller';
+import { SelfHostReleaseRoutes, SelfHostRoutes } from './platform/selfhost.controller';
+import { PlatformBillingRoutes, PlatformRazorpayWebhookRoutes, SignupRoutes } from './platform/signup.controller';
 
 /**
- * Every Express route group, in matching order (an earlier group wins when two paths could match).
- * Security first: sign-in, 2FA, sessions, organization security settings, platform staff sign-in, key rotation.
+ * Every route group, in matching order: when two paths could match a request, the earlier group wins.
+ * The order is the one the API has always used, so no request reaches a different handler than before.
  */
-export const expressRoutes: ControllerRoutes[] = [
+export const expressRoutes = [
+  HrRoutes,
+  AttendanceRoutes,
+  FlowsRoutes,
+  ReportsRoutes,
+  BulkToolsRoutes,
+  PrivacyRoutes,
+  AccountingRoutes,
+  AutomationsRoutes,
+  SignupRoutes,
+  PlatformBillingRoutes,
+  OwnerPanelRoutes,
+  OwnerProfileRoutes,
+  PlatformRazorpayWebhookRoutes,
+  AccessRoutes,
+  GalleryRoutes,
+  PublicGalleryRoutes,
+  ExpensesRoutes,
+  CollectionsRoutes,
+  PaymentLinksRoutes,
+  InvoicesRoutes,
+  ChatbotRoutes,
+  PublicChatRoutes,
+  ScheduledMessagesRoutes,
+  LeadRulesRoutes,
+  BookingLinksRoutes,
+  PublicBookingRoutes,
+  ConnectedRoutes,
+  ConnectCallbackRoutes,
+  TrackingRoutes,
   AuthRoutes,
-  OAuthRoutes,
-  SecurityRoutes,
-  SecurityCentreRoutes,
+  WorkspacesRoutes,
+  LeadsRoutes,
+  IntegrationsRoutes,
+  AuditRoutes,
+  DashboardRoutes,
   PlatformRoutes,
+  SecurityRoutes,
+  OAuthRoutes,
+  UsersRoutes,
+  RolesRoutes,
+  OrgRoutes,
+  WorkspaceSettingsRoutes,
+  CustomersRoutes,
+  LeadImportRoutes,
+  SetupGuideRoutes,
+  AnalyticsRoutes,
+  LabelsScriptsRoutes,
+  ViewsTasksRoutes,
+  ListsRoutes,
+  IvrRoutes,
+  IvrRoutingRoutes,
+  AiRoutes,
+  AiAgentsRoutes,
+  VoiceResultRoutes,
+  RoiRoutes,
+  EmailCampaignsRoutes,
+  CampaignTrackingRoutes,
+  LandingPagesRoutes,
+  PublicLandingRoutes,
+  EventsRoutes,
+  PublicEventsRoutes,
+  FieldRoutes,
+  VideosRoutes,
+  VideoStreamRoutes,
+  ContractsRoutes,
+  SigningRoutes,
+  ForecastRoutes,
+  JourneysRoutes,
+  SandboxRoutes,
+  AppsRoutes,
+  AppBuilderRoutes,
+  AppReviewRoutes,
+  GridRoutes,
+  ChatRoutes,
+  CalendarSyncRoutes,
+  CustomObjectsRoutes,
+  CustomRecordsRoutes,
+  RelatedRecordsRoutes,
+  LanguageRoutes,
+  PartnersRoutes,
+  PartnerPortalRoutes,
+  WebsiteTrackingRoutes,
+  PublicTrackingRoutes,
+  CurrencyRoutes,
+  PublicHelpRoutes,
+  ChatAppsRoutes,
+  MyChatLinksRoutes,
+  PublicChatCommandRoutes,
+  McpOAuthRoutes,
+  OAuthConsentRoutes,
+  McpRoutes,
+  AiConnectionsRoutes,
+  ExtensionRoutes,
+  ExtensionSettingsRoutes,
+  OrdersRoutes,
+  InventoryRoutes,
+  ProjectsRoutes,
+  PayrollRoutes,
+  MyPayslipsRoutes,
+  IncentivesRoutes,
+  ComplianceRoutes,
+  MyComplianceRoutes,
+  SecurityCentreRoutes,
   KeysRoutes,
+  SelfHostRoutes,
+  SelfHostReleaseRoutes,
+  PortalRoutes,
+  PortalAdminRoutes,
+  NotificationsSettingsRoutes,
+  DataToolsRoutes,
+  LeadWorkRoutes,
+  CustomActionsRoutes,
+  BillingRoutes,
+  SalesRoutes,
+  ProcessRoutes,
+  DealsRoutes,
+  DeveloperRoutes,
+  HooksRoutes,
+  PublicFormsRoutes,
+  PublicApiRoutes,
+  CallsRoutes,
+  CampaignsRoutes,
+  DialerRoutes,
+  DialerEventsRoutes,
+  TicketsRoutes,
+  KbRoutes,
+  MobileRoutes,
+  MobileCrmRoutes,
+  WhatsAppRoutes,
+  MessagingRoutes,
+  UnsubscribeRoutes,
+  AutomationRoutes,
 ] as ControllerRoutes[];

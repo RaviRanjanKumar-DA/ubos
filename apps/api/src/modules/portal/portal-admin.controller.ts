@@ -1,10 +1,9 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { normalizeMobile, PORTAL, portalColor, portalDocType, safeDocName } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -12,6 +11,7 @@ import { storage } from '../../common/storage';
 import { randomToken } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { webBase } from '../connected/providers';
+import { controller, param, query } from '../../http/router';
 
 const Settings = z.object({
   isEnabled: z.boolean(),
@@ -39,13 +39,9 @@ function readBody(req: Request, max: number): Promise<Buffer> {
 const portalUrl = () => `${webBase()}/portal/${ctx().tenant!.slug}`;
 
 /** Customer portal settings (admins) and, per customer, shared documents, invites and signing out. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class PortalAdminController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
-  @Get('portal/settings')
-  @RequirePermission('portal.manage', 'ORGANIZATION')
   get() {
     return this.db.tenant(async (tx) => {
       const [s, smsTemplates, workspaces, sessions] = await Promise.all([
@@ -63,9 +59,7 @@ export class PortalAdminController {
     });
   }
 
-  @Put('portal/settings')
-  @RequirePermission('portal.manage', 'ORGANIZATION')
-  save(@Body() body: unknown) {
+  save(body: unknown) {
     const input = parse(Settings, body);
     if (input.supportPhone && !normalizeMobile(input.supportPhone)) throw new BadRequestException({ code: 'INVALID_MOBILE', message: 'Enter a valid support phone number' });
     return this.db.tenant(async (tx) => {
@@ -81,10 +75,7 @@ export class PortalAdminController {
     });
   }
 
-  @Post('portal/logo')
-  @HttpCode(200)
-  @RequirePermission('portal.manage', 'ORGANIZATION')
-  async logo(@Req() req: Request) {
+  async logo(req: Request) {
     const data = await readBody(req, 1024 * 1024);
     const type = portalDocType(data);
     if (!type || type === 'application/pdf') throw new BadRequestException({ code: 'NOT_A_PICTURE', message: 'Choose a JPG, PNG or WebP picture under 1 MB' });
@@ -99,8 +90,6 @@ export class PortalAdminController {
     });
   }
 
-  @Delete('portal/logo')
-  @RequirePermission('portal.manage', 'ORGANIZATION')
   removeLogo() {
     return this.db.tenant(async (tx) => {
       const s = await tx.portalSetting.update({ where: { tenantId: tenantId() }, data: { logoKey: null, logoType: null } });
@@ -112,9 +101,7 @@ export class PortalAdminController {
   // ── Per customer (Customer 360) ──
 
   /** Portal status of one customer: shared documents, signed-in devices, last visit. */
-  @Get('customers/:id/portal')
-  @RequirePermission('crm.customer.view')
-  customer(@Param('id') id: string) {
+  customer(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.visible(tx, id, 'crm.customer.view');
       const [s, docs, sessions] = await Promise.all([
@@ -131,9 +118,7 @@ export class PortalAdminController {
   }
 
   /** Shares a PDF or picture with the customer (the body is the file; ?name= gives its name). */
-  @Post('customers/:id/portal/documents')
-  @RequirePermission('crm.customer.update')
-  async upload(@Param('id') id: string, @Query('name') name: string | undefined, @Req() req: Request) {
+  async upload(id: string, name: string | undefined, req: Request) {
     const c = await this.db.tenant((tx) => this.visible(tx, id, 'crm.customer.update')); // nothing reaches the disk for someone else's customer
     const data = await readBody(req, PORTAL.docMaxBytes);
     const type = portalDocType(data);
@@ -148,10 +133,7 @@ export class PortalAdminController {
   }
 
   /** Stops showing a document in the portal. The file is kept (archive, never delete). */
-  @Post('portal-documents/:id/archive')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.update')
-  archive(@Param('id') id: string) {
+  archive(id: string) {
     return this.db.tenant(async (tx) => {
       const d = await tx.portalDocument.findUnique({ where: { id } });
       if (!d) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found' });
@@ -163,10 +145,7 @@ export class PortalAdminController {
   }
 
   /** Emails the customer the portal link (they sign in with a code sent to the same email). */
-  @Post('customers/:id/portal/invite')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.update')
-  async invite(@Param('id') id: string) {
+  async invite(id: string) {
     const prep = await this.db.tenant(async (tx) => {
       const c = await this.visible(tx, id, 'crm.customer.update');
       const s = await tx.portalSetting.findFirst();
@@ -181,10 +160,7 @@ export class PortalAdminController {
   }
 
   /** Signs the customer out of the portal on every device. */
-  @Post('customers/:id/portal/sign-out')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.update')
-  signOut(@Param('id') id: string) {
+  signOut(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.visible(tx, id, 'crm.customer.update');
       const r = await tx.portalSession.updateMany({ where: { customerId: c.id, revokedAt: null }, data: { revokedAt: new Date() } });
@@ -200,3 +176,16 @@ export class PortalAdminController {
     return c;
   }
 }
+
+/** Routes of PortalAdminController (Express). */
+export const PortalAdminRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new PortalAdminController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('portal/settings', { perm: 'portal.manage', minScope: 'ORGANIZATION' }, () => c.get());
+  r.put('portal/settings', { perm: 'portal.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
+  r.post('portal/logo', { perm: 'portal.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.logo(req));
+  r.delete('portal/logo', { perm: 'portal.manage', minScope: 'ORGANIZATION' }, () => c.removeLogo());
+  r.get('customers/:id/portal', { perm: 'crm.customer.view' }, (req) => c.customer(param(req, 'id')));
+  r.post('customers/:id/portal/documents', { perm: 'crm.customer.update' }, (req) => c.upload(param(req, 'id'), query(req, 'name'), req));
+  r.post('portal-documents/:id/archive', { perm: 'crm.customer.update', status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.post('customers/:id/portal/invite', { perm: 'crm.customer.update', status: 200 }, (req) => c.invite(param(req, 'id')));
+  r.post('customers/:id/portal/sign-out', { perm: 'crm.customer.update', status: 200 }, (req) => c.signOut(param(req, 'id')));
+});

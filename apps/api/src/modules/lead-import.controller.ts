@@ -1,15 +1,15 @@
 import { routedOwner, routingValues } from '../common/lead-rules';
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Post } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
 import { normalizeMobile, parseDateInput, validateCustomFields } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { findCustomer, nextCustomerCode } from '../common/customers';
 import { activity, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from '../common/lead-ops';
+import { controller } from '../http/router';
 
 const MAX_ROWS = 5000;
 const ImportBody = z.object({
@@ -34,15 +34,10 @@ type Prepared = RowResult & {
 };
 
 /** Bulk lead upload: the browser reads CSV / Excel and sends mapped rows; preview first, then import. */
-@Controller('api/v1/leads/import')
-@RequireFeature('module.crm')
 export class LeadImportController {
   constructor(private db: DbService) {}
 
-  @Post('preview')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.import')
-  preview(@Body() body: unknown) {
+  preview(body: unknown) {
     const input = parse(ImportBody, body);
     return this.db.tenant(async (tx) => {
       const rows = await this.prepare(tx, input);
@@ -50,10 +45,7 @@ export class LeadImportController {
     }, { timeoutMs: 120_000 });
   }
 
-  @Post('commit')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.import')
-  commit(@Body() body: unknown) {
+  commit(body: unknown) {
     const input = parse(ImportBody, body);
     const a = auth();
     return this.db.tenant(async (tx) => {
@@ -115,8 +107,6 @@ export class LeadImportController {
     }, { timeoutMs: 300_000 });
   }
 
-  @Get('history')
-  @RequirePermission('crm.lead.import')
   history() {
     return this.db.tenant(async (tx) => {
       const a = auth();
@@ -237,3 +227,10 @@ export class LeadImportController {
     };
   }
 }
+
+/** Routes of LeadImportController (Express). */
+export const LeadImportRoutes = controller({ prefix: 'api/v1/leads/import', feature: 'module.crm', create: (get) => new LeadImportController(get(DbService)) }, (r, c) => {
+  r.post('preview', { perm: 'crm.lead.import', status: 200 }, (req) => c.preview(req.body));
+  r.post('commit', { perm: 'crm.lead.import', status: 200 }, (req) => c.commit(req.body));
+  r.get('history', { perm: 'crm.lead.import' }, () => c.history());
+});

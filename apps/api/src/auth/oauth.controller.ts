@@ -1,4 +1,4 @@
-import { JwtService } from '@nestjs/jwt';
+import { JwtService } from './jwt';
 import type { Request, Response } from 'express';
 import { createHash } from 'crypto';
 import { withTenant } from '@ubos/database';

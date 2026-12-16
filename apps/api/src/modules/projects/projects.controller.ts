@@ -1,15 +1,15 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { billingLines, budgetUsedPct, GST_RATES_BP, validDay, weekDays, weekStart, workDateProblem, type DataScope } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { coveredUserIds, scopeFilter } from '../../common/scope';
 import { notify } from '../../common/notify';
 import { activity } from '../../common/lead-ops';
 import { draftInvoice } from '../finance/invoices.controller';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'project.view', MANAGE = 'project.manage', LOG = 'project.time.log', APPROVE = 'project.time.approve';
 const id = z.string().uuid();
@@ -59,7 +59,6 @@ export async function projectScope(tx: Tx, perm: string): Promise<Prisma.Project
  * projects they belong to, submit their week, a manager approves (never their own hours), and approved billable
  * hours go onto one draft GST invoice for the project's lead.
  */
-@Controller('api/v1')
 export class ProjectsController {
   constructor(private db: DbService) {}
 
@@ -87,17 +86,13 @@ export class ProjectsController {
   // ── Projects ──
 
   /** People who can be put on a project of the current business line. */
-  @Get('project-people')
-  @RequirePermission(MANAGE)
   peopleList() {
     const ws = auth().workspaceId;
     if (!ws) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose a business line first' });
     return this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }] } } }, select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 1000 }));
   }
 
-  @Get('projects')
-  @RequirePermission(VIEW)
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQ, query);
     return this.db.tenant(async (tx) => {
       const where: Prisma.ProjectWhereInput = { AND: [await projectScope(tx, VIEW)] };
@@ -119,9 +114,7 @@ export class ProjectsController {
     });
   }
 
-  @Post('projects')
-  @RequirePermission(MANAGE)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(ProjectIn, body);
     return this.db.tenant(async (tx) => {
       let workspaceId = auth().workspaceId, customerId: string | null = null;
@@ -147,9 +140,7 @@ export class ProjectsController {
     });
   }
 
-  @Get('projects/:id')
-  @RequirePermission(VIEW)
-  one(@Param('id') projectId: string) {
+  one(projectId: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, VIEW);
       const a = auth().permissions;
@@ -175,9 +166,7 @@ export class ProjectsController {
     });
   }
 
-  @Put('projects/:id')
-  @RequirePermission(MANAGE)
-  update(@Param('id') projectId: string, @Body() body: unknown) {
+  update(projectId: string, body: unknown) {
     const input = parse(ProjectEdit, body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, MANAGE);
@@ -191,9 +180,7 @@ export class ProjectsController {
     });
   }
 
-  @Post('projects/:id/members')
-  @RequirePermission(MANAGE)
-  addMember(@Param('id') projectId: string, @Body() body: unknown) {
+  addMember(projectId: string, body: unknown) {
     const input = parse(MemberIn, body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, MANAGE);
@@ -205,9 +192,7 @@ export class ProjectsController {
     });
   }
 
-  @Delete('projects/:id/members/:userId')
-  @RequirePermission(MANAGE)
-  removeMember(@Param('id') projectId: string, @Param('userId') userId: string) {
+  removeMember(projectId: string, userId: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, MANAGE);
       if (userId === p.ownerId) throw new BadRequestException({ code: 'IS_OWNER', message: 'Choose another owner first' });
@@ -219,9 +204,7 @@ export class ProjectsController {
     });
   }
 
-  @Post('projects/:id/milestones')
-  @RequirePermission(MANAGE)
-  addMilestone(@Param('id') projectId: string, @Body() body: unknown) {
+  addMilestone(projectId: string, body: unknown) {
     const input = parse(MilestoneIn, body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, MANAGE);
@@ -229,9 +212,7 @@ export class ProjectsController {
     });
   }
 
-  @Put('milestones/:id')
-  @RequirePermission(MANAGE)
-  editMilestone(@Param('id') milestoneId: string, @Body() body: unknown) {
+  editMilestone(milestoneId: string, body: unknown) {
     const input = parse(MilestoneIn.partial(), body);
     return this.db.tenant(async (tx) => {
       const m = id.safeParse(milestoneId).success ? await tx.projectMilestone.findUnique({ where: { id: milestoneId } }) : null;
@@ -244,9 +225,7 @@ export class ProjectsController {
     });
   }
 
-  @Post('projects/:id/tasks')
-  @RequirePermission(MANAGE)
-  addTask(@Param('id') projectId: string, @Body() body: unknown) {
+  addTask(projectId: string, body: unknown) {
     const input = parse(TaskIn, body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, MANAGE);
@@ -263,9 +242,7 @@ export class ProjectsController {
   }
 
   /** Managers change anything; the person a task is assigned to may move its status. */
-  @Put('project-tasks/:id')
-  @RequirePermission(VIEW)
-  editTask(@Param('id') taskId: string, @Body() body: unknown) {
+  editTask(taskId: string, body: unknown) {
     const input = parse(TaskIn.partial(), body);
     return this.db.tenant(async (tx) => {
       const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
@@ -283,9 +260,7 @@ export class ProjectsController {
     });
   }
 
-  @Delete('project-tasks/:id')
-  @RequirePermission(MANAGE)
-  deleteTask(@Param('id') taskId: string) {
+  deleteTask(taskId: string) {
     return this.db.tenant(async (tx) => {
       const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
       if (!t) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Task not found' });
@@ -299,9 +274,7 @@ export class ProjectsController {
   // ── Time ──
 
   /** My week: entries, and the projects I may log on. */
-  @Get('time/week')
-  @RequirePermission(LOG)
-  week(@Query('start') start?: string) {
+  week(start?: string) {
     const monday = weekStart(start && validDay(start) ? start : todayIst());
     const days = weekDays(monday);
     return this.db.tenant(async (tx) => {
@@ -326,9 +299,7 @@ export class ProjectsController {
     return p;
   }
 
-  @Post('time')
-  @RequirePermission(LOG)
-  logTime(@Body() body: unknown) {
+  logTime(body: unknown) {
     const input = parse(TimeIn, body);
     return this.db.tenant(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`TIME:${auth().userId}:${input.workDate}`}))`;
@@ -344,9 +315,7 @@ export class ProjectsController {
     return e;
   }
 
-  @Put('time/:id')
-  @RequirePermission(LOG)
-  editTime(@Param('id') entryId: string, @Body() body: unknown) {
+  editTime(entryId: string, body: unknown) {
     const input = parse(TimeEdit, body);
     return this.db.tenant(async (tx) => {
       const e = await this.mine(tx, entryId);
@@ -357,16 +326,11 @@ export class ProjectsController {
     });
   }
 
-  @Delete('time/:id')
-  @RequirePermission(LOG)
-  deleteTime(@Param('id') entryId: string) {
+  deleteTime(entryId: string) {
     return this.db.tenant(async (tx) => { const e = await this.mine(tx, entryId); await tx.timeEntry.delete({ where: { id: e.id } }); return { ok: true }; });
   }
 
-  @Post('time/submit')
-  @RequirePermission(LOG)
-  @HttpCode(200)
-  submit(@Body() body: unknown) {
+  submit(body: unknown) {
     const { weekStart: start } = parse(z.object({ weekStart: day }).strict(), body);
     const days = weekDays(weekStart(start));
     return this.db.tenant(async (tx) => {
@@ -379,8 +343,6 @@ export class ProjectsController {
     });
   }
 
-  @Get('time/approvals')
-  @RequirePermission(APPROVE)
   approvals() {
     return this.db.tenant(async (tx) => {
       const rows = await tx.timeEntry.findMany({ where: { status: 'submitted', userId: { not: auth().userId }, projectId: { in: (await tx.project.findMany({ where: await projectScope(tx, APPROVE), select: { id: true } })).map((p) => p.id) } }, orderBy: [{ userId: 'asc' }, { workDate: 'asc' }], take: 1000 });
@@ -401,10 +363,7 @@ export class ProjectsController {
     return rows;
   }
 
-  @Post('time/approve')
-  @RequirePermission(APPROVE)
-  @HttpCode(200)
-  approve(@Body() body: unknown) {
+  approve(body: unknown) {
     const { ids } = parse(Ids, body);
     return this.db.tenant(async (tx) => {
       const rows = await this.decidable(tx, ids);
@@ -420,10 +379,7 @@ export class ProjectsController {
     });
   }
 
-  @Post('time/reject')
-  @RequirePermission(APPROVE)
-  @HttpCode(200)
-  reject(@Body() body: unknown) {
+  reject(body: unknown) {
     const { ids, reason } = parse(Reject, body);
     return this.db.tenant(async (tx) => {
       const rows = await this.decidable(tx, ids);
@@ -446,9 +402,7 @@ export class ProjectsController {
     return billingLines(rows.map((r) => ({ id: r.id, userId: r.userId, userName: users.find((u) => u.id === r.userId)?.name ?? 'Someone', minutes: r.minutes, ratePaise: r.ratePaise ?? 0 })));
   }
 
-  @Get('projects/:id/billing')
-  @RequirePermission(APPROVE)
-  billing(@Param('id') projectId: string) {
+  billing(projectId: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, APPROVE);
       const b = await this.billable(tx, p.id);
@@ -457,9 +411,7 @@ export class ProjectsController {
     });
   }
 
-  @Post('projects/:id/invoice')
-  @RequirePermission(APPROVE)
-  invoice(@Param('id') projectId: string, @Body() body: unknown) {
+  invoice(projectId: string, body: unknown) {
     const input = parse(Invoice, body ?? {});
     if (!auth().permissions['finance.invoice.manage']) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot create invoices' });
     return this.db.tenant(async (tx) => {
@@ -479,3 +431,29 @@ export class ProjectsController {
     });
   }
 }
+
+/** Routes of ProjectsController (Express). */
+export const ProjectsRoutes = controller({ prefix: 'api/v1', create: (get) => new ProjectsController(get(DbService)) }, (r, c) => {
+  r.get('project-people', { perm: MANAGE }, () => c.peopleList());
+  r.get('projects', { perm: VIEW }, (req) => c.list(query(req)));
+  r.post('projects', { perm: MANAGE }, (req) => c.create(req.body));
+  r.get('projects/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));
+  r.put('projects/:id', { perm: MANAGE }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('projects/:id/members', { perm: MANAGE }, (req) => c.addMember(param(req, 'id'), req.body));
+  r.delete('projects/:id/members/:userId', { perm: MANAGE }, (req) => c.removeMember(param(req, 'id'), param(req, 'userId')));
+  r.post('projects/:id/milestones', { perm: MANAGE }, (req) => c.addMilestone(param(req, 'id'), req.body));
+  r.put('milestones/:id', { perm: MANAGE }, (req) => c.editMilestone(param(req, 'id'), req.body));
+  r.post('projects/:id/tasks', { perm: MANAGE }, (req) => c.addTask(param(req, 'id'), req.body));
+  r.put('project-tasks/:id', { perm: VIEW }, (req) => c.editTask(param(req, 'id'), req.body));
+  r.delete('project-tasks/:id', { perm: MANAGE }, (req) => c.deleteTask(param(req, 'id')));
+  r.get('time/week', { perm: LOG }, (req) => c.week(query(req, 'start')));
+  r.post('time', { perm: LOG }, (req) => c.logTime(req.body));
+  r.put('time/:id', { perm: LOG }, (req) => c.editTime(param(req, 'id'), req.body));
+  r.delete('time/:id', { perm: LOG }, (req) => c.deleteTime(param(req, 'id')));
+  r.post('time/submit', { perm: LOG, status: 200 }, (req) => c.submit(req.body));
+  r.get('time/approvals', { perm: APPROVE }, () => c.approvals());
+  r.post('time/approve', { perm: APPROVE, status: 200 }, (req) => c.approve(req.body));
+  r.post('time/reject', { perm: APPROVE, status: 200 }, (req) => c.reject(req.body));
+  r.get('projects/:id/billing', { perm: APPROVE }, (req) => c.billing(param(req, 'id')));
+  r.post('projects/:id/invoice', { perm: APPROVE }, (req) => c.invoice(param(req, 'id'), req.body));
+});

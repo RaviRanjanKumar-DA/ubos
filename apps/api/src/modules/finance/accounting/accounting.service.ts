@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException } from '../../../http/exceptions';
+import { Logger } from '../../../common/logger';
 import { isDevMode } from '../../../common/env';
 import { isPrivateAddress } from '../../../common/ssrf';
 import { createHash } from 'crypto';
@@ -49,7 +50,6 @@ export async function checkTallyUrl(raw: string) {
   return u.toString().replace(/\/$/, '');
 }
 
-@Injectable()
 export class AccountingService {
   private readonly log = new Logger('Accounting');
   private busy = new Set<string>();

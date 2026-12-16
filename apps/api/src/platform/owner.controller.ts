@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, HttpException, NotFoundException, Param, Patch, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, NotFoundException } from '../http/exceptions';
 import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
 import { authenticator } from 'otplib';
@@ -19,6 +19,7 @@ import { PlatformGuard } from './platform.controller';
 import { BillingLifecycle, platformSettings } from './billing-lifecycle';
 import { billingAdmins } from './billing-orders';
 import { dashboardData, licenceRows } from './owner-data';
+import { controller, param } from '../http/router';
 
 /** Wrong current-password attempts per console user (one API instance; a restart clears it). */
 const failedChecks = new Map<string, { start: number; count: number }>();
@@ -35,8 +36,6 @@ const PasswordBody = z.object({ currentPassword: z.string().min(1).max(200), new
 const PasswordOnly = z.object({ currentPassword: z.string().min(1).max(200) });
 
 /** The Platform Console user's own account: profile, password, two-factor sign-in and signed-in devices. */
-@Controller('platform/v1/me')
-@UseGuards(PlatformGuard)
 export class OwnerProfileController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
@@ -65,15 +64,13 @@ export class OwnerProfileController {
     }
   }
 
-  @Get()
   async me() {
     const u = await this.user();
     return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
   }
 
   /** Name and sign-in email. Changing the email needs the current password, and the old address is told about it. */
-  @Patch()
-  async update(@Body() body: unknown) {
+  async update(body: unknown) {
     const input = parse(ProfileBody, body);
     const u = await this.user();
     const emailChanged = input.email !== u.email;
@@ -88,9 +85,7 @@ export class OwnerProfileController {
   }
 
   /** New password; every other signed-in device is signed out. */
-  @Post('password')
-  @HttpCode(200)
-  async password(@Body() body: unknown, @Req() req: PReq) {
+  async password(body: unknown, req: PReq) {
     const input = parse(PasswordBody, body);
     const u = await this.user();
     await this.checkPassword(u.passwordHash, input.currentPassword);
@@ -105,9 +100,7 @@ export class OwnerProfileController {
   }
 
   /** Two-factor step 1 (needs the password): a new secret and QR code for Google / Microsoft Authenticator. */
-  @Post('2fa/setup')
-  @HttpCode(200)
-  async setup(@Body() body: unknown) {
+  async setup(body: unknown) {
     const { currentPassword } = parse(PasswordOnly, body);
     const u = await this.user();
     await this.checkPassword(u.passwordHash, currentPassword);
@@ -119,9 +112,7 @@ export class OwnerProfileController {
   }
 
   /** Two-factor step 2: the first code from the app turns it on. */
-  @Post('2fa/enable')
-  @HttpCode(200)
-  async enable(@Body() body: unknown) {
+  async enable(body: unknown) {
     const { code } = parse(z.object({ code: Code }), body);
     rateLimit(`p2fa:${ctx().platformUserId}`, 5);
     const u = await this.user();
@@ -135,9 +126,7 @@ export class OwnerProfileController {
   }
 
   /** Turning two-factor off needs both the password and a current code. */
-  @Post('2fa/disable')
-  @HttpCode(200)
-  async disable(@Body() body: unknown) {
+  async disable(body: unknown) {
     const { currentPassword, code } = parse(PasswordOnly.extend({ code: Code }), body);
     const u = await this.user();
     await this.checkPassword(u.passwordHash, currentPassword);
@@ -150,8 +139,7 @@ export class OwnerProfileController {
     return { ok: true };
   }
 
-  @Get('sessions')
-  async sessions(@Req() req: PReq) {
+  async sessions(req: PReq) {
     const rows = await this.db.platform.session.findMany({
       where: { platformUserId: ctx().platformUserId, revokedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { lastUsedAt: 'desc' }, take: 50,
@@ -160,9 +148,7 @@ export class OwnerProfileController {
     return rows.map((r) => ({ ...r, current: r.id === req.platformSessionId }));
   }
 
-  @Post('sessions/:id/revoke')
-  @HttpCode(200)
-  async revoke(@Param('id') id: string, @Req() req: PReq) {
+  async revoke(id: string, req: PReq) {
     if (id === req.platformSessionId) throw new BadRequestException({ code: 'CURRENT_SESSION', message: 'Use Sign out for this device' });
     const r = await this.db.platform.session.updateMany({ where: { id, platformUserId: ctx().platformUserId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'revoked_by_user' } });
     if (!r.count) throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Device not found' });
@@ -170,14 +156,25 @@ export class OwnerProfileController {
     return { ok: true };
   }
 
-  @Post('sessions/revoke-others')
-  @HttpCode(200)
-  async revokeOthers(@Req() req: PReq) {
+  async revokeOthers(req: PReq) {
     const r = await this.db.platform.session.updateMany({ where: { platformUserId: ctx().platformUserId, revokedAt: null, id: { not: req.platformSessionId } }, data: { revokedAt: new Date(), revokedReason: 'revoked_by_user' } });
     await this.audit('platform.sessions_revoked', 'platform_user', ctx().platformUserId!, null, { count: r.count });
     return { ok: true, signedOut: r.count };
   }
 }
+
+/** Routes of OwnerProfileController (Express). */
+export const OwnerProfileRoutes = controller({ prefix: 'platform/v1/me', guards: [PlatformGuard], create: (get) => new OwnerProfileController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('', {}, () => c.me());
+  r.patch('', {}, (req) => c.update(req.body));
+  r.post('password', { status: 200 }, (req) => c.password(req.body, req));
+  r.post('2fa/setup', { status: 200 }, (req) => c.setup(req.body));
+  r.post('2fa/enable', { status: 200 }, (req) => c.enable(req.body));
+  r.post('2fa/disable', { status: 200 }, (req) => c.disable(req.body));
+  r.get('sessions', {}, (req) => c.sessions(req));
+  r.post('sessions/:id/revoke', { status: 200 }, (req) => c.revoke(param(req, 'id'), req));
+  r.post('sessions/revoke-others', { status: 200 }, (req) => c.revokeOthers(req));
+});
 
 const TenantProfile = z.object({
   name: z.string().trim().min(2).max(100),
@@ -218,8 +215,6 @@ const PaymentBody = z.object({
 const RemindersBody = z.object({ ownerDigestEnabled: z.boolean(), ownerDigestDays: z.number().int().min(1).max(90) });
 
 /** Owner panel: sales dashboard, licences and renewals, customer company profiles, UBOS's own company profile. */
-@Controller('platform/v1')
-@UseGuards(PlatformGuard)
 export class OwnerPanelController {
   constructor(private db: DbService, private mailer: Mailer, private lifecycle: BillingLifecycle) {}
 
@@ -227,16 +222,12 @@ export class OwnerPanelController {
     return appendAudit(this.db.platform, { tenantId, actorType: 'platform_user', actorId: ctx().platformUserId, ip: ctx().ip, entity, entityId, action, oldValue: oldValue as never, newValue: newValue as never });
   }
 
-  @Get('dashboard')
   dashboard() { return dashboardData(this.db.platform); }
 
-  @Get('licences')
   licences() { return licenceRows(this.db.platform); }
 
   /** Sends the organization's billing admins a renewal reminder now (at most once a day per organization). */
-  @Post('tenants/:id/remind')
-  @HttpCode(200)
-  async remind(@Param('id') id: string) {
+  async remind(id: string) {
     const p = this.db.platform;
     const row = (await licenceRows(p)).find((r) => r.tenantId === id);
     if (!row) throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Organization not found' });
@@ -256,8 +247,7 @@ export class OwnerPanelController {
   }
 
   /** One customer company: billing profile, owner-only contact and notes, licence, orders and invoices. Counts only, no business data. */
-  @Get('tenants/:id')
-  async tenant(@Param('id') id: string) {
+  async tenant(id: string) {
     const p = this.db.platform;
     const t = await p.tenant.findUnique({
       where: { id },
@@ -283,8 +273,7 @@ export class OwnerPanelController {
   }
 
   /** Edit a customer company's profile: invoice details (used on its next UBOS invoices) and owner-only contact and notes. */
-  @Patch('tenants/:id/profile')
-  async saveTenant(@Param('id') id: string, @Body() body: unknown) {
+  async saveTenant(id: string, body: unknown) {
     const input = parse(TenantProfile, body);
     if (input.gstin && input.billingStateCode && input.gstin.slice(0, 2) !== input.billingStateCode) throw new BadRequestException({ code: 'GSTIN_STATE', message: 'The GSTIN belongs to a different state' });
     const p = this.db.platform;
@@ -305,8 +294,7 @@ export class OwnerPanelController {
   }
 
   /** UBOS's own company profile, printed on every new UBOS invoice (old invoices keep the details they were issued with). */
-  @Put('settings/company')
-  async saveCompany(@Body() body: unknown) {
+  async saveCompany(body: unknown) {
     const input = parse(CompanyBody, body);
     if (input.sellerGstin && input.sellerGstin.slice(0, 2) !== input.sellerStateCode) throw new BadRequestException({ code: 'GSTIN_STATE', message: 'The GSTIN belongs to a different state' });
     if (input.sellerGstin && input.sellerPan && input.sellerGstin.slice(2, 12) !== input.sellerPan) throw new BadRequestException({ code: 'GSTIN_PAN', message: 'The PAN does not match the GSTIN' });
@@ -319,8 +307,7 @@ export class OwnerPanelController {
   }
 
   /** UBOS's own Razorpay account. Secrets are write-only: blank keeps the saved one; clearing the key ID turns online payment off. */
-  @Put('settings/payment')
-  async savePayment(@Body() body: unknown) {
+  async savePayment(body: unknown) {
     const input = parse(PaymentBody, body);
     const data = {
       razorpayKeyId: input.razorpayKeyId,
@@ -335,8 +322,7 @@ export class OwnerPanelController {
   }
 
   /** The owner's daily email about licences that are ending. */
-  @Put('settings/reminders')
-  async saveReminders(@Body() body: unknown) {
+  async saveReminders(body: unknown) {
     const input = parse(RemindersBody, body);
     const data = { ...input, updatedAt: new Date() };
     await this.db.platform.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
@@ -345,8 +331,6 @@ export class OwnerPanelController {
   }
 
   /** Emails today's licence-expiry list to me now (to check it looks right). */
-  @Post('reminders/digest')
-  @HttpCode(200)
   async digestNow() {
     rateLimit(`pdigest:${ctx().platformUserId}`, 3);
     const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: ctx().platformUserId } });
@@ -359,3 +343,16 @@ export class OwnerPanelController {
     return { ...rest, hasRazorpaySecret: !!razorpaySecretEnc, hasWebhookSecret: !!razorpayWebhookSecretEnc };
   }
 }
+
+/** Routes of OwnerPanelController (Express). */
+export const OwnerPanelRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new OwnerPanelController(get(DbService), get(Mailer), get(BillingLifecycle)) }, (r, c) => {
+  r.get('dashboard', {}, () => c.dashboard());
+  r.get('licences', {}, () => c.licences());
+  r.post('tenants/:id/remind', { status: 200 }, (req) => c.remind(param(req, 'id')));
+  r.get('tenants/:id', {}, (req) => c.tenant(param(req, 'id')));
+  r.patch('tenants/:id/profile', {}, (req) => c.saveTenant(param(req, 'id'), req.body));
+  r.put('settings/company', {}, (req) => c.saveCompany(req.body));
+  r.put('settings/payment', {}, (req) => c.savePayment(req.body));
+  r.put('settings/reminders', {}, (req) => c.saveReminders(req.body));
+  r.post('reminders/digest', { status: 200 }, () => c.digestNow());
+});

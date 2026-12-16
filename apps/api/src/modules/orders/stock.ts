@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException } from '../../http/exceptions';
 import { availableQty, isLowStock, resolvePermissions, type DataScope, type RoleAssignment, type StockMoveKind } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { auth, tenantId } from '../../common/context';

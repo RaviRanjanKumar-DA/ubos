@@ -1,15 +1,16 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, Patch, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
+import { StreamableFile } from '../../http/streamable';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { DEFAULT_DOC_TYPES, DEFAULT_EXIT, DEFAULT_ONBOARDING, daysUntil, normalizeMobile, upcomingHrEvents } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { storage } from '../../common/storage';
 import { decrypt, encrypt, randomToken } from '../../auth/crypto';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'hr.employee.view', WORK = 'hr.employee.manage', SECRET = 'hr.sensitive.view', ASSETS = 'hr.asset.manage';
 const MAX_DOC = 5 * 1024 * 1024;
@@ -82,7 +83,6 @@ async function nextCode(tx: Tx) {
 const SAFE = { id: true, employeeCode: true, name: true, mobile: true, workEmail: true, designation: true, departmentId: true, employmentType: true, workLocation: true, joiningDate: true, probationEnd: true, exitDate: true, exitReason: true, status: true, noticeDays: true, userId: true, dateOfBirth: true, createdAt: true, department: { select: { name: true } }, user: { select: { name: true, isActive: true } } } satisfies Prisma.EmployeeSelect;
 
 /** Daily HR reminders to the people who run HR: birthdays, anniversaries, probation ends and documents running out. Each is sent once. */
-@Injectable()
 export class HrReminders {
   constructor(private db: DbService) {}
   async run(force: boolean) {
@@ -113,8 +113,6 @@ export class HrReminders {
 }
 
 /** Employee records with or without a login, checklists, documents and office assets. Nothing is deleted. */
-@Controller('api/v1/hr')
-@RequireFeature('module.hrms')
 export class HrController {
   constructor(private db: DbService) {}
 
@@ -127,8 +125,6 @@ export class HrController {
     return !!auth().permissions[perm as never] && !!(await tx.employee.findFirst({ where: { AND: [{ id }, await reach(tx, perm)] }, select: { id: true } }));
   }
 
-  @Get('meta')
-  @RequirePermission(VIEW)
   meta() {
     return this.db.tenant(async (tx) => {
       const p = auth().permissions;
@@ -141,9 +137,7 @@ export class HrController {
     });
   }
 
-  @Put('settings')
-  @RequirePermission(WORK, 'ORGANIZATION')
-  saveSettings(@Body() body: unknown) {
+  saveSettings(body: unknown) {
     const input = parse(Templates, body);
     return this.db.tenant(async (tx) => {
       await tx.hrSetting.upsert({ where: { tenantId: tenantId() }, update: input, create: { tenantId: tenantId(), ...input } });
@@ -152,9 +146,7 @@ export class HrController {
     });
   }
 
-  @Get('employees')
-  @RequirePermission(VIEW)
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(z.object({ status: z.enum(['onboarding', 'active', 'notice', 'exited']).optional(), q: z.string().trim().max(80).optional() }), query);
     return this.db.tenant(async (tx) => {
       const where: Prisma.EmployeeWhereInput = { AND: [await reach(tx, VIEW), q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' } }, { employeeCode: { contains: q.q, mode: 'insensitive' } }, { mobile: { contains: q.q } }, { designation: { contains: q.q, mode: 'insensitive' } }] } : {}] };
@@ -165,8 +157,6 @@ export class HrController {
     });
   }
 
-  @Get('upcoming')
-  @RequirePermission(VIEW)
   upcoming() {
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -178,9 +168,7 @@ export class HrController {
     });
   }
 
-  @Get('employees/:id')
-  @RequirePermission(VIEW)
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => {
       const base = await this.employee(tx, id, VIEW);
       const e = await tx.employee.findUniqueOrThrow({ where: { id }, select: { ...SAFE, personalEmail: true, address: true, emergencyName: true, emergencyPhone: true, panLast4: true, bankLast4: true, ctcPaise: true } });
@@ -220,9 +208,7 @@ export class HrController {
   }
   private audited = (input: Partial<z.infer<typeof Person>>) => { const { pan, bank, ctcPaise, ...rest } = input; return { ...rest, ...(pan !== undefined ? { panChanged: true } : {}), ...(bank !== undefined ? { bankChanged: true } : {}), ...(ctcPaise !== undefined ? { salaryChanged: true } : {}) }; };
 
-  @Post('employees')
-  @RequirePermission(WORK, 'ORGANIZATION')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Person, body);
     return this.db.tenant(async (tx) => {
       const sensitive = !!auth().permissions[SECRET as never];
@@ -235,9 +221,7 @@ export class HrController {
     });
   }
 
-  @Put('employees/:id')
-  @RequirePermission(WORK)
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Person.partial(), body);
     return this.db.tenant(async (tx) => {
       await this.employee(tx, id, WORK);
@@ -250,10 +234,7 @@ export class HrController {
     });
   }
 
-  @Post('employees/:id/status')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  status(@Param('id') id: string, @Body() body: unknown) {
+  status(id: string, body: unknown) {
     const input = parse(Status, body);
     return this.db.tenant(async (tx) => {
       const e = await this.employee(tx, id, WORK);
@@ -281,10 +262,7 @@ export class HrController {
   }
 
   /** The full PAN and bank details, for whoever may see them. Each look is recorded; the values never are. */
-  @Post('employees/:id/reveal')
-  @HttpCode(200)
-  @RequirePermission(SECRET)
-  reveal(@Param('id') id: string) {
+  reveal(id: string) {
     return this.db.tenant(async (tx) => {
       const e = await this.employee(tx, id, SECRET);
       await this.db.audit(tx, { entity: 'employee', entityId: id, action: 'employee.sensitive_viewed', newValue: {} });
@@ -292,9 +270,7 @@ export class HrController {
     });
   }
 
-  @Post('employees/:id/tasks')
-  @RequirePermission(WORK)
-  addTask(@Param('id') id: string, @Body() body: unknown) {
+  addTask(id: string, body: unknown) {
     const input = parse(z.object({ title: z.string().trim().min(2).max(120), kind: z.enum(['onboarding', 'exit']) }), body);
     return this.db.tenant(async (tx) => {
       await this.employee(tx, id, WORK);
@@ -303,9 +279,7 @@ export class HrController {
     });
   }
 
-  @Patch('tasks/:id')
-  @RequirePermission(WORK)
-  tick(@Param('id') id: string, @Body() body: unknown) {
+  tick(id: string, body: unknown) {
     const { done } = parse(z.object({ done: z.boolean() }), body);
     return this.db.tenant(async (tx) => {
       const t = await tx.employeeTask.findUnique({ where: { id } });
@@ -317,18 +291,14 @@ export class HrController {
 
   // ── Documents (stored encrypted) ──
 
-  @Get('employees/:id/documents')
-  @RequirePermission(SECRET)
-  documents(@Param('id') id: string) {
+  documents(id: string) {
     return this.db.tenant(async (tx) => {
       await this.employee(tx, id, SECRET);
       return tx.employeeDocument.findMany({ where: { employeeId: id }, orderBy: [{ isArchived: 'asc' }, { createdAt: 'desc' }], select: { id: true, docType: true, fileName: true, mimeType: true, sizeBytes: true, expiresAt: true, isArchived: true, createdAt: true } });
     });
   }
 
-  @Post('employees/:id/documents')
-  @RequirePermission(SECRET)
-  async upload(@Param('id') id: string, @Query() query: unknown, @Req() req: Request) {
+  async upload(id: string, query: unknown, req: Request) {
     const q = parse(DocQuery, query);
     const data = await readBody(req);
     const type = docType(data);
@@ -344,9 +314,7 @@ export class HrController {
     });
   }
 
-  @Get('documents/:id/file')
-  @RequirePermission(SECRET)
-  async file(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+  async file(id: string, res: Response) {
     const d = await this.db.tenant(async (tx) => {
       const doc = await tx.employeeDocument.findUnique({ where: { id } });
       if (!doc) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: 'Document not found' });
@@ -359,9 +327,7 @@ export class HrController {
     return new StreamableFile(await storage.get(d.fileKey), { type: d.mimeType, disposition: `attachment; filename="${d.fileName.replace(/"/g, '')}"` });
   }
 
-  @Patch('documents/:id')
-  @RequirePermission(SECRET)
-  archiveDoc(@Param('id') id: string, @Body() body: unknown) {
+  archiveDoc(id: string, body: unknown) {
     const { isArchived } = parse(z.object({ isArchived: z.boolean() }), body);
     return this.db.tenant(async (tx) => {
       const doc = await tx.employeeDocument.findUnique({ where: { id } });
@@ -375,9 +341,7 @@ export class HrController {
 
   // ── Assets ──
 
-  @Get('assets')
-  @RequirePermission(ASSETS)
-  assets(@Query() query: unknown) {
+  assets(query: unknown) {
     const q = parse(z.object({ status: z.enum(['available', 'assigned', 'repair', 'retired']).optional(), q: z.string().trim().max(80).optional() }), query);
     return this.db.tenant(async (tx) => {
       const rows = await tx.asset.findMany({ where: { AND: [q.q ? { OR: [{ tag: { contains: q.q, mode: 'insensitive' } }, { name: { contains: q.q, mode: 'insensitive' } }, { serialNo: { contains: q.q, mode: 'insensitive' } }] } : {}] }, orderBy: { tag: 'asc' }, include: { assignments: { where: { returnedAt: null }, include: { employee: { select: { id: true, name: true, employeeCode: true } } } } }, take: 3000 });
@@ -392,9 +356,7 @@ export class HrController {
     return { ...rest, ...(purchasedOn !== undefined ? { purchasedAt: day(purchasedOn) } : {}), ...(warrantyEndOn !== undefined ? { warrantyEnd: day(warrantyEndOn) } : {}) };
   }
 
-  @Post('assets')
-  @RequirePermission(ASSETS)
-  addAsset(@Body() body: unknown) {
+  addAsset(body: unknown) {
     const input = parse(AssetBody, body);
     return this.db.tenant(async (tx) => {
       if (await tx.asset.findFirst({ where: { tag: { equals: input.tag, mode: 'insensitive' } } })) throw new ConflictException({ code: 'DUPLICATE_TAG', message: 'Another asset already has this tag' });
@@ -404,9 +366,7 @@ export class HrController {
     });
   }
 
-  @Put('assets/:id')
-  @RequirePermission(ASSETS)
-  editAsset(@Param('id') id: string, @Body() body: unknown) {
+  editAsset(id: string, body: unknown) {
     const input = parse(AssetBody.partial().extend({ status: z.enum(['available', 'repair', 'retired']).optional() }), body);
     return this.db.tenant(async (tx) => {
       const a = await tx.asset.findUnique({ where: { id }, include: { assignments: { where: { returnedAt: null } } } });
@@ -419,10 +379,7 @@ export class HrController {
     });
   }
 
-  @Post('assets/:id/issue')
-  @HttpCode(200)
-  @RequirePermission(ASSETS)
-  issue(@Param('id') id: string, @Body() body: unknown) {
+  issue(id: string, body: unknown) {
     const { employeeId } = parse(z.object({ employeeId: z.string().uuid() }), body);
     return this.db.tenant(async (tx) => {
       const claimed = await tx.asset.updateMany({ where: { id, status: 'available' }, data: { status: 'assigned' } });
@@ -435,10 +392,7 @@ export class HrController {
     });
   }
 
-  @Post('assets/:id/return')
-  @HttpCode(200)
-  @RequirePermission(ASSETS)
-  takeBack(@Param('id') id: string, @Body() body: unknown) {
+  takeBack(id: string, body: unknown) {
     const { condition } = parse(z.object({ condition: z.enum(['good', 'damaged', 'lost']).default('good') }), body);
     return this.db.tenant(async (tx) => {
       const open = await tx.assetAssignment.findFirst({ where: { assetId: id, returnedAt: null } });
@@ -450,3 +404,27 @@ export class HrController {
     });
   }
 }
+
+/** Routes of HrController (Express). */
+export const HrRoutes = controller({ prefix: 'api/v1/hr', feature: 'module.hrms', create: (get) => new HrController(get(DbService)) }, (r, c) => {
+  r.get('meta', { perm: VIEW }, () => c.meta());
+  r.put('settings', { perm: WORK, minScope: 'ORGANIZATION' }, (req) => c.saveSettings(req.body));
+  r.get('employees', { perm: VIEW }, (req) => c.list(query(req)));
+  r.get('upcoming', { perm: VIEW }, () => c.upcoming());
+  r.get('employees/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));
+  r.post('employees', { perm: WORK, minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.put('employees/:id', { perm: WORK }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('employees/:id/status', { perm: WORK, status: 200 }, (req) => c.status(param(req, 'id'), req.body));
+  r.post('employees/:id/reveal', { perm: SECRET, status: 200 }, (req) => c.reveal(param(req, 'id')));
+  r.post('employees/:id/tasks', { perm: WORK }, (req) => c.addTask(param(req, 'id'), req.body));
+  r.patch('tasks/:id', { perm: WORK }, (req) => c.tick(param(req, 'id'), req.body));
+  r.get('employees/:id/documents', { perm: SECRET }, (req) => c.documents(param(req, 'id')));
+  r.post('employees/:id/documents', { perm: SECRET }, (req) => c.upload(param(req, 'id'), query(req), req));
+  r.get('documents/:id/file', { perm: SECRET }, (req, res) => c.file(param(req, 'id'), res));
+  r.patch('documents/:id', { perm: SECRET }, (req) => c.archiveDoc(param(req, 'id'), req.body));
+  r.get('assets', { perm: ASSETS }, (req) => c.assets(query(req)));
+  r.post('assets', { perm: ASSETS }, (req) => c.addAsset(req.body));
+  r.put('assets/:id', { perm: ASSETS }, (req) => c.editAsset(param(req, 'id'), req.body));
+  r.post('assets/:id/issue', { perm: ASSETS, status: 200 }, (req) => c.issue(param(req, 'id'), req.body));
+  r.post('assets/:id/return', { perm: ASSETS, status: 200 }, (req) => c.takeBack(param(req, 'id'), req.body));
+});

@@ -1,14 +1,14 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { decrypt } from '../auth/crypto';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { storage } from '../common/storage';
 import { CONSENT_CHANNELS, currentConsent, privacySettings, recordConsent } from '../common/consent';
 import type { Tx } from '@ubos/database';
+import { controller, param, query } from '../http/router';
 
 const SettingsBody = z.object({
   noticeText: z.string().trim().min(20, 'Write the notice (at least a few lines)').max(20_000), noticeUrl: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'The notice link must start with https:// or http://').nullable().optional().or(z.literal('')),
@@ -27,7 +27,6 @@ const ERASED = '[erased]';
  * "show my data" export and erasure. Erasure removes personal data and keeps records needed for counts and the law
  * (invoices and payments, consent history).
  */
-@Controller('api/v1/privacy')
 export class PrivacyController {
   constructor(private db: DbService) {}
 
@@ -38,14 +37,10 @@ export class PrivacyController {
     return c;
   }
 
-  @Get('settings')
-  @RequirePermission('crm.lead.view')
   settings() { return this.db.tenant((tx) => privacySettings(tx)); }
 
   /** Saving with newVersion counts as a new notice: later consents record the new version. */
-  @Put('settings')
-  @RequirePermission('privacy.manage', 'ORGANIZATION')
-  save(@Body() body: unknown) {
+  save(body: unknown) {
     const input = parse(SettingsBody, body);
     return this.db.tenant(async (tx) => {
       const old = await privacySettings(tx);
@@ -58,9 +53,7 @@ export class PrivacyController {
   }
 
   // ---- Consent ----
-  @Get('customers/:id/consents')
-  @RequirePermission('crm.customer.view')
-  consents(@Param('id') id: string) {
+  consents(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.customer(tx, id);
       const { current, history } = await currentConsent(tx, c.id);
@@ -69,9 +62,7 @@ export class PrivacyController {
     });
   }
 
-  @Post('customers/:id/consents')
-  @RequirePermission('crm.customer.update')
-  setConsent(@Param('id') id: string, @Body() body: unknown) {
+  setConsent(id: string, body: unknown) {
     const input = parse(ConsentBody, body);
     return this.db.tenant(async (tx) => {
       const c = await this.customer(tx, id, 'crm.customer.update');
@@ -83,10 +74,7 @@ export class PrivacyController {
   }
 
   // ---- "Show my data" ----
-  @Get('customers/:id/export')
-  @RequirePermission('privacy.manage')
-  @Header('Content-Type', 'application/json; charset=utf-8')
-  export(@Param('id') id: string) {
+  export(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.customer(tx, id);
       const leads = await tx.lead.findMany({ where: { customerId: c.id }, include: { activities: { orderBy: { createdAt: 'asc' }, select: { type: true, remark: true, disposition: true, durationSec: true, createdAt: true } }, followUps: { select: { dueAt: true, note: true, doneAt: true } } } });
@@ -114,9 +102,7 @@ export class PrivacyController {
   }
 
   // ---- Requests ----
-  @Get('requests')
-  @RequirePermission('privacy.manage')
-  requests(@Query('status') status?: string) {
+  requests(status?: string) {
     return this.db.tenant(async (tx) => {
       const rows = await tx.dataRequest.findMany({ where: status && ['open', 'done', 'rejected'].includes(status) ? { status } : {}, orderBy: [{ status: 'asc' }, { dueAt: 'asc' }], take: 300 });
       const custs = new Map((await tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId!).filter(Boolean) } }, select: { id: true, code: true, name: true } })).map((c) => [c.id, c]));
@@ -125,9 +111,7 @@ export class PrivacyController {
     });
   }
 
-  @Post('requests')
-  @RequirePermission('privacy.manage')
-  createRequest(@Body() body: unknown) {
+  createRequest(body: unknown) {
     const input = parse(RequestBody, body);
     return this.db.tenant(async (tx) => {
       if (input.customerId) await this.customer(tx, input.customerId);
@@ -138,10 +122,7 @@ export class PrivacyController {
     });
   }
 
-  @Post('requests/:id/close')
-  @HttpCode(200)
-  @RequirePermission('privacy.manage')
-  closeRequest(@Param('id') id: string, @Body() body: unknown) {
+  closeRequest(id: string, body: unknown) {
     const input = parse(z.object({ status: z.enum(['done', 'rejected']), outcome: z.string().trim().min(3).max(1000) }), body);
     return this.db.tenant(async (tx) => {
       const r = await tx.dataRequest.findFirst({ where: { id, status: 'open' } });
@@ -157,10 +138,7 @@ export class PrivacyController {
    * tickets, bookings and notes. Invoices and payments stay (tax law), as does the consent history (proof). Cannot be undone:
    * the customer code must be typed to confirm.
    */
-  @Post('customers/:id/erase')
-  @HttpCode(200)
-  @RequirePermission('privacy.manage', 'ORGANIZATION')
-  erase(@Param('id') id: string, @Body() body: unknown) {
+  erase(id: string, body: unknown) {
     const input = parse(z.object({ confirmCode: z.string().trim().min(1).max(40), requestId: z.string().uuid().optional() }), body);
     return this.db.tenant(async (tx) => {
       const c = await this.customer(tx, id);
@@ -189,3 +167,16 @@ export class PrivacyController {
     });
   }
 }
+
+/** Routes of PrivacyController (Express). */
+export const PrivacyRoutes = controller({ prefix: 'api/v1/privacy', create: (get) => new PrivacyController(get(DbService)) }, (r, c) => {
+  r.get('settings', { perm: 'crm.lead.view' }, () => c.settings());
+  r.put('settings', { perm: 'privacy.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
+  r.get('customers/:id/consents', { perm: 'crm.customer.view' }, (req) => c.consents(param(req, 'id')));
+  r.post('customers/:id/consents', { perm: 'crm.customer.update' }, (req) => c.setConsent(param(req, 'id'), req.body));
+  r.get('customers/:id/export', { perm: 'privacy.manage', headers: { 'Content-Type': 'application/json; charset=utf-8' } }, (req) => c.export(param(req, 'id')));
+  r.get('requests', { perm: 'privacy.manage' }, (req) => c.requests(query(req, 'status')));
+  r.post('requests', { perm: 'privacy.manage' }, (req) => c.createRequest(req.body));
+  r.post('requests/:id/close', { perm: 'privacy.manage', status: 200 }, (req) => c.closeRequest(param(req, 'id'), req.body));
+  r.post('customers/:id/erase', { perm: 'privacy.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.erase(param(req, 'id'), req.body));
+});

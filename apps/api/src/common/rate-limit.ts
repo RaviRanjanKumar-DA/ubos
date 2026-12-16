@@ -1,4 +1,4 @@
-import { HttpException } from '@nestjs/common';
+import { HttpException } from '../http/exceptions';
 import { isDevMode } from './env';
 
 /**

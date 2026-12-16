@@ -1,10 +1,9 @@
 import { refreshInvoiceDue } from './finance/collections';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { normalizeMobile } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
@@ -13,6 +12,7 @@ import { findCustomer, nextCustomerCode } from '../common/customers';
 import { notify } from '../common/notify';
 import { startProcessesOnWin } from '../common/process-engine';
 import { emitEvent } from '../common/events';
+import { controller, param } from '../http/router';
 
 const Paise = z.number().int().min(1).max(10_000_000_000);
 const Mode = z.enum(['cash', 'upi', 'card', 'bank', 'cheque', 'online']);
@@ -41,16 +41,12 @@ const CoverBody = z.object({
 const rupees = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 /** Payments (token, instalments, balance) and payment rules; lead team; accepting-new-leads switch; temporary cover. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class DealsController {
   constructor(private db: DbService) {}
 
   // ── Payments ──
 
-  @Post('leads/:id/payments')
-  @RequirePermission('process.payment')
-  record(@Param('id') leadId: string, @Body() body: unknown) {
+  record(leadId: string, body: unknown) {
     const input = parse(PaymentBody, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'process.payment');
@@ -74,9 +70,7 @@ export class DealsController {
   }
 
   /** A wrong entry is voided (never deleted); audited. */
-  @Post('payments/:id/void')
-  @RequirePermission('process.payment')
-  void(@Param('id') id: string, @Body() body: unknown) {
+  void(id: string, body: unknown) {
     const input = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const p = await tx.payment.findUnique({ where: { id } });
@@ -92,9 +86,7 @@ export class DealsController {
     });
   }
 
-  @Get('workspaces/:id/payment-rules')
-  @RequirePermission('crm.lead.view')
-  rules(@Param('id') id: string) {
+  rules(id: string) {
     return this.db.tenant(async (tx) => ({
       canManage: this.canManage(id),
       rules: await tx.paymentRule.findMany({ where: { workspaceId: id, isArchived: false }, orderBy: { position: 'asc' } }),
@@ -102,9 +94,7 @@ export class DealsController {
   }
 
   /** Replaces the rules (old ones are archived). The first matching rule decides; no match → instalment if a process is running, else a new sale. */
-  @Put('workspaces/:id/payment-rules')
-  @RequirePermission('crm.product.manage')
-  saveRules(@Param('id') id: string, @Body() body: unknown) {
+  saveRules(id: string, body: unknown) {
     const input = parse(Rules, body);
     if (!this.canManage(id)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only this business line’s managers can change payment rules' });
     return this.db.tenant(async (tx) => {
@@ -123,9 +113,7 @@ export class DealsController {
    * A payment that arrives without a lead (gateway, bank statement, walk-in): the payment rules decide whether it is a
    * new sale (a won lead is created and its process starts) or an instalment of the customer's running process.
    */
-  @Post('payments/incoming')
-  @RequirePermission('process.payment')
-  incoming(@Body() body: unknown) {
+  incoming(body: unknown) {
     const input = parse(Incoming, body);
     const a = auth();
     if (!a.workspaceId) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose a business line first' });
@@ -189,9 +177,7 @@ export class DealsController {
 
   // ── Lead team ──
 
-  @Get('leads/:id/team')
-  @RequirePermission('crm.lead.view')
-  team(@Param('id') leadId: string) {
+  team(leadId: string) {
     return this.db.tenant(async (tx) => {
       await this.lead(tx, leadId, 'crm.lead.view');
       const rows = await tx.leadTeamMember.findMany({ where: { leadId, removedAt: null }, orderBy: { createdAt: 'asc' } });
@@ -200,9 +186,7 @@ export class DealsController {
     });
   }
 
-  @Post('leads/:id/team')
-  @RequirePermission('crm.lead.update')
-  addMember(@Param('id') leadId: string, @Body() body: unknown) {
+  addMember(leadId: string, body: unknown) {
     const input = parse(TeamBody, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'crm.lead.update');
@@ -218,9 +202,7 @@ export class DealsController {
     });
   }
 
-  @Post('leads/:id/team/:memberId/remove')
-  @RequirePermission('crm.lead.update')
-  removeMember(@Param('id') leadId: string, @Param('memberId') memberId: string) {
+  removeMember(leadId: string, memberId: string) {
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'crm.lead.update');
       const m = await tx.leadTeamMember.findFirst({ where: { id: memberId, leadId, removedAt: null } });
@@ -234,7 +216,6 @@ export class DealsController {
 
   // ── Availability: accepting new leads, temporary cover ──
 
-  @Get('me/availability')
   availability() {
     return this.db.tenant(async (tx) => {
       const me = await tx.user.findUniqueOrThrow({ where: { id: auth().userId }, select: { acceptingLeads: true } });
@@ -242,26 +223,20 @@ export class DealsController {
     });
   }
 
-  @Put('me/accepting-leads')
-  setMine(@Body() body: unknown) {
+  setMine(body: unknown) {
     return this.setAccepting(auth().userId, parse(Accepting, body).accepting);
   }
 
-  @Put('users/:id/accepting-leads')
-  @RequirePermission('org.user.manage')
-  setUser(@Param('id') id: string, @Body() body: unknown) {
+  setUser(id: string, body: unknown) {
     return this.setAccepting(id, parse(Accepting, body).accepting);
   }
 
-  @Get('covers')
-  @RequirePermission('org.user.view')
   covers() {
     return this.db.tenant((tx) => this.coverList(tx, !!auth().permissions['org.user.manage']));
   }
 
   /** "I'm away from … to …, X covers for me" — for yourself, or for anyone with user management rights. */
-  @Post('covers')
-  createCover(@Body() body: unknown) {
+  createCover(body: unknown) {
     const input = parse(CoverBody, body);
     const a = auth();
     const userId = input.userId ?? a.userId;
@@ -281,8 +256,7 @@ export class DealsController {
     });
   }
 
-  @Post('covers/:id/cancel')
-  cancelCover(@Param('id') id: string) {
+  cancelCover(id: string) {
     const a = auth();
     return this.db.tenant(async (tx) => {
       const c = await tx.userCover.findUnique({ where: { id } });
@@ -330,3 +304,21 @@ export class DealsController {
     return rows.map((r) => ({ ...r, userName: users.get(r.userId) ?? '', coverName: users.get(r.coverUserId) ?? '', isActive: r.startsAt <= now }));
   }
 }
+
+/** Routes of DealsController (Express). */
+export const DealsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new DealsController(get(DbService)) }, (r, c) => {
+  r.post('leads/:id/payments', { perm: 'process.payment' }, (req) => c.record(param(req, 'id'), req.body));
+  r.post('payments/:id/void', { perm: 'process.payment' }, (req) => c.void(param(req, 'id'), req.body));
+  r.get('workspaces/:id/payment-rules', { perm: 'crm.lead.view' }, (req) => c.rules(param(req, 'id')));
+  r.put('workspaces/:id/payment-rules', { perm: 'crm.product.manage' }, (req) => c.saveRules(param(req, 'id'), req.body));
+  r.post('payments/incoming', { perm: 'process.payment' }, (req) => c.incoming(req.body));
+  r.get('leads/:id/team', { perm: 'crm.lead.view' }, (req) => c.team(param(req, 'id')));
+  r.post('leads/:id/team', { perm: 'crm.lead.update' }, (req) => c.addMember(param(req, 'id'), req.body));
+  r.post('leads/:id/team/:memberId/remove', { perm: 'crm.lead.update' }, (req) => c.removeMember(param(req, 'id'), param(req, 'memberId')));
+  r.get('me/availability', {}, () => c.availability());
+  r.put('me/accepting-leads', {}, (req) => c.setMine(req.body));
+  r.put('users/:id/accepting-leads', { perm: 'org.user.manage' }, (req) => c.setUser(param(req, 'id'), req.body));
+  r.get('covers', { perm: 'org.user.view' }, () => c.covers());
+  r.post('covers', {}, (req) => c.createCover(req.body));
+  r.post('covers/:id/cancel', {}, (req) => c.cancelCover(param(req, 'id')));
+});

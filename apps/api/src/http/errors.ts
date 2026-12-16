@@ -1,4 +1,5 @@
-import { HttpException, Logger } from '@nestjs/common';
+import { HttpException } from './exceptions';
+import { Logger } from '../common/logger';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { contextStore } from '../common/context';
@@ -6,7 +7,7 @@ import { contextStore } from '../common/context';
 const log = new Logger('Error');
 
 /**
- * One error shape for every route, Express or Nest: { code, message, details, traceId }.
+ * One error shape for every route: { code, message, details, traceId }.
  * Unknown errors are logged with their stack and answered with a generic 500, so nothing internal leaks.
  */
 export function errorResponse(err: unknown): { status: number; body: Record<string, unknown> } {

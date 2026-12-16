@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
@@ -11,6 +11,7 @@ import { notify } from '../../common/notify';
 import { live } from '../../common/live';
 import { storage } from '../../common/storage';
 import { randomToken } from '../../auth/crypto';
+import { controller, param, query } from '../../http/router';
 
 /**
  * Team chat (slice 5.15). Every person in the organization can chat; what they see follows their access:
@@ -39,12 +40,10 @@ const EDIT_WINDOW_MS = 24 * 3600_000;
 export const jitsiBase = () => process.env.JITSI_BASE_URL || 'https://meet.jit.si';
 export const newJitsiRoom = () => jitsiRoomUrl(jitsiBase(), ctx().tenant?.slug ?? 'ubos', randomToken(12));
 
-@Controller('api/v1/chat')
 export class ChatController {
   constructor(private db: DbService) {}
 
   /** My channels with unread counts. Business-line and team channels are made the first time someone looks. */
-  @Get('channels')
   channels() {
     return this.db.tenant(async (tx) => {
       await this.ensureAutoChannels(tx);
@@ -54,19 +53,16 @@ export class ChatController {
   }
 
   /** Unread messages and mentions, for the menu badge and the Android app. */
-  @Get('unread')
   unread() {
     return this.db.tenant(async (tx) => chatUnread(tx));
   }
 
   /** People I can message or mention: active users of the organization. */
-  @Get('people')
   people() {
     return this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }));
   }
 
-  @Post('channels')
-  createGroup(@Body() body: unknown) {
+  createGroup(body: unknown) {
     const input = parse(NewGroup, body);
     const a = auth();
     if (input.workspaceId && !a.accessibleWorkspaceIds.includes(input.workspaceId)) throw new ForbiddenException({ code: 'WORKSPACE_FORBIDDEN', message: 'No access to this business line' });
@@ -82,8 +78,7 @@ export class ChatController {
   }
 
   /** Rename, change members or archive a group: its creator or a user manager. Anyone may leave a group. */
-  @Patch('channels/:id')
-  editGroup(@Param('id') id: string, @Body() body: unknown) {
+  editGroup(id: string, body: unknown) {
     const input = parse(EditGroup, body);
     const a = auth();
     return this.db.tenant(async (tx) => {
@@ -107,8 +102,7 @@ export class ChatController {
     });
   }
 
-  @Get('channels/:id/members')
-  members(@Param('id') id: string) {
+  members(id: string) {
     return this.db.tenant(async (tx) => {
       const ch = await this.channel(tx, id);
       if (ch.kind !== 'group' && ch.kind !== 'dm') return { members: null, kind: ch.kind }; // open to everyone with access
@@ -119,9 +113,7 @@ export class ChatController {
   }
 
   /** Opens (or starts) a direct conversation with one person. */
-  @Post('dm')
-  @HttpCode(200)
-  dm(@Body() body: unknown) {
+  dm(body: unknown) {
     const { userId } = parse(Dm, body);
     const a = auth();
     if (userId === a.userId) throw new BadRequestException({ code: 'SELF_DM', message: 'Choose someone else' });
@@ -138,9 +130,7 @@ export class ChatController {
   }
 
   /** Opens (or starts) the team's chat about a lead, customer or ticket; only people who can see the record get in. */
-  @Post('record')
-  @HttpCode(200)
-  record(@Body() body: unknown) {
+  record(body: unknown) {
     const { type, id } = parse(RecordChat, body);
     return this.db.tenant(async (tx) => {
       const label = await this.recordLabel(tx, type, id);
@@ -151,8 +141,7 @@ export class ChatController {
     });
   }
 
-  @Get('channels/:id/messages')
-  messages(@Param('id') id: string, @Query() query: unknown) {
+  messages(id: string, query: unknown) {
     const { before, limit } = parse(Page, query);
     return this.db.tenant(async (tx) => {
       const ch = await this.channel(tx, id);
@@ -178,8 +167,7 @@ export class ChatController {
     });
   }
 
-  @Post('channels/:id/messages')
-  send(@Param('id') id: string, @Body() body: unknown) {
+  send(id: string, body: unknown) {
     const input = parse(Send, body);
     return this.db.tenant(async (tx) => {
       const ch = await this.writable(tx, id);
@@ -191,8 +179,7 @@ export class ChatController {
   }
 
   /** Shares a file (raw body; ?name=). Pictures, PDF, office files, audio, MP4; up to 10 MB; stored encrypted. */
-  @Put('channels/:id/files')
-  async upload(@Param('id') id: string, @Query('name') nameQ: string | undefined, @Query('caption') caption: string | undefined, @Req() req: Request) {
+  async upload(id: string, nameQ: string | undefined, caption: string | undefined, req: Request) {
     const mime = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
     const declared = Number(req.headers['content-length'] ?? 0);
     const early = chatFileAllowed(mime, declared || 1);
@@ -210,8 +197,7 @@ export class ChatController {
     });
   }
 
-  @Get('messages/:id/file')
-  async file(@Param('id') id: string, @Res() res: Response) {
+  async file(id: string, res: Response) {
     const m = await this.db.tenant(async (tx) => {
       const row = await tx.chatMessage.findUnique({ where: { id } });
       if (!row?.fileKey || row.removedAt) throw new NotFoundException({ code: 'FILE_NOT_FOUND', message: 'File not found' });
@@ -229,9 +215,7 @@ export class ChatController {
   }
 
   /** Starts a video meeting in the chat: a fresh Jitsi room (free, no account) posted for everyone in it. */
-  @Post('channels/:id/meeting')
-  @HttpCode(200)
-  meeting(@Param('id') id: string) {
+  meeting(id: string) {
     return this.db.tenant(async (tx) => {
       const ch = await this.writable(tx, id);
       const url = newJitsiRoom();
@@ -241,8 +225,7 @@ export class ChatController {
   }
 
   /** Own messages can be corrected for 24 hours. */
-  @Patch('messages/:id')
-  edit(@Param('id') id: string, @Body() body: unknown) {
+  edit(id: string, body: unknown) {
     const input = parse(EditMsg, body);
     return this.db.tenant(async (tx) => {
       const m = await this.ownMessage(tx, id);
@@ -256,9 +239,7 @@ export class ChatController {
   }
 
   /** Removes a message from the chat (own, or anyone's for a user manager). It is kept, hidden, for the record. */
-  @Post('messages/:id/remove')
-  @HttpCode(200)
-  remove(@Param('id') id: string) {
+  remove(id: string) {
     return this.db.tenant(async (tx) => {
       const m = await tx.chatMessage.findUnique({ where: { id } });
       if (!m) throw new NotFoundException({ code: 'MESSAGE_NOT_FOUND', message: 'Message not found' });
@@ -271,9 +252,7 @@ export class ChatController {
     });
   }
 
-  @Post('channels/:id/read')
-  @HttpCode(200)
-  read(@Param('id') id: string) {
+  read(id: string) {
     return this.db.tenant(async (tx) => {
       const ch = await this.channel(tx, id);
       await this.mark(tx, ch.id, new Date());
@@ -459,6 +438,26 @@ export class ChatController {
     return out;
   }
 }
+
+/** Routes of ChatController (Express). */
+export const ChatRoutes = controller({ prefix: 'api/v1/chat', create: (get) => new ChatController(get(DbService)) }, (r, c) => {
+  r.get('channels', {}, () => c.channels());
+  r.get('unread', {}, () => c.unread());
+  r.get('people', {}, () => c.people());
+  r.post('channels', {}, (req) => c.createGroup(req.body));
+  r.patch('channels/:id', {}, (req) => c.editGroup(param(req, 'id'), req.body));
+  r.get('channels/:id/members', {}, (req) => c.members(param(req, 'id')));
+  r.post('dm', { status: 200 }, (req) => c.dm(req.body));
+  r.post('record', { status: 200 }, (req) => c.record(req.body));
+  r.get('channels/:id/messages', {}, (req) => c.messages(param(req, 'id'), query(req)));
+  r.post('channels/:id/messages', {}, (req) => c.send(param(req, 'id'), req.body));
+  r.put('channels/:id/files', {}, (req) => c.upload(param(req, 'id'), query(req, 'name'), query(req, 'caption'), req));
+  r.get('messages/:id/file', { manual: true }, (req, res) => c.file(param(req, 'id'), res));
+  r.post('channels/:id/meeting', { status: 200 }, (req) => c.meeting(param(req, 'id')));
+  r.patch('messages/:id', {}, (req) => c.edit(param(req, 'id'), req.body));
+  r.post('messages/:id/remove', { status: 200 }, (req) => c.remove(param(req, 'id')));
+  r.post('channels/:id/read', { status: 200 }, (req) => c.read(param(req, 'id')));
+});
 
 /** Runs `fn` as if this business line were selected (null = organization view); null when the person has no access to it. */
 async function inWorkspace<T>(workspaceId: string | null, fn: () => Promise<T | null>): Promise<T | null> {

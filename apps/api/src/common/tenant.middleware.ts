@@ -1,5 +1,5 @@
-import { ForbiddenException, HttpException, Injectable, NestMiddleware, NotFoundException } from '@nestjs/common';
-import type { NextFunction, Request, Response } from 'express';
+import { ForbiddenException, HttpException, NotFoundException } from '../http/exceptions';
+import type { Request } from 'express';
 import { DbService } from './db.service';
 import { ctx } from './context';
 
@@ -11,16 +11,9 @@ const ROOT_DOMAINS = ['.ubos.app', '.localhost'];
  *  2. a verified custom domain (crm.acme.com)
  *  3. X-Tenant header (development and the prototype web app on localhost:3000)
  */
-@Injectable()
-export class TenantMiddleware implements NestMiddleware {
+export class TenantMiddleware {
   constructor(private readonly db: DbService) {}
 
-  async use(req: Request, _res: Response, next: NextFunction) {
-    await this.resolve(req);
-    next();
-  }
-
-  /** Shared by the Express routes (as middleware) and the Nest routes. */
   async resolve(req: Request) {
     const host = (req.headers['x-forwarded-host'] as string) ?? req.hostname ?? '';
     let slug: string | undefined;

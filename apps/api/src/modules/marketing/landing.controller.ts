@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Ip, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { cleanClick, confidence, heatCells, LANDING_BLOCK_TYPES, landingVariant, scrollReach, slugify, validateLandingBlocks } from '@ubos/shared';
@@ -6,11 +6,11 @@ import { Prisma, type Tx } from '@ubos/database';
 import { keyedHash } from '../../auth/crypto';
 import { asJson, cleanLandingVariants, cryptoRand, LandingAb, landingVariants, stableJson } from './ab';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
+import { controller, param, query } from '../../http/router';
 
 const Domain = z.string().trim().toLowerCase().regex(/^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/, 'Enter a domain like offers.yourcompany.in').max(200);
 const Page = z.object({
@@ -49,8 +49,6 @@ function firstDepth(vt: string) {
 const pageUrl = (slug: string) => `${webBase()}/lp/${ctx().tenant!.slug}/${slug}`;
 
 /** Landing pages of a business line: blocks, an enquiry form (an existing web form), SEO, publish, views and enquiries. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class LandingPagesController {
   constructor(private db: DbService) {}
 
@@ -60,8 +58,6 @@ export class LandingPagesController {
     return ws;
   }
 
-  @Get('landing-pages/options')
-  @RequirePermission('marketing.manage')
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -70,17 +66,13 @@ export class LandingPagesController {
     });
   }
 
-  @Get('landing-pages')
-  @RequirePermission('marketing.manage')
   list() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => (await tx.landingPage.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { updatedAt: 'desc' } }))
       .map((p) => ({ id: p.id, title: p.title, slug: p.slug, isPublished: p.isPublished, views: p.views, submissions: p.submissions, conversion: p.views ? Math.round((p.submissions / p.views) * 1000) / 10 : 0, url: pageUrl(p.slug), updatedAt: p.updatedAt })));
   }
 
-  @Post('landing-pages')
-  @RequirePermission('marketing.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Page, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -99,15 +91,11 @@ export class LandingPagesController {
     });
   }
 
-  @Get('landing-pages/:id')
-  @RequirePermission('marketing.manage')
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => { const p = await this.find(tx, id); return { ...p, url: pageUrl(p.slug) }; });
   }
 
-  @Patch('landing-pages/:id')
-  @RequirePermission('marketing.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Page.partial(), body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, id);
@@ -140,10 +128,7 @@ export class LandingPagesController {
   }
 
   /** Archived, never deleted (the address stays reserved). */
-  @Post('landing-pages/:id/archive')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  archive(@Param('id') id: string) {
+  archive(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, id);
       await tx.landingPage.update({ where: { id }, data: { isArchived: true, isPublished: false } });
@@ -153,10 +138,7 @@ export class LandingPagesController {
   }
 
   /** Starts an A/B test with the saved versions: results start from zero, visitors are split by the shares. */
-  @Post('landing-pages/:id/ab/start')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  start(@Param('id') id: string) {
+  start(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, id);
       if (p.abActive) throw new BadRequestException({ code: 'AB_RUNNING', message: 'A test is already running' });
@@ -172,10 +154,7 @@ export class LandingPagesController {
   }
 
   /** Ends the test. Choosing B, C or D makes that version the page (its blocks replace A's). */
-  @Post('landing-pages/:id/ab/stop')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  stop(@Param('id') id: string, @Body() body: unknown) {
+  stop(id: string, body: unknown) {
     const input = parse(Stop, body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, id);
@@ -192,9 +171,7 @@ export class LandingPagesController {
   }
 
   /** Test results per version, click heatmap and scroll reach for one version, device and period. */
-  @Get('landing-pages/:id/insights')
-  @RequirePermission('marketing.manage')
-  insights(@Param('id') id: string, @Query() q: unknown) {
+  insights(id: string, q: unknown) {
     const input = parse(Insights, q);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, id);
@@ -238,14 +215,25 @@ export class LandingPagesController {
   }
 }
 
+/** Routes of LandingPagesController (Express). */
+export const LandingPagesRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new LandingPagesController(get(DbService)) }, (r, c) => {
+  r.get('landing-pages/options', { perm: 'marketing.manage' }, () => c.options());
+  r.get('landing-pages', { perm: 'marketing.manage' }, () => c.list());
+  r.post('landing-pages', { perm: 'marketing.manage' }, (req) => c.create(req.body));
+  r.get('landing-pages/:id', { perm: 'marketing.manage' }, (req) => c.one(param(req, 'id')));
+  r.patch('landing-pages/:id', { perm: 'marketing.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('landing-pages/:id/archive', { perm: 'marketing.manage', status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.post('landing-pages/:id/ab/start', { perm: 'marketing.manage', status: 200 }, (req) => c.start(param(req, 'id')));
+  r.post('landing-pages/:id/ab/stop', { perm: 'marketing.manage', status: 200 }, (req) => c.stop(param(req, 'id'), req.body));
+  r.get('landing-pages/:id/insights', { perm: 'marketing.manage' }, (req) => c.insights(param(req, 'id'), query(req)));
+});
+
 /** The published page for visitors (/lp/<org>/<slug>); each look counts as a view. */
-@Controller('public/lp')
 export class PublicLandingController {
   constructor(private db: DbService) {}
 
   /** ?v = the visitor's random id (kept in their browser) so a reload shows the same version of a test. */
-  @Get(':org/:slug')
-  page(@Param('org') org: string, @Param('slug') slug: string, @Ip() ip: string, @Query('v') vid?: string) {
+  page(org: string, slug: string, ip: string, vid?: string) {
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
       const p = await tx.landingPage.findFirst({ where: { slug, isPublished: true, isArchived: false } });
       if (!p) throw new NotFoundException({ code: 'PAGE_NOT_FOUND', message: 'This page is not available' });
@@ -264,9 +252,7 @@ export class PublicLandingController {
   }
 
   /** Clicks (for the heatmap) and how far the visitor scrolled, sent by the page with its signed view token. */
-  @Post(':org/:slug/beacon')
-  @HttpCode(204)
-  beacon(@Param('org') org: string, @Param('slug') slug: string, @Ip() ip: string, @Body() body: unknown) {
+  beacon(org: string, slug: string, ip: string, body: unknown) {
     const input = parse(Beacon, typeof body === 'string' ? safeJson(body) : body);
     rateLimit(`lp-beacon:${ip}`, 60);
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
@@ -289,6 +275,12 @@ export class PublicLandingController {
     }));
   }
 }
+
+/** Routes of PublicLandingController (Express). */
+export const PublicLandingRoutes = controller({ prefix: 'public/lp', create: (get) => new PublicLandingController(get(DbService)) }, (r, c) => {
+  r.get(':org/:slug', {}, (req) => c.page(param(req, 'org'), param(req, 'slug'), req.ip as string, query(req, 'v')));
+  r.post(':org/:slug/beacon', { status: 204 }, (req) => c.beacon(param(req, 'org'), param(req, 'slug'), req.ip as string, req.body));
+});
 
 /** navigator.sendBeacon posts text/plain; parse it ourselves (small, and a bad body is just ignored). */
 function safeJson(s: string): unknown {

@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Ip, Logger, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { normalizeMobile } from '@ubos/shared';
@@ -10,6 +11,7 @@ import { raiseTicket } from '../../common/support-clock';
 import { notify } from '../../common/notify';
 import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit } from '../integration-runtime';
+import { controller, header, param, query } from '../../http/router';
 
 const ListQuery = z.object({ q: z.string().trim().max(100).optional(), category: z.string().trim().max(60).optional(), line: z.string().uuid().optional() });
 const Feedback = z.object({ helpful: z.boolean() });
@@ -22,7 +24,6 @@ const NewTicket = z.object({
  * The public help centre (6.6): published articles marked public, of business lines that switched it on, at
  * /help/<org>. Visitors can search, say whether an article helped, and raise a ticket. No sign-in.
  */
-@Controller('public/help/:org')
 export class PublicHelpController {
   private readonly log = new Logger('HelpCentre');
   constructor(private db: DbService, private mailer: Mailer) {}
@@ -33,8 +34,7 @@ export class PublicHelpController {
     return ws.map((w) => { const s = settings.find((x) => x.workspaceId === w.id)!; return { id: w.id, name: w.name, title: s.helpTitle, intro: s.helpIntro, ticketForm: s.ticketForm }; });
   }
 
-  @Get()
-  home(@Param('org') org: string, @Query() query: unknown) {
+  home(org: string, query: unknown) {
     const q = parse(ListQuery, query);
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
       const lines = await this.lines(tx);
@@ -55,8 +55,7 @@ export class PublicHelpController {
     }));
   }
 
-  @Get('articles/:id')
-  article(@Param('org') org: string, @Param('id') id: string) {
+  article(org: string, id: string) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new NotFoundException({ code: 'ARTICLE_NOT_FOUND', message: 'Article not found' });
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
       const lines = await this.lines(tx);
@@ -68,9 +67,7 @@ export class PublicHelpController {
     }));
   }
 
-  @Post('articles/:id/feedback')
-  @HttpCode(200)
-  feedback(@Param('org') org: string, @Param('id') id: string, @Body() body: unknown, @Ip() ip: string) {
+  feedback(org: string, id: string, body: unknown, ip: string) {
     const { helpful } = parse(Feedback, body);
     return asTenant(this.db, org, (t) => {
       rateLimit(`help-feedback:${t.id}:${ip}`, 20);
@@ -84,9 +81,7 @@ export class PublicHelpController {
   }
 
   /** A question from the help centre becomes a ticket on the customer's record (found by email or mobile, else new). */
-  @Post('tickets')
-  @HttpCode(200)
-  async ticket(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua: string | undefined) {
+  async ticket(org: string, body: unknown, ip: string, ua: string | undefined) {
     const input = parse(NewTicket, body);
     const out = await asTenant(this.db, org, (t) => {
       rateLimit(`help-ticket:${t.id}:${ip}`, 5);
@@ -120,6 +115,14 @@ export class PublicHelpController {
     return { ok: true, number: out.number };
   }
 }
+
+/** Routes of PublicHelpController (Express). */
+export const PublicHelpRoutes = controller({ prefix: 'public/help/:org', create: (get) => new PublicHelpController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('', {}, (req) => c.home(param(req, 'org'), query(req)));
+  r.get('articles/:id', {}, (req) => c.article(param(req, 'org'), param(req, 'id')));
+  r.post('articles/:id/feedback', { status: 200 }, (req) => c.feedback(param(req, 'org'), param(req, 'id'), req.body, req.ip as string));
+  r.post('tickets', { status: 200 }, (req) => c.ticket(param(req, 'org'), req.body, req.ip as string, header(req, 'user-agent')));
+});
 
 /** Article text without Markdown marks, for excerpts. */
 function plain(md: string) {

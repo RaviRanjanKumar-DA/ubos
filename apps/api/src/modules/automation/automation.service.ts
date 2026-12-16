@@ -1,6 +1,6 @@
 import { addToList, removeFromList } from '../../common/lead-lists';
 import { rescoreLead } from '../../common/lead-rules';
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Logger } from '../../common/logger';
 import { firstStep, locate, matchesConditions, nextStep, type FlowGraph, type RuleCondition, LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { contextStore } from '../../common/context';
@@ -24,8 +24,7 @@ const HOUR_MS = Number(process.env.AUTOMATION_HOUR_MS ?? 3_600_000);
  * someone's work: queued events → matching rules; sequences that are due; leads that have gone quiet.
  * Rules that trigger rules stop after three links (no endless loops). Set AUTOMATION_DISABLED=true to pause it.
  */
-@Injectable()
-export class AutomationService implements OnModuleInit, OnModuleDestroy {
+export class AutomationService {
   private readonly log = new Logger('Automation');
   private timer: NodeJS.Timeout | null = null;
   private busy = false;

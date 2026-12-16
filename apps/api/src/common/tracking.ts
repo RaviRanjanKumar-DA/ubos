@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger } from './logger';
 import type { Prisma, Tx } from '@ubos/database';
 import { companyFromEmail, parseGstin, validVisitorId } from '@ubos/shared';
 import { activity } from './lead-ops';

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Logger } from '../../common/logger';
 import { DbService } from '../../common/db.service';
 import { activity } from '../../common/lead-ops';
 import { queueRescore } from '../../common/lead-rules';
@@ -17,7 +17,6 @@ const MAX_CHAIN = 10;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Runs button and question flows on WhatsApp and website chat, and sends scheduled messages. A person replying always takes over. */
-@Injectable()
 export class ChatbotService {
   private readonly log = new Logger('Chatbot');
   constructor(private db: DbService, private wa: WhatsAppService, private messaging: MessagingService) {

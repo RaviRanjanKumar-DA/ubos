@@ -1,27 +1,23 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, NotFoundException, Param, Patch, Post, Res } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { BadRequestException, HttpException, NotFoundException } from '../../http/exceptions';
+import { JwtService } from '../../auth/jwt';
 import type { Response } from 'express';
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { encrypt, randomToken } from '../../auth/crypto';
 import { startState } from './connected.controller';
 import { CalendarService, ReconnectCalendar } from './calendar.service';
 import { CAL, calConfigured, connectCallback, isCalProvider, MAIL, type CalProvider } from './providers';
+import { controller, param } from '../../http/router';
 
 const Patch_ = z.object({ pushTasks: z.boolean() }).strict();
 
 /** Each person connects their own Google or Outlook calendar (5.16). */
-@Controller('api/v1/calendar-sync')
-@RequireFeature('module.crm')
 export class CalendarSyncController {
   constructor(private db: DbService, private jwt: JwtService, private cal: CalendarService) {}
 
-  @Get()
-  @RequirePermission('crm.lead.view')
   list() {
     return this.db.tenant(async (tx) => ({
       providers: { gcal: calConfigured('gcal'), mscal: calConfigured('mscal') },
@@ -29,9 +25,7 @@ export class CalendarSyncController {
     }));
   }
 
-  @Post(':provider/start')
-  @RequirePermission('crm.lead.view')
-  async start(@Param('provider') provider: string, @Res({ passthrough: true }) res: Response) {
+  async start(provider: string, res: Response) {
     if (!isCalProvider(provider)) throw new NotFoundException({ code: 'UNKNOWN_PROVIDER', message: 'Unknown provider' });
     if (!calConfigured(provider)) throw new BadRequestException({ code: 'PROVIDER_NOT_CONFIGURED', message: 'This provider has not been set up on the server yet' });
     const verifier = randomToken(32);
@@ -42,10 +36,7 @@ export class CalendarSyncController {
     return { url: url.toString() };
   }
 
-  @Post(':id/sync')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  async sync(@Param('id') id: string) {
+  async sync(id: string) {
     const a = await this.own(id);
     try { return await this.cal.syncAccount(a.id); }
     catch (e) {
@@ -53,19 +44,14 @@ export class CalendarSyncController {
     }
   }
 
-  @Patch(':id')
-  @RequirePermission('crm.lead.view')
-  async update(@Param('id') id: string, @Body() body: unknown) {
+  async update(id: string, body: unknown) {
     const input = parse(Patch_, body);
     await this.own(id);
     return this.db.tenant((tx) => tx.calendarAccount.update({ where: { id }, data: input, select: { id: true, pushTasks: true } }));
   }
 
   /** UBOS's own events are taken out of the calendar; the tasks in UBOS stay. */
-  @Post(':id/disconnect')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  async disconnect(@Param('id') id: string) {
+  async disconnect(id: string) {
     const a = await this.own(id);
     const removed = await this.cal.removeAll(a);
     await this.db.tenant(async (tx) => {
@@ -81,6 +67,15 @@ export class CalendarSyncController {
     return a;
   }
 }
+
+/** Routes of CalendarSyncController (Express). */
+export const CalendarSyncRoutes = controller({ prefix: 'api/v1/calendar-sync', feature: 'module.crm', create: (get) => new CalendarSyncController(get(DbService), get(JwtService), get(CalendarService)) }, (r, c) => {
+  r.get('', { perm: 'crm.lead.view' }, () => c.list());
+  r.post(':provider/start', { perm: 'crm.lead.view' }, (req, res) => c.start(param(req, 'provider'), res));
+  r.post(':id/sync', { perm: 'crm.lead.view', status: 200 }, (req) => c.sync(param(req, 'id')));
+  r.patch(':id', { perm: 'crm.lead.view' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post(':id/disconnect', { perm: 'crm.lead.view', status: 200 }, (req) => c.disconnect(param(req, 'id')));
+});
 
 /** The browser came back from Google or Microsoft with calendar permission. Called by the shared connect callback. */
 export async function connectCalendar(db: DbService, cal: CalendarService, provider: CalProvider, code: string, verifier: string) {

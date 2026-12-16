@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
+import { Logger } from '../common/logger';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import {
@@ -7,11 +8,11 @@ import {
 } from '@ubos/shared';
 import { Prisma, createSandbox, removeSandbox, type Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { rateLimit } from '../common/rate-limit';
 import { forgetSandbox } from '../common/sandbox-guard';
+import { controller, param, uuid } from '../http/router';
 
 /** One sandbox per organization at a time (each is a full settings copy). */
 const MAX_SANDBOXES = 1;
@@ -32,12 +33,10 @@ const Deploy = z.object({ items: z.array(z.object({ kind: z.enum(KIND_ORDER as [
  * automations, templates, products…) with made-up sample leads. Mail from a sandbox reaches only its own team.
  * Admins compare it with live and deploy chosen changes back (add or change only; nothing in live is deleted).
  */
-@Controller('api/v1/sandbox')
 export class SandboxController {
   constructor(private db: DbService) {}
 
   /** Anyone signed in: is this organization a sandbox? (for the banner on every page). */
-  @Get('info')
   async info() {
     const t = await this.db.platform.tenant.findUniqueOrThrow({ where: { id: tenantId() }, select: { sandboxOfId: true, sandboxExpiresAt: true } });
     if (!t.sandboxOfId) return { sandbox: null };
@@ -45,8 +44,6 @@ export class SandboxController {
     return { sandbox: { liveName: live?.name ?? '', liveSlug: live?.slug ?? '', expiresAt: t.sandboxExpiresAt } };
   }
 
-  @Get()
-  @RequirePermission('org.sandbox.manage', 'ORGANIZATION')
   async list() {
     const me = await this.current();
     if (me.sandboxOfId) return { inSandbox: true, sandboxes: [], limits: SANDBOX_LIMITS, copies: SANDBOX_COPY_LABELS };
@@ -59,9 +56,7 @@ export class SandboxController {
     };
   }
 
-  @Post()
-  @RequirePermission('org.sandbox.manage', 'ORGANIZATION')
-  async create(@Body() body: unknown) {
+  async create(body: unknown) {
     const { sampleLeads } = parse(Create, body ?? {});
     const me = await this.current();
     if (me.sandboxOfId) throw new ForbiddenException({ code: 'IN_SANDBOX', message: 'A sandbox cannot make its own sandbox. Open the live organization.' });
@@ -79,9 +74,7 @@ export class SandboxController {
     return { id: out.tenant.id, slug, expiresAt: out.tenant.sandboxExpiresAt, copied: out.copied, samples: out.samples };
   }
 
-  @Delete(':id')
-  @RequirePermission('org.sandbox.manage', 'ORGANIZATION')
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
+  async remove(id: string) {
     const sb = await this.mine(id);
     await removeSandbox(this.db.platform, sb.id);
     forgetSandbox(sb.id);
@@ -90,18 +83,14 @@ export class SandboxController {
   }
 
   /** Mail the sandbox kept back instead of sending. */
-  @Get(':id/outbox')
-  @RequirePermission('org.sandbox.manage', 'ORGANIZATION')
-  async outbox(@Param('id', ParseUUIDPipe) id: string) {
+  async outbox(id: string) {
     const sb = await this.mine(id);
     const rows = await this.db.platform.sandboxOutbox.findMany({ where: { tenantId: sb.id }, orderBy: { at: 'desc' }, take: 200 });
     return { mails: rows.map((r) => ({ id: r.id, channel: r.channel, to: r.to, subject: r.subject, body: r.body, at: r.at })) };
   }
 
   /** What deploying would add or change in live. */
-  @Get(':id/changes')
-  @RequirePermission('org.sandbox.manage', 'ORGANIZATION')
-  async changes(@Param('id', ParseUUIDPipe) id: string) {
+  async changes(id: string) {
     const sb = await this.mine(id);
     return this.db.platform.$transaction(async (tx) => {
       const plan = await this.plan(tx, sb.id, tenantId());
@@ -113,9 +102,7 @@ export class SandboxController {
   }
 
   /** Applies chosen changes to live, in order (stages, fields, choices, labels, then rules that may use them). */
-  @Post(':id/deploy')
-  @RequirePermission('org.sandbox.manage', 'ORGANIZATION')
-  async deploy(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async deploy(id: string, body: unknown) {
     const { items } = parse(Deploy, body);
     const sb = await this.mine(id);
     rateLimit(`sandbox-deploy:${sb.id}`, 5);
@@ -221,11 +208,21 @@ export class SandboxController {
   }
 }
 
+/** Routes of SandboxController (Express). */
+export const SandboxRoutes = controller({ prefix: 'api/v1/sandbox', create: (get) => new SandboxController(get(DbService)) }, (r, c) => {
+  r.get('info', {}, () => c.info());
+  r.get('', { perm: 'org.sandbox.manage', minScope: 'ORGANIZATION' }, () => c.list());
+  r.post('', { perm: 'org.sandbox.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.delete(':id', { perm: 'org.sandbox.manage', minScope: 'ORGANIZATION' }, (req) => c.remove(uuid(param(req, 'id'))));
+  r.get(':id/outbox', { perm: 'org.sandbox.manage', minScope: 'ORGANIZATION' }, (req) => c.outbox(uuid(param(req, 'id'))));
+  r.get(':id/changes', { perm: 'org.sandbox.manage', minScope: 'ORGANIZATION' }, (req) => c.changes(uuid(param(req, 'id'))));
+  r.post(':id/deploy', { perm: 'org.sandbox.manage', minScope: 'ORGANIZATION' }, (req) => c.deploy(uuid(param(req, 'id')), req.body));
+});
+
 const labelOf = (kind: DeployKind, r: Row) => String((kind === 'field' ? r.label : kind === 'option' ? `${String(r.kind).replace(/_/g, ' ')}: ${String(r.label)}` : r.name) ?? '').slice(0, 120);
 
 /** Removes sandboxes whose time ran out (hourly). */
-@Injectable()
-export class SandboxSweeper implements OnModuleInit, OnModuleDestroy {
+export class SandboxSweeper {
   private readonly log = new Logger('Sandbox');
   private timer: NodeJS.Timeout | null = null;
   constructor(private db: DbService) {}

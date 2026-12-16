@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '../http/exceptions';
 import type { Tx } from '@ubos/database';
 import { ADMIN_ROLE, DATA_SCOPES, DataScope, resolvePermissions } from '@ubos/shared';
 import { auth } from './context';

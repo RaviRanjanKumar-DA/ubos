@@ -1,2 +1,2 @@
 # apps/api
-NestJS REST API (/api/v1). To be built after blueprint approval.
+Express REST API (/api/v1) in TypeScript. Entry: src/main.ts; security layers: src/http/app.ts; routes: src/routes.ts; shared services: src/services.ts.

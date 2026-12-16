@@ -1,6 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException } from './exceptions';
 import express, { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import type { Observable } from 'rxjs';
 import type { DataScope, FeatureKey, PermissionKey } from '@ubos/shared';
 import { expressErrorHandler } from './errors';
 import { handle } from './handle';
@@ -31,12 +30,14 @@ export interface RouteOptions extends RouteRules {
   headers?: Record<string, string>;
   /** The handler writes the reply itself through `res`. */
   manual?: boolean;
-  /** The handler returns an Observable of { type, data } sent as server-sent events. */
+  /** The handler returns an EventStream: server-sent events until the browser disconnects. */
   sse?: boolean;
 }
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'all';
 export type RouteHandler = (req: Request, res: Response) => unknown;
+/** Server-sent events: called with a send function, returns the clean-up to run when the browser disconnects. */
+export type EventStream = (send: (m: { type?: string; data: unknown }) => void) => () => void;
 interface RouteDef { method: Method; path: string; opts: RouteOptions; handler: RouteHandler }
 
 export interface RouteBuilder {
@@ -142,7 +143,7 @@ function reply(d: RouteDef): RequestHandler {
 /** Server-sent events: each { type, data } becomes "event:" + "data:" lines; ends when the browser disconnects. */
 function sse(handler: RouteHandler): RequestHandler {
   return (req, res, next) => {
-    Promise.resolve().then(() => handler(req, res) as Observable<{ type?: string; data: unknown }>).then((stream) => {
+    Promise.resolve().then(() => handler(req, res) as EventStream).then((stream) => {
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate, max-age=0, no-transform');
@@ -154,15 +155,11 @@ function sse(handler: RouteHandler): RequestHandler {
       req.socket.setKeepAlive(true);
       res.write('\n');
       let id = 1;
-      const sub = stream.subscribe({
-        next: (m) => {
-          const data = typeof m.data === 'object' ? JSON.stringify(m.data) : String(m.data);
-          res.write(`${m.type ? `event: ${m.type}\n` : ''}id: ${id++}\n${data.split(/\r?\n/).map((l) => `data: ${l}\n`).join('')}\n`);
-        },
-        error: () => res.end(),
-        complete: () => res.end(),
+      const stop = stream((m) => {
+        const data = typeof m.data === 'object' ? JSON.stringify(m.data) : String(m.data);
+        res.write(`${m.type ? `event: ${m.type}\n` : ''}id: ${id++}\n${data.split(/\r?\n/).map((l) => `data: ${l}\n`).join('')}\n`);
       });
-      req.on('close', () => sub.unsubscribe());
+      req.on('close', stop);
     }).catch(next);
   };
 }

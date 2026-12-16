@@ -1,7 +1,4 @@
-import {
-  BadRequestException, CanActivate, ConflictException, ExecutionContext, HttpException, Injectable,
-  NotFoundException, UnauthorizedException
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, NotFoundException, UnauthorizedException } from '../http/exceptions';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
@@ -24,13 +21,8 @@ import { applyOrderPaid } from './billing-orders';
 import { controller, param } from '../http/router';
 
 /** Platform staff guard: separate cookies and signing secret, so tenant sessions can never reach these routes. */
-@Injectable()
-export class PlatformGuard implements CanActivate {
+export class PlatformGuard {
   constructor(private sessions: SessionService, private db: DbService) {}
-  canActivate(context: ExecutionContext) {
-    return this.check(context.switchToHttp().getRequest<Request>());
-  }
-
   async check(req: Request) {
     const token = this.sessions.tokenFrom(req, 'platform');
     if (!token) throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Login required' });

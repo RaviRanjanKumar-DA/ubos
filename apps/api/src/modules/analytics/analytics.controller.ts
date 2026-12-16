@@ -1,14 +1,14 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DASHBOARD_TEMPLATES, GOAL_METRICS, GROUP_LABELS, METRICS, RANGE_LABELS, WIDGET_LABELS } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { visibleUserIds } from '../../common/people';
 import { aggregate, AuditAccessError, Ctx, followUpList, forecast, funnel, leaderboard, loadLookups, resolveRange, runMetric } from './engine';
+import { controller, param } from '../../http/router';
 
 const RangeKey = z.enum(Object.keys(RANGE_LABELS) as [string, ...string[]]);
 const GroupKey = z.enum(Object.keys(GROUP_LABELS) as [string, ...string[]]);
@@ -66,15 +66,11 @@ const PERIOD_RANGE = { week: 'this_week', month: 'this_month', quarter: 'this_qu
  * Dashboards & analytics. Every number is computed inside the viewer's "View dashboards" scope (own / team /
  * business line / organization), so a shared dashboard shows each person only what they may see.
  */
-@Controller('api/v1')
 export class AnalyticsController {
   constructor(private db: DbService) {}
 
   /** Runs all widgets of a dashboard in one request. */
-  @Post('analytics/batch')
-  @HttpCode(200)
-  @RequirePermission('dashboard.view')
-  batch(@Body() body: unknown) {
+  batch(body: unknown) {
     const input = parse(Batch, body);
     return this.db.tenant(async (tx) => {
       const L = await loadLookups(tx, tenantId());
@@ -112,23 +108,17 @@ export class AnalyticsController {
   }
 
   /** Catalogue for the dashboard builder. */
-  @Get('analytics/catalog')
-  @RequirePermission('dashboard.view')
   catalog() {
     return { metrics: METRICS, groups: GROUP_LABELS, ranges: RANGE_LABELS, widgets: WIDGET_LABELS, templates: DASHBOARD_TEMPLATES };
   }
 
   // ── Goals & targets ──
 
-  @Get('goals')
-  @RequirePermission('dashboard.view')
   goals() {
     return this.db.tenant(async (tx) => this.goalProgress(tx, await loadLookups(tx, tenantId())));
   }
 
-  @Post('goals')
-  @RequirePermission('crm.goal.manage')
-  createGoal(@Body() body: unknown) {
+  createGoal(body: unknown) {
     const input = parse(GoalBody, body);
     if (input.userId && input.teamId) throw new BadRequestException({ code: 'ONE_TARGET', message: 'Set a goal for a person or a team, not both' });
     return this.db.tenant(async (tx) => {
@@ -145,9 +135,7 @@ export class AnalyticsController {
     });
   }
 
-  @Patch('goals/:id')
-  @RequirePermission('crm.goal.manage')
-  updateGoal(@Param('id') id: string, @Body() body: unknown) {
+  updateGoal(id: string, body: unknown) {
     const input = parse(GoalPatch, body);
     return this.db.tenant(async (tx) => {
       const g = await tx.goal.findUnique({ where: { id } });
@@ -207,8 +195,6 @@ export class AnalyticsController {
 
   // ── Saved dashboards ──
 
-  @Get('dashboards')
-  @RequirePermission('dashboard.view')
   list() {
     return this.db.tenant(async (tx) => {
       const me = await this.viewer(tx);
@@ -225,9 +211,7 @@ export class AnalyticsController {
     });
   }
 
-  @Get('dashboards/:id')
-  @RequirePermission('dashboard.view')
-  get(@Param('id') id: string) {
+  get(id: string) {
     if (id.startsWith('tpl:')) {
       const t = DASHBOARD_TEMPLATES.find((x) => x.key === id.slice(4));
       if (!t) throw new NotFoundException({ code: 'DASHBOARD_NOT_FOUND', message: 'Dashboard not found' });
@@ -241,9 +225,7 @@ export class AnalyticsController {
   }
 
   /** Creates a personal dashboard (blank, from a template, or a copy of one you can see). */
-  @Post('dashboards')
-  @RequirePermission('dashboard.view')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(DashboardBody, body);
     return this.db.tenant(async (tx) => {
       const d = await tx.dashboard.create({
@@ -254,9 +236,7 @@ export class AnalyticsController {
     });
   }
 
-  @Patch('dashboards/:id')
-  @RequirePermission('dashboard.view')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(DashboardBody.partial(), body);
     return this.db.tenant(async (tx) => {
       const me = await this.viewer(tx);
@@ -275,9 +255,7 @@ export class AnalyticsController {
   }
 
   /** Publishes a dashboard to roles / teams / business lines / people, sets it as a role's default, locks it. */
-  @Put('dashboards/:id/sharing')
-  @RequirePermission('dashboard.manage')
-  share(@Param('id') id: string, @Body() body: unknown) {
+  share(id: string, body: unknown) {
     const input = parse(Sharing, body);
     return this.db.tenant(async (tx) => {
       const me = await this.viewer(tx);
@@ -310,9 +288,7 @@ export class AnalyticsController {
     });
   }
 
-  @Delete('dashboards/:id')
-  @RequirePermission('dashboard.view')
-  remove(@Param('id') id: string) {
+  remove(id: string) {
     return this.db.tenant(async (tx) => {
       const me = await this.viewer(tx);
       const d = await this.visible(tx, id, me);
@@ -375,3 +351,18 @@ export class AnalyticsController {
     };
   }
 }
+
+/** Routes of AnalyticsController (Express). */
+export const AnalyticsRoutes = controller({ prefix: 'api/v1', create: (get) => new AnalyticsController(get(DbService)) }, (r, c) => {
+  r.post('analytics/batch', { perm: 'dashboard.view', status: 200 }, (req) => c.batch(req.body));
+  r.get('analytics/catalog', { perm: 'dashboard.view' }, () => c.catalog());
+  r.get('goals', { perm: 'dashboard.view' }, () => c.goals());
+  r.post('goals', { perm: 'crm.goal.manage' }, (req) => c.createGoal(req.body));
+  r.patch('goals/:id', { perm: 'crm.goal.manage' }, (req) => c.updateGoal(param(req, 'id'), req.body));
+  r.get('dashboards', { perm: 'dashboard.view' }, () => c.list());
+  r.get('dashboards/:id', { perm: 'dashboard.view' }, (req) => c.get(param(req, 'id')));
+  r.post('dashboards', { perm: 'dashboard.view' }, (req) => c.create(req.body));
+  r.patch('dashboards/:id', { perm: 'dashboard.view' }, (req) => c.update(param(req, 'id'), req.body));
+  r.put('dashboards/:id/sharing', { perm: 'dashboard.manage' }, (req) => c.share(param(req, 'id'), req.body));
+  r.delete('dashboards/:id', { perm: 'dashboard.view' }, (req) => c.remove(param(req, 'id')));
+});

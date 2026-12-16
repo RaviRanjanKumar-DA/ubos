@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request } from 'express';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
@@ -17,7 +17,8 @@ import { BillingLifecycle, platformSettings, usageMonth } from './billing-lifecy
 import { applyOrderPaid, platformGateway } from './billing-orders';
 import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.controller';
 import { encrypt } from '../auth/crypto';
-import { Logger } from '@nestjs/common';
+import { Logger } from '../common/logger';
+import { controller, param, query } from '../http/router';
 
 const Email = z.string().trim().toLowerCase().email().max(160);
 const Slug = z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/, 'Use 3–40 lowercase letters, numbers or dashes');
@@ -35,11 +36,9 @@ async function slugProblem(db: DbService, slug: string) {
 }
 
 /** Self-serve trial signup: an emailed 6-digit code, then the organization is created with a trial. No login is needed. */
-@Controller('public/v1/signup')
 export class SignupController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
-  @Get('config')
   async config() {
     const s = await platformSettings(this.db.platform);
     const plan = await this.db.platform.plan.findUnique({ where: { code: s.trialPlanCode } });
@@ -47,7 +46,6 @@ export class SignupController {
   }
 
   /** Public price list for the website: active licences (per user per month) with their plan's features, and services. */
-  @Get('pricing')
   async pricing() {
     const products = await this.db.platform.platformProduct.findMany({ where: { isActive: true }, orderBy: { position: 'asc' } });
     const plans = new Map((await this.db.platform.plan.findMany({ where: { isPublic: true }, include: { features: true } })).map((p) => [p.code, p]));
@@ -62,8 +60,7 @@ export class SignupController {
     };
   }
 
-  @Get('slug')
-  async slug(@Query('slug') slug: string, @Req() req: Request) {
+  async slug(slug: string, req: Request) {
     rateLimit(`signup-slug:${ipOf(req)}`, 60);
     const ok = Slug.safeParse(slug ?? '');
     if (!ok.success) return { available: false, reason: 'Use 3–40 lowercase letters, numbers or dashes' };
@@ -71,9 +68,7 @@ export class SignupController {
     return { available: !reason, reason };
   }
 
-  @Post('code')
-  @HttpCode(200)
-  async code(@Body() body: unknown, @Req() req: Request) {
+  async code(body: unknown, req: Request) {
     const { email } = parse(z.object({ email: Email }), body);
     rateLimit(`signup-ip:${ipOf(req)}`, 5);
     rateLimit(`signup-mail:${email}`, 3);
@@ -84,8 +79,7 @@ export class SignupController {
     return { sent: true };
   }
 
-  @Post()
-  async signup(@Body() body: unknown, @Req() req: Request) {
+  async signup(body: unknown, req: Request) {
     const input = parse(Signup, body);
     rateLimit(`signup-post:${ipOf(req)}`, 10);
     const p = this.db.platform;
@@ -119,6 +113,15 @@ export class SignupController {
   }
 }
 
+/** Routes of SignupController (Express). */
+export const SignupRoutes = controller({ prefix: 'public/v1/signup', create: (get) => new SignupController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('config', {}, () => c.config());
+  r.get('pricing', {}, () => c.pricing());
+  r.get('slug', {}, (req) => c.slug(query(req, 'slug'), req));
+  r.post('code', { status: 200 }, (req) => c.code(req.body, req));
+  r.post('', {}, (req) => c.signup(req.body, req));
+});
+
 const BillingBody = z.object({
   sellerName: z.string().trim().min(2).max(160), sellerGstin: z.string().trim().toUpperCase().refine((g) => !g || validGstin(g), 'Enter a valid GSTIN').nullable().optional(),
   sellerStateCode: z.string().refine((c) => c in GST_STATES, 'Choose the state'), sellerAddress: z.string().trim().min(5).max(500), sellerEmail: z.string().trim().email().max(160).nullable().optional().or(z.literal('')),
@@ -130,8 +133,6 @@ const SettingsBody = z.object({ signupEnabled: z.boolean(), trialDays: z.number(
 const SubBody = z.object({ planCode: z.string().regex(/^[a-z0-9_]{2,40}$/).optional(), licences: z.number().int().min(1).max(100_000).optional(), endsOn: z.string().refine(isDay, 'Enter a date').optional(), reason: z.string().trim().min(3).max(200) });
 
 /** Platform Owner: signup and trial settings, changing a customer's subscription by hand, running the lifecycle, usage. */
-@Controller('platform/v1')
-@UseGuards(PlatformGuard)
 export class PlatformBillingController {
   constructor(private db: DbService, private lifecycle: BillingLifecycle) {}
 
@@ -139,15 +140,13 @@ export class PlatformBillingController {
     return appendAudit(this.db.platform, { tenantId, actorType: 'platform_user', actorId: ctx().platformUserId, ip: ctx().ip, entity: 'platform', entityId, action, oldValue, newValue });
   }
 
-  @Get('settings')
   async settings() {
     const { razorpaySecretEnc, razorpayWebhookSecretEnc, ...rest } = await platformSettings(this.db.platform);
     return { ...rest, hasRazorpaySecret: !!razorpaySecretEnc, hasWebhookSecret: !!razorpayWebhookSecretEnc };
   }
 
   /** UBOS's own invoice details and Razorpay account. Secrets are write-only: blank keeps the saved one. */
-  @Put('settings/billing')
-  async saveBilling(@Body() body: unknown) {
+  async saveBilling(body: unknown) {
     const input = parse(BillingBody, body);
     if (input.sellerGstin && input.sellerGstin.slice(0, 2) !== input.sellerStateCode) throw new BadRequestException({ code: 'GSTIN_STATE', message: 'The GSTIN belongs to a different state' });
     const data = {
@@ -162,22 +161,19 @@ export class PlatformBillingController {
     return this.settings();
   }
 
-  @Get('invoices')
   async invoices() {
     const rows = await this.db.platform.platformInvoice.findMany({ orderBy: { issuedAt: 'desc' }, take: 300, select: { id: true, number: true, tenantId: true, totalPaise: true, gstPaise: true, issuedAt: true, status: true, orderId: true } });
     const tenants = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.tenantId))] } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
     return rows.map((r) => ({ ...r, tenant: tenants.get(r.tenantId) ?? null }));
   }
 
-  @Get('invoices/:id')
-  async invoice(@Param('id') id: string) {
+  async invoice(id: string) {
     const inv = await this.db.platform.platformInvoice.findUnique({ where: { id } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return invoiceView(inv);
   }
 
-  @Put('settings')
-  async saveSettings(@Body() body: unknown) {
+  async saveSettings(body: unknown) {
     const input = parse(SettingsBody, body);
     if (!(await this.db.platform.plan.findUnique({ where: { code: input.trialPlanCode } }))) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Unknown plan' });
     const old = await platformSettings(this.db.platform);
@@ -187,8 +183,7 @@ export class PlatformBillingController {
   }
 
   /** Extend a trial, give licences or move a customer to another plan by hand (with a reason, audited). */
-  @Patch('tenants/:id/subscription')
-  async subscription(@Param('id') id: string, @Body() body: unknown) {
+  async subscription(id: string, body: unknown) {
     const input = parse(SubBody, body);
     const p = this.db.platform;
     const sub = await p.subscription.findFirst({ where: { tenantId: id }, orderBy: { currentPeriodEnd: 'desc' } });
@@ -206,12 +201,9 @@ export class PlatformBillingController {
     return { ok: true, status: (await p.tenant.findUniqueOrThrow({ where: { id } })).status };
   }
 
-  @Post('billing/run')
-  @HttpCode(200)
   run() { return this.lifecycle.run(true); }
 
-  @Get('tenants/:id/usage')
-  async usage(@Param('id') id: string, @Query('month') month?: string) {
+  async usage(id: string, month?: string) {
     const m = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : istClock(new Date()).day.slice(0, 7);
     const p = this.db.platform;
     const t = await p.tenant.findUnique({ where: { id }, include: { subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 } } });
@@ -222,17 +214,26 @@ export class PlatformBillingController {
   }
 }
 
+/** Routes of PlatformBillingController (Express). */
+export const PlatformBillingRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new PlatformBillingController(get(DbService), get(BillingLifecycle)) }, (r, c) => {
+  r.get('settings', {}, () => c.settings());
+  r.put('settings/billing', {}, (req) => c.saveBilling(req.body));
+  r.get('invoices', {}, () => c.invoices());
+  r.get('invoices/:id', {}, (req) => c.invoice(param(req, 'id')));
+  r.put('settings', {}, (req) => c.saveSettings(req.body));
+  r.patch('tenants/:id/subscription', {}, (req) => c.subscription(param(req, 'id'), req.body));
+  r.post('billing/run', { status: 200 }, () => c.run());
+  r.get('tenants/:id/usage', {}, (req) => c.usage(param(req, 'id'), query(req, 'month')));
+});
+
 interface RzpEvent { event?: string; payload?: { payment_link?: { entity?: { id?: string } }; payment?: { entity?: { id?: string; amount?: number } } } }
 
 /** Razorpay webhooks for UBOS's own account: a paid link applies its order. Signed with the webhook secret; repeats change nothing. */
-@Controller('public/v1/razorpay')
 export class PlatformRazorpayWebhook {
   private readonly log = new Logger('PlatformRazorpay');
   constructor(private db: DbService) {}
 
-  @Post()
-  @HttpCode(200)
-  async receive(@Req() req: Request, @Body() body: RzpEvent) {
+  async receive(req: Request, body: RzpEvent) {
     const g = await platformGateway(this.db.platform);
     const raw = (req as { rawBody?: Buffer }).rawBody, sig = req.headers['x-razorpay-signature'];
     const want = g?.webhookSecret && raw ? Buffer.from(createHmac('sha256', g.webhookSecret).update(raw).digest('hex')) : null;
@@ -254,3 +255,8 @@ export class PlatformRazorpayWebhook {
     return { ok: true, applied: r.applied };
   }
 }
+
+/** Routes of PlatformRazorpayWebhook (Express). */
+export const PlatformRazorpayWebhookRoutes = controller({ prefix: 'public/v1/razorpay', create: (get) => new PlatformRazorpayWebhook(get(DbService)) }, (r, c) => {
+  r.post('', { status: 200 }, (req) => c.receive(req, req.body));
+});

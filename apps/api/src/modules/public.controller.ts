@@ -1,5 +1,5 @@
 import { RazorpayWebhooks } from './finance/payment-links';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Ip, NotFoundException, Param, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../http/exceptions';
 import { timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { DUPLICATE_MODES, normalizeMobile, type ApiScope, type DuplicateMode, LIVE_TENANT_STATUSES } from '@ubos/shared';
@@ -14,6 +14,7 @@ import { WhatsAppService } from './whatsapp/whatsapp.service';
 import { MessagingService } from './messaging/messaging.service';
 import { privacySettings, recordConsent } from '../common/consent';
 import { landingVariants } from './marketing/ab';
+import { controller, header, param, query } from '../http/router';
 
 const CATALOGUE_NAMES: Record<string, string> = {}; // filled by IntegrationsController at startup (display names for "via")
 export const registerIntegrationNames = (names: Record<string, string>) => Object.assign(CATALOGUE_NAMES, names);
@@ -25,13 +26,11 @@ const pickHeaders = (h: Record<string, unknown>) => Object.fromEntries(['content
  * Inbound webhooks for lead sources: POST /hooks/<org>/<integration>/<secret token>. The body is mapped with the
  * integration's saved field mapping and duplicate rule. Responds 200 with one result per record.
  */
-@Controller('hooks')
 export class HooksController {
   constructor(private db: DbService, private intake: IntakeService, private calling: CallingService, private wa: WhatsAppService, private messaging: MessagingService, private razorpay: RazorpayWebhooks) {}
 
   /** Meta's webhook check: echoes hub.challenge when the verify token is this integration's token. */
-  @Get(':slug/:key/:token')
-  verify(@Param('slug') slug: string, @Param('key') key: string, @Param('token') token: string, @Query('hub.verify_token') vt?: string, @Query('hub.challenge') challenge?: string) {
+  verify(slug: string, key: string, token: string, vt?: string, challenge?: string) {
     return asTenant(this.db, slug, async () => {
       const conn = await this.db.tenant((tx) => tx.integrationConnection.findFirst({ where: { key, workspaceId: null } }));
       const cfg = readConfig(conn?.configEncrypted);
@@ -40,9 +39,7 @@ export class HooksController {
     });
   }
 
-  @Post(':slug/:key/:token')
-  @HttpCode(200)
-  receive(@Param('slug') slug: string, @Param('key') key: string, @Param('token') token: string, @Body() body: unknown, @Headers() headers: Record<string, unknown>, @Req() req: unknown) {
+  receive(slug: string, key: string, token: string, body: unknown, headers: Record<string, unknown>, req: unknown) {
     return asTenant(this.db, slug, async (t) => {
       rateLimit(`hook:${t.id}:${key}`, 300);
       const conn = await this.db.tenant((tx) => tx.integrationConnection.findFirst({ where: { key, workspaceId: null } }));
@@ -85,13 +82,17 @@ export class HooksController {
   }
 }
 
+/** Routes of HooksController (Express). */
+export const HooksRoutes = controller({ prefix: 'hooks', create: (get) => new HooksController(get(DbService), get(IntakeService), get(CallingService), get(WhatsAppService), get(MessagingService), get(RazorpayWebhooks)) }, (r, c) => {
+  r.get(':slug/:key/:token', {}, (req) => c.verify(param(req, 'slug'), param(req, 'key'), param(req, 'token'), query(req, 'hub.verify_token'), query(req, 'hub.challenge')));
+  r.post(':slug/:key/:token', { status: 200 }, (req) => c.receive(param(req, 'slug'), param(req, 'key'), param(req, 'token'), req.body, header(req), req));
+});
+
 /** Hosted web forms: the page reads the form, the visitor submits it. No sign-in; spam is limited by IP and a honeypot. */
-@Controller('public/forms')
 export class PublicFormsController {
   constructor(private db: DbService, private intake: IntakeService) {}
 
-  @Get(':slug/:form')
-  form(@Param('slug') slug: string, @Param('form') formSlug: string) {
+  form(slug: string, formSlug: string) {
     return asTenant(this.db, slug, async (t) => {
       const f = await this.db.tenant((tx) => tx.leadForm.findFirst({ where: { slug: formSlug, isArchived: false } }));
       if (!f || !f.isActive) throw new NotFoundException({ code: 'FORM_NOT_FOUND', message: 'This form is not available' });
@@ -107,9 +108,7 @@ export class PublicFormsController {
     });
   }
 
-  @Post(':slug/:form')
-  @HttpCode(200)
-  submit(@Param('slug') slug: string, @Param('form') formSlug: string, @Body() body: Record<string, unknown>, @Ip() ip: string, @Headers() headers: Record<string, unknown>) {
+  submit(slug: string, formSlug: string, body: Record<string, unknown>, ip: string, headers: Record<string, unknown>) {
     return asTenant(this.db, slug, async (t) => {
       rateLimit(`form:${t.id}:${ip}`, 10);
       const f = await this.db.tenant((tx) => tx.leadForm.findFirst({ where: { slug: formSlug, isArchived: false } }));
@@ -160,6 +159,12 @@ export class PublicFormsController {
   }
 }
 
+/** Routes of PublicFormsController (Express). */
+export const PublicFormsRoutes = controller({ prefix: 'public/forms', create: (get) => new PublicFormsController(get(DbService), get(IntakeService)) }, (r, c) => {
+  r.get(':slug/:form', {}, (req) => c.form(param(req, 'slug'), param(req, 'form')));
+  r.post(':slug/:form', { status: 200 }, (req) => c.submit(param(req, 'slug'), param(req, 'form'), req.body, req.ip as string, header(req)));
+});
+
 interface KeyCtx { id: string; tenantId: string; workspaceId: string | null; scopes: string[]; createdById: string }
 
 const PublicLead = z.object({
@@ -174,17 +179,14 @@ const ListQuery = z.object({ updatedSince: z.coerce.date().optional(), limit: z.
  * Public REST API for other systems: `Authorization: Bearer ubos_…` (an organization API key with scopes).
  * Keys limited to one business line only see and create leads there. 120 requests a minute per key.
  */
-@Controller('public/v1')
 export class PublicApiController {
   constructor(private db: DbService, private intake: IntakeService) {}
 
-  @Get('me')
-  me(@Headers('authorization') authz: string) {
+  me(authz: string) {
     return this.withKey(authz, null, async (k) => ({ organization: ctx().tenant!.name, key: { id: k.id, scopes: k.scopes, workspaceId: k.workspaceId } }));
   }
 
-  @Get('workspaces')
-  workspaces(@Headers('authorization') authz: string) {
+  workspaces(authz: string) {
     return this.withKey(authz, 'meta:read', (k) => this.db.tenant(async (tx) => {
       const ws = await tx.workspace.findMany({ where: { isArchived: false, ...(k.workspaceId ? { id: k.workspaceId } : {}) }, include: { pipelines: { include: { stages: { orderBy: { position: 'asc' } } } }, fields: { where: { isArchived: false } }, options: { where: { isArchived: false } } } });
       return ws.map((w) => ({
@@ -198,8 +200,7 @@ export class PublicApiController {
     }));
   }
 
-  @Post('leads')
-  createLead(@Headers('authorization') authz: string, @Headers('idempotency-key') idem: string | undefined, @Body() body: unknown) {
+  createLead(authz: string, idem: string | undefined, body: unknown) {
     return this.withKey(authz, 'leads:write', async (k) => {
       const input = parse(PublicLead, body);
       const ws = k.workspaceId ?? input.workspaceId;
@@ -216,8 +217,7 @@ export class PublicApiController {
     });
   }
 
-  @Get('leads')
-  leads(@Headers('authorization') authz: string, @Query() query: unknown) {
+  leads(authz: string, query: unknown) {
     return this.withKey(authz, 'leads:read', (k) => this.db.tenant(async (tx) => {
       const q = parse(ListQuery, query);
       if (k.workspaceId && q.workspaceId && q.workspaceId !== k.workspaceId) throw new ForbiddenException({ code: 'WORKSPACE_FORBIDDEN', message: 'This key is limited to another business line' });
@@ -230,8 +230,7 @@ export class PublicApiController {
     }));
   }
 
-  @Get('leads/:id')
-  lead(@Headers('authorization') authz: string, @Param('id') id: string) {
+  lead(authz: string, id: string) {
     return this.withKey(authz, 'leads:read', (k) => this.db.tenant(async (tx) => {
       const l = await tx.lead.findFirst({ where: { id, ...(k.workspaceId ? { workspaceId: k.workspaceId } : {}) }, include: { customer: true } });
       if (!l) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -241,8 +240,7 @@ export class PublicApiController {
     }));
   }
 
-  @Patch('leads/:id')
-  update(@Headers('authorization') authz: string, @Param('id') id: string, @Body() body: unknown) {
+  update(authz: string, id: string, body: unknown) {
     return this.withKey(authz, 'leads:write', (k) => this.db.tenant(async (tx) => {
       const input = parse(PublicPatch, body);
       const l = await tx.lead.findFirst({ where: { id, ...(k.workspaceId ? { workspaceId: k.workspaceId } : {}) } });
@@ -270,8 +268,7 @@ export class PublicApiController {
     }));
   }
 
-  @Get('customers')
-  customers(@Headers('authorization') authz: string, @Query('mobile') mobile?: string, @Query('email') email?: string) {
+  customers(authz: string, mobile?: string, email?: string) {
     return this.withKey(authz, 'customers:read', () => this.db.tenant(async (tx) => {
       const m = mobile ? normalizeMobile(mobile) : null;
       if (!m && !email) throw new BadRequestException({ code: 'QUERY_REQUIRED', message: 'Search by mobile or email' });
@@ -315,3 +312,14 @@ export class PublicApiController {
     return fn({ id: key.id, tenantId: key.tenantId, workspaceId: key.workspaceId, scopes: key.scopes, createdById: key.createdById });
   }
 }
+
+/** Routes of PublicApiController (Express). */
+export const PublicApiRoutes = controller({ prefix: 'public/v1', create: (get) => new PublicApiController(get(DbService), get(IntakeService)) }, (r, c) => {
+  r.get('me', {}, (req) => c.me(header(req, 'authorization')));
+  r.get('workspaces', {}, (req) => c.workspaces(header(req, 'authorization')));
+  r.post('leads', {}, (req) => c.createLead(header(req, 'authorization'), header(req, 'idempotency-key'), req.body));
+  r.get('leads', {}, (req) => c.leads(header(req, 'authorization'), query(req)));
+  r.get('leads/:id', {}, (req) => c.lead(header(req, 'authorization'), param(req, 'id')));
+  r.patch('leads/:id', {}, (req) => c.update(header(req, 'authorization'), param(req, 'id'), req.body));
+  r.get('customers', {}, (req) => c.customers(header(req, 'authorization'), query(req, 'mobile'), query(req, 'email')));
+});

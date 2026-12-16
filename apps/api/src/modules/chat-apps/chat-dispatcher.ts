@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Logger } from '../../common/logger';
 import { validChatWebhook, type ChatProvider } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { isDevMode } from '../../common/env';
@@ -17,8 +17,7 @@ export const chatStandin = () => (isDevMode() ? process.env.CHAT_STANDIN_URL?.re
  * checked again before sending; failures retry with back-off; 20 failures in a row pause the channel's alerts until
  * someone saves its address again.
  */
-@Injectable()
-export class ChatDispatcher implements OnModuleInit, OnModuleDestroy {
+export class ChatDispatcher {
   private readonly log = new Logger('ChatAlerts');
   private timer: NodeJS.Timeout | null = null;
   private busy = false;

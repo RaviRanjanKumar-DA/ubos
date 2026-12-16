@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Res } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { assertInstallAllows, installFreeUsers } from '../common/self-host';
 import { istDate } from '../common/ist';
 import type { Response } from 'express';
@@ -7,12 +7,12 @@ import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { ADMIN_ROLE, DataScope, normalizeMobile, toCsv } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { activeAdminCount, assertCanGrant, lastAdminError, assertCanManageUser } from '../common/role-guards';
 import { randomToken } from '../auth/crypto';
 import { Mailer } from '../auth/mailer';
+import { controller, param } from '../http/router';
 
 const RoleAssignment = z.object({
   roleId: z.string().uuid(),
@@ -44,13 +44,10 @@ const BulkUsers = z.object({
 
 type Assignment = z.infer<typeof RoleAssignment>;
 
-@Controller('api/v1/users')
 export class UsersController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
   /** Organization-wide viewers see everyone; workspace-level viewers see people working in their workspace. */
-  @Get()
-  @RequirePermission('org.user.view')
   list() {
     const a = auth();
     return this.db.tenant(async (tx) => {
@@ -83,9 +80,7 @@ export class UsersController {
     });
   }
 
-  @Post()
-  @RequirePermission('org.user.manage', 'ORGANIZATION')
-  async create(@Body() body: unknown) {
+  async create(body: unknown) {
     const input = parse(CreateUser, body);
     const org = ctx().tenant!;
     const result = await this.db.tenant(async (tx) => {
@@ -130,9 +125,7 @@ export class UsersController {
     return { id: result.user.id, temporaryPassword: result.temporaryPassword, inviteSent };
   }
 
-  @Patch(':id')
-  @RequirePermission('org.user.manage', 'ORGANIZATION')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(UpdateUser, body);
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id } });
@@ -172,8 +165,6 @@ export class UsersController {
 
   /** Replaces all of a user's role assignments (each for one workspace or the whole organization). */
   /** Licence usage for the Users page: bought, used, free, plan and expiry. */
-  @Get('licences')
-  @RequirePermission('org.user.view')
   licences() {
     return this.db.tenant(async (tx) => {
       const sub = await tx.subscription.findFirst({ where: { status: { in: ['active', 'trialing'] } }, include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } });
@@ -186,9 +177,7 @@ export class UsersController {
   }
 
   /** CSV of the users the viewer can see. */
-  @Get('export')
-  @RequirePermission('org.user.view', 'ORGANIZATION')
-  async export(@Res() res: Response) {
+  async export(res: Response) {
     const rows = await this.db.tenant(async (tx) => {
       const users = await tx.user.findMany({
         orderBy: { name: 'asc' },
@@ -217,10 +206,7 @@ export class UsersController {
    * dryRun=true only checks; dryRun=false creates the valid rows. Invitations replace temporary passwords here:
    * people sign in with "Email me a code" and set their password.
    */
-  @Post('bulk')
-  @HttpCode(200)
-  @RequirePermission('org.user.manage', 'ORGANIZATION')
-  bulk(@Body() body: unknown) {
+  bulk(body: unknown) {
     const input = parse(BulkUsers, body);
     const org = ctx().tenant!;
     return this.db.tenant(async (tx) => {
@@ -290,9 +276,7 @@ export class UsersController {
     });
   }
 
-  @Put(':id/roles')
-  @RequirePermission('org.user.manage', 'ORGANIZATION')
-  setRoles(@Param('id') id: string, @Body() body: unknown) {
+  setRoles(id: string, body: unknown) {
     const { roles } = parse(SetRoles, body);
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id }, include: { roles: { include: { role: true } } } });
@@ -407,3 +391,14 @@ export class UsersController {
     });
   }
 }
+
+/** Routes of UsersController (Express). */
+export const UsersRoutes = controller({ prefix: 'api/v1/users', create: (get) => new UsersController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('', { perm: 'org.user.view' }, () => c.list());
+  r.post('', { perm: 'org.user.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.patch(':id', { perm: 'org.user.manage', minScope: 'ORGANIZATION' }, (req) => c.update(param(req, 'id'), req.body));
+  r.get('licences', { perm: 'org.user.view' }, () => c.licences());
+  r.get('export', { perm: 'org.user.view', minScope: 'ORGANIZATION', manual: true }, (_req, res) => c.export(res));
+  r.post('bulk', { perm: 'org.user.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.bulk(req.body));
+  r.put(':id/roles', { perm: 'org.user.manage', minScope: 'ORGANIZATION' }, (req) => c.setRoles(param(req, 'id'), req.body));
+});

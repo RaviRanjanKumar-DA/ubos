@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Headers, HttpCode, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Req, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AGENT_LIMITS, VOICE_LANGUAGES, agentDayStart, cleanAnswers, inCallingHours, nextCallingTime, type AgentVoice } from '@ubos/shared';
@@ -17,6 +18,7 @@ import { asTenant, rateLimit } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
 import { ToolError } from '../mcp/mcp-tools';
 import { signature } from '../marketplace/app-runtime';
+import { controller, header, param } from '../../http/router';
 
 const DAY = 86_400_000;
 /** Tests only (never in production): place calls at any hour. */
@@ -60,8 +62,7 @@ export const verifyVoiceSignature = verifySigned;
  * the number, the greeting and questions, and a result URL; it calls back with the outcome (signed with the same key).
  * A sandbox never dials: the call is kept in its outbox.
  */
-@Injectable()
-export class VoiceDialer implements OnModuleInit, OnModuleDestroy {
+export class VoiceDialer {
   private readonly log = new Logger('VoiceDialer');
   private timer: NodeJS.Timeout | null = null;
   private busy = false;
@@ -136,13 +137,10 @@ const Result = z.object({
 });
 
 /** The voice provider reports a finished call here. Signed with the organization's voice key; each call reports once. */
-@Controller('public/voice-agent/:org/:id')
 export class VoiceResultController {
   constructor(private db: DbService) {}
 
-  @Post()
-  @HttpCode(200)
-  async result(@Param('org') org: string, @Param('id') id: string, @Req() req: Request & { rawBody?: Buffer }, @Headers('x-ubos-signature') sig: string | undefined, @Body() body: unknown) {
+  async result(org: string, id: string, req: Request & { rawBody?: Buffer }, sig: string | undefined, body: unknown) {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return asTenant(this.db, org, async (t) => {
       rateLimit(`voice-ip:${ctx().ip ?? 'unknown'}`, 120);
@@ -178,3 +176,8 @@ export class VoiceResultController {
     });
   }
 }
+
+/** Routes of VoiceResultController (Express). */
+export const VoiceResultRoutes = controller({ prefix: 'public/voice-agent/:org/:id', create: (get) => new VoiceResultController(get(DbService)) }, (r, c) => {
+  r.post('', { status: 200 }, (req) => c.result(param(req, 'org'), param(req, 'id'), req, header(req, 'x-ubos-signature'), req.body));
+});

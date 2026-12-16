@@ -1,4 +1,5 @@
-import { HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { HttpException, NotFoundException } from '../http/exceptions';
+import { Logger } from '../common/logger';
 import { createHash, createHmac } from 'crypto';
 import { DUPLICATE_MODES, parseCsv, type DuplicateMode, LIVE_TENANT_STATUSES, attributionFrom } from '@ubos/shared';
 import { DbService } from '../common/db.service';
@@ -35,7 +36,6 @@ export async function asTenant<T>(db: DbService, slug: string, fn: (t: TenantInf
  * inbox (its own transaction, so nothing is lost if processing fails), then processed through lead intake, and the
  * inbox row gets the outcome. A record with an id the sender already sent is not processed twice.
  */
-@Injectable()
 export class IntakeService {
   constructor(private db: DbService) {}
 
@@ -156,8 +156,7 @@ const MAX_ATTEMPTS = 6;
  * `X-UBOS-Signature: t=<unix>,v1=<hmac-sha256(secret, "<t>.<body>")>`. Failures retry with back-off; a subscription
  * that keeps failing (20 in a row) is paused. Runs as the system across organizations (platform connection).
  */
-@Injectable()
-export class WebhookDispatcher implements OnModuleInit, OnModuleDestroy {
+export class WebhookDispatcher {
   private readonly log = new Logger('Webhooks');
   private timer: NodeJS.Timeout | null = null;
   private busy = false;

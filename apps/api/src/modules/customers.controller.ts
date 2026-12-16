@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
@@ -6,13 +6,13 @@ import { normalizeMobile, parseGstin, validGstin, LANGUAGE_CODES, type LanguageC
 import { enrichChanges, gstLookup } from '../common/tracking';
 import { assertCurrency } from '../common/currency';
 import { DbService } from '../common/db.service';
-import { RequirePermission, RequireFeature } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { maskPan, PAN_PATTERN } from '../common/customers';
 import { encrypt, keyedHash } from '../auth/crypto';
 import { contact, contacts, fieldAccess } from '../common/field-access';
+import { controller, param, query } from '../http/router';
 
 const ListQuery = z.object({ q: z.string().trim().max(100).optional() });
 const UpdateCustomer = z.object({
@@ -41,14 +41,10 @@ type Mover = { findMany(a: { where: object; select: { id: true } }): Promise<{ i
 const mover = (tx: Tx, k: Follower) => (tx as unknown as Record<Follower, Mover>)[k];
 
 /** Customer Master: one record per person across all business lines, duplicates, merge and Customer 360°. */
-@Controller('api/v1/customers')
-@RequireFeature('module.crm')
 export class CustomersController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('crm.customer.view')
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const { q } = parse(ListQuery, query);
     return this.db.tenant(async (tx) => {
       const where = await this.visibleWhere(tx);
@@ -81,8 +77,6 @@ export class CustomersController {
   }
 
   /** Pairs of customers that look like the same person. Exact = same email / PAN / number; possible = similar name. */
-  @Get('duplicates')
-  @RequirePermission('crm.customer.merge', 'ORGANIZATION')
   duplicates() {
     return this.db.tenant(async (tx) => {
       const exact = await tx.$queryRaw<Pair[]>`
@@ -133,10 +127,7 @@ export class CustomersController {
     });
   }
 
-  @Post('duplicates/dismiss')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.merge', 'ORGANIZATION')
-  dismiss(@Body() body: unknown) {
+  dismiss(body: unknown) {
     const { aId, bId } = parse(DismissBody, body);
     const [a, b] = [aId, bId].sort();
     return this.db.tenant(async (tx) => {
@@ -152,9 +143,7 @@ export class CustomersController {
   }
 
   /** Customer 360°: profile, every lead the user may see across business lines, and the activity timeline. */
-  @Get(':id')
-  @RequirePermission('crm.customer.view')
-  async get(@Param('id') id: string) {
+  async get(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.visibleCustomer(tx, id);
       const leadScope = await scopeFilter(tx, 'crm.customer.view');
@@ -213,10 +202,7 @@ export class CustomersController {
    * GSTIN, and legal name, trade name, status and address from the GST lookup provider when one is set up. Only blank
    * fields are filled; the GST status is refreshed each time.
    */
-  @Post(':id/enrich')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.update')
-  async enrich(@Param('id') id: string) {
+  async enrich(id: string) {
     const c = await this.db.tenant((tx) => this.visibleCustomer(tx, id));
     const g = parseGstin(c.gstin);
     const lookup = g.valid ? await gstLookup(g.gstin) : null;
@@ -234,9 +220,7 @@ export class CustomersController {
     });
   }
 
-  @Patch(':id')
-  @RequirePermission('crm.customer.update')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(UpdateCustomer, body);
     return this.db.tenant(async (tx) => {
       const c = await this.visibleCustomer(tx, id);
@@ -314,10 +298,7 @@ export class CustomersController {
    * Merges `duplicateId` into `primaryId`: leads and packages move, empty details are filled from the duplicate,
    * its numbers become alternate numbers. The duplicate is kept (marked merged) so the merge can be undone.
    */
-  @Post('merge')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.merge', 'ORGANIZATION')
-  merge(@Body() body: unknown) {
+  merge(body: unknown) {
     const { primaryId, duplicateId, reason } = parse(MergeBody, body);
     if (primaryId === duplicateId) throw new BadRequestException({ code: 'SAME_CUSTOMER', message: 'Choose two different customers' });
     return this.db.tenant(async (tx) => {
@@ -369,10 +350,7 @@ export class CustomersController {
   }
 
   /** Reverses a merge: the duplicate comes back with the leads that were moved and copied details are removed. */
-  @Post('merges/:mergeId/undo')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.merge', 'ORGANIZATION')
-  undo(@Param('mergeId') mergeId: string) {
+  undo(mergeId: string) {
     return this.db.tenant(async (tx) => {
       const m = await tx.customerMerge.findUnique({ where: { id: mergeId } });
       if (!m) throw new NotFoundException({ code: 'MERGE_NOT_FOUND', message: 'Merge not found' });
@@ -436,3 +414,15 @@ export class CustomersController {
     if (other) throw new ConflictException({ code: 'MOBILE_BELONGS_TO_OTHER', message: `This number is already on customer ${other.code}. Merge the two records instead.` });
   }
 }
+
+/** Routes of CustomersController (Express). */
+export const CustomersRoutes = controller({ prefix: 'api/v1/customers', feature: 'module.crm', create: (get) => new CustomersController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'crm.customer.view' }, (req) => c.list(query(req)));
+  r.get('duplicates', { perm: 'crm.customer.merge', minScope: 'ORGANIZATION' }, () => c.duplicates());
+  r.post('duplicates/dismiss', { perm: 'crm.customer.merge', minScope: 'ORGANIZATION', status: 200 }, (req) => c.dismiss(req.body));
+  r.get(':id', { perm: 'crm.customer.view' }, (req) => c.get(param(req, 'id')));
+  r.post(':id/enrich', { perm: 'crm.customer.update', status: 200 }, (req) => c.enrich(param(req, 'id')));
+  r.patch(':id', { perm: 'crm.customer.update' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('merge', { perm: 'crm.customer.merge', minScope: 'ORGANIZATION', status: 200 }, (req) => c.merge(req.body));
+  r.post('merges/:mergeId/undo', { perm: 'crm.customer.merge', minScope: 'ORGANIZATION', status: 200 }, (req) => c.undo(param(req, 'mergeId')));
+});

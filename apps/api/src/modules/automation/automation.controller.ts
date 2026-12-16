@@ -1,13 +1,13 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, CONDITION_FIELDS, CONDITION_OPS, type AutomationAction, type AutomationTrigger, type ConditionOp } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { AutomationService } from './automation.service';
+import { controller, param, query } from '../../http/router';
 
 export const Condition = z.object({ field: z.string().regex(/^(source|status|stage|owner|score|city|list|cf:[a-z][a-z0-9_]*)$/), op: z.enum(Object.keys(CONDITION_OPS) as [ConditionOp, ...ConditionOp[]]), value: z.string().max(200).optional() });
 export const Action = z.object({
@@ -22,13 +22,9 @@ const SeqBody = z.object({ name: z.string().trim().min(2).max(80), stopOnReply: 
 const REQUIRED: Record<string, keyof z.infer<typeof Action>> = { change_stage: 'stageId', set_status: 'status', add_label: 'labelId', create_task: 'title', add_remark: 'text', send_template: 'templateId', notify_owner: 'text', enroll_sequence: 'sequenceId', call_api: 'apiTemplateId', add_to_list: 'listId', remove_from_list: 'listId' };
 
 /** Automation rules ("when, if, then") and message sequences of a business line. */
-@Controller('api/v1')
-@RequireFeature('module.workflows')
 export class AutomationController {
   constructor(private db: DbService, private automation: AutomationService) {}
 
-  @Get('automation/options')
-  @RequirePermission('crm.lead.view')
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -57,16 +53,12 @@ export class AutomationController {
     });
   }
 
-  @Get('automation/rules')
-  @RequirePermission('crm.lead.view')
   rules() {
     const ws = this.ws();
     return this.db.tenant((tx) => tx.automationRule.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { createdAt: 'desc' } }));
   }
 
-  @Post('automation/rules')
-  @RequirePermission('crm.automation.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(RuleBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -78,9 +70,7 @@ export class AutomationController {
     });
   }
 
-  @Put('automation/rules/:id')
-  @RequirePermission('crm.automation.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(RuleBody, body);
     this.check(input);
     return this.db.tenant(async (tx) => {
@@ -92,9 +82,7 @@ export class AutomationController {
   }
 
   /** Switch a rule on or off, or archive it (its history stays). */
-  @Patch('automation/rules/:id')
-  @RequirePermission('crm.automation.manage')
-  patch(@Param('id') id: string, @Body() body: unknown) {
+  patch(id: string, body: unknown) {
     const input = parse(z.object({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const r = await this.rule(tx, id);
@@ -104,9 +92,7 @@ export class AutomationController {
     });
   }
 
-  @Get('automation/runs')
-  @RequirePermission('crm.lead.view')
-  runs(@Query('ruleId') ruleId?: string) {
+  runs(ruleId?: string) {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const ids = (await tx.automationRule.findMany({ where: { workspaceId: ws }, select: { id: true, name: true } }));
@@ -118,8 +104,6 @@ export class AutomationController {
 
   // ── Sequences ──
 
-  @Get('automation/sequences')
-  @RequirePermission('crm.lead.view')
   sequences() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -129,9 +113,7 @@ export class AutomationController {
     });
   }
 
-  @Post('automation/sequences')
-  @RequirePermission('crm.automation.manage')
-  createSeq(@Body() body: unknown) {
+  createSeq(body: unknown) {
     const input = parse(SeqBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -145,9 +127,7 @@ export class AutomationController {
   }
 
   /** Archives a sequence; people still on it are stopped. */
-  @Post('automation/sequences/:id/archive')
-  @RequirePermission('crm.automation.manage')
-  archiveSeq(@Param('id') id: string) {
+  archiveSeq(id: string) {
     return this.db.tenant(async (tx) => {
       const s = await tx.sequence.findUnique({ where: { id } });
       if (!s) throw new NotFoundException({ code: 'SEQUENCE_NOT_FOUND', message: 'Sequence not found' });
@@ -159,9 +139,7 @@ export class AutomationController {
     });
   }
 
-  @Get('leads/:id/sequences')
-  @RequirePermission('crm.lead.view')
-  leadSeqs(@Param('id') id: string) {
+  leadSeqs(id: string) {
     return this.db.tenant(async (tx) => {
       await this.lead(tx, id, 'crm.lead.view');
       const rows = await tx.sequenceEnrollment.findMany({ where: { leadId: id }, include: { sequence: { select: { name: true, steps: true } } }, orderBy: { createdAt: 'desc' }, take: 20 });
@@ -169,9 +147,7 @@ export class AutomationController {
     });
   }
 
-  @Post('leads/:id/sequences')
-  @RequirePermission('crm.message.send')
-  enroll(@Param('id') id: string, @Body() body: unknown) {
+  enroll(id: string, body: unknown) {
     const { sequenceId } = parse(z.object({ sequenceId: z.string().uuid() }), body);
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, id, 'crm.message.send');
@@ -181,9 +157,7 @@ export class AutomationController {
     });
   }
 
-  @Post('leads/:id/sequences/:enrollmentId/stop')
-  @RequirePermission('crm.message.send')
-  stop(@Param('id') id: string, @Param('enrollmentId') eid: string) {
+  stop(id: string, eid: string) {
     return this.db.tenant(async (tx) => {
       await this.lead(tx, id, 'crm.message.send');
       await tx.sequenceEnrollment.updateMany({ where: { id: eid, leadId: id, status: 'active' }, data: { status: 'stopped', stopReason: `stopped by ${auth().name}` } });
@@ -225,3 +199,19 @@ export class AutomationController {
     return l;
   }
 }
+
+/** Routes of AutomationController (Express). */
+export const AutomationRoutes = controller({ prefix: 'api/v1', feature: 'module.workflows', create: (get) => new AutomationController(get(DbService), get(AutomationService)) }, (r, c) => {
+  r.get('automation/options', { perm: 'crm.lead.view' }, () => c.options());
+  r.get('automation/rules', { perm: 'crm.lead.view' }, () => c.rules());
+  r.post('automation/rules', { perm: 'crm.automation.manage' }, (req) => c.create(req.body));
+  r.put('automation/rules/:id', { perm: 'crm.automation.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.patch('automation/rules/:id', { perm: 'crm.automation.manage' }, (req) => c.patch(param(req, 'id'), req.body));
+  r.get('automation/runs', { perm: 'crm.lead.view' }, (req) => c.runs(query(req, 'ruleId')));
+  r.get('automation/sequences', { perm: 'crm.lead.view' }, () => c.sequences());
+  r.post('automation/sequences', { perm: 'crm.automation.manage' }, (req) => c.createSeq(req.body));
+  r.post('automation/sequences/:id/archive', { perm: 'crm.automation.manage' }, (req) => c.archiveSeq(param(req, 'id')));
+  r.get('leads/:id/sequences', { perm: 'crm.lead.view' }, (req) => c.leadSeqs(param(req, 'id')));
+  r.post('leads/:id/sequences', { perm: 'crm.message.send' }, (req) => c.enroll(param(req, 'id'), req.body));
+  r.post('leads/:id/sequences/:enrollmentId/stop', { perm: 'crm.message.send' }, (req) => c.stop(param(req, 'id'), param(req, 'enrollmentId')));
+});

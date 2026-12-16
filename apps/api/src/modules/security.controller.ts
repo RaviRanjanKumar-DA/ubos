@@ -1,5 +1,5 @@
 import { assertCanManageUser } from '../common/role-guards';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../http/exceptions';
 import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';

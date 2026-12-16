@@ -1,4 +1,4 @@
-import { HttpException } from '@nestjs/common';
+import { HttpException } from '../http/exceptions';
 import { appendAudit, type Prisma, type PrismaClient } from '@ubos/database';
 import { financialYear } from '@ubos/shared';
 import { decrypt } from '../auth/crypto';

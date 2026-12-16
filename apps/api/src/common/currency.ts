@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException } from '../http/exceptions';
 import type { Tx } from '@ubos/database';
 import { BASE_CURRENCY, CURRENCIES } from '@ubos/shared';
 import { istDate } from './ist';

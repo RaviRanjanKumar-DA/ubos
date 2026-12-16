@@ -1,11 +1,11 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { ADMIN_ROLE } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { RULE_FIELDS_BUILT_IN } from '../common/field-access';
+import { controller, param, query } from '../http/router';
 
 const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const LabelBody = z.object({ name: z.string().trim().min(1).max(40), color: Color.default('#5b3cc4'), workspaceId: z.string().uuid().nullable() });
@@ -16,16 +16,12 @@ const Rules = z.object({ rules: z.array(z.object({ field: z.string().max(70), vi
 const ByWorkspace = z.object({ workspaceId: z.string().uuid().optional(), archived: z.enum(['true', 'false']).default('false') });
 
 /** Labels (tags) for leads, call scripts per stage, and field-level security rules per role. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class LabelsScriptsController {
   constructor(private db: DbService) {}
 
   // ── Labels ──
 
-  @Get('labels')
-  @RequirePermission('crm.lead.view')
-  labels(@Query() query: unknown) {
+  labels(query: unknown) {
     const q = parse(ByWorkspace, query);
     const ws = q.workspaceId ?? auth().workspaceId;
     return this.db.tenant((tx) => tx.label.findMany({
@@ -34,9 +30,7 @@ export class LabelsScriptsController {
     }));
   }
 
-  @Post('labels')
-  @RequirePermission('org.workspace.view')
-  createLabel(@Body() body: unknown) {
+  createLabel(body: unknown) {
     const input = parse(LabelBody, body);
     this.assertManage(input.workspaceId);
     return this.db.tenant(async (tx) => {
@@ -48,9 +42,7 @@ export class LabelsScriptsController {
     });
   }
 
-  @Patch('labels/:id')
-  @RequirePermission('org.workspace.view')
-  updateLabel(@Param('id') id: string, @Body() body: unknown) {
+  updateLabel(id: string, body: unknown) {
     const input = parse(LabelPatch, body);
     return this.db.tenant(async (tx) => {
       const l = await tx.label.findUnique({ where: { id } });
@@ -64,9 +56,7 @@ export class LabelsScriptsController {
 
   // ── Call scripts ──
 
-  @Get('call-scripts')
-  @RequirePermission('crm.lead.view')
-  scripts(@Query() query: unknown) {
+  scripts(query: unknown) {
     const q = parse(ByWorkspace, query);
     const ws = q.workspaceId ?? auth().workspaceId;
     if (!ws) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Select a business line' });
@@ -74,9 +64,7 @@ export class LabelsScriptsController {
     return this.db.tenant((tx) => tx.callScript.findMany({ where: { workspaceId: ws, isArchived: q.archived === 'true' }, orderBy: [{ stageId: 'asc' }, { title: 'asc' }] }));
   }
 
-  @Post('call-scripts')
-  @RequirePermission('org.workspace.view')
-  createScript(@Body() body: unknown) {
+  createScript(body: unknown) {
     const input = parse(ScriptBody, body);
     this.assertManage(input.workspaceId);
     return this.db.tenant(async (tx) => {
@@ -87,9 +75,7 @@ export class LabelsScriptsController {
     });
   }
 
-  @Patch('call-scripts/:id')
-  @RequirePermission('org.workspace.view')
-  updateScript(@Param('id') id: string, @Body() body: unknown) {
+  updateScript(id: string, body: unknown) {
     const input = parse(ScriptPatch, body);
     return this.db.tenant(async (tx) => {
       const s = await tx.callScript.findUnique({ where: { id } });
@@ -105,8 +91,6 @@ export class LabelsScriptsController {
   // ── Field-level security ──
 
   /** Fields that rules can apply to: contact details and every custom lead field (by business line). */
-  @Get('field-rules/fields')
-  @RequirePermission('org.role.manage', 'ORGANIZATION')
   ruleFields() {
     return this.db.tenant(async (tx) => {
       const fields = await tx.leadField.findMany({ where: { isArchived: false }, include: { workspace: { select: { name: true } } }, orderBy: [{ workspaceId: 'asc' }, { position: 'asc' }] });
@@ -124,9 +108,7 @@ export class LabelsScriptsController {
     });
   }
 
-  @Get('roles/:id/field-rules')
-  @RequirePermission('org.role.manage', 'ORGANIZATION')
-  rules(@Param('id') id: string) {
+  rules(id: string) {
     return this.db.tenant(async (tx) => {
       const role = await tx.role.findUnique({ where: { id }, include: { fieldRules: { where: { entity: 'lead' } } } });
       if (!role) throw new NotFoundException({ code: 'ROLE_NOT_FOUND', message: 'Role not found' });
@@ -134,9 +116,7 @@ export class LabelsScriptsController {
     });
   }
 
-  @Put('roles/:id/field-rules')
-  @RequirePermission('org.role.manage', 'ORGANIZATION')
-  saveRules(@Param('id') id: string, @Body() body: unknown) {
+  saveRules(id: string, body: unknown) {
     const { rules } = parse(Rules, body);
     return this.db.tenant(async (tx) => {
       const role = await tx.role.findUnique({ where: { id }, include: { fieldRules: { where: { entity: 'lead' } } } });
@@ -171,3 +151,16 @@ export class LabelsScriptsController {
     if (!st) throw new BadRequestException({ code: 'INVALID_STAGE', message: 'That stage is not in this business line' });
   }
 }
+
+/** Routes of LabelsScriptsController (Express). */
+export const LabelsScriptsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new LabelsScriptsController(get(DbService)) }, (r, c) => {
+  r.get('labels', { perm: 'crm.lead.view' }, (req) => c.labels(query(req)));
+  r.post('labels', { perm: 'org.workspace.view' }, (req) => c.createLabel(req.body));
+  r.patch('labels/:id', { perm: 'org.workspace.view' }, (req) => c.updateLabel(param(req, 'id'), req.body));
+  r.get('call-scripts', { perm: 'crm.lead.view' }, (req) => c.scripts(query(req)));
+  r.post('call-scripts', { perm: 'org.workspace.view' }, (req) => c.createScript(req.body));
+  r.patch('call-scripts/:id', { perm: 'org.workspace.view' }, (req) => c.updateScript(param(req, 'id'), req.body));
+  r.get('field-rules/fields', { perm: 'org.role.manage', minScope: 'ORGANIZATION' }, () => c.ruleFields());
+  r.get('roles/:id/field-rules', { perm: 'org.role.manage', minScope: 'ORGANIZATION' }, (req) => c.rules(param(req, 'id')));
+  r.put('roles/:id/field-rules', { perm: 'org.role.manage', minScope: 'ORGANIZATION' }, (req) => c.saveRules(param(req, 'id'), req.body));
+});

@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { bestHour, EMAIL_BLOCK_TYPES, istHour, MERGE_TAGS, nextAtHour, renderEmail, splitAudience, validateEmailBlocks } from '@ubos/shared';
 import { Prisma, type Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -12,6 +11,7 @@ import { randomToken } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { CampaignSender } from './campaign-sender';
 import { asJson, cleanEmailVariants, cryptoRand, decideEmailTest, EmailAb, emailAbResults, emailVariants } from './ab';
+import { controller, param } from '../../http/router';
 
 const MAX_RECIPIENTS = 20_000;
 const Base = z.object({
@@ -30,8 +30,6 @@ const STARTER = [
 ];
 
 /** Email campaigns of a business line: build, choose the audience, test, send now / at a time / at each person's best time, and read the report. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class EmailCampaignsController {
   constructor(private db: DbService, private mailer: Mailer, private sender: CampaignSender) {}
 
@@ -41,8 +39,6 @@ export class EmailCampaignsController {
     return ws;
   }
 
-  @Get('email-campaigns/options')
-  @RequirePermission('marketing.manage')
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -55,8 +51,6 @@ export class EmailCampaignsController {
     });
   }
 
-  @Get('email-campaigns')
-  @RequirePermission('marketing.manage')
   list() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -72,9 +66,7 @@ export class EmailCampaignsController {
     });
   }
 
-  @Post('email-campaigns')
-  @RequirePermission('marketing.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Base, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -89,9 +81,7 @@ export class EmailCampaignsController {
     });
   }
 
-  @Get('email-campaigns/:id')
-  @RequirePermission('marketing.manage')
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
       const [byStatus, opened, clicked, unsub, links, recent] = await Promise.all([
@@ -119,9 +109,7 @@ export class EmailCampaignsController {
     });
   }
 
-  @Patch('email-campaigns/:id')
-  @RequirePermission('marketing.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Base.partial(), body);
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
@@ -137,10 +125,7 @@ export class EmailCampaignsController {
   }
 
   /** How many people the campaign would go to right now (after opt-outs, missing emails, bounces and duplicates). */
-  @Post('email-campaigns/:id/audience')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  audience(@Param('id') id: string) {
+  audience(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
       const a = await this.recipients(tx, c);
@@ -149,10 +134,7 @@ export class EmailCampaignsController {
   }
 
   /** A test copy to the person (or an address they give), without tracking. */
-  @Post('email-campaigns/:id/test')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  async test(@Param('id') id: string, @Body() body: unknown) {
+  async test(id: string, body: unknown) {
     const input = parse(Test, body ?? {});
     const { c, to } = await this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
@@ -168,10 +150,7 @@ export class EmailCampaignsController {
   }
 
   /** Fixes the audience now and queues one email per person: now, at a time, or at each person's best hour. */
-  @Post('email-campaigns/:id/send')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  async send(@Param('id') id: string, @Body() body: unknown) {
+  async send(id: string, body: unknown) {
     const input = parse(Send, body);
     if (input.mode === 'scheduled' && (!input.scheduledAt || input.scheduledAt.getTime() < Date.now() + 60_000)) throw new BadRequestException({ code: 'BAD_TIME', message: 'Pick a time at least a minute from now' });
     const out = await this.db.tenant(async (tx) => {
@@ -213,10 +192,7 @@ export class EmailCampaignsController {
     return { status: 'scheduled', ...out };
   }
 
-  @Post('email-campaigns/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  cancel(@Param('id') id: string) {
+  cancel(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
       if (c.status !== 'scheduled' && c.status !== 'sending') throw new BadRequestException({ code: 'NOT_OUT', message: 'Only a scheduled or sending campaign can be stopped' });
@@ -227,9 +203,7 @@ export class EmailCampaignsController {
     });
   }
 
-  @Post('email-campaigns/:id/duplicate')
-  @RequirePermission('marketing.manage')
-  duplicate(@Param('id') id: string) {
+  duplicate(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
       const n = await tx.emailCampaign.create({ data: { tenantId: tenantId(), workspaceId: c.workspaceId, name: `${c.name} (copy)`.slice(0, 100), subject: c.subject, preheader: c.preheader, blocks: c.blocks as Prisma.InputJsonValue, brandColor: c.brandColor, listId: c.listId, createdById: auth().userId,
@@ -239,10 +213,7 @@ export class EmailCampaignsController {
   }
 
   /** Ends an A/B test early with the version a person picks; the held-back people get it now. */
-  @Post('email-campaigns/:id/ab/winner')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  async winner(@Param('id') id: string, @Body() body: unknown) {
+  async winner(id: string, body: unknown) {
     const input = parse(Winner, body);
     const out = await this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
@@ -285,3 +256,18 @@ export class EmailCampaignsController {
     return { rows, skipped };
   }
 }
+
+/** Routes of EmailCampaignsController (Express). */
+export const EmailCampaignsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new EmailCampaignsController(get(DbService), get(Mailer), get(CampaignSender)) }, (r, c) => {
+  r.get('email-campaigns/options', { perm: 'marketing.manage' }, () => c.options());
+  r.get('email-campaigns', { perm: 'marketing.manage' }, () => c.list());
+  r.post('email-campaigns', { perm: 'marketing.manage' }, (req) => c.create(req.body));
+  r.get('email-campaigns/:id', { perm: 'marketing.manage' }, (req) => c.one(param(req, 'id')));
+  r.patch('email-campaigns/:id', { perm: 'marketing.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('email-campaigns/:id/audience', { perm: 'marketing.manage', status: 200 }, (req) => c.audience(param(req, 'id')));
+  r.post('email-campaigns/:id/test', { perm: 'marketing.manage', status: 200 }, (req) => c.test(param(req, 'id'), req.body));
+  r.post('email-campaigns/:id/send', { perm: 'marketing.manage', status: 200 }, (req) => c.send(param(req, 'id'), req.body));
+  r.post('email-campaigns/:id/cancel', { perm: 'marketing.manage', status: 200 }, (req) => c.cancel(param(req, 'id')));
+  r.post('email-campaigns/:id/duplicate', { perm: 'marketing.manage' }, (req) => c.duplicate(param(req, 'id')));
+  r.post('email-campaigns/:id/ab/winner', { perm: 'marketing.manage', status: 200 }, (req) => c.winner(param(req, 'id'), req.body));
+});

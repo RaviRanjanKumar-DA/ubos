@@ -1,13 +1,13 @@
-import { BadRequestException, Controller, ForbiddenException, Get, Header, Param, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '../../http/exceptions';
 import { z } from 'zod';
 import { REPORTS, reportCell, toCsv, type ReportColumn, type ReportResult } from '@ubos/shared';
 import type { Prisma } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { dealValue, leaderboard, leadWhere, loadLookups, resolveRange, type Ctx, type Range } from './engine';
+import { controller, param, query } from '../../http/router';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const Query_ = z.object({
@@ -22,25 +22,19 @@ const mins = (sec: number) => Math.round(sec / 60);
  * The Reports hub. Every report runs inside the viewer's "View dashboards" scope; reports that list individual leads
  * can only be downloaded with "Export leads". Downloads are audited.
  */
-@Controller('api/v1/reports')
-@RequirePermission('dashboard.view')
 export class ReportsController {
   constructor(private db: DbService) {}
 
-  @Get()
   catalog() {
     const canExport = !!auth().permissions['crm.lead.export' as never];
     return { reports: REPORTS, canExport, canDelete: !!auth().permissions['crm.lead.delete' as never] };
   }
 
-  @Get(':key')
-  show(@Param('key') key: string, @Query() q: unknown) {
+  show(key: string, q: unknown) {
     return this.db.tenant((tx) => ReportsController.build(tx, key, parse(Query_, q), SHOW), { timeoutMs: 30_000 });
   }
 
-  @Get(':key/download')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  async download(@Param('key') key: string, @Query() q: unknown) {
+  async download(key: string, q: unknown) {
     const def = REPORTS.find((r) => r.key === key);
     if (def?.detail && !auth().permissions['crm.lead.export' as never]) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Downloading lead lists needs "Export leads"' });
     const input = parse(Query_, q);
@@ -177,3 +171,10 @@ export class ReportsController {
     throw new BadRequestException({ code: 'UNKNOWN_REPORT', message: 'Unknown report' });
   }
 }
+
+/** Routes of ReportsController (Express). */
+export const ReportsRoutes = controller({ prefix: 'api/v1/reports', perm: 'dashboard.view', create: (get) => new ReportsController(get(DbService)) }, (r, c) => {
+  r.get('', {}, () => c.catalog());
+  r.get(':key', {}, (req) => c.show(param(req, 'key'), query(req)));
+  r.get(':key/download', { headers: { 'Content-Type': 'text/csv; charset=utf-8' } }, (req) => c.download(param(req, 'key'), query(req)));
+});

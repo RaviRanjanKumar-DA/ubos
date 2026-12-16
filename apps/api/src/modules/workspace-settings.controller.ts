@@ -1,12 +1,12 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Delete } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { FIELD_TYPE_KEYS, fieldKey } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { eligibleOwners } from '../common/lead-ops';
+import { controller, param } from '../http/router';
 
 const Name = z.string().trim().min(2).max(60);
 const Stage = z.object({
@@ -48,13 +48,10 @@ const Assignment = z.object({
 const WorkspacePatch = z.object({ name: Name.optional(), isArchived: z.boolean().optional() });
 
 /** Pipelines & stages, custom lead fields, lead sources and lost reasons of one workspace (business line). */
-@Controller('api/v1')
 export class WorkspaceSettingsController {
   constructor(private db: DbService) {}
 
-  @Get('workspaces/:id/settings')
-  @RequirePermission('org.workspace.view')
-  settings(@Param('id') id: string) {
+  settings(id: string) {
     this.assertAccess(id);
     return this.db.tenant(async (tx) => {
       const ws = await tx.workspace.findUnique({
@@ -91,9 +88,7 @@ export class WorkspaceSettingsController {
     });
   }
 
-  @Patch('workspaces/:id')
-  @RequirePermission('org.workspace.manage', 'ORGANIZATION')
-  updateWorkspace(@Param('id') id: string, @Body() body: unknown) {
+  updateWorkspace(id: string, body: unknown) {
     const input = parse(WorkspacePatch, body);
     return this.db.tenant(async (tx) => {
       const ws = await tx.workspace.findUnique({ where: { id } });
@@ -112,9 +107,7 @@ export class WorkspaceSettingsController {
 
   // ── Pipelines & stages ──
 
-  @Post('workspaces/:id/pipelines')
-  @RequirePermission('org.workspace.view')
-  createPipeline(@Param('id') id: string, @Body() body: unknown) {
+  createPipeline(id: string, body: unknown) {
     this.assertManage(id);
     const input = parse(NewPipeline, body);
     return this.db.tenant(async (tx) => {
@@ -139,9 +132,7 @@ export class WorkspaceSettingsController {
     });
   }
 
-  @Patch('pipelines/:pid')
-  @RequirePermission('org.workspace.view')
-  renamePipeline(@Param('pid') pid: string, @Body() body: unknown) {
+  renamePipeline(pid: string, body: unknown) {
     const { name } = parse(z.object({ name: Name }), body);
     return this.db.tenant(async (tx) => {
       const p = await this.pipeline(tx, pid);
@@ -152,9 +143,7 @@ export class WorkspaceSettingsController {
     });
   }
 
-  @Delete('pipelines/:pid')
-  @RequirePermission('org.workspace.view')
-  deletePipeline(@Param('pid') pid: string) {
+  deletePipeline(pid: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.pipeline(tx, pid);
       this.assertManage(p.workspaceId);
@@ -174,9 +163,7 @@ export class WorkspaceSettingsController {
    * Saves the full ordered stage list. Existing stages keep their id (leads stay attached); stages left out are
    * deleted only if no lead uses them. The first stage must be an open stage — new leads start there.
    */
-  @Put('pipelines/:pid/stages')
-  @RequirePermission('org.workspace.view')
-  saveStages(@Param('pid') pid: string, @Body() body: unknown) {
+  saveStages(pid: string, body: unknown) {
     const { stages } = parse(Stages, body);
     if (stages.some((s) => s.isWon && s.isLost)) throw new BadRequestException({ code: 'INVALID_STAGE', message: 'A stage cannot be both Won and Lost' });
     if (stages[0].isWon || stages[0].isLost) throw new BadRequestException({ code: 'INVALID_STAGE', message: 'The first stage must be an open stage (new leads start there)' });
@@ -221,9 +208,7 @@ export class WorkspaceSettingsController {
 
   // ── Custom lead fields ──
 
-  @Post('workspaces/:id/fields')
-  @RequirePermission('org.workspace.view')
-  createField(@Param('id') id: string, @Body() body: unknown) {
+  createField(id: string, body: unknown) {
     this.assertManage(id);
     const input = parse(FieldBody, body);
     this.assertOptions(input.type, input.options);
@@ -245,9 +230,7 @@ export class WorkspaceSettingsController {
   }
 
   /** Type and key never change after creation (stored values stay valid); options may only grow if values use them. */
-  @Patch('fields/:fid')
-  @RequirePermission('org.workspace.view')
-  updateField(@Param('fid') fid: string, @Body() body: unknown) {
+  updateField(fid: string, body: unknown) {
     const input = parse(FieldPatch, body);
     return this.db.tenant(async (tx) => {
       const f = await tx.leadField.findUnique({ where: { id: fid } });
@@ -278,9 +261,7 @@ export class WorkspaceSettingsController {
     });
   }
 
-  @Put('workspaces/:id/fields/order')
-  @RequirePermission('org.workspace.view')
-  orderFields(@Param('id') id: string, @Body() body: unknown) {
+  orderFields(id: string, body: unknown) {
     this.assertManage(id);
     const { ids } = parse(Order, body);
     return this.db.tenant(async (tx) => {
@@ -296,9 +277,7 @@ export class WorkspaceSettingsController {
   // ── Lead sources & lost reasons ──
 
   /** Saves the ordered list. Removed entries are archived (old leads keep their value), never deleted. */
-  @Put('workspaces/:id/options/:kind')
-  @RequirePermission('org.workspace.view')
-  saveOptions(@Param('id') id: string, @Param('kind') kind: string, @Body() body: unknown) {
+  saveOptions(id: string, kind: string, body: unknown) {
     this.assertManage(id);
     if (!KINDS.includes(kind as (typeof KINDS)[number])) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Unknown list' });
     const { options } = parse(OptionList, body);
@@ -332,17 +311,13 @@ export class WorkspaceSettingsController {
   // ── Lead assignment ──
 
   /** People who can own leads in this workspace (for assignment pickers). */
-  @Get('workspaces/:id/assignees')
-  @RequirePermission('org.workspace.view')
-  assignees(@Param('id') id: string) {
+  assignees(id: string) {
     this.assertAccess(id);
     return this.db.tenant((tx) => eligibleOwners(tx, id));
   }
 
   /** Deal value: the amount / number field used for pipeline value and forecasts (null = none). */
-  @Put('workspaces/:id/value-field')
-  @RequirePermission('org.workspace.view')
-  saveValueField(@Param('id') id: string, @Body() body: unknown) {
+  saveValueField(id: string, body: unknown) {
     this.assertManage(id);
     const { key } = parse(z.object({ key: z.string().max(60).nullable() }), body);
     return this.db.tenant(async (tx) => {
@@ -357,9 +332,7 @@ export class WorkspaceSettingsController {
   }
 
   /** Primary display: which values show as the title (H1) and second line (H2) of a lead in lists and headers. */
-  @Put('workspaces/:id/display')
-  @RequirePermission('org.workspace.view')
-  saveDisplay(@Param('id') id: string, @Body() body: unknown) {
+  saveDisplay(id: string, body: unknown) {
     this.assertManage(id);
     const { h1, h2 } = parse(z.object({ h1: z.string().max(70), h2: z.string().max(70) }), body);
     return this.db.tenant(async (tx) => {
@@ -373,9 +346,7 @@ export class WorkspaceSettingsController {
   }
 
   /** Lead ID: the identifier that makes a customer unique in the whole organization (mobile or email). */
-  @Put('settings/lead-identifier')
-  @RequirePermission('org.workspace.manage', 'ORGANIZATION')
-  saveLeadIdentifier(@Body() body: unknown) {
+  saveLeadIdentifier(body: unknown) {
     const { leadIdentifier } = parse(z.object({ leadIdentifier: z.enum(['mobile', 'email']) }), body);
     return this.db.tenant(async (tx) => {
       const old = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
@@ -389,9 +360,7 @@ export class WorkspaceSettingsController {
   }
 
   /** Who receives new leads from forms, integrations and imports: round-robin pool, fixed owner or creator; sticky RM. */
-  @Put('workspaces/:id/assignment')
-  @RequirePermission('org.workspace.view')
-  saveAssignment(@Param('id') id: string, @Body() body: unknown) {
+  saveAssignment(id: string, body: unknown) {
     this.assertManage(id);
     const input = parse(Assignment, body);
     return this.db.tenant(async (tx) => {
@@ -455,3 +424,22 @@ export class WorkspaceSettingsController {
     return p;
   }
 }
+
+/** Routes of WorkspaceSettingsController (Express). */
+export const WorkspaceSettingsRoutes = controller({ prefix: 'api/v1', create: (get) => new WorkspaceSettingsController(get(DbService)) }, (r, c) => {
+  r.get('workspaces/:id/settings', { perm: 'org.workspace.view' }, (req) => c.settings(param(req, 'id')));
+  r.patch('workspaces/:id', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION' }, (req) => c.updateWorkspace(param(req, 'id'), req.body));
+  r.post('workspaces/:id/pipelines', { perm: 'org.workspace.view' }, (req) => c.createPipeline(param(req, 'id'), req.body));
+  r.patch('pipelines/:pid', { perm: 'org.workspace.view' }, (req) => c.renamePipeline(param(req, 'pid'), req.body));
+  r.delete('pipelines/:pid', { perm: 'org.workspace.view' }, (req) => c.deletePipeline(param(req, 'pid')));
+  r.put('pipelines/:pid/stages', { perm: 'org.workspace.view' }, (req) => c.saveStages(param(req, 'pid'), req.body));
+  r.post('workspaces/:id/fields', { perm: 'org.workspace.view' }, (req) => c.createField(param(req, 'id'), req.body));
+  r.patch('fields/:fid', { perm: 'org.workspace.view' }, (req) => c.updateField(param(req, 'fid'), req.body));
+  r.put('workspaces/:id/fields/order', { perm: 'org.workspace.view' }, (req) => c.orderFields(param(req, 'id'), req.body));
+  r.put('workspaces/:id/options/:kind', { perm: 'org.workspace.view' }, (req) => c.saveOptions(param(req, 'id'), param(req, 'kind'), req.body));
+  r.get('workspaces/:id/assignees', { perm: 'org.workspace.view' }, (req) => c.assignees(param(req, 'id')));
+  r.put('workspaces/:id/value-field', { perm: 'org.workspace.view' }, (req) => c.saveValueField(param(req, 'id'), req.body));
+  r.put('workspaces/:id/display', { perm: 'org.workspace.view' }, (req) => c.saveDisplay(param(req, 'id'), req.body));
+  r.put('settings/lead-identifier', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION' }, (req) => c.saveLeadIdentifier(req.body));
+  r.put('workspaces/:id/assignment', { perm: 'org.workspace.view' }, (req) => c.saveAssignment(param(req, 'id'), req.body));
+});

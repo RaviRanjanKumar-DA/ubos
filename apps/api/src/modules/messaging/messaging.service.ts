@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException } from '../../http/exceptions';
 import { randomUUID, timingSafeEqual } from 'crypto';
 import { pickTemplateVersion } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
@@ -33,7 +33,6 @@ const fill = (channel: string, text: string, params: string[]) => {
 };
 
 /** SMS (DLT-registered templates through the organization's gateway) and email (the organization's SMTP) to leads. */
-@Injectable()
 export class MessagingService {
   constructor(private db: DbService, private mailer: Mailer) {}
 

@@ -1,5 +1,5 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { UnauthorizedException } from '../http/exceptions';
+import { JwtService } from './jwt';
 import type { CookieOptions, Request, Response } from 'express';
 import type { Tx } from '@ubos/database';
 import { appendAudit } from '@ubos/database';
@@ -34,7 +34,6 @@ export interface AccessClaims {
  * - Presenting an already-rotated refresh token (outside a short grace window) revokes the session.
  * - Idle timeout (per organization) and a 30-day absolute lifetime.
  */
-@Injectable()
 export class SessionService {
   constructor(private jwt: JwtService) {}
 

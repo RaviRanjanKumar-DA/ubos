@@ -9,7 +9,7 @@ import { ChatbotService } from './chatbot/chatbot.service';
 import { MailService } from './connected/mail.service';
 import { CalendarService } from './connected/calendar.service';
 import { notifyTicketBreaches } from './support/tickets.controller';
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Logger } from '../common/logger';
 import type { Tx } from '@ubos/database';
 import { accessibleWorkspaceIds, DASHBOARD_TEMPLATES, FeatureKey, METRICS, resolvePermissions, RoleAssignment, DataScope, WidgetConfig, LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../common/db.service';
@@ -38,8 +38,7 @@ const fmtNum = (v: number | null, format: string) => {
  * "email me this dashboard" subscriptions. Emails go through the configured SMTP server (Mailpit when local).
  * Set SCHEDULER_DISABLED=true to switch the timer off (an admin can still run it with "Run now").
  */
-@Injectable()
-export class SchedulerService implements OnModuleInit, OnModuleDestroy {
+export class SchedulerService {
   private readonly log = new Logger('Scheduler');
   private timer: NodeJS.Timeout | null = null;
   private running = false;

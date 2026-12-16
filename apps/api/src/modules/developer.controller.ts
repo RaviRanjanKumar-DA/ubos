@@ -1,13 +1,13 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { API_SCOPES, DUPLICATE_MODES, FORM_TARGETS, WEBHOOK_EVENTS, type ApiScope, type DuplicateMode, type WebhookEvent } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { encrypt, randomToken } from '../auth/crypto';
 import { assertPublicUrl, sha256, WebhookDispatcher } from './integration-runtime';
+import { controller, param, query } from '../http/router';
 
 const WEB = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].replace(/\/$/, '');
 const API = () => (process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '');
@@ -30,15 +30,11 @@ const FormBody = z.object({
 });
 
 /** Settings → Developer: API keys and outgoing webhooks (organization admins); web forms (business-line managers). */
-@Controller('api/v1')
 export class DeveloperController {
   constructor(private db: DbService, private dispatcher: WebhookDispatcher) {}
 
   // ── API keys ──
 
-  @Get('api-keys')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
   keys() {
     return this.db.tenant(async (tx) => ({
       scopes: Object.entries(API_SCOPES).map(([value, label]) => ({ value, label })),
@@ -48,10 +44,7 @@ export class DeveloperController {
   }
 
   /** The full key is returned once; only its hash is stored. */
-  @Post('api-keys')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  createKey(@Body() body: unknown) {
+  createKey(body: unknown) {
     const input = parse(KeyBody, body);
     return this.db.tenant(async (tx) => {
       if (input.workspaceId && !(await tx.workspace.findFirst({ where: { id: input.workspaceId } }))) throw new BadRequestException({ code: 'INVALID_WORKSPACE', message: 'Unknown business line' });
@@ -63,10 +56,7 @@ export class DeveloperController {
     });
   }
 
-  @Post('api-keys/:id/revoke')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  revokeKey(@Param('id') id: string) {
+  revokeKey(id: string) {
     return this.db.tenant(async (tx) => {
       const k = await tx.apiKey.findUnique({ where: { id } });
       if (!k) throw new NotFoundException({ code: 'KEY_NOT_FOUND', message: 'API key not found' });
@@ -79,9 +69,6 @@ export class DeveloperController {
 
   // ── Outgoing webhooks ──
 
-  @Get('webhooks')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
   hooks() {
     return this.db.tenant(async (tx) => {
       const subs = await tx.webhookSubscription.findMany({ orderBy: { createdAt: 'desc' } });
@@ -97,10 +84,7 @@ export class DeveloperController {
   }
 
   /** The signing secret is returned once. */
-  @Post('webhooks')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  async createHook(@Body() body: unknown) {
+  async createHook(body: unknown) {
     const input = parse(HookBody, body);
     await assertPublicUrl(input.url);
     return this.db.tenant(async (tx) => {
@@ -112,10 +96,7 @@ export class DeveloperController {
     });
   }
 
-  @Patch('webhooks/:id')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  async updateHook(@Param('id') id: string, @Body() body: unknown) {
+  async updateHook(id: string, body: unknown) {
     const input = parse(HookPatch, body);
     if (input.url) await assertPublicUrl(input.url);
     return this.db.tenant(async (tx) => {
@@ -128,10 +109,7 @@ export class DeveloperController {
     });
   }
 
-  @Post('webhooks/:id/rotate-secret')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  rotate(@Param('id') id: string) {
+  rotate(id: string) {
     return this.db.tenant(async (tx) => {
       const s = await tx.webhookSubscription.findUnique({ where: { id } });
       if (!s) throw new NotFoundException({ code: 'WEBHOOK_NOT_FOUND', message: 'Webhook not found' });
@@ -144,10 +122,7 @@ export class DeveloperController {
   }
 
   /** Sends a "ping" right away and returns the result. */
-  @Post('webhooks/:id/test')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  async test(@Param('id') id: string) {
+  async test(id: string) {
     const d = await this.db.tenant(async (tx) => {
       const s = await tx.webhookSubscription.findUnique({ where: { id } });
       if (!s) throw new NotFoundException({ code: 'WEBHOOK_NOT_FOUND', message: 'Webhook not found' });
@@ -157,17 +132,11 @@ export class DeveloperController {
     return this.db.tenant((tx) => tx.webhookDelivery.findUnique({ where: { id: d.id } }));
   }
 
-  @Get('webhooks/:id/deliveries')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  deliveries(@Param('id') id: string, @Query('status') status?: string) {
+  deliveries(id: string, status?: string) {
     return this.db.tenant((tx) => tx.webhookDelivery.findMany({ where: { subscriptionId: id, ...(status ? { status } : {}) }, orderBy: { createdAt: 'desc' }, take: 100 }));
   }
 
-  @Post('webhook-deliveries/:id/retry')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.developer', 'ORGANIZATION')
-  async retry(@Param('id') id: string) {
+  async retry(id: string) {
     await this.db.tenant(async (tx) => {
       const d = await tx.webhookDelivery.findUnique({ where: { id } });
       if (!d) throw new NotFoundException({ code: 'DELIVERY_NOT_FOUND', message: 'Delivery not found' });
@@ -179,10 +148,7 @@ export class DeveloperController {
 
   // ── Web forms ──
 
-  @Get('forms')
-  @RequireFeature('module.crm')
-  @RequirePermission('crm.lead.view')
-  forms(@Query('archived') archived?: string) {
+  forms(archived?: string) {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const rows = await tx.leadForm.findMany({ where: { workspaceId: ws, isArchived: archived === 'true' }, orderBy: { createdAt: 'desc' } });
@@ -195,10 +161,7 @@ export class DeveloperController {
     });
   }
 
-  @Post('forms')
-  @RequireFeature('module.crm')
-  @RequirePermission('crm.form.manage')
-  createForm(@Body() body: unknown) {
+  createForm(body: unknown) {
     const input = parse(FormBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -212,10 +175,7 @@ export class DeveloperController {
     });
   }
 
-  @Put('forms/:id')
-  @RequireFeature('module.crm')
-  @RequirePermission('crm.form.manage')
-  updateForm(@Param('id') id: string, @Body() body: unknown) {
+  updateForm(id: string, body: unknown) {
     const input = parse(FormBody, body);
     return this.db.tenant(async (tx) => {
       const f = await tx.leadForm.findUnique({ where: { id } });
@@ -230,10 +190,7 @@ export class DeveloperController {
     });
   }
 
-  @Post('forms/:id/archive')
-  @RequireFeature('module.crm')
-  @RequirePermission('crm.form.manage')
-  archiveForm(@Param('id') id: string, @Body() body: unknown) {
+  archiveForm(id: string, body: unknown) {
     const { archived } = parse(z.object({ archived: z.boolean().default(true) }), body ?? {});
     return this.db.tenant(async (tx) => {
       const f = await tx.leadForm.findUnique({ where: { id } });
@@ -291,3 +248,21 @@ export class DeveloperController {
     if (!this.canManage(ws)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only this business line’s managers can change its forms' });
   }
 }
+
+/** Routes of DeveloperController (Express). */
+export const DeveloperRoutes = controller({ prefix: 'api/v1', create: (get) => new DeveloperController(get(DbService), get(WebhookDispatcher)) }, (r, c) => {
+  r.get('api-keys', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, () => c.keys());
+  r.post('api-keys', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.createKey(req.body));
+  r.post('api-keys/:id/revoke', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.revokeKey(param(req, 'id')));
+  r.get('webhooks', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, () => c.hooks());
+  r.post('webhooks', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.createHook(req.body));
+  r.patch('webhooks/:id', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.updateHook(param(req, 'id'), req.body));
+  r.post('webhooks/:id/rotate-secret', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.rotate(param(req, 'id')));
+  r.post('webhooks/:id/test', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.test(param(req, 'id')));
+  r.get('webhooks/:id/deliveries', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.deliveries(param(req, 'id'), query(req, 'status')));
+  r.post('webhook-deliveries/:id/retry', { feature: 'module.integrations', perm: 'integrations.developer', minScope: 'ORGANIZATION' }, (req) => c.retry(param(req, 'id')));
+  r.get('forms', { feature: 'module.crm', perm: 'crm.lead.view' }, (req) => c.forms(query(req, 'archived')));
+  r.post('forms', { feature: 'module.crm', perm: 'crm.form.manage' }, (req) => c.createForm(req.body));
+  r.put('forms/:id', { feature: 'module.crm', perm: 'crm.form.manage' }, (req) => c.updateForm(param(req, 'id'), req.body));
+  r.post('forms/:id/archive', { feature: 'module.crm', perm: 'crm.form.manage' }, (req) => c.archiveForm(param(req, 'id'), req.body));
+});

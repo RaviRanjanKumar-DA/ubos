@@ -1,14 +1,10 @@
-import { Controller, Get } from '@nestjs/common';
 import { computeAuditHash } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
+import { controller } from '../http/router';
 
-@Controller('api/v1/audit-logs')
 export class AuditController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('audit.view')
   async list() {
     return this.db.tenant(async (tx) => {
       const logs = await tx.auditLog.findMany({ orderBy: { id: 'desc' }, take: 200 });
@@ -24,8 +20,6 @@ export class AuditController {
   }
 
   /** Recomputes the hash chain for this organization; any edited or removed row breaks it. */
-  @Get('verify')
-  @RequirePermission('audit.view')
   verify() {
     return this.db.tenant(async (tx) => {
       const logs = await tx.auditLog.findMany({ orderBy: { id: 'asc' } });
@@ -39,3 +33,9 @@ export class AuditController {
     });
   }
 }
+
+/** Routes of AuditController (Express). */
+export const AuditRoutes = controller({ prefix: 'api/v1/audit-logs', create: (get) => new AuditController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'audit.view' }, () => c.list());
+  r.get('verify', { perm: 'audit.view' }, () => c.verify());
+});

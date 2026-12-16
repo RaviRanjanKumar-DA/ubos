@@ -1,4 +1,4 @@
-import { HttpException } from '@nestjs/common';
+import { HttpException } from '../http/exceptions';
 import { fillTemplate } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { decrypt } from '../auth/crypto';

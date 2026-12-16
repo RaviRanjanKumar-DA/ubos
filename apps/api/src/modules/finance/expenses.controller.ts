@@ -1,11 +1,11 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, HttpCode, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate } from '../../common/ist';
+import { controller, param, query } from '../../http/router';
 
 const WORK = 'finance.expense.manage', PNL = 'finance.pnl.view';
 const DEFAULTS = ['Salaries', 'Rent', 'Marketing and ads', 'Software and subscriptions', 'Travel', 'Telephone and internet', 'Professional fees', 'Office expenses', 'Bank charges', 'Other'];
@@ -39,8 +39,6 @@ function reach(perm: string) {
 }
 
 /** Costs by category and business line, and profit and loss against them. Nothing is deleted: a wrong entry is voided with a reason. */
-@Controller('api/v1')
-@RequireFeature('module.finance')
 export class ExpensesController {
   constructor(private db: DbService) {}
 
@@ -54,13 +52,9 @@ export class ExpensesController {
     return tx.expenseCategory.findMany({ where: { isArchived: false }, orderBy: { name: 'asc' } });
   }
 
-  @Get('expense-categories')
-  @RequirePermission(WORK)
   listCategories() { return this.db.tenant((tx) => this.categories(tx)); }
 
-  @Post('expense-categories')
-  @RequirePermission(WORK)
-  addCategory(@Body() body: unknown) {
+  addCategory(body: unknown) {
     const { name } = parse(z.object({ name: z.string().trim().min(2).max(60) }), body);
     return this.db.tenant(async (tx) => {
       const old = await tx.expenseCategory.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
@@ -70,9 +64,7 @@ export class ExpensesController {
     });
   }
 
-  @Patch('expense-categories/:id')
-  @RequirePermission(WORK)
-  archiveCategory(@Param('id') id: string, @Body() body: unknown) {
+  archiveCategory(id: string, body: unknown) {
     const { isArchived } = parse(z.object({ isArchived: z.boolean() }), body);
     return this.db.tenant(async (tx) => {
       if (!(await tx.expenseCategory.findUnique({ where: { id } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found' });
@@ -96,9 +88,7 @@ export class ExpensesController {
     return { categoryId: input.categoryId, spentAt: noon(input.spentOn), amountPaise: input.amountPaise, gstPaise: input.gstPaise, vendor: input.vendor ?? null, description: input.description, mode: input.mode, reference: input.reference ?? null };
   }
 
-  @Post('expenses')
-  @RequirePermission(WORK)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Body_, body);
     const workspaceId = this.target(input);
     return this.db.tenant(async (tx) => {
@@ -115,9 +105,7 @@ export class ExpensesController {
     return e;
   }
 
-  @Put('expenses/:id')
-  @RequirePermission(WORK)
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Body_, body);
     return this.db.tenant(async (tx) => {
       const before = await this.own(tx, id);
@@ -129,10 +117,7 @@ export class ExpensesController {
     });
   }
 
-  @Post('expenses/:id/void')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  void(@Param('id') id: string, @Body() body: unknown) {
+  void(id: string, body: unknown) {
     const { reason } = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const e = await this.own(tx, id);
@@ -151,9 +136,7 @@ export class ExpensesController {
     });
   }
 
-  @Get('expenses')
-  @RequirePermission(WORK)
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(List, query);
     return this.db.tenant(async (tx) => {
       const rows = await this.rows(tx, q);
@@ -162,11 +145,7 @@ export class ExpensesController {
     });
   }
 
-  @Get('expenses.csv')
-  @RequirePermission(WORK)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="expenses.csv"')
-  csv(@Query() query: unknown) {
+  csv(query: unknown) {
     const q = parse(List, query);
     return this.db.tenant(async (tx) => {
       const rows = (await this.rows(tx, q)).filter((r) => !r.isVoided);
@@ -205,18 +184,12 @@ export class ExpensesController {
     };
   }
 
-  @Get('pnl')
-  @RequirePermission(PNL)
-  profit(@Query() query: unknown) {
+  profit(query: unknown) {
     const q = parse(Pnl, query);
     return this.db.tenant((tx) => this.pnl(tx, q));
   }
 
-  @Get('pnl.csv')
-  @RequirePermission(PNL)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="profit-and-loss.csv"')
-  profitCsv(@Query() query: unknown) {
+  profitCsv(query: unknown) {
     const q = parse(Pnl, query);
     return this.db.tenant(async (tx) => {
       const p = await this.pnl(tx, q);
@@ -224,3 +197,17 @@ export class ExpensesController {
     });
   }
 }
+
+/** Routes of ExpensesController (Express). */
+export const ExpensesRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new ExpensesController(get(DbService)) }, (r, c) => {
+  r.get('expense-categories', { perm: WORK }, () => c.listCategories());
+  r.post('expense-categories', { perm: WORK }, (req) => c.addCategory(req.body));
+  r.patch('expense-categories/:id', { perm: WORK }, (req) => c.archiveCategory(param(req, 'id'), req.body));
+  r.post('expenses', { perm: WORK }, (req) => c.create(req.body));
+  r.put('expenses/:id', { perm: WORK }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('expenses/:id/void', { perm: WORK, status: 200 }, (req) => c.void(param(req, 'id'), req.body));
+  r.get('expenses', { perm: WORK }, (req) => c.list(query(req)));
+  r.get('expenses.csv', { perm: WORK, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="expenses.csv"' } }, (req) => c.csv(query(req)));
+  r.get('pnl', { perm: PNL }, (req) => c.profit(query(req)));
+  r.get('pnl.csv', { perm: PNL, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="profit-and-loss.csv"' } }, (req) => c.profitCsv(query(req)));
+});

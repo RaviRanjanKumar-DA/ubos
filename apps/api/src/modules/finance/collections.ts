@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, Injectable, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { ageBucket, AGE_BUCKETS, daysPastDue, nextInstalmentDue, reminderStageFor } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate, istText } from '../../common/ist';
@@ -11,6 +10,7 @@ import { activity } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
 import { Mailer } from '../../auth/mailer';
+import { controller, param } from '../../http/router';
 
 const VIEW = 'finance.invoice.view', WORK = 'finance.invoice.manage';
 const Plan = z.object({ instalments: z.array(z.object({ dueAt: z.coerce.date(), amountPaise: z.number().int().min(100) })).max(36) });
@@ -37,7 +37,6 @@ async function reminderEmail(tx: Tx, inv: { id: string; number: string | null; t
   return { to: c.email, subject: `Payment reminder: invoice ${inv.number}`, text: [`Hello ${c.name},`, '', `This is a reminder that ${money(due)} is due on invoice ${inv.number}${when ? `, due ${when}` : ''}.`, link ? `You can pay here: ${link.url}` : '', '', `Thank you,`, org].filter((x, i, a) => x || a[i - 1]).join('\n') };
 }
 
-@Injectable()
 export class CollectionsReminders {
   constructor(private db: DbService, private mailer: Mailer) {}
 
@@ -75,8 +74,6 @@ export class CollectionsReminders {
 }
 
 /** Who owes what: ageing, instalment plans, reminders and the customer ledger. */
-@Controller('api/v1')
-@RequireFeature('module.finance')
 export class CollectionsController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
@@ -91,8 +88,6 @@ export class CollectionsController {
     return rows.filter((r) => r.paidPaise < r.totalPaise);
   }
 
-  @Get('collections')
-  @RequirePermission(VIEW)
   collections() {
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -109,10 +104,6 @@ export class CollectionsController {
     });
   }
 
-  @Get('collections.csv')
-  @RequirePermission(VIEW)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="money-due.csv"')
   csv() {
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -121,16 +112,12 @@ export class CollectionsController {
     });
   }
 
-  @Get('invoices/:id/instalments')
-  @RequirePermission(VIEW)
-  plan(@Param('id') id: string) {
+  plan(id: string) {
     return this.db.tenant(async (tx) => (await this.invoice(tx, id, VIEW)).instalments);
   }
 
   /** Replaces the plan. An empty list removes it. The amounts must add up to the invoice total. */
-  @Put('invoices/:id/instalments')
-  @RequirePermission(WORK)
-  savePlan(@Param('id') id: string, @Body() body: unknown) {
+  savePlan(id: string, body: unknown) {
     const { instalments } = parse(Plan, body);
     return this.db.tenant(async (tx) => {
       const inv = await this.invoice(tx, id, WORK);
@@ -145,10 +132,7 @@ export class CollectionsController {
     });
   }
 
-  @Post('invoices/:id/remind')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  async remind(@Param('id') id: string) {
+  async remind(id: string) {
     const mail = await this.db.tenant(async (tx) => {
       const inv = await this.invoice(tx, id, WORK);
       if (inv.status !== 'issued' || inv.paidPaise >= inv.totalPaise) throw new BadRequestException({ code: 'NOTHING_DUE', message: 'Nothing is due on this invoice' });
@@ -167,9 +151,7 @@ export class CollectionsController {
   }
 
   /** Every invoice and payment for one customer, oldest first, with a running balance. Limited to leads the person can see. */
-  @Get('customers/:id/ledger')
-  @RequirePermission(VIEW)
-  ledger(@Param('id') id: string) {
+  ledger(id: string) {
     return this.db.tenant(async (tx) => {
       const scope = await scopeFilter(tx, VIEW as never);
       const c = await tx.customer.findUnique({ where: { id }, select: { id: true, name: true, code: true, mergedIntoId: true } });
@@ -191,3 +173,13 @@ export class CollectionsController {
     });
   }
 }
+
+/** Routes of CollectionsController (Express). */
+export const CollectionsRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new CollectionsController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('collections', { perm: VIEW }, () => c.collections());
+  r.get('collections.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="money-due.csv"' } }, () => c.csv());
+  r.get('invoices/:id/instalments', { perm: VIEW }, (req) => c.plan(param(req, 'id')));
+  r.put('invoices/:id/instalments', { perm: WORK }, (req) => c.savePlan(param(req, 'id'), req.body));
+  r.post('invoices/:id/remind', { perm: WORK, status: 200 }, (req) => c.remind(param(req, 'id')));
+  r.get('customers/:id/ledger', { perm: VIEW }, (req) => c.ledger(param(req, 'id')));
+});

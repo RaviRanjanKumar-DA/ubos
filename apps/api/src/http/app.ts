@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { Logger } from '@nestjs/common';
+import { Logger } from '../common/logger';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
@@ -12,7 +12,7 @@ import { isDevMode } from '../common/env';
 /**
  * The Express app behind the whole API. Every request passes these layers, in this order, before any route:
  * proxy/IP settings → security headers → beacon bodies → flood limit → CORS → CSRF check → request context.
- * Routes (Express routers, and the Nest modules still being moved over) are added after this.
+ * Routes (src/routes.ts) are added after this.
  */
 export function createHttpApp(): { app: Express; lanAccess: boolean } {
   const app = express();

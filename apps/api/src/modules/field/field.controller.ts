@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
@@ -7,7 +7,6 @@ import {
 } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -16,6 +15,7 @@ import { intakeLead } from '../../common/lead-intake';
 import { activity, addLeadFollowUp, syncNextFollowUp } from '../../common/lead-ops';
 import { storage } from '../../common/storage';
 import { randomToken } from '../../auth/crypto';
+import { controller, param, query } from '../../http/router';
 
 const WORK = 'field.work', MANAGE = 'field.manage';
 const Lat = z.number().min(-90).max(90), Lng = z.number().min(-180).max(180);
@@ -97,8 +97,6 @@ export async function closeOverdueDuties(db: DbService) {
  * Field sales: duty days (location only while on duty), visits with check-in and check-out, customer places,
  * nearby customers, beat plans and the field report. The Android app uses the same endpoints.
  */
-@Controller('api/v1/field')
-@RequireFeature('module.crm')
 export class FieldController {
   constructor(private db: DbService) {}
 
@@ -154,8 +152,6 @@ export class FieldController {
 
   // ── My day ──
 
-  @Get('me')
-  @RequirePermission(WORK)
   me() {
     return this.db.tenant(async (tx) => {
       const a = auth(), now = new Date(), today = istDate(now);
@@ -173,9 +169,7 @@ export class FieldController {
     });
   }
 
-  @Post('duty/start')
-  @RequirePermission(WORK)
-  startDuty(@Body() body: unknown) {
+  startDuty(body: unknown) {
     const w = parse(Where, body ?? {});
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -188,10 +182,7 @@ export class FieldController {
     });
   }
 
-  @Post('duty/end')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  stopDuty(@Body() body: unknown) {
+  stopDuty(body: unknown) {
     const w = parse(Where, body ?? {});
     return this.db.tenant(async (tx) => {
       const d = await this.openDuty(tx);
@@ -206,10 +197,7 @@ export class FieldController {
   }
 
   /** Location while on duty, one fix or a batch the phone kept while offline. Refused when not on duty. */
-  @Post('ping')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  ping(@Body() body: unknown) {
+  ping(body: unknown) {
     const points = parse(Pings, body);
     return this.db.tenant(async (tx) => {
       const d = await this.openDuty(tx);
@@ -229,9 +217,7 @@ export class FieldController {
 
   // ── Visits ──
 
-  @Post('visits')
-  @RequirePermission(WORK)
-  checkIn(@Body() body: unknown) {
+  checkIn(body: unknown) {
     const input = parse(CheckIn, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -267,10 +253,7 @@ export class FieldController {
     });
   }
 
-  @Post('visits/:id/check-out')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  checkOut(@Param('id') id: string, @Body() body: unknown) {
+  checkOut(id: string, body: unknown) {
     const input = parse(CheckOut, body);
     if (input.nextFollowUpAt && input.nextFollowUpAt.getTime() < Date.now() - 60_000) throw new BadRequestException({ code: 'PAST_FOLLOW_UP', message: 'Choose a follow-up time in the future' });
     return this.db.tenant(async (tx) => {
@@ -293,9 +276,7 @@ export class FieldController {
   }
 
   /** A short voice note recorded at the visit (audio, up to 10 MB, within a day of the check-in). Stored encrypted. */
-  @Put('visits/:id/voice')
-  @RequirePermission(WORK)
-  async voice(@Param('id') id: string, @Query('sec') secQ: string | undefined, @Req() req: Request) {
+  async voice(id: string, secQ: string | undefined, req: Request) {
     const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
     if (!type.startsWith('audio/')) throw new BadRequestException({ code: 'UNSUPPORTED_FILE', message: 'Send an audio recording' });
     const v = await this.db.tenant((tx) => this.myVisit(tx, id));
@@ -312,9 +293,7 @@ export class FieldController {
     });
   }
 
-  @Get('visits/:id/voice')
-  @RequirePermission(WORK)
-  async playVoice(@Param('id') id: string, @Res() res: Response) {
+  async playVoice(id: string, res: Response) {
     const v = await this.db.tenant(async (tx) => {
       const row = await tx.fieldVisit.findFirst({ where: { id, workspaceId: this.wsFilter() } });
       if (!row?.voiceKey) throw new NotFoundException({ code: 'NO_VOICE', message: 'This visit has no voice note' });
@@ -328,10 +307,7 @@ export class FieldController {
   }
 
   /** Saves where the customer is from this visit's check-in location. Moving a place already saved needs the manage permission. */
-  @Post('visits/:id/save-place')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  savePlace(@Param('id') id: string) {
+  savePlace(id: string) {
     return this.db.tenant(async (tx) => {
       const v = await this.myVisit(tx, id);
       if (v.inLat === null || v.inLng === null) throw new BadRequestException({ code: 'NO_LOCATION', message: 'This check-in has no location' });
@@ -344,9 +320,7 @@ export class FieldController {
     });
   }
 
-  @Get('visits')
-  @RequirePermission(WORK)
-  visits(@Query() q: unknown) {
+  visits(q: unknown) {
     const r = parse(Range, q);
     const to = r.to ?? istDate(new Date()), from = r.from ?? to;
     return this.db.tenant(async (tx) => {
@@ -362,8 +336,6 @@ export class FieldController {
   // ── Team, routes, places ──
 
   /** Who is on duty now, where they last were, and today's numbers. */
-  @Get('team')
-  @RequirePermission(WORK)
   team() {
     return this.db.tenant(async (tx) => {
       const ids = await this.people(tx), today = istDate(new Date());
@@ -379,9 +351,7 @@ export class FieldController {
   }
 
   /** One person's route for a day: cleaned fixes, duty times and visit points. */
-  @Get('route')
-  @RequirePermission(WORK)
-  route(@Query('userId') userId: string | undefined, @Query('day') day: string | undefined) {
+  route(userId: string | undefined, day: string | undefined) {
     const who = userId ?? auth().userId, d = parse(Day.default(istDate(new Date())), day);
     return this.db.tenant(async (tx) => {
       await this.canSee(tx, who);
@@ -397,9 +367,7 @@ export class FieldController {
   }
 
   /** Customers with a saved place near a point (the field person's location), closest first. */
-  @Get('nearby')
-  @RequirePermission(WORK)
-  nearby(@Query() q: unknown) {
+  nearby(q: unknown) {
     const n = parse(Near, q);
     return this.db.tenant(async (tx) => {
       const dLat = n.km / 111, dLng = n.km / (111 * Math.max(0.1, Math.cos((n.lat * Math.PI) / 180)));
@@ -414,9 +382,7 @@ export class FieldController {
     });
   }
 
-  @Get('places/:leadId')
-  @RequirePermission(WORK)
-  place(@Param('leadId') leadId: string) {
+  place(leadId: string) {
     return this.db.tenant(async (tx) => {
       const l = await this.lead(tx, leadId);
       const p = await tx.fieldPlace.findUnique({ where: { tenantId_customerId: { tenantId: tenantId(), customerId: l.customerId } } });
@@ -424,9 +390,7 @@ export class FieldController {
     });
   }
 
-  @Put('places/:leadId')
-  @RequirePermission(MANAGE)
-  setPlace(@Param('leadId') leadId: string, @Body() body: unknown) {
+  setPlace(leadId: string, body: unknown) {
     const p = parse(PlaceInput, body);
     return this.db.tenant(async (tx) => {
       const l = await this.lead(tx, leadId);
@@ -439,8 +403,6 @@ export class FieldController {
 
   // ── Beat plans ──
 
-  @Get('beats')
-  @RequirePermission(WORK)
   beats() {
     return this.db.tenant(async (tx) => {
       const manage = !!auth().permissions[MANAGE];
@@ -456,8 +418,6 @@ export class FieldController {
     });
   }
 
-  @Get('assignees')
-  @RequirePermission(MANAGE)
   assignees() {
     return this.db.tenant(async (tx) => {
       const ids = await visibleUserIds(tx, MANAGE);
@@ -476,9 +436,7 @@ export class FieldController {
     if (found !== leadIds.length) throw new BadRequestException({ code: 'LEAD_NOT_FOUND', message: 'A customer on the beat was not found in this business line' });
   }
 
-  @Post('beats')
-  @RequirePermission(MANAGE)
-  createBeat(@Body() body: unknown) {
+  createBeat(body: unknown) {
     const input = parse(BeatInput, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -490,9 +448,7 @@ export class FieldController {
     });
   }
 
-  @Patch('beats/:id')
-  @RequirePermission(MANAGE)
-  updateBeat(@Param('id') id: string, @Body() body: unknown) {
+  updateBeat(id: string, body: unknown) {
     const input = parse(BeatInput, body);
     return this.db.tenant(async (tx) => {
       const b = await tx.beatPlan.findFirst({ where: { id, workspaceId: this.ws() }, include: { stops: { where: { removedAt: null } } } });
@@ -513,10 +469,7 @@ export class FieldController {
     });
   }
 
-  @Post('beats/:id/archive')
-  @HttpCode(200)
-  @RequirePermission(MANAGE)
-  archiveBeat(@Param('id') id: string) {
+  archiveBeat(id: string) {
     return this.db.tenant(async (tx) => {
       const b = await tx.beatPlan.findFirst({ where: { id, workspaceId: this.ws() } });
       if (!b) throw new NotFoundException({ code: 'BEAT_NOT_FOUND', message: 'Beat plan not found' });
@@ -529,9 +482,7 @@ export class FieldController {
   // ── Report ──
 
   /** Per person: duty time, km travelled, visits, average visit, beat coverage and outcomes (up to 62 days). */
-  @Get('report')
-  @RequirePermission(WORK)
-  async report(@Query() q: unknown, @Res({ passthrough: true }) res: Response) {
+  async report(q: unknown, res: Response) {
     const r = parse(Range, q);
     const to = r.to ?? istDate(new Date()), from = r.from ?? to;
     if (from > to) throw new BadRequestException({ code: 'BAD_RANGE', message: 'The start date is after the end date' });
@@ -569,4 +520,29 @@ export class FieldController {
     return { from, to, rows };
   }
 }
+
+/** Routes of FieldController (Express). */
+export const FieldRoutes = controller({ prefix: 'api/v1/field', feature: 'module.crm', create: (get) => new FieldController(get(DbService)) }, (r, c) => {
+  r.get('me', { perm: WORK }, () => c.me());
+  r.post('duty/start', { perm: WORK }, (req) => c.startDuty(req.body));
+  r.post('duty/end', { perm: WORK, status: 200 }, (req) => c.stopDuty(req.body));
+  r.post('ping', { perm: WORK, status: 200 }, (req) => c.ping(req.body));
+  r.post('visits', { perm: WORK }, (req) => c.checkIn(req.body));
+  r.post('visits/:id/check-out', { perm: WORK, status: 200 }, (req) => c.checkOut(param(req, 'id'), req.body));
+  r.put('visits/:id/voice', { perm: WORK }, (req) => c.voice(param(req, 'id'), query(req, 'sec'), req));
+  r.get('visits/:id/voice', { perm: WORK, manual: true }, (req, res) => c.playVoice(param(req, 'id'), res));
+  r.post('visits/:id/save-place', { perm: WORK, status: 200 }, (req) => c.savePlace(param(req, 'id')));
+  r.get('visits', { perm: WORK }, (req) => c.visits(query(req)));
+  r.get('team', { perm: WORK }, () => c.team());
+  r.get('route', { perm: WORK }, (req) => c.route(query(req, 'userId'), query(req, 'day')));
+  r.get('nearby', { perm: WORK }, (req) => c.nearby(query(req)));
+  r.get('places/:leadId', { perm: WORK }, (req) => c.place(param(req, 'leadId')));
+  r.put('places/:leadId', { perm: MANAGE }, (req) => c.setPlace(param(req, 'leadId'), req.body));
+  r.get('beats', { perm: WORK }, () => c.beats());
+  r.get('assignees', { perm: MANAGE }, () => c.assignees());
+  r.post('beats', { perm: MANAGE }, (req) => c.createBeat(req.body));
+  r.patch('beats/:id', { perm: MANAGE }, (req) => c.updateBeat(param(req, 'id'), req.body));
+  r.post('beats/:id/archive', { perm: MANAGE, status: 200 }, (req) => c.archiveBeat(param(req, 'id')));
+  r.get('report', { perm: WORK }, (req, res) => c.report(query(req), res));
+});
 

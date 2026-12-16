@@ -1,15 +1,15 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, flowFromRule, locate, matchesConditions, nextStep, firstStep, validateFlow, type AutomationTrigger, type FlowGraph, type FlowNode, type RuleCondition } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { AutomationService } from './automation.service';
 import { Action, Condition } from './automation.controller';
+import { controller, param } from '../../http/router';
 
 const FlowBody = z.object({
   name: z.string().trim().min(2).max(80), trigger: z.enum(Object.keys(AUTOMATION_TRIGGERS) as [AutomationTrigger, ...AutomationTrigger[]]), idleDays: z.number().int().min(1).max(365).nullable().optional(),
@@ -19,8 +19,6 @@ const NO_VALUE = ['empty', 'not_empty'];
 const shortId = () => randomUUID().replace(/-/g, '').slice(0, 12);
 
 /** Visual automation flows of a business line: draw, test on a lead, switch on, watch each lead's way through. */
-@Controller('api/v1')
-@RequireFeature('module.workflows')
 export class FlowsController {
   constructor(private db: DbService, private automation: AutomationService) {}
 
@@ -61,8 +59,6 @@ export class FlowsController {
     return { steps: walk(g.steps) } as FlowGraph;
   }
 
-  @Get('automation/flows')
-  @RequirePermission('crm.lead.view')
   async list() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -72,15 +68,11 @@ export class FlowsController {
     });
   }
 
-  @Get('automation/flows/:id')
-  @RequirePermission('crm.lead.view')
-  get(@Param('id') id: string) {
+  get(id: string) {
     return this.db.tenant((tx) => this.flow(tx, id));
   }
 
-  @Post('automation/flows')
-  @RequirePermission('crm.automation.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(FlowBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -93,9 +85,7 @@ export class FlowsController {
   }
 
   /** Leads already waiting carry on from the same step if it is still there; a removed step ends their run. */
-  @Put('automation/flows/:id')
-  @RequirePermission('crm.automation.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(FlowBody, body);
     const graph = this.check(input);
     return this.db.tenant(async (tx) => {
@@ -107,9 +97,7 @@ export class FlowsController {
   }
 
   /** Switch on or off, or archive (leads still in it stop; history stays). */
-  @Patch('automation/flows/:id')
-  @RequirePermission('crm.automation.manage')
-  patch(@Param('id') id: string, @Body() body: unknown) {
+  patch(id: string, body: unknown) {
     const input = parse(z.object({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const f = await this.flow(tx, id, true);
@@ -121,10 +109,7 @@ export class FlowsController {
   }
 
   /** What would happen to this lead, step by step, without doing anything. Waits are passed over and listed. */
-  @Post('automation/flows/:id/preview')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  async preview(@Param('id') id: string, @Body() body: unknown) {
+  async preview(id: string, body: unknown) {
     const { leadId } = parse(z.object({ leadId: z.string().uuid() }), body);
     const f = await this.db.tenant(async (tx) => { await this.lead(tx, leadId); return this.flow(tx, id); });
     const lv = await this.automation.leadValues(leadId);
@@ -142,10 +127,7 @@ export class FlowsController {
   }
 
   /** Runs the flow for one lead now (to try it out), even before it is switched on. */
-  @Post('automation/flows/:id/start')
-  @HttpCode(200)
-  @RequirePermission('crm.automation.manage')
-  async start(@Param('id') id: string, @Body() body: unknown) {
+  async start(id: string, body: unknown) {
     const { leadId } = parse(z.object({ leadId: z.string().uuid() }), body);
     const f = await this.db.tenant(async (tx) => { await this.lead(tx, leadId); return this.flow(tx, id, true); });
     const runId = await this.automation.startFlow(f, leadId, 'manual', {});
@@ -154,9 +136,7 @@ export class FlowsController {
     return this.db.tenant((tx) => tx.automationFlowRun.findUniqueOrThrow({ where: { id: runId } }));
   }
 
-  @Get('automation/flows/:id/runs')
-  @RequirePermission('crm.lead.view')
-  runs(@Param('id') id: string) {
+  runs(id: string) {
     return this.db.tenant(async (tx) => {
       await this.flow(tx, id);
       const runs = await tx.automationFlowRun.findMany({ where: { flowId: id }, orderBy: { createdAt: 'desc' }, take: 100 });
@@ -166,10 +146,7 @@ export class FlowsController {
     });
   }
 
-  @Post('automation/flow-runs/:id/stop')
-  @HttpCode(200)
-  @RequirePermission('crm.automation.manage')
-  stop(@Param('id') id: string) {
+  stop(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await tx.automationFlowRun.findUnique({ where: { id }, include: { flow: true } });
       if (!r) throw new NotFoundException({ code: 'RUN_NOT_FOUND', message: 'Not found' });
@@ -181,9 +158,7 @@ export class FlowsController {
   }
 
   /** Draws an existing rule as a new flow (switched off), so it can grow waits and paths. The rule stays as it is. */
-  @Post('automation/rules/:id/to-flow')
-  @RequirePermission('crm.automation.manage')
-  fromRule(@Param('id') id: string) {
+  fromRule(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await tx.automationRule.findFirst({ where: { id, isArchived: false } });
       if (!r) throw new NotFoundException({ code: 'RULE_NOT_FOUND', message: 'Rule not found' });
@@ -195,3 +170,17 @@ export class FlowsController {
     });
   }
 }
+
+/** Routes of FlowsController (Express). */
+export const FlowsRoutes = controller({ prefix: 'api/v1', feature: 'module.workflows', create: (get) => new FlowsController(get(DbService), get(AutomationService)) }, (r, c) => {
+  r.get('automation/flows', { perm: 'crm.lead.view' }, () => c.list());
+  r.get('automation/flows/:id', { perm: 'crm.lead.view' }, (req) => c.get(param(req, 'id')));
+  r.post('automation/flows', { perm: 'crm.automation.manage' }, (req) => c.create(req.body));
+  r.put('automation/flows/:id', { perm: 'crm.automation.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.patch('automation/flows/:id', { perm: 'crm.automation.manage' }, (req) => c.patch(param(req, 'id'), req.body));
+  r.post('automation/flows/:id/preview', { perm: 'crm.lead.view', status: 200 }, (req) => c.preview(param(req, 'id'), req.body));
+  r.post('automation/flows/:id/start', { perm: 'crm.automation.manage', status: 200 }, (req) => c.start(param(req, 'id'), req.body));
+  r.get('automation/flows/:id/runs', { perm: 'crm.lead.view' }, (req) => c.runs(param(req, 'id')));
+  r.post('automation/flow-runs/:id/stop', { perm: 'crm.automation.manage', status: 200 }, (req) => c.stop(param(req, 'id')));
+  r.post('automation/rules/:id/to-flow', { perm: 'crm.automation.manage' }, (req) => c.fromRule(param(req, 'id')));
+});

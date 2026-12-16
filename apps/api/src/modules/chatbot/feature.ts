@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '../../http/exceptions';
 import type { Tx } from '@ubos/database';
 import { tenantFeatures } from '../../common/auth-for';
 

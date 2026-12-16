@@ -1,4 +1,5 @@
-import { BadRequestException, Controller, Get, Header, HttpCode, Logger, Param, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import type { Response } from 'express';
 import { timingSafeEqual } from 'crypto';
 import { DbService } from '../../common/db.service';
@@ -8,6 +9,7 @@ import { recordConsent } from '../../common/consent';
 import { activity } from '../../common/lead-ops';
 import { asTenant } from '../integration-runtime';
 import { clickSig } from './campaign-sender';
+import { controller, param, query } from '../../http/router';
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -15,14 +17,12 @@ const page = (title: string, body: string) => `<!doctype html><html><head><meta 
 const sameSig = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /** Opens (pixel), clicks (signed redirect) and unsubscribes from campaign emails: /t/v1/:org/... */
-@Controller('t/v1/:org')
 export class CampaignTrackingController {
   private readonly log = new Logger('CampaignTracking');
   constructor(private db: DbService) {}
 
   /** The 1×1 open pixel. Always answers with the picture; unknown tokens are ignored. */
-  @Get('o/:file')
-  async open(@Param('org') org: string, @Param('file') file: string, @Res() res: Response) {
+  async open(org: string, file: string, res: Response) {
     res.setHeader('Content-Type', 'image/gif');
     res.setHeader('Cache-Control', 'no-store, private');
     try {
@@ -40,8 +40,7 @@ export class CampaignTrackingController {
   }
 
   /** A click: checked against its signature (so this can never send people to other sites), counted, then redirected. */
-  @Get('c/:token')
-  async click(@Param('org') org: string, @Param('token') token: string, @Query('u') u: string, @Query('s') s: string, @Res() res: Response) {
+  async click(org: string, token: string, u: string, s: string, res: Response) {
     if (!u || !s || !/^https?:\/\//i.test(u) || !sameSig(clickSig(token, u), s)) throw new BadRequestException({ code: 'BAD_LINK', message: 'This link is not valid' });
     await asTenant(this.db, org, () => this.db.tenant(async (tx) => {
       const r = await tx.emailRecipient.findUnique({ where: { token } });
@@ -62,9 +61,7 @@ export class CampaignTrackingController {
   }
 
   /** Opening the link only asks (mail scanners open links); the button — or a mail app's one-click request — opts out. */
-  @Get('u/:token')
-  @Header('Content-Type', 'text/html; charset=utf-8')
-  askUnsubscribe(@Param('org') org: string, @Param('token') token: string) {
+  askUnsubscribe(org: string, token: string) {
     return asTenant(this.db, org, async (t) => {
       const r = await this.db.tenant((tx) => tx.emailRecipient.findUnique({ where: { token } }));
       if (!r) return page('Link not valid', '<p>This unsubscribe link is not valid.</p>');
@@ -73,10 +70,7 @@ export class CampaignTrackingController {
     });
   }
 
-  @Post('u/:token')
-  @HttpCode(200)
-  @Header('Content-Type', 'text/html; charset=utf-8')
-  unsubscribe(@Param('org') org: string, @Param('token') token: string) {
+  unsubscribe(org: string, token: string) {
     return asTenant(this.db, org, async (t) => {
       const done = await this.db.tenant(async (tx) => {
         const r = await tx.emailRecipient.findUnique({ where: { token } });
@@ -95,3 +89,11 @@ export class CampaignTrackingController {
     });
   }
 }
+
+/** Routes of CampaignTrackingController (Express). */
+export const CampaignTrackingRoutes = controller({ prefix: 't/v1/:org', create: (get) => new CampaignTrackingController(get(DbService)) }, (r, c) => {
+  r.get('o/:file', { manual: true }, (req, res) => c.open(param(req, 'org'), param(req, 'file'), res));
+  r.get('c/:token', { manual: true }, (req, res) => c.click(param(req, 'org'), param(req, 'token'), query(req, 'u'), query(req, 's'), res));
+  r.get('u/:token', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }, (req) => c.askUnsubscribe(param(req, 'org'), param(req, 'token')));
+  r.post('u/:token', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }, (req) => c.unsubscribe(param(req, 'org'), param(req, 'token')));
+});

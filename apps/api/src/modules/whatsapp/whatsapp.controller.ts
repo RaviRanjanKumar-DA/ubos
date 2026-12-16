@@ -1,16 +1,16 @@
 import { SocialInboxService } from './social.service';
 import { intakeLead } from '../../common/lead-intake';
 import { socialReplyMode } from '@ubos/shared';
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { toWaId, windowOpen, WhatsAppService } from './whatsapp.service';
+import { controller, param, query } from '../../http/router';
 
 const Variable = z.string().regex(/^(name|mobile|city|owner|cf:[a-z][a-z0-9_]*|text:.{1,60})$/, 'Use name, mobile, city, owner, cf:<field> or text:<fixed text>');
 const TemplateBody = z.object({
@@ -20,15 +20,11 @@ const TemplateBody = z.object({
 const ListQuery = z.object({ view: z.enum(['mine', 'unassigned', 'all']).default('all'), q: z.string().trim().max(60).optional(), channel: z.enum(['all', 'whatsapp', 'messenger', 'instagram', 'webchat']).default('all') });
 
 /** Shared WhatsApp inbox, chat on a lead, templates and broadcasts. */
-@Controller('api/v1')
-@RequireFeature('module.whatsapp')
 export class WhatsAppController {
   constructor(private db: DbService, private wa: WhatsAppService, private social: SocialInboxService) {}
 
   /** A chat without a lead (Messenger / Instagram / website): staff enter the mobile (or email) and the lead is made and linked. */
-  @Post('conversations/:id/lead')
-  @RequirePermission('crm.lead.create')
-  makeLead(@Param('id') id: string, @Body() body: unknown) {
+  makeLead(id: string, body: unknown) {
     const input = parse(z.object({ name: z.string().trim().min(2).max(120), mobile: z.string().trim().max(20).optional().or(z.literal('')), email: z.string().trim().email().max(160).optional().or(z.literal('')) }), body);
     return this.db.tenant(async (tx) => {
       const conv = await this.conversation(tx, id);
@@ -47,24 +43,18 @@ export class WhatsAppController {
 
   // ── Quick replies (any channel) ──
 
-  @Get('quick-replies')
-  @RequirePermission('crm.whatsapp.chat')
   quickReplies() {
     return this.db.tenant((tx) => tx.quickReply.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, ...(auth().workspaceId ? [{ workspaceId: auth().workspaceId }] : [{ workspaceId: { in: auth().accessibleWorkspaceIds } }])] }, orderBy: { title: 'asc' } }));
   }
 
-  @Post('quick-replies')
-  @RequirePermission('crm.message.manage')
-  addQuickReply(@Body() body: unknown) {
+  addQuickReply(body: unknown) {
     const input = parse(z.object({ title: z.string().trim().min(2).max(60), body: z.string().trim().min(1).max(2000), allLines: z.boolean().default(false) }), body);
     if (!input.allLines && !auth().workspaceId) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose a business line first' });
     if (input.allLines && auth().permissions['crm.message.manage'] !== 'ORGANIZATION') throw new BadRequestException({ code: 'ORG_ONLY', message: 'Only organization admins can add replies for every business line' });
     return this.db.tenant(async (tx) => tx.quickReply.create({ data: { tenantId: tenantId(), workspaceId: input.allLines ? null : auth().workspaceId, title: input.title, body: input.body, createdById: auth().userId } }));
   }
 
-  @Post('quick-replies/:id/archive')
-  @RequirePermission('crm.message.manage')
-  archiveQuickReply(@Param('id') id: string) {
+  archiveQuickReply(id: string) {
     return this.db.tenant(async (tx) => {
       const q = await tx.quickReply.findUnique({ where: { id } });
       if (!q || (q.workspaceId && !auth().accessibleWorkspaceIds.includes(q.workspaceId))) throw new BadRequestException({ code: 'NOT_FOUND', message: 'Reply not found' });
@@ -73,9 +63,7 @@ export class WhatsAppController {
     });
   }
 
-  @Get('conversations')
-  @RequirePermission('crm.whatsapp.chat')
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQuery, query);
     return this.db.tenant(async (tx) => {
       const me = auth().userId;
@@ -90,9 +78,7 @@ export class WhatsAppController {
     });
   }
 
-  @Get('conversations/:id')
-  @RequirePermission('crm.whatsapp.chat')
-  thread(@Param('id') id: string) {
+  thread(id: string) {
     return this.db.tenant(async (tx) => {
       const conv = await this.conversation(tx, id);
       const messages = await tx.message.findMany({ where: { conversationId: id }, orderBy: { createdAt: 'asc' }, take: 500 });
@@ -103,18 +89,14 @@ export class WhatsAppController {
     });
   }
 
-  @Post('conversations/:id/messages')
-  @RequirePermission('crm.whatsapp.chat')
-  async reply(@Param('id') id: string, @Body() body: unknown) {
+  async reply(id: string, body: unknown) {
     const { text } = parse(z.object({ text: z.string().trim().min(1).max(4096) }), body);
     const conv = await this.db.tenant((tx) => this.conversation(tx, id));
     if (conv.channel === 'messenger' || conv.channel === 'instagram') return this.social.sendText(tenantId(), id, auth().userId, text);
     return this.wa.sendText(tenantId(), id, auth().userId, text);
   }
 
-  @Post('conversations/:id/assign')
-  @RequirePermission('crm.lead.assign')
-  assign(@Param('id') id: string, @Body() body: unknown) {
+  assign(id: string, body: unknown) {
     const { userId } = parse(z.object({ userId: z.string().uuid().nullable() }), body);
     return this.db.tenant(async (tx) => {
       const conv = await this.conversation(tx, id);
@@ -125,17 +107,13 @@ export class WhatsAppController {
     });
   }
 
-  @Post('conversations/:id/status')
-  @RequirePermission('crm.whatsapp.chat')
-  setStatus(@Param('id') id: string, @Body() body: unknown) {
+  setStatus(id: string, body: unknown) {
     const { status } = parse(z.object({ status: z.enum(['open', 'closed']) }), body);
     return this.db.tenant(async (tx) => { await this.conversation(tx, id); await tx.conversation.update({ where: { id }, data: { status } }); return { ok: true }; });
   }
 
   /** The lead's WhatsApp chat (by the customer's number) and what the person may do. */
-  @Get('leads/:id/whatsapp')
-  @RequirePermission('crm.whatsapp.chat')
-  leadChat(@Param('id') id: string) {
+  leadChat(id: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.whatsapp.chat'), { id }] }, include: { customer: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -145,9 +123,7 @@ export class WhatsAppController {
     });
   }
 
-  @Post('leads/:id/whatsapp/template')
-  @RequirePermission('crm.whatsapp.chat')
-  async sendTemplate(@Param('id') id: string, @Body() body: unknown) {
+  async sendTemplate(id: string, body: unknown) {
     const { templateId } = parse(z.object({ templateId: z.string().uuid() }), body);
     await this.db.tenant(async (tx) => {
       if (!(await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.whatsapp.chat'), { id }] } }))) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -157,9 +133,7 @@ export class WhatsAppController {
 
   // ── Templates ──
 
-  @Get('message-templates')
-  @RequirePermission('crm.whatsapp.chat')
-  templates(@Query('archived') archived?: string) {
+  templates(archived?: string) {
     return this.db.tenant(async (tx) => ({
       canManage: !!auth().permissions['crm.whatsapp.broadcast'],
       templates: await tx.messageTemplate.findMany({ where: { channel: 'whatsapp', isArchived: archived === 'true' }, orderBy: { name: 'asc' } }),
@@ -167,9 +141,7 @@ export class WhatsAppController {
   }
 
   /** Templates are approved in WhatsApp Manager first; here they are registered with how their {{n}} are filled. */
-  @Post('message-templates')
-  @RequirePermission('crm.whatsapp.broadcast')
-  createTemplate(@Body() body: unknown) {
+  createTemplate(body: unknown) {
     const input = parse(TemplateBody, body);
     const n = Math.max(0, ...[...input.body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])));
     if (n !== input.variables.length) throw new BadRequestException({ code: 'VARIABLES_MISMATCH', message: `The text has ${n} placeholder(s) — say what fills each one` });
@@ -181,9 +153,7 @@ export class WhatsAppController {
     });
   }
 
-  @Patch('message-templates/:id')
-  @RequirePermission('crm.whatsapp.broadcast')
-  archiveTemplate(@Param('id') id: string, @Body() body: unknown) {
+  archiveTemplate(id: string, body: unknown) {
     const { isArchived } = parse(z.object({ isArchived: z.boolean() }), body);
     return this.db.tenant(async (tx) => {
       await tx.messageTemplate.update({ where: { id }, data: { isArchived } }).catch(() => { throw new NotFoundException({ code: 'TEMPLATE_NOT_FOUND', message: 'Template not found' }); });
@@ -195,9 +165,7 @@ export class WhatsAppController {
   // ── Broadcasts ──
 
   /** Sends a template to many leads (in the person's scope). Opted-out customers and leads without a number are skipped. */
-  @Post('broadcasts')
-  @RequirePermission('crm.whatsapp.broadcast')
-  async broadcast(@Body() body: unknown) {
+  async broadcast(body: unknown) {
     const input = parse(z.object({ name: z.string().trim().min(2).max(80), templateId: z.string().uuid(), leadIds: z.array(z.string().uuid()).min(1).max(1000) }), body);
     const { leads, b } = await this.db.tenant(async (tx) => {
       const leads = await tx.lead.findMany({ where: { AND: [await scopeFilter(tx, 'crm.whatsapp.broadcast'), { id: { in: input.leadIds } }] }, include: { customer: true } });
@@ -220,8 +188,6 @@ export class WhatsAppController {
     });
   }
 
-  @Get('broadcasts')
-  @RequirePermission('crm.whatsapp.broadcast')
   broadcasts() {
     return this.db.tenant((tx) => tx.broadcast.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }));
   }
@@ -258,3 +224,23 @@ export class WhatsAppController {
     });
   }
 }
+
+/** Routes of WhatsAppController (Express). */
+export const WhatsAppRoutes = controller({ prefix: 'api/v1', feature: 'module.whatsapp', create: (get) => new WhatsAppController(get(DbService), get(WhatsAppService), get(SocialInboxService)) }, (r, c) => {
+  r.post('conversations/:id/lead', { perm: 'crm.lead.create' }, (req) => c.makeLead(param(req, 'id'), req.body));
+  r.get('quick-replies', { perm: 'crm.whatsapp.chat' }, () => c.quickReplies());
+  r.post('quick-replies', { perm: 'crm.message.manage' }, (req) => c.addQuickReply(req.body));
+  r.post('quick-replies/:id/archive', { perm: 'crm.message.manage' }, (req) => c.archiveQuickReply(param(req, 'id')));
+  r.get('conversations', { perm: 'crm.whatsapp.chat' }, (req) => c.list(query(req)));
+  r.get('conversations/:id', { perm: 'crm.whatsapp.chat' }, (req) => c.thread(param(req, 'id')));
+  r.post('conversations/:id/messages', { perm: 'crm.whatsapp.chat' }, (req) => c.reply(param(req, 'id'), req.body));
+  r.post('conversations/:id/assign', { perm: 'crm.lead.assign' }, (req) => c.assign(param(req, 'id'), req.body));
+  r.post('conversations/:id/status', { perm: 'crm.whatsapp.chat' }, (req) => c.setStatus(param(req, 'id'), req.body));
+  r.get('leads/:id/whatsapp', { perm: 'crm.whatsapp.chat' }, (req) => c.leadChat(param(req, 'id')));
+  r.post('leads/:id/whatsapp/template', { perm: 'crm.whatsapp.chat' }, (req) => c.sendTemplate(param(req, 'id'), req.body));
+  r.get('message-templates', { perm: 'crm.whatsapp.chat' }, (req) => c.templates(query(req, 'archived')));
+  r.post('message-templates', { perm: 'crm.whatsapp.broadcast' }, (req) => c.createTemplate(req.body));
+  r.patch('message-templates/:id', { perm: 'crm.whatsapp.broadcast' }, (req) => c.archiveTemplate(param(req, 'id'), req.body));
+  r.post('broadcasts', { perm: 'crm.whatsapp.broadcast' }, (req) => c.broadcast(req.body));
+  r.get('broadcasts', { perm: 'crm.whatsapp.broadcast' }, () => c.broadcasts());
+});

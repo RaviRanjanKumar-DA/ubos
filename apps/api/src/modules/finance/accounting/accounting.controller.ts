@@ -1,15 +1,15 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Put, Query, Res } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { BadRequestException } from '../../../http/exceptions';
+import { JwtService } from '../../../auth/jwt';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { DEFAULT_TALLY_MAPPING, DEFAULT_ZOHO_MAPPING, GST_RATES_BP, guessZohoTaxes, PAYMENT_MODES } from '@ubos/shared';
 import type { Prisma } from '@ubos/database';
 import { DbService } from '../../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../../common/auth.guard';
 import { auth, tenantId } from '../../../common/context';
 import { parse } from '../../../common/errors';
 import { startState } from '../../connected/connected.controller';
 import { AccountingService, checkTallyUrl, fyStart, tallyMapping, ZOHO_DCS, ZOHO_SCOPE, zohoAccounts, zohoCallback, zohoConfigured, zohoMapping, type TallySettings, type ZohoSettings } from './accounting.service';
+import { controller, query } from '../../../http/router';
 
 const PERM = 'finance.accounting';
 const Ledger = z.string().trim().min(1).max(200);
@@ -33,13 +33,9 @@ const ZohoBody = z.object({
   mapping: z.object({ taxes: z.record(z.enum(GST_RATES_BP.filter((r) => r > 0).map(String) as [string, ...string[]]), TaxPair).default({}), modes: modes(z.string().trim().min(1).max(60)), depositAccountId: z.string().trim().max(40).default(''), pullPayments: z.boolean() }),
 });
 
-@Controller('api/v1/accounting')
-@RequireFeature('module.finance')
 export class AccountingController {
   constructor(private db: DbService, private svc: AccountingService, private jwt: JwtService) {}
 
-  @Get()
-  @RequirePermission(PERM, 'ORGANIZATION')
   overview() {
     return this.db.tenant(async (tx) => {
       const [tally, zoho] = await Promise.all([this.svc.link(tx, 'tally'), this.svc.link(tx, 'zoho')]);
@@ -60,9 +56,7 @@ export class AccountingController {
   }
 
   // ── Tally ──
-  @Put('tally')
-  @RequirePermission(PERM, 'ORGANIZATION')
-  async saveTally(@Body() body: unknown) {
+  async saveTally(body: unknown) {
     const input = parse(TallyBody, body);
     const url = input.url ? await checkTallyUrl(input.url) : '';
     return this.db.tenant(async (tx) => {
@@ -74,19 +68,11 @@ export class AccountingController {
     });
   }
 
-  @Post('tally/test')
-  @HttpCode(200)
-  @RequirePermission(PERM, 'ORGANIZATION')
   testTally() { return this.svc.tallyTest(auth().userId); }
 
-  @Post('tally/push')
-  @HttpCode(200)
-  @RequirePermission(PERM, 'ORGANIZATION')
   pushTally() { return this.svc.tallyPush('manual', auth().userId); }
 
-  @Get('tally/export')
-  @RequirePermission(PERM, 'ORGANIZATION')
-  async exportTally(@Query('part') part: string, @Query('from') from: string, @Query('to') to: string, @Query('fixed') fixed: string, @Res({ passthrough: true }) res: Response) {
+  async exportTally(part: string, from: string, to: string, fixed: string, res: Response) {
     if (part !== 'masters' && part !== 'vouchers') throw new BadRequestException({ code: 'BAD_PART', message: 'part is masters or vouchers' });
     const f = parse(Day, from), t = parse(Day, to);
     if (f > t) throw new BadRequestException({ code: 'BAD_RANGE', message: 'The start date is after the end date' });
@@ -97,10 +83,7 @@ export class AccountingController {
   }
 
   // ── Zoho Books ──
-  @Post('zoho/start')
-  @HttpCode(200)
-  @RequirePermission(PERM, 'ORGANIZATION')
-  async startZoho(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+  async startZoho(body: unknown, res: Response) {
     const { dc } = parse(z.object({ dc: z.string().refine((d) => !!ZOHO_DCS[d], 'Choose a data centre') }), body);
     if (!zohoConfigured()) throw new BadRequestException({ code: 'PROVIDER_NOT_CONFIGURED', message: 'Zoho Books has not been set up on the server yet (ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET)' });
     const state = await startState(this.jwt, res, 'zoho', dc);
@@ -109,9 +92,7 @@ export class AccountingController {
     return { url: url.toString() };
   }
 
-  @Put('zoho')
-  @RequirePermission(PERM, 'ORGANIZATION')
-  saveZoho(@Body() body: unknown) {
+  saveZoho(body: unknown) {
     const input = parse(ZohoBody, body);
     return this.db.tenant(async (tx) => {
       const link = await this.svc.link(tx, 'zoho');
@@ -127,27 +108,17 @@ export class AccountingController {
     });
   }
 
-  @Get('zoho/taxes')
-  @RequirePermission(PERM, 'ORGANIZATION')
   async zohoTaxes() {
     const taxes = await this.svc.zohoTaxes();
     return { taxes, guess: guessZohoTaxes(taxes) };
   }
 
-  @Post('zoho/sync')
-  @HttpCode(200)
-  @RequirePermission(PERM, 'ORGANIZATION')
   syncZoho() { return this.svc.zohoSync('manual', auth().userId); }
 
-  @Post('zoho/disconnect')
-  @HttpCode(200)
-  @RequirePermission(PERM, 'ORGANIZATION')
   async disconnectZoho() { await this.svc.zohoDisconnect(); return { ok: true }; }
 
   // ── Log ──
-  @Get('runs')
-  @RequirePermission(PERM, 'ORGANIZATION')
-  runs(@Query('provider') provider?: string) {
+  runs(provider?: string) {
     return this.db.tenant(async (tx) => {
       const rows = await tx.accountingSyncRun.findMany({ where: provider ? { provider } : {}, orderBy: { startedAt: 'desc' }, take: 50 });
       const users = await tx.user.findMany({ where: { id: { in: rows.map((r) => r.byUserId).filter((x): x is string => !!x) } }, select: { id: true, name: true } });
@@ -157,9 +128,7 @@ export class AccountingController {
   }
 
   /** Items that did not go through, with a readable reference. They are tried again on the next sync. */
-  @Get('records')
-  @RequirePermission(PERM, 'ORGANIZATION')
-  records(@Query('provider') provider: string, @Query('state') state = 'failed') {
+  records(provider: string, state = 'failed') {
     return this.db.tenant(async (tx) => {
       const rows = await tx.accountingRecord.findMany({ where: { provider, state }, orderBy: { updatedAt: 'desc' }, take: 200 });
       const ids = (e: string) => rows.filter((r) => r.entity === e).map((r) => r.entityId);
@@ -177,3 +146,19 @@ export class AccountingController {
     });
   }
 }
+
+/** Routes of AccountingController (Express). */
+export const AccountingRoutes = controller({ prefix: 'api/v1/accounting', feature: 'module.finance', create: (get) => new AccountingController(get(DbService), get(AccountingService), get(JwtService)) }, (r, c) => {
+  r.get('', { perm: PERM, minScope: 'ORGANIZATION' }, () => c.overview());
+  r.put('tally', { perm: PERM, minScope: 'ORGANIZATION' }, (req) => c.saveTally(req.body));
+  r.post('tally/test', { perm: PERM, minScope: 'ORGANIZATION', status: 200 }, () => c.testTally());
+  r.post('tally/push', { perm: PERM, minScope: 'ORGANIZATION', status: 200 }, () => c.pushTally());
+  r.get('tally/export', { perm: PERM, minScope: 'ORGANIZATION' }, (req, res) => c.exportTally(query(req, 'part'), query(req, 'from'), query(req, 'to'), query(req, 'fixed'), res));
+  r.post('zoho/start', { perm: PERM, minScope: 'ORGANIZATION', status: 200 }, (req, res) => c.startZoho(req.body, res));
+  r.put('zoho', { perm: PERM, minScope: 'ORGANIZATION' }, (req) => c.saveZoho(req.body));
+  r.get('zoho/taxes', { perm: PERM, minScope: 'ORGANIZATION' }, () => c.zohoTaxes());
+  r.post('zoho/sync', { perm: PERM, minScope: 'ORGANIZATION', status: 200 }, () => c.syncZoho());
+  r.post('zoho/disconnect', { perm: PERM, minScope: 'ORGANIZATION', status: 200 }, () => c.disconnectZoho());
+  r.get('runs', { perm: PERM, minScope: 'ORGANIZATION' }, (req) => c.runs(query(req, 'provider')));
+  r.get('records', { perm: PERM, minScope: 'ORGANIZATION' }, (req) => c.records(query(req, 'provider'), query(req, 'state')));
+});

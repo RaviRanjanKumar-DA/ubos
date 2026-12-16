@@ -1,11 +1,9 @@
 import { activity } from '../../common/lead-ops';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Res, Sse, type MessageEvent } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Response } from 'express';
-import { Observable } from 'rxjs';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -16,6 +14,7 @@ import { randomCode, sha256 } from '../../auth/crypto';
 import { readConfig } from '../integration-runtime';
 import { attachToLead } from './call-pipeline';
 import { CallingService } from './calling.service';
+import { controller, param, query, type EventStream } from '../../http/router';
 
 const ListQuery = z.object({
   from: z.coerce.date().optional(), to: z.coerce.date().optional(), userId: z.string().uuid().optional(), leadId: z.string().uuid().optional(),
@@ -26,14 +25,10 @@ const Dial = z.object({ via: z.enum(['phone', 'cloud']).optional() });
 const Comment = z.object({ body: z.string().trim().min(1).max(1000), atSec: z.number().int().min(0).max(36_000).nullable().optional() });
 
 /** Calls of every channel: log with filters, recordings (permission + audit), unmatched calls, dialing, paired phones, live stream. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class CallsController {
   constructor(private db: DbService, private calling: CallingService) {}
 
-  @Get('calls')
-  @RequirePermission('crm.lead.view')
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQuery, query);
     return this.db.tenant(async (tx) => {
       const a = auth();
@@ -68,9 +63,7 @@ export class CallsController {
   }
 
   /** Plays a recording (decrypted on the fly) or opens the provider's link. Needs the listening permission; audited. */
-  @Get('calls/:id/recording')
-  @RequirePermission('crm.call.recording')
-  async recording(@Param('id') id: string, @Res() res: Response, @Query('as') as?: string) {
+  async recording(id: string, res: Response, as?: string) {
     const call = await this.db.tenant(async (tx) => {
       const c = await this.visibleCall(tx, id, 'crm.call.recording');
       await this.db.audit(tx, { workspaceId: c.workspaceId, entity: 'call', entityId: id, action: 'call.recording_played', newValue: { leadId: c.leadId } });
@@ -89,9 +82,7 @@ export class CallsController {
 
   // ── Coaching comments ──
 
-  @Get('calls/:id/comments')
-  @RequirePermission('crm.call.recording')
-  comments(@Param('id') id: string) {
+  comments(id: string) {
     return this.db.tenant(async (tx) => {
       await this.visibleCall(tx, id, 'crm.call.recording');
       const rows = await tx.callComment.findMany({ where: { callId: id, isArchived: false }, orderBy: [{ atSec: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }], take: 200 });
@@ -101,9 +92,7 @@ export class CallsController {
   }
 
   /** A coaching note on a call; the person who made the call is told. */
-  @Post('calls/:id/comments')
-  @RequirePermission('crm.call.recording')
-  addComment(@Param('id') id: string, @Body() body: unknown) {
+  addComment(id: string, body: unknown) {
     const input = parse(Comment, body);
     return this.db.tenant(async (tx) => {
       const c = await this.visibleCall(tx, id, 'crm.call.recording');
@@ -115,9 +104,7 @@ export class CallsController {
   }
 
   /** Removes a comment from view (kept in the database). Its author or someone who can assign leads. */
-  @Post('calls/comments/:id/archive')
-  @RequirePermission('crm.call.recording')
-  archiveComment(@Param('id') id: string) {
+  archiveComment(id: string) {
     return this.db.tenant(async (tx) => {
       const row = await tx.callComment.findUnique({ where: { id } });
       if (!row) throw new NotFoundException({ code: 'COMMENT_NOT_FOUND', message: 'Comment not found' });
@@ -130,9 +117,7 @@ export class CallsController {
   }
 
   /** Puts an unmatched call on a lead. */
-  @Post('calls/:id/link')
-  @RequirePermission('crm.lead.update')
-  link(@Param('id') id: string, @Body() body: unknown) {
+  link(id: string, body: unknown) {
     const { leadId } = parse(z.object({ leadId: z.string().uuid() }), body);
     return this.db.tenant(async (tx) => {
       const call = await tx.call.findUnique({ where: { id } });
@@ -149,9 +134,7 @@ export class CallsController {
 
   /** "Call" on a lead: the person's paired phone dials it (SIM), or the cloud provider connects them. */
   /** Leaves the recorded message on an unanswered outgoing cloud call (voicemail drop), once. */
-  @Post('calls/:id/voicemail-drop')
-  @RequirePermission('crm.lead.update')
-  async voicemailDrop(@Param('id') id: string) {
+  async voicemailDrop(id: string) {
     const { call, cfg } = await this.db.tenant(async (tx) => {
       const call = await tx.call.findUnique({ where: { id } });
       if (!call?.leadId || !(await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.update'), { id: call.leadId }] }, select: { id: true } }))) throw new NotFoundException({ code: 'CALL_NOT_FOUND', message: 'Call not found' });
@@ -170,9 +153,7 @@ export class CallsController {
     });
   }
 
-  @Post('leads/:id/dial')
-  @RequirePermission('crm.lead.update')
-  async dial(@Param('id') id: string, @Body() body: unknown) {
+  async dial(id: string, body: unknown) {
     const input = parse(Dial, body ?? {});
     const a = auth();
     const { lead, device, cloud, me } = await this.db.tenant(async (tx) => {
@@ -207,8 +188,6 @@ export class CallsController {
   // ── Phones ──
 
   /** A 6-digit code (10 minutes) to pair the phone app with this person. */
-  @Post('devices/pair-code')
-  @RequireFeature('module.sim_calling')
   async pairCode() {
     const code = randomCode();
     return this.db.tenant(async (tx) => {
@@ -219,8 +198,7 @@ export class CallsController {
     });
   }
 
-  @Get('devices')
-  devices(@Query('all') all?: string) {
+  devices(all?: string) {
     return this.db.tenant(async (tx) => {
       const everyone = all === 'true' && !!auth().permissions['org.user.manage'];
       const rows = await tx.device.findMany({ where: everyone ? {} : { userId: auth().userId }, orderBy: [{ revokedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }], take: 500 });
@@ -229,8 +207,7 @@ export class CallsController {
     });
   }
 
-  @Post('devices/:id/revoke')
-  revoke(@Param('id') id: string) {
+  revoke(id: string) {
     return this.db.tenant(async (tx) => {
       const d = await tx.device.findUnique({ where: { id } });
       if (!d) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND', message: 'Phone not found' });
@@ -244,14 +221,13 @@ export class CallsController {
   // ── Live updates ──
 
   /** Server-sent events for open browsers: ids only — the page re-reads through the normal API. */
-  @Sse('stream')
-  stream(): Observable<MessageEvent> {
+  stream(): EventStream {
     const t = tenantId();
-    return new Observable<MessageEvent>((sub) => {
-      const off = live.subscribe(t, (e) => sub.next({ type: e.type, data: e }));
-      const ping = setInterval(() => sub.next({ type: 'ping', data: {} }), 25_000);
+    return (send) => {
+      const off = live.subscribe(t, (e) => send({ type: e.type, data: e }));
+      const ping = setInterval(() => send({ type: 'ping', data: {} }), 25_000);
       return () => { off(); clearInterval(ping); };
-    });
+    };
   }
 
   private async visibleCall(tx: Tx, id: string, perm: 'crm.lead.view' | 'crm.call.recording') {
@@ -264,3 +240,19 @@ export class CallsController {
     return c;
   }
 }
+
+/** Routes of CallsController (Express). */
+export const CallsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new CallsController(get(DbService), get(CallingService)) }, (r, c) => {
+  r.get('calls', { perm: 'crm.lead.view' }, (req) => c.list(query(req)));
+  r.get('calls/:id/recording', { perm: 'crm.call.recording', manual: true }, (req, res) => c.recording(param(req, 'id'), res, query(req, 'as')));
+  r.get('calls/:id/comments', { perm: 'crm.call.recording' }, (req) => c.comments(param(req, 'id')));
+  r.post('calls/:id/comments', { perm: 'crm.call.recording' }, (req) => c.addComment(param(req, 'id'), req.body));
+  r.post('calls/comments/:id/archive', { perm: 'crm.call.recording' }, (req) => c.archiveComment(param(req, 'id')));
+  r.post('calls/:id/link', { perm: 'crm.lead.update' }, (req) => c.link(param(req, 'id'), req.body));
+  r.post('calls/:id/voicemail-drop', { perm: 'crm.lead.update' }, (req) => c.voicemailDrop(param(req, 'id')));
+  r.post('leads/:id/dial', { perm: 'crm.lead.update' }, (req) => c.dial(param(req, 'id'), req.body));
+  r.post('devices/pair-code', { feature: 'module.sim_calling' }, () => c.pairCode());
+  r.get('devices', {}, (req) => c.devices(query(req, 'all')));
+  r.post('devices/:id/revoke', {}, (req) => c.revoke(param(req, 'id')));
+  r.get('stream', { sse: true }, () => c.stream());
+});

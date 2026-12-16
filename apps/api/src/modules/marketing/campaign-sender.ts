@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Logger } from '../../common/logger';
 import { LIVE_TENANT_STATUSES, renderEmail, validateEmailBlocks, withUtm } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { contextStore, type TenantInfo } from '../../common/context';
@@ -16,8 +16,7 @@ export const trackBase = (slug: string) => `${API()}/t/v1/${slug}`;
  * Each email gets tracked links, an open pixel and a one-click unsubscribe link and header. A permanent refusal
  * from the mail server marks the address bounced, so later campaigns skip it.
  */
-@Injectable()
-export class CampaignSender implements OnModuleInit, OnModuleDestroy {
+export class CampaignSender {
   private readonly log = new Logger('Campaigns');
   private timer: NodeJS.Timeout | null = null;
   private busy = false;

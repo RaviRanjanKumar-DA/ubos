@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { normalizeMobile, resolvePermissions, type PermissionKey } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
@@ -11,6 +11,7 @@ import { contact, fieldAccess } from '../../common/field-access';
 import { LeadsController } from '../leads.controller';
 import { LeadWorkController } from '../lead-work.controller';
 import { withDevice } from './mobile.controller';
+import { controller, header, param, query } from '../../http/router';
 
 const Search = z.object({ q: z.string().trim().max(60).optional(), stageId: z.string().uuid().optional(), closed: z.enum(['0', '1']).default('0'), limit: z.coerce.number().int().min(1).max(300).default(100) });
 const NewLead = z.object({ workspaceId: z.string().uuid() }).passthrough();
@@ -71,7 +72,6 @@ function need(perm: PermissionKey) {
  * phone's owner with the same checks as the website: the web handlers are reused, so data scope, stage rules,
  * masked numbers and the audit log apply unchanged.
  */
-@Controller('mobile/v1')
 export class MobileCrmController {
   private leads: LeadsController;
   private work: LeadWorkController;
@@ -89,8 +89,7 @@ export class MobileCrmController {
   }
 
   /** Search all leads this person may see (not only the ones assigned to them), including won and lost with closed=1. */
-  @Get('leads')
-  search(@Headers('authorization') authz: string, @Query() query: unknown) {
+  search(authz: string, query: unknown) {
     const q = parse(Search, query);
     return withDevice(this.db, authz, () => this.db.tenant(async (tx) => {
       const base = auth();
@@ -126,8 +125,7 @@ export class MobileCrmController {
   }
 
   /** The lead with its journey (calls, remarks, stage changes, messages), follow-ups and calls with recordings. */
-  @Get('leads/:id')
-  detail(@Headers('authorization') authz: string, @Param('id') id: string) {
+  detail(authz: string, id: string) {
     return withDevice(this.db, authz, async () => {
       await this.onLead(id);
       need('crm.lead.view');
@@ -144,9 +142,7 @@ export class MobileCrmController {
   }
 
   /** Adds a lead in a business line where this person may create leads (the same rules as the website). */
-  @Post('leads')
-  @HttpCode(200)
-  create(@Headers('authorization') authz: string, @Body() body: unknown) {
+  create(authz: string, body: unknown) {
     const { workspaceId, ...rest } = parse(NewLead, body);
     return withDevice(this.db, authz, async () => {
       if (!auth().accessibleWorkspaceIds.includes(workspaceId)) throw new ForbiddenException({ code: 'WORKSPACE_DENIED', message: 'You do not work in that business line' });
@@ -156,37 +152,27 @@ export class MobileCrmController {
     });
   }
 
-  @Post('leads/:id/stage')
-  @HttpCode(200)
-  stage(@Headers('authorization') authz: string, @Param('id') id: string, @Body() body: unknown) {
+  stage(authz: string, id: string, body: unknown) {
     const input = parse(Stage, body);
     return withDevice(this.db, authz, async () => { await this.onLead(id); need('crm.lead.update'); return this.leads.moveStage(id, input); });
   }
 
-  @Post('leads/:id/status')
-  @HttpCode(200)
-  status(@Headers('authorization') authz: string, @Param('id') id: string, @Body() body: unknown) {
+  status(authz: string, id: string, body: unknown) {
     const input = parse(Status, body);
     return withDevice(this.db, authz, async () => { await this.onLead(id); need('crm.lead.update'); return this.work.patch(id, { status: input.status }); });
   }
 
-  @Post('leads/:id/notes')
-  @HttpCode(200)
-  note(@Headers('authorization') authz: string, @Param('id') id: string, @Body() body: unknown) {
+  note(authz: string, id: string, body: unknown) {
     const input = parse(Note, body);
     return withDevice(this.db, authz, async () => { await this.onLead(id); need('crm.lead.update'); return this.work.log(id, { type: 'remark', remark: input.remark }); });
   }
 
-  @Post('leads/:id/follow-ups')
-  @HttpCode(200)
-  followUp(@Headers('authorization') authz: string, @Param('id') id: string, @Body() body: unknown) {
+  followUp(authz: string, id: string, body: unknown) {
     const input = parse(FollowUpIn, body);
     return withDevice(this.db, authz, async () => { await this.onLead(id); need('crm.lead.update'); return this.work.createFollowUp(id, input); });
   }
 
-  @Post('follow-ups/:id/done')
-  @HttpCode(200)
-  followUpDone(@Headers('authorization') authz: string, @Param('id') id: string, @Body() body: unknown) {
+  followUpDone(authz: string, id: string, body: unknown) {
     const input = parse(Done, body ?? {});
     return withDevice(this.db, authz, async () => {
       const f = await this.db.tenant((tx) => tx.followUp.findUnique({ where: { id }, select: { leadId: true } }));
@@ -198,9 +184,7 @@ export class MobileCrmController {
   }
 
   /** Marks one of my own tasks done. */
-  @Post('tasks/:id/done')
-  @HttpCode(200)
-  taskDone(@Headers('authorization') authz: string, @Param('id') id: string) {
+  taskDone(authz: string, id: string) {
     return withDevice(this.db, authz, (d) => this.db.tenant(async (tx) => {
       const t = await tx.task.findFirst({ where: { id, assigneeId: d.userId } });
       if (!t) throw new NotFoundException({ code: 'TASK_NOT_FOUND', message: 'Task not found' });
@@ -210,9 +194,7 @@ export class MobileCrmController {
   }
 
   /** A WhatsApp or SMS message sent from the phone's own app: goes on the lead's journey. */
-  @Post('leads/:id/messages')
-  @HttpCode(200)
-  message(@Headers('authorization') authz: string, @Param('id') id: string, @Body() body: unknown) {
+  message(authz: string, id: string, body: unknown) {
     const input = parse(MessageLog, body);
     return withDevice(this.db, authz, async () => { await this.onLead(id); need('crm.lead.update'); return this.db.tenant(async (tx) => {
       const scope = await scopeFilter(tx, 'crm.lead.update');
@@ -230,9 +212,7 @@ export class MobileCrmController {
    * Which numbers from the phone's call log belong to a customer in UBOS. The phone sends only calls with these
    * numbers, so personal calls never leave the phone. Answers with the lead each number would be logged on.
    */
-  @Post('numbers/match')
-  @HttpCode(200)
-  match(@Headers('authorization') authz: string, @Body() body: unknown) {
+  match(authz: string, body: unknown) {
     const input = parse(Match, body);
     return withDevice(this.db, authz, (d) => this.db.tenant(async (tx) => {
       const byE164 = new Map<string, string>();
@@ -257,8 +237,7 @@ export class MobileCrmController {
   }
 
   /** My calls from every channel (phone, cloud, logged by hand) for the call history screen. */
-  @Get('calls')
-  myCalls(@Headers('authorization') authz: string, @Query() query: unknown) {
+  myCalls(authz: string, query: unknown) {
     const q = parse(CallsQuery, query);
     return withDevice(this.db, authz, (d) => this.db.tenant(async (tx) => {
       const calls = await tx.call.findMany({ where: { userId: d.userId, startedAt: { gte: new Date(Date.now() - q.days * 86_400_000) } }, orderBy: { startedAt: 'desc' }, take: 500 });
@@ -273,8 +252,7 @@ export class MobileCrmController {
   }
 
   /** My performance: calls, talk time, follow-ups, leads added and won, day by day; open leads by stage. */
-  @Get('stats')
-  stats(@Headers('authorization') authz: string, @Query() query: unknown) {
+  stats(authz: string, query: unknown) {
     const { range } = parse(Range, query);
     return withDevice(this.db, authz, (d) => this.db.tenant(async (tx) => {
       const since = istDayStart(range === 'today' ? 0 : range === 'week' ? 6 : 29);
@@ -309,6 +287,23 @@ export class MobileCrmController {
     }));
   }
 }
+
+/** Routes of MobileCrmController (Express). */
+export const MobileCrmRoutes = controller({ prefix: 'mobile/v1', create: (get) => new MobileCrmController(get(DbService)) }, (r, c) => {
+  r.get('leads', {}, (req) => c.search(header(req, 'authorization'), query(req)));
+  r.get('leads/:id', {}, (req) => c.detail(header(req, 'authorization'), param(req, 'id')));
+  r.post('leads', { status: 200 }, (req) => c.create(header(req, 'authorization'), req.body));
+  r.post('leads/:id/stage', { status: 200 }, (req) => c.stage(header(req, 'authorization'), param(req, 'id'), req.body));
+  r.post('leads/:id/status', { status: 200 }, (req) => c.status(header(req, 'authorization'), param(req, 'id'), req.body));
+  r.post('leads/:id/notes', { status: 200 }, (req) => c.note(header(req, 'authorization'), param(req, 'id'), req.body));
+  r.post('leads/:id/follow-ups', { status: 200 }, (req) => c.followUp(header(req, 'authorization'), param(req, 'id'), req.body));
+  r.post('follow-ups/:id/done', { status: 200 }, (req) => c.followUpDone(header(req, 'authorization'), param(req, 'id'), req.body));
+  r.post('tasks/:id/done', { status: 200 }, (req) => c.taskDone(header(req, 'authorization'), param(req, 'id')));
+  r.post('leads/:id/messages', { status: 200 }, (req) => c.message(header(req, 'authorization'), param(req, 'id'), req.body));
+  r.post('numbers/match', { status: 200 }, (req) => c.match(header(req, 'authorization'), req.body));
+  r.get('calls', {}, (req) => c.myCalls(header(req, 'authorization'), query(req)));
+  r.get('stats', {}, (req) => c.stats(header(req, 'authorization'), query(req)));
+});
 
 const IST_MS = 330 * 60_000;
 /** Start of the IST day `back` days ago (negative = days ahead: -1 is the start of tomorrow). */

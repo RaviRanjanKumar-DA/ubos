@@ -1,16 +1,12 @@
-import { Controller, Get } from '@nestjs/common';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth } from '../common/context';
 import { scopeFilter } from '../common/scope';
+import { controller } from '../http/router';
 
-@Controller('api/v1/dashboard')
 export class DashboardController {
   constructor(private db: DbService) {}
 
   /** Lead KPIs within the user's scope, for the selected workspace or the whole organization. */
-  @Get()
-  @RequirePermission('dashboard.view')
   summary() {
     const a = auth();
     return this.db.tenant(async (tx) => {
@@ -45,3 +41,8 @@ export class DashboardController {
     });
   }
 }
+
+/** Routes of DashboardController (Express). */
+export const DashboardRoutes = controller({ prefix: 'api/v1/dashboard', create: (get) => new DashboardController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'dashboard.view' }, () => c.summary());
+});

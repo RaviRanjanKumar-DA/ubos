@@ -1,9 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { CONDITION_OPS, type ConditionOp } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { emitEvent } from '../common/events';
@@ -11,6 +10,7 @@ import { activity, assignmentAvailability, defaultStatus, eligibleOwners, makeAs
 import { queueRescore, rescoreLead, routedOwner, routingValues } from '../common/lead-rules';
 import { notify } from '../common/notify';
 import { scopeFilter } from '../common/scope';
+import { controller, param } from '../http/router';
 
 const KEY = 'crm.routing.manage';
 const Cond = (fields: string) => z.object({ field: z.string().regex(new RegExp(`^(${fields}|cf:[a-z][a-z0-9_]*)$`)), op: z.enum(Object.keys(CONDITION_OPS) as [ConditionOp, ...ConditionOp[]]), value: z.string().trim().max(500).optional() })
@@ -21,8 +21,6 @@ const Flags = z.object({ isActive: z.boolean().optional(), isArchived: z.boolean
 const Transfer = z.object({ workspaceId: z.string().uuid(), reason: z.string().trim().min(3).max(500) });
 
 /** Routing rules, scoring rules and moving a lead to another business line. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class LeadRulesController {
   constructor(private db: DbService) {}
 
@@ -35,8 +33,6 @@ export class LeadRulesController {
     await this.db.audit(tx, { workspaceId: auth().workspaceId, entity, entityId: id, action, newValue: { name } });
   }
 
-  @Get('lead-rules/options')
-  @RequirePermission(KEY)
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -59,8 +55,6 @@ export class LeadRulesController {
     });
   }
 
-  @Get('routing-rules')
-  @RequirePermission(KEY)
   routing() {
     const ws = this.ws();
     return this.db.tenant((tx) => tx.routingRule.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] }));
@@ -71,9 +65,7 @@ export class LeadRulesController {
     if (!ids.every((i) => ok.has(i))) throw new BadRequestException({ code: 'INVALID_USER', message: 'Everyone chosen must work leads in this business line' });
   }
 
-  @Post('routing-rules')
-  @RequirePermission(KEY)
-  addRouting(@Body() body: unknown) {
+  addRouting(body: unknown) {
     const input = parse(Routing, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -85,9 +77,7 @@ export class LeadRulesController {
     });
   }
 
-  @Post('routing-rules/order')
-  @RequirePermission(KEY)
-  order(@Body() body: unknown) {
+  order(body: unknown) {
     const { ids } = parse(z.object({ ids: z.array(z.string().uuid()).max(200) }), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -98,9 +88,7 @@ export class LeadRulesController {
     });
   }
 
-  @Patch('routing-rules/:id')
-  @RequirePermission(KEY)
-  editRouting(@Param('id') id: string, @Body() body: unknown) {
+  editRouting(id: string, body: unknown) {
     const input = parse(Routing.partial().merge(Flags), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -112,16 +100,12 @@ export class LeadRulesController {
     });
   }
 
-  @Get('score-rules')
-  @RequirePermission(KEY)
   scoring() {
     const ws = this.ws();
     return this.db.tenant((tx) => tx.scoreRule.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { createdAt: 'asc' } }));
   }
 
-  @Post('score-rules')
-  @RequirePermission(KEY)
-  addScoring(@Body() body: unknown) {
+  addScoring(body: unknown) {
     const input = parse(Scoring, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -131,9 +115,7 @@ export class LeadRulesController {
     });
   }
 
-  @Patch('score-rules/:id')
-  @RequirePermission(KEY)
-  editScoring(@Param('id') id: string, @Body() body: unknown) {
+  editScoring(id: string, body: unknown) {
     const input = parse(Scoring.partial().merge(Flags), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -145,8 +127,6 @@ export class LeadRulesController {
   }
 
   /** Applies the current rules to every lead of the business line, in small batches so other work is not held up. */
-  @Post('score-rules/recalculate')
-  @RequirePermission(KEY)
   async recalculate() {
     const ws = this.ws();
     let cursor: string | undefined, leads = 0, changed = 0;
@@ -161,9 +141,7 @@ export class LeadRulesController {
     return { leads, changed };
   }
 
-  @Get('leads/:id/score')
-  @RequirePermission('crm.lead.view')
-  score(@Param('id') id: string) {
+  score(id: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [{ id }, await scopeFilter(tx, 'crm.lead.view')] }, select: { score: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -174,9 +152,7 @@ export class LeadRulesController {
     });
   }
 
-  @Get('leads/:id/transfer-options')
-  @RequirePermission('crm.lead.transfer')
-  transferOptions(@Param('id') id: string) {
+  transferOptions(id: string) {
     return this.db.tenant(async (tx) => {
       const lead = await this.transferable(tx, id);
       return (await tx.workspace.findMany({ where: { isArchived: false, id: { not: lead.workspaceId } }, select: { id: true, name: true }, orderBy: { name: 'asc' } }));
@@ -193,9 +169,7 @@ export class LeadRulesController {
    * Moves a lead to another business line. Its journey and calls stay with it. The stage, status and owner become the new
    * business line's; fields that do not exist there are written on the timeline so nothing is lost.
    */
-  @Post('leads/:id/transfer')
-  @RequirePermission('crm.lead.transfer')
-  transfer(@Param('id') id: string, @Body() body: unknown) {
+  transfer(id: string, body: unknown) {
     const input = parse(Transfer, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.transferable(tx, id);
@@ -253,3 +227,19 @@ export class LeadRulesController {
     });
   }
 }
+
+/** Routes of LeadRulesController (Express). */
+export const LeadRulesRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new LeadRulesController(get(DbService)) }, (r, c) => {
+  r.get('lead-rules/options', { perm: KEY }, () => c.options());
+  r.get('routing-rules', { perm: KEY }, () => c.routing());
+  r.post('routing-rules', { perm: KEY }, (req) => c.addRouting(req.body));
+  r.post('routing-rules/order', { perm: KEY }, (req) => c.order(req.body));
+  r.patch('routing-rules/:id', { perm: KEY }, (req) => c.editRouting(param(req, 'id'), req.body));
+  r.get('score-rules', { perm: KEY }, () => c.scoring());
+  r.post('score-rules', { perm: KEY }, (req) => c.addScoring(req.body));
+  r.patch('score-rules/:id', { perm: KEY }, (req) => c.editScoring(param(req, 'id'), req.body));
+  r.post('score-rules/recalculate', { perm: KEY }, () => c.recalculate());
+  r.get('leads/:id/score', { perm: 'crm.lead.view' }, (req) => c.score(param(req, 'id')));
+  r.get('leads/:id/transfer-options', { perm: 'crm.lead.transfer' }, (req) => c.transferOptions(param(req, 'id')));
+  r.post('leads/:id/transfer', { perm: 'crm.lead.transfer' }, (req) => c.transfer(param(req, 'id'), req.body));
+});

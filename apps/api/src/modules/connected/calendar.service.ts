@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Logger } from '../../common/logger';
 import type { Tx } from '@ubos/database';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
@@ -36,7 +36,6 @@ export function eventBody(provider: CalProvider, t: TaskRow) {
 }
 
 /** Two-way sync of tasks and meetings with each person's Google or Outlook calendar. */
-@Injectable()
 export class CalendarService {
   private readonly log = new Logger('Calendar');
   constructor(private db: DbService) {}

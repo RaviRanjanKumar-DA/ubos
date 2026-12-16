@@ -1,4 +1,5 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
+import { StreamableFile } from '../../http/streamable';
 import type { Request, Response } from 'express';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -9,7 +10,6 @@ import {
 } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
@@ -17,6 +17,7 @@ import { storage } from '../../common/storage';
 import { rateLimit } from '../../common/rate-limit';
 import { randomToken } from '../../auth/crypto';
 import { activePeople, holdersOf } from './holders';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'compliance.view';
 const MANAGE = 'compliance.manage';
@@ -111,12 +112,9 @@ async function names(tx: Tx, ids: (string | null | undefined)[]) {
 }
 
 /** Compliance (6.9): ISO 27001 Annex A register, policies, evidence, incidents, risks and restore drills. */
-@Controller('api/v1/compliance')
 export class ComplianceController {
   constructor(private db: DbService) {}
 
-  @Get('overview')
-  @RequirePermission(VIEW, 'ORGANIZATION')
   overview() {
     return this.db.tenant(async (tx) => {
       const [controls, policies, incidents, risks, drill, people] = await Promise.all([
@@ -142,8 +140,6 @@ export class ComplianceController {
 
   // ── Controls (Statement of Applicability) ──
 
-  @Get('controls')
-  @RequirePermission(VIEW, 'ORGANIZATION')
   controls() {
     return this.db.tenant(async (tx) => {
       const rows = new Map((await tx.complianceControl.findMany()).map((r) => [r.controlId, r]));
@@ -158,9 +154,7 @@ export class ComplianceController {
     });
   }
 
-  @Put('controls/:controlId')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  saveControl(@Param('controlId') controlId: string, @Body() body: unknown) {
+  saveControl(controlId: string, body: unknown) {
     if (!CONTROL_IDS.has(controlId)) throw new NotFoundException({ code: 'CONTROL_NOT_FOUND', message: 'Unknown control' });
     const input = parse(ControlBody, body);
     if (input.status === 'not_applicable' && !input.justification) throw new BadRequestException({ code: 'JUSTIFICATION_REQUIRED', message: 'Say why this control does not apply (the auditor reads it)' });
@@ -174,11 +168,6 @@ export class ComplianceController {
     });
   }
 
-  @Get('controls/export')
-  @RequirePermission(VIEW, 'ORGANIZATION')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="statement-of-applicability.csv"')
-  @Header('Cache-Control', 'private, no-store')
   async exportSoa() {
     const list = await this.controls();
     return toCsv([
@@ -189,8 +178,6 @@ export class ComplianceController {
 
   // ── Policies ──
 
-  @Get('policies')
-  @RequirePermission(VIEW, 'ORGANIZATION')
   policies() {
     return this.db.tenant(async (tx) => {
       const list = await tx.compliancePolicy.findMany({ where: { archivedAt: null }, orderBy: { title: 'asc' } });
@@ -208,9 +195,7 @@ export class ComplianceController {
     });
   }
 
-  @Post('policies')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  newPolicy(@Body() body: unknown) {
+  newPolicy(body: unknown) {
     const input = parse(PolicyNew, body);
     return this.db.tenant(async (tx) => {
       const t = 'template' in input ? POLICY_TEMPLATES.find((x) => x.key === input.template)! : null;
@@ -230,9 +215,7 @@ export class ComplianceController {
     return p;
   }
 
-  @Get('policies/:id')
-  @RequirePermission(VIEW, 'ORGANIZATION')
-  onePolicy(@Param('id') id: string) {
+  onePolicy(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.policy(tx, id);
       const acks = p.version ? await tx.policyAck.findMany({ where: { policyId: id, version: p.version }, select: { userId: true, ackAt: true } }) : [];
@@ -247,9 +230,7 @@ export class ComplianceController {
     });
   }
 
-  @Patch('policies/:id')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  editPolicy(@Param('id') id: string, @Body() body: unknown) {
+  editPolicy(id: string, body: unknown) {
     const input = parse(PolicyDraft, body);
     return this.db.tenant(async (tx) => {
       const p = await this.policy(tx, id);
@@ -266,10 +247,7 @@ export class ComplianceController {
   }
 
   /** A new version: staff are asked to read and acknowledge it again. */
-  @Post('policies/:id/publish')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  @HttpCode(200)
-  publish(@Param('id') id: string) {
+  publish(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.policy(tx, id);
       if (p.draftBody === null && p.draftTitle === null) throw new BadRequestException({ code: 'NOTHING_TO_PUBLISH', message: 'There are no changes to publish' });
@@ -284,10 +262,7 @@ export class ComplianceController {
     });
   }
 
-  @Post('policies/:id/discard')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  @HttpCode(200)
-  discard(@Param('id') id: string) {
+  discard(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.policy(tx, id);
       if (!p.version) throw new BadRequestException({ code: 'NEVER_PUBLISHED', message: 'Archive it instead: it was never published' });
@@ -296,10 +271,7 @@ export class ComplianceController {
     });
   }
 
-  @Post('policies/:id/archive')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  @HttpCode(200)
-  archive(@Param('id') id: string) {
+  archive(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.policy(tx, id);
       await tx.compliancePolicy.update({ where: { id }, data: { archivedAt: new Date(), key: `${p.key}~${Date.now()}` } });
@@ -310,9 +282,7 @@ export class ComplianceController {
 
   // ── Evidence ──
 
-  @Get('evidence')
-  @RequirePermission(VIEW, 'ORGANIZATION')
-  evidence(@Query('controlId') controlId?: string, @Query('incidentId') incidentId?: string, @Query('drillId') drillId?: string) {
+  evidence(controlId?: string, incidentId?: string, drillId?: string) {
     if (controlId && !CONTROL_IDS.has(controlId)) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Unknown control' });
     for (const x of [incidentId, drillId]) if (x && !z.string().uuid().safeParse(x).success) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Invalid id' });
     return this.db.tenant(async (tx) => {
@@ -328,9 +298,7 @@ export class ComplianceController {
     if (drillId && !(await tx.restoreDrill.findUnique({ where: { id: drillId }, select: { id: true } }))) throw new NotFoundException({ code: 'DRILL_NOT_FOUND', message: 'Restore drill not found' });
   }
 
-  @Post('evidence')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  addEvidence(@Body() body: unknown) {
+  addEvidence(body: unknown) {
     const input = parse(LinkEvidence, body);
     return this.db.tenant(async (tx) => {
       await this.links(tx, input.incidentId, input.drillId);
@@ -341,9 +309,7 @@ export class ComplianceController {
   }
 
   /** Raw file body (application/octet-stream); the name and links come in the query. Stored encrypted. */
-  @Post('evidence/file')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  async addFile(@Query() query: unknown, @Req() req: Request) {
+  async addFile(query: unknown, req: Request) {
     const q = parse(FileQuery, query);
     const controlIds = (q.controlIds ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     if (controlIds.length > 20 || controlIds.some((c) => !CONTROL_IDS.has(c))) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Unknown control' });
@@ -363,9 +329,7 @@ export class ComplianceController {
     });
   }
 
-  @Get('evidence/:id/file')
-  @RequirePermission(VIEW, 'ORGANIZATION')
-  async file(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+  async file(id: string, res: Response) {
     const e = await this.db.tenant(async (tx) => {
       const x = await tx.complianceEvidence.findFirst({ where: { id, kind: 'file' } });
       if (!x?.storageKey) throw new NotFoundException({ code: 'EVIDENCE_NOT_FOUND', message: 'File not found' });
@@ -378,9 +342,7 @@ export class ComplianceController {
     return new StreamableFile(await storage.get(e.storageKey!), { type: e.mime ?? 'application/octet-stream', disposition: `attachment; filename="${safeFileName(e.fileName ?? 'evidence')}"` });
   }
 
-  @Delete('evidence/:id')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  async removeEvidence(@Param('id') id: string) {
+  async removeEvidence(id: string) {
     const e = await this.db.tenant(async (tx) => {
       const x = await tx.complianceEvidence.findUnique({ where: { id } });
       if (!x) throw new NotFoundException({ code: 'EVIDENCE_NOT_FOUND', message: 'Evidence not found' });
@@ -394,9 +356,7 @@ export class ComplianceController {
 
   // ── Incidents ──
 
-  @Get('incidents')
-  @RequirePermission(VIEW, 'ORGANIZATION')
-  incidents(@Query('status') status?: string) {
+  incidents(status?: string) {
     if (status && status !== 'open' && !(status in INCIDENT_STATUSES)) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Unknown status' });
     return this.db.tenant(async (tx) => {
       const list = await tx.securityIncident.findMany({ where: status === 'open' ? { status: { not: 'closed' } } : status ? { status } : {}, orderBy: { detectedAt: 'desc' }, take: 300 });
@@ -405,9 +365,7 @@ export class ComplianceController {
     });
   }
 
-  @Get('incidents/:id')
-  @RequirePermission(VIEW, 'ORGANIZATION')
-  incident(@Param('id') id: string) {
+  incident(id: string) {
     return this.db.tenant(async (tx) => {
       const i = await tx.securityIncident.findUnique({ where: { id } });
       if (!i) throw new NotFoundException({ code: 'INCIDENT_NOT_FOUND', message: 'Incident not found' });
@@ -417,9 +375,7 @@ export class ComplianceController {
     });
   }
 
-  @Patch('incidents/:id')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  updateIncident(@Param('id') id: string, @Body() body: unknown) {
+  updateIncident(id: string, body: unknown) {
     const input = parse(IncidentPatch, body);
     return this.db.tenant(async (tx) => {
       const i = await tx.securityIncident.findUnique({ where: { id } });
@@ -452,9 +408,7 @@ export class ComplianceController {
     });
   }
 
-  @Post('incidents/:id/notes')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  note(@Param('id') id: string, @Body() body: unknown) {
+  note(id: string, body: unknown) {
     const input = parse(Note, body);
     return this.db.tenant(async (tx) => {
       if (!(await tx.securityIncident.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException({ code: 'INCIDENT_NOT_FOUND', message: 'Incident not found' });
@@ -466,8 +420,6 @@ export class ComplianceController {
 
   // ── Risks ──
 
-  @Get('risks')
-  @RequirePermission(VIEW, 'ORGANIZATION')
   risks() {
     return this.db.tenant(async (tx) => {
       const list = await tx.complianceRisk.findMany({ orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }], take: 500 });
@@ -480,9 +432,7 @@ export class ComplianceController {
     });
   }
 
-  @Post('risks')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  addRisk(@Body() body: unknown) {
+  addRisk(body: unknown) {
     const input = parse(RiskBody, body);
     return this.db.tenant(async (tx) => {
       const ownerId = await activeUser(tx, input.ownerId);
@@ -493,9 +443,7 @@ export class ComplianceController {
     });
   }
 
-  @Put('risks/:id')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  saveRisk(@Param('id') id: string, @Body() body: unknown) {
+  saveRisk(id: string, body: unknown) {
     const input = parse(RiskBody, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.complianceRisk.findUnique({ where: { id } });
@@ -510,8 +458,6 @@ export class ComplianceController {
 
   // ── Restore drills ──
 
-  @Get('drills')
-  @RequirePermission(VIEW, 'ORGANIZATION')
   drills() {
     return this.db.tenant(async (tx) => {
       const list = await tx.restoreDrill.findMany({ orderBy: { performedAt: 'desc' }, take: 200 });
@@ -520,9 +466,7 @@ export class ComplianceController {
     });
   }
 
-  @Post('drills')
-  @RequirePermission(MANAGE, 'ORGANIZATION')
-  addDrill(@Body() body: unknown) {
+  addDrill(body: unknown) {
     const input = parse(DrillBody, body);
     const at = noon(input.performedOn);
     if (at.getTime() > Date.now() + 86_400_000) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A drill cannot be in the future' });
@@ -533,19 +477,45 @@ export class ComplianceController {
     });
   }
 
-  @Get('people')
-  @RequirePermission(VIEW, 'ORGANIZATION')
   people() {
     return this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 5000 }));
   }
 }
 
+/** Routes of ComplianceController (Express). */
+export const ComplianceRoutes = controller({ prefix: 'api/v1/compliance', create: (get) => new ComplianceController(get(DbService)) }, (r, c) => {
+  r.get('overview', { perm: VIEW, minScope: 'ORGANIZATION' }, () => c.overview());
+  r.get('controls', { perm: VIEW, minScope: 'ORGANIZATION' }, () => c.controls());
+  r.put('controls/:controlId', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.saveControl(param(req, 'controlId'), req.body));
+  r.get('controls/export', { perm: VIEW, minScope: 'ORGANIZATION', headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="statement-of-applicability.csv"', 'Cache-Control': 'private, no-store' } }, () => c.exportSoa());
+  r.get('policies', { perm: VIEW, minScope: 'ORGANIZATION' }, () => c.policies());
+  r.post('policies', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.newPolicy(req.body));
+  r.get('policies/:id', { perm: VIEW, minScope: 'ORGANIZATION' }, (req) => c.onePolicy(param(req, 'id')));
+  r.patch('policies/:id', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.editPolicy(param(req, 'id'), req.body));
+  r.post('policies/:id/publish', { perm: MANAGE, minScope: 'ORGANIZATION', status: 200 }, (req) => c.publish(param(req, 'id')));
+  r.post('policies/:id/discard', { perm: MANAGE, minScope: 'ORGANIZATION', status: 200 }, (req) => c.discard(param(req, 'id')));
+  r.post('policies/:id/archive', { perm: MANAGE, minScope: 'ORGANIZATION', status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.get('evidence', { perm: VIEW, minScope: 'ORGANIZATION' }, (req) => c.evidence(query(req, 'controlId'), query(req, 'incidentId'), query(req, 'drillId')));
+  r.post('evidence', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.addEvidence(req.body));
+  r.post('evidence/file', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.addFile(query(req), req));
+  r.get('evidence/:id/file', { perm: VIEW, minScope: 'ORGANIZATION' }, (req, res) => c.file(param(req, 'id'), res));
+  r.delete('evidence/:id', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.removeEvidence(param(req, 'id')));
+  r.get('incidents', { perm: VIEW, minScope: 'ORGANIZATION' }, (req) => c.incidents(query(req, 'status')));
+  r.get('incidents/:id', { perm: VIEW, minScope: 'ORGANIZATION' }, (req) => c.incident(param(req, 'id')));
+  r.patch('incidents/:id', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.updateIncident(param(req, 'id'), req.body));
+  r.post('incidents/:id/notes', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.note(param(req, 'id'), req.body));
+  r.get('risks', { perm: VIEW, minScope: 'ORGANIZATION' }, () => c.risks());
+  r.post('risks', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.addRisk(req.body));
+  r.put('risks/:id', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.saveRisk(param(req, 'id'), req.body));
+  r.get('drills', { perm: VIEW, minScope: 'ORGANIZATION' }, () => c.drills());
+  r.post('drills', { perm: MANAGE, minScope: 'ORGANIZATION' }, (req) => c.addDrill(req.body));
+  r.get('people', { perm: VIEW, minScope: 'ORGANIZATION' }, () => c.people());
+});
+
 /** Every signed-in person: company policies to read, and reporting a security concern (A.6.8). */
-@Controller('api/v1/me')
 export class MyComplianceController {
   constructor(private db: DbService) {}
 
-  @Get('policies')
   myPolicies() {
     return this.db.tenant(async (tx) => {
       const list = await tx.compliancePolicy.findMany({ where: { archivedAt: null, version: { gt: 0 } }, orderBy: { title: 'asc' }, select: { id: true, title: true, body: true, version: true, publishedAt: true, requireAck: true } });
@@ -557,9 +527,7 @@ export class MyComplianceController {
     });
   }
 
-  @Post('policies/:id/acknowledge')
-  @HttpCode(200)
-  acknowledge(@Param('id') id: string, @Body() body: unknown, @Req() req: Request) {
+  acknowledge(id: string, body: unknown, req: Request) {
     const input = parse(Ack, body);
     return this.db.tenant(async (tx) => {
       const p = await tx.compliancePolicy.findFirst({ where: { id, archivedAt: null, version: { gt: 0 } } });
@@ -571,8 +539,7 @@ export class MyComplianceController {
     });
   }
 
-  @Post('security-concerns')
-  report(@Body() body: unknown) {
+  report(body: unknown) {
     const input = parse(Report, body);
     rateLimit(`incident-report:${auth().userId}`, 5);
     const detectedAt = input.detectedAt ? new Date(input.detectedAt) : new Date();
@@ -591,4 +558,11 @@ export class MyComplianceController {
     });
   }
 }
+
+/** Routes of MyComplianceController (Express). */
+export const MyComplianceRoutes = controller({ prefix: 'api/v1/me', create: (get) => new MyComplianceController(get(DbService)) }, (r, c) => {
+  r.get('policies', {}, () => c.myPolicies());
+  r.post('policies/:id/acknowledge', { status: 200 }, (req) => c.acknowledge(param(req, 'id'), req.body, req));
+  r.post('security-concerns', {}, (req) => c.report(req.body));
+});
 

@@ -1,4 +1,4 @@
-import { HttpException } from '@nestjs/common';
+import { HttpException } from '../http/exceptions';
 import { lookup } from 'dns/promises';
 import { BlockList, isIP } from 'net';
 import { isDevMode } from './env';

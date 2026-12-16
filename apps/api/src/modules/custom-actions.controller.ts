@@ -1,14 +1,14 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
 import { FIELD_TYPE_KEYS, fieldKey, FieldDef, validateCustomFields } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { activity } from '../common/lead-ops';
+import { controller, param, query } from '../http/router';
 
 const FormField = z.object({
   key: z.string().max(60).optional(),
@@ -31,14 +31,10 @@ const RunBody = z.object({ answers: z.record(z.unknown()) });
  * Custom actions: small forms (e.g. "Course Details", "Site visit report") that users run from a lead.
  * Answers are saved on the lead timeline and the action's score is added to the lead score.
  */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class CustomActionsController {
   constructor(private db: DbService) {}
 
-  @Get('custom-actions')
-  @RequirePermission('crm.lead.view')
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQuery, query);
     const a = auth();
     return this.db.tenant(async (tx) => {
@@ -56,9 +52,7 @@ export class CustomActionsController {
     });
   }
 
-  @Post('custom-actions')
-  @RequirePermission('org.workspace.view')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(ActionBody, body);
     this.assertManage(input.workspaceId);
     return this.db.tenant(async (tx) => {
@@ -74,9 +68,7 @@ export class CustomActionsController {
     });
   }
 
-  @Patch('custom-actions/:id')
-  @RequirePermission('org.workspace.view')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(ActionBody.partial().extend({ isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const x = await this.get(tx, id);
@@ -102,9 +94,7 @@ export class CustomActionsController {
     });
   }
 
-  @Post('custom-actions/:id/duplicate')
-  @RequirePermission('org.workspace.view')
-  duplicate(@Param('id') id: string) {
+  duplicate(id: string) {
     return this.db.tenant(async (tx) => {
       const x = await this.get(tx, id);
       this.assertManage(x.workspaceId);
@@ -121,10 +111,7 @@ export class CustomActionsController {
   }
 
   /** Runs an action on a lead: answers are validated like custom fields, saved, put on the timeline and scored. */
-  @Post('leads/:leadId/actions/:id')
-  @HttpCode(201)
-  @RequirePermission('crm.lead.update')
-  run(@Param('leadId') leadId: string, @Param('id') id: string, @Body() body: unknown) {
+  run(leadId: string, id: string, body: unknown) {
     const { answers } = parse(RunBody, body);
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.update'), { id: leadId }] } });
@@ -178,3 +165,12 @@ export class CustomActionsController {
     return x;
   }
 }
+
+/** Routes of CustomActionsController (Express). */
+export const CustomActionsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new CustomActionsController(get(DbService)) }, (r, c) => {
+  r.get('custom-actions', { perm: 'crm.lead.view' }, (req) => c.list(query(req)));
+  r.post('custom-actions', { perm: 'org.workspace.view' }, (req) => c.create(req.body));
+  r.patch('custom-actions/:id', { perm: 'org.workspace.view' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('custom-actions/:id/duplicate', { perm: 'org.workspace.view' }, (req) => c.duplicate(param(req, 'id')));
+  r.post('leads/:leadId/actions/:id', { perm: 'crm.lead.update', status: 201 }, (req) => c.run(param(req, 'leadId'), param(req, 'id'), req.body));
+});

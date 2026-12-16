@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import {
   DEFAULT_ATTENDANCE, DEFAULT_DOC_TYPES, DEFAULT_EXIT, DEFAULT_LEAVE_TYPES, DEFAULT_ONBOARDING, addDays, dayStatus, daysBetween, entitlement, isDay, isWeeklyOff, istClock, istInstant, istToday, leaveDays, leaveYear, monthDays, monthTotals, toCsv,
@@ -6,11 +6,11 @@ import {
 } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { reach } from './hr.controller';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'hr.attendance.view', FIX = 'hr.attendance.manage', APPROVE = 'hr.leave.approve', LEAVE = 'hr.leave.manage';
 const Day = z.string().refine(isDay, 'Enter a date');
@@ -120,8 +120,6 @@ const totals = (rows: DayRow[]) => monthTotals(rows.filter((r) => r.kind !== 'up
 const REQ = { id: true, employeeId: true, leaveType: true, leaveTypeId: true, fromDate: true, toDate: true, halfDay: true, days: true, reason: true, status: true, decisionNote: true, decidedAt: true, createdAt: true, type: { select: { name: true, code: true } }, employee: { select: { name: true, employeeCode: true } } } satisfies Prisma.LeaveRequestSelect;
 
 /** Attendance, leave and approvals. Employees with a UBOS login check in and apply for themselves; HR and managers see what their scope reaches. */
-@Controller('api/v1/hr')
-@RequireFeature('module.hrms')
 export class AttendanceController {
   constructor(private db: DbService) {}
 
@@ -180,8 +178,7 @@ export class AttendanceController {
 
   // ---------- Self service ----------
 
-  @Get('me')
-  mine(@Query('month') month?: string) {
+  mine(month?: string) {
     const m = month && Month.safeParse(month).success ? month : istToday().slice(0, 7);
     return this.db.tenant(async (tx) => {
       const e = await tx.employee.findFirst({ where: { userId: auth().userId }, select: EMP });
@@ -203,9 +200,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('me/check-in')
-  @HttpCode(200)
-  checkIn(@Body() body: unknown) {
+  checkIn(body: unknown) {
     const g = parse(Geo, body ?? {});
     return this.db.tenant(async (tx) => {
       const e = await this.me(tx);
@@ -223,9 +218,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('me/check-out')
-  @HttpCode(200)
-  checkOut(@Body() body: unknown) {
+  checkOut(body: unknown) {
     const g = parse(Geo, body ?? {});
     return this.db.tenant(async (tx) => {
       const e = await this.me(tx);
@@ -239,15 +232,12 @@ export class AttendanceController {
     });
   }
 
-  @Post('me/leave')
-  applyMine(@Body() body: unknown) {
+  applyMine(body: unknown) {
     const input = parse(Apply, body);
     return this.db.tenant(async (tx) => this.apply(tx, await this.me(tx), input, false));
   }
 
-  @Post('me/leave/:id/cancel')
-  @HttpCode(200)
-  cancelMine(@Param('id') id: string) {
+  cancelMine(id: string) {
     return this.db.tenant(async (tx) => {
       const e = await this.me(tx);
       const r = await tx.leaveRequest.findFirst({ where: { id, employeeId: e.id } });
@@ -260,8 +250,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('me/corrections')
-  askCorrection(@Body() body: unknown) {
+  askCorrection(body: unknown) {
     const input = parse(Correction, body);
     return this.db.tenant(async (tx) => {
       const e = await this.me(tx);
@@ -277,9 +266,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('me/corrections/:id/cancel')
-  @HttpCode(200)
-  cancelCorrection(@Param('id') id: string) {
+  cancelCorrection(id: string) {
     return this.db.tenant(async (tx) => {
       const e = await this.me(tx);
       const r = await tx.attendanceRequest.updateMany({ where: { id, employeeId: e.id, status: 'pending' }, data: { status: 'cancelled' } });
@@ -290,8 +277,6 @@ export class AttendanceController {
 
   // ---------- Managers and HR ----------
 
-  @Get('attendance/today')
-  @RequirePermission(VIEW)
   today() {
     return this.db.tenant(async (tx) => {
       const day = istToday();
@@ -315,18 +300,12 @@ export class AttendanceController {
     return { month, rows: emps.map((e) => ({ id: e.id, name: e.name, employeeCode: e.employeeCode, designation: e.designation, status: e.status, ...totals(rows.get(e.id)!) })) };
   }
 
-  @Get('attendance/register')
-  @RequirePermission(VIEW)
-  registerJson(@Query('month') month: string) {
+  registerJson(month: string) {
     const m = parse(Month, month ?? istToday().slice(0, 7));
     return this.db.tenant((tx) => this.register(tx, m));
   }
 
-  @Get('attendance/register.csv')
-  @RequirePermission(VIEW)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="attendance-register.csv"')
-  registerCsv(@Query('month') month: string) {
+  registerCsv(month: string) {
     const m = parse(Month, month ?? istToday().slice(0, 7));
     return this.db.tenant(async (tx) => {
       const r = await this.register(tx, m);
@@ -337,8 +316,7 @@ export class AttendanceController {
     });
   }
 
-  @Get('attendance/employees/:id')
-  employeeMonth(@Param('id') id: string, @Query('month') month?: string) {
+  employeeMonth(id: string, month?: string) {
     const m = month && Month.safeParse(month).success ? month : istToday().slice(0, 7);
     return this.db.tenant(async (tx) => {
       const a = auth();
@@ -355,9 +333,7 @@ export class AttendanceController {
     });
   }
 
-  @Put('attendance/employees/:id/days/:day')
-  @RequirePermission(FIX)
-  fixDay(@Param('id') id: string, @Param('day') day: string, @Body() body: unknown) {
+  fixDay(id: string, day: string, body: unknown) {
     if (!isDay(day)) throw bad('BAD_DAY', 'Enter a date');
     const input = parse(DayEdit, body);
     return this.db.tenant(async (tx) => {
@@ -376,8 +352,6 @@ export class AttendanceController {
     });
   }
 
-  @Get('approvals')
-  @RequirePermission(APPROVE)
   approvals() {
     return this.db.tenant(async (tx) => {
       const scope = { AND: [await reach(tx, APPROVE), { OR: [{ userId: null }, { userId: { not: auth().userId } }] }] } satisfies Prisma.EmployeeWhereInput;
@@ -402,10 +376,7 @@ export class AttendanceController {
     return e;
   }
 
-  @Post('leave/:id/decide')
-  @HttpCode(200)
-  @RequirePermission(APPROVE)
-  decideLeave(@Param('id') id: string, @Body() body: unknown) {
+  decideLeave(id: string, body: unknown) {
     const input = parse(Decide, body);
     return this.db.tenant(async (tx) => {
       const r = await tx.leaveRequest.findFirst({ where: { id }, include: { type: true } });
@@ -419,10 +390,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('corrections/:id/decide')
-  @HttpCode(200)
-  @RequirePermission(APPROVE)
-  decideCorrection(@Param('id') id: string, @Body() body: unknown) {
+  decideCorrection(id: string, body: unknown) {
     const input = parse(Decide, body);
     return this.db.tenant(async (tx) => {
       const r = await tx.attendanceRequest.findFirst({ where: { id } });
@@ -441,17 +409,12 @@ export class AttendanceController {
     });
   }
 
-  @Post('leave')
-  @RequirePermission(LEAVE)
-  record(@Body() body: unknown) {
+  record(body: unknown) {
     const input = parse(Apply.extend({ employeeId: z.string().uuid() }), body);
     return this.db.tenant(async (tx) => this.apply(tx, await this.within(tx, input.employeeId, LEAVE), input, true));
   }
 
-  @Post('leave/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission(LEAVE)
-  cancelAny(@Param('id') id: string) {
+  cancelAny(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await tx.leaveRequest.findFirst({ where: { id, status: { in: ['pending', 'approved'] } } });
       if (!r) throw bad('CANNOT_CANCEL', 'This request is already closed');
@@ -463,9 +426,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('leave/adjust')
-  @RequirePermission(LEAVE)
-  adjust(@Body() body: unknown) {
+  adjust(body: unknown) {
     const input = parse(Adjust, body);
     return this.db.tenant(async (tx) => {
       const e = await this.within(tx, input.employeeId, LEAVE);
@@ -480,7 +441,6 @@ export class AttendanceController {
 
   // ---------- Setup ----------
 
-  @Get('leave/setup')
   setup() {
     return this.db.tenant(async (tx) => {
       const s = await attendanceSettings(tx);
@@ -491,9 +451,7 @@ export class AttendanceController {
     });
   }
 
-  @Put('attendance/settings')
-  @RequirePermission(FIX, 'ORGANIZATION')
-  saveSettings(@Body() body: unknown) {
+  saveSettings(body: unknown) {
     const input = parse(Settings, body);
     return this.db.tenant(async (tx) => {
       const old = await attendanceSettings(tx);
@@ -504,9 +462,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('leave/types')
-  @RequirePermission(LEAVE, 'ORGANIZATION')
-  addType(@Body() body: unknown) {
+  addType(body: unknown) {
     const input = parse(TypeBody, body);
     return this.db.tenant(async (tx) => {
       const types = await leaveTypes(tx, true);
@@ -517,9 +473,7 @@ export class AttendanceController {
     });
   }
 
-  @Put('leave/types/:id')
-  @RequirePermission(LEAVE, 'ORGANIZATION')
-  editType(@Param('id') id: string, @Body() body: unknown) {
+  editType(id: string, body: unknown) {
     const input = parse(TypeBody.partial().extend({ isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const old = await tx.leaveType.findFirst({ where: { id } });
@@ -531,9 +485,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('holidays')
-  @RequirePermission(FIX, 'ORGANIZATION')
-  addHoliday(@Body() body: unknown) {
+  addHoliday(body: unknown) {
     const input = parse(z.object({ day: Day, name: z.string().trim().min(2).max(80) }), body);
     return this.db.tenant(async (tx) => {
       if (await tx.holiday.findFirst({ where: { day: input.day, isArchived: false } })) throw new ConflictException({ code: 'HOLIDAY_EXISTS', message: 'There is already a holiday on this day' });
@@ -543,10 +495,7 @@ export class AttendanceController {
     });
   }
 
-  @Post('holidays/:id/archive')
-  @HttpCode(200)
-  @RequirePermission(FIX, 'ORGANIZATION')
-  archiveHoliday(@Param('id') id: string) {
+  archiveHoliday(id: string) {
     return this.db.tenant(async (tx) => {
       const h = await tx.holiday.findFirst({ where: { id, isArchived: false } });
       if (!h) throw new NotFoundException({ code: 'HOLIDAY_NOT_FOUND', message: 'Holiday not found' });
@@ -556,3 +505,31 @@ export class AttendanceController {
     });
   }
 }
+
+/** Routes of AttendanceController (Express). */
+export const AttendanceRoutes = controller({ prefix: 'api/v1/hr', feature: 'module.hrms', create: (get) => new AttendanceController(get(DbService)) }, (r, c) => {
+  r.get('me', {}, (req) => c.mine(query(req, 'month')));
+  r.post('me/check-in', { status: 200 }, (req) => c.checkIn(req.body));
+  r.post('me/check-out', { status: 200 }, (req) => c.checkOut(req.body));
+  r.post('me/leave', {}, (req) => c.applyMine(req.body));
+  r.post('me/leave/:id/cancel', { status: 200 }, (req) => c.cancelMine(param(req, 'id')));
+  r.post('me/corrections', {}, (req) => c.askCorrection(req.body));
+  r.post('me/corrections/:id/cancel', { status: 200 }, (req) => c.cancelCorrection(param(req, 'id')));
+  r.get('attendance/today', { perm: VIEW }, () => c.today());
+  r.get('attendance/register', { perm: VIEW }, (req) => c.registerJson(query(req, 'month')));
+  r.get('attendance/register.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="attendance-register.csv"' } }, (req) => c.registerCsv(query(req, 'month')));
+  r.get('attendance/employees/:id', {}, (req) => c.employeeMonth(param(req, 'id'), query(req, 'month')));
+  r.put('attendance/employees/:id/days/:day', { perm: FIX }, (req) => c.fixDay(param(req, 'id'), param(req, 'day'), req.body));
+  r.get('approvals', { perm: APPROVE }, () => c.approvals());
+  r.post('leave/:id/decide', { perm: APPROVE, status: 200 }, (req) => c.decideLeave(param(req, 'id'), req.body));
+  r.post('corrections/:id/decide', { perm: APPROVE, status: 200 }, (req) => c.decideCorrection(param(req, 'id'), req.body));
+  r.post('leave', { perm: LEAVE }, (req) => c.record(req.body));
+  r.post('leave/:id/cancel', { perm: LEAVE, status: 200 }, (req) => c.cancelAny(param(req, 'id')));
+  r.post('leave/adjust', { perm: LEAVE }, (req) => c.adjust(req.body));
+  r.get('leave/setup', {}, () => c.setup());
+  r.put('attendance/settings', { perm: FIX, minScope: 'ORGANIZATION' }, (req) => c.saveSettings(req.body));
+  r.post('leave/types', { perm: LEAVE, minScope: 'ORGANIZATION' }, (req) => c.addType(req.body));
+  r.put('leave/types/:id', { perm: LEAVE, minScope: 'ORGANIZATION' }, (req) => c.editType(param(req, 'id'), req.body));
+  r.post('holidays', { perm: FIX, minScope: 'ORGANIZATION' }, (req) => c.addHoliday(req.body));
+  r.post('holidays/:id/archive', { perm: FIX, minScope: 'ORGANIZATION', status: 200 }, (req) => c.archiveHoliday(param(req, 'id')));
+});

@@ -1,13 +1,13 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '../../http/exceptions';
 import { z } from 'zod';
 import { channelLabel, journeyReport, segmentLeads, type JourneyLead, type JourneyOptions, type JourneyStage } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { addToList } from '../../common/lead-lists';
+import { controller, query } from '../../http/router';
 
 const MAX_LEADS = 20_000;
 const CHUNK = 5_000;
@@ -31,15 +31,12 @@ const TOUCH_LABELS: Record<string, string> = { call: 'Connected call', email_ope
  * drop, time to win, weekly cohorts and touchpoint paths. Everything stays inside the viewer's "View dashboards"
  * scope; only counts and times leave the server (no names or contact details), except a lead list made on purpose.
  */
-@Controller('api/v1/journeys')
-@RequirePermission('dashboard.view')
 export class JourneysController {
   constructor(private db: DbService) {}
 
   /** Business lines in view: the chosen one, or (organization view) every one the person can open. */
   private lines() { const a = auth(); return a.workspaceId ? [a.workspaceId] : a.accessibleWorkspaceIds; }
 
-  @Get('options')
   options() {
     return this.db.tenant(async (tx) => {
       const ws = this.lines();
@@ -54,8 +51,7 @@ export class JourneysController {
     });
   }
 
-  @Get()
-  report(@Query() q: unknown) {
+  report(q: unknown) {
     const f = parse(Filters, q);
     return this.db.tenant(async (tx) => {
       const { leads, stages, pipeline, truncated, opts, range } = await this.load(tx, f, true);
@@ -67,10 +63,7 @@ export class JourneysController {
   }
 
   /** Makes a static lead list from one drop-off group (stuck in / lost from / still open at a stage). */
-  @Post('segment-list')
-  @HttpCode(201)
-  @RequirePermission('crm.list.manage')
-  segmentList(@Body() body: unknown) {
+  segmentList(body: unknown) {
     const input = parse(Segment, body);
     return this.db.tenant(async (tx) => {
       const { leads, stages, pipeline, opts } = await this.load(tx, input, false);
@@ -152,3 +145,10 @@ export class JourneysController {
     return { leads, stages, pipeline, truncated, opts, range: { from, to } };
   }
 }
+
+/** Routes of JourneysController (Express). */
+export const JourneysRoutes = controller({ prefix: 'api/v1/journeys', perm: 'dashboard.view', create: (get) => new JourneysController(get(DbService)) }, (r, c) => {
+  r.get('options', {}, () => c.options());
+  r.get('', {}, (req) => c.report(query(req)));
+  r.post('segment-list', { perm: 'crm.list.manage', status: 201 }, (req) => c.segmentList(req.body));
+});

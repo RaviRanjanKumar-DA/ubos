@@ -1,18 +1,17 @@
 import { queueRescore } from '../common/lead-rules';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
-import { emitEvent } from '../common/events';
 import { live } from '../common/live';
 import { activity, addLeadFollowUp, applyStageChange, eligibleOwners, syncNextFollowUp } from '../common/lead-ops';
 import { createManualCall } from './calling/call-pipeline';
 import { contact, contacts, customFields as visibleFields, fieldAccess } from '../common/field-access';
 import { notify, validMentions } from '../common/notify';
+import { controller, param, query } from '../http/router';
 
 const LogActivity = z.object({
   type: z.enum(['call', 'remark']),
@@ -42,15 +41,11 @@ const Bulk = z.object({
 });
 
 /** Day work on leads: detail view, calls with disposition, remarks, follow-ups, status/owner and bulk actions. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class LeadWorkController {
   constructor(private db: DbService) {}
 
   /** Follow-ups due today / overdue / upcoming for leads in the user's scope (own, team, workspace…). */
-  @Get('follow-ups')
-  @RequirePermission('crm.lead.view')
-  followUps(@Query() query: unknown) {
+  followUps(query: unknown) {
     const { when } = parse(FollowUpQuery, query);
     return this.db.tenant(async (tx) => {
       const scope = await scopeFilter(tx, 'crm.lead.view');
@@ -71,9 +66,7 @@ export class LeadWorkController {
     });
   }
 
-  @Get('leads/:id')
-  @RequirePermission('crm.lead.view')
-  detail(@Param('id') id: string) {
+  detail(id: string) {
     return this.db.tenant(async (tx) => {
       const lead = await this.visibleLead(tx, id, 'crm.lead.view');
       const [full, activities, followUps] = await Promise.all([
@@ -118,9 +111,7 @@ export class LeadWorkController {
   }
 
   /** Log a call (with disposition) or a remark; optionally schedule the next follow-up in the same step. */
-  @Post('leads/:id/activities')
-  @RequirePermission('crm.lead.update')
-  log(@Param('id') id: string, @Body() body: unknown) {
+  log(id: string, body: unknown) {
     const input = parse(LogActivity, body);
     if (input.type === 'remark' && !input.remark) throw new BadRequestException({ code: 'REMARK_REQUIRED', message: 'Write a remark' });
     return this.db.tenant(async (tx) => {
@@ -165,9 +156,7 @@ export class LeadWorkController {
     });
   }
 
-  @Patch('leads/:id')
-  @RequirePermission('crm.lead.view')
-  async patch(@Param('id') id: string, @Body() body: unknown) {
+  async patch(id: string, body: unknown) {
     const input = parse(PatchLead, body);
     return this.db.tenant(async (tx) => {
       if (input.ownerId !== undefined) await this.applyAssign(tx, [id], [input.ownerId]);
@@ -177,9 +166,7 @@ export class LeadWorkController {
   }
 
   /** Replaces the labels of one lead. */
-  @Put('leads/:id/labels')
-  @RequirePermission('crm.lead.update')
-  setLabels(@Param('id') id: string, @Body() body: unknown) {
+  setLabels(id: string, body: unknown) {
     const { labelIds } = parse(Labels, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.visibleLead(tx, id, 'crm.lead.update');
@@ -190,9 +177,7 @@ export class LeadWorkController {
     });
   }
 
-  @Post('leads/:id/follow-ups')
-  @RequirePermission('crm.lead.update')
-  createFollowUp(@Param('id') id: string, @Body() body: unknown) {
+  createFollowUp(id: string, body: unknown) {
     const { dueAt, note } = parse(NewFollowUp, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.visibleLead(tx, id, 'crm.lead.update');
@@ -202,9 +187,7 @@ export class LeadWorkController {
     });
   }
 
-  @Patch('follow-ups/:id')
-  @RequirePermission('crm.lead.update')
-  completeFollowUp(@Param('id') id: string, @Body() body: unknown) {
+  completeFollowUp(id: string, body: unknown) {
     const { outcome } = parse(DoneFollowUp, body);
     return this.db.tenant(async (tx) => {
       const f = await tx.followUp.findUnique({ where: { id } });
@@ -220,10 +203,7 @@ export class LeadWorkController {
    * Bulk actions on selected leads. Every lead is checked against the user's scope; leads outside it are
    * skipped (reported back), never changed.
    */
-  @Post('leads/bulk')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  bulk(@Body() body: unknown) {
+  bulk(body: unknown) {
     const b = parse(Bulk, body);
     const ids = [...new Set(b.leadIds)];
     return this.db.tenant(async (tx) => {
@@ -366,3 +346,15 @@ export class LeadWorkController {
     return new Map((await tx.user.findMany({ where: { id: { in: list } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
   }
 }
+
+/** Routes of LeadWorkController (Express). */
+export const LeadWorkRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new LeadWorkController(get(DbService)) }, (r, c) => {
+  r.get('follow-ups', { perm: 'crm.lead.view' }, (req) => c.followUps(query(req)));
+  r.get('leads/:id', { perm: 'crm.lead.view' }, (req) => c.detail(param(req, 'id')));
+  r.post('leads/:id/activities', { perm: 'crm.lead.update' }, (req) => c.log(param(req, 'id'), req.body));
+  r.patch('leads/:id', { perm: 'crm.lead.view' }, (req) => c.patch(param(req, 'id'), req.body));
+  r.put('leads/:id/labels', { perm: 'crm.lead.update' }, (req) => c.setLabels(param(req, 'id'), req.body));
+  r.post('leads/:id/follow-ups', { perm: 'crm.lead.update' }, (req) => c.createFollowUp(param(req, 'id'), req.body));
+  r.patch('follow-ups/:id', { perm: 'crm.lead.update' }, (req) => c.completeFollowUp(param(req, 'id'), req.body));
+  r.post('leads/bulk', { perm: 'crm.lead.view', status: 200 }, (req) => c.bulk(req.body));
+});

@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, Logger, NotFoundException, Param, Post, Put, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, HttpException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { authFor } from '../../common/auth-for';
 import { parse } from '../../common/errors';
@@ -11,6 +11,7 @@ import { rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { hashToken, onlyKind, resourceFor, resourceMetadataUrl } from './oauth';
 import { toolByName, ToolError, type Ctx } from './mcp-tools';
+import { controller, param, query } from '../../http/router';
 
 /** Where the extension may call from: extension pages only (a web page can never present the extension's token anyway). */
 function originAllowed(origin: string | undefined) {
@@ -44,7 +45,6 @@ const Settings = z.object({ extensionEnabled: z.boolean() }).strict();
  * this organization's extension address, and runs as the person who signed in, with their permissions per business
  * line (the same checks as the AI assistant tools).
  */
-@Controller('ext/v1/:org')
 export class ExtensionController {
   private readonly log = new Logger('Extension');
   constructor(private db: DbService) {}
@@ -90,16 +90,14 @@ export class ExtensionController {
     return { run, tenant, base };
   }
 
-  @Get('me')
-  async me(@Param('org') org: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async me(org: string, req: Request, res: Response) {
     const { run, tenant, base } = await this.session(org, req, res, false);
     const { businessLines } = await run<{ businessLines: { id: string; name: string; canViewLeads: boolean; canCreateLeads: boolean }[] }>('list_business_lines', {});
     return { user: base.name, organization: tenant.name, app: webBase(), businessLines: businessLines.filter((b) => b.canViewLeads || b.canCreateLeads) };
   }
 
   /** Strong matches (email, mobile) first; a name alone only gives "possible" matches. */
-  @Get('lookup')
-  async lookup(@Param('org') org: string, @Query() q: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async lookup(org: string, q: unknown, req: Request, res: Response) {
     const a = parse(Lookup, q);
     const { run } = await this.session(org, req, res, false);
     type Row = { id: string; name: string; businessLine?: string; stage?: string; owner?: string | null; url: string };
@@ -114,45 +112,47 @@ export class ExtensionController {
     return { matches, lead: strong ? await run('get_lead', { leadId: strong.id }) : null };
   }
 
-  @Get('leads/:id')
-  async lead(@Param('org') org: string, @Param('id') id: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async lead(org: string, id: string, req: Request, res: Response) {
     const { run } = await this.session(org, req, res, false);
     return run('get_lead', { leadId: id });
   }
 
-  @Post('leads')
-  async create(@Param('org') org: string, @Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async create(org: string, body: unknown, req: Request, res: Response) {
     const a = parse(NewLead, body ?? {});
     const { run } = await this.session(org, req, res, true);
     const lines = [a.title && a.company ? `${a.title} at ${a.company}` : a.title || a.company, a.remark, a.pageUrl ? `Saved from ${a.pageUrl}` : null].filter(Boolean);
     return run('create_lead', { businessLineId: a.businessLineId, name: a.name, mobile: a.mobile, email: a.email, city: a.city, source: a.source, remark: lines.join('\n').slice(0, 2000) || undefined });
   }
 
-  @Post('leads/:id/notes')
-  @HttpCode(200)
-  async note(@Param('org') org: string, @Param('id') id: string, @Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async note(org: string, id: string, body: unknown, req: Request, res: Response) {
     const a = parse(Note, body ?? {});
     const { run } = await this.session(org, req, res, true);
     return run('add_lead_note', { leadId: id, note: a.note });
   }
 
-  @Post('leads/:id/follow-ups')
-  @HttpCode(200)
-  async followUp(@Param('org') org: string, @Param('id') id: string, @Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async followUp(org: string, id: string, body: unknown, req: Request, res: Response) {
     const a = parse(FollowUp, body ?? {});
     const { run } = await this.session(org, req, res, true);
     return run('schedule_follow_up', { leadId: id, dueAt: a.dueAt, note: a.note });
   }
 }
 
+/** Routes of ExtensionController (Express). */
+export const ExtensionRoutes = controller({ prefix: 'ext/v1/:org', create: (get) => new ExtensionController(get(DbService)) }, (r, c) => {
+  r.get('me', {}, (req, res) => c.me(param(req, 'org'), req, res));
+  r.get('lookup', {}, (req, res) => c.lookup(param(req, 'org'), query(req), req, res));
+  r.get('leads/:id', {}, (req, res) => c.lead(param(req, 'org'), param(req, 'id'), req, res));
+  r.post('leads', {}, (req, res) => c.create(param(req, 'org'), req.body, req, res));
+  r.post('leads/:id/notes', { status: 200 }, (req, res) => c.note(param(req, 'org'), param(req, 'id'), req.body, req, res));
+  r.post('leads/:id/follow-ups', { status: 200 }, (req, res) => c.followUp(param(req, 'org'), param(req, 'id'), req.body, req, res));
+});
+
 const view = (g: { id: string; clientName: string; createdAt: Date; lastUsedAt: Date | null; calls: number }) => ({ id: g.id, client: g.clientName, createdAt: g.createdAt, lastUsedAt: g.lastUsedAt, calls: g.calls });
 
 /** The extension page in the app: my connected browsers, and the organization switch for admins. */
-@Controller('api/v1/extension')
 export class ExtensionSettingsController {
   constructor(private db: DbService) {}
 
-  @Get('me')
   mine() {
     return this.db.tenant(async (tx) => {
       const s = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
@@ -161,13 +161,10 @@ export class ExtensionSettingsController {
     });
   }
 
-  @Delete('me/:id')
-  revokeMine(@Param('id') id: string) {
+  revokeMine(id: string) {
     return this.end(id, true);
   }
 
-  @Get()
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
   all() {
     return this.db.tenant(async (tx) => {
       const s = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
@@ -178,9 +175,7 @@ export class ExtensionSettingsController {
   }
 
   /** Switching the extension off also signs out every browser at once. */
-  @Put('settings')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  save(@Body() body: unknown) {
+  save(body: unknown) {
     const input = parse(Settings, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
@@ -192,9 +187,7 @@ export class ExtensionSettingsController {
     });
   }
 
-  @Delete(':id')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  revoke(@Param('id') id: string) {
+  revoke(id: string) {
     return this.end(id, false);
   }
 
@@ -208,3 +201,12 @@ export class ExtensionSettingsController {
     });
   }
 }
+
+/** Routes of ExtensionSettingsController (Express). */
+export const ExtensionSettingsRoutes = controller({ prefix: 'api/v1/extension', create: (get) => new ExtensionSettingsController(get(DbService)) }, (r, c) => {
+  r.get('me', {}, () => c.mine());
+  r.delete('me/:id', {}, (req) => c.revokeMine(param(req, 'id')));
+  r.get('', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.all());
+  r.put('settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
+  r.delete(':id', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.revoke(param(req, 'id')));
+});
