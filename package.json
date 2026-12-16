@@ -88,6 +88,7 @@
     "verify:projects": "node scripts/verify-projects.mjs",
     "verify:payroll": "node scripts/verify-payroll.mjs",
     "verify:incentives": "node scripts/verify-incentives.mjs",
+    "verify:abtests": "node scripts/verify-abtests.mjs",
     "verify:owner": "node scripts/verify-owner.mjs",
     "verify:journeys": "node scripts/verify-journeys.mjs"
   },

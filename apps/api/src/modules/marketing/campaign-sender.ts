@@ -4,6 +4,7 @@ import { DbService } from '../../common/db.service';
 import { contextStore, type TenantInfo } from '../../common/context';
 import { keyedHash } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
+import { decideEmailTest, emailVariants } from './ab';
 
 const API = () => (process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 const BATCH = 100;
@@ -58,22 +59,34 @@ export class CampaignSender implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     const campaigns = await this.db.tenant((tx) => tx.emailCampaign.findMany({ where: { status: { in: ['scheduled', 'sending'] } } }));
     for (const c of campaigns) {
+      // 7.1: an A/B test whose waiting time is over picks its winner; held-back people are queued with it.
+      if (c.abStatus === 'testing' && c.abDecideAt && c.abDecideAt <= now) {
+        const r = await this.db.tenant(async (tx) => {
+          const out = await decideEmailTest(tx, c, 'auto');
+          if (out) await this.db.audit(tx, { workspaceId: c.workspaceId, entity: 'email_campaign', entityId: c.id, action: 'email_campaign.ab_winner', newValue: { winner: out.winner, chosenBy: 'auto', confidence: out.confidence, released: out.released } });
+          return out;
+        });
+        if (r) { c.abStatus = 'decided'; c.abWinner = r.winner; }
+      }
       const due = await this.db.tenant((tx) => tx.emailRecipient.findMany({ where: { campaignId: c.id, status: 'queued', sendAt: { lte: now } }, orderBy: { sendAt: 'asc' }, take: BATCH }));
       if (due.length && c.status === 'scheduled') await this.db.tenant((tx) => tx.emailCampaign.update({ where: { id: c.id }, data: { status: 'sending', startedAt: c.startedAt ?? now } }));
       const { blocks } = validateEmailBlocks(c.blocks);
+      const versions = new Map(emailVariants(c.abVariants).map((v) => [v.key, { subject: v.subject, preheader: v.preheader ?? c.preheader, blocks: v.blocks ? validateEmailBlocks(v.blocks).blocks : blocks }]));
+      const content = (variant: string | null) => (variant && versions.get(variant)) || { subject: c.subject, preheader: c.preheader, blocks };
       const customers = new Map((await this.db.tenant((tx) => tx.customer.findMany({ where: { id: { in: due.map((r) => r.customerId) } }, select: { id: true, name: true, city: true, emailOptOut: true, erasedAt: true } }))).map((x) => [x.id, x]));
       for (const r of due) {
         const cu = customers.get(r.customerId);
         if (!cu || cu.emailOptOut || cu.erasedAt) { await this.db.tenant((tx) => tx.emailRecipient.update({ where: { id: r.id }, data: { status: 'skipped', error: 'opted out before sending' } })); continue; }
         const base = trackBase(t.slug);
         const unsub = `${base}/u/${r.token}`;
-        const { html, text } = renderEmail(blocks, {
-          org: t.name, brandColor: c.brandColor, preheader: c.preheader ?? undefined, person: { name: cu.name, city: cu.city },
+        const v = content(r.variant);
+        const { html, text } = renderEmail(v.blocks, {
+          org: t.name, brandColor: c.brandColor, preheader: v.preheader ?? undefined, person: { name: cu.name, city: cu.city },
           wrapLink: (u) => { const full = withUtm(u, c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)); return `${base}/c/${r.token}?u=${encodeURIComponent(full)}&s=${clickSig(r.token, full)}`; },
           openPixelUrl: `${base}/o/${r.token}.gif`, unsubscribeUrl: unsub,
         });
         try {
-          await this.mailer.send(r.email, c.subject.replace(/\{\{\s*first_name\s*\}\}/gi, cu.name.split(/\s+/)[0] ?? ''), text, undefined, {
+          await this.mailer.send(r.email, v.subject.replace(/\{\{\s*first_name\s*\}\}/gi, cu.name.split(/\s+/)[0] ?? ''), text, undefined, {
             html, fromName: t.name, headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click', 'X-UBOS-Campaign': c.id },
           });
           await this.db.tenant((tx) => tx.emailRecipient.update({ where: { id: r.id }, data: { status: 'sent', sentAt: new Date() } }));
@@ -83,7 +96,7 @@ export class CampaignSender implements OnModuleInit, OnModuleDestroy {
           await this.db.tenant((tx) => tx.emailRecipient.update({ where: { id: r.id }, data: { status: permanent ? 'bounced' : 'failed', error: msg } }));
         }
       }
-      const left = await this.db.tenant((tx) => tx.emailRecipient.count({ where: { campaignId: c.id, status: 'queued' } }));
+      const left = await this.db.tenant((tx) => tx.emailRecipient.count({ where: { campaignId: c.id, status: { in: ['queued', 'held'] } } }));
       if (!left) await this.db.tenant((tx) => tx.emailCampaign.updateMany({ where: { id: c.id, status: { in: ['scheduled', 'sending'] } }, data: { status: 'sent', finishedAt: new Date() } }));
     }
   }
