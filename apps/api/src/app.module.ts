@@ -29,15 +29,12 @@ import { DbService } from './common/db.service';
 import { TenantMiddleware } from './common/tenant.middleware';
 import { TenantAuthGuard } from './common/auth.guard';
 import { ErrorFilter } from './common/errors';
-import { AuthController } from './modules/auth.controller';
 import { WorkspacesController } from './modules/workspaces.controller';
 import { LeadsController } from './modules/leads.controller';
 import { IntegrationsController } from './modules/integrations.controller';
 import { AuditController } from './modules/audit.controller';
 import { DashboardController } from './modules/dashboard.controller';
-import { PlatformController, PlatformGuard } from './platform/platform.controller';
-import { SecurityController } from './modules/security.controller';
-import { OAuthController } from './auth/oauth.controller';
+import { PlatformGuard } from './platform/platform.controller';
 import { SessionService } from './auth/sessions';
 import { TenantLoginService } from './auth/login.service';
 import { Mailer } from './auth/mailer';
@@ -112,9 +109,7 @@ import { ProjectsController } from './modules/projects/projects.controller';
 import { MyPayslipsController, PayrollController } from './modules/hr/payroll.controller';
 import { IncentivesController } from './modules/sales/incentives.controller';
 import { ComplianceController, MyComplianceController } from './modules/compliance/compliance.controller';
-import { SecurityCentreController } from './modules/compliance/security-centre.controller';
 import { SelfHostController, SelfHostReleaseController, UpdateChecker } from './platform/selfhost.controller';
-import { KeysController } from './platform/keys.controller';
 import { CallsController } from './modules/calling/calls.controller';
 import { TicketsController } from './modules/support/tickets.controller';
 import { KbController } from './modules/support/kb.controller';
@@ -157,10 +152,10 @@ import { AutomationService } from './modules/automation/automation.service';
     ChatbotController, PublicChatController, ScheduledMessagesController,
     LeadRulesController,
     BookingLinksController, PublicBookingController, ConnectedController, ConnectCallbackController, TrackingController,
-    AuthController, WorkspacesController, LeadsController,
-    IntegrationsController, AuditController, DashboardController, PlatformController,
-    SecurityController, OAuthController, UsersController, RolesController, OrgController,
-    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, AiAgentsController, VoiceResultController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, JourneysController, SandboxController, AppsController, AppBuilderController, AppReviewController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, McpOAuthController, OAuthConsentController, McpController, AiConnectionsController, ExtensionController, ExtensionSettingsController, OrdersController, InventoryController, ProjectsController, PayrollController, MyPayslipsController, IncentivesController, ComplianceController, MyComplianceController, SecurityCentreController, KeysController, SelfHostController, SelfHostReleaseController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
+    WorkspacesController, LeadsController,
+    IntegrationsController, AuditController, DashboardController,
+    UsersController, RolesController, OrgController,
+    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, AiAgentsController, VoiceResultController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, JourneysController, SandboxController, AppsController, AppBuilderController, AppReviewController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, McpOAuthController, OAuthConsentController, McpController, AiConnectionsController, ExtensionController, ExtensionSettingsController, OrdersController, InventoryController, ProjectsController, PayrollController, MyPayslipsController, IncentivesController, ComplianceController, MyComplianceController, SelfHostController, SelfHostReleaseController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
     CustomActionsController, BillingController, SalesController, ProcessController, DealsController, DeveloperController, HooksController, PublicFormsController, PublicApiController, CallsController, CampaignsController, DialerController, DialerEventsController, TicketsController, KbController, MobileController, MobileCrmController, WhatsAppController, MessagingController, UnsubscribeController, AutomationController,
   ],
   providers: [AiService, CampaignSender, SocialInboxService, 

@@ -1,6 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException,
-  Param, Post, Req, Res, UnauthorizedException,
+  BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
@@ -9,7 +8,6 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { billingState } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { Public } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { decrypt, encrypt, keyedHash, randomCode, sha256 } from '../auth/crypto';
@@ -25,6 +23,7 @@ import { SessionService } from '../auth/sessions';
 import { oauthConfigured } from '../auth/oauth.controller';
 import { authThrottle } from '../common/rate-limit';
 import { MessagingService } from './messaging/messaging.service';
+import { controller, param } from '../http/router';
 
 authenticator.options = { window: 1 };
 
@@ -52,7 +51,6 @@ const ChangePassword = z.object({ currentPassword: z.string().min(1), newPasswor
 
 const GENERIC_CODE_REPLY = { sent: true, message: 'If this email belongs to an active user, a 6-digit code has been sent.' };
 
-@Controller('api/v1/auth')
 export class AuthController {
   constructor(
     private db: DbService,
@@ -64,8 +62,6 @@ export class AuthController {
   ) {}
 
   /** Which sign-in options to show on this organization's login page. */
-  @Public()
-  @Get('methods')
   async methods() {
     const s = await this.db.tenant((tx) => this.login.settings(tx, tenantId()));
     return {
@@ -80,10 +76,7 @@ export class AuthController {
   }
 
   /** Username / email / mobile + password. */
-  @Public()
-  @Post('login')
-  @HttpCode(200)
-  async passwordLogin(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async passwordLogin(body: unknown, req: Request, res: Response) {
     const input = parse(LoginBody, body);
     authThrottle('login-ip', req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
     const identifier = input.identifier ?? input.email;
@@ -108,10 +101,7 @@ export class AuthController {
   }
 
   /** Step 1 of "Sign in with email code". Always answers the same, so it cannot be used to discover accounts. */
-  @Public()
-  @Post('email-code/request')
-  @HttpCode(200)
-  async requestCode(@Body() body: unknown, @Req() req: Request) {
+  async requestCode(body: unknown, req: Request) {
     const { email } = parse(CodeRequest, body);
     authThrottle('code-req-ip', req.ip, 60);
     const org = ctx().tenant!;
@@ -143,10 +133,7 @@ export class AuthController {
     return GENERIC_CODE_REPLY;
   }
 
-  @Public()
-  @Post('email-code/verify')
-  @HttpCode(200)
-  async verifyCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async verifyCode(body: unknown, req: Request, res: Response) {
     const { email, code } = parse(CodeVerify, body);
     authThrottle('code-verify-ip', req.ip, 60);
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
@@ -174,31 +161,19 @@ export class AuthController {
    * Step 1 of "Sign in with a code on WhatsApp / SMS" (web and phone app): the code goes to the mobile number saved on
    * the user, from the organization's own WhatsApp Business number or SMS gateway. Same reply either way.
    */
-  @Public()
-  @Post('whatsapp-code/request')
-  @HttpCode(200)
-  requestWaCode(@Body() body: unknown, @Req() req: Request) {
+  requestWaCode(body: unknown, req: Request) {
     return this.requestMobileCode('whatsapp', body, req);
   }
 
-  @Public()
-  @Post('whatsapp-code/verify')
-  @HttpCode(200)
-  verifyWaCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  verifyWaCode(body: unknown, req: Request, res: Response) {
     return this.verifyMobileCode('whatsapp', body, req, res);
   }
 
-  @Public()
-  @Post('sms-code/request')
-  @HttpCode(200)
-  requestSmsCode(@Body() body: unknown, @Req() req: Request) {
+  requestSmsCode(body: unknown, req: Request) {
     return this.requestMobileCode('sms', body, req);
   }
 
-  @Public()
-  @Post('sms-code/verify')
-  @HttpCode(200)
-  verifySmsCode(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  verifySmsCode(body: unknown, req: Request, res: Response) {
     return this.verifyMobileCode('sms', body, req, res);
   }
 
@@ -269,10 +244,7 @@ export class AuthController {
   }
 
   /** Second step when the user has two-factor auth switched on. */
-  @Public()
-  @Post('2fa/verify')
-  @HttpCode(200)
-  async verifyMfa(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async verifyMfa(body: unknown, req: Request, res: Response) {
     const { mfaToken, code } = parse(MfaVerify, body);
     authThrottle('mfa-ip', req.ip, 60);
     const claims = await this.login.verifyMfaToken(mfaToken);
@@ -290,19 +262,14 @@ export class AuthController {
     });
   }
 
-  @Public()
-  @Post('refresh')
-  @HttpCode(200)
-  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async refresh(req: Request, res: Response) {
     return authTransaction((fn) => this.db.tenant(fn), async (tx) => {
       const s = await this.login.settings(tx, tenantId());
       return this.sessions.refresh(tx, 'tenant', req, res, s.sessionIdleMinutes, tenantId());
     });
   }
 
-  @Post('logout')
-  @HttpCode(200)
-  async logout(@Res({ passthrough: true }) res: Response) {
+  async logout(res: Response) {
     await this.db.tenant(async (tx) => {
       await this.sessions.revoke(tx, auth().sessionId, 'logout');
       await this.db.audit(tx, { entity: 'session', entityId: auth().sessionId, action: 'auth.logout' });
@@ -312,7 +279,6 @@ export class AuthController {
   }
 
   /** Who am I, what can I do here, which workspaces can I switch to. */
-  @Get('me')
   async me() {
     const a = auth();
     const t = ctx().tenant!;
@@ -336,9 +302,7 @@ export class AuthController {
     };
   }
 
-  @Post('password')
-  @HttpCode(200)
-  async changePassword(@Body() body: unknown) {
+  async changePassword(body: unknown) {
     const { currentPassword, newPassword } = parse(ChangePassword, body);
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
@@ -364,8 +328,6 @@ export class AuthController {
   }
 
   /** Two-factor setup step 1: creates a secret and returns a QR code for Google Authenticator / Microsoft Authenticator. */
-  @Post('2fa/setup')
-  @HttpCode(200)
   async setupTotp() {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
@@ -377,9 +339,7 @@ export class AuthController {
     });
   }
 
-  @Post('2fa/enable')
-  @HttpCode(200)
-  async enableTotp(@Body() body: unknown) {
+  async enableTotp(body: unknown) {
     const { code } = parse(TotpCode, body);
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
@@ -392,9 +352,7 @@ export class AuthController {
     });
   }
 
-  @Post('2fa/disable')
-  @HttpCode(200)
-  async disableTotp(@Body() body: unknown) {
+  async disableTotp(body: unknown) {
     const { code } = parse(TotpCode, body);
     return this.db.tenant(async (tx) => {
       const settings = await this.login.settings(tx, tenantId());
@@ -412,7 +370,6 @@ export class AuthController {
   }
 
   /** My signed-in devices. */
-  @Get('sessions')
   sessionsList() {
     return this.db.tenant(async (tx) => {
       const rows = await tx.session.findMany({
@@ -425,8 +382,7 @@ export class AuthController {
     });
   }
 
-  @Delete('sessions/:id')
-  revokeSession(@Param('id') id: string) {
+  revokeSession(id: string) {
     return this.db.tenant(async (tx) => {
       const s = await tx.session.findFirst({ where: { id, userId: auth().userId } });
       if (!s) throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Session not found' });
@@ -436,3 +392,25 @@ export class AuthController {
     });
   }
 }
+
+/** Routes of AuthController (Express). */
+export const AuthRoutes = controller({ prefix: 'api/v1/auth', create: (get) => new AuthController(get(DbService), get(TenantLoginService), get(SessionService), get(Mailer), get(MessagingService), get(WhatsAppService)) }, (r, c) => {
+  r.get('methods', { public: true }, () => c.methods());
+  r.post('login', { public: true, status: 200 }, (req, res) => c.passwordLogin(req.body, req, res));
+  r.post('email-code/request', { public: true, status: 200 }, (req) => c.requestCode(req.body, req));
+  r.post('email-code/verify', { public: true, status: 200 }, (req, res) => c.verifyCode(req.body, req, res));
+  r.post('whatsapp-code/request', { public: true, status: 200 }, (req) => c.requestWaCode(req.body, req));
+  r.post('whatsapp-code/verify', { public: true, status: 200 }, (req, res) => c.verifyWaCode(req.body, req, res));
+  r.post('sms-code/request', { public: true, status: 200 }, (req) => c.requestSmsCode(req.body, req));
+  r.post('sms-code/verify', { public: true, status: 200 }, (req, res) => c.verifySmsCode(req.body, req, res));
+  r.post('2fa/verify', { public: true, status: 200 }, (req, res) => c.verifyMfa(req.body, req, res));
+  r.post('refresh', { public: true, status: 200 }, (req, res) => c.refresh(req, res));
+  r.post('logout', { status: 200 }, (_req, res) => c.logout(res));
+  r.get('me', {}, () => c.me());
+  r.post('password', { status: 200 }, (req) => c.changePassword(req.body));
+  r.post('2fa/setup', { status: 200 }, () => c.setupTotp());
+  r.post('2fa/enable', { status: 200 }, (req) => c.enableTotp(req.body));
+  r.post('2fa/disable', { status: 200 }, (req) => c.disableTotp(req.body));
+  r.get('sessions', {}, () => c.sessionsList());
+  r.delete('sessions/:id', {}, (req) => c.revokeSession(param(req, 'id')));
+});

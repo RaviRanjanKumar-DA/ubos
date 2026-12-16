@@ -1,10 +1,11 @@
-import { ConflictException, Controller, Get, HttpCode, Logger, Post, UseGuards } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import { appendAudit } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { storage } from '../common/storage';
 import { currentKeyId, decrypt, encrypt, keyRing } from '../auth/crypto';
 import { PlatformGuard } from './platform.controller';
+import { controller } from '../http/router';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const BATCH = 300;
@@ -14,8 +15,6 @@ const BATCH = 300;
  * move the current key into ENCRYPTION_KEYS_OLD, put a new random ENCRYPTION_KEY, restart, then run the
  * re-encryption here. When it reports nothing left on old keys, ENCRYPTION_KEYS_OLD can be emptied.
  */
-@Controller('platform/v1/keys')
-@UseGuards(PlatformGuard)
 export class KeysController {
   private readonly log = new Logger('KeyRotation');
   constructor(private db: DbService) {}
@@ -35,7 +34,6 @@ export class KeysController {
     return `("${col}" LIKE 'v1.%' OR ("${col}" LIKE 'v2.%' AND "${col}" NOT LIKE $1))`;
   }
 
-  @Get()
   async status() {
     const ring = keyRing();
     const cols = await this.columns();
@@ -50,8 +48,6 @@ export class KeysController {
     return { keyId: kid, oldKeys: ring.old.length, lookupKeySet: !!process.env.LOOKUP_HASH_KEY, columns: cols.length, pending, where, runs };
   }
 
-  @Post('reencrypt')
-  @HttpCode(202)
   async start() {
     const running = await this.db.platform.keyRotation.findFirst({ where: { status: 'running', startedAt: { gt: new Date(Date.now() - 6 * 3_600_000) } } });
     if (running) throw new ConflictException({ code: 'ALREADY_RUNNING', message: 'A re-encryption run is already going' });
@@ -92,3 +88,9 @@ export class KeysController {
     this.log.log(`Re-encryption ${id}: ${values} values, ${files} files, ${skipped} skipped`);
   }
 }
+
+/** Routes of KeysController (Express). */
+export const KeysRoutes = controller({ prefix: 'platform/v1/keys', guards: [PlatformGuard], create: (get) => new KeysController(get(DbService)) }, (r, c) => {
+  r.get('', {}, () => c.status());
+  r.post('reencrypt', { status: 202 }, () => c.start());
+});

@@ -1,6 +1,6 @@
 import {
-  BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, Get, HttpCode, HttpException, Injectable,
-  NotFoundException, Param, Patch, Post, Req, Res, UnauthorizedException, UseGuards,
+  BadRequestException, CanActivate, ConflictException, ExecutionContext, HttpException, Injectable,
+  NotFoundException, UnauthorizedException
 } from '@nestjs/common';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request, Response } from 'express';
@@ -13,7 +13,6 @@ import { FEATURES, FeatureKey } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
-import { CYCLE_MONTHS } from '../modules/billing.controller';
 import { decrypt } from '../auth/crypto';
 import { normalizeIp } from '../auth/ip';
 import { codeAlreadyUsed } from '../auth/totp';
@@ -22,13 +21,17 @@ import { SessionService } from '../auth/sessions';
 import { authTransaction, CommitThenThrow } from '../auth/tx';
 import { setupGuide } from '../common/setup-guide';
 import { applyOrderPaid } from './billing-orders';
+import { controller, param } from '../http/router';
 
 /** Platform staff guard: separate cookies and signing secret, so tenant sessions can never reach these routes. */
 @Injectable()
 export class PlatformGuard implements CanActivate {
   constructor(private sessions: SessionService, private db: DbService) {}
-  async canActivate(context: ExecutionContext) {
-    const req = context.switchToHttp().getRequest<Request>();
+  canActivate(context: ExecutionContext) {
+    return this.check(context.switchToHttp().getRequest<Request>());
+  }
+
+  async check(req: Request) {
     const token = this.sessions.tokenFrom(req, 'platform');
     if (!token) throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Login required' });
     const claims = await this.sessions.verifyAccess('platform', token);
@@ -91,14 +94,11 @@ const NewProduct = ProductBody.required({ name: true }).extend({
 });
 const SetStatus = z.object({ status: z.enum(['active', 'suspended']) });
 
-@Controller('platform/v1')
 export class PlatformController {
   constructor(private db: DbService, private sessions: SessionService) {}
 
   /** Platform staff sign-in. If 2FA is on, the 6-digit authenticator code must be sent with the password. */
-  @Post('auth/login')
-  @HttpCode(200)
-  login(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  login(body: unknown, req: Request, res: Response) {
     const { email, password, code } = parse(LoginBody, body);
     authThrottle('plogin-ip', req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
     return authTransaction((fn) => this.db.platform.$transaction(fn), async (tx) => {
@@ -133,17 +133,12 @@ export class PlatformController {
     });
   }
 
-  @Post('auth/refresh')
-  @HttpCode(200)
-  refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  refresh(req: Request, res: Response) {
     return authTransaction((fn) => this.db.platform.$transaction(fn), (tx) =>
       this.sessions.refresh(tx, 'platform', req, res, PLATFORM_IDLE_MINUTES));
   }
 
-  @UseGuards(PlatformGuard)
-  @Post('auth/logout')
-  @HttpCode(200)
-  async logout(@Req() req: Request & { platformSessionId?: string }, @Res({ passthrough: true }) res: Response) {
+  async logout(req: Request & { platformSessionId?: string }, res: Response) {
     await this.db.platform.$transaction(async (tx) => {
       await this.sessions.revoke(tx, req.platformSessionId!, 'logout');
       await appendAudit(tx, {
@@ -155,15 +150,11 @@ export class PlatformController {
     return { ok: true };
   }
 
-  @UseGuards(PlatformGuard)
-  @Get('auth/me')
   async me() {
     const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: ctx().platformUserId } });
     return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
   }
 
-  @UseGuards(PlatformGuard)
-  @Get('plans')
   async plans() {
     const [plans, subs] = await Promise.all([
       this.db.platform.plan.findMany({ include: { features: true }, orderBy: { pricePerUserPaise: 'asc' } }),
@@ -174,8 +165,6 @@ export class PlatformController {
   }
 
   /** All customer organizations with plan, status and size. Counts only — no tenant business data. */
-  @UseGuards(PlatformGuard)
-  @Get('tenants')
   async tenants() {
     const tenants = await this.db.platform.tenant.findMany({
       where: { sandboxOfId: null }, // sandboxes (7.3) are test copies, not customers
@@ -198,9 +187,7 @@ export class PlatformController {
     });
   }
 
-  @UseGuards(PlatformGuard)
-  @Post('tenants')
-  async createTenant(@Body() body: unknown) {
+  async createTenant(body: unknown) {
     const input = parse(CreateTenant, body);
     await assertInstallAllows(this.db.platform, 'org');
     await assertInstallAllows(this.db.platform, 'user');
@@ -231,9 +218,7 @@ export class PlatformController {
     }
   }
 
-  @UseGuards(PlatformGuard)
-  @Patch('tenants/:id/status')
-  async setStatus(@Param('id') id: string, @Body() body: unknown) {
+  async setStatus(id: string, body: unknown) {
     const { status } = parse(SetStatus, body);
     return this.db.platform.$transaction(async (tx) => {
       const t = await tx.tenant.findUnique({ where: { id } });
@@ -249,16 +234,12 @@ export class PlatformController {
   }
 
   /** Orders from all organizations (billing). */
-  @UseGuards(PlatformGuard)
-  @Get('orders')
   async orders() {
     const orders = await this.db.platform.tenantOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 300 });
     const tenants = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(orders.map((o) => o.tenantId))] } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
     return orders.map((o) => ({ ...o, tenant: tenants.get(o.tenantId) ?? null }));
   }
 
-  @UseGuards(PlatformGuard)
-  @Get('products')
   products() {
     return this.db.platform.platformProduct.findMany({ orderBy: { position: 'asc' } });
   }
@@ -266,9 +247,7 @@ export class PlatformController {
   // ── Plans (packages) & products. Prices are edited here; a change applies to new orders, trials and renewals.
   // Orders already placed keep the price they were placed at (each order stores its own line prices).
 
-  @UseGuards(PlatformGuard)
-  @Post('plans')
-  createPlan(@Body() body: unknown) {
+  createPlan(body: unknown) {
     const input = parse(NewPlan, body);
     return this.db.platform.$transaction(async (tx) => {
       if (await tx.plan.findUnique({ where: { code: input.code } })) throw new ConflictException({ code: 'CODE_TAKEN', message: `Plan code "${input.code}" is already in use` });
@@ -293,9 +272,7 @@ export class PlatformController {
     });
   }
 
-  @UseGuards(PlatformGuard)
-  @Patch('plans/:code')
-  updatePlan(@Param('code') code: string, @Body() body: unknown) {
+  updatePlan(code: string, body: unknown) {
     const input = parse(PlanBody.partial(), body);
     return this.db.platform.$transaction(async (tx) => {
       const old = await tx.plan.findUnique({ where: { code }, include: { features: true } });
@@ -320,9 +297,7 @@ export class PlatformController {
     });
   }
 
-  @UseGuards(PlatformGuard)
-  @Post('products')
-  createProduct(@Body() body: unknown) {
+  createProduct(body: unknown) {
     const input = parse(NewProduct, body);
     return this.db.platform.$transaction(async (tx) => {
       if (await tx.platformProduct.findUnique({ where: { code: input.code } })) throw new ConflictException({ code: 'CODE_TAKEN', message: `Product code "${input.code}" is already in use` });
@@ -343,9 +318,7 @@ export class PlatformController {
     });
   }
 
-  @UseGuards(PlatformGuard)
-  @Patch('products/:id')
-  updateProduct(@Param('id') id: string, @Body() body: unknown) {
+  updateProduct(id: string, body: unknown) {
     const input = parse(ProductBody, body);
     return this.db.platform.$transaction(async (tx) => {
       const old = await tx.platformProduct.findUnique({ where: { id } });
@@ -383,10 +356,7 @@ export class PlatformController {
    * Marks a pending order as paid (bank transfer / UPI / cash until a payment gateway is connected) and applies it:
    * licence lines switch the subscription to that plan, add the user licences and extend validity by the cycle.
    */
-  @UseGuards(PlatformGuard)
-  @Post('orders/:id/mark-paid')
-  @HttpCode(200)
-  markPaid(@Param('id') id: string, @Body() body: unknown) {
+  markPaid(id: string, body: unknown) {
     const { paymentRef } = parse(z.object({ paymentRef: z.string().trim().min(2).max(100) }), body);
     return this.db.platform.$transaction(async (tx) => {
       const r = await applyOrderPaid(tx, id, { paymentRef, via: 'manual', actor: { type: 'platform_user', id: ctx().platformUserId, ip: ctx().ip } });
@@ -396,8 +366,6 @@ export class PlatformController {
     });
   }
 
-  @UseGuards(PlatformGuard)
-  @Get('metrics')
   async metrics() {
     const list = await this.tenants();
     const paying = list.filter((t) => t.mrrPaise > 0);
@@ -413,3 +381,23 @@ export class PlatformController {
     };
   }
 }
+
+/** Routes of PlatformController (Express). */
+export const PlatformRoutes = controller({ prefix: 'platform/v1', create: (get) => new PlatformController(get(DbService), get(SessionService)) }, (r, c) => {
+  r.post('auth/login', { status: 200 }, (req, res) => c.login(req.body, req, res));
+  r.post('auth/refresh', { status: 200 }, (req, res) => c.refresh(req, res));
+  r.post('auth/logout', { guards: [PlatformGuard], status: 200 }, (req, res) => c.logout(req, res));
+  r.get('auth/me', { guards: [PlatformGuard] }, () => c.me());
+  r.get('plans', { guards: [PlatformGuard] }, () => c.plans());
+  r.get('tenants', { guards: [PlatformGuard] }, () => c.tenants());
+  r.post('tenants', { guards: [PlatformGuard] }, (req) => c.createTenant(req.body));
+  r.patch('tenants/:id/status', { guards: [PlatformGuard] }, (req) => c.setStatus(param(req, 'id'), req.body));
+  r.get('orders', { guards: [PlatformGuard] }, () => c.orders());
+  r.get('products', { guards: [PlatformGuard] }, () => c.products());
+  r.post('plans', { guards: [PlatformGuard] }, (req) => c.createPlan(req.body));
+  r.patch('plans/:code', { guards: [PlatformGuard] }, (req) => c.updatePlan(param(req, 'code'), req.body));
+  r.post('products', { guards: [PlatformGuard] }, (req) => c.createProduct(req.body));
+  r.patch('products/:id', { guards: [PlatformGuard] }, (req) => c.updateProduct(param(req, 'id'), req.body));
+  r.post('orders/:id/mark-paid', { guards: [PlatformGuard], status: 200 }, (req) => c.markPaid(param(req, 'id'), req.body));
+  r.get('metrics', { guards: [PlatformGuard] }, () => c.metrics());
+});

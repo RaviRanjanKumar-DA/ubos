@@ -16,6 +16,12 @@ export class TenantMiddleware implements NestMiddleware {
   constructor(private readonly db: DbService) {}
 
   async use(req: Request, _res: Response, next: NextFunction) {
+    await this.resolve(req);
+    next();
+  }
+
+  /** Shared by the Express routes (as middleware) and the Nest routes. */
+  async resolve(req: Request) {
     const host = (req.headers['x-forwarded-host'] as string) ?? req.hostname ?? '';
     let slug: string | undefined;
     const root = ROOT_DOMAINS.find((d) => host.endsWith(d));
@@ -56,6 +62,5 @@ export class TenantMiddleware implements NestMiddleware {
       }
     }
     ctx().tenant = { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status };
-    next();
   }
 }
