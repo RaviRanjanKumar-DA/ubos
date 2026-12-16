@@ -1,17 +1,17 @@
 import { assertCanManageUser } from '../common/role-guards';
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { randomToken } from '../auth/crypto';
 import { ipAllowed, normalizeIp } from '../auth/ip';
 import { DEFAULT_SETTINGS } from '../auth/login.service';
 import { oauthConfigured } from '../auth/oauth.controller';
+import { controller, param } from '../http/router';
 
 const IP_ENTRY = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-fA-F:]+)$/;
 const SecurityBody = z.object({
@@ -38,13 +38,10 @@ export async function smsConnected(tx: Tx) {
   return !!(await tx.integrationConnection.findFirst({ where: { key: 'sms_dlt', workspaceId: null, status: 'active' }, select: { id: true } }));
 }
 
-@Controller('api/v1')
 export class SecurityController {
   constructor(private db: DbService) {}
 
-  @Get('settings/security')
-  @RequirePermission('org.security.manage', 'ORGANIZATION')
-  async get(@Req() req: Request) {
+  async get(req: Request) {
     const { settings, roles, templates } = await this.db.tenant(async (tx) => ({
       settings: (await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } })) ?? { ...DEFAULT_SETTINGS },
       roles: await tx.role.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
@@ -60,9 +57,7 @@ export class SecurityController {
     };
   }
 
-  @Put('settings/security')
-  @RequirePermission('org.security.manage', 'ORGANIZATION')
-  update(@Body() body: unknown, @Req() req: Request) {
+  update(body: unknown, req: Request) {
     const input = parse(SecurityBody, body);
     if (!ipAllowed(normalizeIp(req.ip), input.ipAllowlist)) {
       throw new BadRequestException({
@@ -93,10 +88,7 @@ export class SecurityController {
   }
 
   /** Admin sets a temporary password; the user must change it at next sign-in. All their sessions end. */
-  @Post('users/:id/reset-password')
-  @HttpCode(200)
-  @RequirePermission('org.user.manage', 'ORGANIZATION')
-  resetPassword(@Param('id') id: string) {
+  resetPassword(id: string) {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUnique({ where: { id } });
       if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
@@ -114,10 +106,7 @@ export class SecurityController {
     });
   }
 
-  @Post('users/:id/unlock')
-  @HttpCode(200)
-  @RequirePermission('org.user.manage', 'ORGANIZATION')
-  unlock(@Param('id') id: string) {
+  unlock(id: string) {
     return this.db.tenant(async (tx) => {
       await assertCanManageUser(tx, id);
       const r = await tx.user.updateMany({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
@@ -127,3 +116,11 @@ export class SecurityController {
     });
   }
 }
+
+/** Routes of SecurityController (Express). */
+export const SecurityRoutes = controller({ prefix: 'api/v1', create: (get) => new SecurityController(get(DbService)) }, (r, c) => {
+  r.get('settings/security', { perm: 'org.security.manage', minScope: 'ORGANIZATION' }, (req) => c.get(req));
+  r.put('settings/security', { perm: 'org.security.manage', minScope: 'ORGANIZATION' }, (req) => c.update(req.body, req));
+  r.post('users/:id/reset-password', { perm: 'org.user.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.resetPassword(param(req, 'id')));
+  r.post('users/:id/unlock', { perm: 'org.user.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.unlock(param(req, 'id')));
+});

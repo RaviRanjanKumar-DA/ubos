@@ -11,6 +11,7 @@ import { SessionService } from '../auth/sessions';
 import { DEFAULT_SETTINGS } from '../auth/login.service';
 import { ipAllowed, normalizeIp } from '../auth/ip';
 import { ctx } from './context';
+import type { RouteRules } from '../http/router';
 
 export const IS_PUBLIC = 'isPublic';
 export const PERMISSION = 'permission';
@@ -38,11 +39,21 @@ const SCOPE_ORDER: DataScope[] = ['OWN', 'TEAM', 'DEPARTMENT', 'BRANCH', 'WORKSP
 export class TenantAuthGuard implements CanActivate {
   constructor(private reflector: Reflector, private sessions: SessionService, private db: DbService) {}
 
+  /** Nest routes (until they move to Express): reads the rules from the decorators. */
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<Request>();
-    if (!req.path.toLowerCase().startsWith('/api/v1')) return true; // platform & health routes have their own rules
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
+    return this.check(context.switchToHttp().getRequest<Request>(), {
+      public: this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets),
+      feature: this.reflector.getAllAndOverride<FeatureKey>(FEATURE, targets),
+      perm: this.reflector.getAllAndOverride<PermissionKey>(PERMISSION, targets),
+      minScope: this.reflector.getAllAndOverride<DataScope>(MIN_SCOPE, targets),
+    });
+  }
+
+  /** The check itself, shared by Express and Nest routes. */
+  async check(req: Request, rules: RouteRules): Promise<boolean> {
+    if (!req.path.toLowerCase().startsWith('/api/v1')) return true; // platform & health routes have their own rules
+    if (rules.public) return true;
 
     const token = this.sessions.tokenFrom(req, 'tenant');
     if (!token) throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Login required' });
@@ -120,14 +131,14 @@ export class TenantAuthGuard implements CanActivate {
       if (mfaSetupRequired) throw new ForbiddenException({ code: 'MFA_SETUP_REQUIRED', message: 'Your organization requires two-factor authentication. Please set it up first.' });
     }
 
-    const feature = this.reflector.getAllAndOverride<FeatureKey>(FEATURE, targets);
+    const feature = rules.feature;
     if (feature && !features.has(feature)) {
       throw new ForbiddenException({ code: 'PLAN_UPGRADE_REQUIRED', message: `Your plan does not include ${feature}` });
     }
-    const perm = this.reflector.getAllAndOverride<PermissionKey>(PERMISSION, targets);
+    const perm = rules.perm;
     if (perm) {
       const scope = c.auth.permissions[perm];
-      const min = this.reflector.getAllAndOverride<DataScope>(MIN_SCOPE, targets);
+      const min = rules.minScope;
       if (!scope || (min && SCOPE_ORDER.indexOf(scope) < SCOPE_ORDER.indexOf(min))) {
         throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: `Missing permission ${perm}` });
       }

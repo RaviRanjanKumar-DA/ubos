@@ -1,10 +1,9 @@
-import { Controller, Get } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { ADMIN_ROLE, incidentClocks, postureScore, riskLevel, riskScore, type PostureCheck } from '@ubos/shared';
 import { computeAuditHash } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { activePeople, holdersOf } from './holders';
+import { controller } from '../../http/router';
 
 const DAY = 86_400_000;
 /** The published development password (docs/DEV_LOGINS.md); an account still using it is open to anyone. */
@@ -24,12 +23,9 @@ async function isKnown(hash: string) {
 }
 
 /** Security centre (6.9): live checks of this organization's set-up, each with what to fix. Organization admins. */
-@Controller('api/v1/security-centre')
 export class SecurityCentreController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('org.security.manage', 'ORGANIZATION')
   centre() {
     return this.db.tenant(async (tx) => {
       const now = Date.now();
@@ -97,3 +93,8 @@ export class SecurityCentreController {
     });
   }
 }
+
+/** Routes of SecurityCentreController (Express). */
+export const SecurityCentreRoutes = controller({ prefix: 'api/v1/security-centre', create: (get) => new SecurityCentreController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'org.security.manage', minScope: 'ORGANIZATION' }, () => c.centre());
+});

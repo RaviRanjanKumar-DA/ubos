@@ -1,4 +1,3 @@
-import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Request, Response } from 'express';
 import { createHash } from 'crypto';
@@ -7,6 +6,7 @@ import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { randomToken } from './crypto';
 import { authTransaction, LoginResult, TenantLoginService } from './login.service';
+import { controller, param, query } from '../http/router';
 
 /**
  * "Continue with Google" (Gmail / Google Workspace) and "Continue with Microsoft" (Outlook / Office 365).
@@ -58,7 +58,6 @@ const appReturn = (fields: Record<string, string>) => `${APP_RETURN}#${new URLSe
 const web = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0];
 const callbackUrl = (p: Provider) => `${process.env.API_PUBLIC_URL ?? 'http://localhost:4000'}/oauth/${p}/callback`;
 
-@Controller('oauth')
 export class OAuthController {
   constructor(private db: DbService, private jwt: JwtService, private login: TenantLoginService) {}
 
@@ -66,8 +65,7 @@ export class OAuthController {
    * Browser navigates here from the login page: /oauth/google/start?tenant=mycompany. The phone app adds
    * app=<challenge> (base64url SHA-256 of a secret it keeps) and gets a one-time token back that only it can redeem.
    */
-  @Get(':provider/start')
-  async start(@Param('provider') provider: string, @Query('tenant') slug: string, @Query('app') app: string | undefined, @Res() res: Response) {
+  async start(provider: string, slug: string, app: string | undefined, res: Response) {
     const forApp = !!app && /^[A-Za-z0-9_-]{43}$/.test(app);
     const fail = (code: string) => res.redirect(forApp ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
     if (!(provider in PROVIDERS)) return fail('UNKNOWN_PROVIDER');
@@ -94,8 +92,7 @@ export class OAuthController {
     return res.redirect(url.toString());
   }
 
-  @Get(':provider/callback')
-  async callback(@Param('provider') provider: string, @Query() q: Record<string, string>, @Req() req: Request, @Res() res: Response) {
+  async callback(provider: string, q: Record<string, string>, req: Request, res: Response) {
     let slug = '';
     let app: string | null = null;
     const fail = (code: string) => res.redirect(app ? appReturn({ error: code }) : `${web()}/login?error=${code}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
@@ -180,3 +177,9 @@ export class OAuthController {
     }
   }
 }
+
+/** Routes of OAuthController (Express). */
+export const OAuthRoutes = controller({ prefix: 'oauth', create: (get) => new OAuthController(get(DbService), get(JwtService), get(TenantLoginService)) }, (r, c) => {
+  r.get(':provider/start', { manual: true }, (req, res) => c.start(param(req, 'provider'), query(req, 'tenant'), query(req, 'app'), res));
+  r.get(':provider/callback', { manual: true }, (req, res) => c.callback(param(req, 'provider'), query(req), req, res));
+});
