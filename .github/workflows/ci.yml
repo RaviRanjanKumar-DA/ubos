@@ -102,3 +102,5 @@ jobs:
           npm run verify:incentives
           npx tsx packages/database/prisma/seed.ts
           npm run verify:owner
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:journeys
