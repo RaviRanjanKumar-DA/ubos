@@ -14,8 +14,9 @@ import { CustomerProfile } from '@/components/console/CustomerProfile';
 import { CompanySettings } from '@/components/console/CompanySettings';
 import { OwnerProfile } from '@/components/console/OwnerProfile';
 import { AppReviews } from '@/components/console/AppReviews';
+import { SelfHosted } from '@/components/console/SelfHosted';
 
-type View = 'dashboard' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'apps' | 'settings' | 'profile';
+type View = 'dashboard' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'apps' | 'selfhost' | 'settings' | 'profile';
 const VIEWS: Record<View, { tab?: string; title: string; note: string }> = {
   dashboard: { tab: 'Dashboard', title: 'Dashboard', note: 'Licence sales, renewals coming up and money waiting.' },
   tenants: { tab: 'Organizations', title: 'Organizations', note: 'Every company using UBOS, including your own (Tenant #1). Open one to manage its profile.' },
@@ -24,6 +25,7 @@ const VIEWS: Record<View, { tab?: string; title: string; note: string }> = {
   invoices: { tab: 'Invoices', title: 'Invoices', note: 'Tax invoices UBOS issued to customers.' },
   pricing: { tab: 'Plans & prices', title: 'Plans & prices', note: 'Create packages, change prices and choose what organizations can buy.' },
   apps: { tab: 'Apps', title: 'App marketplace', note: 'Apps that partners and customers want to list for everyone. Check what they ask for before approving.' },
+  selfhost: { tab: 'Self-hosted', title: 'Self-hosted', note: 'Licences for customers who run UBOS on their own server, and this server\'s own licence and version.' },
   settings: { tab: 'Settings', title: 'Settings', note: 'Your company profile, online payment, reminders, signup and trials, security keys.' },
   profile: { title: 'My profile', note: 'Your account, password, two-factor sign-in and devices.' },
 };
@@ -129,6 +131,7 @@ export default function ConsolePage() {
         {view === 'licences' && <Licences open={setProfileOf} />}
         {view === 'invoices' && <Invoices />}
         {view === 'apps' && <AppReviews />}
+        {view === 'selfhost' && <SelfHosted />}
         {view === 'orders' && <Orders onChanged={load} />}
         {view === 'pricing' && <Pricing onChanged={load} />}
         {view === 'settings' && <><CompanySettings /><div className="mt-4" /><SignupSettings plans={plans} /><KeyRotation /></>}

@@ -1,4 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { assertInstallAllows } from '../common/self-host';
 import type { Request } from 'express';
 import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
@@ -97,6 +98,8 @@ export class SignupController {
     if (a.length !== b.length || !timingSafeEqual(a, b)) { await p.signupCode.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } }); throw bad(); }
     const problem = await slugProblem(this.db, input.slug);
     if (problem) throw new ConflictException({ code: 'SLUG_TAKEN', message: problem });
+    await assertInstallAllows(this.db.platform, 'org');
+    await assertInstallAllows(this.db.platform, 'user');
     const plan = await p.plan.findUnique({ where: { code: s.trialPlanCode } });
     if (!plan) throw new BadRequestException({ code: 'PLAN_NOT_FOUND', message: 'Trials are not set up yet' });
     if (plan.maxWorkspaces !== null && input.businessLines.length > plan.maxWorkspaces) throw new BadRequestException({ code: 'PLAN_LIMIT_REACHED', message: `The trial allows up to ${plan.maxWorkspaces} business lines` });

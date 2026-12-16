@@ -113,6 +113,8 @@ import { MyPayslipsController, PayrollController } from './modules/hr/payroll.co
 import { IncentivesController } from './modules/sales/incentives.controller';
 import { ComplianceController, MyComplianceController } from './modules/compliance/compliance.controller';
 import { SecurityCentreController } from './modules/compliance/security-centre.controller';
+import { appVersion } from './common/self-host';
+import { SelfHostController, SelfHostReleaseController, UpdateChecker } from './platform/selfhost.controller';
 import { KeysController } from './platform/keys.controller';
 import { CallsController } from './modules/calling/calls.controller';
 import { TicketsController } from './modules/support/tickets.controller';
@@ -136,7 +138,7 @@ class HealthController {
   @Get()
   async health() {
     await this.db.app.$queryRaw`SELECT 1`;
-    return { status: 'ok', time: new Date().toISOString() };
+    return { status: 'ok', version: appVersion(), time: new Date().toISOString() };
   }
 }
 
@@ -169,7 +171,7 @@ class HealthController {
     HealthController, AuthController, WorkspacesController, LeadsController,
     IntegrationsController, AuditController, DashboardController, PlatformController,
     SecurityController, OAuthController, UsersController, RolesController, OrgController,
-    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, AiAgentsController, VoiceResultController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, JourneysController, SandboxController, AppsController, AppBuilderController, AppReviewController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, McpOAuthController, OAuthConsentController, McpController, AiConnectionsController, ExtensionController, ExtensionSettingsController, OrdersController, InventoryController, ProjectsController, PayrollController, MyPayslipsController, IncentivesController, ComplianceController, MyComplianceController, SecurityCentreController, KeysController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
+    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, AiAgentsController, VoiceResultController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, JourneysController, SandboxController, AppsController, AppBuilderController, AppReviewController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, McpOAuthController, OAuthConsentController, McpController, AiConnectionsController, ExtensionController, ExtensionSettingsController, OrdersController, InventoryController, ProjectsController, PayrollController, MyPayslipsController, IncentivesController, ComplianceController, MyComplianceController, SecurityCentreController, KeysController, SelfHostController, SelfHostReleaseController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
     CustomActionsController, BillingController, SalesController, ProcessController, DealsController, DeveloperController, HooksController, PublicFormsController, PublicApiController, CallsController, CampaignsController, DialerController, DialerEventsController, TicketsController, KbController, MobileController, MobileCrmController, WhatsAppController, MessagingController, UnsubscribeController, AutomationController,
   ],
   providers: [AiService, CampaignSender, SocialInboxService, 
@@ -181,6 +183,7 @@ class HealthController {
     AgentRunner,
     VoiceDialer,
     DialerService,
+    UpdateChecker,
     BillingLifecycle,
     ReportScheduleRunner,
     AccountingService,

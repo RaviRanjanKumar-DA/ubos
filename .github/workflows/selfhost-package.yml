@@ -1,0 +1,26 @@
+# Builds the self-hosted package (slice 7.7, docs/SELF_HOSTED.md) and keeps it as a downloadable artifact.
+name: Self-hosted package
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the package
+        id: pkg
+        run: |
+          bash scripts/build-selfhost-package.sh
+          echo "version=$(bash scripts/release-version.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubos-selfhost-${{ steps.pkg.outputs.version }}
+          path: dist-selfhost/
+          retention-days: 90

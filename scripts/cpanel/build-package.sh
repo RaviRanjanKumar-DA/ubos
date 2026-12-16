@@ -62,6 +62,7 @@ echo "== database tools"
 node_modules/.bin/esbuild packages/database/prisma/seed.ts --bundle --platform=node --target=node20 --format=cjs \
   --external:@prisma/client --outfile="$PKG/seed.cjs" --log-level=warning
 cp scripts/cpanel/setup-db.mjs "$PKG/"
+bash scripts/release-version.sh > "$PKG/VERSION"   # what /health and the self-hosted update check report
 cp -r packages/database/prisma/migrations "$PKG/migrations"
 cp scripts/cpanel/env.cpanel.example "$PKG/.env.example"
 

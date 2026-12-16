@@ -2,6 +2,7 @@ import {
   BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, Get, HttpCode, HttpException, Injectable,
   NotFoundException, Param, Patch, Post, Req, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
+import { assertInstallAllows } from '../common/self-host';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { authenticator } from 'otplib';
@@ -201,6 +202,8 @@ export class PlatformController {
   @Post('tenants')
   async createTenant(@Body() body: unknown) {
     const input = parse(CreateTenant, body);
+    await assertInstallAllows(this.db.platform, 'org');
+    await assertInstallAllows(this.db.platform, 'user');
     const slug = input.slug ?? slugify(input.name);
     if (!(await this.db.platform.plan.findUnique({ where: { code: input.planCode } }))) {
       throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Unknown plan' });

@@ -4902,3 +4902,30 @@ model DialerAttempt {
   @@index([status, startedAt])
   @@index([tenantId, campaignId, startedAt])
 }
+
+/// 7.7 Self-hosted licences issued by the UBOS owner (platform tables, Platform Console only). The private signing key
+/// is stored encrypted; the public key goes into every self-hosted package.
+model LicenceSigningKey {
+  id            String   @id @default(uuid())
+  publicKey     String // base64 SPKI DER (Ed25519)
+  privateKeyEnc String
+  createdById   String
+  createdAt     DateTime @default(now())
+}
+
+model SelfHostLicence {
+  id          String    @id @default(uuid())
+  customer    String
+  email       String?
+  note        String?
+  maxOrgs     Int
+  maxUsers    Int
+  issuedAt    DateTime  @default(now())
+  expiresAt   DateTime
+  keyId       String
+  token       String
+  revokedAt   DateTime?
+  issuedById  String
+
+  @@index([expiresAt])
+}

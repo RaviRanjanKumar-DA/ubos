@@ -54,3 +54,4 @@ export * from './sandbox';
 export * from './marketplace';
 export * from './agents';
 export * from './dialer';
+export * from './selfhost';
