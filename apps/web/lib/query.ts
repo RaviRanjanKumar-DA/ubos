@@ -22,10 +22,13 @@ export const apiKey = (path: string): QueryKey => {
   return ['api', s?.tenant ?? '', s?.workspaceId ?? '', path];
 };
 
-/** Reads a tenant API path (GET). Pass null to wait (e.g. until an id is known). */
-export function useApi<T>(path: string | null, opts: { enabled?: boolean } = {}) {
+/**
+ * Reads a tenant API path (GET). Pass null to wait (e.g. until an id is known).
+ * `deps`: extra values that should refetch when they change (e.g. the shell's `version` after a workspace switch).
+ */
+export function useApi<T>(path: string | null, opts: { enabled?: boolean; deps?: unknown[] } = {}) {
   return useQuery<T, ApiError>({
-    queryKey: apiKey(path ?? ''),
+    queryKey: [...apiKey(path ?? ''), ...(opts.deps ?? [])],
     queryFn: () => api<T>(path!),
     enabled: path !== null && (opts.enabled ?? true),
   });

@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Message, PageHeader, Tabs } from '@/components/ui';
 import { useShell } from '@/components/AppShell';
 import { RunsTab } from '@/components/payroll/RunsTab';
 import { SalariesTab } from '@/components/payroll/SalariesTab';
 import { OneOffTab } from '@/components/payroll/OneOffTab';
 import { SettingsTab, type PayrollSettings } from '@/components/payroll/SettingsTab';
-import { api } from '@/lib/api';
+import { useApi } from '@/lib/query';
 import { errorText } from '@/lib/download';
 
 type TabKey = 'runs' | 'salaries' | 'oneoff' | 'settings';
@@ -18,10 +18,9 @@ export default function PayrollPage() {
   const { can, version } = useShell();
   const canManage = can('payroll.manage');
   const [tab, setTab] = useState<TabKey>('runs');
-  const [s, setS] = useState<SettingsResponse | null>(null);
-  const [err, setErr] = useState('');
-  const loadSettings = useCallback(() => { api<SettingsResponse>('/api/v1/payroll/settings').then(setS).catch((e) => setErr(errorText(e))); }, []);
-  useEffect(loadSettings, [loadSettings, version]);
+  const settings = useApi<SettingsResponse>('/api/v1/payroll/settings', { deps: [version] });
+  const s = settings.data ?? null;
+  const err = settings.error ? errorText(settings.error) : '';
   const tabs: [TabKey, string][] = [['runs', 'Payroll runs'], ...(canManage ? ([['salaries', 'Salaries'], ['oneoff', 'One-off pay']] as [TabKey, string][]) : []), ['settings', 'Settings']];
   return (
     <>
@@ -31,7 +30,7 @@ export default function PayrollPage() {
       {tab === 'runs' && <RunsTab canManage={canManage} version={version} />}
       {tab === 'salaries' && s && <SalariesTab ptStates={s.ptStates} defaultPt={s.settings.ptState} version={version} />}
       {tab === 'oneoff' && <OneOffTab version={version} />}
-      {tab === 'settings' && s && <SettingsTab key={JSON.stringify(s.settings)} initial={s.settings} ptStates={s.ptStates} canManage={canManage} onSaved={loadSettings} />}
+      {tab === 'settings' && s && <SettingsTab key={JSON.stringify(s.settings)} initial={s.settings} ptStates={s.ptStates} canManage={canManage} onSaved={() => { void settings.refetch(); }} />}
     </>
   );
 }
