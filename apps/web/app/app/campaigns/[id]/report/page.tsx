@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { api, ApiError, API_URL, session } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { dur } from '@/components/calls/Player';
+import { DialerLivePanel } from '@/components/dialer/DialerLivePanel';
 
 interface Report {
   name: string; status: string; maxAttempts: number; retryAfterMin: number;
@@ -49,6 +50,7 @@ export default function CampaignReport({ params }: { params: Promise<{ id: strin
         {can('crm.lead.export') && <button className="btn outline" onClick={download}>Export CSV</button>}
       </div>
       {err && <div className="error">{err}</div>}
+      <div className="mb-4"><DialerLivePanel campaignId={id} /></div>
       <div className="camp-kpis">{KPIS.map(([l, v]) => <div className="card kpi" key={l}><div className="label">{l}</div><div className="value">{v}</div></div>)}</div>
       <div className="camp-report">
         <div className="card">

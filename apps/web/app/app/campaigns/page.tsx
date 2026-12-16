@@ -6,11 +6,14 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
+import { DialingFields, DIALING_DEFAULTS } from '@/components/dialer/DialingFields';
+import { DialerSettingsCard } from '@/components/dialer/DialerSettingsCard';
+import { hoursText } from '@/lib/dialer';
 
 type Opt = { value: string; label: string };
 interface Options { canManage: boolean; users: Opt[]; stages: Opt[]; statuses: Opt[]; sources: Opt[]; dispositions: Opt[]; lists?: Opt[] }
 interface Campaign {
-  id: string; name: string; status: string; maxAttempts: number; retryAfterMin: number; agents: string[]; pending: number; active: number; done: number; closed: number;
+  id: string; name: string; status: string; mode: string; callFrom: number; callTo: number; maxAttempts: number; retryAfterMin: number; agents: string[]; pending: number; active: number; done: number; closed: number;
   isAgent: boolean; hasMyOpenCall: boolean; canManage: boolean;
 }
 const TONE: Record<string, string> = { active: 'ok', paused: 'warn', completed: 'grey' };
@@ -58,12 +61,12 @@ export default function CampaignsPage() {
             const finished = c.done + c.closed;
             return (
               <div className="card camp-card" key={c.id}>
-                <div className="camp-top"><h2>{c.name}</h2><span className={`badge ${TONE[c.status] ?? ''}`}>{LABEL[c.status] ?? c.status}</span></div>
+                <div className="camp-top"><h2>{c.name}</h2><span className="flex gap-1">{c.mode === 'predictive' && <span className="badge brand">Predictive</span>}<span className={`badge ${TONE[c.status] ?? ''}`}>{LABEL[c.status] ?? c.status}</span></span></div>
                 <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-label="Leads finished"><span style={{ width: `${total ? Math.round((finished / total) * 100) : 0}%` }} /></div>
-                <p className="small muted camp-meta">{finished} of {total} leads finished · {c.pending} waiting{c.active ? ` · ${c.active} on a call` : ''}</p>
-                <p className="small muted camp-meta">Up to {c.maxAttempts} tries, {c.retryAfterMin} minutes apart · {c.agents.join(', ')}</p>
+                <p className="small muted camp-meta">{finished} of {total} leads finished · {c.pending} waiting{c.active ? ` · ${c.active} ${c.mode === 'predictive' ? 'ringing or on a call' : 'on a call'}` : ''}</p>
+                <p className="small muted camp-meta">Up to {c.maxAttempts} tries, {c.retryAfterMin} minutes apart · {hoursText(c.callFrom, c.callTo)} · {c.agents.join(', ')}</p>
                 <div className="row camp-actions">
-                  {c.isAgent && c.status !== 'completed' && <Link className="btn sm" href={`/app/campaigns/${c.id}`}>{c.hasMyOpenCall ? 'Resume call' : 'Start calling'}</Link>}
+                  {c.isAgent && c.status !== 'completed' && <Link className="btn sm" href={`/app/campaigns/${c.id}`}>{c.hasMyOpenCall ? 'Resume call' : c.mode === 'predictive' ? 'Take calls' : 'Start calling'}</Link>}
                   {c.canManage && <Link className="btn sm outline" href={`/app/campaigns/${c.id}/report`}>Report</Link>}
                   {c.canManage && c.status === 'active' && <button className="btn sm ghost" onClick={() => act(c.id, { status: 'paused' }, `${c.name} paused.`)}>Pause</button>}
                   {c.canManage && c.status === 'paused' && <button className="btn sm ghost" onClick={() => act(c.id, { status: 'active' }, `${c.name} resumed.`)}>Resume</button>}
@@ -74,6 +77,7 @@ export default function CampaignsPage() {
           })}
         </div>
       )}
+      {opts?.canManage && <div className="mt-4"><DialerSettingsCard /></div>}
       {creating && opts && <NewCampaign opts={opts} onClose={() => setCreating(false)} onDone={(t) => { setCreating(false); setMsg({ type: 'notice', text: t }); load(); }} />}
     </>
   );
@@ -100,6 +104,7 @@ function NewCampaign({ opts, onClose, onDone }: { opts: Options; onClose: () => 
   const [filter, setFilter] = useState({ stageIds: [] as string[], statuses: [] as string[], sources: [] as string[], owners: [] as string[], dispositions: [] as string[], contacted: 'any', listId: '' });
   const [maxAttempts, setMax] = useState(3);
   const [retryAfterMin, setRetry] = useState(60);
+  const [dialing, setDialing] = useState(DIALING_DEFAULTS);
   const [count, setCount] = useState<number | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -111,7 +116,7 @@ function NewCampaign({ opts, onClose, onDone }: { opts: Options; onClose: () => 
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('');
     try {
-      const r = await api<{ leads: number }>('/api/v1/call-campaigns', { method: 'POST', body: { name, agentIds, filter: { ...filter, listId: filter.listId || null }, maxAttempts, retryAfterMin } });
+      const r = await api<{ leads: number }>('/api/v1/call-campaigns', { method: 'POST', body: { name, agentIds, filter: { ...filter, listId: filter.listId || null }, maxAttempts, retryAfterMin, ...dialing } });
       onDone(`${name} created with ${r.leads} leads.`);
     } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); setBusy(false); }
   };
@@ -134,6 +139,8 @@ function NewCampaign({ opts, onClose, onDone }: { opts: Options; onClose: () => 
           <div className="field"><label htmlFor="camp-max">Tries per lead</label><input id="camp-max" className="input" type="number" min={1} max={10} value={maxAttempts} onChange={(e) => setMax(Number(e.target.value))} required /></div>
           <div className="field"><label htmlFor="camp-gap">Minutes between tries</label><input id="camp-gap" className="input" type="number" min={5} max={10080} value={retryAfterMin} onChange={(e) => setRetry(Number(e.target.value))} required /></div>
         </div>
+        <h3 className="form-sub">Dialing</h3>
+        <DialingFields value={dialing} onChange={setDialing} />
         <p className="small"><b>{count === null ? 'Counting…' : `${count} lead(s)`}</b> <span className="muted">with a mobile number. Won and lost leads are left out.</span></p>
         <div className="row modal-actions">
           <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>

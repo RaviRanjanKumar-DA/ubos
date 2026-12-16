@@ -12,6 +12,7 @@ import { activity, addLeadFollowUp, syncNextFollowUp } from '../../common/lead-o
 import { istStamp } from '../../common/ist';
 import { toCsv } from '@ubos/shared';
 import { createManualCall } from './call-pipeline';
+import { DIALER_LIMITS, dialerHoursOk } from '@ubos/shared';
 import { listWhere } from '../../common/lead-filter';
 
 const MAX_LEADS = 5000;
@@ -19,8 +20,21 @@ const CLAIM_MS = 30 * 60_000;
 const list = (n: number) => z.array(z.string().max(60)).max(n).default([]);
 const Filter = z.object({ stageIds: list(50), statuses: list(50), sources: list(50), owners: list(200), dispositions: list(50), contacted: z.enum(['any', 'no', 'yes']).default('any'), listId: z.string().uuid().nullable().optional() });
 const Settings = { agentIds: z.array(z.string().uuid()).min(1).max(50), maxAttempts: z.number().int().min(1).max(10), retryAfterMin: z.number().int().min(5).max(10_080) };
-const Create = z.object({ name: z.string().trim().min(2).max(80), filter: Filter, maxAttempts: Settings.maxAttempts.default(3), retryAfterMin: Settings.retryAfterMin.default(60), agentIds: Settings.agentIds });
-const Update = z.object({ name: z.string().trim().min(2).max(80).optional(), agentIds: Settings.agentIds.optional(), maxAttempts: Settings.maxAttempts.optional(), retryAfterMin: Settings.retryAfterMin.optional(), status: z.enum(['active', 'paused']).optional(), archived: z.literal(true).optional() });
+const L = DIALER_LIMITS;
+const Dialing = {
+  mode: z.enum(['preview', 'predictive']), pacing: z.number().min(L.pacing.min).max(L.pacing.max), maxAbandonPct: z.number().min(L.maxAbandonPct.min).max(L.maxAbandonPct.max),
+  ringSec: z.number().int().min(L.ringSec.min).max(L.ringSec.max), callFrom: z.number().int().min(0).max(23), callTo: z.number().int().min(1).max(24),
+};
+const hoursOk = (v: { callFrom?: number; callTo?: number }) => v.callFrom === undefined || v.callTo === undefined || dialerHoursOk(v.callFrom, v.callTo);
+const hoursMsg = { message: 'Calling hours must be within 9 AM to 9 PM, start before end', path: ['callTo'] };
+const Create = z.object({
+  name: z.string().trim().min(2).max(80), filter: Filter, maxAttempts: Settings.maxAttempts.default(3), retryAfterMin: Settings.retryAfterMin.default(60), agentIds: Settings.agentIds,
+  mode: Dialing.mode.default('preview'), pacing: Dialing.pacing.default(L.pacing.default), maxAbandonPct: Dialing.maxAbandonPct.default(L.maxAbandonPct.default), ringSec: Dialing.ringSec.default(L.ringSec.default), callFrom: Dialing.callFrom.default(10), callTo: Dialing.callTo.default(19),
+}).refine(hoursOk, hoursMsg);
+const Update = z.object({
+  name: z.string().trim().min(2).max(80).optional(), agentIds: Settings.agentIds.optional(), maxAttempts: Settings.maxAttempts.optional(), retryAfterMin: Settings.retryAfterMin.optional(), status: z.enum(['active', 'paused']).optional(), archived: z.literal(true).optional(),
+  mode: Dialing.mode.optional(), pacing: Dialing.pacing.optional(), maxAbandonPct: Dialing.maxAbandonPct.optional(), ringSec: Dialing.ringSec.optional(), callFrom: Dialing.callFrom.optional(), callTo: Dialing.callTo.optional(),
+});
 const Outcome = z.object({ disposition: z.string().min(1).max(60), remark: z.string().trim().max(2000).optional(), durationSec: z.number().int().min(0).max(36_000).optional(), followUpAt: z.coerce.date().optional(), followUpNote: z.string().trim().max(300).optional() });
 
 /** Calling campaigns: a list of leads worked one at a time, with a required outcome after every call, retries and reports. */
@@ -63,7 +77,7 @@ export class CampaignsController {
       return rows.map((r) => {
         const n = (s: string) => counts.find((c) => c.campaignId === r.id && c.status === s)?._count ?? 0;
         return {
-          id: r.id, name: r.name, status: r.status, maxAttempts: r.maxAttempts, retryAfterMin: r.retryAfterMin, agentIds: r.agentIds, agents: people.filter((p) => r.agentIds.includes(p.id)).map((p) => p.name), createdAt: r.createdAt,
+          id: r.id, name: r.name, status: r.status, mode: r.mode, pacing: r.pacing, maxAbandonPct: r.maxAbandonPct, ringSec: r.ringSec, callFrom: r.callFrom, callTo: r.callTo, maxAttempts: r.maxAttempts, retryAfterMin: r.retryAfterMin, agentIds: r.agentIds, agents: people.filter((p) => r.agentIds.includes(p.id)).map((p) => p.name), createdAt: r.createdAt,
           pending: n('pending'), active: n('active'), done: n('done'), closed: n('closed'), isAgent: r.agentIds.includes(me), hasMyOpenCall: open?.campaignId === r.id, canManage: this.canManage(r.workspaceId),
         };
       });
@@ -91,9 +105,9 @@ export class CampaignsController {
       const leads = await tx.lead.findMany({ where: await this.leadWhere(tx, ws, input.filter), select: { id: true }, orderBy: { createdAt: 'desc' }, take: MAX_LEADS + 1 });
       if (!leads.length) throw new BadRequestException({ code: 'NO_LEADS', message: 'No leads with a mobile number match this list' });
       if (leads.length > MAX_LEADS) throw new BadRequestException({ code: 'TOO_MANY_LEADS', message: `A campaign can hold up to ${MAX_LEADS} leads. Narrow the list.` });
-      const c = await tx.callCampaign.create({ data: { tenantId: tenantId(), workspaceId: ws, name: input.name, agentIds: [...new Set(input.agentIds)], maxAttempts: input.maxAttempts, retryAfterMin: input.retryAfterMin, filter: input.filter, createdById: auth().userId } });
+      const c = await tx.callCampaign.create({ data: { tenantId: tenantId(), workspaceId: ws, name: input.name, agentIds: [...new Set(input.agentIds)], maxAttempts: input.maxAttempts, retryAfterMin: input.retryAfterMin, mode: input.mode, pacing: input.pacing, maxAbandonPct: input.maxAbandonPct, ringSec: input.ringSec, callFrom: input.callFrom, callTo: input.callTo, filter: input.filter, createdById: auth().userId } });
       await tx.callCampaignItem.createMany({ data: leads.map((l, i) => ({ tenantId: tenantId(), campaignId: c.id, leadId: l.id, position: i })) });
-      await this.db.audit(tx, { workspaceId: ws, entity: 'call_campaign', entityId: c.id, action: 'campaign.created', newValue: { name: c.name, leads: leads.length, agents: c.agentIds.length } });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'call_campaign', entityId: c.id, action: 'campaign.created', newValue: { name: c.name, leads: leads.length, agents: c.agentIds.length, mode: c.mode } });
       return { id: c.id, leads: leads.length };
     });
   }
@@ -106,11 +120,13 @@ export class CampaignsController {
       const c = await this.campaign(tx, id);
       this.assertManage(c.workspaceId);
       if (input.agentIds) await this.assertAgents(tx, c.workspaceId, input.agentIds);
+      if (!dialerHoursOk(input.callFrom ?? c.callFrom, input.callTo ?? c.callTo)) throw new BadRequestException({ code: 'BAD_HOURS', message: hoursMsg.message });
+      if (input.mode && input.mode !== c.mode && await tx.callCampaignItem.count({ where: { campaignId: id, status: 'active' } })) throw new BadRequestException({ code: 'CALLS_OPEN', message: 'Calls are open in this campaign. Pause it and let them finish before changing the mode.' });
       if (input.status && c.status === 'completed') throw new BadRequestException({ code: 'CAMPAIGN_COMPLETED', message: 'This campaign is already complete' });
       if (input.archived && await tx.callCampaignItem.count({ where: { campaignId: id, status: 'active' } })) throw new BadRequestException({ code: 'CALLS_OPEN', message: 'Someone still has an open call in this campaign. Release it first.' });
       const { archived, agentIds, ...rest } = input;
       await tx.callCampaign.update({ where: { id }, data: { ...rest, ...(agentIds ? { agentIds: [...new Set(agentIds)] } : {}), ...(archived ? { isArchived: true } : {}) } });
-      await this.db.audit(tx, { workspaceId: c.workspaceId, entity: 'call_campaign', entityId: id, action: archived ? 'campaign.archived' : 'campaign.updated', oldValue: { status: c.status, maxAttempts: c.maxAttempts, retryAfterMin: c.retryAfterMin }, newValue: input });
+      await this.db.audit(tx, { workspaceId: c.workspaceId, entity: 'call_campaign', entityId: id, action: archived ? 'campaign.archived' : 'campaign.updated', oldValue: { status: c.status, mode: c.mode, maxAttempts: c.maxAttempts, retryAfterMin: c.retryAfterMin }, newValue: input });
       return { ok: true };
     });
   }
@@ -136,6 +152,8 @@ export class CampaignsController {
     if (open?.dialedAt) throw new ConflictException({ code: 'OUTCOME_REQUIRED', message: `Save the outcome of your open call in “${open.campaign.name}” first`, campaignId: open.campaignId });
     if (open) await this.release(tx, open.id);
     if (c.status !== 'active') return { item: null, reason: c.status, ...(await this.progress(tx, id)) };
+    // Predictive campaigns hand out calls only when a customer has already picked up (see dialer.ts).
+    if (c.mode === 'predictive') return { item: null, reason: 'predictive', ...(await this.progress(tx, id)) };
 
     // Leads claimed but never dialed go back in the queue; won or lost leads leave it.
     await tx.callCampaignItem.updateMany({ where: { campaignId: id, status: 'active', dialedAt: null, lockedUntil: { lt: now } }, data: { status: 'pending', agentId: null, lockedUntil: null, claimedAt: null } });
@@ -244,7 +262,7 @@ export class CampaignsController {
       const [counts, calls, open, opts] = await Promise.all([
         tx.callCampaignItem.groupBy({ by: ['status'], where: { campaignId: id }, _count: true }),
         tx.call.findMany({ where: { campaignId: id }, select: { userId: true, answered: true, talkSec: true, disposition: true }, take: 50_000 }),
-        tx.callCampaignItem.findMany({ where: { campaignId: id, status: 'active' }, include: { lead: { select: { customer: { select: { name: true } } } } }, orderBy: { claimedAt: 'asc' } }),
+        tx.callCampaignItem.findMany({ where: { campaignId: id, status: 'active', agentId: { not: null } }, include: { lead: { select: { customer: { select: { name: true } } } } }, orderBy: { claimedAt: 'asc' } }),
         tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: 'call_disposition' }, select: { value: true, label: true } }),
       ]);
       const ids = [...new Set([...calls.map((x) => x.userId), ...open.map((x) => x.agentId)].filter(Boolean) as string[])];

@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { fromIstInput } from '@/lib/ist';
+import { PredictiveDialer } from '@/components/dialer/PredictiveDialer';
 
 interface Item {
   id: string; leadId: string; name: string; mobile: string | null; city: string | null; stage: string; status: string | null; source: string; lastOutcome: string | null; attempt: number; maxAttempts: number; dialed: boolean;
@@ -89,6 +90,7 @@ export default function DialerPage({ params }: { params: Promise<{ id: string }>
       {note && <div className={note.type}>{note.text}</div>}
       {blocked ? <div className="card empty">{blocked.text} <Link href="/app/campaigns">Open your campaigns</Link></div>
         : !data ? <div className="card muted">Loading…</div>
+        : !item && data.reason === 'predictive' ? <PredictiveDialer campaignId={id} onConnected={load} />
         : !item ? (
           <div className="card empty">
             <p>{data.reason === 'retry_later' && data.retryAt ? `Nothing to call right now. The next retry is at ${when(data.retryAt)}.` : EMPTY[data.reason ?? 'finished']}</p>
