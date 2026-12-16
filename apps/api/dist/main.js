@@ -75548,6 +75548,159 @@ var require_incentives = __commonJS({
   }
 });
 
+// packages/shared/dist/owner-sales.js
+var require_owner_sales = __commonJS({
+  "packages/shared/dist/owner-sales.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PHONE_RE = exports2.BANK_ACCOUNT_RE = exports2.UPI_RE = exports2.PAN_RE = exports2.OWNER_CYCLE_MONTHS = exports2.IFSC_RE = void 0;
+    exports2.renewalBucket = renewalBucket;
+    exports2.renewalValuePaise = renewalValuePaise;
+    exports2.invoiceLicences = invoiceLicences;
+    exports2.lastMonths = lastMonths;
+    exports2.ownerDashboard = ownerDashboard;
+    var attendance_1 = require_attendance();
+    var gst_1 = require_gst();
+    var lifecycle_1 = require_lifecycle();
+    var payroll_1 = require_payroll();
+    Object.defineProperty(exports2, "IFSC_RE", { enumerable: true, get: function() {
+      return payroll_1.IFSC_RE;
+    } });
+    exports2.OWNER_CYCLE_MONTHS = { monthly: 1, quarterly: 3, annual: 12 };
+    function renewalBucket(st, trial) {
+      if (st.phase === "grace")
+        return "grace";
+      if (st.phase === "expired")
+        return "expired";
+      if (trial)
+        return "trial";
+      if (st.daysLeft <= 7)
+        return "due7";
+      if (st.daysLeft <= 30)
+        return "due30";
+      return "active";
+    }
+    function renewalValuePaise(s) {
+      return s.licences * s.pricePerUserPaise * (exports2.OWNER_CYCLE_MONTHS[s.period] ?? 12);
+    }
+    function invoiceLicences(items) {
+      if (!Array.isArray(items))
+        return 0;
+      return items.reduce((n, i) => {
+        const line = i;
+        return n + (line?.kind === "licence" && typeof line.quantity === "number" && Number.isFinite(line.quantity) ? line.quantity : 0);
+      }, 0);
+    }
+    function lastMonths(now, count) {
+      const [y, m] = (0, attendance_1.istClock)(now).day.split("-").map(Number);
+      const out = [];
+      for (let i = count - 1; i >= 0; i--) {
+        const idx = y * 12 + (m - 1) - i;
+        out.push(`${Math.floor(idx / 12)}-${String(idx % 12 + 1).padStart(2, "0")}`);
+      }
+      return out;
+    }
+    function ownerDashboard(input) {
+      const now = input.now ?? /* @__PURE__ */ new Date();
+      const month = (0, attendance_1.istClock)(now).day.slice(0, 7);
+      const months = lastMonths(now, 12);
+      const prevMonth = lastMonths(now, 2)[0];
+      const fy = (0, gst_1.financialYear)(now);
+      const internal = new Set(input.tenants.filter((t) => t.isInternal).map((t) => t.id));
+      const names = new Map(input.tenants.map((t) => [t.id, t.name]));
+      const invoices = input.invoices.filter((i) => !internal.has(i.tenantId));
+      const revenue = { monthPaise: 0, prevMonthPaise: 0, fyPaise: 0, allPaise: 0, gstFyPaise: 0, fy };
+      const licencesSold = { month: 0, fy: 0, all: 0 };
+      const byMonth = new Map(months.map((m) => [m, { month: m, revenuePaise: 0, licences: 0, newOrgs: 0 }]));
+      const byTenant = /* @__PURE__ */ new Map();
+      for (const inv of invoices) {
+        const m = (0, attendance_1.istClock)(inv.issuedAt).day.slice(0, 7);
+        const qty = invoiceLicences(inv.items);
+        revenue.allPaise += inv.taxablePaise;
+        licencesSold.all += qty;
+        if (m === month) {
+          revenue.monthPaise += inv.taxablePaise;
+          licencesSold.month += qty;
+        }
+        if (m === prevMonth)
+          revenue.prevMonthPaise += inv.taxablePaise;
+        if ((0, gst_1.financialYear)(inv.issuedAt) === fy) {
+          revenue.fyPaise += inv.taxablePaise;
+          revenue.gstFyPaise += inv.gstPaise;
+          licencesSold.fy += qty;
+        }
+        const row = byMonth.get(m);
+        if (row) {
+          row.revenuePaise += inv.taxablePaise;
+          row.licences += qty;
+        }
+        byTenant.set(inv.tenantId, (byTenant.get(inv.tenantId) ?? 0) + inv.taxablePaise);
+      }
+      const customers = input.tenants.filter((t) => !t.isInternal);
+      for (const t of customers) {
+        const row = byMonth.get((0, attendance_1.istClock)(t.createdAt).day.slice(0, 7));
+        if (row)
+          row.newOrgs++;
+      }
+      const active = { paidOrgs: 0, paidLicences: 0, trialOrgs: 0, mrrPaise: 0, arrPaise: 0 };
+      const renewals = { due7: { count: 0, valuePaise: 0 }, due30: { count: 0, valuePaise: 0 }, grace: 0, expired: 0, trialsEnding7: 0 };
+      const plans = /* @__PURE__ */ new Map();
+      for (const s of input.subs) {
+        if (s.isInternal)
+          continue;
+        const trial = s.status === "trialing";
+        const st = (0, lifecycle_1.billingState)(s, input.graceDays, now);
+        const bucket = renewalBucket(st, trial);
+        if (bucket === "grace")
+          renewals.grace++;
+        else if (bucket === "expired")
+          renewals.expired++;
+        else if (trial) {
+          active.trialOrgs++;
+          if (st.daysLeft <= 7)
+            renewals.trialsEnding7++;
+        }
+        if (!trial && (st.phase === "active" || st.phase === "grace") && s.status !== "cancelled") {
+          active.paidOrgs++;
+          active.paidLicences += s.licences;
+          if (st.phase === "active")
+            active.mrrPaise += s.licences * s.pricePerUserPaise;
+          const p = plans.get(s.planName) ?? { plan: s.planName, orgs: 0, licences: 0 };
+          p.orgs++;
+          p.licences += s.licences;
+          plans.set(s.planName, p);
+        }
+        if (bucket === "due7" || bucket === "due30") {
+          const v = renewalValuePaise(s);
+          renewals.due30.count++;
+          renewals.due30.valuePaise += v;
+          if (bucket === "due7") {
+            renewals.due7.count++;
+            renewals.due7.valuePaise += v;
+          }
+        }
+      }
+      active.arrPaise = active.mrrPaise * 12;
+      const paidEver = new Set(invoices.map((i) => i.tenantId)).size;
+      return {
+        revenue,
+        licencesSold,
+        series: months.map((m) => byMonth.get(m)),
+        active,
+        conversion: { orgs: customers.length, paidEver, pct: customers.length ? Math.round(paidEver / customers.length * 1e3) / 10 : 0 },
+        renewals,
+        planMix: [...plans.values()].sort((a, b) => b.licences - a.licences),
+        topCustomers: [...byTenant.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([tenantId, revenuePaise]) => ({ tenantId, name: names.get(tenantId) ?? "\u2014", revenuePaise })),
+        pending: { count: input.pendingOrders.length, totalPaise: input.pendingOrders.reduce((n, o) => n + o.totalPaise, 0) }
+      };
+    }
+    exports2.PAN_RE = /^[A-Z]{5}\d{4}[A-Z]$/;
+    exports2.UPI_RE = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$/;
+    exports2.BANK_ACCOUNT_RE = /^\d{6,18}$/;
+    exports2.PHONE_RE = /^\+?[0-9][0-9 -]{6,18}[0-9]$/;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -75617,6 +75770,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_projects(), exports2);
     __exportStar2(require_payroll(), exports2);
     __exportStar2(require_incentives(), exports2);
+    __exportStar2(require_owner_sales(), exports2);
   }
 });
 
@@ -111606,6 +111760,27 @@ var require_lib6 = __commonJS({
   }
 });
 
+// apps/api/dist/auth/totp.js
+var require_totp = __commonJS({
+  "apps/api/dist/auth/totp.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.codeAlreadyUsed = codeAlreadyUsed;
+    var usedTotp = /* @__PURE__ */ new Map();
+    function codeAlreadyUsed(userId, code) {
+      const now = Date.now();
+      for (const [k, exp] of usedTotp)
+        if (exp < now)
+          usedTotp.delete(k);
+      const key = `${userId}:${code}`;
+      if (usedTotp.has(key))
+        return true;
+      usedTotp.set(key, now + 12e4);
+      return false;
+    }
+  }
+});
+
 // apps/api/dist/common/role-guards.js
 var require_role_guards = __commonJS({
   "apps/api/dist/common/role-guards.js"(exports2) {
@@ -112117,6 +112292,7 @@ var require_auth_controller = __commonJS({
     var context_12 = require_context();
     var errors_1 = require_errors2();
     var crypto_12 = require_crypto();
+    var totp_1 = require_totp();
     var node_crypto_1 = require("node:crypto");
     var shared_2 = require_dist6();
     var rate_limit_12 = require_rate_limit();
@@ -112146,18 +112322,6 @@ var require_auth_controller = __commonJS({
     exports2.PasswordRule = zod_1.z.string().min(10, "Use at least 10 characters").max(200).refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), "Use letters and numbers");
     var ChangePassword = zod_1.z.object({ currentPassword: zod_1.z.string().min(1), newPassword: exports2.PasswordRule });
     var GENERIC_CODE_REPLY = { sent: true, message: "If this email belongs to an active user, a 6-digit code has been sent." };
-    var usedTotp = /* @__PURE__ */ new Map();
-    function codeAlreadyUsed(userId, code) {
-      const now = Date.now();
-      for (const [k, exp] of usedTotp)
-        if (exp < now)
-          usedTotp.delete(k);
-      const key = `${userId}:${code}`;
-      if (usedTotp.has(key))
-        return true;
-      usedTotp.set(key, now + 12e4);
-      return false;
-    }
     var AuthController = class AuthController {
       db;
       login;
@@ -112375,7 +112539,7 @@ It expires in 10 minutes. If you did not request it, you can ignore this email.`
           if (!user?.totpEnabled || !user.totpSecret)
             throw new common_12.UnauthorizedException({ code: "MFA_TOKEN_INVALID", message: "Please sign in again" });
           this.login.assertNotLocked(user);
-          if (!otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(user.totpSecret)) || codeAlreadyUsed(user.id, code)) {
+          if (!otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(user.totpSecret)) || (0, totp_1.codeAlreadyUsed)(user.id, code)) {
             const settings = await this.login.settings(tx, user.tenantId);
             const error = new common_12.UnauthorizedException({ code: "INVALID_CODE", message: "Wrong authenticator code" });
             return this.login.registerFailure(tx, user, settings, req, claims.method, error);
@@ -115273,6 +115437,76 @@ var require_setup_guide = __commonJS({
   }
 });
 
+// apps/api/dist/platform/owner-data.js
+var require_owner_data = __commonJS({
+  "apps/api/dist/platform/owner-data.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.licenceRows = licenceRows;
+    exports2.dashboardData = dashboardData;
+    var shared_12 = require_dist6();
+    var billing_lifecycle_1 = require_billing_lifecycle();
+    async function licenceRows(p, now = /* @__PURE__ */ new Date()) {
+      const s = await (0, billing_lifecycle_1.platformSettings)(p);
+      const tenants = await p.tenant.findMany({
+        where: { isInternal: false },
+        orderBy: { createdAt: "asc" },
+        include: { subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 }, _count: { select: { users: { where: { isActive: true } } } } }
+      });
+      const marks = tenants.length ? await p.reminderMark.groupBy({ by: ["tenantId"], where: { tenantId: { in: tenants.map((t) => t.id) }, key: { startsWith: "billing:" } }, _max: { createdAt: true } }) : [];
+      const last = new Map(marks.map((m) => [m.tenantId, m._max.createdAt]));
+      const rows = [];
+      for (const t of tenants) {
+        const sub = t.subscriptions[0];
+        if (!sub)
+          continue;
+        const trial = sub.status === "trialing";
+        const st = (0, shared_12.billingState)(sub, s.graceDays, now);
+        rows.push({
+          tenantId: t.id,
+          name: t.name,
+          slug: t.slug,
+          status: t.status,
+          plan: sub.plan.name,
+          planCode: sub.plan.code,
+          licences: sub.licences,
+          usedUsers: t._count.users,
+          period: sub.period,
+          subscriptionStatus: sub.status,
+          endsAt: st.endsAt,
+          phase: st.phase,
+          daysLeft: st.daysLeft,
+          bucket: (0, shared_12.renewalBucket)(st, trial),
+          renewalValuePaise: trial ? 0 : (0, shared_12.renewalValuePaise)({ licences: sub.licences, pricePerUserPaise: sub.plan.pricePerUserPaise, period: sub.period }),
+          lastReminderAt: last.get(t.id) ?? null
+        });
+      }
+      return rows.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime());
+    }
+    async function dashboardData(p, now = /* @__PURE__ */ new Date()) {
+      const s = await (0, billing_lifecycle_1.platformSettings)(p);
+      const [invoices, tenants, pendingOrders] = await Promise.all([
+        p.platformInvoice.findMany({ where: { status: { not: "void" } }, select: { tenantId: true, issuedAt: true, taxablePaise: true, gstPaise: true, totalPaise: true, items: true } }),
+        p.tenant.findMany({ select: { id: true, name: true, createdAt: true, isInternal: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 } } }),
+        p.tenantOrder.findMany({ where: { status: "pending" }, select: { totalPaise: true } })
+      ]);
+      const subs = tenants.flatMap((t) => t.subscriptions.map((x) => ({
+        tenantId: t.id,
+        tenantName: t.name,
+        isInternal: t.isInternal,
+        status: x.status,
+        licences: x.licences,
+        pricePerUserPaise: x.plan.pricePerUserPaise,
+        planName: x.plan.name,
+        period: x.period,
+        trialEndsAt: x.trialEndsAt,
+        currentPeriodEnd: x.currentPeriodEnd
+      })));
+      return { asOf: now, today: (0, shared_12.istClock)(now).day, ...(0, shared_12.ownerDashboard)({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
+    }
+  }
+});
+
 // apps/api/dist/platform/billing-lifecycle.js
 var require_billing_lifecycle = __commonJS({
   "apps/api/dist/platform/billing-lifecycle.js"(exports2) {
@@ -115297,6 +115531,7 @@ var require_billing_lifecycle = __commonJS({
     var db_service_12 = require_db_service();
     var mailer_1 = require_mailer2();
     var providers_1 = require_providers();
+    var owner_data_1 = require_owner_data();
     exports2.USAGE_METRICS = ["active_users", "storage_mb", "calls", "call_minutes", "whatsapp_out", "sms_out", "email_out"];
     var GAUGES = ["active_users", "storage_mb"];
     async function platformSettings(p) {
@@ -115317,7 +115552,21 @@ var require_billing_lifecycle = __commonJS({
         razorpayKeyId: null,
         razorpaySecretEnc: null,
         razorpayWebhookSecretEnc: null,
-        razorpayApiBase: null
+        razorpayApiBase: null,
+        sellerTradeName: null,
+        sellerPhone: null,
+        sellerWebsite: null,
+        sellerPan: null,
+        sellerCin: null,
+        bankName: null,
+        bankAccountName: null,
+        bankAccountNumber: null,
+        bankIfsc: null,
+        upiId: null,
+        invoiceTerms: null,
+        ownerDigestEnabled: true,
+        ownerDigestDays: 30,
+        ownerDigestLastDay: null
       };
     }
     async function usageOn(p, tenantId, day) {
@@ -115401,7 +115650,50 @@ var require_billing_lifecycle = __commonJS({
             this.log.error(`${t.slug}: ${e instanceof Error ? e.message : e}`);
           }
         }
+        await this.ownerDigest().catch((e) => this.log.error(`owner digest: ${e instanceof Error ? e.message : e}`));
         return done;
+      }
+      /**
+       * Once a day (first run after 9 AM IST) the Platform Owner and admins get one email listing licences that end within
+       * the chosen number of days, those in grace days and those paused. Nothing is sent when there is nothing to report.
+       * `force` sends now, to the given addresses only (the "send me the list now" button).
+       */
+      async ownerDigest(opts = {}) {
+        const p = this.db.platform;
+        const s = await platformSettings(p);
+        const now = /* @__PURE__ */ new Date();
+        const clock = (0, shared_12.istClock)(now);
+        if (!opts.force) {
+          if (!s.ownerDigestEnabled || clock.minutes < 9 * 60)
+            return { sent: false, items: 0 };
+          await p.platformSetting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
+          const claimed = await p.platformSetting.updateMany({ where: { id: "default", OR: [{ ownerDigestLastDay: null }, { ownerDigestLastDay: { not: clock.day } }] }, data: { ownerDigestLastDay: clock.day } });
+          if (!claimed.count)
+            return { sent: false, items: 0 };
+        }
+        const rows = (await (0, owner_data_1.licenceRows)(p, now)).filter((r) => r.bucket === "grace" || r.bucket === "expired" || r.daysLeft <= s.ownerDigestDays);
+        const pending = await p.tenantOrder.count({ where: { status: "pending" } });
+        if (!rows.length && !pending && !opts.force)
+          return { sent: false, items: 0 };
+        const rupees = (paise) => `Rs ${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+        const line = (r) => `- ${r.name} (${r.slug}): ${r.plan}, ${r.licences} users, ${r.subscriptionStatus === "trialing" ? "trial" : "paid"}, ${r.phase === "expired" ? "paused since" : r.phase === "grace" ? "ended on" : "ends on"} ${(0, shared_12.istClock)(r.endsAt).day}${r.phase === "trial" || r.phase === "active" ? ` (${r.daysLeft} ${r.daysLeft === 1 ? "day" : "days"} left)` : ""}${r.renewalValuePaise ? `, renewal about ${rupees(r.renewalValuePaise)} + GST` : ""}`;
+        const group = (title, list) => list.length ? [`${title} (${list.length})`, ...list.map(line), ""] : [];
+        const ending = rows.filter((r) => r.phase === "trial" || r.phase === "active");
+        const text = [
+          `UBOS licence reminders for ${clock.day}`,
+          "",
+          ...group(`Ending in the next ${s.ownerDigestDays} days`, ending.filter((r) => r.subscriptionStatus !== "trialing")),
+          ...group("Trials ending", ending.filter((r) => r.subscriptionStatus === "trialing")),
+          ...group("In grace days (still working, not paid)", rows.filter((r) => r.phase === "grace")),
+          ...group("Paused (not renewed)", rows.filter((r) => r.phase === "expired")),
+          ...pending ? [`Orders waiting for payment: ${pending}`, ""] : [],
+          ...!rows.length && !pending ? ["Nothing is ending soon.", ""] : [],
+          `Open the Platform Console: ${(0, providers_1.webBase)()}/console`
+        ].join("\n");
+        const to = opts.to ?? (await p.platformUser.findMany({ where: { isActive: true, role: { in: ["owner", "admin", "finance"] } }, select: { email: true } })).map((u) => u.email);
+        for (const email of to)
+          await this.mailer.send(email, `UBOS: ${rows.length} ${rows.length === 1 ? "licence needs" : "licences need"} attention`, text).catch(() => void 0);
+        return { sent: to.length > 0, items: rows.length };
       }
       async remind(t, st, trial) {
         const p = this.db.platform;
@@ -115536,7 +115828,9 @@ var require_billing_controller = __commonJS({
       /** Who UBOS invoices are made out to. */
       async details() {
         const t = await this.db.platform.tenant.findUniqueOrThrow({ where: { id: (0, context_12.tenantId)() } });
-        return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!await (0, billing_orders_1.platformGateway)(this.db.platform) };
+        const s = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
+        const payTo = s.bankAccountNumber || s.upiId ? { name: s.bankAccountName || s.sellerName, bank: s.bankName, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc, upiId: s.upiId } : null;
+        return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!await (0, billing_orders_1.platformGateway)(this.db.platform), payTo };
       }
       async saveDetails(body) {
         const input = (0, errors_1.parse)(Details, body);
@@ -115775,7 +116069,21 @@ var require_billing_orders = __commonJS({
       const prefix = s.invoicePrefix || "UB";
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ubos-invoice:${prefix}:${fy}`}))`;
       const n = await tx.platformInvoice.count({ where: { fy, number: { startsWith: `${prefix}/${fy}/` } } }) + 1;
-      const seller = { name: s.sellerName || "UBOS", gstin: s.sellerGstin ?? null, stateCode: s.sellerStateCode ?? null, address: s.sellerAddress ?? null, email: s.sellerEmail ?? null };
+      const seller = {
+        name: s.sellerName || "UBOS",
+        gstin: s.sellerGstin ?? null,
+        stateCode: s.sellerStateCode ?? null,
+        address: s.sellerAddress ?? null,
+        email: s.sellerEmail ?? null,
+        tradeName: s.sellerTradeName ?? null,
+        phone: s.sellerPhone ?? null,
+        website: s.sellerWebsite ?? null,
+        pan: s.sellerPan ?? null,
+        cin: s.sellerCin ?? null,
+        bank: s.bankAccountNumber ? { name: s.bankName ?? null, accountName: s.bankAccountName ?? null, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc ?? null } : null,
+        upiId: s.upiId ?? null,
+        terms: s.invoiceTerms ?? null
+      };
       const buyer = { name: t.billingName || t.name, gstin: t.gstin ?? null, stateCode: t.billingStateCode ?? (t.gstin ? t.gstin.slice(0, 2) : null), address: t.billingAddress ?? null };
       const intra = !!seller.stateCode && seller.stateCode === buyer.stateCode;
       const cgst = intra ? Math.floor(order.gstPaise / 2) : 0;
@@ -115893,6 +116201,7 @@ var require_platform_controller = __commonJS({
     var errors_1 = require_errors2();
     var crypto_12 = require_crypto();
     var ip_12 = require_ip();
+    var totp_1 = require_totp();
     var rate_limit_12 = require_rate_limit();
     var sessions_1 = require_sessions();
     var tx_1 = require_tx();
@@ -116000,7 +116309,7 @@ var require_platform_controller = __commonJS({
           const passwordOk = !!user && user.isActive && await bcryptjs_1.default.compare(password, user.passwordHash);
           if (passwordOk && user.totpEnabled && !code)
             return { mfaRequired: true };
-          const codeOk = !user?.totpEnabled || !!code && !!user.totpSecret && otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(user.totpSecret));
+          const codeOk = !user?.totpEnabled || passwordOk && !!code && !!user.totpSecret && otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(user.totpSecret)) && !(0, totp_1.codeAlreadyUsed)(`p:${user.id}`, code);
           if (!passwordOk || !codeOk) {
             if (user) {
               const failed = user.failedLogins + 1;
@@ -116853,6 +117162,536 @@ var require_signup_controller = __commonJS({
       (0, common_12.Controller)("public/v1/razorpay"),
       __metadata2("design:paramtypes", [db_service_12.DbService])
     ], PlatformRazorpayWebhook);
+  }
+});
+
+// apps/api/dist/platform/owner.controller.js
+var require_owner_controller = __commonJS({
+  "apps/api/dist/platform/owner.controller.js"(exports2) {
+    "use strict";
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    var __importDefault3 = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.OwnerPanelController = exports2.OwnerProfileController = void 0;
+    var common_12 = require_common();
+    var bcryptjs_1 = __importDefault3(require_bcryptjs());
+    var otplib_1 = require_otplib();
+    var qrcode_1 = __importDefault3(require_lib6());
+    var zod_1 = require_zod();
+    var database_12 = require_dist7();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var rate_limit_12 = require_rate_limit();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var totp_1 = require_totp();
+    var auth_controller_1 = require_auth_controller();
+    var providers_1 = require_providers();
+    var platform_controller_1 = require_platform_controller();
+    var billing_lifecycle_1 = require_billing_lifecycle();
+    var billing_orders_1 = require_billing_orders();
+    var owner_data_1 = require_owner_data();
+    var failedChecks = /* @__PURE__ */ new Map();
+    var CHECK_WINDOW_MS = 15 * 6e4;
+    var CHECK_MAX_FAILS = 5;
+    var Code = zod_1.z.string().regex(/^\d{6}$/, "Enter the 6-digit code");
+    var opt = (s) => s.nullable().optional().or(zod_1.z.literal("")).transform((v) => v ? v : null);
+    var Email = zod_1.z.string().trim().toLowerCase().email().max(160);
+    var Phone = zod_1.z.string().trim().regex(shared_12.PHONE_RE, "Enter a valid phone number");
+    var ProfileBody = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), email: Email, currentPassword: zod_1.z.string().max(200).optional() });
+    var PasswordBody = zod_1.z.object({ currentPassword: zod_1.z.string().min(1).max(200), newPassword: auth_controller_1.PasswordRule });
+    var PasswordOnly = zod_1.z.object({ currentPassword: zod_1.z.string().min(1).max(200) });
+    var OwnerProfileController = class OwnerProfileController {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      audit(action, entity, entityId, oldValue, newValue) {
+        return (0, database_12.appendAudit)(this.db.platform, { tenantId: null, actorType: "platform_user", actorId: (0, context_12.ctx)().platformUserId, ip: (0, context_12.ctx)().ip, entity, entityId, action, oldValue, newValue });
+      }
+      user() {
+        return this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_12.ctx)().platformUserId } });
+      }
+      /**
+       * Checks the current password before a sensitive change. After 5 wrong passwords in 15 minutes the account's checks
+       * stop for the rest of that window, so a stolen session cannot be used to guess the password.
+       */
+      async checkPassword(hash, password) {
+        const key = (0, context_12.ctx)().platformUserId;
+        const now = Date.now();
+        const f = failedChecks.get(key);
+        if (f && now - f.start < CHECK_WINDOW_MS && f.count >= CHECK_MAX_FAILS)
+          throw new common_12.HttpException({ code: "RATE_LIMITED", message: "Too many wrong passwords. Try again in 15 minutes." }, 429);
+        if (!password)
+          throw new common_12.BadRequestException({ code: "WRONG_PASSWORD", message: "Enter your current password" });
+        if (!await bcryptjs_1.default.compare(password, hash)) {
+          if (!f || now - f.start >= CHECK_WINDOW_MS)
+            failedChecks.set(key, { start: now, count: 1 });
+          else
+            f.count++;
+          await this.audit("platform.password_check_failed", "platform_user", key);
+          throw new common_12.BadRequestException({ code: "WRONG_PASSWORD", message: "Your current password is wrong" });
+        }
+      }
+      async me() {
+        const u = await this.user();
+        return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
+      }
+      /** Name and sign-in email. Changing the email needs the current password, and the old address is told about it. */
+      async update(body) {
+        const input = (0, errors_1.parse)(ProfileBody, body);
+        const u = await this.user();
+        const emailChanged = input.email !== u.email;
+        if (emailChanged) {
+          await this.checkPassword(u.passwordHash, input.currentPassword);
+          if (await this.db.platform.platformUser.findUnique({ where: { email: input.email } }))
+            throw new common_12.ConflictException({ code: "EMAIL_TAKEN", message: "Another console user already has this email" });
+        }
+        await this.db.platform.platformUser.update({ where: { id: u.id }, data: { name: input.name, email: input.email } });
+        await this.audit("platform.profile_updated", "platform_user", u.id, { name: u.name, email: u.email }, { name: input.name, email: input.email });
+        if (emailChanged)
+          await this.mailer.send(u.email, "Your UBOS Platform Console email was changed", `The sign-in email of your UBOS Platform Console account was changed to ${input.email}. If you did not do this, contact your team at once and reset the password.`).catch(() => void 0);
+        return this.me();
+      }
+      /** New password; every other signed-in device is signed out. */
+      async password(body, req) {
+        const input = (0, errors_1.parse)(PasswordBody, body);
+        const u = await this.user();
+        await this.checkPassword(u.passwordHash, input.currentPassword);
+        if (await bcryptjs_1.default.compare(input.newPassword, u.passwordHash))
+          throw new common_12.BadRequestException({ code: "SAME_PASSWORD", message: "Choose a password different from the current one" });
+        await this.db.platform.$transaction(async (tx) => {
+          await tx.platformUser.update({ where: { id: u.id }, data: { passwordHash: await bcryptjs_1.default.hash(input.newPassword, 12), failedLogins: 0, lockedUntil: null } });
+          await tx.session.updateMany({ where: { platformUserId: u.id, revokedAt: null, id: { not: req.platformSessionId } }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "password_changed" } });
+        });
+        await this.audit("platform.password_changed", "platform_user", u.id);
+        await this.mailer.send(u.email, "Your UBOS Platform Console password was changed", "The password of your UBOS Platform Console account was just changed and other devices were signed out. If you did not do this, contact your team at once.").catch(() => void 0);
+        return { ok: true };
+      }
+      /** Two-factor step 1 (needs the password): a new secret and QR code for Google / Microsoft Authenticator. */
+      async setup(body) {
+        const { currentPassword } = (0, errors_1.parse)(PasswordOnly, body);
+        const u = await this.user();
+        await this.checkPassword(u.passwordHash, currentPassword);
+        if (u.totpEnabled)
+          throw new common_12.BadRequestException({ code: "MFA_ALREADY_ON", message: "Two-factor sign-in is already on" });
+        const secret = otplib_1.authenticator.generateSecret();
+        await this.db.platform.platformUser.update({ where: { id: u.id }, data: { totpSecret: (0, crypto_12.encrypt)(secret) } });
+        const uri = otplib_1.authenticator.keyuri(u.email, "UBOS Platform Console", secret);
+        return { secret, otpauthUrl: uri, qrDataUrl: await qrcode_1.default.toDataURL(uri) };
+      }
+      /** Two-factor step 2: the first code from the app turns it on. */
+      async enable(body) {
+        const { code } = (0, errors_1.parse)(zod_1.z.object({ code: Code }), body);
+        (0, rate_limit_12.rateLimit)(`p2fa:${(0, context_12.ctx)().platformUserId}`, 5);
+        const u = await this.user();
+        if (u.totpEnabled)
+          throw new common_12.BadRequestException({ code: "MFA_ALREADY_ON", message: "Two-factor sign-in is already on" });
+        if (!u.totpSecret || !otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(u.totpSecret)) || (0, totp_1.codeAlreadyUsed)(`p:${u.id}`, code)) {
+          throw new common_12.BadRequestException({ code: "INVALID_CODE", message: "Wrong code. Check the time on your phone and try again" });
+        }
+        await this.db.platform.platformUser.update({ where: { id: u.id }, data: { totpEnabled: true } });
+        await this.audit("platform.2fa_enabled", "platform_user", u.id);
+        return { ok: true };
+      }
+      /** Turning two-factor off needs both the password and a current code. */
+      async disable(body) {
+        const { currentPassword, code } = (0, errors_1.parse)(PasswordOnly.extend({ code: Code }), body);
+        const u = await this.user();
+        await this.checkPassword(u.passwordHash, currentPassword);
+        if (!u.totpEnabled || !u.totpSecret || !otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(u.totpSecret)) || (0, totp_1.codeAlreadyUsed)(`p:${u.id}`, code)) {
+          throw new common_12.BadRequestException({ code: "INVALID_CODE", message: "Wrong authenticator code" });
+        }
+        await this.db.platform.platformUser.update({ where: { id: u.id }, data: { totpEnabled: false, totpSecret: null } });
+        await this.audit("platform.2fa_disabled", "platform_user", u.id);
+        await this.mailer.send(u.email, "Two-factor sign-in was turned off", "Two-factor sign-in was turned off for your UBOS Platform Console account. If you did not do this, change your password at once.").catch(() => void 0);
+        return { ok: true };
+      }
+      async sessions(req) {
+        const rows = await this.db.platform.session.findMany({
+          where: { platformUserId: (0, context_12.ctx)().platformUserId, revokedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } },
+          orderBy: { lastUsedAt: "desc" },
+          take: 50,
+          select: { id: true, userAgent: true, ip: true, createdAt: true, lastUsedAt: true }
+        });
+        return rows.map((r) => ({ ...r, current: r.id === req.platformSessionId }));
+      }
+      async revoke(id, req) {
+        if (id === req.platformSessionId)
+          throw new common_12.BadRequestException({ code: "CURRENT_SESSION", message: "Use Sign out for this device" });
+        const r = await this.db.platform.session.updateMany({ where: { id, platformUserId: (0, context_12.ctx)().platformUserId, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "revoked_by_user" } });
+        if (!r.count)
+          throw new common_12.NotFoundException({ code: "SESSION_NOT_FOUND", message: "Device not found" });
+        await this.audit("platform.session_revoked", "session", id);
+        return { ok: true };
+      }
+      async revokeOthers(req) {
+        const r = await this.db.platform.session.updateMany({ where: { platformUserId: (0, context_12.ctx)().platformUserId, revokedAt: null, id: { not: req.platformSessionId } }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "revoked_by_user" } });
+        await this.audit("platform.sessions_revoked", "platform_user", (0, context_12.ctx)().platformUserId, null, { count: r.count });
+        return { ok: true, signedOut: r.count };
+      }
+    };
+    exports2.OwnerProfileController = OwnerProfileController;
+    __decorate2([
+      (0, common_12.Get)(),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "me", null);
+    __decorate2([
+      (0, common_12.Patch)(),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "update", null);
+    __decorate2([
+      (0, common_12.Post)("password"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __param2(1, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "password", null);
+    __decorate2([
+      (0, common_12.Post)("2fa/setup"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "setup", null);
+    __decorate2([
+      (0, common_12.Post)("2fa/enable"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "enable", null);
+    __decorate2([
+      (0, common_12.Post)("2fa/disable"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "disable", null);
+    __decorate2([
+      (0, common_12.Get)("sessions"),
+      __param2(0, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "sessions", null);
+    __decorate2([
+      (0, common_12.Post)("sessions/:id/revoke"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "revoke", null);
+    __decorate2([
+      (0, common_12.Post)("sessions/revoke-others"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Req)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerProfileController.prototype, "revokeOthers", null);
+    exports2.OwnerProfileController = OwnerProfileController = __decorate2([
+      (0, common_12.Controller)("platform/v1/me"),
+      (0, common_12.UseGuards)(platform_controller_1.PlatformGuard),
+      __metadata2("design:paramtypes", [db_service_12.DbService, mailer_1.Mailer])
+    ], OwnerProfileController);
+    var TenantProfile = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(100),
+      industry: opt(zod_1.z.string().trim().max(40)),
+      gstin: opt(zod_1.z.string().trim().toUpperCase().refine((g) => (0, shared_12.validGstin)(g), "Enter a valid GSTIN")),
+      billingName: opt(zod_1.z.string().trim().min(2).max(160)),
+      billingAddress: opt(zod_1.z.string().trim().min(5).max(500)),
+      billingStateCode: opt(zod_1.z.string().refine((c) => c in shared_12.GST_STATES, "Choose the state")),
+      contactName: opt(zod_1.z.string().trim().min(2).max(80)),
+      contactEmail: opt(Email),
+      contactPhone: opt(Phone),
+      notes: opt(zod_1.z.string().trim().max(2e3))
+    });
+    var CompanyBody = zod_1.z.object({
+      sellerName: zod_1.z.string().trim().min(2).max(160),
+      sellerTradeName: opt(zod_1.z.string().trim().max(160)),
+      sellerGstin: opt(zod_1.z.string().trim().toUpperCase().refine((g) => (0, shared_12.validGstin)(g), "Enter a valid GSTIN")),
+      sellerStateCode: zod_1.z.string().refine((c) => c in shared_12.GST_STATES, "Choose the state"),
+      sellerAddress: zod_1.z.string().trim().min(5).max(500),
+      sellerEmail: opt(Email),
+      sellerPhone: opt(Phone),
+      sellerWebsite: opt(zod_1.z.string().trim().max(200).url().refine((u) => /^https?:\/\//i.test(u), "Use an http(s) address")),
+      sellerPan: opt(zod_1.z.string().trim().toUpperCase().regex(shared_12.PAN_RE, "Enter a valid PAN")),
+      sellerCin: opt(zod_1.z.string().trim().toUpperCase().regex(/^[A-Z0-9]{21}$/, "A CIN has 21 letters and digits")),
+      invoicePrefix: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, "Use up to 6 letters or digits"),
+      bankName: opt(zod_1.z.string().trim().max(100)),
+      bankAccountName: opt(zod_1.z.string().trim().max(160)),
+      bankAccountNumber: opt(zod_1.z.string().trim().regex(shared_12.BANK_ACCOUNT_RE, "Account number: 6 to 18 digits")),
+      bankIfsc: opt(zod_1.z.string().trim().toUpperCase().regex(shared_12.IFSC_RE, "Enter a valid IFSC")),
+      upiId: opt(zod_1.z.string().trim().regex(shared_12.UPI_RE, "Enter a valid UPI ID")),
+      invoiceTerms: opt(zod_1.z.string().trim().max(1e3))
+    });
+    var PaymentBody = zod_1.z.object({
+      razorpayKeyId: opt(zod_1.z.string().trim().regex(/^rzp_(live|test)_[A-Za-z0-9]{6,40}$/, "A key ID looks like rzp_live_\u2026")),
+      razorpaySecret: zod_1.z.string().trim().max(200).optional(),
+      razorpayWebhookSecret: zod_1.z.string().trim().max(200).optional()
+    });
+    var RemindersBody = zod_1.z.object({ ownerDigestEnabled: zod_1.z.boolean(), ownerDigestDays: zod_1.z.number().int().min(1).max(90) });
+    var OwnerPanelController = class OwnerPanelController {
+      db;
+      mailer;
+      lifecycle;
+      constructor(db, mailer, lifecycle) {
+        this.db = db;
+        this.mailer = mailer;
+        this.lifecycle = lifecycle;
+      }
+      audit(entity, entityId, tenantId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(this.db.platform, { tenantId, actorType: "platform_user", actorId: (0, context_12.ctx)().platformUserId, ip: (0, context_12.ctx)().ip, entity, entityId, action, oldValue, newValue });
+      }
+      dashboard() {
+        return (0, owner_data_1.dashboardData)(this.db.platform);
+      }
+      licences() {
+        return (0, owner_data_1.licenceRows)(this.db.platform);
+      }
+      /** Sends the organization's billing admins a renewal reminder now (at most once a day per organization). */
+      async remind(id) {
+        const p = this.db.platform;
+        const row = (await (0, owner_data_1.licenceRows)(p)).find((r) => r.tenantId === id);
+        if (!row)
+          throw new common_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+        const day = (0, shared_12.istClock)(/* @__PURE__ */ new Date()).day;
+        if (!(await p.reminderMark.createMany({ data: [{ tenantId: id, key: `billing:manual:${day}` }], skipDuplicates: true })).count) {
+          throw new common_12.ConflictException({ code: "ALREADY_REMINDED", message: "A reminder already went to this organization today" });
+        }
+        const end = (0, shared_12.istClock)(row.endsAt).day;
+        const what = row.subscriptionStatus === "trialing" ? "trial" : "subscription";
+        const subject = row.phase === "expired" ? "Your UBOS account is paused" : row.phase === "grace" ? `Your UBOS ${what} has ended` : `Your UBOS ${what} ends on ${end}`;
+        const text = `${row.name}'s UBOS ${what} (${row.plan}, ${row.licences} ${row.licences === 1 ? "user" : "users"}) ${row.phase === "expired" || row.phase === "grace" ? "ended" : "ends"} on ${end}. Renew in Billing to keep everything running: ${(0, providers_1.webBase)()}/app/billing`;
+        const admins = await (0, billing_orders_1.billingAdmins)(p, id);
+        if (admins.length)
+          await p.notification.createMany({ data: admins.map((a) => ({ tenantId: id, userId: a.id, type: "billing", title: subject, body: text, link: "/app/billing" })) });
+        for (const a of admins)
+          if (a.email)
+            await this.mailer.send(a.email, subject, text).catch(() => void 0);
+        await this.audit("tenant", id, null, "platform.renewal_reminder_sent", null, { to: admins.length, endsAt: end });
+        return { ok: true, sentTo: admins.length };
+      }
+      /** One customer company: billing profile, owner-only contact and notes, licence, orders and invoices. Counts only, no business data. */
+      async tenant(id) {
+        const p = this.db.platform;
+        const t = await p.tenant.findUnique({
+          where: { id },
+          include: { account: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 }, _count: { select: { users: { where: { isActive: true } }, workspaces: true } } }
+        });
+        if (!t)
+          throw new common_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+        const [orders, invoices, admins, licence] = await Promise.all([
+          p.tenantOrder.findMany({ where: { tenantId: id }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, number: true, cycle: true, status: true, totalPaise: true, createdAt: true, paidAt: true, invoiceId: true } }),
+          p.platformInvoice.findMany({ where: { tenantId: id }, orderBy: { issuedAt: "desc" }, take: 50, select: { id: true, number: true, totalPaise: true, taxablePaise: true, issuedAt: true, status: true } }),
+          p.user.findMany({ where: { tenantId: id, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { name: true, email: true }, take: 10 }),
+          t.isInternal ? null : (0, owner_data_1.licenceRows)(p).then((r) => r.find((x) => x.tenantId === id) ?? null)
+        ]);
+        const sub = t.subscriptions[0];
+        return {
+          id: t.id,
+          name: t.name,
+          slug: t.slug,
+          status: t.status,
+          industry: t.industry,
+          isInternal: t.isInternal,
+          createdAt: t.createdAt,
+          signedUpVia: t.signedUpVia,
+          gstin: t.gstin,
+          billingName: t.billingName,
+          billingAddress: t.billingAddress,
+          billingStateCode: t.billingStateCode,
+          contactName: t.account?.contactName ?? null,
+          contactEmail: t.account?.contactEmail ?? null,
+          contactPhone: t.account?.contactPhone ?? null,
+          notes: t.account?.notes ?? null,
+          users: t._count.users,
+          workspaces: t._count.workspaces,
+          subscription: sub ? { plan: sub.plan.name, planCode: sub.plan.code, licences: sub.licences, status: sub.status, period: sub.period, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd } : null,
+          licence,
+          orders,
+          invoices,
+          admins,
+          revenuePaise: invoices.filter((i) => i.status !== "void").reduce((n, i) => n + i.taxablePaise, 0)
+        };
+      }
+      /** Edit a customer company's profile: invoice details (used on its next UBOS invoices) and owner-only contact and notes. */
+      async saveTenant(id, body) {
+        const input = (0, errors_1.parse)(TenantProfile, body);
+        if (input.gstin && input.billingStateCode && input.gstin.slice(0, 2) !== input.billingStateCode)
+          throw new common_12.BadRequestException({ code: "GSTIN_STATE", message: "The GSTIN belongs to a different state" });
+        const p = this.db.platform;
+        return p.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id }, include: { account: true } });
+          if (!t)
+            throw new common_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          const company = { name: input.name, industry: input.industry, gstin: input.gstin, billingName: input.billingName, billingAddress: input.billingAddress, billingStateCode: input.billingStateCode ?? (input.gstin ? input.gstin.slice(0, 2) : null) };
+          const account = { contactName: input.contactName, contactEmail: input.contactEmail, contactPhone: input.contactPhone, notes: input.notes };
+          await tx.tenant.update({ where: { id }, data: company });
+          await tx.tenantAccount.upsert({ where: { tenantId: id }, create: { tenantId: id, ...account }, update: { ...account, updatedAt: /* @__PURE__ */ new Date() } });
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_12.ctx)().platformUserId,
+            ip: (0, context_12.ctx)().ip,
+            entity: "tenant",
+            entityId: id,
+            action: "platform.tenant_profile_updated",
+            oldValue: { name: t.name, industry: t.industry, gstin: t.gstin, billingName: t.billingName, billingAddress: t.billingAddress, billingStateCode: t.billingStateCode, contactName: t.account?.contactName ?? null, contactEmail: t.account?.contactEmail ?? null, contactPhone: t.account?.contactPhone ?? null, notesChanged: false },
+            newValue: { ...company, contactName: account.contactName, contactEmail: account.contactEmail, contactPhone: account.contactPhone, notesChanged: (t.account?.notes ?? null) !== account.notes }
+          });
+          return { ok: true };
+        });
+      }
+      /** UBOS's own company profile, printed on every new UBOS invoice (old invoices keep the details they were issued with). */
+      async saveCompany(body) {
+        const input = (0, errors_1.parse)(CompanyBody, body);
+        if (input.sellerGstin && input.sellerGstin.slice(0, 2) !== input.sellerStateCode)
+          throw new common_12.BadRequestException({ code: "GSTIN_STATE", message: "The GSTIN belongs to a different state" });
+        if (input.sellerGstin && input.sellerPan && input.sellerGstin.slice(2, 12) !== input.sellerPan)
+          throw new common_12.BadRequestException({ code: "GSTIN_PAN", message: "The PAN does not match the GSTIN" });
+        const old = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
+        const data = { ...input, updatedAt: /* @__PURE__ */ new Date() };
+        await this.db.platform.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+        const keys = Object.keys(input);
+        await this.audit("platform", "default", null, "platform.company_profile_saved", Object.fromEntries(keys.map((k) => [k, old[k] ?? null])), input);
+        return this.settingsView();
+      }
+      /** UBOS's own Razorpay account. Secrets are write-only: blank keeps the saved one; clearing the key ID turns online payment off. */
+      async savePayment(body) {
+        const input = (0, errors_1.parse)(PaymentBody, body);
+        const data = {
+          razorpayKeyId: input.razorpayKeyId,
+          ...input.razorpaySecret ? { razorpaySecretEnc: (0, crypto_12.encrypt)(input.razorpaySecret) } : {},
+          ...input.razorpayWebhookSecret ? { razorpayWebhookSecretEnc: (0, crypto_12.encrypt)(input.razorpayWebhookSecret) } : {},
+          ...!input.razorpayKeyId ? { razorpaySecretEnc: null, razorpayWebhookSecretEnc: null } : {},
+          updatedAt: /* @__PURE__ */ new Date()
+        };
+        await this.db.platform.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+        await this.audit("platform", "default", null, "platform.payment_settings_saved", null, { razorpayKeyId: input.razorpayKeyId, secretChanged: !!input.razorpaySecret, webhookSecretChanged: !!input.razorpayWebhookSecret });
+        return this.settingsView();
+      }
+      /** The owner's daily email about licences that are ending. */
+      async saveReminders(body) {
+        const input = (0, errors_1.parse)(RemindersBody, body);
+        const data = { ...input, updatedAt: /* @__PURE__ */ new Date() };
+        await this.db.platform.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+        await this.audit("platform", "default", null, "platform.owner_reminders_saved", null, input);
+        return this.settingsView();
+      }
+      /** Emails today's licence-expiry list to me now (to check it looks right). */
+      async digestNow() {
+        (0, rate_limit_12.rateLimit)(`pdigest:${(0, context_12.ctx)().platformUserId}`, 3);
+        const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_12.ctx)().platformUserId } });
+        const r = await this.lifecycle.ownerDigest({ force: true, to: [u.email] });
+        return { ok: true, items: r.items };
+      }
+      async settingsView() {
+        const { razorpaySecretEnc, razorpayWebhookSecretEnc, ...rest } = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
+        return { ...rest, hasRazorpaySecret: !!razorpaySecretEnc, hasWebhookSecret: !!razorpayWebhookSecretEnc };
+      }
+    };
+    exports2.OwnerPanelController = OwnerPanelController;
+    __decorate2([
+      (0, common_12.Get)("dashboard"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], OwnerPanelController.prototype, "dashboard", null);
+    __decorate2([
+      (0, common_12.Get)("licences"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], OwnerPanelController.prototype, "licences", null);
+    __decorate2([
+      (0, common_12.Post)("tenants/:id/remind"),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerPanelController.prototype, "remind", null);
+    __decorate2([
+      (0, common_12.Get)("tenants/:id"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerPanelController.prototype, "tenant", null);
+    __decorate2([
+      (0, common_12.Patch)("tenants/:id/profile"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerPanelController.prototype, "saveTenant", null);
+    __decorate2([
+      (0, common_12.Put)("settings/company"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerPanelController.prototype, "saveCompany", null);
+    __decorate2([
+      (0, common_12.Put)("settings/payment"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerPanelController.prototype, "savePayment", null);
+    __decorate2([
+      (0, common_12.Put)("settings/reminders"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], OwnerPanelController.prototype, "saveReminders", null);
+    __decorate2([
+      (0, common_12.Post)("reminders/digest"),
+      (0, common_12.HttpCode)(200),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", Promise)
+    ], OwnerPanelController.prototype, "digestNow", null);
+    exports2.OwnerPanelController = OwnerPanelController = __decorate2([
+      (0, common_12.Controller)("platform/v1"),
+      (0, common_12.UseGuards)(platform_controller_1.PlatformGuard),
+      __metadata2("design:paramtypes", [db_service_12.DbService, mailer_1.Mailer, billing_lifecycle_1.BillingLifecycle])
+    ], OwnerPanelController);
   }
 });
 
@@ -182205,6 +183044,7 @@ var require_app_module = __commonJS({
     var login_service_1 = require_login_service();
     var mailer_1 = require_mailer2();
     var signup_controller_1 = require_signup_controller();
+    var owner_controller_1 = require_owner_controller();
     var billing_lifecycle_1 = require_billing_lifecycle();
     var users_controller_1 = require_users_controller();
     var roles_controller_1 = require_roles_controller();
@@ -182322,6 +183162,8 @@ var require_app_module = __commonJS({
           automations_controller_1.AutomationsController,
           signup_controller_1.SignupController,
           signup_controller_1.PlatformBillingController,
+          owner_controller_1.OwnerPanelController,
+          owner_controller_1.OwnerProfileController,
           signup_controller_1.PlatformRazorpayWebhook,
           access_1.AccessController,
           gallery_1.GalleryController,

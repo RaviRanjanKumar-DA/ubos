@@ -7048,6 +7048,159 @@ var require_incentives = __commonJS({
   }
 });
 
+// packages/shared/dist/owner-sales.js
+var require_owner_sales = __commonJS({
+  "packages/shared/dist/owner-sales.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PHONE_RE = exports2.BANK_ACCOUNT_RE = exports2.UPI_RE = exports2.PAN_RE = exports2.OWNER_CYCLE_MONTHS = exports2.IFSC_RE = void 0;
+    exports2.renewalBucket = renewalBucket;
+    exports2.renewalValuePaise = renewalValuePaise;
+    exports2.invoiceLicences = invoiceLicences;
+    exports2.lastMonths = lastMonths;
+    exports2.ownerDashboard = ownerDashboard;
+    var attendance_1 = require_attendance();
+    var gst_1 = require_gst();
+    var lifecycle_1 = require_lifecycle();
+    var payroll_1 = require_payroll();
+    Object.defineProperty(exports2, "IFSC_RE", { enumerable: true, get: function() {
+      return payroll_1.IFSC_RE;
+    } });
+    exports2.OWNER_CYCLE_MONTHS = { monthly: 1, quarterly: 3, annual: 12 };
+    function renewalBucket(st, trial) {
+      if (st.phase === "grace")
+        return "grace";
+      if (st.phase === "expired")
+        return "expired";
+      if (trial)
+        return "trial";
+      if (st.daysLeft <= 7)
+        return "due7";
+      if (st.daysLeft <= 30)
+        return "due30";
+      return "active";
+    }
+    function renewalValuePaise(s) {
+      return s.licences * s.pricePerUserPaise * (exports2.OWNER_CYCLE_MONTHS[s.period] ?? 12);
+    }
+    function invoiceLicences(items) {
+      if (!Array.isArray(items))
+        return 0;
+      return items.reduce((n, i) => {
+        const line = i;
+        return n + (line?.kind === "licence" && typeof line.quantity === "number" && Number.isFinite(line.quantity) ? line.quantity : 0);
+      }, 0);
+    }
+    function lastMonths(now, count) {
+      const [y, m] = (0, attendance_1.istClock)(now).day.split("-").map(Number);
+      const out = [];
+      for (let i = count - 1; i >= 0; i--) {
+        const idx = y * 12 + (m - 1) - i;
+        out.push(`${Math.floor(idx / 12)}-${String(idx % 12 + 1).padStart(2, "0")}`);
+      }
+      return out;
+    }
+    function ownerDashboard(input) {
+      const now = input.now ?? /* @__PURE__ */ new Date();
+      const month = (0, attendance_1.istClock)(now).day.slice(0, 7);
+      const months = lastMonths(now, 12);
+      const prevMonth = lastMonths(now, 2)[0];
+      const fy = (0, gst_1.financialYear)(now);
+      const internal = new Set(input.tenants.filter((t) => t.isInternal).map((t) => t.id));
+      const names = new Map(input.tenants.map((t) => [t.id, t.name]));
+      const invoices = input.invoices.filter((i) => !internal.has(i.tenantId));
+      const revenue = { monthPaise: 0, prevMonthPaise: 0, fyPaise: 0, allPaise: 0, gstFyPaise: 0, fy };
+      const licencesSold = { month: 0, fy: 0, all: 0 };
+      const byMonth = new Map(months.map((m) => [m, { month: m, revenuePaise: 0, licences: 0, newOrgs: 0 }]));
+      const byTenant = /* @__PURE__ */ new Map();
+      for (const inv of invoices) {
+        const m = (0, attendance_1.istClock)(inv.issuedAt).day.slice(0, 7);
+        const qty = invoiceLicences(inv.items);
+        revenue.allPaise += inv.taxablePaise;
+        licencesSold.all += qty;
+        if (m === month) {
+          revenue.monthPaise += inv.taxablePaise;
+          licencesSold.month += qty;
+        }
+        if (m === prevMonth)
+          revenue.prevMonthPaise += inv.taxablePaise;
+        if ((0, gst_1.financialYear)(inv.issuedAt) === fy) {
+          revenue.fyPaise += inv.taxablePaise;
+          revenue.gstFyPaise += inv.gstPaise;
+          licencesSold.fy += qty;
+        }
+        const row = byMonth.get(m);
+        if (row) {
+          row.revenuePaise += inv.taxablePaise;
+          row.licences += qty;
+        }
+        byTenant.set(inv.tenantId, (byTenant.get(inv.tenantId) ?? 0) + inv.taxablePaise);
+      }
+      const customers = input.tenants.filter((t) => !t.isInternal);
+      for (const t of customers) {
+        const row = byMonth.get((0, attendance_1.istClock)(t.createdAt).day.slice(0, 7));
+        if (row)
+          row.newOrgs++;
+      }
+      const active = { paidOrgs: 0, paidLicences: 0, trialOrgs: 0, mrrPaise: 0, arrPaise: 0 };
+      const renewals = { due7: { count: 0, valuePaise: 0 }, due30: { count: 0, valuePaise: 0 }, grace: 0, expired: 0, trialsEnding7: 0 };
+      const plans = /* @__PURE__ */ new Map();
+      for (const s of input.subs) {
+        if (s.isInternal)
+          continue;
+        const trial = s.status === "trialing";
+        const st = (0, lifecycle_1.billingState)(s, input.graceDays, now);
+        const bucket = renewalBucket(st, trial);
+        if (bucket === "grace")
+          renewals.grace++;
+        else if (bucket === "expired")
+          renewals.expired++;
+        else if (trial) {
+          active.trialOrgs++;
+          if (st.daysLeft <= 7)
+            renewals.trialsEnding7++;
+        }
+        if (!trial && (st.phase === "active" || st.phase === "grace") && s.status !== "cancelled") {
+          active.paidOrgs++;
+          active.paidLicences += s.licences;
+          if (st.phase === "active")
+            active.mrrPaise += s.licences * s.pricePerUserPaise;
+          const p = plans.get(s.planName) ?? { plan: s.planName, orgs: 0, licences: 0 };
+          p.orgs++;
+          p.licences += s.licences;
+          plans.set(s.planName, p);
+        }
+        if (bucket === "due7" || bucket === "due30") {
+          const v = renewalValuePaise(s);
+          renewals.due30.count++;
+          renewals.due30.valuePaise += v;
+          if (bucket === "due7") {
+            renewals.due7.count++;
+            renewals.due7.valuePaise += v;
+          }
+        }
+      }
+      active.arrPaise = active.mrrPaise * 12;
+      const paidEver = new Set(invoices.map((i) => i.tenantId)).size;
+      return {
+        revenue,
+        licencesSold,
+        series: months.map((m) => byMonth.get(m)),
+        active,
+        conversion: { orgs: customers.length, paidEver, pct: customers.length ? Math.round(paidEver / customers.length * 1e3) / 10 : 0 },
+        renewals,
+        planMix: [...plans.values()].sort((a, b) => b.licences - a.licences),
+        topCustomers: [...byTenant.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([tenantId, revenuePaise]) => ({ tenantId, name: names.get(tenantId) ?? "\u2014", revenuePaise })),
+        pending: { count: input.pendingOrders.length, totalPaise: input.pendingOrders.reduce((n, o) => n + o.totalPaise, 0) }
+      };
+    }
+    exports2.PAN_RE = /^[A-Z]{5}\d{4}[A-Z]$/;
+    exports2.UPI_RE = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$/;
+    exports2.BANK_ACCOUNT_RE = /^\d{6,18}$/;
+    exports2.PHONE_RE = /^\+?[0-9][0-9 -]{6,18}[0-9]$/;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -7117,6 +7270,7 @@ var require_dist = __commonJS({
     __exportStar(require_projects(), exports2);
     __exportStar(require_payroll(), exports2);
     __exportStar(require_incentives(), exports2);
+    __exportStar(require_owner_sales(), exports2);
   }
 });
 
