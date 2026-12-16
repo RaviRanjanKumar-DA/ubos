@@ -123,3 +123,5 @@ jobs:
           npm run verify:agents
           npx tsx packages/database/prisma/seed.ts
           npm run verify:dialer
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:selfhost

@@ -1,0 +1,93 @@
+# UBOS self-hosted (slice 7.7). Use install.sh the first time and update.sh for updates; both read .env next to this file.
+# Only Caddy is reachable from outside (ports 80 / 443, automatic HTTPS). PostgreSQL, the API and the web app stay on the
+# private network.
+name: ubos
+x-app: &app
+  image: ubos:${APP_VERSION:-current}
+  restart: unless-stopped
+  init: true
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    APP_ENV: production
+    SELF_HOSTED: "true"
+    DATABASE_URL: postgresql://ubos:${POSTGRES_PASSWORD}@postgres:5432/ubos
+    APP_DATABASE_URL: postgresql://ubos_app:${APP_DB_PASSWORD}@postgres:5432/ubos
+    PLATFORM_DATABASE_URL: postgresql://ubos_platform:${PLATFORM_DB_PASSWORD}@postgres:5432/ubos
+    API_PUBLIC_URL: https://${API_DOMAIN}
+    WEB_ORIGIN: https://${APP_DOMAIN}
+    COOKIE_SECURE: "true"
+    TRUST_PROXY: 10.77.0.10
+    STORAGE_DIR: /data/storage
+    TZ: Asia/Kolkata
+  networks: [ubos]
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ubos
+      POSTGRES_DB: ubos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ubos -d ubos"]
+      interval: 3s
+      retries: 30
+    networks: [ubos]
+
+  setup:
+    <<: *app
+    restart: "no"
+    command: ["node", "infra/selfhost/setup.mjs"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    volumes: [storage:/data/storage]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      retries: 12
+      start_period: 20s
+
+  web:
+    <<: *app
+    working_dir: /app/apps/web
+    command: ["node_modules/.bin/next", "start", "-p", "3030"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [web]
+    networks:
+      ubos: { ipv4_address: 10.77.0.10 }
+
+networks:
+  ubos:
+    ipam:
+      config: [{ subnet: 10.77.0.0/24 }]
+
+volumes:
+  pgdata:
+  storage:
+  caddydata:

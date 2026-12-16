@@ -1,4 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Res } from '@nestjs/common';
+import { assertInstallAllows, installFreeUsers } from '../common/self-host';
 import { istDate } from '../common/ist';
 import type { Response } from 'express';
 import bcrypt from 'bcryptjs';
@@ -226,7 +227,7 @@ export class UsersController {
       const roles = await tx.role.findMany({ include: { permissions: { include: { permission: true } } } });
       const workspaces = await tx.workspace.findMany({ where: { isArchived: false } });
       const sub = await tx.subscription.findFirst({ where: { status: { in: ['active', 'trialing'] } }, orderBy: { currentPeriodEnd: 'desc' } });
-      let free = Math.max(0, (sub?.licences ?? 0) - (await tx.user.count({ where: { isActive: true } })));
+      let free = Math.min(await installFreeUsers(this.db.platform), Math.max(0, (sub?.licences ?? 0) - (await tx.user.count({ where: { isActive: true } }))));
       const seenEmail = new Set<string>();
       const results: { row: number; status: 'ok' | 'error'; message?: string; name?: string; email?: string }[] = [];
       const toInvite: { name: string; email: string }[] = [];
@@ -322,6 +323,7 @@ export class UsersController {
 
   /** Paid licences: active users can never exceed the number bought in the subscription. */
   private async assertLicence(tx: Tx) {
+    await assertInstallAllows(this.db.platform, 'user');
     const sub = await tx.subscription.findFirst({ where: { status: { in: ['active', 'trialing'] } }, orderBy: { currentPeriodEnd: 'desc' } });
     const active = await tx.user.count({ where: { isActive: true } });
     if (sub && active >= sub.licences) {
