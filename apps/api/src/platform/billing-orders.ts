@@ -8,6 +8,11 @@ import { platformSettings } from './billing-lifecycle';
 
 type PTx = Prisma.TransactionClient;
 export interface Party { name: string; gstin: string | null; stateCode: string | null; address: string | null; email?: string | null }
+/** UBOS as seller on its invoice: the company profile at the time of issue (later edits do not change old invoices). */
+export interface Seller extends Party {
+  tradeName?: string | null; phone?: string | null; website?: string | null; pan?: string | null; cin?: string | null;
+  bank?: { name: string | null; accountName: string | null; accountNumber: string; ifsc: string | null } | null; upiId?: string | null; terms?: string | null;
+}
 
 /** People who manage billing in an organization (they hear about payments and invoices). */
 export async function billingAdmins(p: PTx | PrismaClient, tenantId: string) {
@@ -23,7 +28,12 @@ async function issueInvoice(tx: PTx, order: { id: string; tenantId: string; item
   const prefix = s.invoicePrefix || 'UB';
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ubos-invoice:${prefix}:${fy}`}))`;
   const n = (await tx.platformInvoice.count({ where: { fy, number: { startsWith: `${prefix}/${fy}/` } } })) + 1;
-  const seller: Party = { name: s.sellerName || 'UBOS', gstin: s.sellerGstin ?? null, stateCode: s.sellerStateCode ?? null, address: s.sellerAddress ?? null, email: s.sellerEmail ?? null };
+  const seller: Seller = {
+    name: s.sellerName || 'UBOS', gstin: s.sellerGstin ?? null, stateCode: s.sellerStateCode ?? null, address: s.sellerAddress ?? null, email: s.sellerEmail ?? null,
+    tradeName: s.sellerTradeName ?? null, phone: s.sellerPhone ?? null, website: s.sellerWebsite ?? null, pan: s.sellerPan ?? null, cin: s.sellerCin ?? null,
+    bank: s.bankAccountNumber ? { name: s.bankName ?? null, accountName: s.bankAccountName ?? null, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc ?? null } : null,
+    upiId: s.upiId ?? null, terms: s.invoiceTerms ?? null,
+  };
   const buyer: Party = { name: t.billingName || t.name, gstin: t.gstin ?? null, stateCode: t.billingStateCode ?? (t.gstin ? t.gstin.slice(0, 2) : null), address: t.billingAddress ?? null };
   const intra = !!seller.stateCode && seller.stateCode === buyer.stateCode;
   const cgst = intra ? Math.floor(order.gstPaise / 2) : 0;

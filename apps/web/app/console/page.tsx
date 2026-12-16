@@ -5,9 +5,26 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, platformApi, rupees } from '@/lib/api';
 import { Icon } from '@/components/Icon';
-import { GST_STATES } from '@ubos/shared';
 import { Pricing } from '@/components/console/Pricing';
 import { BusinessLinePicker, PickedLine } from '@/components/console/BusinessLinePicker';
+import { Dashboard } from '@/components/console/Dashboard';
+import { Licences } from '@/components/console/Licences';
+import { Invoices } from '@/components/console/Invoices';
+import { CustomerProfile } from '@/components/console/CustomerProfile';
+import { CompanySettings } from '@/components/console/CompanySettings';
+import { OwnerProfile } from '@/components/console/OwnerProfile';
+
+type View = 'dashboard' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'settings' | 'profile';
+const VIEWS: Record<View, { tab?: string; title: string; note: string }> = {
+  dashboard: { tab: 'Dashboard', title: 'Dashboard', note: 'Licence sales, renewals coming up and money waiting.' },
+  tenants: { tab: 'Organizations', title: 'Organizations', note: 'Every company using UBOS, including your own (Tenant #1). Open one to manage its profile.' },
+  licences: { tab: 'Licences', title: 'Licences', note: 'Every customer licence with its end date. Follow up on renewals before they lapse.' },
+  orders: { tab: 'Orders & payments', title: 'Orders & payments', note: 'Licence and service orders from every organization. Confirm a payment to apply it.' },
+  invoices: { tab: 'Invoices', title: 'Invoices', note: 'Tax invoices UBOS issued to customers.' },
+  pricing: { tab: 'Plans & prices', title: 'Plans & prices', note: 'Create packages, change prices and choose what organizations can buy.' },
+  settings: { tab: 'Settings', title: 'Settings', note: 'Your company profile, online payment, reminders, signup and trials, security keys.' },
+  profile: { title: 'My profile', note: 'Your account, password, two-factor sign-in and devices.' },
+};
 
 interface Tenant {
   id: string;
@@ -40,7 +57,8 @@ export default function ConsolePage() {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Tenant | null>(null);
-  const [view, setView] = useState<'tenants' | 'orders' | 'pricing' | 'signup'>('tenants');
+  const [view, setView] = useState<View>('dashboard');
+  const [profileOf, setProfileOf] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -86,7 +104,7 @@ export default function ConsolePage() {
       <header className="topbar">
         <div className="brand" style={{ padding: 0 }}><span className="logo">U</span> Platform Console</div>
         <div className="spacer" />
-        <span className="small muted hide-sm">{name}</span>
+        <button className="btn ghost sm hide-sm" title="My profile, password and 2FA" onClick={() => setView('profile')}><Icon name="lock" className="ic" />{name}</button>
         <button className="btn ghost sm" title="Sign out" onClick={async () => { await platformApi('/platform/v1/auth/logout', { method: 'POST' }).catch(() => undefined); router.replace('/console/login'); }}>
           <Icon name="logout" />
         </button>
@@ -94,20 +112,24 @@ export default function ConsolePage() {
       <div className="content" style={{ margin: '0 auto' }}>
         <div className="page-head">
           <div>
-            <h1>{view === 'orders' ? 'Orders & payments' : view === 'pricing' ? 'Plans & prices' : 'Organizations'}</h1>
-            <div className="muted small">{view === 'orders' ? 'Licence and service orders from every organization. Confirm a payment to apply it.' : view === 'pricing' ? 'Create packages, change prices and choose what organizations can buy.' : 'Every company using UBOS, including your own (Tenant #1).'}</div>
+            <h1>{VIEWS[view].title}</h1>
+            <div className="muted small">{VIEWS[view].note}</div>
           </div>
-          <button className="btn" onClick={() => setAdding(true)}><Icon name="plus" className="ic" />Onboard company</button>
+          {(view === 'tenants' || view === 'dashboard') && <button className="btn" onClick={() => setAdding(true)}><Icon name="plus" className="ic" />Onboard company</button>}
         </div>
         {error && <div className="error">{error}</div>}
         <div className="dash-tabs" role="tablist">
-          {([['tenants', 'Organizations'], ['orders', 'Orders & payments'], ['pricing', 'Plans & prices'], ['signup', 'Signup & billing']] as const).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={view === k} className={`dash-tab${view === k ? ' on' : ''}`} onClick={() => setView(k)}>{l}</button>
+          {(Object.keys(VIEWS) as View[]).filter((k) => VIEWS[k].tab).map((k) => (
+            <button key={k} role="tab" aria-selected={view === k} className={`dash-tab${view === k ? ' on' : ''}`} onClick={() => setView(k)}>{VIEWS[k].tab}</button>
           ))}
         </div>
+        {view === 'dashboard' && <Dashboard go={setView} />}
+        {view === 'licences' && <Licences open={setProfileOf} />}
+        {view === 'invoices' && <Invoices />}
         {view === 'orders' && <Orders onChanged={load} />}
         {view === 'pricing' && <Pricing onChanged={load} />}
-        {view === 'signup' && <><SignupSettings plans={plans} /><BillingSettings /><KeyRotation /></>}
+        {view === 'settings' && <><CompanySettings /><div className="mt-4" /><SignupSettings plans={plans} /><KeyRotation /></>}
+        {view === 'profile' && <OwnerProfile onName={setName} />}
         {view === 'tenants' && <>
         {metrics && (
           <div className="grid cols-4" style={{ marginBottom: 14 }}>
@@ -125,7 +147,7 @@ export default function ConsolePage() {
                 {tenants?.map((t) => (
                   <tr key={t.id}>
                     <td>
-                      <b>{t.name}</b> {t.isInternal && <span className="badge" style={{ marginLeft: 4 }}>Tenant #1 · yours</span>}
+                      <button className="link-btn" onClick={() => setProfileOf(t.id)}>{t.name}</button> {t.isInternal && <span className="badge" style={{ marginLeft: 4 }}>Tenant #1 · yours</span>}
                       <div className="small muted">{t.slug}.ubos.app · {t.industry ?? '—'}</div>
                     </td>
                     <td>{t.plan}</td>
@@ -139,6 +161,7 @@ export default function ConsolePage() {
                     <td>{t.users}</td>
                     <td>{t.mrrPaise ? rupees(t.mrrPaise) : '—'}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <button className="btn sm ghost" onClick={() => setProfileOf(t.id)}>Profile</button>
                       {!t.isInternal && <button className="btn sm ghost" onClick={() => setEditing(t)}>Subscription</button>}
                       {!t.isInternal && (t.status === 'suspended'
                         ? <button className="btn sm outline" onClick={() => setStatus(t, 'active')}>Reactivate</button>
@@ -157,6 +180,7 @@ export default function ConsolePage() {
         </>}
       </div>
       {editing && <SubscriptionDialog t={editing} plans={plans} onClose={() => setEditing(null)} onDone={() => { setEditing(null); load(); }} />}
+      {profileOf && <CustomerProfile id={profileOf} onClose={() => setProfileOf(null)} onSaved={load} />}
       {adding && <Onboard plans={plans} onClose={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
     </div>
   );
@@ -368,52 +392,6 @@ function SignupSettings({ plans }: { plans: Plan[] }) {
         <div className="field"><label htmlFor="ss-g">Grace days after the end</label><input id="ss-g" className="input" type="number" min={0} max={60} required value={f.graceDays} onChange={(e) => setF({ ...f, graceDays: Number(e.target.value) })} /></div>
       </div>
       <p className="small muted">Admins get reminders 7, 3 and 1 day before a trial or paid period ends, when it ends, and when the account pauses. A paused account can still sign in and pay; nothing is deleted.</p>
-      <button className="btn">Save</button>
-    </form>
-  );
-}
-
-interface BillingCfg { sellerName: string | null; sellerGstin: string | null; sellerStateCode: string | null; sellerAddress: string | null; sellerEmail: string | null; invoicePrefix: string; razorpayKeyId: string | null; hasRazorpaySecret: boolean; hasWebhookSecret: boolean }
-/** UBOS's own invoice details and its Razorpay account for customers paying UBOS. Secrets are write-only. */
-function BillingSettings() {
-  const [f, setF] = useState<(BillingCfg & { razorpaySecret: string; razorpayWebhookSecret: string }) | null>(null);
-  const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
-  const load = () => platformApi<BillingCfg>('/platform/v1/settings').then((s) => setF({ ...s, razorpaySecret: '', razorpayWebhookSecret: '' })).catch((e) => setMsg({ type: 'error', text: e.message }));
-  useEffect(() => { load(); }, []);
-  if (!f) return null;
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMsg(null);
-    try {
-      await platformApi('/platform/v1/settings/billing', { method: 'PUT', body: {
-        sellerName: f.sellerName ?? '', sellerGstin: f.sellerGstin || null, sellerStateCode: f.sellerStateCode ?? '', sellerAddress: f.sellerAddress ?? '', sellerEmail: f.sellerEmail || '', invoicePrefix: f.invoicePrefix,
-        razorpayKeyId: f.razorpayKeyId || null, ...(f.razorpaySecret ? { razorpaySecret: f.razorpaySecret } : {}), ...(f.razorpayWebhookSecret ? { razorpayWebhookSecret: f.razorpayWebhookSecret } : {}),
-      } });
-      setMsg({ type: 'notice', text: 'Saved.' });
-      load();
-    } catch (x) { setMsg({ type: 'error', text: x instanceof ApiError ? x.message : 'Failed' }); }
-  };
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
-  return (
-    <form className="card" style={{ maxWidth: 640, marginTop: 16 }} onSubmit={save}>
-      <h2>UBOS invoices and online payment</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>Every paid order gets a tax invoice from these details. With Razorpay keys, customers can pay orders online and their licences start on their own.</p>
-      {msg && <div className={msg.type}>{msg.text}</div>}
-      <div className="grid cols-2">
-        <div className="field"><label htmlFor="bs-n">Legal name</label><input id="bs-n" className="input" required minLength={2} maxLength={160} value={f.sellerName ?? ''} onChange={set('sellerName')} /></div>
-        <div className="field"><label htmlFor="bs-g">GSTIN</label><input id="bs-g" className="input" maxLength={15} value={f.sellerGstin ?? ''} onChange={(e) => setF({ ...f, sellerGstin: e.target.value.toUpperCase(), sellerStateCode: e.target.value.length >= 2 && GST_STATES[e.target.value.slice(0, 2)] ? e.target.value.slice(0, 2) : f.sellerStateCode })} /></div>
-        <div className="field"><label htmlFor="bs-s">State</label><select id="bs-s" className="input" required value={f.sellerStateCode ?? ''} onChange={set('sellerStateCode')}><option value="">Choose</option>{Object.entries(GST_STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></div>
-        <div className="field"><label htmlFor="bs-p">Invoice prefix</label><input id="bs-p" className="input" required maxLength={6} value={f.invoicePrefix} onChange={(e) => setF({ ...f, invoicePrefix: e.target.value.toUpperCase() })} /><span className="small muted">Numbers look like {f.invoicePrefix || 'UB'}/26-27/0001</span></div>
-      </div>
-      <div className="field"><label htmlFor="bs-a">Address</label><textarea id="bs-a" className="input" required minLength={5} maxLength={500} style={{ height: 70, paddingTop: 8 }} value={f.sellerAddress ?? ''} onChange={set('sellerAddress')} /></div>
-      <div className="field"><label htmlFor="bs-e">Billing email (optional)</label><input id="bs-e" className="input" type="email" maxLength={160} value={f.sellerEmail ?? ''} onChange={set('sellerEmail')} /></div>
-      <h3 style={{ fontSize: 15, margin: '6px 0 8px' }}>Razorpay (UBOS&apos;s own account)</h3>
-      <div className="grid cols-2">
-        <div className="field"><label htmlFor="bs-k">Key ID</label><input id="bs-k" className="input" maxLength={60} placeholder="rzp_live_…" value={f.razorpayKeyId ?? ''} onChange={set('razorpayKeyId')} /></div>
-        <div className="field"><label htmlFor="bs-ks">Key secret</label><input id="bs-ks" className="input" type="password" autoComplete="new-password" maxLength={200} placeholder={f.hasRazorpaySecret ? 'Saved; type to replace' : ''} value={f.razorpaySecret} onChange={set('razorpaySecret')} /></div>
-        <div className="field"><label htmlFor="bs-w">Webhook secret</label><input id="bs-w" className="input" type="password" autoComplete="new-password" maxLength={200} placeholder={f.hasWebhookSecret ? 'Saved; type to replace' : ''} value={f.razorpayWebhookSecret} onChange={set('razorpayWebhookSecret')} /></div>
-      </div>
-      <p className="small muted">In Razorpay, add a webhook to <code>{'<API address>'}/public/v1/razorpay</code> for the payment link events (paid, expired, cancelled) with the same secret. Clearing the key ID turns online payment off.</p>
       <button className="btn">Save</button>
     </form>
   );

@@ -87,7 +87,8 @@
     "verify:orders": "node scripts/verify-orders.mjs",
     "verify:projects": "node scripts/verify-projects.mjs",
     "verify:payroll": "node scripts/verify-payroll.mjs",
-    "verify:incentives": "node scripts/verify-incentives.mjs"
+    "verify:incentives": "node scripts/verify-incentives.mjs",
+    "verify:owner": "node scripts/verify-owner.mjs"
   },
   "engines": {
     "node": ">=20"

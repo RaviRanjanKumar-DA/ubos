@@ -182,7 +182,8 @@ function History() {
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [onlinePay, setOnlinePay] = useState(false);
-  useEffect(() => { api<{ onlinePay: boolean }>('/api/v1/billing/details', { noWorkspace: true }).then((d) => setOnlinePay(d.onlinePay)).catch(() => setOnlinePay(false)); }, []);
+  const [payTo, setPayTo] = useState<PayTo | null>(null);
+  useEffect(() => { api<{ onlinePay: boolean; payTo: PayTo | null }>('/api/v1/billing/details', { noWorkspace: true }).then((d) => { setOnlinePay(d.onlinePay); setPayTo(d.payTo); }).catch(() => setOnlinePay(false)); }, []);
   const pay = async (o: Order) => { setError(''); try { const r = await api<{ url: string }>(`/api/v1/billing/orders/${o.id}/pay`, { method: 'POST', noWorkspace: true }); window.open(r.url, '_blank', 'noopener'); } catch (e) { setError(e instanceof ApiError ? e.message : 'Failed'); } };
   const load = useCallback(() => {
     const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
@@ -237,6 +238,7 @@ function History() {
                       <div className="row small" style={{ justifyContent: 'space-between', maxWidth: 520, marginTop: 4 }}><span>Subtotal · GST</span><span>{rupees(o.subtotalPaise)} · {rupees(o.gstPaise)}</span></div>
                       {o.paymentRef && <div className="small muted">Payment reference: {o.paymentRef}{o.paidVia === 'online' ? ' (paid online)' : ''}</div>}
                       {o.status === 'pending' && <div className="small muted">{onlinePay ? 'Pay online by card, UPI or net banking, or ' : ''}Pay by bank transfer or UPI and share the reference with us; we mark it paid and the licences start straight away.</div>}
+                      {o.status === 'pending' && payTo && <PayToLine p={payTo} />}
                       {o.note && <div className="small muted">Note: {o.note}</div>}
                     </td>
                   </tr>
@@ -321,5 +323,17 @@ function InvoiceDetails() {
       <div className="field"><label htmlFor="bd-a">Address</label><textarea id="bd-a" className="input" required minLength={5} maxLength={500} style={{ height: 80, paddingTop: 8 }} value={f.billingAddress} onChange={(e) => setF({ ...f, billingAddress: e.target.value })} /></div>
       <button className="btn">Save</button>
     </form>
+  );
+}
+
+interface PayTo { name: string | null; bank: string | null; accountNumber: string | null; ifsc: string | null; upiId: string | null }
+/** UBOS's bank account / UPI ID for paying an order by transfer. */
+function PayToLine({ p }: { p: PayTo }) {
+  return (
+    <div className="small mt-1">
+      <b>Pay to:</b> {p.name}
+      {p.accountNumber && <> · A/c {p.accountNumber}{p.ifsc && <> · IFSC {p.ifsc}</>}{p.bank && <> · {p.bank}</>}</>}
+      {p.upiId && <> · UPI {p.upiId}</>}
+    </div>
   );
 }

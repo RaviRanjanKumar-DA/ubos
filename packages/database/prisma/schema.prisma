@@ -58,6 +58,7 @@ model Tenant {
   billingAddress   String?
   billingStateCode String?
   statusChangedAt  DateTime?
+  account          TenantAccount?
   domains          TenantDomain[]
   subscriptions    Subscription[]
   overrides        TenantEntitlement[]
@@ -2565,7 +2566,34 @@ model PlatformSetting {
   razorpaySecretEnc        String?
   razorpayWebhookSecretEnc String?
   razorpayApiBase          String? // test stand-in only
+  // Company profile shown on UBOS invoices (owner panel)
+  sellerTradeName          String?
+  sellerPhone              String?
+  sellerWebsite            String?
+  sellerPan                String?
+  sellerCin                String?
+  bankName                 String?
+  bankAccountName          String?
+  bankAccountNumber        String?
+  bankIfsc                 String?
+  upiId                    String?
+  invoiceTerms             String?
+  // Daily email to the Platform Owner about licences that are ending
+  ownerDigestEnabled       Boolean  @default(true)
+  ownerDigestDays          Int      @default(30)
+  ownerDigestLastDay       String? // IST day the last digest went out
   updatedAt                DateTime @default(now())
+}
+
+/// Owner-only notes and contact person for a customer organization. Platform role only: the app role has no access.
+model TenantAccount {
+  tenantId     String   @id
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+  notes        String?
+  updatedAt    DateTime @default(now())
 }
 
 /**
