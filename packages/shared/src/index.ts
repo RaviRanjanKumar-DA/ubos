@@ -48,4 +48,5 @@ export * from './payroll';
 export * from './incentives';
 export * from './owner-sales';
 export * from './abtest';
+export * from './journeys';
 export * from './stale-build';

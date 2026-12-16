@@ -48,6 +48,7 @@ const NAV: NavGroup[] = [
     { href: '/app/dashboard', label: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
     { href: '/app/reports', label: 'Reports', icon: 'trend', perm: 'dashboard.view' },
     { href: '/app/forecast', label: 'Forecast', icon: 'flag', perm: 'crm.lead.view' },
+    { href: '/app/journeys', label: 'Journeys', icon: 'trend', perm: 'dashboard.view' },
     { href: '/app/my-incentives', label: 'My incentives', icon: 'star', perm: 'incentive.view' },
     { href: '/app/roi', label: 'Source ROI', icon: 'finance', perm: 'marketing.manage' },
     { href: '/app/bulk', label: 'Bulk tools', icon: 'upload', perm: 'crm.lead.view' },
