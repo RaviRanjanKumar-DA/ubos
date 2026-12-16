@@ -7,6 +7,9 @@ deployment:
     - test -f $DEPLOYPATH/.env || { echo "$DEPLOYPATH/.env missing, create it first (docs/DEPLOY_CPANEL.md)"; exit 1; }
     - mkdir -p $DEPLOYPATH
     - if command -v rsync >/dev/null 2>&1; then rsync -a --delete --exclude=/.git --exclude=/.cpanel.yml --exclude=/DEPLOY_BRANCH.txt --exclude=/.env --exclude=/storage/ --exclude=stderr.log --exclude=tmp/ --exclude=/apps/api/node_modules --exclude=/web/apps/web/node_modules ./ $DEPLOYPATH/; else tar --exclude=./.git --exclude=./.cpanel.yml --exclude=./DEPLOY_BRANCH.txt -cf - . | (cd $DEPLOYPATH && tar xf -); fi
+    - rm -rf $DEPLOYPATH/web/apps/web/.next && cp -a web/apps/web/.next $DEPLOYPATH/web/apps/web/.next
     - cd $DEPLOYPATH/apps/api && NODE_OPTIONS=--disable-wasm-trap-handler $NODEBIN ../../setup-db.mjs
     - mkdir -p $DEPLOYPATH/apps/api/tmp $DEPLOYPATH/web/apps/web/tmp
     - touch $DEPLOYPATH/apps/api/tmp/restart.txt $DEPLOYPATH/web/apps/web/tmp/restart.txt
+    - pkill -u ubos -f "[n]ext-server" || true
+    - pkill -u ubos -f "[l]snode:$DEPLOYPATH/apps/api" || true
