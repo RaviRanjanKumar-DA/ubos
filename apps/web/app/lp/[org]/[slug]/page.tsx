@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { startHeatmap, visitorId } from '@/lib/heatmap';
+import { LandingBlocks, type LandingBlock } from '@/components/marketing/LandingBlocks';
 
-type Block = { type: string; headline?: string; sub?: string; image?: string; button?: string; text?: string; items?: string[]; url?: string; alt?: string; quote?: string; author?: string; formSlug?: string; label?: string };
-interface Page { organization: string; title: string; slug: string; blocks: Block[]; brandColor: string; seoTitle: string; seoDescription: string | null }
+interface Page { organization: string; title: string; slug: string; blocks: LandingBlock[]; brandColor: string; seoTitle: string; seoDescription: string | null; variant: string; vt: string; heatmap: boolean }
 interface PubField { name: string; label: string; required: boolean; placeholder: string; type: string; options: string[] }
 interface PubForm { organization: string; fields: PubField[]; submitLabel: string; privacy?: { required: boolean; text: string | null; url: string | null } }
 const ATTR = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid'];
@@ -16,8 +17,10 @@ export default function LandingPage() {
   const [p, setP] = useState<Page | null>(null);
   const [gone, setGone] = useState('');
   const formRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    fetch(`${API_URL}/public/lp/${encodeURIComponent(org)}/${encodeURIComponent(slug)}`).then(async (r) => {
+    const v = visitorId();
+    fetch(`${API_URL}/public/lp/${encodeURIComponent(org)}/${encodeURIComponent(slug)}${v ? `?v=${v}` : ''}`).then(async (r) => {
       if (!r.ok) return setGone('This page is not available.');
       const b = (await r.json()) as Page;
       setP(b);
@@ -25,32 +28,21 @@ export default function LandingPage() {
       if (b.seoDescription) { let m = document.querySelector('meta[name="description"]'); if (!m) { m = document.createElement('meta'); m.setAttribute('name', 'description'); document.head.appendChild(m); } m.setAttribute('content', b.seoDescription); }
     }).catch(() => setGone('This page could not be loaded.'));
   }, [org, slug]);
+  // 7.1: clicks and scroll depth for the heatmap, when the business has it switched on.
+  useEffect(() => { if (p?.heatmap && rootRef.current) return startHeatmap(rootRef.current, org, slug, p.vt); }, [p, org, slug]);
   if (gone) return <div className="lp-shell"><div className="lp-section lp-center"><h1>Not available</h1><p>{gone}</p></div></div>;
   if (!p) return <div className="lp-shell"><div className="lp-center lp-muted">Loading…</div></div>;
   const style = { '--lp': p.brandColor } as React.CSSProperties;
   const toForm = () => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
-    <div className="lp-shell" style={style}>
-      {p.blocks.map((b, i) => {
-        if (b.type === 'hero') return (
-          <header key={i} className="lp-hero" style={b.image ? { backgroundImage: `linear-gradient(rgba(20,16,40,.55), rgba(20,16,40,.55)), url("${encodeURI(b.image)}")` } : undefined}>
-            <div className="lp-section"><h1>{b.headline}</h1>{b.sub && <p>{b.sub}</p>}{b.button && p.blocks.some((x) => x.type === 'form') && <button className="lp-btn" onClick={toForm}>{b.button}</button>}</div>
-          </header>
-        );
-        if (b.type === 'text') return <section key={i} className="lp-section"><p className="lp-text">{b.text}</p></section>;
-        if (b.type === 'bullets') return <section key={i} className="lp-section"><ul className="lp-bullets">{(b.items ?? []).map((x, j) => <li key={j}>{x}</li>)}</ul></section>;
-        if (b.type === 'image') return <section key={i} className="lp-section"><img className="lp-img" src={b.url} alt={b.alt ?? ''} /></section>;
-        if (b.type === 'testimonial') return <section key={i} className="lp-section"><blockquote className="lp-quote">“{b.quote}”<cite>— {b.author}</cite></blockquote></section>;
-        if (b.type === 'button') return <section key={i} className="lp-section lp-center"><a className="lp-btn" href={b.url} rel="noopener">{b.label}</a></section>;
-        if (b.type === 'form') return <section key={i} className="lp-section" ref={formRef}><EnquiryForm org={org} formSlug={b.formSlug!} lpSlug={p.slug} /></section>;
-        return null;
-      })}
+    <div className="lp-shell" style={style} ref={rootRef}>
+      <LandingBlocks blocks={p.blocks} onButton={toForm} form={(b) => <div ref={formRef}><EnquiryForm org={org} formSlug={b.formSlug!} lpSlug={p.slug} variant={p.variant} /></div>} />
       <footer className="lp-foot">{p.organization}</footer>
     </div>
   );
 }
 
-function EnquiryForm({ org, formSlug, lpSlug }: { org: string; formSlug: string; lpSlug: string }) {
+function EnquiryForm({ org, formSlug, lpSlug, variant }: { org: string; formSlug: string; lpSlug: string; variant: string }) {
   const url = `${API_URL}/public/forms/${encodeURIComponent(org)}/${encodeURIComponent(formSlug)}`;
   const [def, setDef] = useState<PubForm | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -62,7 +54,7 @@ function EnquiryForm({ org, formSlug, lpSlug }: { org: string; formSlug: string;
     const q = new URLSearchParams(window.location.search);
     const attribution = { ...Object.fromEntries(ATTR.map((k) => [k, q.get(k)]).filter(([, v]) => v)), ...(document.referrer ? { referrer: document.referrer.slice(0, 300) } : {}), landing_page: window.location.href.split('#')[0].slice(0, 300) };
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...attribution, _lp: lpSlug }) });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...attribution, _lp: lpSlug, _lpv: variant }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) return setState({ kind: 'error', text: b.message ?? 'Please check your answers and try again.' });
       if (b.redirectUrl) { window.location.href = b.redirectUrl; return; }

@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { bestHour, EMAIL_BLOCK_TYPES, istHour, MERGE_TAGS, nextAtHour, renderEmail, validateEmailBlocks } from '@ubos/shared';
-import type { Prisma, Tx } from '@ubos/database';
+import { bestHour, EMAIL_BLOCK_TYPES, istHour, MERGE_TAGS, nextAtHour, renderEmail, splitAudience, validateEmailBlocks } from '@ubos/shared';
+import { Prisma, type Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
@@ -11,12 +11,14 @@ import { listWhere } from '../../common/lead-filter';
 import { randomToken } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { CampaignSender } from './campaign-sender';
+import { asJson, cleanEmailVariants, cryptoRand, decideEmailTest, EmailAb, emailAbResults, emailVariants } from './ab';
 
 const MAX_RECIPIENTS = 20_000;
 const Base = z.object({
   name: z.string().trim().min(2).max(100), subject: z.string().trim().min(2).max(200), preheader: z.string().trim().max(200).nullable().optional(),
   blocks: z.array(z.record(z.unknown())).max(60).optional(), brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), listId: z.string().uuid().nullable().optional(),
-});
+}).merge(EmailAb);
+const Winner = z.object({ key: z.enum(['A', 'B', 'C', 'D']) });
 const Send = z.object({ mode: z.enum(['now', 'scheduled', 'best_time']), scheduledAt: z.coerce.date().optional() });
 const Test = z.object({ email: z.string().trim().email().max(160).optional() });
 const STARTER = [
@@ -79,7 +81,9 @@ export class EmailCampaignsController {
       if (input.listId) await listWhere(tx, input.listId, 'marketing.manage');
       const { blocks, error } = validateEmailBlocks(input.blocks ?? STARTER);
       if (error) throw new BadRequestException({ code: 'INVALID_BLOCKS', message: error });
-      const c = await tx.emailCampaign.create({ data: { tenantId: tenantId(), workspaceId: ws, name: input.name, subject: input.subject, preheader: input.preheader ?? null, blocks: blocks as unknown as Prisma.InputJsonValue, brandColor: input.brandColor ?? '#5b3fd6', listId: input.listId ?? null, createdById: auth().userId } });
+      const ab = cleanEmailVariants(input.abVariants);
+      const c = await tx.emailCampaign.create({ data: { tenantId: tenantId(), workspaceId: ws, name: input.name, subject: input.subject, preheader: input.preheader ?? null, blocks: blocks as unknown as Prisma.InputJsonValue, brandColor: input.brandColor ?? '#5b3fd6', listId: input.listId ?? null, createdById: auth().userId,
+        abVariants: ab ? asJson(ab) : Prisma.DbNull, abTestPct: input.abTestPct, abMetric: input.abMetric, abWaitHours: input.abWaitHours } });
       await this.db.audit(tx, { workspaceId: ws, entity: 'email_campaign', entityId: c.id, action: 'email_campaign.created', newValue: { name: c.name } });
       return { id: c.id };
     });
@@ -96,17 +100,20 @@ export class EmailCampaignsController {
         tx.emailRecipient.count({ where: { campaignId: id, clickedAt: { not: null } } }),
         tx.emailRecipient.count({ where: { campaignId: id, unsubscribedAt: { not: null } } }),
         tx.emailLinkClick.groupBy({ by: ['url'], where: { campaignId: id }, _count: true }),
-        tx.emailRecipient.findMany({ where: { campaignId: id }, orderBy: [{ clickedAt: { sort: 'desc', nulls: 'last' } }, { openedAt: { sort: 'desc', nulls: 'last' } }], take: 200, select: { id: true, email: true, status: true, sendAt: true, sentAt: true, openedAt: true, openCount: true, clickedAt: true, clickCount: true, unsubscribedAt: true, error: true, leadId: true } }),
+        tx.emailRecipient.findMany({ where: { campaignId: id }, orderBy: [{ clickedAt: { sort: 'desc', nulls: 'last' } }, { openedAt: { sort: 'desc', nulls: 'last' } }], take: 200, select: { id: true, email: true, status: true, variant: true, sendAt: true, sentAt: true, openedAt: true, openCount: true, clickedAt: true, clickCount: true, unsubscribedAt: true, error: true, leadId: true } }),
       ]);
       const n = (s: string) => byStatus.find((x) => x.status === s)?._count ?? 0;
       const total = byStatus.reduce((a, x) => a + x._count, 0);
       const delivered = n('sent');
       const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
       const { blocks } = validateEmailBlocks(c.blocks);
-      const preview = blocks.length ? renderEmail(blocks, { org: ctx().tenant!.name, brandColor: c.brandColor, preheader: c.preheader ?? undefined, person: { name: auth().name, city: null }, unsubscribeUrl: '#' }).html : '';
+      const render = (b: typeof blocks, pre: string | null) => (b.length ? renderEmail(b, { org: ctx().tenant!.name, brandColor: c.brandColor, preheader: pre ?? undefined, person: { name: auth().name, city: null }, unsubscribeUrl: '#' }).html : '');
+      const preview = render(blocks, c.preheader);
+      const variants = emailVariants(c.abVariants).map((v) => ({ ...v, preview: render(v.blocks ? validateEmailBlocks(v.blocks).blocks : blocks, v.preheader ?? c.preheader) }));
+      const ab = variants.length ? { ...(await emailAbResults(tx, c)), held: await tx.emailRecipient.count({ where: { campaignId: id, status: 'held' } }) } : null;
       return {
-        ...c, preview,
-        stats: { total, queued: n('queued'), sent: delivered, failed: n('failed'), bounced: n('bounced'), skipped: n('skipped'), opened, clicked, unsubscribed: unsub, openRate: pct(opened, delivered), clickRate: pct(clicked, delivered), clickToOpen: pct(clicked, opened) },
+        ...c, preview, variants, ab,
+        stats: { total, queued: n('queued'), held: n('held'), sent: delivered, failed: n('failed'), bounced: n('bounced'), skipped: n('skipped'), opened, clicked, unsubscribed: unsub, openRate: pct(opened, delivered), clickRate: pct(clicked, delivered), clickToOpen: pct(clicked, opened) },
         links: links.map((l) => ({ url: l.url, clicks: l._count })).sort((a, b) => b.clicks - a.clicks), recipients: recent,
       };
     });
@@ -122,7 +129,9 @@ export class EmailCampaignsController {
       if (input.listId) await listWhere(tx, input.listId, 'marketing.manage');
       let blocks: Prisma.InputJsonValue | undefined;
       if (input.blocks) { const v = validateEmailBlocks(input.blocks); if (v.error) throw new BadRequestException({ code: 'INVALID_BLOCKS', message: v.error }); blocks = v.blocks as unknown as Prisma.InputJsonValue; }
-      await tx.emailCampaign.update({ where: { id }, data: { name: input.name, subject: input.subject, preheader: input.preheader, brandColor: input.brandColor, listId: input.listId, ...(blocks ? { blocks } : {}) } });
+      const ab = input.abVariants === undefined ? undefined : cleanEmailVariants(input.abVariants);
+      await tx.emailCampaign.update({ where: { id }, data: { name: input.name, subject: input.subject, preheader: input.preheader, brandColor: input.brandColor, listId: input.listId, ...(blocks ? { blocks } : {}),
+        ...(ab !== undefined ? { abVariants: ab ? asJson(ab) : Prisma.DbNull } : {}), abTestPct: input.abTestPct, abMetric: input.abMetric, abWaitHours: input.abWaitHours } });
       return { ok: true };
     });
   }
@@ -173,6 +182,20 @@ export class EmailCampaignsController {
       const { rows, skipped } = await this.recipients(tx, c);
       if (!rows.length) throw new BadRequestException({ code: 'NO_RECIPIENTS', message: 'Nobody to send to (no emails, or everyone opted out)' });
       const start = input.mode === 'scheduled' ? input.scheduledAt! : new Date();
+      const versions = emailVariants(c.abVariants);
+      if (versions.length) {
+        // A/B test: a random share of the audience gets the versions evenly; the rest wait for the winner.
+        if (input.mode === 'best_time') throw new BadRequestException({ code: 'AB_BEST_TIME', message: 'An A/B test is sent now or at a set time, not at each person’s best time' });
+        for (const v of versions) if (v.blocks && validateEmailBlocks(v.blocks).error) throw new BadRequestException({ code: 'INVALID_BLOCKS', message: `Version ${v.key} has a problem` });
+        const keys = ['A', ...versions.map((v) => v.key)];
+        if (rows.length < keys.length * 2) throw new BadRequestException({ code: 'AB_TOO_SMALL', message: `An A/B test with ${keys.length} versions needs at least ${keys.length * 2} recipients` });
+        const { test, hold } = splitAudience(rows, keys, c.abTestPct, cryptoRand);
+        const mk = (r: (typeof rows)[number], variant: string | null, status: string) => ({ tenantId: tenantId(), campaignId: id, leadId: r.leadId, customerId: r.customerId, email: r.email, token: randomToken(18), sendAt: start, variant, status });
+        await tx.emailRecipient.createMany({ data: [...test.map((t) => mk(t.row, t.key, 'queued')), ...hold.map((r) => mk(r, null, 'held'))] });
+        await tx.emailCampaign.update({ where: { id }, data: { status: 'scheduled', sendMode: input.mode, scheduledAt: input.mode === 'now' ? null : start, abStatus: 'testing', abDecideAt: new Date(start.getTime() + c.abWaitHours * 3_600_000), abWinner: null, abConfidence: null, abDecidedBy: null } });
+        await this.db.audit(tx, { workspaceId: c.workspaceId, entity: 'email_campaign', entityId: id, action: 'email_campaign.sent', newValue: { mode: input.mode, recipients: rows.length, skipped, abTest: { versions: keys, inTest: test.length, held: hold.length, metric: c.abMetric, waitHours: c.abWaitHours } } });
+        return { recipients: rows.length, skipped, inTest: test.length, held: hold.length };
+      }
       let hourOf = (_e: string) => 0;
       if (input.mode === 'best_time') {
         const opens = await tx.emailRecipient.findMany({ where: { openedAt: { not: null } }, orderBy: { openedAt: 'desc' }, take: 5000, select: { email: true, openedAt: true } });
@@ -197,8 +220,8 @@ export class EmailCampaignsController {
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
       if (c.status !== 'scheduled' && c.status !== 'sending') throw new BadRequestException({ code: 'NOT_OUT', message: 'Only a scheduled or sending campaign can be stopped' });
-      const r = await tx.emailRecipient.updateMany({ where: { campaignId: id, status: 'queued' }, data: { status: 'skipped', error: 'campaign stopped' } });
-      await tx.emailCampaign.update({ where: { id }, data: { status: 'cancelled', finishedAt: new Date() } });
+      const r = await tx.emailRecipient.updateMany({ where: { campaignId: id, status: { in: ['queued', 'held'] } }, data: { status: 'skipped', error: 'campaign stopped' } });
+      await tx.emailCampaign.update({ where: { id }, data: { status: 'cancelled', finishedAt: new Date(), ...(c.abStatus === 'testing' ? { abStatus: 'decided', abDecidedBy: 'stopped' } : {}) } });
       await this.db.audit(tx, { workspaceId: c.workspaceId, entity: 'email_campaign', entityId: id, action: 'email_campaign.cancelled', newValue: { notSent: r.count } });
       return { notSent: r.count };
     });
@@ -209,9 +232,29 @@ export class EmailCampaignsController {
   duplicate(@Param('id') id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
-      const n = await tx.emailCampaign.create({ data: { tenantId: tenantId(), workspaceId: c.workspaceId, name: `${c.name} (copy)`.slice(0, 100), subject: c.subject, preheader: c.preheader, blocks: c.blocks as Prisma.InputJsonValue, brandColor: c.brandColor, listId: c.listId, createdById: auth().userId } });
+      const n = await tx.emailCampaign.create({ data: { tenantId: tenantId(), workspaceId: c.workspaceId, name: `${c.name} (copy)`.slice(0, 100), subject: c.subject, preheader: c.preheader, blocks: c.blocks as Prisma.InputJsonValue, brandColor: c.brandColor, listId: c.listId, createdById: auth().userId,
+        abVariants: c.abVariants === null ? Prisma.DbNull : asJson(c.abVariants), abTestPct: c.abTestPct, abMetric: c.abMetric, abWaitHours: c.abWaitHours } });
       return { id: n.id };
     });
+  }
+
+  /** Ends an A/B test early with the version a person picks; the held-back people get it now. */
+  @Post('email-campaigns/:id/ab/winner')
+  @HttpCode(200)
+  @RequirePermission('marketing.manage')
+  async winner(@Param('id') id: string, @Body() body: unknown) {
+    const input = parse(Winner, body);
+    const out = await this.db.tenant(async (tx) => {
+      const c = await this.find(tx, id);
+      if (c.abStatus !== 'testing') throw new BadRequestException({ code: 'AB_NOT_TESTING', message: 'This campaign has no test running' });
+      if (!['A', ...emailVariants(c.abVariants).map((v) => v.key)].includes(input.key)) throw new BadRequestException({ code: 'AB_KEY', message: 'No such version' });
+      const r = await decideEmailTest(tx, c, auth().userId, input.key);
+      if (!r) throw new BadRequestException({ code: 'AB_NOT_TESTING', message: 'This campaign has no test running' });
+      await this.db.audit(tx, { workspaceId: c.workspaceId, entity: 'email_campaign', entityId: id, action: 'email_campaign.ab_winner', newValue: { winner: r.winner, chosenBy: 'person', confidence: r.confidence, released: r.released } });
+      return r;
+    });
+    const t = ctx().tenant!; setImmediate(() => this.sender.runTenantAs(t).catch(() => undefined));
+    return out;
   }
 
   // ── helpers ──

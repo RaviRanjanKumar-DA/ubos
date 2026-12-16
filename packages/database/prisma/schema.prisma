@@ -3066,6 +3066,16 @@ model EmailCampaign {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @default(now()) @updatedAt
   recipients  EmailRecipient[]
+  // Slice 7.1: A/B test. Version A is the campaign itself; abVariants holds B..D ({ key, subject, preheader, blocks }).
+  abVariants   Json?
+  abTestPct    Int       @default(20) // share of the audience in the test; the rest get the winner (100 = plain split)
+  abMetric     String    @default("open") // open | click
+  abWaitHours  Int       @default(4)
+  abStatus     String? // testing | decided
+  abDecideAt   DateTime?
+  abWinner     String?
+  abConfidence Float?
+  abDecidedBy  String? // auto | a user id
 
   @@index([tenantId, workspaceId, status])
 }
@@ -3088,8 +3098,10 @@ model EmailRecipient {
   clickCount     Int           @default(0)
   unsubscribedAt DateTime?
   error          String?
+  variant        String? // 7.1: A..D in an A/B test; null for held-back people until the winner is known
 
   @@index([tenantId, campaignId, status])
+  @@index([campaignId, variant])
   @@index([campaignId, sendAt])
   @@index([tenantId, email])
 }
@@ -3123,9 +3135,56 @@ model LandingPage {
   createdById    String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @default(now()) @updatedAt
+  // Slice 7.1: A/B test (abVariants = [{ key: 'B', blocks, weight }], A's weight in abWeightA) and click heatmaps.
+  abVariants     Json?
+  abWeightA      Int      @default(50)
+  abActive       Boolean  @default(false)
+  abStartedAt    DateTime?
+  abWinner       String?
+  heatmapOn      Boolean  @default(true)
 
   @@unique([tenantId, slug])
   @@index([tenantId, workspaceId])
+}
+
+// Slice 7.1: landing page A/B results, clicks (heatmap) and scroll depth.
+model LandingVariantStat {
+  id          String @id @default(uuid())
+  tenantId    String
+  pageId      String
+  variant     String
+  views       Int    @default(0)
+  submissions Int    @default(0)
+
+  @@unique([pageId, variant])
+  @@index([tenantId, pageId])
+}
+
+model LandingClick {
+  id       String   @id @default(uuid())
+  tenantId String
+  pageId   String
+  variant  String
+  block    Int
+  rx       Int // thousandths of the block's width
+  ry       Int // thousandths of the block's height
+  mobile   Boolean  @default(false)
+  at       DateTime @default(now())
+
+  @@index([tenantId, pageId, at])
+}
+
+model LandingDepth {
+  id       String  @id @default(uuid())
+  tenantId String
+  pageId   String
+  variant  String
+  mobile   Boolean @default(false)
+  block    Int // deepest block a visitor saw
+  count    Int     @default(0)
+
+  @@unique([pageId, variant, mobile, block])
+  @@index([tenantId, pageId])
 }
 
 // Slice 5.7: attribution and source ROI. One row per enquiry (the first, and every repeat).
