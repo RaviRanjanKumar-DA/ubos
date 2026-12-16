@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from 'crypto';
 import { BadRequestException, Body, Controller, Headers, HttpCode, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Post, Req, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -12,6 +11,7 @@ import { currentConsent, recordConsent } from '../../common/consent';
 import { activity } from '../../common/lead-ops';
 import { publicFetch } from '../../common/ssrf';
 import { holdSandboxCall } from '../../common/sandbox-guard';
+import { verifySigned } from '../../common/signed';
 import { queueAgentRun } from '../../common/agent-queue';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
@@ -53,15 +53,7 @@ export async function queueVoiceCall(tx: Tx, a: { tenantId: string; agent: { id:
   return { ok: true, callId: c.id, callAt: ist(when), note: 'The answers will come back in a new run after the call.' };
 }
 
-/** Checks `X-UBOS-Signature: t=<unix>,v1=<hex>` over "t.body" with the voice key; refuses anything older than 5 minutes. */
-export function verifyVoiceSignature(key: string, raw: Buffer, header: string | undefined, now = Date.now()) {
-  const m = /^t=(\d{9,11}),v1=([0-9a-f]{64})$/.exec(header ?? '');
-  if (!m) return false;
-  if (Math.abs(now / 1000 - Number(m[1])) > 300) return false;
-  const want = createHmac('sha256', key).update(`${m[1]}.`).update(raw).digest();
-  const got = Buffer.from(m[2], 'hex');
-  return got.length === want.length && timingSafeEqual(got, want);
-}
+export const verifyVoiceSignature = verifySigned;
 
 /**
  * Places queued AI calls through the organization's voice provider (VOICE_TICK_MS, default 15 s). The provider gets

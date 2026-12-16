@@ -39,5 +39,8 @@ export async function holdSandboxCall(platform: PrismaClient, tenantId: string, 
   return true;
 }
 
+/** Whether this organization is a sandbox (cached). */
+export async function isSandbox(platform: PrismaClient, tenantId: string) { return (await info(platform, tenantId)).sandbox; }
+
 /** Forget cached team lists (after users change in a sandbox, or a sandbox is removed). */
 export function forgetSandbox(tenantId?: string) { if (tenantId) cache.delete(tenantId); else cache.clear(); }

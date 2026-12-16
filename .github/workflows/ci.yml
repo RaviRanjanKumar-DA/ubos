@@ -40,6 +40,8 @@ jobs:
       VOICE_TICK_MS: 1000
       AGENT_SWEEP_MS: 3000 # quiet-lead agents are checked every 3 s instead of hourly
       VOICE_ANY_HOUR: 'true' # tests run at any hour; ignored outside development
+      DIALER_TICK_MS: 1000 # verify:dialer: lines are placed within a second
+      DIALER_ANY_HOUR: 'true' # verify:dialer: dial at any hour; ignored outside development
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -119,3 +121,5 @@ jobs:
           npm run verify:marketplace
           npx tsx packages/database/prisma/seed.ts
           npm run verify:agents
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:dialer
