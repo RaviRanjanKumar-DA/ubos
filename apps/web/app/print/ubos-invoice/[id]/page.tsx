@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { GST_STATES } from '@ubos/shared';
 import { api, ApiError, platformApi } from '@/lib/api';
 import { inr } from '@/lib/money';
+import { consoleUrl } from '@/lib/console-url';
 
 interface Party { name: string; gstin: string | null; stateCode: string | null; address: string | null; email?: string | null }
 interface Seller extends Party {
@@ -32,7 +33,7 @@ function Sheet() {
   return (
     <div style={{ padding: 24, background: 'var(--bg, #f6f5fa)', minHeight: '100vh' }}>
       <div className="row no-print" style={{ maxWidth: 820, margin: '0 auto 12px', justifyContent: 'space-between' }}>
-        <a className="btn ghost sm" href={fromConsole ? '/console' : '/app/billing'}>Back</a>
+        <a className="btn ghost sm" href={fromConsole ? consoleUrl() : '/app/billing'}>Back</a>
         <button className="btn sm" onClick={() => window.print()}>Print / Save as PDF</button>
       </div>
       <div className="print-sheet">

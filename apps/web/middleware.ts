@@ -9,7 +9,13 @@ const SITE_ONLY = ['/features', '/pricing', '/industries'];
 const APP_ONLY = ['/login', '/app', '/console', '/signup'];
 const under = (path: string, roots: string[]) => roots.some((r) => path === r || path.startsWith(r + '/'));
 
+/** Once the Platform Console has its own address (NEXT_PUBLIC_ADMIN_URL, fixed at build time), /console here forwards there. */
+const ADMIN_URL = (process.env.NEXT_PUBLIC_ADMIN_URL || '').replace(/\/+$/, '');
+
 export function middleware(req: NextRequest) {
+  if (ADMIN_URL && under(req.nextUrl.pathname, ['/console'])) {
+    return NextResponse.redirect(new URL(`${ADMIN_URL}${req.nextUrl.pathname.slice('/console'.length) || '/'}${req.nextUrl.search}`), 308);
+  }
   const site = process.env.SITE_HOST?.toLowerCase();
   const app = process.env.APP_HOST?.toLowerCase();
   if (!site || !app) return NextResponse.next();

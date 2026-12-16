@@ -1,0 +1,11 @@
+/*
+ * Platform Console styles: the same UBOS design system and shadcn theme as the website (packages/ui/styles).
+ * Layer order and rules are explained in apps/web/app/globals.css.
+ */
+@layer theme, base, ubos, ui-reset, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import '@ubos/ui/styles/ubos.css' layer(ubos);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import '@ubos/ui/styles/theme.css';
+
+@source '../../../packages/ui/src';

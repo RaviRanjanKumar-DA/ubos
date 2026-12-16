@@ -1,0 +1,43 @@
+{
+  "name": "@ubos/ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared UI for the UBOS web app and the Platform Console: shadcn/ui components, the UBOS kit, lucide icons, the API client (axios) and TanStack Query hooks. Shipped as TypeScript source; each Next app transpiles it (transpilePackages).",
+  "exports": {
+    "./kit": "./src/kit.tsx",
+    "./components/*": "./src/components/*.tsx",
+    "./utils": "./src/utils.ts",
+    "./api": "./src/api.ts",
+    "./query": "./src/query.ts",
+    "./QueryProvider": "./src/QueryProvider.tsx",
+    "./Icon": "./src/Icon.tsx",
+    "./Dialogs": "./src/Dialogs.tsx",
+    "./marketplace": "./src/marketplace.ts",
+    "./BusinessLinePicker": "./src/BusinessLinePicker.tsx",
+    "./styles/*": "./styles/*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
+    "@ubos/shared": "0.1.0",
+    "axios": "^1.15.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.89.0",
+    "radix-ui": "^1.8.4",
+    "tailwind-merge": "^3.7.3"
+  },
+  "peerDependencies": {
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "typescript": "^5.6.3"
+  }
+}
