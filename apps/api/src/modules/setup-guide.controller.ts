@@ -1,26 +1,20 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { BadRequestException } from '../http/exceptions';
 import { z } from 'zod';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { setupGuide, STEP_IDS } from '../common/setup-guide';
+import { controller, param } from '../http/router';
 
 /** Setup Guide for organization admins: progress is read from real data; a step can be skipped (and un-skipped). */
-@Controller('api/v1/setup-guide')
 export class SetupGuideController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('org.workspace.manage', 'ORGANIZATION')
   get() {
     return this.db.tenant((tx) => setupGuide(tx, tenantId()));
   }
 
-  @Post('steps/:id/skip')
-  @HttpCode(200)
-  @RequirePermission('org.workspace.manage', 'ORGANIZATION')
-  skip(@Param('id') id: string, @Body() body: unknown) {
+  skip(id: string, body: unknown) {
     const { skipped } = parse(z.object({ skipped: z.boolean() }), body);
     if (!STEP_IDS.has(id)) throw new BadRequestException({ code: 'UNKNOWN_STEP', message: 'Unknown setup step' });
     return this.db.tenant(async (tx) => {
@@ -32,3 +26,9 @@ export class SetupGuideController {
     });
   }
 }
+
+/** Routes of SetupGuideController (Express). */
+export const SetupGuideRoutes = controller({ prefix: 'api/v1/setup-guide', create: (get) => new SetupGuideController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION' }, () => c.get());
+  r.post('steps/:id/skip', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.skip(param(req, 'id'), req.body));
+});

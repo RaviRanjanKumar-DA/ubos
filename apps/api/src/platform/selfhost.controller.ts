@@ -1,4 +1,5 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
+import { Logger } from '../common/logger';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { appendAudit } from '@ubos/database';
@@ -11,6 +12,7 @@ import { publicFetch } from '../common/ssrf';
 import { decrypt, encrypt } from '../auth/crypto';
 import { appVersion, edition, isSelfHosted, newSigningKey, readLicence, signLicence } from '../common/self-host';
 import { PlatformGuard } from './platform.controller';
+import { controller, param, uuid } from '../http/router';
 
 const Issue = z.object({
   customer: z.string().trim().min(2).max(120),
@@ -29,12 +31,9 @@ let latest: { version: string; checkedAt: Date } | null = null;
  * On a self-hosted install: its own licence, usage against it and whether a newer UBOS version is out. A self-hosted
  * install can never issue licences.
  */
-@Controller('platform/v1/selfhost')
-@UseGuards(PlatformGuard)
 export class SelfHostController {
   constructor(private db: DbService) {}
 
-  @Get()
   async status() {
     const p = this.db.platform;
     const e = edition();
@@ -51,7 +50,6 @@ export class SelfHostController {
     return { install, issuer: key ? { keyId: key.id, publicKey: key.publicKey } : null, licences: rows };
   }
 
-  @Post('signing-key')
   async createKey() {
     this.issuerOnly();
     const p = this.db.platform;
@@ -62,8 +60,7 @@ export class SelfHostController {
     return { keyId: row.id, publicKey: row.publicKey };
   }
 
-  @Post('licences')
-  async issue(@Body() body: unknown) {
+  async issue(body: unknown) {
     this.issuerOnly();
     rateLimit(`licence-issue:${ctx().platformUserId}`, 20);
     const input = parse(Issue, body);
@@ -81,8 +78,7 @@ export class SelfHostController {
   }
 
   /** The .env lines for the customer's server. */
-  @Get('licences/:id')
-  async one(@Param('id', ParseUUIDPipe) id: string) {
+  async one(id: string) {
     this.issuerOnly();
     const l = await this.db.platform.selfHostLicence.findUnique({ where: { id } });
     if (!l) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Licence not found' });
@@ -93,9 +89,7 @@ export class SelfHostController {
   }
 
   /** Marks a licence as revoked in this list. A licence works offline, so the customer's server is not changed by this. */
-  @Post('licences/:id/revoke')
-  @HttpCode(200)
-  async revoke(@Param('id', ParseUUIDPipe) id: string) {
+  async revoke(id: string) {
     this.issuerOnly();
     const r = await this.db.platform.selfHostLicence.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } });
     if (!r.count) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Licence not found or already revoked' });
@@ -116,10 +110,17 @@ export class SelfHostController {
   }
 }
 
+/** Routes of SelfHostController (Express). */
+export const SelfHostRoutes = controller({ prefix: 'platform/v1/selfhost', guards: [PlatformGuard], create: (get) => new SelfHostController(get(DbService)) }, (r, c) => {
+  r.get('', {}, () => c.status());
+  r.post('signing-key', {}, () => c.createKey());
+  r.post('licences', {}, (req) => c.issue(req.body));
+  r.get('licences/:id', {}, (req) => c.one(uuid(param(req, 'id'))));
+  r.post('licences/:id/revoke', { status: 200 }, (req) => c.revoke(uuid(param(req, 'id'))));
+});
+
 /** ubos.in tells self-hosted installs which version is newest. Only the version: no customer data comes in or goes out. */
-@Controller('public/selfhost')
 export class SelfHostReleaseController {
-  @Get('latest')
   latest() {
     rateLimit(`selfhost-latest:${ctx().ip ?? 'unknown'}`, 30);
     if (isSelfHosted()) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -127,9 +128,13 @@ export class SelfHostReleaseController {
   }
 }
 
+/** Routes of SelfHostReleaseController (Express). */
+export const SelfHostReleaseRoutes = controller({ prefix: 'public/selfhost', create: (get) => new SelfHostReleaseController() }, (r, c) => {
+  r.get('latest', {}, () => c.latest());
+});
+
 /** On a self-hosted install: once a day, asks UPDATE_CHECK_URL for the newest version (UPDATE_CHECK=off turns it off). */
-@Injectable()
-export class UpdateChecker implements OnModuleInit, OnModuleDestroy {
+export class UpdateChecker {
   private readonly log = new Logger('UpdateCheck');
   private timers: NodeJS.Timeout[] = [];
   onModuleInit() {

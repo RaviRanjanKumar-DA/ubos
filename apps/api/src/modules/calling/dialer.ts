@@ -1,10 +1,10 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, ParseUUIDPipe, Post, Put, Req, UnauthorizedException, Headers } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { DIALER_AGENT_STATUS, DIALER_LIMITS, LIVE_TENANT_STATUSES, abandonPct, afterAttempt, agentDayStart, dialerOpen, linesToDial, pickAgent, type AttemptStatus } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, contextStore, ctx, tenantId, type TenantInfo } from '../../common/context';
 import { parse } from '../../common/errors';
 import { isDevMode } from '../../common/env';
@@ -18,6 +18,7 @@ import { live } from '../../common/live';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
+import { controller, header, param, uuid } from '../../http/router';
 
 /** Tests only (never in production): dial at any hour. */
 const anyHour = () => isDevMode() && process.env.DIALER_ANY_HOUR === 'true';
@@ -40,13 +41,9 @@ const Setting = z.object({ url: z.string().trim().url().max(500).nullable(), key
  * rings customers for them and connects whoever answers to the caller who has waited longest. The caller then saves the
  * outcome on the usual campaign screen (the lead is already open for them), and goes back to waiting.
  */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class DialerController {
   constructor(private db: DbService) {}
 
-  @Get('dialer/settings')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
   settings() {
     return this.db.tenant(async (tx) => {
       const s = await tx.dialerSetting.findFirst();
@@ -55,9 +52,7 @@ export class DialerController {
   }
 
   /** The provider's endpoint and key (stored encrypted, never shown again). The key also signs the provider's call events. */
-  @Put('dialer/settings')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async save(@Body() body: unknown) {
+  async save(body: unknown) {
     const input = parse(Setting, body);
     if (input.url) {
       if (!input.url.startsWith('https://') && !isDevMode()) throw new BadRequestException({ code: 'HTTPS_ONLY', message: 'The dialer endpoint must use https' });
@@ -77,10 +72,7 @@ export class DialerController {
   }
 
   /** Start taking calls on a predictive campaign (or come back from a pause). */
-  @Post('call-campaigns/:id/dialer/start')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.update')
-  start(@Param('id', ParseUUIDPipe) id: string) {
+  start(id: string) {
     rateLimit(`dialer-start:${auth().userId}`, 30);
     return this.db.tenant(async (tx) => {
       const me = auth().userId;
@@ -107,9 +99,6 @@ export class DialerController {
     });
   }
 
-  @Post('dialer/pause')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.update')
   pause() {
     return this.db.tenant(async (tx) => {
       // A caller on a call stays on it; only waiting callers pause.
@@ -119,8 +108,6 @@ export class DialerController {
   }
 
   /** The caller's screen checks in every few seconds; an outcome saved after a call puts the caller back to waiting. */
-  @Get('dialer/me')
-  @RequirePermission('crm.lead.update')
   me() {
     return this.db.tenant(async (tx) => {
       const me = auth().userId;
@@ -141,9 +128,7 @@ export class DialerController {
   }
 
   /** Live view for the campaign's managers: callers, lines ringing, answer and abandon rates today. */
-  @Get('call-campaigns/:id/dialer')
-  @RequirePermission('crm.campaign.manage')
-  liveView(@Param('id', ParseUUIDPipe) id: string) {
+  liveView(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await tx.callCampaign.findUnique({ where: { id } });
       if (!c || !auth().accessibleWorkspaceIds.includes(c.workspaceId)) throw new NotFoundException({ code: 'CAMPAIGN_NOT_FOUND', message: 'Campaign not found' });
@@ -164,14 +149,23 @@ export class DialerController {
   }
 }
 
+/** Routes of DialerController (Express). */
+export const DialerRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new DialerController(get(DbService)) }, (r, c) => {
+  r.get('dialer/settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.settings());
+  r.put('dialer/settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
+  r.post('call-campaigns/:id/dialer/start', { perm: 'crm.lead.update', status: 200 }, (req) => c.start(uuid(param(req, 'id'))));
+  r.post('dialer/pause', { perm: 'crm.lead.update', status: 200 }, () => c.pause());
+  r.get('dialer/me', { perm: 'crm.lead.update' }, () => c.me());
+  r.get('call-campaigns/:id/dialer', { perm: 'crm.campaign.manage' }, (req) => c.liveView(uuid(param(req, 'id'))));
+});
+
 /**
  * Places the calls (DIALER_TICK_MS, default 2 s). Per predictive campaign with callers waiting: how many lines to ring
  * comes from linesToDial (answer rate, pacing, abandon limit). Leads skipped: closed, no mobile, said no to calls, not
  * in the callers' reach. Inside calling hours only; a sandbox never dials. Callers whose screen stopped checking in are
  * paused, so nobody is connected to an empty desk.
  */
-@Injectable()
-export class DialerService implements OnModuleInit, OnModuleDestroy {
+export class DialerService {
   private readonly log = new Logger('Dialer');
   private timer: NodeJS.Timeout | null = null;
   private busy = false;
@@ -295,13 +289,10 @@ const Event = z.object({
  * answered at once with where to connect the call: the free caller's number, or hang up (no caller free = abandoned,
  * counted against the abandon limit). "ended" closes the attempt.
  */
-@Controller('public/dialer/:org/:id')
 export class DialerEventsController {
   constructor(private db: DbService) {}
 
-  @Post()
-  @HttpCode(200)
-  async event(@Param('org') org: string, @Param('id') id: string, @Req() req: Request & { rawBody?: Buffer }, @Headers('x-ubos-signature') sig: string | undefined, @Body() body: unknown) {
+  async event(org: string, id: string, req: Request & { rawBody?: Buffer }, sig: string | undefined, body: unknown) {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return asTenant(this.db, org, async (t) => {
       rateLimit(`dialer-ip:${ctx().ip ?? 'unknown'}`, 600);
@@ -377,3 +368,8 @@ export class DialerEventsController {
     });
   }
 }
+
+/** Routes of DialerEventsController (Express). */
+export const DialerEventsRoutes = controller({ prefix: 'public/dialer/:org/:id', create: (get) => new DialerEventsController(get(DbService)) }, (r, c) => {
+  r.post('', { status: 200 }, (req) => c.event(param(req, 'org'), param(req, 'id'), req, header(req, 'x-ubos-signature'), req.body));
+});

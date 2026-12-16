@@ -1,22 +1,20 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, Put } from '@nestjs/common';
+import { NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { MCP_SCOPES, type McpScope } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { onlyKind, resourceFor } from './oauth';
+import { controller, param } from '../../http/router';
 
 const Settings = z.object({ mcpEnabled: z.boolean().optional(), mcpAllowWrite: z.boolean().optional() });
 const view = (g: { id: string; clientName: string; scopes: string[]; createdAt: Date; lastUsedAt: Date | null; calls: number }) =>
   ({ id: g.id, client: g.clientName, scopes: g.scopes.map((s) => ({ value: s, label: MCP_SCOPES[s as McpScope] ?? s })), createdAt: g.createdAt, lastUsedAt: g.lastUsedAt, calls: g.calls });
 
 /** AI assistants (6.8): my connections, and the organization switch and all connections for admins. */
-@Controller('api/v1/ai-connections')
 export class AiConnectionsController {
   constructor(private db: DbService) {}
 
-  @Get('me')
   mine() {
     return this.db.tenant(async (tx) => {
       const s = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
@@ -25,8 +23,7 @@ export class AiConnectionsController {
     });
   }
 
-  @Delete('me/:id')
-  revokeMine(@Param('id') id: string) {
+  revokeMine(id: string) {
     return this.db.tenant(async (tx) => {
       const g = await tx.mcpGrant.findFirst({ where: { id, userId: auth().userId, revokedAt: null, ...onlyKind(ctx().tenant!.slug, 'mcp') } });
       if (!g) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -36,8 +33,6 @@ export class AiConnectionsController {
     });
   }
 
-  @Get()
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
   all() {
     return this.db.tenant(async (tx) => {
       const s = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
@@ -48,9 +43,7 @@ export class AiConnectionsController {
   }
 
   /** Switching assistants off also ends every connection at once. */
-  @Put('settings')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  save(@Body() body: unknown) {
+  save(body: unknown) {
     const input = parse(Settings, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } });
@@ -62,9 +55,7 @@ export class AiConnectionsController {
     });
   }
 
-  @Delete(':id')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  revoke(@Param('id') id: string) {
+  revoke(id: string) {
     return this.db.tenant(async (tx) => {
       const g = await tx.mcpGrant.findFirst({ where: { id, revokedAt: null, ...onlyKind(ctx().tenant!.slug, 'mcp') } });
       if (!g) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -74,3 +65,12 @@ export class AiConnectionsController {
     });
   }
 }
+
+/** Routes of AiConnectionsController (Express). */
+export const AiConnectionsRoutes = controller({ prefix: 'api/v1/ai-connections', create: (get) => new AiConnectionsController(get(DbService)) }, (r, c) => {
+  r.get('me', {}, () => c.mine());
+  r.delete('me/:id', {}, (req) => c.revokeMine(param(req, 'id')));
+  r.get('', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.all());
+  r.put('settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
+  r.delete(':id', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.revoke(param(req, 'id')));
+});

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Ip, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
 import { z } from 'zod';
 import { signersDue, validSignatureImage } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
@@ -13,6 +13,7 @@ import { keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { signLink } from './contracts.controller';
+import { controller, header, param } from '../../http/router';
 
 const Sign = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
@@ -32,12 +33,10 @@ const mask = (e: string) => { const [u, d] = e.split('@'); return `${u.slice(0, 
  * Public signing page API (/sign/v1/:org/:token). The token in the emailed link identifies one signer; signing needs a
  * one-time code sent to that signer's email. Every step is recorded with time, IP and browser for the certificate.
  */
-@Controller('sign/v1/:org/:token')
 export class SigningController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
-  @Get()
-  view(@Param('org') org: string, @Param('token') token: string, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+  view(org: string, token: string, ip: string, ua?: string) {
     return this.withSigner(org, token, async (tx, s, c) => {
       if (!s.viewedAt && c.status === 'sent') {
         await tx.contractSigner.update({ where: { id: s.id }, data: { viewedAt: new Date(), status: s.status === 'sent' ? 'viewed' : s.status } });
@@ -60,9 +59,7 @@ export class SigningController {
   }
 
   /** Emails a 6-digit code to this signer. */
-  @Post('code')
-  @HttpCode(200)
-  code(@Param('org') org: string, @Param('token') token: string, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+  code(org: string, token: string, ip: string, ua?: string) {
     return this.withSigner(org, token, async (tx, s, c) => {
       rateLimit(`sign-code:${s.id}`, 3);
       rateLimit(`sign-code-ip:${ip}`, 10);
@@ -76,9 +73,7 @@ export class SigningController {
     });
   }
 
-  @Post('sign')
-  @HttpCode(200)
-  async sign(@Param('org') org: string, @Param('token') token: string, @Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+  async sign(org: string, token: string, body: unknown, ip: string, ua?: string) {
     const input = parse(Sign, body);
     if (input.signatureType === 'drawn' && !validSignatureImage(input.image ?? '')) throw new BadRequestException({ code: 'NO_SIGNATURE', message: 'Draw your signature in the box' });
     if (input.signatureType === 'typed' && !input.typedName) throw new BadRequestException({ code: 'NO_SIGNATURE', message: 'Type your full name as your signature' });
@@ -132,9 +127,7 @@ export class SigningController {
     return { signed: true, completed: out.completed };
   }
 
-  @Post('decline')
-  @HttpCode(200)
-  decline(@Param('org') org: string, @Param('token') token: string, @Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+  decline(org: string, token: string, body: unknown, ip: string, ua?: string) {
     const { reason } = parse(Decline, body);
     return this.withSigner(org, token, async (tx, s, c) => {
       await this.assertCanSign(tx, s, c);
@@ -175,3 +168,11 @@ export class SigningController {
     return tx.contractEvent.create({ data: { tenantId: ctx().tenant!.id, contractId, signerId, kind, ip, userAgent: ua?.slice(0, 300) ?? null, data: (data ?? {}) as Prisma.InputJsonValue } });
   }
 }
+
+/** Routes of SigningController (Express). */
+export const SigningRoutes = controller({ prefix: 'sign/v1/:org/:token', create: (get) => new SigningController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('', {}, (req) => c.view(param(req, 'org'), param(req, 'token'), req.ip as string, header(req, 'user-agent')));
+  r.post('code', { status: 200 }, (req) => c.code(param(req, 'org'), param(req, 'token'), req.ip as string, header(req, 'user-agent')));
+  r.post('sign', { status: 200 }, (req) => c.sign(param(req, 'org'), param(req, 'token'), req.body, req.ip as string, header(req, 'user-agent')));
+  r.post('decline', { status: 200 }, (req) => c.decline(param(req, 'org'), param(req, 'token'), req.body, req.ip as string, header(req, 'user-agent')));
+});

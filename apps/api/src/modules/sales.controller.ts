@@ -1,8 +1,7 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
@@ -13,6 +12,7 @@ import { emitEvent } from '../common/events';
 import { BASE_CURRENCY, formatMoney, fromInrPaise, toInrPaise } from '@ubos/shared';
 import { assertCurrency, rateFor } from '../common/currency';
 import { applyBundles, approvalLimit, cleanTiers, discountLimit, nextTier, ownDiscountPct, priceByRules, MAX_BUNDLE_ITEMS, type BundleRule, type PriceTier } from '@ubos/shared';
+import { controller, param, query } from '../http/router';
 
 const Paise = z.number().int().min(0).max(10_000_000_000);
 const ProductBody = z.object({
@@ -62,16 +62,12 @@ function tiersOrThrow(raw: unknown, listPricePaise: number) {
 
 
 /** Products & packages, price lists and quotes (from a lead), with discount approval. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class SalesController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
   // ── Products & packages ──
 
-  @Get('products')
-  @RequirePermission('crm.lead.view')
-  products(@Query() query: unknown) {
+  products(query: unknown) {
     const q = parse(ByWs, query);
     const ws = this.ws(q.workspaceId);
     return this.db.tenant(async (tx) => {
@@ -80,9 +76,7 @@ export class SalesController {
     });
   }
 
-  @Post('products')
-  @RequirePermission('crm.product.manage')
-  createProduct(@Body() body: unknown) {
+  createProduct(body: unknown) {
     const input = parse(ProductBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -96,9 +90,7 @@ export class SalesController {
     });
   }
 
-  @Patch('products/:id')
-  @RequirePermission('crm.product.manage')
-  updateProduct(@Param('id') id: string, @Body() body: unknown) {
+  updateProduct(id: string, body: unknown) {
     const input = parse(ProductPatch, body);
     return this.db.tenant(async (tx) => {
       const p = await tx.package.findUnique({ where: { id } });
@@ -117,17 +109,13 @@ export class SalesController {
 
   // ── Price lists ──
 
-  @Get('price-lists')
-  @RequirePermission('crm.lead.view')
-  priceLists(@Query() query: unknown) {
+  priceLists(query: unknown) {
     const q = parse(ByWs, query);
     const ws = this.ws(q.workspaceId);
     return this.db.tenant((tx) => tx.priceList.findMany({ where: { workspaceId: ws, isArchived: q.archived === 'true' }, include: { items: true }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }] }));
   }
 
-  @Post('price-lists')
-  @RequirePermission('crm.product.manage')
-  createPriceList(@Body() body: unknown) {
+  createPriceList(body: unknown) {
     const input = parse(PriceListBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -147,9 +135,7 @@ export class SalesController {
     });
   }
 
-  @Put('price-lists/:id')
-  @RequirePermission('crm.product.manage')
-  updatePriceList(@Param('id') id: string, @Body() body: unknown) {
+  updatePriceList(id: string, body: unknown) {
     const input = parse(PriceListPatch, body);
     return this.db.tenant(async (tx) => {
       const pl = await tx.priceList.findUnique({ where: { id }, include: { items: true } });
@@ -175,17 +161,13 @@ export class SalesController {
 
   // ── Bundles (5.17) ──
 
-  @Get('bundles')
-  @RequirePermission('crm.lead.view')
-  bundles(@Query() query: unknown) {
+  bundles(query: unknown) {
     const q = parse(ByWs, query);
     const ws = this.ws(q.workspaceId);
     return this.db.tenant((tx) => tx.bundle.findMany({ where: { workspaceId: ws, isArchived: q.archived === 'true' }, orderBy: { name: 'asc' } }));
   }
 
-  @Post('bundles')
-  @RequirePermission('crm.product.manage')
-  createBundle(@Body() body: unknown) {
+  createBundle(body: unknown) {
     const input = parse(BundleBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -197,9 +179,7 @@ export class SalesController {
     });
   }
 
-  @Patch('bundles/:id')
-  @RequirePermission('crm.product.manage')
-  updateBundle(@Param('id') id: string, @Body() body: unknown) {
+  updateBundle(id: string, body: unknown) {
     const input = parse(BundlePatch, body);
     return this.db.tenant(async (tx) => {
       const b = await tx.bundle.findUnique({ where: { id } });
@@ -212,9 +192,7 @@ export class SalesController {
     });
   }
 
-  @Put('workspaces/:id/quote-settings')
-  @RequirePermission('crm.product.manage')
-  quoteSettings(@Param('id') id: string, @Body() body: unknown) {
+  quoteSettings(id: string, body: unknown) {
     const input = parse(QuoteSettings, body);
     this.assertManage(id);
     return this.db.tenant(async (tx) => {
@@ -226,9 +204,7 @@ export class SalesController {
     });
   }
 
-  @Get('workspaces/:id/quote-settings')
-  @RequirePermission('crm.lead.view')
-  getQuoteSettings(@Param('id') id: string) {
+  getQuoteSettings(id: string) {
     return this.db.tenant(async (tx) => {
       const ws = await tx.workspace.findUnique({ where: { id }, select: { quoteMaxDiscountPct: true, quoteTerms: true } });
       if (!ws) throw new NotFoundException({ code: 'WORKSPACE_NOT_FOUND', message: 'Business line not found' });
@@ -238,9 +214,7 @@ export class SalesController {
 
   // ── Quotes ──
 
-  @Get('leads/:id/quotes')
-  @RequirePermission('crm.lead.view')
-  leadQuotes(@Param('id') id: string) {
+  leadQuotes(id: string) {
     return this.db.tenant(async (tx) => {
       await this.lead(tx, id, 'crm.lead.view');
       const quotes = await tx.quote.findMany({ where: { leadId: id }, include: { items: { orderBy: { position: 'asc' } } }, orderBy: { createdAt: 'desc' } });
@@ -249,9 +223,7 @@ export class SalesController {
     });
   }
 
-  @Get('quotes/:id')
-  @RequirePermission('crm.lead.view')
-  quote(@Param('id') id: string) {
+  quote(id: string) {
     return this.db.tenant(async (tx) => {
       const q = await tx.quote.findUnique({ where: { id }, include: { items: { orderBy: { position: 'asc' } } } });
       if (!q) throw new NotFoundException({ code: 'QUOTE_NOT_FOUND', message: 'Quote not found' });
@@ -266,9 +238,7 @@ export class SalesController {
     });
   }
 
-  @Post('leads/:id/quotes')
-  @RequirePermission('crm.quote.manage')
-  createQuote(@Param('id') leadId: string, @Body() body: unknown) {
+  createQuote(leadId: string, body: unknown) {
     const input = parse(QuoteBody, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'crm.quote.manage');
@@ -292,9 +262,7 @@ export class SalesController {
   }
 
   /** The quote editor asks this while you type: prices by the rules, whether approval is needed, and what to suggest. Saves nothing. */
-  @Post('leads/:id/quotes/preview')
-  @RequirePermission('crm.quote.manage')
-  previewQuote(@Param('id') leadId: string, @Body() body: unknown) {
+  previewQuote(leadId: string, body: unknown) {
     const input = parse(QuoteBody.extend({ items: z.array(QuoteItemIn).max(100) }), body);
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'crm.quote.manage');
@@ -306,9 +274,7 @@ export class SalesController {
     });
   }
 
-  @Put('quotes/:id')
-  @RequirePermission('crm.quote.manage')
-  updateQuote(@Param('id') id: string, @Body() body: unknown) {
+  updateQuote(id: string, body: unknown) {
     const input = parse(QuoteBody, body);
     return this.db.tenant(async (tx) => {
       const q = await this.editableQuote(tx, id);
@@ -330,9 +296,7 @@ export class SalesController {
   }
 
   /** Send to the customer — or, when the discount is beyond the limit, ask a manager first. */
-  @Post('quotes/:id/send')
-  @RequirePermission('crm.quote.manage')
-  send(@Param('id') id: string, @Body() body: unknown) {
+  send(id: string, body: unknown) {
     const input = parse(Send, body ?? {});
     return this.db.tenant(async (tx) => {
       const q = await this.editableQuote(tx, id);
@@ -369,9 +333,7 @@ export class SalesController {
   }
 
   /** Customer said yes: optionally marks the lead won, which starts the after-sale process. */
-  @Post('quotes/:id/accept')
-  @RequirePermission('crm.quote.manage')
-  accept(@Param('id') id: string, @Body() body: unknown) {
+  accept(id: string, body: unknown) {
     const input = parse(Accept, body ?? {});
     return this.db.tenant(async (tx) => {
       const q = await this.quoteInScope(tx, id);
@@ -395,9 +357,7 @@ export class SalesController {
     });
   }
 
-  @Post('quotes/:id/reject')
-  @RequirePermission('crm.quote.manage')
-  reject(@Param('id') id: string, @Body() body: unknown) {
+  reject(id: string, body: unknown) {
     const input = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const q = await this.quoteInScope(tx, id);
@@ -604,3 +564,26 @@ export class SalesController {
     return out.filter((x) => { const k = `${x.kind === 'tier' ? 'tier' : 'add'}:${x.packageId}`; if (seen.has(k) || (x.kind !== 'tier' && inQuote.has(x.packageId))) return false; seen.add(k); return true; }).slice(0, 6);
   }
 }
+
+/** Routes of SalesController (Express). */
+export const SalesRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new SalesController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('products', { perm: 'crm.lead.view' }, (req) => c.products(query(req)));
+  r.post('products', { perm: 'crm.product.manage' }, (req) => c.createProduct(req.body));
+  r.patch('products/:id', { perm: 'crm.product.manage' }, (req) => c.updateProduct(param(req, 'id'), req.body));
+  r.get('price-lists', { perm: 'crm.lead.view' }, (req) => c.priceLists(query(req)));
+  r.post('price-lists', { perm: 'crm.product.manage' }, (req) => c.createPriceList(req.body));
+  r.put('price-lists/:id', { perm: 'crm.product.manage' }, (req) => c.updatePriceList(param(req, 'id'), req.body));
+  r.get('bundles', { perm: 'crm.lead.view' }, (req) => c.bundles(query(req)));
+  r.post('bundles', { perm: 'crm.product.manage' }, (req) => c.createBundle(req.body));
+  r.patch('bundles/:id', { perm: 'crm.product.manage' }, (req) => c.updateBundle(param(req, 'id'), req.body));
+  r.put('workspaces/:id/quote-settings', { perm: 'crm.product.manage' }, (req) => c.quoteSettings(param(req, 'id'), req.body));
+  r.get('workspaces/:id/quote-settings', { perm: 'crm.lead.view' }, (req) => c.getQuoteSettings(param(req, 'id')));
+  r.get('leads/:id/quotes', { perm: 'crm.lead.view' }, (req) => c.leadQuotes(param(req, 'id')));
+  r.get('quotes/:id', { perm: 'crm.lead.view' }, (req) => c.quote(param(req, 'id')));
+  r.post('leads/:id/quotes', { perm: 'crm.quote.manage' }, (req) => c.createQuote(param(req, 'id'), req.body));
+  r.post('leads/:id/quotes/preview', { perm: 'crm.quote.manage' }, (req) => c.previewQuote(param(req, 'id'), req.body));
+  r.put('quotes/:id', { perm: 'crm.quote.manage' }, (req) => c.updateQuote(param(req, 'id'), req.body));
+  r.post('quotes/:id/send', { perm: 'crm.quote.manage' }, (req) => c.send(param(req, 'id'), req.body));
+  r.post('quotes/:id/accept', { perm: 'crm.quote.manage' }, (req) => c.accept(param(req, 'id'), req.body));
+  r.post('quotes/:id/reject', { perm: 'crm.quote.manage' }, (req) => c.reject(param(req, 'id'), req.body));
+});

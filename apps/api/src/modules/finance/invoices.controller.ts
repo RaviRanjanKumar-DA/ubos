@@ -1,15 +1,15 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { BASE_CURRENCY, formatMoney, toInrPaise, computeInvoice, financialYear, GST_RATES_BP, GST_STATES, validGstin } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate } from '../../common/ist';
 import { activity } from '../../common/lead-ops';
 import { recordInvoicePayment } from './invoice-payments';
 import { scopeFilter } from '../../common/scope';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'finance.invoice.view', WORK = 'finance.invoice.manage', ISSUE = 'finance.invoice.issue', SETUP = 'finance.settings';
 const Gstin = z.string().trim().toUpperCase().refine(validGstin, 'That GSTIN is not valid');
@@ -52,8 +52,6 @@ export async function draftInvoice(db: DbService, tx: Tx, lead: { id: string; wo
 }
 
 /** GST invoices. Once issued an invoice cannot be edited; it can only be cancelled with a reason, and its number is never reused. */
-@Controller('api/v1')
-@RequireFeature('module.finance')
 export class InvoicesController {
   constructor(private db: DbService) {}
 
@@ -74,16 +72,12 @@ export class InvoicesController {
     return inv;
   }
 
-  @Get('billing-profile')
-  @RequirePermission(VIEW)
   getProfile() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => ({ states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[SETUP], profile: await this.profile(tx, ws) }));
   }
 
-  @Put('billing-profile')
-  @RequirePermission(SETUP)
-  saveProfile(@Body() body: unknown) {
+  saveProfile(body: unknown) {
     const input = parse(Profile, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -112,9 +106,7 @@ export class InvoicesController {
     return draftInvoice(this.db, tx, lead, input, quoteId);
   }
 
-  @Post('invoices')
-  @RequirePermission(WORK)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const { leadId, ...rest } = parse(z.object({ leadId: z.string().uuid() }).merge(Details), body);
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await scopeFilter(tx, WORK as never)] } });
@@ -123,9 +115,7 @@ export class InvoicesController {
     });
   }
 
-  @Post('invoices/from-quote/:quoteId')
-  @RequirePermission(WORK)
-  fromQuote(@Param('quoteId') quoteId: string) {
+  fromQuote(quoteId: string) {
     return this.db.tenant(async (tx) => {
       const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: 'asc' } } } });
       const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await scopeFilter(tx, WORK as never)] } }) : null;
@@ -142,9 +132,7 @@ export class InvoicesController {
     });
   }
 
-  @Put('invoices/:id')
-  @RequirePermission(WORK)
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Details, body);
     return this.db.tenant(async (tx) => {
       const inv = await this.find(tx, id, WORK);
@@ -160,10 +148,7 @@ export class InvoicesController {
   }
 
   /** Numbers run without gaps per prefix and financial year: taken under a lock, inside the same transaction as the issue. */
-  @Post('invoices/:id/issue')
-  @HttpCode(200)
-  @RequirePermission(ISSUE)
-  issue(@Param('id') id: string) {
+  issue(id: string) {
     return this.db.tenant(async (tx) => {
       const inv = await this.find(tx, id, ISSUE);
       if (inv.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'This invoice has already been issued' });
@@ -188,10 +173,7 @@ export class InvoicesController {
     });
   }
 
-  @Post('invoices/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission(ISSUE)
-  cancel(@Param('id') id: string, @Body() body: unknown) {
+  cancel(id: string, body: unknown) {
     const { reason } = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const inv = await this.find(tx, id, ISSUE);
@@ -205,9 +187,7 @@ export class InvoicesController {
   }
 
   /** Records money against an issued invoice. It also counts towards any process running on the lead. */
-  @Post('invoices/:id/payments')
-  @RequirePermission(WORK)
-  pay(@Param('id') id: string, @Body() body: unknown) {
+  pay(id: string, body: unknown) {
     const input = parse(Pay, body);
     return this.db.tenant(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
@@ -231,9 +211,7 @@ export class InvoicesController {
     return {};
   }
 
-  @Get('invoices')
-  @RequirePermission(VIEW)
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQ, query);
     return this.db.tenant(async (tx) => {
       const scope = { lead: await scopeFilter(tx, VIEW as never) };
@@ -245,11 +223,7 @@ export class InvoicesController {
     });
   }
 
-  @Get('invoices/register.csv')
-  @RequirePermission(VIEW)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="sales-register.csv"')
-  register(@Query() query: unknown) {
+  register(query: unknown) {
     const q = parse(RegQ, query);
     return this.db.tenant(async (tx) => {
       const from = new Date(`${q.from}T00:00:00+05:30`), to = new Date(new Date(`${q.to}T00:00:00+05:30`).getTime() + 86_400_000);
@@ -260,9 +234,7 @@ export class InvoicesController {
     });
   }
 
-  @Get('invoices/:id')
-  @RequirePermission(VIEW)
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => {
       const inv = await this.find(tx, id, VIEW);
       const [draftSeller, payments, c] = await Promise.all([
@@ -274,9 +246,23 @@ export class InvoicesController {
     });
   }
 
-  @Get('leads/:id/invoices')
-  @RequirePermission(VIEW)
-  forLead(@Param('id') id: string) {
+  forLead(id: string) {
     return this.db.tenant(async (tx) => tx.invoice.findMany({ where: { AND: [{ leadId: id }, { lead: await scopeFilter(tx, VIEW as never) }] }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, totalPaise: true, paidPaise: true, quoteId: true } }));
   }
 }
+
+/** Routes of InvoicesController (Express). */
+export const InvoicesRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new InvoicesController(get(DbService)) }, (r, c) => {
+  r.get('billing-profile', { perm: VIEW }, () => c.getProfile());
+  r.put('billing-profile', { perm: SETUP }, (req) => c.saveProfile(req.body));
+  r.post('invoices', { perm: WORK }, (req) => c.create(req.body));
+  r.post('invoices/from-quote/:quoteId', { perm: WORK }, (req) => c.fromQuote(param(req, 'quoteId')));
+  r.put('invoices/:id', { perm: WORK }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('invoices/:id/issue', { perm: ISSUE, status: 200 }, (req) => c.issue(param(req, 'id')));
+  r.post('invoices/:id/cancel', { perm: ISSUE, status: 200 }, (req) => c.cancel(param(req, 'id'), req.body));
+  r.post('invoices/:id/payments', { perm: WORK }, (req) => c.pay(param(req, 'id'), req.body));
+  r.get('invoices', { perm: VIEW }, (req) => c.list(query(req)));
+  r.get('invoices/register.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="sales-register.csv"' } }, (req) => c.register(query(req)));
+  r.get('invoices/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));
+  r.get('leads/:id/invoices', { perm: VIEW }, (req) => c.forLead(param(req, 'id')));
+});

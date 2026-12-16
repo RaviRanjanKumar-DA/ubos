@@ -1,12 +1,12 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { ADMIN_ROLE, DATA_SCOPES, PERMISSION_GROUPS, PERMISSION_KEYS, PERMISSIONS } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { assertCanGrant } from '../common/role-guards';
+import { controller, param } from '../http/router';
 
 const Grant = z.object({
   key: z.enum(PERMISSION_KEYS as [string, ...string[]]),
@@ -21,13 +21,10 @@ const RoleBody = z.object({
 });
 const CloneBody = z.object({ name: z.string().trim().min(2).max(60) });
 
-@Controller('api/v1')
 export class RolesController {
   constructor(private db: DbService) {}
 
   /** Permission catalogue for the role editor. */
-  @Get('permissions')
-  @RequirePermission('org.user.view')
   catalogue() {
     return {
       scopes: DATA_SCOPES,
@@ -38,8 +35,6 @@ export class RolesController {
     };
   }
 
-  @Get('roles')
-  @RequirePermission('org.user.view')
   list() {
     return this.db.tenant(async (tx) => {
       const roles = await tx.role.findMany({
@@ -53,9 +48,7 @@ export class RolesController {
     });
   }
 
-  @Post('roles')
-  @RequirePermission('org.role.manage', 'ORGANIZATION')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(RoleBody, body);
     assertCanGrant(input.grants);
     return this.db.tenant(async (tx) => {
@@ -67,9 +60,7 @@ export class RolesController {
     });
   }
 
-  @Put('roles/:id')
-  @RequirePermission('org.role.manage', 'ORGANIZATION')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(RoleBody, body);
     assertCanGrant(input.grants);
     return this.db.tenant(async (tx) => {
@@ -97,9 +88,7 @@ export class RolesController {
     });
   }
 
-  @Post('roles/:id/clone')
-  @RequirePermission('org.role.manage', 'ORGANIZATION')
-  clone(@Param('id') id: string, @Body() body: unknown) {
+  clone(id: string, body: unknown) {
     const { name } = parse(CloneBody, body);
     return this.db.tenant(async (tx) => {
       const src = await tx.role.findUnique({ where: { id }, include: { permissions: { include: { permission: true } } } });
@@ -114,9 +103,7 @@ export class RolesController {
     });
   }
 
-  @Delete('roles/:id')
-  @RequirePermission('org.role.manage', 'ORGANIZATION')
-  remove(@Param('id') id: string) {
+  remove(id: string) {
     return this.db.tenant(async (tx) => {
       const role = await this.editable(tx, id);
       const inUse = await tx.userRole.count({ where: { roleId: id } });
@@ -156,3 +143,13 @@ export class RolesController {
     });
   }
 }
+
+/** Routes of RolesController (Express). */
+export const RolesRoutes = controller({ prefix: 'api/v1', create: (get) => new RolesController(get(DbService)) }, (r, c) => {
+  r.get('permissions', { perm: 'org.user.view' }, () => c.catalogue());
+  r.get('roles', { perm: 'org.user.view' }, () => c.list());
+  r.post('roles', { perm: 'org.role.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.put('roles/:id', { perm: 'org.role.manage', minScope: 'ORGANIZATION' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('roles/:id/clone', { perm: 'org.role.manage', minScope: 'ORGANIZATION' }, (req) => c.clone(param(req, 'id'), req.body));
+  r.delete('roles/:id', { perm: 'org.role.manage', minScope: 'ORGANIZATION' }, (req) => c.remove(param(req, 'id')));
+});

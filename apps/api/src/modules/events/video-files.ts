@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '../../http/exceptions';
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Response } from 'express';
 import { storage } from '../../common/storage';

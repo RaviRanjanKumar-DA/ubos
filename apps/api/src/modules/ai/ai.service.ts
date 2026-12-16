@@ -1,5 +1,5 @@
 import { isDevMode } from '../../common/env';
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException } from '../../http/exceptions';
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiModel } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
@@ -20,7 +20,6 @@ export function istMonthStart(now = new Date()) {
  * Calls Claude with the organization's own key. Every reply is JSON that matches the schema given (structured output);
  * no prompt or reply text is kept, only a usage row (feature, tokens, status) for the monthly limit.
  */
-@Injectable()
 export class AiService {
   constructor(private db: DbService) {}
 

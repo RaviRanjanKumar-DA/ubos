@@ -1,4 +1,5 @@
-import { BadRequestException, HttpException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, HttpException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { randomUUID } from 'crypto';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import type { Tx } from '@ubos/database';
@@ -34,7 +35,6 @@ export function emailHtml(body: string, track: { slug: string; token: string } |
 }
 
 /** One person's connected Gmail or Outlook: mail with known customers comes into UBOS; everything else is never stored. */
-@Injectable()
 export class MailService {
   private readonly log = new Logger('Mail');
   constructor(private db: DbService) {}

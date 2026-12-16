@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Ip, NotFoundException, Param, Post, Put, Query, Req, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
 import type { Request } from 'express';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService } from '../../auth/jwt';
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import { chatUnread } from '../chat/chat.controller';
@@ -16,6 +16,7 @@ import { rateLimit } from '../integration-runtime';
 import { ingestCall } from './call-pipeline';
 import { mobileMeta } from './mobile-crm';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
+import { controller, header, param, query } from '../../http/router';
 
 const Pair = z.object({ org: z.string().trim().min(2).max(60), code: z.string().regex(/^\d{6}$/), deviceName: z.string().trim().min(1).max(60), platform: z.enum(['android', 'ios']).default('android'), appVersion: z.string().max(20).optional() });
 const PairApp = z.object({ token: z.string().min(20).max(2000), verifier: z.string().min(43).max(128), deviceName: z.string().trim().min(1).max(60), platform: z.enum(['android', 'ios']).default('android'), appVersion: z.string().max(20).optional() });
@@ -43,13 +44,10 @@ const MAX_RECORDING = 50 * 1024 * 1024;
  * Calls are idempotent by externalId; reconciliation returns what the server is missing; recordings upload in
  * resumable chunks (`Content-Range: bytes <start>-<end>/<total>`).
  */
-@Controller('mobile/v1')
 export class MobileController {
   constructor(private db: DbService, private jwt: JwtService) {}
 
-  @Post('pair')
-  @HttpCode(200)
-  async pair(@Body() body: unknown, @Ip() ip: string) {
+  async pair(body: unknown, ip: string) {
     const input = parse(Pair, body);
     rateLimit(`pair:${ip}`, 10);
     const t = await this.db.app.tenant.findUnique({ where: { slug: input.org.toLowerCase() } });
@@ -70,9 +68,7 @@ export class MobileController {
    * "Continue with Google / Microsoft" in the phone app: the browser hands the app a one-time token (5 minutes); the
    * app proves it started the sign-in with the secret behind the challenge it sent, and gets a device token.
    */
-  @Post('pair/app')
-  @HttpCode(200)
-  async pairApp(@Body() body: unknown, @Ip() ip: string) {
+  async pairApp(body: unknown, ip: string) {
     const input = parse(PairApp, body);
     rateLimit(`pair:${ip}`, 10);
     const bad = new UnauthorizedException({ code: 'SIGN_IN_EXPIRED', message: 'Sign-in expired, please try again' });
@@ -92,9 +88,7 @@ export class MobileController {
   }
 
   /** Sign out on the phone: the device token stops working at once (same as revoking it on the web). */
-  @Post('unpair')
-  @HttpCode(200)
-  unpair(@Headers('authorization') authz: string) {
+  unpair(authz: string) {
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
       await tx.device.update({ where: { id: d.id }, data: { revokedAt: new Date() } });
       await this.db.audit(tx, { actorType: 'tenant_user', actorId: d.userId, entity: 'device', entityId: d.id, action: 'device.revoked', newValue: { by: 'phone' } });
@@ -112,8 +106,7 @@ export class MobileController {
   }
 
   /** My leads (open), today's follow-ups and tasks, call outcomes and scripts, and phone calls requested from the web. */
-  @Get('sync')
-  sync(@Headers('authorization') authz: string, @Query('since') since?: string) {
+  sync(authz: string, since?: string) {
     return this.withDevice(authz, async (d) => this.db.tenant(async (tx) => {
       const now = new Date();
       const covering = (await tx.userCover.findMany({ where: { coverUserId: d.userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })).map((c) => c.userId);
@@ -162,9 +155,7 @@ export class MobileController {
     }));
   }
 
-  @Post('calls')
-  @HttpCode(200)
-  calls(@Headers('authorization') authz: string, @Body() body: unknown) {
+  calls(authz: string, body: unknown) {
     const input = parse(Batch, body);
     return this.withDevice(authz, async (d) => {
       const settings = await this.db.tenant((tx) => tx.organizationSetting.findFirst());
@@ -190,9 +181,7 @@ export class MobileController {
   }
 
   /** The phone sends the keys of its recent calls; the answer lists the ones UBOS does not have yet. */
-  @Post('calls/reconcile')
-  @HttpCode(200)
-  reconcile(@Headers('authorization') authz: string, @Body() body: unknown) {
+  reconcile(authz: string, body: unknown) {
     const input = parse(Reconcile, body);
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
       const have = new Set((await tx.call.findMany({ where: { externalId: { in: input.externalIds } }, select: { externalId: true } })).map((c) => c.externalId));
@@ -202,16 +191,14 @@ export class MobileController {
   }
 
   /** How much of a recording the server already has (to resume an interrupted upload). */
-  @Get('calls/:externalId/recording')
-  recordingStatus(@Headers('authorization') authz: string, @Param('externalId') externalId: string) {
+  recordingStatus(authz: string, externalId: string) {
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
       const call = await this.myCall(tx, d, externalId);
       return { status: call.recordingStatus, received: call.recordingStatus === 'ready' ? call.recordingBytes : await storage.partSize(this.key(d.tenantId, call.id)) };
     }));
   }
 
-  @Put('calls/:externalId/recording')
-  upload(@Headers('authorization') authz: string, @Param('externalId') externalId: string, @Headers('content-range') range: string | undefined, @Headers('content-type') type: string | undefined, @Req() req: Request) {
+  upload(authz: string, externalId: string, range: string | undefined, type: string | undefined, req: Request) {
     return this.withDevice(authz, async (d) => {
       const m = (range ?? '').match(/^bytes (\d+)-(\d+)\/(\d+)$/);
       if (!m) throw new BadRequestException({ code: 'RANGE_REQUIRED', message: 'Send Content-Range: bytes <start>-<end>/<total>' });
@@ -235,9 +222,7 @@ export class MobileController {
     });
   }
 
-  @Post('heartbeat')
-  @HttpCode(200)
-  heartbeat(@Headers('authorization') authz: string, @Body() body: unknown) {
+  heartbeat(authz: string, body: unknown) {
     const input = parse(z.object({ appVersion: z.string().max(20).optional(), pending: z.number().int().min(0).max(100_000).optional() }), body ?? {});
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
       await tx.device.update({ where: { id: d.id }, data: { lastSeenAt: new Date(), ...(input.appVersion ? { appVersion: input.appVersion } : {}), ...(input.pending !== undefined ? { pendingCalls: input.pending } : {}) } });
@@ -257,6 +242,19 @@ export class MobileController {
 
   private withDevice<T>(authz: string | undefined, fn: (d: DeviceInfo) => Promise<T>): Promise<T> { return withDevice(this.db, authz, fn); }
 }
+
+/** Routes of MobileController (Express). */
+export const MobileRoutes = controller({ prefix: 'mobile/v1', create: (get) => new MobileController(get(DbService), get(JwtService)) }, (r, c) => {
+  r.post('pair', { status: 200 }, (req) => c.pair(req.body, req.ip as string));
+  r.post('pair/app', { status: 200 }, (req) => c.pairApp(req.body, req.ip as string));
+  r.post('unpair', { status: 200 }, (req) => c.unpair(header(req, 'authorization')));
+  r.get('sync', {}, (req) => c.sync(header(req, 'authorization'), query(req, 'since')));
+  r.post('calls', { status: 200 }, (req) => c.calls(header(req, 'authorization'), req.body));
+  r.post('calls/reconcile', { status: 200 }, (req) => c.reconcile(header(req, 'authorization'), req.body));
+  r.get('calls/:externalId/recording', {}, (req) => c.recordingStatus(header(req, 'authorization'), param(req, 'externalId')));
+  r.put('calls/:externalId/recording', {}, (req) => c.upload(header(req, 'authorization'), param(req, 'externalId'), header(req, 'content-range'), header(req, 'content-type'), req));
+  r.post('heartbeat', { status: 200 }, (req) => c.heartbeat(header(req, 'authorization'), req.body));
+});
 
 export interface DeviceInfo { id: string; tenantId: string; userId: string }
 

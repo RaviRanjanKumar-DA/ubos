@@ -1,10 +1,9 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Ip, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { EVENT_KINDS, EVENT_MODES, EVENT_STATUSES, eventReminderStage, REGISTRATION_MESSAGES, registrationState, slugify } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { intakeLead } from '../../common/lead-intake';
@@ -14,6 +13,7 @@ import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit, readConfig } from '../integration-runtime';
 import { razorpay } from '../finance/payment-links';
 import { eventUrl, holdUntil, noteConfirmed, rupees, seatsTaken, ticketMail, ticketUrl } from './event-core';
+import { controller, param, query } from '../../http/router';
 
 const MANAGE = 'events.manage', DOOR = 'events.checkin';
 const Iso = z.string().datetime({ offset: true }).transform((v) => new Date(v));
@@ -69,8 +69,6 @@ async function ticketPayLink(db: DbService, e: EventRow, r: RegRow, token: strin
 }
 
 /** Workshops, webinars and classes of a business line: registrations, payments and check-in. Archived, never deleted. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class EventsController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
@@ -107,8 +105,6 @@ export class EventsController {
     if (i.startsAt && i.closesAt && i.closesAt > i.startsAt) throw new BadRequestException({ code: 'BAD_TIMES', message: 'Registration must close before the event starts' });
   }
 
-  @Get('events/options')
-  @RequirePermission(DOOR)
   options() {
     return this.db.tenant(async (tx) => ({
       kinds: Object.entries(EVENT_KINDS).map(([value, label]) => ({ value, label })), modes: Object.entries(EVENT_MODES).map(([value, label]) => ({ value, label })),
@@ -116,9 +112,7 @@ export class EventsController {
     }));
   }
 
-  @Get('events')
-  @RequirePermission(DOOR)
-  list(@Query('when') when?: string) {
+  list(when?: string) {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -129,9 +123,7 @@ export class EventsController {
     });
   }
 
-  @Post('events')
-  @RequirePermission(MANAGE)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(EventInput, body);
     const ws = this.ws();
     this.validate(input);
@@ -149,9 +141,7 @@ export class EventsController {
     });
   }
 
-  @Get('events/:id')
-  @RequirePermission(DOOR)
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => {
       const e = await this.find(tx, id);
       const st = (await this.stats(tx, [id])).get(id)!;
@@ -159,9 +149,7 @@ export class EventsController {
     });
   }
 
-  @Patch('events/:id')
-  @RequirePermission(MANAGE)
-  async update(@Param('id') id: string, @Body() body: unknown) {
+  async update(id: string, body: unknown) {
     const input = parse(EventInput.partial(), body);
     const out = await this.db.tenant(async (tx) => {
       const e = await this.find(tx, id);
@@ -193,10 +181,7 @@ export class EventsController {
     return { ...out.saved, url: eventUrl(ctx().tenant!.slug, out.saved.slug), cancelledNotified: out.tell.length };
   }
 
-  @Post('events/:id/archive')
-  @HttpCode(200)
-  @RequirePermission(MANAGE)
-  archive(@Param('id') id: string) {
+  archive(id: string) {
     return this.db.tenant(async (tx) => {
       const e = await this.find(tx, id);
       await tx.event.update({ where: { id }, data: { isArchived: true, status: e.status === 'published' ? 'completed' : e.status } });
@@ -205,9 +190,7 @@ export class EventsController {
     });
   }
 
-  @Get('events/:id/registrations')
-  @RequirePermission(DOOR)
-  registrations(@Param('id') id: string, @Query('q') q?: string) {
+  registrations(id: string, q?: string) {
     return this.db.tenant(async (tx) => {
       await this.find(tx, id);
       const text = q?.trim() ? { OR: [{ name: { contains: q.trim(), mode: 'insensitive' as const } }, { mobile: { contains: q.trim() } }, { email: { contains: q.trim().toLowerCase() } }] } : {};
@@ -218,9 +201,7 @@ export class EventsController {
   }
 
   /** A walk-in or phone registration added by staff: confirmed at once (with any money collected at the door). */
-  @Post('events/:id/registrations')
-  @RequirePermission(DOOR)
-  async addRegistration(@Param('id') id: string, @Body() body: unknown) {
+  async addRegistration(id: string, body: unknown) {
     const input = parse(WalkIn, body);
     const made = await this.db.tenant(async (tx) => {
       const e = await this.find(tx, id);
@@ -243,10 +224,7 @@ export class EventsController {
   }
 
   /** Check-in by the scanned QR code (the ticket link) or the code under it. */
-  @Post('events/:id/check-in')
-  @HttpCode(200)
-  @RequirePermission(DOOR)
-  scan(@Param('id') id: string, @Body() body: unknown) {
+  scan(id: string, body: unknown) {
     const { code } = parse(Code, body);
     return this.db.tenant(async (tx) => {
       await this.find(tx, id);
@@ -256,10 +234,7 @@ export class EventsController {
     });
   }
 
-  @Post('event-registrations/:id/check-in')
-  @HttpCode(200)
-  @RequirePermission(DOOR)
-  checkInOne(@Param('id') id: string) {
+  checkInOne(id: string) {
     return this.db.tenant(async (tx) => this.checkIn(tx, await this.reg(tx, id)));
   }
 
@@ -274,10 +249,7 @@ export class EventsController {
     return { ...staffView(done), already: false };
   }
 
-  @Post('event-registrations/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission(MANAGE)
-  cancel(@Param('id') id: string) {
+  cancel(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await this.reg(tx, id);
       if (r.status === 'cancelled') return staffView(r);
@@ -288,10 +260,7 @@ export class EventsController {
   }
 
   /** Money collected outside the payment link (cash, UPI at the door): the ticket is confirmed. */
-  @Post('event-registrations/:id/mark-paid')
-  @HttpCode(200)
-  @RequirePermission(MANAGE)
-  async markPaid(@Param('id') id: string, @Body() body: unknown) {
+  async markPaid(id: string, body: unknown) {
     const input = parse(MarkPaid, body);
     const out = await this.db.tenant(async (tx) => {
       const r = await this.reg(tx, id);
@@ -306,10 +275,7 @@ export class EventsController {
   }
 
   /** Emails the ticket again (staff never see the link itself). */
-  @Post('event-registrations/:id/resend')
-  @HttpCode(200)
-  @RequirePermission(DOOR)
-  async resend(@Param('id') id: string) {
+  async resend(id: string) {
     const r = await this.db.tenant((tx) => this.reg(tx, id));
     if (!r.email) throw new BadRequestException({ code: 'NO_EMAIL', message: 'This person has no email address' });
     if (r.status === 'cancelled') throw new BadRequestException({ code: 'REGISTRATION_CANCELLED', message: 'This registration was cancelled' });
@@ -320,8 +286,24 @@ export class EventsController {
   }
 }
 
+/** Routes of EventsController (Express). */
+export const EventsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new EventsController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('events/options', { perm: DOOR }, () => c.options());
+  r.get('events', { perm: DOOR }, (req) => c.list(query(req, 'when')));
+  r.post('events', { perm: MANAGE }, (req) => c.create(req.body));
+  r.get('events/:id', { perm: DOOR }, (req) => c.one(param(req, 'id')));
+  r.patch('events/:id', { perm: MANAGE }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('events/:id/archive', { perm: MANAGE, status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.get('events/:id/registrations', { perm: DOOR }, (req) => c.registrations(param(req, 'id'), query(req, 'q')));
+  r.post('events/:id/registrations', { perm: DOOR }, (req) => c.addRegistration(param(req, 'id'), req.body));
+  r.post('events/:id/check-in', { perm: DOOR, status: 200 }, (req) => c.scan(param(req, 'id'), req.body));
+  r.post('event-registrations/:id/check-in', { perm: DOOR, status: 200 }, (req) => c.checkInOne(param(req, 'id')));
+  r.post('event-registrations/:id/cancel', { perm: MANAGE, status: 200 }, (req) => c.cancel(param(req, 'id')));
+  r.post('event-registrations/:id/mark-paid', { perm: MANAGE, status: 200 }, (req) => c.markPaid(param(req, 'id'), req.body));
+  r.post('event-registrations/:id/resend', { perm: DOOR, status: 200 }, (req) => c.resend(param(req, 'id')));
+});
+
 /** The public registration page (/e/<org>/<slug>) and each attendee's ticket page (/e/<org>/t/<token>). */
-@Controller('public/events')
 export class PublicEventsController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
@@ -334,8 +316,7 @@ export class PublicEventsController {
     };
   }
 
-  @Get(':org/:slug')
-  page(@Param('org') org: string, @Param('slug') slug: string) {
+  page(org: string, slug: string) {
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
       const e = await tx.event.findFirst({ where: { slug, isArchived: false, status: { not: 'draft' } } });
       if (!e) throw new NotFoundException({ code: 'EVENT_NOT_FOUND', message: 'This event is not available' });
@@ -343,9 +324,7 @@ export class PublicEventsController {
     }));
   }
 
-  @Post(':org/:slug/register')
-  @HttpCode(200)
-  register(@Param('org') org: string, @Param('slug') slug: string, @Body() body: unknown, @Ip() ip: string) {
+  register(org: string, slug: string, body: unknown, ip: string) {
     const input = parse(Register, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`event-reg:${t.id}:${slug}:${ip}`, 10);
@@ -390,8 +369,7 @@ export class PublicEventsController {
     });
   }
 
-  @Get(':org/t/:token')
-  ticket(@Param('org') org: string, @Param('token') token: string) {
+  ticket(org: string, token: string) {
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
       const r = await tx.eventRegistration.findUnique({ where: { tokenHash: sha256(token) }, include: { event: true } });
       if (!r) throw new NotFoundException({ code: 'TICKET_NOT_FOUND', message: 'Ticket not found' });
@@ -409,9 +387,7 @@ export class PublicEventsController {
   }
 
   /** An unpaid ticket whose payment window ran out: a new payment link, if a seat is still free. */
-  @Post(':org/t/:token/pay')
-  @HttpCode(200)
-  pay(@Param('org') org: string, @Param('token') token: string, @Ip() ip: string) {
+  pay(org: string, token: string, ip: string) {
     return asTenant(this.db, org, async (t) => {
       rateLimit(`event-pay:${t.id}:${ip}`, 5);
       const { e, r } = await this.db.tenant(async (tx) => {
@@ -431,8 +407,15 @@ export class PublicEventsController {
   }
 }
 
+/** Routes of PublicEventsController (Express). */
+export const PublicEventsRoutes = controller({ prefix: 'public/events', create: (get) => new PublicEventsController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get(':org/:slug', {}, (req) => c.page(param(req, 'org'), param(req, 'slug')));
+  r.post(':org/:slug/register', { status: 200 }, (req) => c.register(param(req, 'org'), param(req, 'slug'), req.body, req.ip as string));
+  r.get(':org/t/:token', {}, (req) => c.ticket(param(req, 'org'), param(req, 'token')));
+  r.post(':org/t/:token/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'token'), req.ip as string));
+});
+
 /** Emails each confirmed attendee a day before and an hour before (once each), with their ticket and join link. */
-@Injectable()
 export class EventReminders {
   constructor(private db: DbService, private mailer: Mailer) {}
 

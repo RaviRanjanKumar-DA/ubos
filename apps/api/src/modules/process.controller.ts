@@ -1,17 +1,17 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { istStamp } from '../common/ist';
 import { z } from 'zod';
 import { approvalLimit } from '@ubos/shared';
 import { ADMIN_ROLE } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { activity } from '../common/lead-ops';
 import { notify } from '../common/notify';
 import { activateStep, finishStep, gateProblem, startRun, stepAccess, type StepField } from '../common/process-engine';
+import { controller, param, query } from '../http/router';
 
 const FieldDef = z.object({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'Use lowercase letters, digits and _'), label: z.string().trim().min(1).max(60),
@@ -41,16 +41,12 @@ const ApprovalsQuery = z.object({ status: z.enum(['pending', 'approved', 'reject
 const csv = (v: unknown) => { let s = v === null || v === undefined ? '' : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 /** After-sale processes: templates (steps, owners, forms, gates, access), runs on won leads, lock / unlock, send back, approvals. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class ProcessController {
   constructor(private db: DbService) {}
 
   // ── Templates ──
 
-  @Get('process-templates')
-  @RequirePermission('crm.lead.view')
-  templates(@Query('archived') archived?: string) {
+  templates(archived?: string) {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const rows = await tx.processTemplate.findMany({
@@ -66,9 +62,7 @@ export class ProcessController {
     });
   }
 
-  @Post('process-templates')
-  @RequirePermission('process.manage')
-  createTemplate(@Body() body: unknown) {
+  createTemplate(body: unknown) {
     const input = parse(TemplateBody, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -87,9 +81,7 @@ export class ProcessController {
   }
 
   /** Saves the whole template; steps left out are archived (running processes keep them). */
-  @Put('process-templates/:id')
-  @RequirePermission('process.manage')
-  updateTemplate(@Param('id') id: string, @Body() body: unknown) {
+  updateTemplate(id: string, body: unknown) {
     const input = parse(TemplateBody, body);
     return this.db.tenant(async (tx) => {
       const t = await tx.processTemplate.findUnique({ where: { id }, include: { steps: true } });
@@ -113,19 +105,13 @@ export class ProcessController {
     });
   }
 
-  @Post('process-templates/:id/archive')
-  @RequirePermission('process.manage')
-  archiveTemplate(@Param('id') id: string) { return this.setArchived(id, true); }
+  archiveTemplate(id: string) { return this.setArchived(id, true); }
 
-  @Post('process-templates/:id/restore')
-  @RequirePermission('process.manage')
-  restoreTemplate(@Param('id') id: string) { return this.setArchived(id, false); }
+  restoreTemplate(id: string) { return this.setArchived(id, false); }
 
   // ── Runs on a lead ──
 
-  @Get('leads/:id/processes')
-  @RequirePermission('crm.lead.view')
-  leadProcesses(@Param('id') leadId: string) {
+  leadProcesses(leadId: string) {
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'crm.lead.view');
       const runs = await tx.processRun.findMany({ where: { leadId }, include: { steps: { orderBy: { position: 'asc' } } }, orderBy: { startedAt: 'desc' } });
@@ -169,9 +155,7 @@ export class ProcessController {
     });
   }
 
-  @Post('leads/:id/processes')
-  @RequirePermission('process.work')
-  start(@Param('id') leadId: string, @Body() body: unknown) {
+  start(leadId: string, body: unknown) {
     const input = parse(Start, body);
     return this.db.tenant(async (tx) => {
       const lead = await this.lead(tx, leadId, 'process.work');
@@ -185,9 +169,7 @@ export class ProcessController {
     });
   }
 
-  @Get('process-runs')
-  @RequirePermission('crm.lead.view')
-  runs(@Query() query: unknown) {
+  runs(query: unknown) {
     const q = parse(RunsQuery, query);
     return this.db.tenant(async (tx) => {
       const leads = await tx.lead.findMany({ where: await scopeFilter(tx, 'crm.lead.view'), select: { id: true } , take: 50_000 });
@@ -203,10 +185,7 @@ export class ProcessController {
   }
 
   /** Process report: one row per run with every step's status and the payments. */
-  @Get('process-runs/report.csv')
-  @RequirePermission('crm.lead.export')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  report(@Query() query: unknown) {
+  report(query: unknown) {
     const q = parse(RunsQuery, query);
     return this.db.tenant(async (tx) => {
       const leads = await tx.lead.findMany({ where: await scopeFilter(tx, 'crm.lead.export'), select: { id: true }, take: 50_000 });
@@ -228,9 +207,7 @@ export class ProcessController {
 
   // ── Steps ──
 
-  @Put('process-steps/:id')
-  @RequirePermission('process.work')
-  saveStep(@Param('id') id: string, @Body() body: unknown) {
+  saveStep(id: string, body: unknown) {
     const input = parse(StepData, body);
     return this.db.tenant(async (tx) => {
       const { sr, def } = await this.editableStep(tx, id);
@@ -241,9 +218,7 @@ export class ProcessController {
   }
 
   /** Completes a step when its gates pass; steps that need sign-off wait for an approver. */
-  @Post('process-steps/:id/complete')
-  @RequirePermission('process.work')
-  complete(@Param('id') id: string, @Body() body: unknown) {
+  complete(id: string, body: unknown) {
     const input = parse(StepData, body ?? {});
     return this.db.tenant(async (tx) => {
       const { sr, def, run, lead } = await this.editableStep(tx, id);
@@ -267,9 +242,7 @@ export class ProcessController {
   }
 
   /** Re-opens a completed (locked) step for changes. Needs process.unlock and a reason; audited. */
-  @Post('process-steps/:id/unlock')
-  @RequirePermission('process.unlock')
-  unlock(@Param('id') id: string, @Body() body: unknown) {
+  unlock(id: string, body: unknown) {
     const input = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const { sr, def, run, lead } = await this.stepInScope(tx, id, 'process.unlock');
@@ -285,9 +258,7 @@ export class ProcessController {
   }
 
   /** Sends the process back to an earlier step with a reason; later steps wait again (their data is kept). */
-  @Post('process-runs/:id/send-back')
-  @RequirePermission('process.work')
-  sendBack(@Param('id') runId: string, @Body() body: unknown) {
+  sendBack(runId: string, body: unknown) {
     const input = parse(SendBack, body);
     return this.db.tenant(async (tx) => {
       const run = await tx.processRun.findUnique({ where: { id: runId }, include: { steps: { orderBy: { position: 'asc' } } } });
@@ -314,9 +285,7 @@ export class ProcessController {
     });
   }
 
-  @Post('process-runs/:id/cancel')
-  @RequirePermission('process.approve')
-  cancel(@Param('id') runId: string, @Body() body: unknown) {
+  cancel(runId: string, body: unknown) {
     const input = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const run = await tx.processRun.findUnique({ where: { id: runId } });
@@ -332,9 +301,7 @@ export class ProcessController {
   }
 
   /** Customer rating when the process is complete (also stored on the lead). */
-  @Post('process-runs/:id/rating')
-  @RequirePermission('process.work')
-  rate(@Param('id') runId: string, @Body() body: unknown) {
+  rate(runId: string, body: unknown) {
     const input = parse(Rating, body);
     return this.db.tenant(async (tx) => {
       const run = await tx.processRun.findUnique({ where: { id: runId } });
@@ -351,9 +318,7 @@ export class ProcessController {
 
   // ── Approvals ──
 
-  @Get('approvals')
-  @RequirePermission('crm.lead.view')
-  approvals(@Query() query: unknown) {
+  approvals(query: unknown) {
     const q = parse(ApprovalsQuery, query);
     return this.db.tenant(async (tx) => {
       const a = auth();
@@ -380,9 +345,7 @@ export class ProcessController {
     });
   }
 
-  @Post('approvals/:id/decide')
-  @RequirePermission('process.approve')
-  decide(@Param('id') id: string, @Body() body: unknown) {
+  decide(id: string, body: unknown) {
     const input = parse(Decide, body);
     return this.db.tenant(async (tx) => {
       const a = auth();
@@ -561,3 +524,24 @@ export class ProcessController {
     });
   }
 }
+
+/** Routes of ProcessController (Express). */
+export const ProcessRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new ProcessController(get(DbService)) }, (r, c) => {
+  r.get('process-templates', { perm: 'crm.lead.view' }, (req) => c.templates(query(req, 'archived')));
+  r.post('process-templates', { perm: 'process.manage' }, (req) => c.createTemplate(req.body));
+  r.put('process-templates/:id', { perm: 'process.manage' }, (req) => c.updateTemplate(param(req, 'id'), req.body));
+  r.post('process-templates/:id/archive', { perm: 'process.manage' }, (req) => c.archiveTemplate(param(req, 'id')));
+  r.post('process-templates/:id/restore', { perm: 'process.manage' }, (req) => c.restoreTemplate(param(req, 'id')));
+  r.get('leads/:id/processes', { perm: 'crm.lead.view' }, (req) => c.leadProcesses(param(req, 'id')));
+  r.post('leads/:id/processes', { perm: 'process.work' }, (req) => c.start(param(req, 'id'), req.body));
+  r.get('process-runs', { perm: 'crm.lead.view' }, (req) => c.runs(query(req)));
+  r.get('process-runs/report.csv', { perm: 'crm.lead.export', headers: { 'Content-Type': 'text/csv; charset=utf-8' } }, (req) => c.report(query(req)));
+  r.put('process-steps/:id', { perm: 'process.work' }, (req) => c.saveStep(param(req, 'id'), req.body));
+  r.post('process-steps/:id/complete', { perm: 'process.work' }, (req) => c.complete(param(req, 'id'), req.body));
+  r.post('process-steps/:id/unlock', { perm: 'process.unlock' }, (req) => c.unlock(param(req, 'id'), req.body));
+  r.post('process-runs/:id/send-back', { perm: 'process.work' }, (req) => c.sendBack(param(req, 'id'), req.body));
+  r.post('process-runs/:id/cancel', { perm: 'process.approve' }, (req) => c.cancel(param(req, 'id'), req.body));
+  r.post('process-runs/:id/rating', { perm: 'process.work' }, (req) => c.rate(param(req, 'id'), req.body));
+  r.get('approvals', { perm: 'crm.lead.view' }, (req) => c.approvals(query(req)));
+  r.post('approvals/:id/decide', { perm: 'process.approve' }, (req) => c.decide(param(req, 'id'), req.body));
+});

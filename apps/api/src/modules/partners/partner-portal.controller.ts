@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { normalizeMobile, PARTNER, PARTNER_KINDS, partnerLeadState } from '@ubos/shared';
@@ -13,6 +13,7 @@ import { keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
+import { controller, header, param } from '../../http/router';
 
 const MIN = 60_000;
 const Login = z.object({ email: z.string().trim().toLowerCase().email('Enter your email address').max(160) });
@@ -39,19 +40,15 @@ async function partnerWorkspaces(tx: Tx, ids: string[]) {
  * The partner portal API (/partner/v1/:org). Partners sign in with a code sent to their email, register leads, follow
  * them in plain words (in progress / won / closed) and see their commissions. Every query is pinned to the partner.
  */
-@Controller('partner/v1/:org')
 export class PartnerPortalController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
-  @Get()
-  branding(@Param('org') org: string) {
+  branding(org: string) {
     return asTenant(this.db, org, async (t) => ({ organization: t.name }));
   }
 
   /** Same answer whether or not the email belongs to a partner. */
-  @Post('login')
-  @HttpCode(200)
-  login(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string) {
+  login(org: string, body: unknown, ip: string) {
     const { email } = parse(Login, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`partner-login:${t.id}:${ip}`, 10);
@@ -72,9 +69,7 @@ export class PartnerPortalController {
     });
   }
 
-  @Post('verify')
-  @HttpCode(200)
-  verify(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+  verify(org: string, body: unknown, ip: string, ua?: string) {
     const input = parse(Verify, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`partner-verify:${t.id}:${ip}`, 20);
@@ -99,14 +94,11 @@ export class PartnerPortalController {
     });
   }
 
-  @Post('logout')
-  @HttpCode(200)
-  logout(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  logout(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => { await tx.partnerSession.update({ where: { id: me.sessionId }, data: { revokedAt: new Date() } }); return { ok: true }; });
   }
 
-  @Get('me')
-  me(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  me(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me, t) => {
       const p = await tx.partner.findUniqueOrThrow({ where: { id: me.partnerId } });
       const comm = await tx.partnerCommission.groupBy({ by: ['status'], where: { partnerId: me.partnerId }, _sum: { amountPaise: true } });
@@ -121,8 +113,7 @@ export class PartnerPortalController {
   }
 
   /** Their leads in plain words. No internal notes, owners' remarks or other customers. */
-  @Get('leads')
-  leads(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  leads(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       const rows = await tx.lead.findMany({ where: { partnerId: me.partnerId, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 500, include: { customer: { select: { name: true, mobile: true, city: true } }, workspace: { select: { name: true } } } });
       const stages = new Map((await tx.leadStage.findMany({ where: { id: { in: rows.map((r) => r.stageId) } }, select: { id: true, name: true, isWon: true, isLost: true } })).map((s) => [s.id, s]));
@@ -139,9 +130,7 @@ export class PartnerPortalController {
    * Registers a lead. A customer already being handled in that business line is refused (first come, first served),
    * so two partners — or a partner and the team — never claim the same enquiry.
    */
-  @Post('leads')
-  @HttpCode(201)
-  register(@Param('org') org: string, @Body() body: unknown, @Headers('authorization') authz: string | undefined, @Ip() ip: string) {
+  register(org: string, body: unknown, authz: string | undefined, ip: string) {
     const input = parse(NewLead, body);
     return this.signedIn(org, authz, async (tx, me, t) => {
       rateLimit(`partner-lead:${t.id}:${me.partnerId}`, 60);
@@ -170,8 +159,7 @@ export class PartnerPortalController {
     });
   }
 
-  @Get('commissions')
-  commissions(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  commissions(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       const rows = await tx.partnerCommission.findMany({ where: { partnerId: me.partnerId }, orderBy: { createdAt: 'desc' }, take: 500 });
       const leads = await tx.lead.findMany({ where: { id: { in: rows.map((r) => r.leadId) } }, select: { id: true, customer: { select: { name: true } } } });
@@ -193,3 +181,15 @@ export class PartnerPortalController {
     }));
   }
 }
+
+/** Routes of PartnerPortalController (Express). */
+export const PartnerPortalRoutes = controller({ prefix: 'partner/v1/:org', create: (get) => new PartnerPortalController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('', {}, (req) => c.branding(param(req, 'org')));
+  r.post('login', { status: 200 }, (req) => c.login(param(req, 'org'), req.body, req.ip as string));
+  r.post('verify', { status: 200 }, (req) => c.verify(param(req, 'org'), req.body, req.ip as string, header(req, 'user-agent')));
+  r.post('logout', { status: 200 }, (req) => c.logout(param(req, 'org'), header(req, 'authorization')));
+  r.get('me', {}, (req) => c.me(param(req, 'org'), header(req, 'authorization')));
+  r.get('leads', {}, (req) => c.leads(param(req, 'org'), header(req, 'authorization')));
+  r.post('leads', { status: 201 }, (req) => c.register(param(req, 'org'), req.body, header(req, 'authorization'), req.ip as string));
+  r.get('commissions', {}, (req) => c.commissions(param(req, 'org'), header(req, 'authorization')));
+});

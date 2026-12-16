@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import {
   INCENTIVE_METRICS, INCENTIVE_METRIC_LABELS, incentiveFor, isValueMetric, istToday, monthRange, payrollMonthProblem, planProblems, toCsv,
@@ -6,12 +6,12 @@ import {
 } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { scopedPeople } from '../../common/scope';
 import { dealValueOf } from '../../common/process-engine';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'incentive.view', MANAGE = 'incentive.manage', APPROVE = 'incentive.approve';
 const id = z.string().uuid();
@@ -88,7 +88,6 @@ export async function achievements(tx: Tx, plan: { metric: string; workspaceId: 
  * a live "my progress" view, monthly runs with maker-checker approval, and approved incentives added to payroll as
  * one-off pay for that month (when the person has an employee record and that payroll month is still open).
  */
-@Controller('api/v1/incentives')
 export class IncentivesController {
   constructor(private db: DbService) {}
 
@@ -111,9 +110,7 @@ export class IncentivesController {
 
   // ── Plans ──
 
-  @Get('plans')
-  @RequirePermission(MANAGE)
-  plans(@Query('archived') archived?: string) {
+  plans(archived?: string) {
     return this.db.tenant(async (tx) => {
       const rows = await tx.incentivePlan.findMany({ where: { isArchived: archived === '1' }, include: { members: true }, orderBy: { createdAt: 'asc' }, take: 200 });
       const users = await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => r.members.map((m) => m.userId)))] } }, select: { id: true, name: true } });
@@ -122,8 +119,6 @@ export class IncentivesController {
   }
 
   /** Active people and business lines for the plan editor. */
-  @Get('options')
-  @RequirePermission(MANAGE)
   options() {
     return this.db.tenant(async (tx) => ({
       people: await tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 2000 }),
@@ -138,9 +133,7 @@ export class IncentivesController {
     if (input.workspaceId && !(await tx.workspace.findUnique({ where: { id: input.workspaceId }, select: { id: true } }))) throw bad('BAD_WORKSPACE', 'Business line not found');
   }
 
-  @Post('plans')
-  @RequirePermission(MANAGE)
-  createPlan(@Body() body: unknown) {
+  createPlan(body: unknown) {
     const input = parse(Plan, body);
     return this.db.tenant(async (tx) => {
       await this.checkPlan(tx, input);
@@ -150,9 +143,7 @@ export class IncentivesController {
     });
   }
 
-  @Put('plans/:id')
-  @RequirePermission(MANAGE)
-  updatePlan(@Param('id') planId: string, @Body() body: unknown) {
+  updatePlan(planId: string, body: unknown) {
     const input = parse(Plan, body);
     return this.db.tenant(async (tx) => {
       const before = await this.plan(tx, planId);
@@ -163,10 +154,7 @@ export class IncentivesController {
     });
   }
 
-  @Post('plans/:id/archive')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  archive(@Param('id') planId: string) {
+  archive(planId: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.plan(tx, planId);
       const u = await tx.incentivePlan.update({ where: { id: p.id }, data: { isArchived: !p.isArchived } });
@@ -176,9 +164,7 @@ export class IncentivesController {
   }
 
   /** Replace who is on the plan and their monthly targets. Nobody sets their own target. */
-  @Put('plans/:id/members')
-  @RequirePermission(MANAGE)
-  setMembers(@Param('id') planId: string, @Body() body: unknown) {
+  setMembers(planId: string, body: unknown) {
     const { members } = parse(Members, body);
     if (new Set(members.map((m) => m.userId)).size !== members.length) throw bad('DUPLICATE', 'Someone is listed twice');
     return this.db.tenant(async (tx) => {
@@ -200,8 +186,6 @@ export class IncentivesController {
   // ── My progress ──
 
   /** The signed-in person's plans with live progress for this month, and their approved statements. */
-  @Get('me')
-  @RequirePermission(VIEW)
   me() {
     return this.db.tenant(async (tx) => {
       const me = auth().userId, month = istToday().slice(0, 7);
@@ -220,8 +204,6 @@ export class IncentivesController {
 
   // ── Runs ──
 
-  @Get('runs')
-  @RequirePermission(MANAGE)
   runs() {
     return this.db.tenant(async (tx) => {
       const runs = await tx.incentiveRun.findMany({ orderBy: [{ month: 'desc' }, { createdAt: 'desc' }], take: 60 });
@@ -247,9 +229,7 @@ export class IncentivesController {
     return { statements: keep.length };
   }
 
-  @Post('runs')
-  @RequirePermission(MANAGE)
-  createRun(@Body() body: unknown) {
+  createRun(body: unknown) {
     const { month } = parse(NewRun, body);
     const problem = payrollMonthProblem(month, istToday());
     if (problem) throw bad('BAD_MONTH', problem.replace('Payroll', 'Incentives'));
@@ -263,10 +243,7 @@ export class IncentivesController {
     });
   }
 
-  @Post('runs/:id/recalculate')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  recalculate(@Param('id') runId: string) {
+  recalculate(runId: string) {
     return this.db.tenant(async (tx) => {
       await this.lock(tx, (await this.run(tx, runId)).month);
       const run = await this.run(tx, runId);
@@ -279,9 +256,7 @@ export class IncentivesController {
   }
 
   /** A run with the statements the caller may see (managers: their people; incentive managers: everyone). */
-  @Get('runs/:id')
-  @RequirePermission(VIEW)
-  detail(@Param('id') runId: string) {
+  detail(runId: string) {
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
       const canManage = !!auth().permissions[MANAGE as never];
@@ -304,10 +279,7 @@ export class IncentivesController {
    * Maker-checker approval. Each incentive above zero becomes one-off pay in that month's payroll when the person has an
    * employee record and that payroll month is not approved yet; otherwise the statement says why it was not added.
    */
-  @Post('runs/:id/approve')
-  @RequirePermission(APPROVE)
-  @HttpCode(200)
-  approve(@Param('id') runId: string) {
+  approve(runId: string) {
     return this.db.tenant(async (tx) => {
       await this.lock(tx, (await this.run(tx, runId)).month);
       const run = await this.run(tx, runId);
@@ -338,10 +310,7 @@ export class IncentivesController {
     });
   }
 
-  @Post('runs/:id/paid')
-  @RequirePermission(APPROVE)
-  @HttpCode(200)
-  paid(@Param('id') runId: string) {
+  paid(runId: string) {
     return this.db.tenant(async (tx) => {
       const r = await tx.incentiveRun.updateMany({ where: { id: id.safeParse(runId).success ? runId : '00000000-0000-0000-0000-000000000000', status: 'approved' }, data: { status: 'paid', paidAt: new Date() } });
       if (!r.count) throw new ConflictException({ code: 'NOT_APPROVED', message: 'Only an approved run can be marked paid' });
@@ -351,10 +320,7 @@ export class IncentivesController {
   }
 
   /** Cancel a draft, or an approved run while its payroll month is still open (its payroll one-off pay is removed). */
-  @Post('runs/:id/cancel')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  cancel(@Param('id') runId: string, @Body() body: unknown) {
+  cancel(runId: string, body: unknown) {
     const { reason } = parse(Cancel, body);
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
@@ -373,11 +339,7 @@ export class IncentivesController {
     });
   }
 
-  @Get('runs/:id/statement.csv')
-  @RequirePermission(MANAGE)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="incentives.csv"')
-  csv(@Param('id') runId: string) {
+  csv(runId: string) {
     return this.db.tenant(async (tx) => {
       const run = await this.run(tx, runId);
       const rows = await tx.incentiveStatement.findMany({ where: { runId: run.id }, orderBy: [{ planName: 'asc' }, { amountPaise: 'desc' }] });
@@ -390,9 +352,7 @@ export class IncentivesController {
     });
   }
 
-  @Get('statements/:id')
-  @RequirePermission(VIEW)
-  statement(@Param('id') statementId: string) {
+  statement(statementId: string) {
     return this.db.tenant(async (tx) => {
       const s = id.safeParse(statementId).success ? await tx.incentiveStatement.findUnique({ where: { id: statementId }, include: { run: { select: { month: true, status: true } } } }) : null;
       const canManage = !!auth().permissions[MANAGE as never];
@@ -403,4 +363,24 @@ export class IncentivesController {
     });
   }
 }
+
+/** Routes of IncentivesController (Express). */
+export const IncentivesRoutes = controller({ prefix: 'api/v1/incentives', create: (get) => new IncentivesController(get(DbService)) }, (r, c) => {
+  r.get('plans', { perm: MANAGE }, (req) => c.plans(query(req, 'archived')));
+  r.get('options', { perm: MANAGE }, () => c.options());
+  r.post('plans', { perm: MANAGE }, (req) => c.createPlan(req.body));
+  r.put('plans/:id', { perm: MANAGE }, (req) => c.updatePlan(param(req, 'id'), req.body));
+  r.post('plans/:id/archive', { perm: MANAGE, status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.put('plans/:id/members', { perm: MANAGE }, (req) => c.setMembers(param(req, 'id'), req.body));
+  r.get('me', { perm: VIEW }, () => c.me());
+  r.get('runs', { perm: MANAGE }, () => c.runs());
+  r.post('runs', { perm: MANAGE }, (req) => c.createRun(req.body));
+  r.post('runs/:id/recalculate', { perm: MANAGE, status: 200 }, (req) => c.recalculate(param(req, 'id')));
+  r.get('runs/:id', { perm: VIEW }, (req) => c.detail(param(req, 'id')));
+  r.post('runs/:id/approve', { perm: APPROVE, status: 200 }, (req) => c.approve(param(req, 'id')));
+  r.post('runs/:id/paid', { perm: APPROVE, status: 200 }, (req) => c.paid(param(req, 'id')));
+  r.post('runs/:id/cancel', { perm: MANAGE, status: 200 }, (req) => c.cancel(param(req, 'id'), req.body));
+  r.get('runs/:id/statement.csv', { perm: MANAGE, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="incentives.csv"' } }, (req) => c.csv(param(req, 'id')));
+  r.get('statements/:id', { perm: VIEW }, (req) => c.statement(param(req, 'id')));
+});
 

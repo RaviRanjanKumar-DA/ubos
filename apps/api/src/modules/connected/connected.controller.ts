@@ -1,12 +1,12 @@
 import { SocialInboxService, type MetaMessagingEvent } from '../whatsapp/social.service';
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { BadRequestException, HttpException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
+import { JwtService } from '../../auth/jwt';
 import type { Request, Response } from 'express';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { authFor } from '../../common/auth-for';
 import { auth, ctx, tenantId, type TenantInfo } from '../../common/context';
 import { parse } from '../../common/errors';
@@ -21,6 +21,7 @@ import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { AccountingService } from '../finance/accounting/accounting.service';
 import { CalendarService } from './calendar.service';
 import { connectCalendar } from './calendar.controller';
+import { controller, header, param, query } from '../../http/router';
 
 const COOKIE = 'ubos_connect';
 const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -53,14 +54,10 @@ export async function startState(jwt: JwtService, res: Response, provider: strin
   return state;
 }
 
-@Controller('api/v1/connected')
-@RequireFeature('module.crm')
 export class ConnectedController {
   constructor(private db: DbService, private jwt: JwtService, private mail: MailService) {}
 
   // ── Mailboxes (each person connects their own) ──
-  @Get('mail')
-  @RequirePermission('crm.message.send')
   mailboxes() {
     return this.db.tenant(async (tx) => ({
       providers: { google: mailConfigured('google'), microsoft: mailConfigured('microsoft') },
@@ -68,9 +65,7 @@ export class ConnectedController {
     }));
   }
 
-  @Post('mail/:provider/start')
-  @RequirePermission('crm.message.send')
-  async startMail(@Param('provider') provider: string, @Res({ passthrough: true }) res: Response) {
+  async startMail(provider: string, res: Response) {
     if (!isMailProvider(provider)) throw new NotFoundException({ code: 'UNKNOWN_PROVIDER', message: 'Unknown provider' });
     if (!mailConfigured(provider)) throw new BadRequestException({ code: 'PROVIDER_NOT_CONFIGURED', message: 'This provider has not been set up on the server yet' });
     const verifier = randomToken(32);
@@ -81,19 +76,14 @@ export class ConnectedController {
     return { url: url.toString() };
   }
 
-  @Post('mail/:id/sync')
-  @RequirePermission('crm.message.send')
-  async syncNow(@Param('id') id: string) {
+  async syncNow(id: string) {
     const a = await this.db.tenant((tx) => tx.mailAccount.findFirst({ where: { id, userId: auth().userId } }));
     if (!a) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Mailbox not found' });
     return this.mail.syncAccount(a.id);
   }
 
   /** The access is removed; emails already stored on leads stay. */
-  @Post('mail/:id/disconnect')
-  @HttpCode(200)
-  @RequirePermission('crm.message.send')
-  disconnect(@Param('id') id: string) {
+  disconnect(id: string) {
     return this.db.tenant(async (tx) => {
       const a = await tx.mailAccount.findFirst({ where: { id, userId: auth().userId } });
       if (!a) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Mailbox not found' });
@@ -103,9 +93,7 @@ export class ConnectedController {
     });
   }
 
-  @Post('leads/:id/email')
-  @RequirePermission('crm.message.send')
-  async sendEmail(@Param('id') id: string, @Body() body: unknown) {
+  async sendEmail(id: string, body: unknown) {
     const input = parse(EmailBody, body);
     const lead = await this.db.tenant(async (tx) => {
       const l = await tx.lead.findFirst({ where: { AND: [{ id }, await scopeFilter(tx, 'crm.message.send')] } });
@@ -116,8 +104,6 @@ export class ConnectedController {
   }
 
   // ── Facebook pages (one admin connects them for the organization) ──
-  @Get('facebook')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
   facebook() {
     return this.db.tenant(async (tx) => ({
       configured: META.configured(),
@@ -126,9 +112,7 @@ export class ConnectedController {
     }));
   }
 
-  @Post('facebook/start')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async startFacebook(@Res({ passthrough: true }) res: Response) {
+  async startFacebook(res: Response) {
     if (!META.configured()) throw new BadRequestException({ code: 'PROVIDER_NOT_CONFIGURED', message: 'The Facebook app has not been set up on the server yet' });
     const state = await startState(this.jwt, res, 'facebook', null);
     const url = new URL(META.dialog());
@@ -142,9 +126,7 @@ export class ConnectedController {
     return p;
   }
 
-  @Get('facebook/pages/:id/forms')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async forms(@Param('id') id: string) {
+  async forms(id: string) {
     const p = await this.db.tenant((tx) => this.page(tx, id));
     try {
       const r = await graph<{ data?: { id: string; name: string; status?: string }[] }>(`/${p.pageId}/leadgen_forms?fields=id,name,status&limit=100`, decrypt(p.tokenEncrypted!));
@@ -156,9 +138,7 @@ export class ConnectedController {
    * Messenger (and the linked Instagram account) into the inbox: subscribes the page to messages and sets the business
    * line new chats belong to. Switching off keeps lead-ad delivery if that is on.
    */
-  @Patch('facebook/pages/:id/messaging')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async messaging(@Param('id') id: string, @Body() body: unknown) {
+  async messaging(id: string, body: unknown) {
     const input = parse(z.object({ on: z.boolean(), workspaceId: z.string().uuid().optional() }), body);
     const p = await this.db.tenant(async (tx) => {
       const page = await this.page(tx, id);
@@ -186,9 +166,7 @@ export class ConnectedController {
   }
 
   /** Choosing a business line turns the page on: Facebook starts sending its new leads. */
-  @Patch('facebook/pages/:id')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async route(@Param('id') id: string, @Body() body: unknown) {
+  async route(id: string, body: unknown) {
     const input = parse(PageRoute, body);
     const p = await this.db.tenant(async (tx) => {
       const page = await this.page(tx, id);
@@ -211,10 +189,7 @@ export class ConnectedController {
     });
   }
 
-  @Post('facebook/pages/:id/disconnect')
-  @HttpCode(200)
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async disconnectPage(@Param('id') id: string) {
+  async disconnectPage(id: string) {
     const p = await this.db.tenant((tx) => this.page(tx, id));
     if (p.tokenEncrypted) await graph(`/${p.pageId}/subscribed_apps`, decrypt(p.tokenEncrypted), { method: 'DELETE' }).catch(() => undefined); // still disconnected here if Facebook is unreachable
     return this.db.tenant(async (tx) => {
@@ -233,14 +208,27 @@ export class ConnectedController {
   }
 }
 
+/** Routes of ConnectedController (Express). */
+export const ConnectedRoutes = controller({ prefix: 'api/v1/connected', feature: 'module.crm', create: (get) => new ConnectedController(get(DbService), get(JwtService), get(MailService)) }, (r, c) => {
+  r.get('mail', { perm: 'crm.message.send' }, () => c.mailboxes());
+  r.post('mail/:provider/start', { perm: 'crm.message.send' }, (req, res) => c.startMail(param(req, 'provider'), res));
+  r.post('mail/:id/sync', { perm: 'crm.message.send' }, (req) => c.syncNow(param(req, 'id')));
+  r.post('mail/:id/disconnect', { perm: 'crm.message.send', status: 200 }, (req) => c.disconnect(param(req, 'id')));
+  r.post('leads/:id/email', { perm: 'crm.message.send' }, (req) => c.sendEmail(param(req, 'id'), req.body));
+  r.get('facebook', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.facebook());
+  r.post('facebook/start', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (_req, res) => c.startFacebook(res));
+  r.get('facebook/pages/:id/forms', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.forms(param(req, 'id')));
+  r.patch('facebook/pages/:id/messaging', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.messaging(param(req, 'id'), req.body));
+  r.patch('facebook/pages/:id', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.route(param(req, 'id'), req.body));
+  r.post('facebook/pages/:id/disconnect', { perm: 'integrations.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.disconnectPage(param(req, 'id')));
+});
+
 /** The browser returns here from Facebook, Google or Microsoft; Facebook also delivers new leads here. */
-@Controller('connect')
 export class ConnectCallbackController {
   private readonly log = new Logger('Connect');
   constructor(private db: DbService, private jwt: JwtService, private intake: IntakeService, private accounting: AccountingService, private social: SocialInboxService, private cal: CalendarService) {}
 
-  @Get(':provider/callback')
-  async callback(@Param('provider') provider: string, @Query() q: Record<string, string>, @Req() req: Request, @Res() res: Response) {
+  async callback(provider: string, q: Record<string, string>, req: Request, res: Response) {
     const done = (outcome: string) => res.redirect(`${webBase()}/app/${provider === 'zoho' ? 'accounting' : isCalProvider(provider) ? 'calendar' : 'connected'}?result=${encodeURIComponent(outcome)}`);
     try {
       const cookie = req.cookies?.[COOKIE] as string | undefined;
@@ -304,17 +292,14 @@ export class ConnectCallbackController {
     return 'MAIL_OK';
   }
 
-  @Get('meta/webhook')
-  verify(@Query('hub.mode') mode: string, @Query('hub.verify_token') vt: string, @Query('hub.challenge') challenge: string) {
+  verify(mode: string, vt: string, challenge: string) {
     const want = process.env.META_VERIFY_TOKEN ?? '';
     if (mode !== 'subscribe' || !want || !vt || !safeEq(want, vt)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return challenge ?? '';
   }
 
   /** A failure to fetch a lead answers 502, so Facebook sends it again. A lead we cannot accept is kept in the inbox instead. */
-  @Post('meta/webhook')
-  @HttpCode(200)
-  async receive(@Req() req: Request & { rawBody?: Buffer }, @Headers('x-hub-signature-256') sig: string | undefined, @Body() body: { object?: string; entry?: { id?: string; messaging?: MetaMessagingEvent[]; changes?: { field?: string; value?: { page_id?: string | number; form_id?: string | number; leadgen_id?: string | number } }[] }[] }) {
+  async receive(req: Request & { rawBody?: Buffer }, sig: string | undefined, body: { object?: string; entry?: { id?: string; messaging?: MetaMessagingEvent[]; changes?: { field?: string; value?: { page_id?: string | number; form_id?: string | number; leadgen_id?: string | number } }[] }[] }) {
     const want = `sha256=${createHmac('sha256', appSecret()).update(req.rawBody ?? Buffer.alloc(0)).digest('hex')}`;
     if (!appSecret() || !sig || !safeEq(want, sig)) throw new UnauthorizedException({ code: 'BAD_SIGNATURE', message: 'Signature does not match' });
     let retry = false;
@@ -369,10 +354,16 @@ export class ConnectCallbackController {
   }
 }
 
+/** Routes of ConnectCallbackController (Express). */
+export const ConnectCallbackRoutes = controller({ prefix: 'connect', create: (get) => new ConnectCallbackController(get(DbService), get(JwtService), get(IntakeService), get(AccountingService), get(SocialInboxService), get(CalendarService)) }, (r, c) => {
+  r.get(':provider/callback', { manual: true }, (req, res) => c.callback(param(req, 'provider'), query(req), req, res));
+  r.get('meta/webhook', {}, (req) => c.verify(query(req, 'hub.mode'), query(req, 'hub.verify_token'), query(req, 'hub.challenge')));
+  r.post('meta/webhook', { status: 200 }, (req) => c.receive(req, header(req, 'x-hub-signature-256'), req.body));
+});
+
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
 /** Open and click tracking for emails sent from a connected mailbox. These never fail visibly to the reader. */
-@Controller('t')
 export class TrackingController {
   constructor(private db: DbService) {}
 
@@ -392,17 +383,21 @@ export class TrackingController {
     }));
   }
 
-  @Get('o/:org/:file')
-  async open(@Param('org') org: string, @Param('file') file: string, @Res() res: Response) {
+  async open(org: string, file: string, res: Response) {
     await this.record(org, file.replace(/\.gif$/, ''), 'open').catch(() => undefined);
     res.set({ 'Content-Type': 'image/gif', 'Cache-Control': 'no-store, max-age=0' }).send(GIF);
   }
 
-  @Get('c/:org/:token')
-  async click(@Param('org') org: string, @Param('token') token: string, @Query('u') url: string, @Query('s') sig: string, @Res() res: Response) {
+  async click(org: string, token: string, url: string, sig: string, res: Response) {
     // Only addresses UBOS signed when the email went out can be redirected to.
     if (!url || !sig || !safeEq(clickSignature(token, url), sig) || !/^https?:\/\//i.test(url)) return res.status(404).send('Not found');
     await this.record(org, token, 'click').catch(() => undefined);
     return res.redirect(url);
   }
 }
+
+/** Routes of TrackingController (Express). */
+export const TrackingRoutes = controller({ prefix: 't', create: (get) => new TrackingController(get(DbService)) }, (r, c) => {
+  r.get('o/:org/:file', { manual: true }, (req, res) => c.open(param(req, 'org'), param(req, 'file'), res));
+  r.get('c/:org/:token', { manual: true }, (req, res) => c.click(param(req, 'org'), param(req, 'token'), query(req, 'u'), query(req, 's'), res));
+});

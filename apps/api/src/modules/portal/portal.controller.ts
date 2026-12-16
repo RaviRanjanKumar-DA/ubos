@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Ip, NotFoundException, Param, Post, Res, StreamableFile, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { StreamableFile } from '../../http/streamable';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { addWatch, amountInWords, GST_STATES, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
@@ -17,6 +18,7 @@ import { MessagingService } from '../messaging/messaging.service';
 import { portalPaymentLink } from '../finance/payment-links';
 import { ticketStatusChange } from '../support/tickets.controller';
 import { raiseTicket, slaClock } from '../../common/support-clock';
+import { controller, header, param } from '../../http/router';
 
 const Login = z.object({ identifier: z.string().trim().min(3).max(160) });
 const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), z.object({ token: z.string().min(20).max(100) })]);
@@ -39,15 +41,13 @@ async function enabledSettings(tx: Tx) {
  * The customer portal API (/portal/v1/:org). Customers sign in with a one-time code or a magic link and then see only
  * their own records; every query below is pinned to the signed-in customer.
  */
-@Controller('portal/v1/:org')
 export class PortalController {
   constructor(private db: DbService, private mailer: Mailer, private messaging: MessagingService) {}
 
   // ── Public ──
 
   /** Name, colours and what is shown — the portal's look before sign-in. */
-  @Get()
-  branding(@Param('org') org: string) {
+  branding(org: string) {
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
       const s = await enabledSettings(tx);
       return {
@@ -57,8 +57,7 @@ export class PortalController {
     }));
   }
 
-  @Get('logo')
-  logo(@Param('org') org: string, @Res({ passthrough: true }) res: Response) {
+  logo(org: string, res: Response) {
     return asTenant(this.db, org, async () => {
       const s = await this.db.tenant((tx) => enabledSettings(tx));
       if (!s.logoKey || !s.logoType) throw new NotFoundException({ code: 'NO_LOGO', message: 'No logo' });
@@ -72,9 +71,7 @@ export class PortalController {
    * Sends a sign-in code (and magic link). The answer is the same whether or not the email / mobile is known, so the
    * portal cannot be used to find out who is a customer.
    */
-  @Post('login')
-  @HttpCode(200)
-  login(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string) {
+  login(org: string, body: unknown, ip: string) {
     const { identifier } = parse(Login, body);
     const id = portalIdentifier(identifier);
     if (!id) throw new BadRequestException({ code: 'INVALID_IDENTIFIER', message: 'Enter your email address or mobile number' });
@@ -109,9 +106,7 @@ export class PortalController {
   }
 
   /** Checks the code (or magic link) and returns a session token for this device. */
-  @Post('verify')
-  @HttpCode(200)
-  verify(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+  verify(org: string, body: unknown, ip: string, ua?: string) {
     const input = parse(Verify, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`portal-verify:${t.id}:${ip}`, 20);
@@ -142,9 +137,7 @@ export class PortalController {
 
   // ── Signed in ──
 
-  @Post('logout')
-  @HttpCode(200)
-  logout(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  logout(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       await tx.portalSession.update({ where: { id: me.sessionId }, data: { revokedAt: new Date() } });
       return { ok: true };
@@ -152,8 +145,7 @@ export class PortalController {
   }
 
   /** Who is signed in, what they have, and the business lines they can raise a ticket with. */
-  @Get('me')
-  me(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  me(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
       const leads = await tx.lead.findMany({ where: { customerId: me.customerId, deletedAt: null }, select: { workspaceId: true, createdAt: true }, orderBy: { createdAt: 'desc' } });
@@ -174,8 +166,7 @@ export class PortalController {
     });
   }
 
-  @Get('invoices')
-  invoices(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  invoices(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
       const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200 });
@@ -184,8 +175,7 @@ export class PortalController {
   }
 
   /** One invoice, in the same shape as the printable invoice. */
-  @Get('invoices/:id')
-  invoice(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+  invoice(org: string, id: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
       const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, include: { items: { orderBy: { position: 'asc' } } } });
@@ -197,9 +187,7 @@ export class PortalController {
   }
 
   /** Opens a Razorpay payment page for what is due (an open link for the same amount is reused). */
-  @Post('invoices/:id/pay')
-  @HttpCode(200)
-  async pay(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+  async pay(org: string, id: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
       const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: 'issued' }, select: { id: true } });
@@ -211,8 +199,7 @@ export class PortalController {
     });
   }
 
-  @Get('receipts')
-  receipts(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  receipts(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
       const rows = await tx.payment.findMany({ where: { customerId: me.customerId, receiptNumber: { not: null }, invoiceId: { not: null } }, orderBy: { receivedAt: 'desc' }, take: 200 });
@@ -222,8 +209,7 @@ export class PortalController {
   }
 
   /** One receipt, in the same shape as the printable receipt. */
-  @Get('receipts/:id')
-  receipt(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+  receipt(org: string, id: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
       const p = await tx.payment.findFirst({ where: { id, customerId: me.customerId, receiptNumber: { not: null } } });
@@ -233,8 +219,7 @@ export class PortalController {
     });
   }
 
-  @Get('tickets')
-  tickets(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  tickets(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'tickets');
       const rows = await tx.ticket.findMany({ where: { customerId: me.customerId }, orderBy: { updatedAt: 'desc' }, take: 200 });
@@ -242,8 +227,7 @@ export class PortalController {
     });
   }
 
-  @Get('tickets/:id')
-  ticket(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+  ticket(org: string, id: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'tickets');
       const t = await this.ownTicket(tx, me, id);
@@ -257,8 +241,7 @@ export class PortalController {
   }
 
   /** Raises a ticket in the business line the customer chose (or their latest one). */
-  @Post('tickets')
-  createTicket(@Param('org') org: string, @Body() body: unknown, @Ip() ip: string, @Headers('authorization') authz?: string) {
+  createTicket(org: string, body: unknown, ip: string, authz?: string) {
     const input = parse(NewTicket, body);
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'tickets');
@@ -276,8 +259,7 @@ export class PortalController {
   }
 
   /** The customer's reply; a ticket waiting on them or marked resolved opens again. */
-  @Post('tickets/:id/messages')
-  reply(@Param('org') org: string, @Param('id') id: string, @Body() body: unknown, @Headers('authorization') authz?: string) {
+  reply(org: string, id: string, body: unknown, authz?: string) {
     const input = parse(Reply, body);
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'tickets');
@@ -295,8 +277,7 @@ export class PortalController {
   }
 
   /** Course and software access: what, until when, and the licence key while it is active. */
-  @Get('access')
-  access(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  access(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'access');
       const rows = await tx.customerAccess.findMany({ where: { customerId: me.customerId }, include: { package: { select: { name: true, category: true } } }, orderBy: { startsAt: 'desc' }, take: 200 });
@@ -313,15 +294,12 @@ export class PortalController {
   }
 
   /** Class videos of the courses this customer can watch now, with how far they got in each. */
-  @Get('videos')
-  videos(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  videos(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return customerLibrary(tx, me.customerId); });
   }
 
   /** Opens a video: counts the view and returns how to play it (our stream, an embedded player, or a link). */
-  @Post('videos/:id/play')
-  @HttpCode(200)
-  play(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+  play(org: string, id: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'access');
       const v = await customerVideo(tx, me.customerId, id);
@@ -333,9 +311,7 @@ export class PortalController {
   }
 
   /** Progress from our player (about every 30 seconds), or "mark as watched" for embedded and linked videos. */
-  @Post('videos/:id/progress')
-  @HttpCode(200)
-  progress(@Param('org') org: string, @Param('id') id: string, @Body() body: unknown, @Headers('authorization') authz?: string) {
+  progress(org: string, id: string, body: unknown, authz?: string) {
     const input = parse(Progress, body);
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'access');
@@ -350,8 +326,7 @@ export class PortalController {
   }
 
   /** Contracts sent to this customer (signing itself happens through the emailed link). */
-  @Get('contracts')
-  contracts(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  contracts(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'documents');
       const rows = await tx.contract.findMany({ where: { customerId: me.customerId, status: { in: ['sent', 'signed', 'declined'] } }, include: { signers: { orderBy: { position: 'asc' }, select: { name: true, status: true, signedAt: true } } }, orderBy: { sentAt: 'desc' }, take: 100 });
@@ -359,8 +334,7 @@ export class PortalController {
     });
   }
 
-  @Get('contracts/:id')
-  contract(@Param('org') org: string, @Param('id') id: string, @Headers('authorization') authz?: string) {
+  contract(org: string, id: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'documents');
       const c = await tx.contract.findFirst({ where: { id, customerId: me.customerId, status: { in: ['sent', 'signed', 'declined'] } }, include: { signers: { orderBy: { position: 'asc' } } } });
@@ -369,8 +343,7 @@ export class PortalController {
     });
   }
 
-  @Get('documents')
-  documents(@Param('org') org: string, @Headers('authorization') authz?: string) {
+  documents(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'documents');
       const rows = await tx.portalDocument.findMany({ where: { customerId: me.customerId, isArchived: false }, orderBy: { createdAt: 'desc' }, take: 200 });
@@ -378,8 +351,7 @@ export class PortalController {
     });
   }
 
-  @Get('documents/:id/file')
-  async file(@Param('org') org: string, @Param('id') id: string, @Res({ passthrough: true }) res: Response, @Headers('authorization') authz?: string) {
+  async file(org: string, id: string, res: Response, authz?: string) {
     const d = await this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'documents');
       const d = await tx.portalDocument.findFirst({ where: { id, customerId: me.customerId, isArchived: false } });
@@ -427,4 +399,31 @@ export class PortalController {
     return t;
   }
 }
+
+/** Routes of PortalController (Express). */
+export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get) => new PortalController(get(DbService), get(Mailer), get(MessagingService)) }, (r, c) => {
+  r.get('', {}, (req) => c.branding(param(req, 'org')));
+  r.get('logo', {}, (req, res) => c.logo(param(req, 'org'), res));
+  r.post('login', { status: 200 }, (req) => c.login(param(req, 'org'), req.body, req.ip as string));
+  r.post('verify', { status: 200 }, (req) => c.verify(param(req, 'org'), req.body, req.ip as string, header(req, 'user-agent')));
+  r.post('logout', { status: 200 }, (req) => c.logout(param(req, 'org'), header(req, 'authorization')));
+  r.get('me', {}, (req) => c.me(param(req, 'org'), header(req, 'authorization')));
+  r.get('invoices', {}, (req) => c.invoices(param(req, 'org'), header(req, 'authorization')));
+  r.get('invoices/:id', {}, (req) => c.invoice(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.post('invoices/:id/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.get('receipts', {}, (req) => c.receipts(param(req, 'org'), header(req, 'authorization')));
+  r.get('receipts/:id', {}, (req) => c.receipt(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.get('tickets', {}, (req) => c.tickets(param(req, 'org'), header(req, 'authorization')));
+  r.get('tickets/:id', {}, (req) => c.ticket(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.post('tickets', {}, (req) => c.createTicket(param(req, 'org'), req.body, req.ip as string, header(req, 'authorization')));
+  r.post('tickets/:id/messages', {}, (req) => c.reply(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
+  r.get('access', {}, (req) => c.access(param(req, 'org'), header(req, 'authorization')));
+  r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
+  r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
+  r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
+  r.get('contracts/:id', {}, (req) => c.contract(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.get('documents', {}, (req) => c.documents(param(req, 'org'), header(req, 'authorization')));
+  r.get('documents/:id/file', {}, (req, res) => c.file(param(req, 'org'), param(req, 'id'), res, header(req, 'authorization')));
+});
 

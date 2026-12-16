@@ -1,4 +1,5 @@
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { HttpException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { normalizeMobile, LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { contextStore } from '../../common/context';
@@ -15,7 +16,6 @@ export const CALL_PROVIDERS = new Set(['callerdesk', 'exotel', 'knowlarity']);
 export const recordingKey = (tenantId: string, callId: string) => `${tenantId}/recordings/${callId}.rec`;
 
 /** Cloud calling (CallerDesk first): incoming call webhooks, recordings copied or linked, click-to-call, retention. */
-@Injectable()
 export class CallingService {
   private readonly log = new Logger('Calling');
   constructor(private db: DbService) {}

@@ -1,11 +1,10 @@
-import { BadGatewayException, BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { APP_CATEGORIES, checkAppSettings, compareVersions, eventText, scopeText, updateAsks, type AppManifest } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 
 type MarketApp = Prisma.MarketAppGetPayload<object>;
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { rateLimit } from '../../common/rate-limit';
@@ -13,6 +12,7 @@ import { scopeFilter } from '../../common/scope';
 import { decrypt, encrypt, randomToken, sha256 } from '../../auth/crypto';
 import { apiBase } from '../connected/providers';
 import { asManifest, callApp, contextToken } from './app-runtime';
+import { controller, param, uuid } from '../../http/router';
 
 const Install = z.object({
   accept: z.literal(true, { errorMap: () => ({ message: 'Agree to what the app may do' }) }),
@@ -70,12 +70,9 @@ async function makeHook(tx: Tx, tid: string, app: MarketApp, m: AppManifest, wor
  * change its settings, pause, update and remove it. An installed app gets its own API key limited to the
  * permissions shown, and (if it asks for events) its own signed webhook.
  */
-@Controller('api/v1/apps')
 export class AppsController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
   async catalogue() {
     const tid = tenantId();
     const apps = await this.db.platform.marketApp.findMany({ where: visibleTo(tid), orderBy: [{ installs: 'desc' }, { name: 'asc' }] });
@@ -87,8 +84,6 @@ export class AppsController {
     };
   }
 
-  @Get('installed')
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
   async installed() {
     const tid = tenantId();
     const installs = await this.db.tenant((tx) => tx.appInstall.findMany({ orderBy: { installedAt: 'asc' } }));
@@ -111,9 +106,7 @@ export class AppsController {
     };
   }
 
-  @Post(':id/install')
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async install(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async install(id: string, body: unknown) {
     const input = parse(Install, body);
     const tid = tenantId();
     rateLimit(`app-install:${tid}`, 10);
@@ -148,9 +141,7 @@ export class AppsController {
     return { id: made.install.id, apiKey: raw, webhookSecret: made.hook?.secret ?? null };
   }
 
-  @Put('installed/:id/settings')
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async settings(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async settings(id: string, body: unknown) {
     const input = parse(Settings, body);
     const i = await this.installOf(id);
     const app = await this.db.platform.marketApp.findUniqueOrThrow({ where: { id: i.appId } });
@@ -166,21 +157,12 @@ export class AppsController {
     return { ok: true };
   }
 
-  @Post('installed/:id/disable')
-  @HttpCode(200)
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  disable(@Param('id', ParseUUIDPipe) id: string) { return this.setStatus(id, 'disabled'); }
+  disable(id: string) { return this.setStatus(id, 'disabled'); }
 
-  @Post('installed/:id/enable')
-  @HttpCode(200)
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  enable(@Param('id', ParseUUIDPipe) id: string) { return this.setStatus(id, 'active'); }
+  enable(id: string) { return this.setStatus(id, 'active'); }
 
   /** Moves to the app's newest version after the admin agreed to what it newly asks for. */
-  @Post('installed/:id/update')
-  @HttpCode(200)
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async update(id: string, body: unknown) {
     parse(Accept, body);
     const i = await this.installOf(id);
     const app = await this.db.platform.marketApp.findUniqueOrThrow({ where: { id: i.appId } });
@@ -193,9 +175,7 @@ export class AppsController {
     return { version: app.version };
   }
 
-  @Delete('installed/:id')
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async uninstall(@Param('id', ParseUUIDPipe) id: string) {
+  async uninstall(id: string) {
     await this.installOf(id);
     await this.removeInstall(id, true);
     return { ok: true };
@@ -204,9 +184,7 @@ export class AppsController {
   // ── Lead page: app tabs and buttons ──
 
   /** Tabs and buttons of active apps for a lead the person can see. Tabs carry a signed, 10-minute context (ids only). */
-  @Get('lead/:leadId')
-  @RequirePermission('crm.lead.view')
-  async forLead(@Param('leadId', ParseUUIDPipe) leadId: string) {
+  async forLead(leadId: string) {
     const { lead, installs } = await this.leadApps(leadId);
     const tabs = [], actions = [];
     for (const { i, app, m } of installs) {
@@ -222,10 +200,7 @@ export class AppsController {
   }
 
   /** Runs an app's lead button: UBOS sends the app a signed request with the lead id; the app may answer with a message. */
-  @Post('lead/:leadId/action')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  async runAction(@Param('leadId', ParseUUIDPipe) leadId: string, @Body() body: unknown) {
+  async runAction(leadId: string, body: unknown) {
     const input = parse(Action, body);
     rateLimit(`app-action:${auth().userId}`, 20);
     const { lead, installs } = await this.leadApps(leadId);
@@ -296,4 +271,18 @@ export class AppsController {
     };
   }
 }
+
+/** Routes of AppsController (Express). */
+export const AppsRoutes = controller({ prefix: 'api/v1/apps', create: (get) => new AppsController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, () => c.catalogue());
+  r.get('installed', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, () => c.installed());
+  r.post(':id/install', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, (req) => c.install(uuid(param(req, 'id')), req.body));
+  r.put('installed/:id/settings', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, (req) => c.settings(uuid(param(req, 'id')), req.body));
+  r.post('installed/:id/disable', { perm: 'org.apps.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.disable(uuid(param(req, 'id'))));
+  r.post('installed/:id/enable', { perm: 'org.apps.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.enable(uuid(param(req, 'id'))));
+  r.post('installed/:id/update', { perm: 'org.apps.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.update(uuid(param(req, 'id')), req.body));
+  r.delete('installed/:id', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, (req) => c.uninstall(uuid(param(req, 'id'))));
+  r.get('lead/:leadId', { perm: 'crm.lead.view' }, (req) => c.forLead(uuid(param(req, 'leadId'))));
+  r.post('lead/:leadId/action', { perm: 'crm.lead.view', status: 200 }, (req) => c.runAction(uuid(param(req, 'leadId')), req.body));
+});
 

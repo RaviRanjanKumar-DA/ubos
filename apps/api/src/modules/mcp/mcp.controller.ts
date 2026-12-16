@@ -1,4 +1,4 @@
-import { All, Body, Controller, Headers, Logger, Param, Post, Res } from '@nestjs/common';
+import { Logger } from '../../common/logger';
 import type { Response } from 'express';
 import { ZodError } from 'zod';
 import { decodeMcpHeader, LIVE_TENANT_STATUSES, MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS, type McpScope } from '@ubos/shared';
@@ -9,6 +9,7 @@ import { rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { hashToken, resourceFor, resourceMetadataUrl } from './oauth';
 import { ToolError, TOOLS, toolByName } from './mcp-tools';
+import { controller, header, param } from '../../http/router';
 
 const MODERN: readonly string[] = MCP_MODERN_VERSIONS;
 const LEGACY: readonly string[] = MCP_LEGACY_VERSIONS;
@@ -37,13 +38,11 @@ type Rpc = { jsonrpc?: unknown; id?: string | number | null; method?: unknown; p
  * address. Every request needs an access token issued for exactly this address; tools run as the person who approved
  * the connection, with their permissions per business line and the scopes they approved.
  */
-@Controller('mcp/:org')
 export class McpController {
   private readonly log = new Logger('MCP');
   constructor(private db: DbService) {}
 
-  @Post()
-  async handle(@Param('org') orgRaw: string, @Body() body: unknown, @Headers() h: Record<string, string | undefined>, @Res() res: Response) {
+  async handle(orgRaw: string, body: unknown, h: Record<string, string | undefined>, res: Response) {
     res.set({ 'Cache-Control': 'no-store' });
     const org = orgRaw.toLowerCase();
     if (!originAllowed(h.origin)) return res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Origin not allowed' } });
@@ -143,10 +142,15 @@ export class McpController {
     }
   }
 
-  @All()
-  other(@Res() res: Response) {
+  other(res: Response) {
     res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Use POST' } });
   }
 }
+
+/** Routes of McpController (Express). */
+export const McpRoutes = controller({ prefix: 'mcp/:org', create: (get) => new McpController(get(DbService)) }, (r, c) => {
+  r.post('', { manual: true }, (req, res) => c.handle(param(req, 'org'), req.body, header(req), res));
+  r.all('', { manual: true }, (_req, res) => c.other(res));
+});
 
 export const mcpHelpUrl = () => `${webBase()}/app/ai-connections`;

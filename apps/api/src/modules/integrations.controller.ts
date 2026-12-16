@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { bringsLeads, DUPLICATE_MODES, DuplicateMode, FieldDef, guessTarget, MAP_TARGETS, normalizeMobile, setupFor, sourceFieldsFor, validateCustomFields } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
@@ -7,10 +7,10 @@ import { decrypt, encrypt, randomToken } from '../auth/crypto';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { IntakeService } from './integration-runtime';
 import { registerIntegrationNames } from './public.controller';
+import { controller, param } from '../http/router';
 
 type Category =
   | 'Lead sources' | 'Forms & surveys' | 'Calling' | 'Messaging' | 'Website & e-commerce' | 'Payments' | 'Accounting'
@@ -138,14 +138,10 @@ export const INTEGRATION_CATEGORIES: Category[] = [
   'Marketing & analytics', 'AI & automation', 'Productivity', 'Support desks', 'Other CRMs',
 ];
 
-@Controller('api/v1/integrations')
-@RequireFeature('module.integrations')
 export class IntegrationsController {
   constructor(private db: DbService, private intake: IntakeService) {}
 
   /** Full catalogue merged with this organization's switches (missing row = inactive). */
-  @Get()
-  @RequirePermission('integrations.view')
   async list() {
     const rows = await this.db.tenant((tx) => tx.integrationConnection.findMany({ where: { workspaceId: null } }));
     const byKey = new Map(rows.map((r) => [r.key, r]));
@@ -155,9 +151,7 @@ export class IntegrationsController {
   }
 
   /** Setup panel: steps, fields (secrets shown masked), webhook URL and status. */
-  @Get(':key/setup')
-  @RequirePermission('integrations.view')
-  setup(@Param('key') key: string) {
+  setup(key: string) {
     const entry = CATALOGUE[key];
     if (!entry) throw new NotFoundException({ code: 'INTEGRATION_NOT_FOUND', message: 'Unknown integration' });
     const def = setupFor(key, entry.category);
@@ -184,9 +178,7 @@ export class IntegrationsController {
   }
 
   /** Saves the settings (secrets encrypted; unchanged masked secrets are kept) and optionally activates. */
-  @Put(':key/setup')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  saveSetup(@Param('key') key: string, @Body() body: unknown) {
+  saveSetup(key: string, body: unknown) {
     const entry = CATALOGUE[key];
     if (!entry) throw new NotFoundException({ code: 'INTEGRATION_NOT_FOUND', message: 'Unknown integration' });
     const input = parse(z.object({ values: z.record(z.string().max(2000)), activate: z.boolean().default(false) }), body);
@@ -220,9 +212,7 @@ export class IntegrationsController {
   }
 
   /** Step 2 — how incoming data becomes a lead: field mapping and what to do with existing leads. */
-  @Put(':key/mapping')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  saveMapping(@Param('key') key: string, @Body() body: unknown) {
+  saveMapping(key: string, body: unknown) {
     const entry = CATALOGUE[key];
     if (!entry) throw new NotFoundException({ code: 'INTEGRATION_NOT_FOUND', message: 'Unknown integration' });
     if (!bringsLeads(setupFor(key, entry.category))) throw new BadRequestException({ code: 'NO_MAPPING', message: 'This integration does not bring leads' });
@@ -256,9 +246,7 @@ export class IntegrationsController {
   }
 
   /** Shows what a sample record would become, without saving anything. */
-  @Post(':key/mapping/preview')
-  @RequirePermission('integrations.view')
-  previewMapping(@Param('key') key: string, @Body() body: unknown) {
+  previewMapping(key: string, body: unknown) {
     const { sample } = parse(z.object({ sample: z.record(z.unknown()) }), body);
     return this.db.tenant(async (tx) => {
       const conn = await tx.integrationConnection.findFirst({ where: { key, workspaceId: null } });
@@ -332,9 +320,7 @@ export class IntegrationsController {
   }
 
   /** Recent incoming records for this integration (webhook / sheet rows) with their outcome. */
-  @Get(':key/events')
-  @RequirePermission('integrations.view')
-  events(@Param('key') key: string) {
+  events(key: string) {
     if (!CATALOGUE[key]) throw new NotFoundException({ code: 'INTEGRATION_NOT_FOUND', message: 'Unknown integration' });
     return this.db.tenant(async (tx) => {
       const rows = await tx.webhookInbox.findMany({ where: { integrationKey: key }, orderBy: { receivedAt: 'desc' }, take: 50 });
@@ -344,9 +330,7 @@ export class IntegrationsController {
   }
 
   /** Runs a stored record again (after fixing the mapping or the business line). */
-  @Post(':key/events/:id/replay')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async replay(@Param('key') key: string, @Param('id') id: string) {
+  async replay(key: string, id: string) {
     const { row, cfg } = await this.db.tenant(async (tx) => {
       const row = await tx.webhookInbox.findFirst({ where: { id, integrationKey: key } });
       if (!row) throw new NotFoundException({ code: 'EVENT_NOT_FOUND', message: 'Event not found' });
@@ -362,23 +346,17 @@ export class IntegrationsController {
   }
 
   /** Google Sheets: read the sheet now instead of waiting for the next automatic check. */
-  @Post('google_sheets/sync')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
   async syncSheet() {
     const r = await this.intake.syncSheet(tenantId());
     await this.db.tenant((tx) => this.db.audit(tx, { entity: 'integration', entityId: 'google_sheets', action: 'integration.sheet_synced', newValue: r }));
     return r;
   }
 
-  @Post(':key/activate')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  activate(@Param('key') key: string) {
+  activate(key: string) {
     return this.setStatus(key, 'active');
   }
 
-  @Post(':key/deactivate')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  deactivate(@Param('key') key: string) {
+  deactivate(key: string) {
     return this.setStatus(key, 'inactive');
   }
 
@@ -397,3 +375,17 @@ export class IntegrationsController {
     });
   }
 }
+
+/** Routes of IntegrationsController (Express). */
+export const IntegrationsRoutes = controller({ prefix: 'api/v1/integrations', feature: 'module.integrations', create: (get) => new IntegrationsController(get(DbService), get(IntakeService)) }, (r, c) => {
+  r.get('', { perm: 'integrations.view' }, () => c.list());
+  r.get(':key/setup', { perm: 'integrations.view' }, (req) => c.setup(param(req, 'key')));
+  r.put(':key/setup', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.saveSetup(param(req, 'key'), req.body));
+  r.put(':key/mapping', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.saveMapping(param(req, 'key'), req.body));
+  r.post(':key/mapping/preview', { perm: 'integrations.view' }, (req) => c.previewMapping(param(req, 'key'), req.body));
+  r.get(':key/events', { perm: 'integrations.view' }, (req) => c.events(param(req, 'key')));
+  r.post(':key/events/:id/replay', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.replay(param(req, 'key'), param(req, 'id')));
+  r.post('google_sheets/sync', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.syncSheet());
+  r.post(':key/activate', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.activate(param(req, 'key')));
+  r.post(':key/deactivate', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.deactivate(param(req, 'key')));
+});

@@ -1,14 +1,14 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
-import { checkKey, cleanRecordData, CONDITION_OPS, CUSTOM_FIELD_TYPES, displayValue, groupRecords, keyFromLabel, MAX_CUSTOM_FIELDS, MAX_CUSTOM_OBJECTS, MAX_OPTIONS, recordTitle, toCsv, type CustomFieldDef } from '@ubos/shared';
+import { checkKey, cleanRecordData, CONDITION_OPS, CUSTOM_FIELD_TYPES, displayValue, groupRecords, keyFromLabel, MAX_CUSTOM_FIELDS, MAX_CUSTOM_OBJECTS, MAX_OPTIONS, recordTitle, toCsv } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { emitEvent } from '../../common/events';
 import { scopeFilter } from '../../common/scope';
 import { CustomService, defs, type ObjectRow } from './custom.service';
+import { controller, param, query } from '../../http/router';
 
 const ADMIN = 'custom.object.manage';
 const Key = z.string().trim().max(40).optional();
@@ -40,26 +40,19 @@ const ListQuery = z.object({
 const ReportQuery = z.object({ groupBy: z.string().max(40).default('owner'), sum: z.string().max(40).optional() });
 
 /** Designing custom modules (6.1): objects, fields, who sees them, rules. */
-@Controller('api/v1/custom-objects')
-@RequireFeature('module.crm')
 export class CustomObjectsController {
   constructor(private db: DbService, private svc: CustomService) {}
 
   /** Modules this person can use (designers with ?all=true also see ones not open to them). */
-  @Get()
-  list(@Query('all') all?: string) {
+  list(all?: string) {
     return this.db.tenant(async (tx) => (await this.svc.visibleObjects(tx, { all: all === 'true' })).map((o) => this.out(o)));
   }
 
-  @Get('archived')
-  @RequirePermission(ADMIN, 'ORGANIZATION')
   archived() {
     return this.db.tenant(async (tx) => (await tx.customObject.findMany({ where: { isArchived: true }, include: { fields: true }, orderBy: { name: 'asc' } })).map((o) => this.out(o)));
   }
 
-  @Post()
-  @RequirePermission(ADMIN, 'ORGANIZATION')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(ObjectBody, body);
     const key = input.key || keyFromLabel(input.pluralName);
     const bad = checkKey(key);
@@ -74,9 +67,7 @@ export class CustomObjectsController {
     });
   }
 
-  @Patch(':id')
-  @RequirePermission(ADMIN, 'ORGANIZATION')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(ObjectPatch, body);
     return this.db.tenant(async (tx) => {
       const o = await this.own(tx, id);
@@ -89,9 +80,7 @@ export class CustomObjectsController {
     });
   }
 
-  @Post(':id/fields')
-  @RequirePermission(ADMIN, 'ORGANIZATION')
-  addField(@Param('id') id: string, @Body() body: unknown) {
+  addField(id: string, body: unknown) {
     const input = parse(FieldBody, body);
     const key = input.key || keyFromLabel(input.label);
     const bad = checkKey(key);
@@ -111,9 +100,7 @@ export class CustomObjectsController {
     });
   }
 
-  @Patch(':id/fields/:fieldId')
-  @RequirePermission(ADMIN, 'ORGANIZATION')
-  updateField(@Param('id') id: string, @Param('fieldId') fieldId: string, @Body() body: unknown) {
+  updateField(id: string, fieldId: string, body: unknown) {
     const input = parse(FieldPatch, body);
     return this.db.tenant(async (tx) => {
       const o = await this.own(tx, id);
@@ -128,15 +115,11 @@ export class CustomObjectsController {
     });
   }
 
-  @Get(':id/rules')
-  @RequirePermission(ADMIN, 'ORGANIZATION')
-  rules(@Param('id') id: string) {
+  rules(id: string) {
     return this.db.tenant(async (tx) => { await this.own(tx, id); return tx.customRule.findMany({ where: { objectId: id }, orderBy: { createdAt: 'asc' } }); });
   }
 
-  @Post(':id/rules')
-  @RequirePermission(ADMIN, 'ORGANIZATION')
-  addRule(@Param('id') id: string, @Body() body: unknown) {
+  addRule(id: string, body: unknown) {
     const input = parse(RuleBody, body);
     return this.db.tenant(async (tx) => {
       const o = await this.own(tx, id);
@@ -147,9 +130,7 @@ export class CustomObjectsController {
     });
   }
 
-  @Patch(':id/rules/:ruleId')
-  @RequirePermission(ADMIN, 'ORGANIZATION')
-  updateRule(@Param('id') id: string, @Param('ruleId') ruleId: string, @Body() body: unknown) {
+  updateRule(id: string, ruleId: string, body: unknown) {
     const input = parse(RuleBody.partial(), body);
     return this.db.tenant(async (tx) => {
       const o = await this.own(tx, id);
@@ -203,15 +184,24 @@ export class CustomObjectsController {
   }
 }
 
+/** Routes of CustomObjectsController (Express). */
+export const CustomObjectsRoutes = controller({ prefix: 'api/v1/custom-objects', feature: 'module.crm', create: (get) => new CustomObjectsController(get(DbService), get(CustomService)) }, (r, c) => {
+  r.get('', {}, (req) => c.list(query(req, 'all')));
+  r.get('archived', { perm: ADMIN, minScope: 'ORGANIZATION' }, () => c.archived());
+  r.post('', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.patch(':id', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post(':id/fields', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.addField(param(req, 'id'), req.body));
+  r.patch(':id/fields/:fieldId', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.updateField(param(req, 'id'), param(req, 'fieldId'), req.body));
+  r.get(':id/rules', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.rules(param(req, 'id')));
+  r.post(':id/rules', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.addRule(param(req, 'id'), req.body));
+  r.patch(':id/rules/:ruleId', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.updateRule(param(req, 'id'), param(req, 'ruleId'), req.body));
+});
+
 /** Records of custom modules, by the module's key. */
-@Controller('api/v1/records')
-@RequireFeature('module.crm')
 export class CustomRecordsController {
   constructor(private db: DbService, private svc: CustomService) {}
 
-  @Get(':key')
-  @RequirePermission('custom.record.view')
-  list(@Param('key') key: string, @Query() query: unknown) {
+  list(key: string, query: unknown) {
     const q = parse(ListQuery, query);
     return this.db.tenant(async (tx) => {
       const o = await this.svc.objectByKey(tx, key);
@@ -235,10 +225,7 @@ export class CustomRecordsController {
     });
   }
 
-  @Get(':key/export')
-  @RequirePermission('custom.record.view')
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  export(@Param('key') key: string) {
+  export(key: string) {
     return this.db.tenant(async (tx) => {
       const o = await this.svc.objectByKey(tx, key);
       const fields = defs(o).filter((f) => !f.isArchived);
@@ -250,9 +237,7 @@ export class CustomRecordsController {
     });
   }
 
-  @Get(':key/report')
-  @RequirePermission('custom.record.view')
-  report(@Param('key') key: string, @Query() query: unknown) {
+  report(key: string, query: unknown) {
     const q = parse(ReportQuery, query);
     return this.db.tenant(async (tx) => {
       const o = await this.svc.objectByKey(tx, key);
@@ -268,9 +253,7 @@ export class CustomRecordsController {
     });
   }
 
-  @Get(':key/:id')
-  @RequirePermission('custom.record.view')
-  get(@Param('key') key: string, @Param('id') id: string) {
+  get(key: string, id: string) {
     return this.db.tenant(async (tx) => {
       const o = await this.svc.objectByKey(tx, key);
       const r = await tx.customRecord.findFirst({ where: { AND: [{ id }, await this.svc.scope(tx, 'custom.record.view', o.id)] } });
@@ -291,9 +274,7 @@ export class CustomRecordsController {
     });
   }
 
-  @Post(':key')
-  @RequirePermission('custom.record.edit')
-  async create(@Param('key') key: string, @Body() body: unknown) {
+  async create(key: string, body: unknown) {
     const input = parse(RecordBody, body);
     const out = await this.db.tenant(async (tx) => {
       const o = await this.svc.objectByKey(tx, key);
@@ -317,9 +298,7 @@ export class CustomRecordsController {
     return out.r;
   }
 
-  @Patch(':key/:id')
-  @RequirePermission('custom.record.edit')
-  async update(@Param('key') key: string, @Param('id') id: string, @Body() body: unknown) {
+  async update(key: string, id: string, body: unknown) {
     const input = parse(RecordBody, body);
     const out = await this.db.tenant(async (tx) => {
       const o = await this.svc.objectByKey(tx, key);
@@ -346,10 +325,7 @@ export class CustomRecordsController {
   }
 
   /** Removed records drop out of lists, links and reports; the audit log keeps what they held. */
-  @Post(':key/:id/delete')
-  @HttpCode(200)
-  @RequirePermission('custom.record.delete')
-  remove(@Param('key') key: string, @Param('id') id: string) {
+  remove(key: string, id: string) {
     return this.db.tenant(async (tx) => {
       const o = await this.svc.objectByKey(tx, key);
       const r = await tx.customRecord.findFirst({ where: { AND: [{ id }, await this.svc.scope(tx, 'custom.record.delete', o.id)] } });
@@ -362,15 +338,22 @@ export class CustomRecordsController {
   }
 }
 
+/** Routes of CustomRecordsController (Express). */
+export const CustomRecordsRoutes = controller({ prefix: 'api/v1/records', feature: 'module.crm', create: (get) => new CustomRecordsController(get(DbService), get(CustomService)) }, (r, c) => {
+  r.get(':key', { perm: 'custom.record.view' }, (req) => c.list(param(req, 'key'), query(req)));
+  r.get(':key/export', { perm: 'custom.record.view', headers: { 'Content-Type': 'text/csv; charset=utf-8' } }, (req) => c.export(param(req, 'key')));
+  r.get(':key/report', { perm: 'custom.record.view' }, (req) => c.report(param(req, 'key'), query(req)));
+  r.get(':key/:id', { perm: 'custom.record.view' }, (req) => c.get(param(req, 'key'), param(req, 'id')));
+  r.post(':key', { perm: 'custom.record.edit' }, (req) => c.create(param(req, 'key'), req.body));
+  r.patch(':key/:id', { perm: 'custom.record.edit' }, (req) => c.update(param(req, 'key'), param(req, 'id'), req.body));
+  r.post(':key/:id/delete', { perm: 'custom.record.delete', status: 200 }, (req) => c.remove(param(req, 'key'), param(req, 'id')));
+});
+
 /** What points at a lead, a customer or a record: records of the modules this person can see. */
-@Controller('api/v1/related')
-@RequireFeature('module.crm')
 export class RelatedRecordsController {
   constructor(private db: DbService, private svc: CustomService) {}
 
-  @Get(':kind/:id')
-  @RequirePermission('custom.record.view')
-  related(@Param('kind') kind: string, @Param('id') id: string) {
+  related(kind: string, id: string) {
     if (!['lead', 'customer', 'record'].includes(kind)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return this.db.tenant(async (tx) => {
       const seen = kind === 'lead'
@@ -390,3 +373,8 @@ export class RelatedRecordsController {
     });
   }
 }
+
+/** Routes of RelatedRecordsController (Express). */
+export const RelatedRecordsRoutes = controller({ prefix: 'api/v1/related', feature: 'module.crm', create: (get) => new RelatedRecordsController(get(DbService), get(CustomService)) }, (r, c) => {
+  r.get(':kind/:id', { perm: 'custom.record.view' }, (req) => c.related(param(req, 'kind'), param(req, 'id')));
+});

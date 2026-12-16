@@ -1,12 +1,12 @@
 import { isDevMode } from '../common/env';
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '../http/exceptions';
 import { z } from 'zod';
 import { DASHBOARD_TEMPLATES } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { SchedulerService } from './scheduler.service';
+import { controller, param } from '../http/router';
 
 const OrgSettings = z.object({ digestHour: z.number().int().min(0).max(23), reminderMinutes: z.number().int().min(0).max(1440) });
 const MySettings = z.object({ digestEnabled: z.boolean() });
@@ -17,12 +17,9 @@ const Recording = z.object({
 const Subscription = z.object({ frequency: z.enum(['daily', 'weekly']).default('daily'), hour: z.number().int().min(0).max(23).default(9) });
 
 /** Reminder & daily-summary settings, "email me this dashboard", and running the scheduler on demand. */
-@Controller('api/v1')
 export class NotificationsSettingsController {
   constructor(private db: DbService, private scheduler: SchedulerService) {}
 
-  @Get('settings/notifications')
-  @RequirePermission('dashboard.view')
   get() {
     return this.db.tenant(async (tx) => {
       const [org, me] = await Promise.all([
@@ -33,9 +30,7 @@ export class NotificationsSettingsController {
     });
   }
 
-  @Put('settings/notifications')
-  @RequirePermission('org.security.manage', 'ORGANIZATION')
-  saveOrg(@Body() body: unknown) {
+  saveOrg(body: unknown) {
     const input = parse(OrgSettings, body);
     return this.db.tenant(async (tx) => {
       await tx.organizationSetting.upsert({ where: { tenantId: tenantId() }, create: { tenantId: tenantId(), ...input }, update: input });
@@ -46,8 +41,6 @@ export class NotificationsSettingsController {
 
   /** Each person can switch their own daily summary off or on. */
   /** Calling on the organization's plan (cloud / SIM) and how call recordings are stored. */
-  @Get('settings/calling')
-  @RequirePermission('dashboard.view')
   calling() {
     return this.db.tenant(async (tx) => {
       const sub = await tx.subscription.findFirst({ where: { status: { in: ['active', 'trialing'] } }, include: { plan: { include: { features: true } } }, orderBy: { currentPeriodEnd: 'desc' } });
@@ -64,9 +57,7 @@ export class NotificationsSettingsController {
     });
   }
 
-  @Put('settings/calling')
-  @RequirePermission('org.security.manage', 'ORGANIZATION')
-  saveCalling(@Body() body: unknown) {
+  saveCalling(body: unknown) {
     const input = parse(Recording, body);
     return this.db.tenant(async (tx) => {
       const sub = await tx.subscription.findFirst({ where: { status: { in: ['active', 'trialing'] } }, include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } });
@@ -81,8 +72,7 @@ export class NotificationsSettingsController {
     });
   }
 
-  @Put('me/notifications')
-  saveMine(@Body() body: unknown) {
+  saveMine(body: unknown) {
     const { digestEnabled } = parse(MySettings, body);
     return this.db.tenant(async (tx) => {
       await tx.user.update({ where: { id: auth().userId }, data: { digestEnabled } });
@@ -90,16 +80,12 @@ export class NotificationsSettingsController {
     });
   }
 
-  @Get('dashboards/:id/subscription')
-  @RequirePermission('dashboard.view')
-  subscription(@Param('id') id: string) {
+  subscription(id: string) {
     return this.db.tenant((tx) => tx.dashboardSubscription.findUnique({ where: { userId_dashboardId: { userId: auth().userId, dashboardId: id } } }));
   }
 
   /** "Email me this dashboard" — only for dashboards the person can open; numbers follow their own access. */
-  @Put('dashboards/:id/subscription')
-  @RequirePermission('dashboard.view')
-  subscribe(@Param('id') id: string, @Body() body: unknown) {
+  subscribe(id: string, body: unknown) {
     const input = parse(Subscription, body);
     return this.db.tenant(async (tx) => {
       if (id.startsWith('tpl:')) {
@@ -121,9 +107,7 @@ export class NotificationsSettingsController {
     });
   }
 
-  @Delete('dashboards/:id/subscription')
-  @RequirePermission('dashboard.view')
-  unsubscribe(@Param('id') id: string) {
+  unsubscribe(id: string) {
     return this.db.tenant(async (tx) => {
       await tx.dashboardSubscription.deleteMany({ where: { userId: auth().userId, dashboardId: id } });
       return { ok: true };
@@ -131,11 +115,21 @@ export class NotificationsSettingsController {
   }
 
   /** Sends due reminders, summaries and dashboard emails for this organization now (admins). */
-  @Post('automation/run-now')
-  @HttpCode(200)
-  @RequirePermission('org.security.manage', 'ORGANIZATION')
   async runNow() {
     if (!isDevMode() && process.env.ALLOW_RUN_NOW !== 'true') throw new ForbiddenException({ code: 'DISABLED', message: 'Not available here' });
     return this.scheduler.tick(tenantId());
   }
 }
+
+/** Routes of NotificationsSettingsController (Express). */
+export const NotificationsSettingsRoutes = controller({ prefix: 'api/v1', create: (get) => new NotificationsSettingsController(get(DbService), get(SchedulerService)) }, (r, c) => {
+  r.get('settings/notifications', { perm: 'dashboard.view' }, () => c.get());
+  r.put('settings/notifications', { perm: 'org.security.manage', minScope: 'ORGANIZATION' }, (req) => c.saveOrg(req.body));
+  r.get('settings/calling', { perm: 'dashboard.view' }, () => c.calling());
+  r.put('settings/calling', { perm: 'org.security.manage', minScope: 'ORGANIZATION' }, (req) => c.saveCalling(req.body));
+  r.put('me/notifications', {}, (req) => c.saveMine(req.body));
+  r.get('dashboards/:id/subscription', { perm: 'dashboard.view' }, (req) => c.subscription(param(req, 'id')));
+  r.put('dashboards/:id/subscription', { perm: 'dashboard.view' }, (req) => c.subscribe(param(req, 'id'), req.body));
+  r.delete('dashboards/:id/subscription', { perm: 'dashboard.view' }, (req) => c.unsubscribe(param(req, 'id')));
+  r.post('automation/run-now', { perm: 'org.security.manage', minScope: 'ORGANIZATION', status: 200 }, () => c.runNow());
+});

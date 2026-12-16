@@ -28,7 +28,7 @@ Platform (you: console.ubos.app)
 | `docs/roadmap/` | Phase plan |
 | `docs/DECISIONS.md` | Questions the owner must answer before build starts |
 | `packages/database/prisma/schema.prisma` | Draft multi-tenant data model |
-| `apps/api` | NestJS API: tenant resolution, auth, multi-role RBAC, workspaces, leads, integrations, audit, Platform Console |
+| `apps/api` | Express API (TypeScript): tenant resolution, auth, multi-role RBAC, workspaces, leads, integrations, audit, Platform Console |
 | `apps/web` | Next.js tenant portal + Platform Console (design system + prototype) |
 | `packages/shared` | Permission catalogue, role templates, multi-role resolver (unit-tested) |
 | `packages/database` | Prisma schema, migrations (row-level security), provisioning, audit chain, seed |
@@ -38,7 +38,7 @@ Platform (you: console.ubos.app)
 
 ## Planned stack
 
-Next.js (tenant portal + Platform Console) · NestJS (API) · Prisma + PostgreSQL with row-level security (MySQL / SQL Server for dedicated enterprise deployments) · Redis + BullMQ · S3 · Docker · Grafana/Prometheus.
+Next.js (tenant portal + Platform Console) · Express (API) · Prisma + PostgreSQL with row-level security (MySQL / SQL Server for dedicated enterprise deployments) · Redis + BullMQ · S3 · Docker · Grafana/Prometheus.
 
 ## Regenerating the PDF
 

@@ -1,15 +1,15 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { AI_CHANNELS, AI_LANGUAGES, AI_MODELS, AI_TONES, CALL_SUMMARY_SCHEMA, CHANNEL_LIMIT, MESSAGE_SCHEMA, SENTIMENTS, defaultWinProbability, winChance } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { AiService, istMonthStart } from './ai.service';
+import { controller, param } from '../../http/router';
 
 const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 const Settings = z.object({
@@ -24,19 +24,14 @@ const Summary = z.object({ transcript: z.string().trim().min(40).max(60_000).opt
 const DAY = 86_400_000;
 
 /** AI assistant: settings (org admins), call summaries, message writing, and the win chance of a lead. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class AiController {
   constructor(private db: DbService, private ai: AiService) {}
 
   /** Whether the assistant can be used (anyone signed in; drives the buttons). */
-  @Get('ai/status')
   status() {
     return this.db.tenant(async (tx) => { const s = await tx.aiSetting.findFirst(); return { enabled: !!(s?.isEnabled && s.apiKeyEnc) }; });
   }
 
-  @Get('ai/settings')
-  @RequirePermission('ai.manage')
   settings() {
     return this.db.tenant(async (tx) => {
       const s = await tx.aiSetting.findFirst();
@@ -51,9 +46,7 @@ export class AiController {
   }
 
   /** The key is stored encrypted and never shown again (only its last 4 characters); it is not written to the audit log. */
-  @Put('ai/settings')
-  @RequirePermission('ai.manage')
-  save(@Body() body: unknown) {
+  save(body: unknown) {
     const input = parse(Settings, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.aiSetting.findFirst();
@@ -68,10 +61,7 @@ export class AiController {
   }
 
   /** Checks a key (the one typed, or the saved one) with a tiny request. */
-  @Post('ai/settings/test')
-  @HttpCode(200)
-  @RequirePermission('ai.manage')
-  async test(@Body() body: unknown) {
+  async test(body: unknown) {
     const input = parse(z.object({ apiKey: z.string().trim().min(20).max(300).optional(), model: z.enum(keys(AI_MODELS)).optional() }), body);
     const saved = await this.db.tenant((tx) => tx.aiSetting.findFirst());
     const apiKey = input.apiKey ?? (saved?.apiKeyEnc ? decrypt(saved.apiKeyEnc) : null);
@@ -81,10 +71,7 @@ export class AiController {
   }
 
   /** Summary, sentiment and next steps from the call's text (from the provider, or pasted now and kept on the call). */
-  @Post('calls/:id/summary')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.update')
-  async summarize(@Param('id') id: string, @Body() body: unknown) {
+  async summarize(id: string, body: unknown) {
     const input = parse(Summary, body ?? {});
     const { call, lead } = await this.db.tenant(async (tx) => {
       const call = await tx.call.findUnique({ where: { id } });
@@ -110,10 +97,7 @@ export class AiController {
   }
 
   /** A draft WhatsApp / SMS / email for a lead, from its stage, recent notes and the last call summary. Never sent here. */
-  @Post('ai/write')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.update')
-  async write(@Body() body: unknown) {
+  async write(body: unknown) {
     const input = parse(Write, body);
     const ctxText = await this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.update'), { id: input.leadId }] }, include: { customer: { select: { name: true } }, workspace: { select: { name: true } } } });
@@ -139,9 +123,7 @@ export class AiController {
   }
 
   /** Win chance (0–100), the reasons, and the next best action — worked out from the lead's own facts, no AI call. */
-  @Get('leads/:id/win-chance')
-  @RequirePermission('crm.lead.view')
-  winChance(@Param('id') id: string) {
+  winChance(id: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id }] }, include: { customer: { select: { mobile: true } } } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -182,4 +164,15 @@ export class AiController {
     return won + lost >= 5 ? won / (won + lost) : null;
   }
 }
+
+/** Routes of AiController (Express). */
+export const AiRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new AiController(get(DbService), get(AiService)) }, (r, c) => {
+  r.get('ai/status', {}, () => c.status());
+  r.get('ai/settings', { perm: 'ai.manage' }, () => c.settings());
+  r.put('ai/settings', { perm: 'ai.manage' }, (req) => c.save(req.body));
+  r.post('ai/settings/test', { perm: 'ai.manage', status: 200 }, (req) => c.test(req.body));
+  r.post('calls/:id/summary', { perm: 'crm.lead.update', status: 200 }, (req) => c.summarize(param(req, 'id'), req.body));
+  r.post('ai/write', { perm: 'crm.lead.update', status: 200 }, (req) => c.write(req.body));
+  r.get('leads/:id/win-chance', { perm: 'crm.lead.view' }, (req) => c.winChance(param(req, 'id')));
+});
 

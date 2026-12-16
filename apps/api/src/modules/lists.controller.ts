@@ -1,14 +1,14 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { cleanSegmentQuery, LIST_BATCH_MAX, segmentHasFilters } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { LeadListQuery, leadWhere, listWhere } from '../common/lead-filter';
 import { addToList, removeFromList } from '../common/lead-lists';
+import { controller, param } from '../http/router';
 
 const Query = z.record(z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long');
 const Create = z.object({
@@ -28,14 +28,10 @@ const Copy = z.object({ name: z.string().trim().min(2).max(80) });
 type List = NonNullable<Awaited<ReturnType<Tx['leadList']['findUnique']>>>;
 
 /** Lead lists (static, you add and remove leads) and segments (smart lists: saved filters that update themselves). */
-@Controller('api/v1/lists')
-@RequireFeature('module.crm')
 export class ListsController {
   constructor(private db: DbService) {}
 
   /** Lists the person can see (their business lines and organization-wide lists), with how many of their leads are in each. */
-  @Get()
-  @RequirePermission('crm.lead.view')
   index() {
     return this.db.tenant(async (tx) => {
       const ws = auth().workspaceId;
@@ -56,9 +52,7 @@ export class ListsController {
   }
 
   /** One list with a small report: leads by stage, owner and source, and how many were contacted and won. */
-  @Get(':id')
-  @RequirePermission('crm.lead.view')
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => {
       const list = await this.find(tx, id);
       if (list.isArchived) return { ...this.shape(list), report: null };
@@ -89,9 +83,7 @@ export class ListsController {
   }
 
   /** The static lists a lead is in, and the segments it matches right now (shown on the lead page). */
-  @Get('of-lead/:leadId')
-  @RequirePermission('crm.lead.view')
-  ofLead(@Param('leadId') leadId: string) {
+  ofLead(leadId: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id: leadId }] }, select: { id: true, workspaceId: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -106,9 +98,7 @@ export class ListsController {
     });
   }
 
-  @Post()
-  @RequirePermission('crm.list.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Create, body);
     const ws = input.workspaceId ?? null;
     if (ws && !auth().accessibleWorkspaceIds.includes(ws)) throw new ForbiddenException({ code: 'WORKSPACE_FORBIDDEN', message: 'No access to this business line' });
@@ -121,9 +111,7 @@ export class ListsController {
     });
   }
 
-  @Patch(':id')
-  @RequirePermission('crm.list.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Update, body);
     return this.db.tenant(async (tx) => {
       const list = await this.editable(tx, id);
@@ -136,18 +124,12 @@ export class ListsController {
   }
 
   /** Lists are archived, never deleted: members stay so the list can be brought back. */
-  @Post(':id/archive')
-  @RequirePermission('crm.list.manage')
-  archive(@Param('id') id: string) { return this.setArchived(id, true); }
+  archive(id: string) { return this.setArchived(id, true); }
 
-  @Post(':id/restore')
-  @RequirePermission('crm.list.manage')
-  restore(@Param('id') id: string) { return this.setArchived(id, false); }
+  restore(id: string) { return this.setArchived(id, false); }
 
   /** Adds leads to a static list: chosen leads, or every lead matching the leads-page filters (up to 5,000). */
-  @Post(':id/add')
-  @RequirePermission('crm.list.manage')
-  add(@Param('id') id: string, @Body() body: unknown) {
+  add(id: string, body: unknown) {
     const input = parse(Members, body);
     return this.db.tenant(async (tx) => {
       const list = await this.editable(tx, id);
@@ -164,9 +146,7 @@ export class ListsController {
   }
 
   /** Takes chosen leads (or everyone the person can see) out of a static list. */
-  @Post(':id/remove')
-  @RequirePermission('crm.list.manage')
-  remove(@Param('id') id: string, @Body() body: unknown) {
+  remove(id: string, body: unknown) {
     const input = parse(Remove, body);
     return this.db.tenant(async (tx) => {
       const list = await this.editable(tx, id);
@@ -182,9 +162,7 @@ export class ListsController {
   }
 
   /** Freezes who is in a list or segment right now into a new static list (e.g. "Diwali offer — called"). */
-  @Post(':id/copy')
-  @RequirePermission('crm.list.manage')
-  copy(@Param('id') id: string, @Body() body: unknown) {
+  copy(id: string, body: unknown) {
     const { name } = parse(Copy, body);
     return this.db.tenant(async (tx) => {
       const src = await this.find(tx, id);
@@ -245,3 +223,17 @@ export class ListsController {
     return out;
   }
 }
+
+/** Routes of ListsController (Express). */
+export const ListsRoutes = controller({ prefix: 'api/v1/lists', feature: 'module.crm', create: (get) => new ListsController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'crm.lead.view' }, () => c.index());
+  r.get(':id', { perm: 'crm.lead.view' }, (req) => c.one(param(req, 'id')));
+  r.get('of-lead/:leadId', { perm: 'crm.lead.view' }, (req) => c.ofLead(param(req, 'leadId')));
+  r.post('', { perm: 'crm.list.manage' }, (req) => c.create(req.body));
+  r.patch(':id', { perm: 'crm.list.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post(':id/archive', { perm: 'crm.list.manage' }, (req) => c.archive(param(req, 'id')));
+  r.post(':id/restore', { perm: 'crm.list.manage' }, (req) => c.restore(param(req, 'id')));
+  r.post(':id/add', { perm: 'crm.list.manage' }, (req) => c.add(param(req, 'id'), req.body));
+  r.post(':id/remove', { perm: 'crm.list.manage' }, (req) => c.remove(param(req, 'id'), req.body));
+  r.post(':id/copy', { perm: 'crm.list.manage' }, (req) => c.copy(param(req, 'id'), req.body));
+});

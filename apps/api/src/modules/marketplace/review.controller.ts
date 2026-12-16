@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { eventText, scopeText, type AppManifest } from '@ubos/shared';
 import { appendAudit, Prisma } from '@ubos/database';
@@ -8,6 +8,7 @@ import { parse } from '../../common/errors';
 import { PlatformGuard } from '../../platform/platform.controller';
 import { asManifest } from './app-runtime';
 import { rollOut } from './apps.controller';
+import { controller, param, query, uuid } from '../../http/router';
 
 const Note = z.object({ note: z.string().trim().min(3).max(500) }).strict();
 type Draft = { meta: Record<string, unknown>; manifest: AppManifest; version: string };
@@ -16,13 +17,10 @@ type Draft = { meta: Record<string, unknown>; manifest: AppManifest; version: st
  * Platform Console (7.4): review apps that ask for a public listing, and suspend an app that misbehaves.
  * A suspended app disappears from the marketplace, its keys stop working and its tabs and buttons go away.
  */
-@Controller('platform/v1/apps')
-@UseGuards(PlatformGuard)
 export class AppReviewController {
   constructor(private db: DbService) {}
 
-  @Get()
-  async list(@Query('status') status?: string) {
+  async list(status?: string) {
     const where = status && ['draft', 'submitted', 'approved', 'rejected', 'suspended'].includes(status) ? { status } : {};
     const apps = await this.db.platform.marketApp.findMany({ where, orderBy: [{ updatedAt: 'desc' }], take: 200 });
     const owners = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: apps.map((a) => a.ownerTenantId!).filter(Boolean) } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
@@ -41,9 +39,7 @@ export class AppReviewController {
     };
   }
 
-  @Post(':id/approve')
-  @HttpCode(200)
-  async approve(@Param('id', ParseUUIDPipe) id: string) {
+  async approve(id: string) {
     const a = await this.find(id);
     if (a.status !== 'submitted') throw new BadRequestException({ code: 'NOT_SUBMITTED', message: 'Only an app waiting for review can be approved' });
     const d = a.draftManifest as Draft | null;
@@ -60,9 +56,7 @@ export class AppReviewController {
   }
 
   /** A first listing goes back to draft; a listed app keeps its approved version and its draft waits for changes. */
-  @Post(':id/reject')
-  @HttpCode(200)
-  async reject(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async reject(id: string, body: unknown) {
     const { note } = parse(Note, body);
     const a = await this.find(id);
     if (a.status !== 'submitted') throw new BadRequestException({ code: 'NOT_SUBMITTED', message: 'Only an app waiting for review can be rejected' });
@@ -71,9 +65,7 @@ export class AppReviewController {
     return { ok: true };
   }
 
-  @Post(':id/suspend')
-  @HttpCode(200)
-  async suspend(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async suspend(id: string, body: unknown) {
     const { note } = parse(Note, body);
     const a = await this.find(id);
     await this.db.platform.marketApp.update({ where: { id: a.id }, data: { status: 'suspended', reviewNote: note } });
@@ -83,9 +75,7 @@ export class AppReviewController {
     return { ok: true };
   }
 
-  @Post(':id/restore')
-  @HttpCode(200)
-  async restore(@Param('id', ParseUUIDPipe) id: string) {
+  async restore(id: string) {
     const a = await this.find(id);
     if (a.status !== 'suspended') throw new BadRequestException({ code: 'NOT_SUSPENDED', message: 'This app is not suspended' });
     await this.db.platform.marketApp.update({ where: { id: a.id }, data: { status: a.publishedAt ? 'approved' : 'draft', reviewNote: null } });
@@ -105,3 +95,12 @@ export class AppReviewController {
     return appendAudit(this.db.platform, { tenantId: null, actorType: 'platform_user', actorId: ctx().platformUserId, ip: ctx().ip, entity: 'market_app', entityId, action, newValue: newValue as never });
   }
 }
+
+/** Routes of AppReviewController (Express). */
+export const AppReviewRoutes = controller({ prefix: 'platform/v1/apps', guards: [PlatformGuard], create: (get) => new AppReviewController(get(DbService)) }, (r, c) => {
+  r.get('', {}, (req) => c.list(query(req, 'status')));
+  r.post(':id/approve', { status: 200 }, (req) => c.approve(uuid(param(req, 'id'))));
+  r.post(':id/reject', { status: 200 }, (req) => c.reject(uuid(param(req, 'id')), req.body));
+  r.post(':id/suspend', { status: 200 }, (req) => c.suspend(uuid(param(req, 'id')), req.body));
+  r.post(':id/restore', { status: 200 }, (req) => c.restore(uuid(param(req, 'id'))));
+});

@@ -1,13 +1,13 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { CHANNELS, channelLabel, channelOf, parseSpendRow, roiMetrics } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { dealValue, loadLookups } from './engine';
+import { controller, param, query } from '../../http/router';
 
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const RoiQuery = z.object({ from: Day.optional(), to: Day.optional(), model: z.enum(['first', 'last']).default('first'), groupBy: z.enum(['channel', 'campaign']).default('channel') });
@@ -22,14 +22,10 @@ const NO_CAMPAIGN = '(no campaign)';
 const normChannel = (c: string) => channelOf({ utm_source: c.toLowerCase() });
 
 /** Source ROI: leads, sales and money received per channel or campaign against ad spend; and the ad spend itself. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class RoiController {
   constructor(private db: DbService) {}
 
-  @Get('roi')
-  @RequirePermission('marketing.manage')
-  roi(@Query() query: unknown) {
+  roi(query: unknown) {
     const q = parse(RoiQuery, query);
     const to = q.to ?? istToday();
     const from = q.from ?? `${to.slice(0, 8)}01`;
@@ -74,9 +70,7 @@ export class RoiController {
   }
 
   /** Where one lead came from: every enquiry with its UTM tags, click ids, referrer and page. */
-  @Get('leads/:id/touches')
-  @RequirePermission('crm.lead.view')
-  touches(@Param('id') id: string) {
+  touches(id: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id }] }, select: { id: true, source: true, createdAt: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -88,9 +82,7 @@ export class RoiController {
 
   // ── Ad spend ──
 
-  @Get('ad-spend')
-  @RequirePermission('marketing.manage')
-  spend(@Query('from') fromQ?: string, @Query('to') toQ?: string) {
+  spend(fromQ?: string, toQ?: string) {
     const ws = this.ws();
     const to = toQ && /^\d{4}-\d{2}-\d{2}$/.test(toQ) ? toQ : istToday();
     const from = fromQ && /^\d{4}-\d{2}-\d{2}$/.test(fromQ) ? fromQ : `${to.slice(0, 8)}01`;
@@ -100,9 +92,7 @@ export class RoiController {
     });
   }
 
-  @Post('ad-spend')
-  @RequirePermission('marketing.manage')
-  add(@Body() body: unknown) {
+  add(body: unknown) {
     const input = parse(Spend, body);
     const ws = this.ws();
     if (input.day > istToday()) throw new BadRequestException({ code: 'FUTURE_DAY', message: 'Spend can only be entered for today or earlier' });
@@ -113,9 +103,7 @@ export class RoiController {
     });
   }
 
-  @Patch('ad-spend/:id')
-  @RequirePermission('marketing.manage')
-  edit(@Param('id') id: string, @Body() body: unknown) {
+  edit(id: string, body: unknown) {
     const input = parse(Spend.partial(), body);
     return this.db.tenant(async (tx) => {
       const r = await this.find(tx, id);
@@ -126,10 +114,7 @@ export class RoiController {
   }
 
   /** Archived, never deleted (reports stop counting it). */
-  @Post('ad-spend/:id/archive')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  archive(@Param('id') id: string) {
+  archive(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await this.find(tx, id);
       await tx.adSpend.update({ where: { id }, data: { isArchived: true } });
@@ -142,10 +127,7 @@ export class RoiController {
    * CSV import (date, channel, campaign, amount, clicks, impressions). With dryRun it only checks. A line for a day,
    * channel and campaign that already exists replaces the amount, so importing the same file twice does not double it.
    */
-  @Post('ad-spend/import')
-  @HttpCode(200)
-  @RequirePermission('marketing.manage')
-  import(@Body() body: unknown) {
+  import(body: unknown) {
     const input = parse(Import, body);
     const ws = this.ws();
     const today = istToday();
@@ -176,3 +158,14 @@ export class RoiController {
     return r;
   }
 }
+
+/** Routes of RoiController (Express). */
+export const RoiRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new RoiController(get(DbService)) }, (r, c) => {
+  r.get('roi', { perm: 'marketing.manage' }, (req) => c.roi(query(req)));
+  r.get('leads/:id/touches', { perm: 'crm.lead.view' }, (req) => c.touches(param(req, 'id')));
+  r.get('ad-spend', { perm: 'marketing.manage' }, (req) => c.spend(query(req, 'from'), query(req, 'to')));
+  r.post('ad-spend', { perm: 'marketing.manage' }, (req) => c.add(req.body));
+  r.patch('ad-spend/:id', { perm: 'marketing.manage' }, (req) => c.edit(param(req, 'id'), req.body));
+  r.post('ad-spend/:id/archive', { perm: 'marketing.manage', status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.post('ad-spend/import', { perm: 'marketing.manage', status: 200 }, (req) => c.import(req.body));
+});

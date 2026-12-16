@@ -1,16 +1,16 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { isOpen, ivrProblem, normalizeMobile, pickAgents, QUEUE_STRATEGIES, type IvrHours, type IvrOption, type QueueStrategy } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { assignmentAvailability, eligibleOwners } from '../../common/lead-ops';
 import { randomToken } from '../../auth/crypto';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
+import { controller, param, query } from '../../http/router';
 
 const Hours = z.object({ day: z.number().int().min(0).max(6), open: z.string(), close: z.string() });
 const Option = z.object({ digit: z.string().max(1), label: z.string().trim().max(60), action: z.enum(['queue', 'person', 'voicemail']), workspaceId: z.string().uuid().nullable().optional(), userId: z.string().uuid().nullable().optional() });
@@ -24,13 +24,9 @@ const Body_ = z.object({
 const routeUrl = (slug: string, token: string) => `${apiBase()}/ivr/v1/${slug}/${token}`;
 
 /** IVR numbers (hours, holidays, menu, queue) and the IVR report. */
-@Controller('api/v1')
-@RequireFeature('module.telephony')
 export class IvrController {
   constructor(private db: DbService) {}
 
-  @Get('ivr')
-  @RequirePermission('crm.routing.manage')
   list() {
     return this.db.tenant(async (tx) => {
       const rows = await tx.ivrNumber.findMany({ where: { isArchived: false, workspaceId: { in: auth().workspaceId ? [auth().workspaceId!] : auth().accessibleWorkspaceIds } }, orderBy: { createdAt: 'asc' } });
@@ -42,9 +38,7 @@ export class IvrController {
     });
   }
 
-  @Post('ivr')
-  @RequirePermission('crm.routing.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = this.check(parse(Body_, body));
     return this.db.tenant(async (tx) => {
       await this.assertTargets(tx, input);
@@ -54,9 +48,7 @@ export class IvrController {
     });
   }
 
-  @Patch('ivr/:id')
-  @RequirePermission('crm.routing.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Body_, body);
     return this.db.tenant(async (tx) => {
       await this.find(tx, id);
@@ -69,10 +61,7 @@ export class IvrController {
   }
 
   /** Archived, never deleted; its routing address stops working. */
-  @Post('ivr/:id/archive')
-  @HttpCode(200)
-  @RequirePermission('crm.routing.manage')
-  archive(@Param('id') id: string) {
+  archive(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await this.find(tx, id);
       await tx.ivrNumber.update({ where: { id }, data: { isArchived: true, isActive: false } });
@@ -82,9 +71,7 @@ export class IvrController {
   }
 
   /** Calls per number and menu option, after-hours calls, voicemails and missed calls in a period. */
-  @Get('ivr/report')
-  @RequirePermission('crm.routing.manage')
-  report(@Query('days') daysQ?: string) {
+  report(daysQ?: string) {
     const days = Math.min(365, Math.max(1, Number(daysQ) || 30));
     const since = new Date(Date.now() - days * 86_400_000);
     return this.db.tenant(async (tx) => {
@@ -133,21 +120,26 @@ export class IvrController {
   }
 }
 
+/** Routes of IvrController (Express). */
+export const IvrRoutes = controller({ prefix: 'api/v1', feature: 'module.telephony', create: (get) => new IvrController(get(DbService)) }, (r, c) => {
+  r.get('ivr', { perm: 'crm.routing.manage' }, () => c.list());
+  r.post('ivr', { perm: 'crm.routing.manage' }, (req) => c.create(req.body));
+  r.patch('ivr/:id', { perm: 'crm.routing.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('ivr/:id/archive', { perm: 'crm.routing.manage', status: 200 }, (req) => c.archive(param(req, 'id')));
+  r.get('ivr/report', { perm: 'crm.routing.manage' }, (req) => c.report(query(req, 'days')));
+});
+
 /**
  * The address a telephony provider calls for each incoming call (GET or POST, with the caller number, the key pressed
  * and the call id in the query or body). Answers what to do: play the menu, connect to these numbers, take a voicemail,
  * or hang up. ?format=exotel answers in the shape Exotel's Connect applet expects.
  */
-@Controller('ivr/v1/:org/:token')
 export class IvrRoutingController {
   constructor(private db: DbService) {}
 
-  @Get()
-  get(@Param('org') org: string, @Param('token') token: string, @Query() q: Record<string, string>) { return this.route(org, token, q); }
+  get(org: string, token: string, q: Record<string, string>) { return this.route(org, token, q); }
 
-  @Post()
-  @HttpCode(200)
-  post(@Param('org') org: string, @Param('token') token: string, @Query() q: Record<string, string>, @Req() req: Request) { return this.route(org, token, { ...q, ...((req.body ?? {}) as Record<string, string>) }); }
+  post(org: string, token: string, q: Record<string, string>, req: Request) { return this.route(org, token, { ...q, ...((req.body ?? {}) as Record<string, string>) }); }
 
   private route(org: string, token: string, raw: Record<string, string>) {
     const val = (...keys: string[]) => { for (const k of keys) { const hit = Object.keys(raw).find((x) => x.toLowerCase() === k.toLowerCase()); if (hit && raw[hit]) return String(raw[hit]).trim(); } return null; };
@@ -209,3 +201,9 @@ export class IvrRoutingController {
     });
   }
 }
+
+/** Routes of IvrRoutingController (Express). */
+export const IvrRoutingRoutes = controller({ prefix: 'ivr/v1/:org/:token', create: (get) => new IvrRoutingController(get(DbService)) }, (r, c) => {
+  r.get('', {}, (req) => c.get(param(req, 'org'), param(req, 'token'), query(req)));
+  r.post('', { status: 200 }, (req) => c.post(param(req, 'org'), param(req, 'token'), query(req), req));
+});

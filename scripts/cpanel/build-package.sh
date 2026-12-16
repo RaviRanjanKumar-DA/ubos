@@ -42,9 +42,7 @@ rm -rf "$OUT" && mkdir -p "$PKG/apps/api/dist" "$PKG/node_modules"
 echo "== api (one bundled file; Prisma stays outside because of its engine)"
 node_modules/.bin/esbuild apps/api/dist/main.js --bundle --platform=node --target=node20 --format=cjs \
   --outfile="$PKG/apps/api/dist/main.js" --log-level=warning \
-  --external:@prisma/client --external:@nestjs/microservices --external:@nestjs/websockets \
-  --external:@nestjs/websockets/socket-module --external:@nestjs/microservices/microservices-module \
-  --external:class-transformer --external:class-validator --external:@fastify/static --external:@nestjs/platform-socket.io
+  --external:@prisma/client
 cat > "$PKG/apps/api/package.json" <<'JSON'
 {
   "name": "ubos-api",

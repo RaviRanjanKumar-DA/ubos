@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException } from '../http/exceptions';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { auth } from './context';

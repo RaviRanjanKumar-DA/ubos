@@ -1,11 +1,11 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Logger, NotFoundException, Param, Patch, Post, Put, Req, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import type { Request } from 'express';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { CHAT_EVENTS, CHAT_HELP, CHAT_PROVIDERS, LINK_CODE_ALPHABET, parseChatCommand, slackEscape, teamsEscape, validChatWebhook, validLinkCode, type ChatEvent, type ChatProvider } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { perWorkspace } from '../../common/per-workspace';
 import { parse } from '../../common/errors';
@@ -16,6 +16,7 @@ import { decrypt, encrypt, sha256 } from '../../auth/crypto';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { apiBase, webBase } from '../connected/providers';
 import { ChatDispatcher, chatStandin, PAUSE_AFTER } from './chat-dispatcher';
+import { controller, header, param } from '../../http/router';
 
 const Provider = z.enum(Object.keys(CHAT_PROVIDERS) as [ChatProvider, ...ChatProvider[]]);
 const Url = z.string().trim().max(600);
@@ -28,7 +29,6 @@ const newKey = () => randomBytes(18).toString('base64url');
 const LINK_MINUTES = 10;
 
 /** Settings → Slack & Teams (6.7): channels for alerts and the /ubos command. Organization admins with integrations.manage. */
-@Controller('api/v1/chat-apps')
 export class ChatAppsController {
   constructor(private db: DbService, private dispatcher: ChatDispatcher) {}
 
@@ -42,9 +42,6 @@ export class ChatAppsController {
     if (provider === 'teams' && (!/^[A-Za-z0-9+/]+={0,2}$/.test(s) || Buffer.from(s, 'base64').length < 16)) throw new BadRequestException({ code: 'INVALID_SECRET', message: 'Paste the security token Teams showed when you made the outgoing webhook' });
   }
 
-  @Get()
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
   list() {
     return this.db.tenant(async (tx) => {
       const [apps, workspaces] = await Promise.all([
@@ -67,10 +64,7 @@ export class ChatAppsController {
     });
   }
 
-  @Post()
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(AppBody, body);
     if (input.webhookUrl) this.checkUrl(input.provider, input.webhookUrl);
     if (input.secret) this.checkSecret(input.provider, input.secret);
@@ -82,10 +76,7 @@ export class ChatAppsController {
     });
   }
 
-  @Patch(':id')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(AppPatch, body);
     return this.db.tenant(async (tx) => {
       const a = await this.app(tx, id);
@@ -103,10 +94,7 @@ export class ChatAppsController {
     });
   }
 
-  @Delete(':id')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  remove(@Param('id') id: string) {
+  remove(id: string) {
     return this.db.tenant(async (tx) => {
       const a = await this.app(tx, id);
       await tx.chatApp.delete({ where: { id } });
@@ -116,10 +104,7 @@ export class ChatAppsController {
   }
 
   /** A new command address; the old one stops working at once (if it leaked). */
-  @Post(':id/rotate-key')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  rotate(@Param('id') id: string) {
+  rotate(id: string) {
     return this.db.tenant(async (tx) => {
       await this.app(tx, id);
       const a = await tx.chatApp.update({ where: { id }, data: { commandKey: newKey() } });
@@ -128,10 +113,7 @@ export class ChatAppsController {
     });
   }
 
-  @Put(':id/alerts')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  saveAlerts(@Param('id') id: string, @Body() body: unknown) {
+  saveAlerts(id: string, body: unknown) {
     const { alerts } = parse(Alerts, body);
     return this.db.tenant(async (tx) => {
       await this.app(tx, id);
@@ -145,11 +127,7 @@ export class ChatAppsController {
   }
 
   /** Sends a test message now and says how it went. */
-  @Post(':id/test')
-  @HttpCode(200)
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  async test(@Param('id') id: string) {
+  async test(id: string) {
     const d = await this.db.tenant(async (tx) => {
       const a = await this.app(tx, id);
       if (!a.webhookUrlEnc) throw new BadRequestException({ code: 'NO_WEBHOOK', message: 'Add the channel address first' });
@@ -164,20 +142,14 @@ export class ChatAppsController {
     });
   }
 
-  @Get(':id/deliveries')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  deliveries(@Param('id') id: string) {
+  deliveries(id: string) {
     return this.db.tenant(async (tx) => {
       await this.app(tx, id);
       return tx.chatDelivery.findMany({ where: { appId: id }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, event: true, summary: true, status: true, attempts: true, responseStatus: true, error: true, createdAt: true, deliveredAt: true } });
     });
   }
 
-  @Get(':id/links')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  links(@Param('id') id: string) {
+  links(id: string) {
     return this.db.tenant(async (tx) => {
       await this.app(tx, id);
       const rows = await tx.chatUserLink.findMany({ where: { appId: id }, orderBy: { createdAt: 'asc' } });
@@ -186,10 +158,7 @@ export class ChatAppsController {
     });
   }
 
-  @Delete(':id/links/:linkId')
-  @RequireFeature('module.integrations')
-  @RequirePermission('integrations.manage', 'ORGANIZATION')
-  unlinkSomeone(@Param('id') id: string, @Param('linkId') linkId: string) {
+  unlinkSomeone(id: string, linkId: string) {
     return this.db.tenant(async (tx) => {
       const l = await tx.chatUserLink.findFirst({ where: { id: linkId, appId: id } });
       if (!l) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -206,12 +175,24 @@ export class ChatAppsController {
   }
 }
 
+/** Routes of ChatAppsController (Express). */
+export const ChatAppsRoutes = controller({ prefix: 'api/v1/chat-apps', create: (get) => new ChatAppsController(get(DbService), get(ChatDispatcher)) }, (r, c) => {
+  r.get('', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.list());
+  r.post('', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.patch(':id', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.update(param(req, 'id'), req.body));
+  r.delete(':id', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.remove(param(req, 'id')));
+  r.post(':id/rotate-key', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.rotate(param(req, 'id')));
+  r.put(':id/alerts', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.saveAlerts(param(req, 'id'), req.body));
+  r.post(':id/test', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.test(param(req, 'id')));
+  r.get(':id/deliveries', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.deliveries(param(req, 'id')));
+  r.get(':id/links', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.links(param(req, 'id')));
+  r.delete(':id/links/:linkId', { feature: 'module.integrations', perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.unlinkSomeone(param(req, 'id'), param(req, 'linkId')));
+});
+
 /** My Security → Slack & Teams: a one-time code to link my account, and my links. Every signed-in person. */
-@Controller('api/v1/me/chat-links')
 export class MyChatLinksController {
   constructor(private db: DbService) {}
 
-  @Get()
   mine() {
     return this.db.tenant(async (tx) => {
       const me = auth().userId;
@@ -224,8 +205,6 @@ export class MyChatLinksController {
   }
 
   /** The code is shown once; only its hash is kept. A new code cancels my older unused ones. */
-  @Post('code')
-  @HttpCode(200)
   code() {
     const me = auth().userId;
     rateLimit(`chat-link-code:${me}`, 5);
@@ -239,8 +218,7 @@ export class MyChatLinksController {
     });
   }
 
-  @Delete(':id')
-  unlink(@Param('id') id: string) {
+  unlink(id: string) {
     return this.db.tenant(async (tx) => {
       const l = await tx.chatUserLink.findFirst({ where: { id, userId: auth().userId } });
       if (!l) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -251,6 +229,13 @@ export class MyChatLinksController {
   }
 }
 
+/** Routes of MyChatLinksController (Express). */
+export const MyChatLinksRoutes = controller({ prefix: 'api/v1/me/chat-links', create: (get) => new MyChatLinksController(get(DbService)) }, (r, c) => {
+  r.get('', {}, () => c.mine());
+  r.post('code', { status: 200 }, () => c.code());
+  r.delete(':id', {}, (req) => c.unlink(param(req, 'id')));
+});
+
 interface Caller { externalUserId: string; externalName: string | null; text: string }
 type Reply = { text: string; lines?: string[] };
 
@@ -259,14 +244,11 @@ type Reply = { text: string; lines?: string[] };
  * signature made with the secret saved in UBOS; Slack requests older than 5 minutes are refused (replays). People act
  * with their own UBOS permissions after linking their account with a one-time code. No phone numbers or emails are sent.
  */
-@Controller('public/chat-apps/:org/:key')
 export class PublicChatCommandController {
   private readonly log = new Logger('ChatCommand');
   constructor(private db: DbService) {}
 
-  @Post()
-  @HttpCode(200)
-  async command(@Param('org') org: string, @Param('key') key: string, @Req() req: Request & { rawBody?: Buffer }, @Headers() headers: Record<string, string | undefined>, @Body() body: Record<string, unknown>) {
+  async command(org: string, key: string, req: Request & { rawBody?: Buffer }, headers: Record<string, string | undefined>, body: Record<string, unknown>) {
     if (!/^[A-Za-z0-9_-]{20,40}$/.test(key)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return asTenant(this.db, org, async (t) => {
       const ip = ctx().ip ?? 'unknown';
@@ -356,6 +338,11 @@ export class PublicChatCommandController {
     });
   }
 }
+
+/** Routes of PublicChatCommandController (Express). */
+export const PublicChatCommandRoutes = controller({ prefix: 'public/chat-apps/:org/:key', create: (get) => new PublicChatCommandController(get(DbService)) }, (r, c) => {
+  r.post('', { status: 200 }, (req) => c.command(param(req, 'org'), param(req, 'key'), req, header(req), req.body));
+});
 
 function verify(provider: ChatProvider, secret: string, raw: Buffer, h: Record<string, string | undefined>) {
   const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };

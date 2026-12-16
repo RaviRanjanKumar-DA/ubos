@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Logger } from '../common/logger';
 import { appendAudit, type PrismaClient } from '@ubos/database';
 import { LIVE_TENANT_STATUSES, RENEWAL_REMINDER_DAYS, billingState, istClock, istInstant, monthDays } from '@ubos/shared';
 import { DbService } from '../common/db.service';
@@ -59,7 +59,6 @@ export async function usageMonth(p: PrismaClient, tenantId: string, month: strin
  * period runs out), reminds the organization admins before and after, and keeps today's usage snapshot up to date.
  * Suspended and cancelled organizations are set by the Platform Owner and left alone. Your own company is never expired.
  */
-@Injectable()
 export class BillingLifecycle {
   private readonly log = new Logger('BillingLifecycle');
   private lastRun = 0;

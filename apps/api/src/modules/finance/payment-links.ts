@@ -1,10 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, Injectable, Logger, NotFoundException, Param, Post } from '@nestjs/common';
+import { BadRequestException, HttpException, NotFoundException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { amountInWords, GST_STATES } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
@@ -13,6 +13,7 @@ import { assertPublicUrl, publicFetch, readConfig, type IntegrationConfig } from
 import { recordInvoicePayment } from './invoice-payments';
 import { Mailer } from '../../auth/mailer';
 import { eventPaymentReceived, ticketMail } from '../events/event-core';
+import { controller, param } from '../../http/router';
 
 const WORK = 'finance.invoice.manage';
 const VIEW = 'finance.invoice.view';
@@ -68,7 +69,6 @@ export async function portalPaymentLink(db: DbService, invoiceId: string) {
 interface RzpEvent { event?: string; payload?: { payment_link?: { entity?: { id?: string; amount_paid?: number; status?: string } }; payment?: { entity?: { id?: string; amount?: number; method?: string; captured?: boolean } } } }
 
 /** Receives Razorpay's webhooks. A repeated webhook changes nothing. */
-@Injectable()
 export class RazorpayWebhooks {
   private readonly log = new Logger('Razorpay');
   constructor(private db: DbService, private mailer: Mailer) {}
@@ -116,8 +116,6 @@ export class RazorpayWebhooks {
 }
 
 /** Payment links on invoices, and receipts. */
-@Controller('api/v1')
-@RequireFeature('module.finance')
 export class PaymentLinksController {
   constructor(private db: DbService) {}
 
@@ -132,9 +130,7 @@ export class PaymentLinksController {
     return inv;
   }
 
-  @Get('invoices/:id/payment-links')
-  @RequirePermission(VIEW)
-  list(@Param('id') id: string) {
+  list(id: string) {
     return this.db.tenant(async (tx) => {
       await this.invoice(tx, id, VIEW);
       const connected = !!(await tx.integrationConnection.findFirst({ where: { key: 'razorpay', workspaceId: null, status: 'active' }, select: { id: true } }));
@@ -143,9 +139,7 @@ export class PaymentLinksController {
   }
 
   /** A new link replaces any open one, so only one can be paid. */
-  @Post('invoices/:id/payment-link')
-  @RequirePermission(WORK)
-  async create(@Param('id') id: string, @Body() body: unknown) {
+  async create(id: string, body: unknown) {
     const input = parse(MakeLink, body);
     const prep = await this.db.tenant(async (tx) => {
       const inv = await this.invoice(tx, id, WORK);
@@ -176,10 +170,7 @@ export class PaymentLinksController {
     });
   }
 
-  @Post('payment-links/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  async cancel(@Param('id') id: string) {
+  async cancel(id: string) {
     const { link, cfg } = await this.db.tenant(async (tx) => {
       const l = await tx.paymentLink.findUnique({ where: { id } });
       if (!l) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Payment link not found' });
@@ -192,9 +183,7 @@ export class PaymentLinksController {
     return { ok: true };
   }
 
-  @Get('payments/:id/receipt')
-  @RequirePermission(VIEW)
-  receipt(@Param('id') id: string) {
+  receipt(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await tx.payment.findUnique({ where: { id } });
       if (!p?.invoiceId || !p.receiptNumber) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Receipt not found' });
@@ -204,3 +193,11 @@ export class PaymentLinksController {
     });
   }
 }
+
+/** Routes of PaymentLinksController (Express). */
+export const PaymentLinksRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new PaymentLinksController(get(DbService)) }, (r, c) => {
+  r.get('invoices/:id/payment-links', { perm: VIEW }, (req) => c.list(param(req, 'id')));
+  r.post('invoices/:id/payment-link', { perm: WORK }, (req) => c.create(param(req, 'id'), req.body));
+  r.post('payment-links/:id/cancel', { perm: WORK, status: 200 }, (req) => c.cancel(param(req, 'id')));
+  r.get('payments/:id/receipt', { perm: VIEW }, (req) => c.receipt(param(req, 'id')));
+});

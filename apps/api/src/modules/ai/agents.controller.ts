@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { AGENT_LIMITS, AGENT_TOOLS, AGENT_TOOL_KEYS, AGENT_TRIGGERS, DATA_SCOPES, VOICE_LANGUAGES, agentProblems, normalizeAgent, type AgentConfig, type AgentTool, type DataScope, type PermissionKey } from '@ubos/shared';
 import type { Prisma } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId, type AuthInfo } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -16,6 +15,7 @@ import { isDevMode } from '../../common/env';
 import { rateLimit } from '../integration-runtime';
 import { ToolError } from '../mcp/mcp-tools';
 import { actionRow, runTool } from './agent-tools';
+import { controller, param, query, uuid } from '../../http/router';
 
 const toolEnum = z.enum(AGENT_TOOL_KEYS as [AgentTool, ...AgentTool[]]);
 const AgentBody = z.object({
@@ -44,8 +44,6 @@ type Agent = Prisma.AiAgentGetPayload<object>;
  * Slice 7.2: AI agents. Admins (ai.agent.manage) set agents up per business line; people with ai.agent.use start them on
  * leads and approve what they asked for. An agent acts with one person's permissions, never more than its creator has.
  */
-@Controller('api/v1/ai-agents')
-@RequireFeature('module.crm')
 export class AiAgentsController {
   constructor(private db: DbService) {}
 
@@ -53,8 +51,6 @@ export class AiAgentsController {
   private lines(a: AuthInfo = auth()) { return a.workspaceId ? [a.workspaceId] : a.accessibleWorkspaceIds; }
   private canIn(ws: string, perm: PermissionKey) { const a = auth(); return a.accessibleWorkspaceIds.includes(ws) && !!asWorkspace(a, ws).permissions[perm]; }
 
-  @Get()
-  @RequirePermission('ai.agent.use')
   list() {
     const lines = this.lines().filter((w) => this.canIn(w, 'ai.agent.use'));
     return this.db.tenant(async (tx) => {
@@ -81,9 +77,7 @@ export class AiAgentsController {
   }
 
   /** People an agent may act for in a business line: you, or someone whose lead access there is not wider than yours. */
-  @Get('people')
-  @RequirePermission('ai.agent.manage')
-  async people(@Query('workspaceId', ParseUUIDPipe) ws: string) {
+  async people(ws: string) {
     if (!this.canIn(ws, 'ai.agent.manage')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Not allowed in this business line' });
     const users = await this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 300 }));
     const out: { id: string; name: string }[] = [];
@@ -118,9 +112,7 @@ export class AiAgentsController {
     return data;
   }
 
-  @Post()
-  @RequirePermission('ai.agent.manage')
-  async create(@Body() body: unknown) {
+  async create(body: unknown) {
     const data = await this.checked(body);
     return this.db.tenant(async (tx) => {
       if ((await tx.aiAgent.count()) >= AGENT_LIMITS.agentsPerOrg) throw new BadRequestException({ code: 'TOO_MANY_AGENTS', message: `At most ${AGENT_LIMITS.agentsPerOrg} agents per organization` });
@@ -136,9 +128,7 @@ export class AiAgentsController {
     return a;
   }
 
-  @Put(':id')
-  @RequirePermission('ai.agent.manage')
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async update(id: string, body: unknown) {
     const data = await this.checked(body);
     return this.db.tenant(async (tx) => {
       const old = await this.own(tx, id);
@@ -150,9 +140,7 @@ export class AiAgentsController {
     });
   }
 
-  @Delete(':id')
-  @RequirePermission('ai.agent.manage')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
+  remove(id: string) {
     return this.db.tenant(async (tx) => {
       const a = await this.own(tx, id);
       await tx.aiAgentRun.updateMany({ where: { agentId: id, status: { in: ['queued', 'running'] } }, data: { status: 'stopped', error: 'The agent was removed', endedAt: new Date() } });
@@ -165,10 +153,7 @@ export class AiAgentsController {
   }
 
   /** Start an agent on a lead the person can change. */
-  @Post(':id/run')
-  @HttpCode(200)
-  @RequirePermission('ai.agent.use')
-  async run(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async run(id: string, body: unknown) {
     const { leadId } = parse(z.object({ leadId: z.string().uuid() }).strict(), body);
     rateLimit(`agent-run:${auth().userId}`, 20);
     return this.db.tenant(async (tx) => {
@@ -185,9 +170,7 @@ export class AiAgentsController {
   }
 
   /** Runs (newest first) with their actions; only business lines where the person may use agents. */
-  @Get('runs')
-  @RequirePermission('ai.agent.use')
-  runs(@Query('agentId') agentId?: string, @Query('leadId') leadId?: string) {
+  runs(agentId?: string, leadId?: string) {
     const lines = this.lines().filter((w) => this.canIn(w, 'ai.agent.use'));
     const uuid = (v?: string) => (v && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
     return this.db.tenant(async (tx) => {
@@ -196,9 +179,7 @@ export class AiAgentsController {
     });
   }
 
-  @Get('runs/:id')
-  @RequirePermission('ai.agent.use')
-  async oneRun(@Param('id', ParseUUIDPipe) id: string) {
+  async oneRun(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await tx.aiAgentRun.findUnique({ where: { id } });
       if (!r || !this.lines().includes(r.workspaceId) || !this.canIn(r.workspaceId, 'ai.agent.use')) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Run not found' });
@@ -219,10 +200,7 @@ export class AiAgentsController {
     }));
   }
 
-  @Post('runs/:id/stop')
-  @HttpCode(200)
-  @RequirePermission('ai.agent.use')
-  stop(@Param('id', ParseUUIDPipe) id: string) {
+  stop(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await tx.aiAgentRun.findUnique({ where: { id } });
       if (!r || !this.lines().includes(r.workspaceId) || !this.canIn(r.workspaceId, 'ai.agent.use')) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Run not found' });
@@ -233,8 +211,6 @@ export class AiAgentsController {
   }
 
   /** Actions waiting for an OK, on leads the person can change. */
-  @Get('approvals')
-  @RequirePermission('ai.agent.use')
   async approvals() {
     const out: unknown[] = [];
     for (const ws of this.lines()) {
@@ -255,10 +231,7 @@ export class AiAgentsController {
   }
 
   /** Approve: the action runs now, as the approver (their permissions; it is credited to them). */
-  @Post('actions/:id/approve')
-  @HttpCode(200)
-  @RequirePermission('ai.agent.use')
-  async approve(@Param('id', ParseUUIDPipe) id: string) {
+  async approve(id: string) {
     rateLimit(`agent-approve:${auth().userId}`, 60);
     const base = auth();
     return this.db.tenant(async (tx) => {
@@ -280,10 +253,7 @@ export class AiAgentsController {
     });
   }
 
-  @Post('actions/:id/reject')
-  @HttpCode(200)
-  @RequirePermission('ai.agent.use')
-  reject(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  reject(id: string, body: unknown) {
     const { note } = parse(z.object({ note: z.string().trim().max(300).optional() }).strict(), body ?? {});
     return this.db.tenant(async (tx) => {
       const { act } = await this.pendingAction(tx, id);
@@ -308,9 +278,7 @@ export class AiAgentsController {
   }
 
   /** Agents that can be started on this lead, and the lead's latest runs (lead page card). */
-  @Get('lead/:leadId')
-  @RequirePermission('crm.lead.view')
-  forLead(@Param('leadId', ParseUUIDPipe) leadId: string) {
+  forLead(leadId: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id: leadId }] }, select: { id: true, workspaceId: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -322,8 +290,6 @@ export class AiAgentsController {
   }
 
   /** AI voice calls (newest first). */
-  @Get('calls')
-  @RequirePermission('ai.agent.use')
   calls() {
     const lines = this.lines().filter((w) => this.canIn(w, 'ai.agent.use'));
     return this.db.tenant(async (tx) => {
@@ -333,8 +299,6 @@ export class AiAgentsController {
     });
   }
 
-  @Get('settings/voice')
-  @RequirePermission('ai.agent.manage', 'ORGANIZATION')
   voice() {
     return this.db.tenant(async (tx) => {
       const s = await tx.aiSetting.findFirst({ select: { voiceUrl: true, voiceKeyEnc: true, voiceFrom: true } });
@@ -343,9 +307,7 @@ export class AiAgentsController {
   }
 
   /** The voice provider's endpoint and key (stored encrypted, never shown again). The key also signs its result calls. */
-  @Put('settings/voice')
-  @RequirePermission('ai.agent.manage', 'ORGANIZATION')
-  async saveVoice(@Body() body: unknown) {
+  async saveVoice(body: unknown) {
     const input = parse(Voice, body);
     if (input.url) {
       if (!/^https:\/\//.test(input.url) && !isDevMode()) throw new BadRequestException({ code: 'HTTPS_ONLY', message: 'The voice endpoint must use https' });
@@ -362,3 +324,23 @@ export class AiAgentsController {
     });
   }
 }
+
+/** Routes of AiAgentsController (Express). */
+export const AiAgentsRoutes = controller({ prefix: 'api/v1/ai-agents', feature: 'module.crm', create: (get) => new AiAgentsController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'ai.agent.use' }, () => c.list());
+  r.get('people', { perm: 'ai.agent.manage' }, (req) => c.people(uuid(query(req, 'workspaceId'))));
+  r.post('', { perm: 'ai.agent.manage' }, (req) => c.create(req.body));
+  r.put(':id', { perm: 'ai.agent.manage' }, (req) => c.update(uuid(param(req, 'id')), req.body));
+  r.delete(':id', { perm: 'ai.agent.manage' }, (req) => c.remove(uuid(param(req, 'id'))));
+  r.post(':id/run', { perm: 'ai.agent.use', status: 200 }, (req) => c.run(uuid(param(req, 'id')), req.body));
+  r.get('runs', { perm: 'ai.agent.use' }, (req) => c.runs(query(req, 'agentId'), query(req, 'leadId')));
+  r.get('runs/:id', { perm: 'ai.agent.use' }, (req) => c.oneRun(uuid(param(req, 'id'))));
+  r.post('runs/:id/stop', { perm: 'ai.agent.use', status: 200 }, (req) => c.stop(uuid(param(req, 'id'))));
+  r.get('approvals', { perm: 'ai.agent.use' }, () => c.approvals());
+  r.post('actions/:id/approve', { perm: 'ai.agent.use', status: 200 }, (req) => c.approve(uuid(param(req, 'id'))));
+  r.post('actions/:id/reject', { perm: 'ai.agent.use', status: 200 }, (req) => c.reject(uuid(param(req, 'id')), req.body));
+  r.get('lead/:leadId', { perm: 'crm.lead.view' }, (req) => c.forLead(uuid(param(req, 'leadId'))));
+  r.get('calls', { perm: 'ai.agent.use' }, () => c.calls());
+  r.get('settings/voice', { perm: 'ai.agent.manage', minScope: 'ORGANIZATION' }, () => c.voice());
+  r.put('settings/voice', { perm: 'ai.agent.manage', minScope: 'ORGANIZATION' }, (req) => c.saveVoice(req.body));
+});

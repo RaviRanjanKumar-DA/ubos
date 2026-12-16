@@ -1,5 +1,5 @@
-import { ForbiddenException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { ForbiddenException, HttpException, UnauthorizedException } from '../http/exceptions';
+import { JwtService } from './jwt';
 import type { Request, Response } from 'express';
 import { appendAudit, Tx } from '@ubos/database';
 import { normalizeMobile } from '@ubos/shared';
@@ -27,7 +27,6 @@ export type LoginResult =
   | { mfaRequired: false; accessToken: string; mustChangePassword: boolean; user: { id: string; name: string; email: string } };
 
 /** Shared login rules for every sign-in method of an organization user. */
-@Injectable()
 export class TenantLoginService {
   constructor(private sessions: SessionService, private jwt: JwtService) {}
 

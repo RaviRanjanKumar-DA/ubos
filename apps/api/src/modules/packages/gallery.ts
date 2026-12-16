@@ -1,16 +1,17 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Ip, NotFoundException, Param, Patch, Post, Put, Req, Res, StreamableFile } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
+import { StreamableFile } from '../../http/streamable';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { normalizeMobile } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { storage } from '../../common/storage';
 import { randomToken } from '../../auth/crypto';
 import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
+import { controller, param } from '../../http/router';
 
 const MAX_PHOTO = 3 * 1024 * 1024;
 const Https = z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'Enter a web link');
@@ -44,15 +45,11 @@ const workspace = () => {
 };
 
 /** The gallery of a business line: what shows, at what offer, and the link to share. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class GalleryController {
   constructor(private db: DbService) {}
 
   private link(slug: string) { return `${webBase()}/g/${ctx().tenant!.slug}/${slug}`; }
 
-  @Get('gallery')
-  @RequirePermission('crm.lead.view')
   get() {
     const ws = workspace();
     return this.db.tenant(async (tx) => {
@@ -65,9 +62,7 @@ export class GalleryController {
     });
   }
 
-  @Put('gallery')
-  @RequirePermission('crm.product.manage')
-  save(@Body() body: unknown) {
+  save(body: unknown) {
     const input = parse(Settings, body);
     const ws = workspace();
     if (input.whatsappNumber && !normalizeMobile(input.whatsappNumber)) throw new BadRequestException({ code: 'INVALID_MOBILE', message: 'Enter a valid WhatsApp number' });
@@ -84,9 +79,7 @@ export class GalleryController {
     return p;
   }
 
-  @Patch('gallery/items/:id')
-  @RequirePermission('crm.product.manage')
-  updateItem(@Param('id') id: string, @Body() body: unknown) {
+  updateItem(id: string, body: unknown) {
     const input = parse(Item, body);
     return this.db.tenant(async (tx) => {
       const p = await this.item(tx, id);
@@ -97,10 +90,7 @@ export class GalleryController {
     });
   }
 
-  @Post('gallery/items/:id/photo')
-  @HttpCode(200)
-  @RequirePermission('crm.product.manage')
-  async photo(@Param('id') id: string, @Req() req: Request) {
+  async photo(id: string, req: Request) {
     const data = await readPhoto(req);
     const type = photoType(data);
     if (!type) throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'Choose a JPG, PNG or WebP photo' });
@@ -116,9 +106,7 @@ export class GalleryController {
   }
 
   /** Takes the photo off the product. The file itself is kept. */
-  @Delete('gallery/items/:id/photo')
-  @RequirePermission('crm.product.manage')
-  removePhoto(@Param('id') id: string) {
+  removePhoto(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.item(tx, id);
       await tx.package.update({ where: { id }, data: { photoKey: null, photoType: null } });
@@ -128,8 +116,16 @@ export class GalleryController {
   }
 }
 
+/** Routes of GalleryController (Express). */
+export const GalleryRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new GalleryController(get(DbService)) }, (r, c) => {
+  r.get('gallery', { perm: 'crm.lead.view' }, () => c.get());
+  r.put('gallery', { perm: 'crm.product.manage' }, (req) => c.save(req.body));
+  r.patch('gallery/items/:id', { perm: 'crm.product.manage' }, (req) => c.updateItem(param(req, 'id'), req.body));
+  r.post('gallery/items/:id/photo', { perm: 'crm.product.manage', status: 200 }, (req) => c.photo(param(req, 'id'), req));
+  r.delete('gallery/items/:id/photo', { perm: 'crm.product.manage' }, (req) => c.removePhoto(param(req, 'id')));
+});
+
 /** The public catalogue page. No sign-in; only what was marked to show. */
-@Controller('public/gallery')
 export class PublicGalleryController {
   constructor(private db: DbService, private intake: IntakeService) {}
 
@@ -139,8 +135,7 @@ export class PublicGalleryController {
     return g;
   }
 
-  @Get(':org/:slug')
-  page(@Param('org') org: string, @Param('slug') slug: string) {
+  page(org: string, slug: string) {
     return asTenant(this.db, org, async (t) => this.db.tenant(async (tx) => {
       const g = await this.active(tx, slug);
       const items = await tx.package.findMany({ where: { workspaceId: g.workspaceId, showInGallery: true, isArchived: false }, orderBy: [{ category: 'asc' }, { name: 'asc' }], select: { id: true, name: true, description: true, category: true, unit: true, mrpPaise: true, offerPaise: true, brochureUrl: true, photoKey: true, updatedAt: true } });
@@ -148,8 +143,7 @@ export class PublicGalleryController {
     }));
   }
 
-  @Get(':org/:slug/photo/:id')
-  photo(@Param('org') org: string, @Param('slug') slug: string, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+  photo(org: string, slug: string, id: string, res: Response) {
     return asTenant(this.db, org, async () => {
       const p = await this.db.tenant(async (tx) => {
         const g = await tx.workspaceGallery.findFirst({ where: { slug } });
@@ -164,9 +158,7 @@ export class PublicGalleryController {
     });
   }
 
-  @Post(':org/:slug/enquiry')
-  @HttpCode(200)
-  enquiry(@Param('org') org: string, @Param('slug') slug: string, @Body() body: unknown, @Ip() ip: string) {
+  enquiry(org: string, slug: string, body: unknown, ip: string) {
     const input = parse(Enquiry, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`gallery:${t.id}:${ip}`, 10);
@@ -184,3 +176,10 @@ export class PublicGalleryController {
     });
   }
 }
+
+/** Routes of PublicGalleryController (Express). */
+export const PublicGalleryRoutes = controller({ prefix: 'public/gallery', create: (get) => new PublicGalleryController(get(DbService), get(IntakeService)) }, (r, c) => {
+  r.get(':org/:slug', {}, (req) => c.page(param(req, 'org'), param(req, 'slug')));
+  r.get(':org/:slug/photo/:id', {}, (req, res) => c.photo(param(req, 'org'), param(req, 'slug'), param(req, 'id'), res));
+  r.post(':org/:slug/enquiry', { status: 200 }, (req) => c.enquiry(param(req, 'org'), param(req, 'slug'), req.body, req.ip as string));
+});

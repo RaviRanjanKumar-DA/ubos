@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException } from '../../http/exceptions';
 import { randomInt } from 'crypto';
 import { z } from 'zod';
 import { AB_KEYS, AB_LIMITS, checkWeights, pickWinner, validateEmailBlocks, validateLandingBlocks } from '@ubos/shared';

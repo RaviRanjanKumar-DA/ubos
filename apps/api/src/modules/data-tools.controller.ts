@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException } from '../http/exceptions';
 import { istDate, istStamp } from '../common/ist';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -6,12 +6,12 @@ import { FieldDef, normalizeMobile, parseDateInput, toCsv, validateCustomFields 
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { activity, applyStageChange, eligibleOwners, syncNextFollowUp } from '../common/lead-ops';
 import { contact, fieldAccess, lockedFields } from '../common/field-access';
+import { controller, query } from '../http/router';
 
 const Match = z.enum(['mobile', 'email', 'customer_code']);
 const cell = z.string().max(2000).optional();
@@ -41,15 +41,10 @@ const norm = (s: string) => s.trim().toLowerCase();
  * Data tools: bulk-update existing leads from Excel / CSV, import past calls & remarks from another CRM, and export
  * calls / remarks / actions. Every row is checked first (dry run), then applied with the same rules as the screens.
  */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class DataToolsController {
   constructor(private db: DbService) {}
 
-  @Post('leads/bulk-update')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.import')
-  bulkUpdate(@Body() body: unknown) {
+  bulkUpdate(body: unknown) {
     const input = parse(UpdateRows, body);
     const ws = this.workspace();
     return this.db.tenant(async (tx) => {
@@ -147,10 +142,7 @@ export class DataToolsController {
   }
 
   /** Past calls and remarks from another CRM, with their original dates. */
-  @Post('leads/activities-import')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.import')
-  importActivities(@Body() body: unknown) {
+  importActivities(body: unknown) {
     const input = parse(ActivityRows, body);
     const ws = this.workspace();
     return this.db.tenant(async (tx) => {
@@ -205,9 +197,7 @@ export class DataToolsController {
   }
 
   /** Calls, remarks, custom actions and other activity as CSV — within the person's lead scope, audited. */
-  @Get('activities/export')
-  @RequirePermission('crm.lead.export')
-  async exportActivities(@Query() query: unknown, @Res() res: Response) {
+  async exportActivities(query: unknown, res: Response) {
     const q = parse(ExportQuery, query);
     const from = new Date(`${q.from}T00:00:00`);
     const to = new Date(new Date(`${q.to}T00:00:00`).getTime() + 86_400_000);
@@ -282,3 +272,10 @@ export class DataToolsController {
     return leads.find((l) => { const s = stages.find((x) => x.id === l.stageId); return s && !s.isWon && !s.isLost; }) ?? leads[0];
   }
 }
+
+/** Routes of DataToolsController (Express). */
+export const DataToolsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new DataToolsController(get(DbService)) }, (r, c) => {
+  r.post('leads/bulk-update', { perm: 'crm.lead.import', status: 200 }, (req) => c.bulkUpdate(req.body));
+  r.post('leads/activities-import', { perm: 'crm.lead.import', status: 200 }, (req) => c.importActivities(req.body));
+  r.get('activities/export', { perm: 'crm.lead.export', manual: true }, (req, res) => c.exportActivities(query(req), res));
+});

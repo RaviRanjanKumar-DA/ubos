@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Get, Header, Headers, HttpCode, Ip, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { authFeatureCheck } from './feature';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { live } from '../../common/live';
@@ -14,6 +13,7 @@ import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { linkVisitor } from '../../common/tracking';
 import { ChatbotService, type FlowStep } from './chatbot.service';
+import { controller, header, param, query } from '../../http/router';
 
 const KEY = 'crm.chatbot.manage';
 const StepId = z.string().regex(/^[a-z0-9_-]{1,30}$/);
@@ -37,8 +37,6 @@ const Start = z.object({ name: z.string().trim().min(2).max(120), mobile: z.stri
 const Say = z.object({ text: z.string().trim().min(1).max(2000) });
 const Later = z.object({ templateId: z.string().uuid(), sendAt: z.coerce.date() });
 
-@Controller('api/v1')
-@RequireFeature('module.whatsapp')
 export class ChatbotController {
   constructor(private db: DbService) {}
 
@@ -48,8 +46,6 @@ export class ChatbotController {
     return w;
   }
 
-  @Get('chat-flows')
-  @RequirePermission(KEY)
   flows() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -58,9 +54,7 @@ export class ChatbotController {
     });
   }
 
-  @Post('chat-flows')
-  @RequirePermission(KEY)
-  addFlow(@Body() body: unknown) {
+  addFlow(body: unknown) {
     const input = parse(NewFlow, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -70,9 +64,7 @@ export class ChatbotController {
     });
   }
 
-  @Patch('chat-flows/:id')
-  @RequirePermission(KEY)
-  editFlow(@Param('id') id: string, @Body() body: unknown) {
+  editFlow(id: string, body: unknown) {
     const input = parse(EditFlow, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -83,16 +75,12 @@ export class ChatbotController {
     });
   }
 
-  @Get('chat-widgets')
-  @RequirePermission(KEY)
   widgets() {
     const ws = this.ws();
     return this.db.tenant((tx) => tx.chatWidget.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { createdAt: 'asc' } }));
   }
 
-  @Post('chat-widgets')
-  @RequirePermission(KEY)
-  addWidget(@Body() body: unknown) {
+  addWidget(body: unknown) {
     const input = parse(WidgetBody, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -102,9 +90,7 @@ export class ChatbotController {
     });
   }
 
-  @Patch('chat-widgets/:id')
-  @RequirePermission(KEY)
-  editWidget(@Param('id') id: string, @Body() body: unknown) {
+  editWidget(id: string, body: unknown) {
     const input = parse(WidgetBody.partial().extend({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() }), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -114,9 +100,17 @@ export class ChatbotController {
   }
 }
 
+/** Routes of ChatbotController (Express). */
+export const ChatbotRoutes = controller({ prefix: 'api/v1', feature: 'module.whatsapp', create: (get) => new ChatbotController(get(DbService)) }, (r, c) => {
+  r.get('chat-flows', { perm: KEY }, () => c.flows());
+  r.post('chat-flows', { perm: KEY }, (req) => c.addFlow(req.body));
+  r.patch('chat-flows/:id', { perm: KEY }, (req) => c.editFlow(param(req, 'id'), req.body));
+  r.get('chat-widgets', { perm: KEY }, () => c.widgets());
+  r.post('chat-widgets', { perm: KEY }, (req) => c.addWidget(req.body));
+  r.patch('chat-widgets/:id', { perm: KEY }, (req) => c.editWidget(param(req, 'id'), req.body));
+});
+
 /** Sending a template later. Available with any plan that can message leads. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class ScheduledMessagesController {
   constructor(private db: DbService) {}
 
@@ -126,9 +120,7 @@ export class ScheduledMessagesController {
     return l;
   }
 
-  @Get('leads/:id/scheduled')
-  @RequirePermission('crm.message.send')
-  list(@Param('id') id: string) {
+  list(id: string) {
     return this.db.tenant(async (tx) => {
       await this.lead(tx, id);
       const rows = await tx.scheduledMessage.findMany({ where: { leadId: id }, orderBy: { sendAt: 'desc' }, take: 50 });
@@ -137,9 +129,7 @@ export class ScheduledMessagesController {
     });
   }
 
-  @Post('leads/:id/scheduled')
-  @RequirePermission('crm.message.send')
-  add(@Param('id') id: string, @Body() body: unknown) {
+  add(id: string, body: unknown) {
     const input = parse(Later, body);
     if (input.sendAt.getTime() < Date.now() + 60_000) throw new BadRequestException({ code: 'TOO_SOON', message: 'Choose a time at least a minute from now' });
     if (input.sendAt.getTime() > Date.now() + 180 * 86_400_000) throw new BadRequestException({ code: 'TOO_FAR', message: 'Choose a time within the next 6 months' });
@@ -152,10 +142,7 @@ export class ScheduledMessagesController {
     });
   }
 
-  @Post('scheduled-messages/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission('crm.message.send')
-  cancel(@Param('id') id: string) {
+  cancel(id: string) {
     return this.db.tenant(async (tx) => {
       const m = await tx.scheduledMessage.findUnique({ where: { id } });
       if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
@@ -167,8 +154,14 @@ export class ScheduledMessagesController {
   }
 }
 
+/** Routes of ScheduledMessagesController (Express). */
+export const ScheduledMessagesRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new ScheduledMessagesController(get(DbService)) }, (r, c) => {
+  r.get('leads/:id/scheduled', { perm: 'crm.message.send' }, (req) => c.list(param(req, 'id')));
+  r.post('leads/:id/scheduled', { perm: 'crm.message.send' }, (req) => c.add(param(req, 'id'), req.body));
+  r.post('scheduled-messages/:id/cancel', { perm: 'crm.message.send', status: 200 }, (req) => c.cancel(param(req, 'id')));
+});
+
 /** The website chat a visitor uses. No sign-in: each chat has its own secret token, kept only in the visitor's browser. */
-@Controller('public/chat')
 export class PublicChatController {
   constructor(private db: DbService, private intake: IntakeService, private bot: ChatbotService) {}
 
@@ -184,10 +177,7 @@ export class PublicChatController {
   }
 
   /** The small script a business pastes on its website. */
-  @Get(':org/:key/widget.js')
-  @Header('Content-Type', 'application/javascript; charset=utf-8')
-  @Header('Cache-Control', 'public, max-age=300')
-  script(@Param('org') org: string, @Param('key') key: string) {
+  script(org: string, key: string) {
     return asTenant(this.db, org, async () => {
       const w = await this.db.tenant((tx) => this.widget(tx, key));
       const src = `${webBase()}/chat/${encodeURIComponent(org)}/${encodeURIComponent(key)}`;
@@ -195,8 +185,7 @@ export class PublicChatController {
     });
   }
 
-  @Get(':org/:key')
-  info(@Param('org') org: string, @Param('key') key: string) {
+  info(org: string, key: string) {
     return asTenant(this.db, org, async (t) => this.db.tenant(async (tx) => {
       await authFeatureCheck(tx);
       const w = await this.widget(tx, key);
@@ -204,9 +193,7 @@ export class PublicChatController {
     }));
   }
 
-  @Post(':org/:key/start')
-  @HttpCode(200)
-  start(@Param('org') org: string, @Param('key') key: string, @Body() body: unknown, @Ip() ip: string) {
+  start(org: string, key: string, body: unknown, ip: string) {
     const input = parse(Start, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`chat-start:${t.id}:${ip}`, 5);
@@ -231,8 +218,7 @@ export class PublicChatController {
     });
   }
 
-  @Get(':org/:key/messages')
-  messages(@Param('org') org: string, @Headers('x-chat-token') token: string | undefined, @Query('after') after?: string) {
+  messages(org: string, token: string | undefined, after?: string) {
     return asTenant(this.db, org, async () => this.db.tenant(async (tx) => {
       const conv = await this.mine(tx, token);
       const since = after && !Number.isNaN(Date.parse(after)) ? new Date(after) : undefined;
@@ -241,9 +227,7 @@ export class PublicChatController {
     }));
   }
 
-  @Post(':org/:key/messages')
-  @HttpCode(200)
-  say(@Param('org') org: string, @Headers('x-chat-token') token: string | undefined, @Body() body: unknown) {
+  say(org: string, token: string | undefined, body: unknown) {
     const { text } = parse(Say, body);
     return asTenant(this.db, org, async (t) => {
       const conv = await this.db.tenant(async (tx) => {
@@ -260,3 +244,12 @@ export class PublicChatController {
     });
   }
 }
+
+/** Routes of PublicChatController (Express). */
+export const PublicChatRoutes = controller({ prefix: 'public/chat', create: (get) => new PublicChatController(get(DbService), get(IntakeService), get(ChatbotService)) }, (r, c) => {
+  r.get(':org/:key/widget.js', { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }, (req) => c.script(param(req, 'org'), param(req, 'key')));
+  r.get(':org/:key', {}, (req) => c.info(param(req, 'org'), param(req, 'key')));
+  r.post(':org/:key/start', { status: 200 }, (req) => c.start(param(req, 'org'), param(req, 'key'), req.body, req.ip as string));
+  r.get(':org/:key/messages', {}, (req) => c.messages(param(req, 'org'), header(req, 'x-chat-token'), query(req, 'after')));
+  r.post(':org/:key/messages', { status: 200 }, (req) => c.say(param(req, 'org'), header(req, 'x-chat-token'), req.body));
+});

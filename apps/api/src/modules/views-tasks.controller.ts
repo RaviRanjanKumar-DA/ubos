@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { istText } from '../common/ist';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
@@ -12,6 +11,7 @@ import { notify, validMentions } from '../common/notify';
 import { activity } from '../common/lead-ops';
 import { cleanGridLayout, meetingProvider } from '@ubos/shared';
 import { newJitsiRoom } from './chat/chat.controller';
+import { controller, param, query } from '../http/router';
 
 /** The meeting link to store: a new Jitsi room, the pasted link, or none. */
 const meetingFrom = (m: string | null | undefined) => (m === 'jitsi' ? newJitsiRoom() : m || null);
@@ -58,16 +58,12 @@ const CalendarQuery = z.object({ from: z.coerce.date(), to: z.coerce.date(), ass
 const ReadBody = z.object({ ids: z.array(z.string().uuid()).max(200).optional(), all: z.boolean().optional() });
 
 /** Smart views, tasks & meetings, calendar and in-app notifications. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class ViewsTasksController {
   constructor(private db: DbService) {}
 
   // ── Smart views ──
 
-  @Get('views')
-  @RequirePermission('crm.lead.view')
-  views(@Query() query: unknown) {
+  views(query: unknown) {
     const { entity } = parse(ViewQuery, query);
     return this.db.tenant(async (tx) => {
       const roleIds = await this.myRoleIds(tx);
@@ -79,9 +75,7 @@ export class ViewsTasksController {
     });
   }
 
-  @Post('views')
-  @RequirePermission('crm.lead.view')
-  createView(@Body() body: unknown) {
+  createView(body: unknown) {
     const input = parse(ViewBody, body);
     if (input.workspaceId && !auth().accessibleWorkspaceIds.includes(input.workspaceId)) throw new ForbiddenException({ code: 'WORKSPACE_FORBIDDEN', message: 'No access to this business line' });
     return this.db.tenant((tx) => tx.savedView.create({
@@ -93,9 +87,7 @@ export class ViewsTasksController {
     }));
   }
 
-  @Patch('views/:id')
-  @RequirePermission('crm.lead.view')
-  updateView(@Param('id') id: string, @Body() body: unknown) {
+  updateView(id: string, body: unknown) {
     const input = parse(ViewPatch, body);
     return this.db.tenant(async (tx) => {
       const v = await this.ownView(tx, id);
@@ -109,9 +101,7 @@ export class ViewsTasksController {
   }
 
   /** Shares a view with roles (everyone keeps seeing only the leads their own access allows). */
-  @Patch('views/:id/sharing')
-  @RequirePermission('crm.view.share')
-  shareView(@Param('id') id: string, @Body() body: unknown) {
+  shareView(id: string, body: unknown) {
     const { sharedRoleIds } = parse(ViewShare, body);
     return this.db.tenant(async (tx) => {
       await this.ownView(tx, id);
@@ -123,9 +113,7 @@ export class ViewsTasksController {
   }
 
   /** Views are personal settings: the owner may remove them. */
-  @Delete('views/:id')
-  @RequirePermission('crm.lead.view')
-  deleteView(@Param('id') id: string) {
+  deleteView(id: string) {
     return this.db.tenant(async (tx) => {
       await this.ownView(tx, id);
       await tx.savedView.delete({ where: { id } });
@@ -135,9 +123,7 @@ export class ViewsTasksController {
 
   // ── Tasks & meetings ──
 
-  @Get('tasks')
-  @RequirePermission('crm.lead.view')
-  tasks(@Query() query: unknown) {
+  tasks(query: unknown) {
     const q = parse(TaskQuery, query);
     return this.db.tenant(async (tx) => this.out(tx, await tx.task.findMany({
       where: {
@@ -153,9 +139,7 @@ export class ViewsTasksController {
     })));
   }
 
-  @Post('tasks')
-  @RequirePermission('crm.lead.view')
-  createTask(@Body() body: unknown) {
+  createTask(body: unknown) {
     const input = parse(TaskBody, body);
     return this.db.tenant(async (tx) => {
       const lead = input.leadId ? await this.leadFor(tx, input.leadId) : null;
@@ -177,9 +161,7 @@ export class ViewsTasksController {
     });
   }
 
-  @Patch('tasks/:id')
-  @RequirePermission('crm.lead.view')
-  updateTask(@Param('id') id: string, @Body() body: unknown) {
+  updateTask(id: string, body: unknown) {
     const input = parse(TaskPatch, body);
     return this.db.tenant(async (tx) => {
       const t = await tx.task.findFirst({ where: { AND: [await this.taskScope(tx), { id }] } });
@@ -201,9 +183,7 @@ export class ViewsTasksController {
   }
 
   /** Tasks, meetings and lead follow-ups in one calendar. */
-  @Get('calendar')
-  @RequirePermission('crm.lead.view')
-  calendar(@Query() query: unknown) {
+  calendar(query: unknown) {
     const q = parse(CalendarQuery, query);
     if (q.to.getTime() - q.from.getTime() > 62 * 86_400_000) throw new BadRequestException({ code: 'RANGE_TOO_LONG', message: 'Pick at most two months' });
     return this.db.tenant(async (tx) => {
@@ -227,8 +207,6 @@ export class ViewsTasksController {
 
   // ── Notifications ──
 
-  @Get('notifications')
-  @RequirePermission('crm.lead.view')
   notifications() {
     return this.db.tenant(async (tx) => {
       const [items, unread] = await Promise.all([
@@ -239,10 +217,7 @@ export class ViewsTasksController {
     });
   }
 
-  @Post('notifications/read')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  read(@Body() body: unknown) {
+  read(body: unknown) {
     const { ids, all } = parse(ReadBody, body);
     return this.db.tenant(async (tx) => {
       const r = await tx.notification.updateMany({ where: { userId: auth().userId, readAt: null, ...(all ? {} : { id: { in: ids ?? [] } }) }, data: { readAt: new Date() } });
@@ -291,3 +266,18 @@ export class ViewsTasksController {
     return tasks.map((t) => ({ ...t, assignee: users.get(t.assigneeId) ?? null, createdBy: users.get(t.createdById) ?? null, leadName: t.leadId ? leads.get(t.leadId) ?? null : null, overdue: !t.doneAt && t.dueAt < new Date() }));
   }
 }
+
+/** Routes of ViewsTasksController (Express). */
+export const ViewsTasksRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new ViewsTasksController(get(DbService)) }, (r, c) => {
+  r.get('views', { perm: 'crm.lead.view' }, (req) => c.views(query(req)));
+  r.post('views', { perm: 'crm.lead.view' }, (req) => c.createView(req.body));
+  r.patch('views/:id', { perm: 'crm.lead.view' }, (req) => c.updateView(param(req, 'id'), req.body));
+  r.patch('views/:id/sharing', { perm: 'crm.view.share' }, (req) => c.shareView(param(req, 'id'), req.body));
+  r.delete('views/:id', { perm: 'crm.lead.view' }, (req) => c.deleteView(param(req, 'id')));
+  r.get('tasks', { perm: 'crm.lead.view' }, (req) => c.tasks(query(req)));
+  r.post('tasks', { perm: 'crm.lead.view' }, (req) => c.createTask(req.body));
+  r.patch('tasks/:id', { perm: 'crm.lead.view' }, (req) => c.updateTask(param(req, 'id'), req.body));
+  r.get('calendar', { perm: 'crm.lead.view' }, (req) => c.calendar(query(req)));
+  r.get('notifications', { perm: 'crm.lead.view' }, () => c.notifications());
+  r.post('notifications/read', { perm: 'crm.lead.view', status: 200 }, (req) => c.read(req.body));
+});

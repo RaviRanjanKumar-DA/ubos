@@ -1,15 +1,15 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { APP_LIMITS, compareVersions, stable, type AppManifest } from '@ubos/shared';
 import { Prisma } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { rateLimit } from '../../common/rate-limit';
 import { encrypt, randomToken } from '../../auth/crypto';
 import { AppBody, AppMeta, ManifestSchema, asManifest, checkManifest } from './app-runtime';
 import { rollOut } from './apps.controller';
+import { controller, param, uuid } from '../../http/router';
 
 const Edit = AppMeta.extend({ version: z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/, 'Use a version like 1.0.0'), manifest: ManifestSchema }).strict();
 type Draft = { meta: z.infer<typeof AppMeta>; manifest: AppManifest; version: string };
@@ -19,20 +19,15 @@ const newSecret = () => `appsec_${randomToken(30).replace(/[^A-Za-z0-9]/g, '')}`
  * Build your own apps (7.4). An app starts private: only this organization can install it. Asking for a public
  * listing sends it to UBOS for review; once listed, later changes wait for review while the approved version stays live.
  */
-@Controller('api/v1/app-builder')
 export class AppBuilderController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
   async list() {
     const apps = await this.db.platform.marketApp.findMany({ where: { ownerTenantId: tenantId() }, orderBy: { createdAt: 'asc' } });
     return { apps: apps.map((a) => this.view(a)) };
   }
 
-  @Post()
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async create(@Body() body: unknown) {
+  async create(body: unknown) {
     const input = parse(AppBody, body);
     rateLimit(`app-create:${tenantId()}`, 10);
     await checkManifest(input.manifest as AppManifest);
@@ -49,9 +44,7 @@ export class AppBuilderController {
    * Private or never-listed apps change straight away (a manifest change needs a higher version, and installs
    * that need no new consent move to it). A listed app keeps its approved version live and saves a draft for review.
    */
-  @Put(':id')
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async update(id: string, body: unknown) {
     const input = parse(Edit, body);
     const a = await this.mine(id);
     const manifest = input.manifest as AppManifest;
@@ -72,10 +65,7 @@ export class AppBuilderController {
   }
 
   /** Ask UBOS to list the app publicly (or to approve the waiting draft of a listed app). */
-  @Post(':id/submit')
-  @HttpCode(200)
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async submit(@Param('id', ParseUUIDPipe) id: string) {
+  async submit(id: string) {
     const a = await this.mine(id);
     if ((await this.db.platform.tenant.findUnique({ where: { id: tenantId() }, select: { sandboxOfId: true } }))?.sandboxOfId) throw new BadRequestException({ code: 'IN_SANDBOX', message: 'Apps are listed from the live organization, not from a sandbox' });
     if (a.status === 'submitted') return this.view(a);
@@ -85,10 +75,7 @@ export class AppBuilderController {
     return this.view(saved);
   }
 
-  @Post(':id/rotate-secret')
-  @HttpCode(200)
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async rotate(@Param('id', ParseUUIDPipe) id: string) {
+  async rotate(id: string) {
     const a = await this.mine(id);
     const secret = newSecret();
     await this.db.platform.marketApp.update({ where: { id: a.id }, data: { signingSecretEncrypted: encrypt(secret) } });
@@ -97,9 +84,7 @@ export class AppBuilderController {
   }
 
   /** Only an app nobody has installed can be deleted. */
-  @Delete(':id')
-  @RequirePermission('org.apps.manage', 'ORGANIZATION')
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
+  async remove(id: string) {
     const a = await this.mine(id);
     if (await this.db.platform.appInstall.count({ where: { appId: a.id } })) throw new BadRequestException({ code: 'APP_IN_USE', message: 'Organizations have this app installed. It cannot be deleted.' });
     await this.db.platform.marketApp.delete({ where: { id: a.id } });
@@ -122,3 +107,13 @@ export class AppBuilderController {
     };
   }
 }
+
+/** Routes of AppBuilderController (Express). */
+export const AppBuilderRoutes = controller({ prefix: 'api/v1/app-builder', create: (get) => new AppBuilderController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, () => c.list());
+  r.post('', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.put(':id', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, (req) => c.update(uuid(param(req, 'id')), req.body));
+  r.post(':id/submit', { perm: 'org.apps.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.submit(uuid(param(req, 'id'))));
+  r.post(':id/rotate-secret', { perm: 'org.apps.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.rotate(uuid(param(req, 'id'))));
+  r.delete(':id', { perm: 'org.apps.manage', minScope: 'ORGANIZATION' }, (req) => c.remove(uuid(param(req, 'id'))));
+});

@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { Prisma, type Tx } from '@ubos/database';
 import { cleanRecordData, matchesConditions, recordTitle, type CustomFieldDef, type RecordLink, type RuleCondition } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
@@ -13,7 +14,6 @@ export const defs = (o: ObjectRow): CustomFieldDef[] => [...o.fields].sort((a, b
 const fill = (text: string, title: string, data: Record<string, unknown>) => text.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/g, (_, k: string) => (k === 'title' ? title : data[k] == null ? '' : String(data[k]))).slice(0, 300);
 
 /** Access, scope and links for custom modules; and the rules that run after a record is saved. */
-@Injectable()
 export class CustomService {
   private readonly log = new Logger('CustomModules');
   constructor(private db: DbService) {}

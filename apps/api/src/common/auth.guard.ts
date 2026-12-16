@@ -1,7 +1,4 @@
-import {
-  CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata, UnauthorizedException,
-} from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import { ForbiddenException, UnauthorizedException } from '../http/exceptions';
 import type { Request } from 'express';
 import {
   accessibleWorkspaceIds, DataScope, FeatureKey, PermissionKey, resolvePermissions, RoleAssignment,
@@ -13,44 +10,16 @@ import { ipAllowed, normalizeIp } from '../auth/ip';
 import { ctx } from './context';
 import type { RouteRules } from '../http/router';
 
-export const IS_PUBLIC = 'isPublic';
-export const PERMISSION = 'permission';
-export const FEATURE = 'feature';
-export const MIN_SCOPE = 'minScope';
-
-/** Route needs no login (still tenant-scoped). */
-export const Public = () => SetMetadata(IS_PUBLIC, true);
-/** Route needs this permission in the current workspace / organization view. */
-export const RequirePermission = (key: PermissionKey, minScope?: DataScope) =>
-  (target: object, key2?: string | symbol, desc?: PropertyDescriptor) => {
-    SetMetadata(PERMISSION, key)(target, key2!, desc!);
-    if (minScope) SetMetadata(MIN_SCOPE, minScope)(target, key2!, desc!);
-  };
-/** Route needs this module in the tenant's plan. */
-export const RequireFeature = (key: FeatureKey) => SetMetadata(FEATURE, key);
-
 const SCOPE_ORDER: DataScope[] = ['OWN', 'TEAM', 'DEPARTMENT', 'BRANCH', 'WORKSPACE', 'ORGANIZATION'];
 
 /**
  * Tenant API guard. Checks, in order: valid token for THIS tenant → plan entitlement → role permission.
  * Loads the user's role assignments and resolves effective permissions for the selected workspace.
  */
-@Injectable()
-export class TenantAuthGuard implements CanActivate {
-  constructor(private reflector: Reflector, private sessions: SessionService, private db: DbService) {}
+export class TenantAuthGuard {
+  constructor(private sessions: SessionService, private db: DbService) {}
 
-  /** Nest routes (until they move to Express): reads the rules from the decorators. */
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const targets = [context.getHandler(), context.getClass()];
-    return this.check(context.switchToHttp().getRequest<Request>(), {
-      public: this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets),
-      feature: this.reflector.getAllAndOverride<FeatureKey>(FEATURE, targets),
-      perm: this.reflector.getAllAndOverride<PermissionKey>(PERMISSION, targets),
-      minScope: this.reflector.getAllAndOverride<DataScope>(MIN_SCOPE, targets),
-    });
-  }
-
-  /** The check itself, shared by Express and Nest routes. */
+  /** Runs before every route (after tenant resolution); `rules` are the route's access rules. */
   async check(req: Request, rules: RouteRules): Promise<boolean> {
     if (!req.path.toLowerCase().startsWith('/api/v1')) return true; // platform & health routes have their own rules
     if (rules.public) return true;

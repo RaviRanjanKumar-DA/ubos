@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { COMMISSION_STATUSES, commissionMove, nextPartnerCode, normalizeMobile, PARTNER, PARTNER_KINDS } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -11,6 +10,7 @@ import { activity } from '../../common/lead-ops';
 import { Mailer } from '../../auth/mailer';
 import { webBase } from '../connected/providers';
 import { partnerSignInLink } from './partner-portal.controller';
+import { controller, param, query } from '../../http/router';
 
 const PartnerBody = z.object({
   name: z.string().trim().min(2).max(120), kind: z.enum(Object.keys(PARTNER_KINDS) as [keyof typeof PARTNER_KINDS, ...(keyof typeof PARTNER_KINDS)[]]).default('partner'),
@@ -26,13 +26,9 @@ const ReportQuery = z.object({ from: z.coerce.date().optional(), to: z.coerce.da
 const Link = z.object({ partnerId: z.string().uuid().nullable() });
 
 /** Partners and dealers (6.3): who they are, their leads and commissions, and the channel sales report. */
-@Controller('api/v1/partners')
-@RequireFeature('module.crm')
 export class PartnersController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
-  @Get()
-  @RequirePermission('partner.view')
   list() {
     return this.db.tenant(async (tx) => {
       const partners = await tx.partner.findMany({ orderBy: [{ status: 'asc' }, { name: 'asc' }] });
@@ -55,9 +51,7 @@ export class PartnersController {
     });
   }
 
-  @Post()
-  @RequirePermission('partner.manage', 'ORGANIZATION')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = this.clean(parse(PartnerBody, body));
     return this.db.tenant(async (tx) => {
       await this.check(tx, input);
@@ -68,9 +62,7 @@ export class PartnersController {
     });
   }
 
-  @Patch(':id')
-  @RequirePermission('partner.manage', 'ORGANIZATION')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = this.clean(parse(PartnerBody.partial(), body));
     return this.db.tenant(async (tx) => {
       const p = await this.own(tx, id);
@@ -84,10 +76,7 @@ export class PartnersController {
   }
 
   /** Emails the partner a sign-in link for the partner portal. */
-  @Post(':id/invite')
-  @HttpCode(200)
-  @RequirePermission('partner.manage', 'ORGANIZATION')
-  async invite(@Param('id') id: string) {
+  async invite(id: string) {
     const t = ctx().tenant!;
     const { p, link } = await this.db.tenant(async (tx) => {
       const p = await this.own(tx, id);
@@ -102,9 +91,7 @@ export class PartnersController {
     return { ok: true };
   }
 
-  @Get('commissions')
-  @RequirePermission('partner.view')
-  commissions(@Query('status') status?: string, @Query('partnerId') partnerId?: string) {
+  commissions(status?: string, partnerId?: string) {
     return this.db.tenant(async (tx) => {
       const rows = await tx.partnerCommission.findMany({
         where: { ...this.wsFilter(), ...(status && status in COMMISSION_STATUSES ? { status } : {}), ...(partnerId ? { partnerId } : {}) }, orderBy: { createdAt: 'desc' }, take: 500,
@@ -114,10 +101,7 @@ export class PartnersController {
   }
 
   /** Approve, mark paid (with a reference), cancel, or send back to pending. */
-  @Post('commissions/:id/status')
-  @HttpCode(200)
-  @RequirePermission('partner.manage', 'ORGANIZATION')
-  decide(@Param('id') id: string, @Body() body: unknown) {
+  decide(id: string, body: unknown) {
     const input = parse(Decide, body);
     return this.db.tenant(async (tx) => {
       const c = await tx.partnerCommission.findUnique({ where: { id } });
@@ -138,9 +122,7 @@ export class PartnersController {
   }
 
   /** Channel sales: per partner, leads brought, won, deal value and commission, for a period (by lead date). */
-  @Get('report')
-  @RequirePermission('partner.view')
-  report(@Query() query: unknown) {
+  report(query: unknown) {
     const q = parse(ReportQuery, query);
     return this.db.tenant(async (tx) => {
       const created = q.from || q.to ? { createdAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lt: q.to } : {}) } } : {};
@@ -168,9 +150,7 @@ export class PartnersController {
   }
 
   /** The partner of a lead, its commission, and who can be picked (for the lead page). */
-  @Get('lead/:leadId')
-  @RequirePermission('crm.lead.view')
-  forLead(@Param('leadId') leadId: string) {
+  forLead(leadId: string) {
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await scopeFilter(tx, 'crm.lead.view')] }, select: { id: true, partnerId: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -185,10 +165,7 @@ export class PartnersController {
   }
 
   /** Links a lead to a partner (or removes the link) — e.g. a partner phoned the lead in. */
-  @Post('lead/:leadId')
-  @HttpCode(200)
-  @RequirePermission('partner.manage', 'ORGANIZATION')
-  link(@Param('leadId') leadId: string, @Body() body: unknown) {
+  link(leadId: string, body: unknown) {
     const { partnerId } = parse(Link, body);
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await scopeFilter(tx, 'crm.lead.view')] } });
@@ -204,9 +181,7 @@ export class PartnersController {
     });
   }
 
-  @Get(':id')
-  @RequirePermission('partner.view')
-  get(@Param('id') id: string) {
+  get(id: string) {
     return this.db.tenant(async (tx) => {
       const p = await this.own(tx, id);
       const leads = await tx.lead.findMany({ where: { AND: [{ partnerId: id }, await scopeFilter(tx, 'crm.lead.view')] }, orderBy: { createdAt: 'desc' }, take: 300, include: { customer: { select: { name: true } }, workspace: { select: { name: true } } } });
@@ -261,3 +236,17 @@ export class PartnersController {
     return rows.map((r) => ({ ...r, partnerName: partners.find((p) => p.id === r.partnerId)?.name ?? '?', partnerCode: partners.find((p) => p.id === r.partnerId)?.code ?? '', leadName: leads.find((l) => l.id === r.leadId)?.customer.name ?? '?' }));
   }
 }
+
+/** Routes of PartnersController (Express). */
+export const PartnersRoutes = controller({ prefix: 'api/v1/partners', feature: 'module.crm', create: (get) => new PartnersController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('', { perm: 'partner.view' }, () => c.list());
+  r.post('', { perm: 'partner.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
+  r.patch(':id', { perm: 'partner.manage', minScope: 'ORGANIZATION' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post(':id/invite', { perm: 'partner.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.invite(param(req, 'id')));
+  r.get('commissions', { perm: 'partner.view' }, (req) => c.commissions(query(req, 'status'), query(req, 'partnerId')));
+  r.post('commissions/:id/status', { perm: 'partner.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.decide(param(req, 'id'), req.body));
+  r.get('report', { perm: 'partner.view' }, (req) => c.report(query(req)));
+  r.get('lead/:leadId', { perm: 'crm.lead.view' }, (req) => c.forLead(param(req, 'leadId')));
+  r.post('lead/:leadId', { perm: 'partner.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.link(param(req, 'leadId'), req.body));
+  r.get(':id', { perm: 'partner.view' }, (req) => c.get(param(req, 'id')));
+});

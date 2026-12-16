@@ -1,16 +1,16 @@
-import { Body, ConflictException, Controller, Get, HttpCode, HttpException, Post } from '@nestjs/common';
+import { ConflictException, HttpException } from '../http/exceptions';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
 import { cellToFieldValue, GRID_MAX_EDITS, matchOption, normalizeMobile, validateCustomFields } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { fieldAccess, type FieldAccess } from '../common/field-access';
 import { activity, applyStageChange, eligibleOwners } from '../common/lead-ops';
 import { queueRescore } from '../common/lead-rules';
+import { controller } from '../http/router';
 
 /**
  * Spreadsheet view (slice 5.14). Rows come from the normal lead and customer lists (same filters, scope and masking);
@@ -36,14 +36,10 @@ type CustomerField = (typeof CUSTOMER_FIELDS)[number];
 class CellError extends Error {}
 const fail = (m: string) => { throw new CellError(m); };
 
-@Controller('api/v1/grid')
-@RequireFeature('module.crm')
 export class GridController {
   constructor(private db: DbService) {}
 
   /** Columns of the lead grid for the selected business line, with what this person may change. */
-  @Get('leads/columns')
-  @RequirePermission('crm.lead.view')
   leadColumns() {
     const a = auth();
     return this.db.tenant(async (tx) => {
@@ -102,10 +98,7 @@ export class GridController {
   }
 
   /** Saves many lead cells. Each lead's cells are saved together; a refused cell never stops the others. */
-  @Post('leads/cells')
-  @HttpCode(200)
-  @RequirePermission('crm.lead.view')
-  async leadCells(@Body() body: unknown) {
+  async leadCells(body: unknown) {
     const { edits } = parse(Edits, body);
     const byLead = this.group(edits);
     const results: CellResult[] = [];
@@ -123,8 +116,6 @@ export class GridController {
   }
 
   /** Columns of the customer grid. */
-  @Get('customers/columns')
-  @RequirePermission('crm.customer.view')
   customerColumns() {
     const a = auth();
     return this.db.tenant(async (tx) => {
@@ -146,10 +137,7 @@ export class GridController {
     });
   }
 
-  @Post('customers/cells')
-  @HttpCode(200)
-  @RequirePermission('crm.customer.update')
-  async customerCells(@Body() body: unknown) {
+  async customerCells(body: unknown) {
     const { edits } = parse(Edits, body);
     const results: CellResult[] = [];
     for (const [id, cells] of this.group(edits)) {
@@ -362,3 +350,11 @@ export class GridController {
     }));
   }
 }
+
+/** Routes of GridController (Express). */
+export const GridRoutes = controller({ prefix: 'api/v1/grid', feature: 'module.crm', create: (get) => new GridController(get(DbService)) }, (r, c) => {
+  r.get('leads/columns', { perm: 'crm.lead.view' }, () => c.leadColumns());
+  r.post('leads/cells', { perm: 'crm.lead.view', status: 200 }, (req) => c.leadCells(req.body));
+  r.get('customers/columns', { perm: 'crm.customer.view' }, () => c.customerColumns());
+  r.post('customers/cells', { perm: 'crm.customer.update', status: 200 }, (req) => c.customerCells(req.body));
+});

@@ -1,6 +1,4 @@
-import {
-  BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../http/exceptions';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { authenticator } from 'otplib';

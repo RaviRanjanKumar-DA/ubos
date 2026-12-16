@@ -1,8 +1,7 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequirePermission } from '../common/auth.guard';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { randomToken } from '../auth/crypto';
@@ -11,6 +10,7 @@ import { platformSettings, usageMonth } from '../platform/billing-lifecycle';
 import { platformGateway, platformRazorpay } from '../platform/billing-orders';
 import { GST_STATES, amountInWords, validGstin } from '@ubos/shared';
 import { webBase } from './connected/providers';
+import { controller, param, query } from '../http/router';
 
 export const GST_PCT = 18;
 export const CYCLE_MONTHS: Record<string, number> = { quarterly: 3, annual: 12 };
@@ -44,12 +44,9 @@ export function licenceUnitPaise(p: { priceMonthlyPaise: number | null; annualDi
 }
 
 /** Billing & licences for an organization: catalogue, orders, transaction history. */
-@Controller('api/v1/billing')
 export class BillingController {
   constructor(private db: DbService) {}
 
-  @Get('catalog')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
   catalog() {
     return this.db.tenant(async (tx) => {
       const products = await tx.platformProduct.findMany({ where: { isActive: true }, orderBy: { position: 'asc' } });
@@ -71,8 +68,6 @@ export class BillingController {
   }
 
   /** Who UBOS invoices are made out to. */
-  @Get('details')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
   async details() {
     const t = await this.db.platform.tenant.findUniqueOrThrow({ where: { id: tenantId() } });
     const s = await platformSettings(this.db.platform);
@@ -81,9 +76,7 @@ export class BillingController {
     return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!(await platformGateway(this.db.platform)), payTo };
   }
 
-  @Put('details')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
-  async saveDetails(@Body() body: unknown) {
+  async saveDetails(body: unknown) {
     const input = parse(Details, body);
     if (input.gstin && input.gstin.slice(0, 2) !== input.billingStateCode) throw new BadRequestException({ code: 'GSTIN_STATE', message: 'The GSTIN belongs to a different state' });
     const t = await this.db.platform.tenant.update({ where: { id: tenantId() }, data: { billingName: input.billingName, gstin: input.gstin || null, billingStateCode: input.billingStateCode, billingAddress: input.billingAddress } });
@@ -92,10 +85,7 @@ export class BillingController {
   }
 
   /** Opens (or reuses) a Razorpay payment link on UBOS's account for a pending order. Paying it applies the order on its own. */
-  @Post('orders/:id/pay')
-  @HttpCode(200)
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
-  async pay(@Param('id') id: string) {
+  async pay(id: string) {
     const p = this.db.platform;
     const o = await p.tenantOrder.findFirst({ where: { id, tenantId: tenantId() } });
     if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
@@ -116,24 +106,18 @@ export class BillingController {
     return { url: made.short_url };
   }
 
-  @Get('invoices')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
   invoices() {
     return this.db.platform.platformInvoice.findMany({ where: { tenantId: tenantId() }, orderBy: { issuedAt: 'desc' }, select: { id: true, number: true, totalPaise: true, issuedAt: true, status: true, orderId: true } });
   }
 
-  @Get('invoices/:id')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
-  async invoice(@Param('id') id: string) {
+  async invoice(id: string) {
     const inv = await this.db.platform.platformInvoice.findFirst({ where: { id, tenantId: tenantId() } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return invoiceView(inv);
   }
 
   /** This month's usage against what the plan includes, and where the trial or subscription stands. */
-  @Get('usage')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
-  async usage(@Query('month') month?: string) {
+  async usage(month?: string) {
     const m = month && /^d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : istClock(new Date()).day.slice(0, 7);
     const p = this.db.platform, tid = tenantId();
     const [sub, s] = await Promise.all([p.subscription.findFirst({ where: { tenantId: tid }, include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } }), platformSettings(p)]);
@@ -145,9 +129,7 @@ export class BillingController {
   }
 
   /** Places an order (status "pending"). Payment by gateway comes later; until then the Platform Owner marks it paid. */
-  @Post('orders')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
-  order(@Body() body: unknown) {
+  order(body: unknown) {
     const input = parse(OrderBody, body);
     return this.db.tenant(async (tx) => {
       const products = await tx.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
@@ -174,9 +156,7 @@ export class BillingController {
     });
   }
 
-  @Get('orders')
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
-  orders(@Query() query: unknown) {
+  orders(query: unknown) {
     const q = parse(OrdersQuery, query);
     return this.db.tenant((tx) => tx.tenantOrder.findMany({
       where: {
@@ -189,10 +169,7 @@ export class BillingController {
     }));
   }
 
-  @Post('orders/:id/cancel')
-  @HttpCode(200)
-  @RequirePermission('org.billing.manage', 'ORGANIZATION')
-  cancel(@Param('id') id: string) {
+  cancel(id: string) {
     return this.db.tenant(async (tx) => {
       const o = await tx.tenantOrder.findUnique({ where: { id } });
       if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
@@ -203,3 +180,17 @@ export class BillingController {
     });
   }
 }
+
+/** Routes of BillingController (Express). */
+export const BillingRoutes = controller({ prefix: 'api/v1/billing', create: (get) => new BillingController(get(DbService)) }, (r, c) => {
+  r.get('catalog', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, () => c.catalog());
+  r.get('details', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, () => c.details());
+  r.put('details', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.saveDetails(req.body));
+  r.post('orders/:id/pay', { perm: 'org.billing.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.pay(param(req, 'id')));
+  r.get('invoices', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, () => c.invoices());
+  r.get('invoices/:id', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.invoice(param(req, 'id')));
+  r.get('usage', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.usage(query(req, 'month')));
+  r.post('orders', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.order(req.body));
+  r.get('orders', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.orders(query(req)));
+  r.post('orders/:id/cancel', { perm: 'org.billing.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.cancel(param(req, 'id')));
+});

@@ -1,15 +1,15 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Query } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { attainment, FORECAST_CATEGORIES, forecastPeriod, rollUpForecast, type ForecastCategory, type ForecastDeal, type ForecastTotals } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { visibleUserIds } from '../../common/people';
 import { activity } from '../../common/lead-ops';
 import { dealValue, loadLookups, type Lookups } from './engine';
+import { controller, param, query } from '../../http/router';
 
 const CATS = Object.keys(FORECAST_CATEGORIES) as [ForecastCategory, ...ForecastCategory[]];
 const Q = z.object({
@@ -32,14 +32,10 @@ type Row = { id: string; ownerId: string | null; workspaceId: string; stageId: s
  * Sales forecast: deals won in a month or quarter plus open deals expected to close in it, rolled up by person, team or
  * business line, against quotas (Goals on "won value"). Each viewer sees only the leads their access allows.
  */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class ForecastController {
   constructor(private db: DbService) {}
 
-  @Get('forecast')
-  @RequirePermission('crm.lead.view')
-  forecast(@Query() query: unknown) {
+  forecast(query: unknown) {
     const q = parse(Q, query);
     return this.db.tenant(async (tx) => {
       const L = await loadLookups(tx, tenantId());
@@ -119,9 +115,7 @@ export class ForecastController {
   }
 
   /** The owner's close date and forecast category for one open lead; every change is on the lead's journey. */
-  @Patch('leads/:id/forecast')
-  @RequirePermission('crm.lead.update')
-  edit(@Param('id') id: string, @Body() body: unknown) {
+  edit(id: string, body: unknown) {
     const input = parse(Edit, body);
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.update'), { id }] } });
@@ -175,3 +169,9 @@ export class ForecastController {
     await tx.forecastSnapshot.createMany({ data, skipDuplicates: true });
   }
 }
+
+/** Routes of ForecastController (Express). */
+export const ForecastRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new ForecastController(get(DbService)) }, (r, c) => {
+  r.get('forecast', { perm: 'crm.lead.view' }, (req) => c.forecast(query(req)));
+  r.patch('leads/:id/forecast', { perm: 'crm.lead.update' }, (req) => c.edit(param(req, 'id'), req.body));
+});

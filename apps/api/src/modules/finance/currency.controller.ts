@@ -1,11 +1,12 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Logger, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { z } from 'zod';
 import { BASE_CURRENCY, CURRENCIES, CURRENCY_CODES, MAX_RATE, ratesFromFeed } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { enabledCurrencies, istDay } from '../../common/currency';
+import { controller, query } from '../../http/router';
 
 const Code = z.string().trim().toUpperCase().refine((c) => c in CURRENCIES && c !== BASE_CURRENCY, 'Choose a currency from the list');
 const Settings = z.object({ currencies: z.array(Code).max(20) });
@@ -17,12 +18,10 @@ const manage = () => auth().permissions['org.workspace.manage'] === 'ORGANIZATIO
  * Currencies and exchange rates (6.5). Everyone may read them (quotes show them); changing them needs the
  * organization-wide business-line management right. Rates are rupees per one unit, from an IST day on.
  */
-@Controller('api/v1/currencies')
 export class CurrencyController {
   private readonly log = new Logger('Currencies');
   constructor(private db: DbService) {}
 
-  @Get()
   list() {
     return this.db.tenant(async (tx) => {
       const enabled = await enabledCurrencies(tx);
@@ -35,9 +34,7 @@ export class CurrencyController {
     });
   }
 
-  @Put()
-  @RequirePermission('org.workspace.manage', 'ORGANIZATION')
-  save(@Body() body: unknown) {
+  save(body: unknown) {
     const { currencies } = parse(Settings, body);
     const list = [...new Set(currencies)];
     return this.db.tenant(async (tx) => {
@@ -54,9 +51,7 @@ export class CurrencyController {
     });
   }
 
-  @Post('rates')
-  @RequirePermission('org.workspace.manage', 'ORGANIZATION')
-  addRate(@Body() body: unknown) {
+  addRate(body: unknown) {
     const input = parse(RateIn, body);
     return this.db.tenant(async (tx) => {
       if (!(await enabledCurrencies(tx)).includes(input.currency)) throw new BadRequestException({ code: 'CURRENCY_NOT_ENABLED', message: `Switch on ${input.currency} first` });
@@ -73,9 +68,6 @@ export class CurrencyController {
   }
 
   /** Today's rates for every switched-on currency from the rate feed (FX_RATES_URL; free ECB-based Frankfurter by default). */
-  @Post('rates/fetch')
-  @HttpCode(200)
-  @RequirePermission('org.workspace.manage', 'ORGANIZATION')
   async fetchRates() {
     const url = this.feedUrl();
     if (!url) throw new BadRequestException({ code: 'NO_FEED', message: 'No rate feed is set up. Type the rates instead.' });
@@ -104,8 +96,7 @@ export class CurrencyController {
     });
   }
 
-  @Get('rates')
-  history(@Query() q: unknown) {
+  history(q: unknown) {
     const { currency } = parse(History, q);
     return this.db.tenant((tx) => tx.exchangeRate.findMany({ where: { currency }, orderBy: { effectiveOn: 'desc' }, take: 60, select: { rate: true, effectiveOn: true, source: true } }));
   }
@@ -115,3 +106,12 @@ export class CurrencyController {
     return v === 'off' ? null : (v || 'https://api.frankfurter.dev/v1/latest');
   }
 }
+
+/** Routes of CurrencyController (Express). */
+export const CurrencyRoutes = controller({ prefix: 'api/v1/currencies', create: (get) => new CurrencyController(get(DbService)) }, (r, c) => {
+  r.get('', {}, () => c.list());
+  r.put('', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
+  r.post('rates', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION' }, (req) => c.addRate(req.body));
+  r.post('rates/fetch', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION', status: 200 }, () => c.fetchRates());
+  r.get('rates', {}, (req) => c.history(query(req)));
+});

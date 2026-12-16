@@ -1,9 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Res } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Response } from 'express';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -14,6 +13,7 @@ import { toCsv } from '@ubos/shared';
 import { createManualCall } from './call-pipeline';
 import { DIALER_LIMITS, dialerHoursOk } from '@ubos/shared';
 import { listWhere } from '../../common/lead-filter';
+import { controller, param } from '../../http/router';
 
 const MAX_LEADS = 5000;
 const CLAIM_MS = 30 * 60_000;
@@ -38,13 +38,9 @@ const Update = z.object({
 const Outcome = z.object({ disposition: z.string().min(1).max(60), remark: z.string().trim().max(2000).optional(), durationSec: z.number().int().min(0).max(36_000).optional(), followUpAt: z.coerce.date().optional(), followUpNote: z.string().trim().max(300).optional() });
 
 /** Calling campaigns: a list of leads worked one at a time, with a required outcome after every call, retries and reports. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class CampaignsController {
   constructor(private db: DbService) {}
 
-  @Get('call-campaigns/options')
-  @RequirePermission('crm.lead.view')
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -64,8 +60,6 @@ export class CampaignsController {
   }
 
   /** Managers see every campaign of the business line; callers see the ones they are on. */
-  @Get('call-campaigns')
-  @RequirePermission('crm.lead.view')
   list() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -85,18 +79,14 @@ export class CampaignsController {
   }
 
   /** How many leads a filter would put in a campaign. */
-  @Post('call-campaigns/preview')
-  @RequirePermission('crm.campaign.manage')
-  preview(@Body() body: unknown) {
+  preview(body: unknown) {
     const filter = parse(Filter, body);
     const ws = this.ws();
     this.assertManage(ws);
     return this.db.tenant(async (tx) => ({ leads: await tx.lead.count({ where: await this.leadWhere(tx, ws, filter) }), max: MAX_LEADS }));
   }
 
-  @Post('call-campaigns')
-  @RequirePermission('crm.campaign.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Create, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -112,9 +102,7 @@ export class CampaignsController {
     });
   }
 
-  @Patch('call-campaigns/:id')
-  @RequirePermission('crm.campaign.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Update, body);
     return this.db.tenant(async (tx) => {
       const c = await this.campaign(tx, id);
@@ -134,9 +122,7 @@ export class CampaignsController {
   // ── The dialer ──
 
   /** The caller's next lead. An open call comes back first: nobody moves on before saving the outcome of a dialed call. */
-  @Post('call-campaigns/:id/next')
-  @RequirePermission('crm.lead.update')
-  async next(@Param('id') id: string) {
+  async next(id: string) {
     const run = () => this.db.tenant((tx) => this.claimNext(tx, id));
     // Two clicks at once: the database lets one claim win, and the other simply returns that same open call.
     try { return await run(); } catch (e) { if ((e as { code?: string }).code === 'P2002') return run(); throw e; }
@@ -174,9 +160,7 @@ export class CampaignsController {
   }
 
   /** Called when the person presses Call: from here on the outcome is required. */
-  @Post('call-campaigns/items/:id/dialed')
-  @RequirePermission('crm.lead.update')
-  dialed(@Param('id') id: string) {
+  dialed(id: string) {
     return this.db.tenant(async (tx) => {
       const item = await this.myItem(tx, id);
       if (!item.dialedAt) await tx.callCampaignItem.update({ where: { id }, data: { dialedAt: new Date(), lockedUntil: null } });
@@ -185,9 +169,7 @@ export class CampaignsController {
   }
 
   /** Puts a lead that was not dialed back for later, without counting an attempt. */
-  @Post('call-campaigns/items/:id/skip')
-  @RequirePermission('crm.lead.update')
-  skip(@Param('id') id: string) {
+  skip(id: string) {
     return this.db.tenant(async (tx) => {
       const item = await this.myItem(tx, id);
       if (item.dialedAt) throw new ConflictException({ code: 'OUTCOME_REQUIRED', message: 'You called this lead. Save the outcome first.' });
@@ -198,9 +180,7 @@ export class CampaignsController {
   }
 
   /** The required outcome. Not connected calls come back after the retry gap until the attempts run out. */
-  @Post('call-campaigns/items/:id/outcome')
-  @RequirePermission('crm.lead.update')
-  outcome(@Param('id') id: string, @Body() body: unknown) {
+  outcome(id: string, body: unknown) {
     const input = parse(Outcome, body);
     return this.db.tenant(async (tx) => {
       const me = auth().userId;
@@ -236,9 +216,7 @@ export class CampaignsController {
   }
 
   /** A manager frees a call someone left open (for example, they went home). */
-  @Post('call-campaigns/items/:id/release')
-  @RequirePermission('crm.campaign.manage')
-  releaseItem(@Param('id') id: string) {
+  releaseItem(id: string) {
     return this.db.tenant(async (tx) => {
       const item = await tx.callCampaignItem.findUnique({ where: { id } });
       if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND', message: 'Lead not found in this campaign' });
@@ -253,9 +231,7 @@ export class CampaignsController {
 
   // ── Reports ──
 
-  @Get('call-campaigns/:id/report')
-  @RequirePermission('crm.campaign.manage')
-  report(@Param('id') id: string) {
+  report(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.campaign(tx, id);
       this.assertManage(c.workspaceId);
@@ -289,9 +265,7 @@ export class CampaignsController {
     });
   }
 
-  @Get('call-campaigns/:id/export')
-  @RequirePermission('crm.lead.export')
-  async export(@Param('id') id: string, @Res() res: Response) {
+  async export(id: string, res: Response) {
     const rows = await this.db.tenant(async (tx) => {
       const c = await this.campaign(tx, id);
       this.assertManage(c.workspaceId);
@@ -403,3 +377,19 @@ export class CampaignsController {
     if (!this.canManage(ws)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only this business line’s managers can manage campaigns' });
   }
 }
+
+/** Routes of CampaignsController (Express). */
+export const CampaignsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new CampaignsController(get(DbService)) }, (r, c) => {
+  r.get('call-campaigns/options', { perm: 'crm.lead.view' }, () => c.options());
+  r.get('call-campaigns', { perm: 'crm.lead.view' }, () => c.list());
+  r.post('call-campaigns/preview', { perm: 'crm.campaign.manage' }, (req) => c.preview(req.body));
+  r.post('call-campaigns', { perm: 'crm.campaign.manage' }, (req) => c.create(req.body));
+  r.patch('call-campaigns/:id', { perm: 'crm.campaign.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('call-campaigns/:id/next', { perm: 'crm.lead.update' }, (req) => c.next(param(req, 'id')));
+  r.post('call-campaigns/items/:id/dialed', { perm: 'crm.lead.update' }, (req) => c.dialed(param(req, 'id')));
+  r.post('call-campaigns/items/:id/skip', { perm: 'crm.lead.update' }, (req) => c.skip(param(req, 'id')));
+  r.post('call-campaigns/items/:id/outcome', { perm: 'crm.lead.update' }, (req) => c.outcome(param(req, 'id'), req.body));
+  r.post('call-campaigns/items/:id/release', { perm: 'crm.campaign.manage' }, (req) => c.releaseItem(param(req, 'id')));
+  r.get('call-campaigns/:id/report', { perm: 'crm.campaign.manage' }, (req) => c.report(param(req, 'id')));
+  r.get('call-campaigns/:id/export', { perm: 'crm.lead.export', manual: true }, (req, res) => c.export(param(req, 'id'), res));
+});

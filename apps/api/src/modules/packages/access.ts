@@ -1,9 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode, Injectable, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { accessDaysLeft, accessEndOfDate, accessExpiry, accessReminderStage, accessState, renewedExpiry, type AccessState } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate } from '../../common/ist';
@@ -13,6 +12,7 @@ import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'crm.access.view', WORK = 'crm.access.manage';
 const IST_TIME = 'Asia/Kolkata';
@@ -38,7 +38,6 @@ function view(r: Row, now: Date) {
 }
 
 /** Moves each access through its reminder stages once, opening one renewal lead when the renewal window starts. */
-@Injectable()
 export class AccessReminders {
   constructor(private db: DbService, private mailer: Mailer) {}
 
@@ -77,8 +76,6 @@ export class AccessReminders {
 }
 
 /** Who has which course, software or service, until when. Access is revoked, never deleted. */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class AccessController {
   constructor(private db: DbService) {}
 
@@ -99,9 +96,7 @@ export class AccessController {
     return tx.customerAccess.findMany({ where: { AND: [await this.where(tx, VIEW, q.customerId), text] }, orderBy: [{ expiresAt: 'asc' }, { createdAt: 'desc' }], include: INCLUDE, take: 5000 });
   }
 
-  @Get('access')
-  @RequirePermission(VIEW)
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(List, query);
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -112,11 +107,7 @@ export class AccessController {
     });
   }
 
-  @Get('access.csv')
-  @RequirePermission(VIEW)
-  @Header('Content-Type', 'text/csv; charset=utf-8')
-  @Header('Content-Disposition', 'attachment; filename="access.csv"')
-  csv(@Query() query: unknown) {
+  csv(query: unknown) {
     const q = parse(List, query);
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -125,9 +116,7 @@ export class AccessController {
     });
   }
 
-  @Post('access')
-  @RequirePermission(WORK)
-  grant(@Body() body: unknown) {
+  grant(body: unknown) {
     const input = parse(Grant, body);
     return this.db.tenant(async (tx) => {
       const p = await tx.package.findFirst({ where: { id: input.packageId, workspaceId: { in: reach() }, isArchived: false } });
@@ -157,9 +146,7 @@ export class AccessController {
     if (lead) await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'note', remark }) });
   }
 
-  @Put('access/:id')
-  @RequirePermission(WORK)
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Edit, body);
     return this.db.tenant(async (tx) => {
       const before = await this.one(tx, id, WORK);
@@ -178,10 +165,7 @@ export class AccessController {
     });
   }
 
-  @Post('access/:id/renew')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  renew(@Param('id') id: string, @Body() body: unknown) {
+  renew(id: string, body: unknown) {
     const input = parse(Renew, body);
     return this.db.tenant(async (tx) => {
       const before = await this.one(tx, id, WORK);
@@ -198,10 +182,7 @@ export class AccessController {
     });
   }
 
-  @Post('access/:id/revoke')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  revoke(@Param('id') id: string, @Body() body: unknown) {
+  revoke(id: string, body: unknown) {
     const { reason } = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const before = await this.one(tx, id, WORK);
@@ -212,10 +193,7 @@ export class AccessController {
     });
   }
 
-  @Post('access/:id/restore')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  restore(@Param('id') id: string) {
+  restore(id: string) {
     return this.db.tenant(async (tx) => {
       const before = await this.one(tx, id, WORK);
       if (before.status !== 'revoked') throw new BadRequestException({ code: 'NOT_REVOKED', message: 'This access is not revoked' });
@@ -226,10 +204,7 @@ export class AccessController {
   }
 
   /** The key itself is never listed or audited; each look at it is recorded. */
-  @Post('access/:id/licence')
-  @HttpCode(200)
-  @RequirePermission(WORK)
-  licence(@Param('id') id: string) {
+  licence(id: string) {
     return this.db.tenant(async (tx) => {
       const r = await this.one(tx, id, WORK);
       if (!r.licenceEncrypted) throw new NotFoundException({ code: 'NO_LICENCE', message: 'No licence key was saved' });
@@ -238,3 +213,15 @@ export class AccessController {
     });
   }
 }
+
+/** Routes of AccessController (Express). */
+export const AccessRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new AccessController(get(DbService)) }, (r, c) => {
+  r.get('access', { perm: VIEW }, (req) => c.list(query(req)));
+  r.get('access.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="access.csv"' } }, (req) => c.csv(query(req)));
+  r.post('access', { perm: WORK }, (req) => c.grant(req.body));
+  r.put('access/:id', { perm: WORK }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('access/:id/renew', { perm: WORK, status: 200 }, (req) => c.renew(param(req, 'id'), req.body));
+  r.post('access/:id/revoke', { perm: WORK, status: 200 }, (req) => c.revoke(param(req, 'id'), req.body));
+  r.post('access/:id/restore', { perm: WORK, status: 200 }, (req) => c.restore(param(req, 'id')));
+  r.post('access/:id/licence', { perm: WORK, status: 200 }, (req) => c.licence(param(req, 'id')));
+});

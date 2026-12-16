@@ -1,9 +1,8 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { formatMoney, CONTRACT_FIELDS, CONTRACT_KINDS, fillContract, SIGNER_ROLES, STARTER_CONTRACTS, unfilledFields, type ContractKind, type SignerRole } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -12,6 +11,7 @@ import { Mailer } from '../../auth/mailer';
 import { randomToken, sha256 } from '../../auth/crypto';
 import { storage } from '../../common/storage';
 import { webBase } from '../connected/providers';
+import { controller, param, query } from '../../http/router';
 
 const KINDS = Object.keys(CONTRACT_KINDS) as [ContractKind, ...ContractKind[]];
 const ROLES = Object.keys(SIGNER_ROLES) as [SignerRole, ...SignerRole[]];
@@ -32,15 +32,11 @@ const rupees = (p: number) => (p / 100).toLocaleString('en-IN', { maximumFractio
 export const signLink = (org: string, token: string) => `${webBase()}/sign/${org}/${token}`;
 
 /** Contract templates and contracts made from leads, sent for e-signature (OTP + drawn or typed signature). */
-@Controller('api/v1')
-@RequireFeature('module.crm')
 export class ContractsController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
   // ── Templates ──
 
-  @Get('contract-templates')
-  @RequirePermission('crm.lead.view')
   templates() {
     return this.db.tenant(async (tx) => {
       const ws = auth().workspaceId;
@@ -53,9 +49,7 @@ export class ContractsController {
     });
   }
 
-  @Post('contract-templates')
-  @RequirePermission('crm.contract.manage')
-  createTemplate(@Body() body: unknown) {
+  createTemplate(body: unknown) {
     const input = parse(TemplateBody, body);
     const ws = input.workspaceId === undefined ? auth().workspaceId ?? null : input.workspaceId;
     this.assertWs(ws);
@@ -66,9 +60,7 @@ export class ContractsController {
     });
   }
 
-  @Patch('contract-templates/:id')
-  @RequirePermission('crm.contract.manage')
-  updateTemplate(@Param('id') id: string, @Body() body: unknown) {
+  updateTemplate(id: string, body: unknown) {
     const input = parse(TemplateBody.partial().extend({ isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const t = await tx.contractTemplate.findUnique({ where: { id } });
@@ -82,9 +74,7 @@ export class ContractsController {
 
   // ── Contracts ──
 
-  @Get('contracts')
-  @RequirePermission('crm.lead.view')
-  list(@Query('leadId') leadId?: string, @Query('status') status?: string) {
+  list(leadId?: string, status?: string) {
     return this.db.tenant(async (tx) => {
       const rows = await tx.contract.findMany({
         where: { ...(status ? { status } : {}), leadId: { in: (await tx.lead.findMany({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), leadId ? { id: leadId } : {}] }, select: { id: true }, take: 5000 })).map((l) => l.id) } },
@@ -96,9 +86,7 @@ export class ContractsController {
   }
 
   /** Makes a draft from a template (or a starter) with the lead's, customer's and quote's details filled in. */
-  @Post('contracts')
-  @RequirePermission('crm.contract.manage')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Create, body);
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.contract.manage'), { id: input.leadId }] }, include: { customer: true, workspace: { select: { name: true } } } });
@@ -141,9 +129,7 @@ export class ContractsController {
     });
   }
 
-  @Get('contracts/:id')
-  @RequirePermission('crm.lead.view')
-  one(@Param('id') id: string) {
+  one(id: string) {
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id, 'crm.lead.view');
       const [signers, events, customer] = await Promise.all([
@@ -165,9 +151,7 @@ export class ContractsController {
     });
   }
 
-  @Patch('contracts/:id')
-  @RequirePermission('crm.contract.manage')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Update, body);
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id, 'crm.contract.manage');
@@ -188,9 +172,7 @@ export class ContractsController {
   }
 
   /** Freezes the text (with its SHA-256), and emails a signing link to whoever signs first (or everyone). */
-  @Post('contracts/:id/send')
-  @HttpCode(200)
-  async send(@Param('id') id: string) {
+  async send(id: string) {
     const r = await this.db.tenant(async (tx) => {
       const c = await this.find(tx, id, 'crm.contract.manage');
       if (c.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'Already sent' });
@@ -217,9 +199,7 @@ export class ContractsController {
   }
 
   /** Sends the signing email again to whoever is due (a fresh link; the old one stops working). */
-  @Post('contracts/:id/remind')
-  @HttpCode(200)
-  async remind(@Param('id') id: string) {
+  async remind(id: string) {
     const r = await this.db.tenant(async (tx) => {
       const c = await this.find(tx, id, 'crm.contract.manage');
       if (c.status !== 'sent') throw new BadRequestException({ code: 'NOT_OUT', message: 'Only a contract out for signing can be reminded' });
@@ -237,9 +217,7 @@ export class ContractsController {
     return { sentTo: r.links.map((l) => l.email) };
   }
 
-  @Post('contracts/:id/void')
-  @HttpCode(200)
-  void(@Param('id') id: string, @Body() body: unknown) {
+  void(id: string, body: unknown) {
     const { reason } = parse(Void, body);
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id, 'crm.contract.manage');
@@ -277,3 +255,17 @@ export class ContractsController {
     return this.mailer.send(l.email, `Please sign: ${title}`, `Hello ${l.name},\n\n${org} has sent you "${title}" (${number}) to sign.\n\nOpen to read and sign:\n${l.link}\n\nYou will get a one-time code by email to confirm it is you.\n\n${org}`).catch(() => undefined);
   }
 }
+
+/** Routes of ContractsController (Express). */
+export const ContractsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new ContractsController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('contract-templates', { perm: 'crm.lead.view' }, () => c.templates());
+  r.post('contract-templates', { perm: 'crm.contract.manage' }, (req) => c.createTemplate(req.body));
+  r.patch('contract-templates/:id', { perm: 'crm.contract.manage' }, (req) => c.updateTemplate(param(req, 'id'), req.body));
+  r.get('contracts', { perm: 'crm.lead.view' }, (req) => c.list(query(req, 'leadId'), query(req, 'status')));
+  r.post('contracts', { perm: 'crm.contract.manage' }, (req) => c.create(req.body));
+  r.get('contracts/:id', { perm: 'crm.lead.view' }, (req) => c.one(param(req, 'id')));
+  r.patch('contracts/:id', { perm: 'crm.contract.manage' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('contracts/:id/send', { status: 200 }, (req) => c.send(param(req, 'id')));
+  r.post('contracts/:id/remind', { status: 200 }, (req) => c.remind(param(req, 'id')));
+  r.post('contracts/:id/void', { status: 200 }, (req) => c.void(param(req, 'id'), req.body));
+});

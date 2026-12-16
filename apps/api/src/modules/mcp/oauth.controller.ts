@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, HttpCode, Ip, NotFoundException, Param, Post, Query, Res } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import { parse } from '../../common/errors';
 import { rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { ACCESS_TTL_MS, clientName, CODE_TTL_MS, findClient, hashToken, issuer, newToken, pkceOk, REFRESH_TTL_MS, REQUEST_TTL_MS, kindOf, parseResource, resourceFor, type ResourceKind } from './oauth';
+import { controller, param, query } from '../../http/router';
 
 const LIVE: string[] = LIVE_TENANT_STATUSES;
 
@@ -36,12 +37,9 @@ const errorPage = (res: Response, text: string) =>
  * connection), revocation (RFC 7009). Public clients only; tokens are opaque and stored as hashes; each token is bound
  * to one organization's MCP address (RFC 8707 resource).
  */
-@Controller()
 export class McpOAuthController {
   constructor(private db: DbService) {}
 
-  @Get('.well-known/oauth-authorization-server')
-  @Header('Cache-Control', 'public, max-age=3600')
   metadata() {
     const i = issuer();
     return {
@@ -53,26 +51,21 @@ export class McpOAuthController {
     };
   }
 
-  @Get('.well-known/oauth-protected-resource/mcp/:org')
-  @Header('Cache-Control', 'public, max-age=3600')
-  async resourceMetadata(@Param('org') org: string) {
+  async resourceMetadata(org: string) {
     const t = await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } });
     if (!t || !LIVE.includes(t.status)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return { resource: resourceFor(t.slug), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${webBase()}/app/ai-connections` };
   }
 
   /** The browser extension's API of one organization (6.10): the extension reads this to find where to sign in. */
-  @Get('.well-known/oauth-protected-resource/ext/:org')
-  @Header('Cache-Control', 'public, max-age=3600')
-  async extResourceMetadata(@Param('org') org: string) {
+  async extResourceMetadata(org: string) {
     const t = /^[a-z0-9-]{2,60}$/i.test(org) ? await this.db.app.tenant.findUnique({ where: { slug: org.toLowerCase() } }) : null;
     if (!t || !LIVE.includes(t.status)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return { resource: resourceFor(t.slug, 'ext'), authorization_servers: [issuer()], scopes_supported: Object.keys(MCP_SCOPES), bearer_methods_supported: ['header'], resource_name: `UBOS – ${t.name}`, resource_documentation: `${webBase()}/app/extension` };
   }
 
   /** Dynamic client registration: public clients with safe redirect addresses only. */
-  @Post('oauth/register')
-  async register(@Body() body: Record<string, unknown>, @Ip() ip: string, @Res() res: Response) {
+  async register(body: Record<string, unknown>, ip: string, res: Response) {
     try { rateLimit(`oauth-register:${ip}`, 10); } catch { return oauthError(res, 429, 'slow_down', 'Too many registrations'); }
     const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : null;
     if (!uris || !uris.length || uris.length > 10 || !uris.every((u) => typeof u === 'string' && validRedirectUri(u))) return oauthError(res, 400, 'invalid_redirect_uri', 'redirect_uris must be https (or http on localhost) addresses');
@@ -87,8 +80,7 @@ export class McpOAuthController {
   }
 
   /** Checks the request, keeps it for 10 minutes and sends the person to the UBOS approval page. */
-  @Get('oauth/authorize')
-  async authorize(@Query() q: Record<string, string | undefined>, @Ip() ip: string, @Res() res: Response) {
+  async authorize(q: Record<string, string | undefined>, ip: string, res: Response) {
     try { rateLimit(`oauth-authorize:${ip}`, 30); } catch { return errorPage(res, 'too many attempts, wait a minute.'); }
     const client = q.client_id ? await findClient(this.db, q.client_id) : null;
     if (!client) return errorPage(res, 'this assistant is not registered with UBOS.');
@@ -130,8 +122,7 @@ export class McpOAuthController {
     return res.redirect(302, `${webBase()}/oauth/consent?request=${r.id}${slug ? `&org=${encodeURIComponent(slug)}` : ''}`);
   }
 
-  @Post('oauth/token')
-  async token(@Body() b: Record<string, string | undefined>, @Ip() ip: string, @Res() res: Response) {
+  async token(b: Record<string, string | undefined>, ip: string, res: Response) {
     try { rateLimit(`oauth-token:${ip}`, 60); } catch { return oauthError(res, 429, 'slow_down', 'Too many requests'); }
     const p = this.db.platform;
     if (b.grant_type === 'authorization_code') {
@@ -180,9 +171,7 @@ export class McpOAuthController {
   }
 
   /** RFC 7009: always 200; a matching token ends its connection. */
-  @Post('oauth/revoke')
-  @HttpCode(200)
-  async revoke(@Body() b: Record<string, string | undefined>, @Ip() ip: string) {
+  async revoke(b: Record<string, string | undefined>, ip: string) {
     rateLimit(`oauth-revoke:${ip}`, 30);
     if (b.token && b.token.length < 200) {
       const h = hashToken(b.token);
@@ -206,10 +195,20 @@ export class McpOAuthController {
   }
 }
 
+/** Routes of McpOAuthController (Express). */
+export const McpOAuthRoutes = controller({ prefix: '', create: (get) => new McpOAuthController(get(DbService)) }, (r, c) => {
+  r.get('.well-known/oauth-authorization-server', { headers: { 'Cache-Control': 'public, max-age=3600' } }, () => c.metadata());
+  r.get('.well-known/oauth-protected-resource/mcp/:org', { headers: { 'Cache-Control': 'public, max-age=3600' } }, (req) => c.resourceMetadata(param(req, 'org')));
+  r.get('.well-known/oauth-protected-resource/ext/:org', { headers: { 'Cache-Control': 'public, max-age=3600' } }, (req) => c.extResourceMetadata(param(req, 'org')));
+  r.post('oauth/register', { manual: true }, (req, res) => c.register(req.body, req.ip as string, res));
+  r.get('oauth/authorize', { manual: true }, (req, res) => c.authorize(query(req), req.ip as string, res));
+  r.post('oauth/token', { manual: true }, (req, res) => c.token(req.body, req.ip as string, res));
+  r.post('oauth/revoke', { status: 200 }, (req) => c.revoke(req.body, req.ip as string));
+});
+
 const Approve = z.object({ scopes: z.array(z.enum(Object.keys(MCP_SCOPES) as [McpScope, ...McpScope[]])).min(1).optional() });
 
 /** The approval page's API (signed-in person of the organization the assistant asked for). */
-@Controller('api/v1/oauth')
 export class OAuthConsentController {
   constructor(private db: DbService) {}
 
@@ -221,8 +220,7 @@ export class OAuthConsentController {
     return r;
   }
 
-  @Get('requests/:id')
-  async show(@Param('id') id: string) {
+  async show(id: string) {
     const r = await this.request(id);
     const client = await this.db.platform.oAuthClient.findUnique({ where: { clientId: r.clientId } });
     const s = await this.db.tenant((tx) => tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } }));
@@ -236,9 +234,7 @@ export class OAuthConsentController {
     };
   }
 
-  @Post('requests/:id/approve')
-  @HttpCode(200)
-  async approve(@Param('id') id: string, @Body() body: unknown) {
+  async approve(id: string, body: unknown) {
     const input = parse(Approve, body ?? {});
     const r = await this.request(id);
     const s = await this.db.tenant((tx) => tx.organizationSetting.findUnique({ where: { tenantId: tenantId() } }));
@@ -264,9 +260,7 @@ export class OAuthConsentController {
     return { redirect: u.toString() };
   }
 
-  @Post('requests/:id/deny')
-  @HttpCode(200)
-  async deny(@Param('id') id: string) {
+  async deny(id: string) {
     const r = await this.request(id);
     await this.db.platform.oAuthRequest.update({ where: { id }, data: { usedAt: new Date() } });
     const u = new URL(r.redirectUri);
@@ -276,3 +270,10 @@ export class OAuthConsentController {
     return { redirect: u.toString() };
   }
 }
+
+/** Routes of OAuthConsentController (Express). */
+export const OAuthConsentRoutes = controller({ prefix: 'api/v1/oauth', create: (get) => new OAuthConsentController(get(DbService)) }, (r, c) => {
+  r.get('requests/:id', {}, (req) => c.show(param(req, 'id')));
+  r.post('requests/:id/approve', { status: 200 }, (req) => c.approve(param(req, 'id'), req.body));
+  r.post('requests/:id/deny', { status: 200 }, (req) => c.deny(param(req, 'id')));
+});

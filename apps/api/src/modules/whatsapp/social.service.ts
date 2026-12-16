@@ -1,4 +1,5 @@
-import { BadRequestException, HttpException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, HttpException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { contactInText, socialReplyMode, type SocialChannel } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { intakeLead } from '../../common/lead-intake';
@@ -20,7 +21,6 @@ type Page = { id: string; tenantId: string; pageId: string; name: string; tokenE
  * as soon as they share a mobile number (or email when the organization identifies leads by email), or when staff
  * create the lead from the chat. Replies go out through the page, inside Meta's reply window.
  */
-@Injectable()
 export class SocialInboxService {
   private readonly log = new Logger('SocialInbox');
   constructor(private db: DbService) {}

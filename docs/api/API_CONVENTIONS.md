@@ -1,6 +1,6 @@
 # API conventions
 
-- REST + JSON under `/api/v1`; OpenAPI 3 generated from the NestJS code.
+- REST + JSON under `/api/v1`; Express route groups (apps/api/src/routes.ts).
 - Users: `Authorization: Bearer <JWT>` (short-lived) + rotating refresh token. Apps/partners: `X-API-Key` with scoped permissions.
 - Every endpoint checks permission (`module.resource.action`) **and** data scope (own / team / department / branch / all) on the server.
 - Pagination: cursor based — `?limit=50&cursor=...`. Filtering: `?filter[stage]=won`. Sorting: `?sort=-createdAt`.

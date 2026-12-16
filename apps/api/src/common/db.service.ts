@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+
 import { appendAudit, AuditEntry, createPrismaClient, Tx, withTenant } from '@ubos/database';
 import { ctx, tenantId } from './context';
 
@@ -7,8 +7,7 @@ import { ctx, tenantId } from './context';
  *  - app:      ubos_app, row-level security on; every tenant query must go through `tenant()`.
  *  - platform: ubos_platform, bypasses RLS; used only by the Platform Console API.
  */
-@Injectable()
-export class DbService implements OnModuleDestroy {
+export class DbService {
   readonly app = createPrismaClient(process.env.APP_DATABASE_URL);
   readonly platform = createPrismaClient(process.env.PLATFORM_DATABASE_URL);
 

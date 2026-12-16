@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException } from '../../http/exceptions';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { normalizeMobile, pickTemplateVersion } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
@@ -23,7 +23,6 @@ interface WaMessage { from: string; id: string; timestamp?: string; type: string
 interface WaStatus { id: string; status: string; errors?: { title?: string; message?: string }[] }
 
 /** WhatsApp Cloud API: incoming messages and delivery statuses, replies, templates, broadcasts, opt-out. */
-@Injectable()
 export class WhatsAppService {
   /** Set by the chatbot, so it can follow each customer message. */
   onCustomerMessage: ((conv: { id: string; tenantId: string; channel: string; waId: string; workspaceId: string | null; leadId: string | null; customerId: string | null; assigneeId: string | null }, text: string) => Promise<unknown>) | null = null;

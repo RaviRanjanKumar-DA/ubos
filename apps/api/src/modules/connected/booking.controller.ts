@@ -1,8 +1,7 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Ip, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate, istText } from '../../common/ist';
@@ -14,6 +13,7 @@ import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
 import { webBase } from './providers';
 import { jitsiRoomUrl } from '@ubos/shared';
 import { jitsiBase } from '../chat/chat.controller';
+import { controller, param } from '../../http/router';
 
 const IST_MIN = 330;
 const Range = z.tuple([z.number().int().min(0).max(1440), z.number().int().min(0).max(1440)]).refine(([a, b]) => a < b, 'A start time must be before its end time');
@@ -76,8 +76,6 @@ const wide = () => ['WORKSPACE', 'ORGANIZATION'].includes(auth().permissions[KEY
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'meeting';
 
 /** Booking links: each person (or a manager for them) publishes when they can be booked. */
-@Controller('api/v1/booking-links')
-@RequireFeature('module.crm')
 export class BookingLinksController {
   constructor(private db: DbService) {}
 
@@ -96,8 +94,6 @@ export class BookingLinksController {
     if (!(await eligibleOwners(tx, ws)).some((u) => u.id === hostId)) throw new BadRequestException({ code: 'HOST_NOT_ALLOWED', message: 'This person does not work in this business line' });
   }
 
-  @Get('options')
-  @RequirePermission(KEY)
   options() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -106,8 +102,6 @@ export class BookingLinksController {
     });
   }
 
-  @Get()
-  @RequirePermission(KEY)
   list() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -119,9 +113,7 @@ export class BookingLinksController {
     });
   }
 
-  @Post()
-  @RequirePermission(KEY)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(LinkBody, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -136,9 +128,7 @@ export class BookingLinksController {
     });
   }
 
-  @Patch(':id')
-  @RequirePermission(KEY)
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(LinkPatch, body);
     return this.db.tenant(async (tx) => {
       const before = await this.mine(tx, id);
@@ -149,9 +139,7 @@ export class BookingLinksController {
     });
   }
 
-  @Get(':id/bookings')
-  @RequirePermission(KEY)
-  bookings(@Param('id') id: string) {
+  bookings(id: string) {
     return this.db.tenant(async (tx) => {
       await this.mine(tx, id);
       return tx.booking.findMany({ where: { linkId: id }, orderBy: { startAt: 'desc' }, take: 100, select: { id: true, name: true, mobile: true, email: true, note: true, startAt: true, endAt: true, status: true, leadId: true } });
@@ -159,9 +147,17 @@ export class BookingLinksController {
   }
 }
 
+/** Routes of BookingLinksController (Express). */
+export const BookingLinksRoutes = controller({ prefix: 'api/v1/booking-links', feature: 'module.crm', create: (get) => new BookingLinksController(get(DbService)) }, (r, c) => {
+  r.get('options', { perm: KEY }, () => c.options());
+  r.get('', { perm: KEY }, () => c.list());
+  r.post('', { perm: KEY }, (req) => c.create(req.body));
+  r.patch(':id', { perm: KEY }, (req) => c.update(param(req, 'id'), req.body));
+  r.get(':id/bookings', { perm: KEY }, (req) => c.bookings(param(req, 'id')));
+});
+
 
 /** The public booking page: no sign-in. Limited by IP, and a hidden field catches bots. */
-@Controller('public/booking')
 export class PublicBookingController {
   constructor(private db: DbService, private intake: IntakeService, private mailer: Mailer) {}
 
@@ -169,8 +165,7 @@ export class PublicBookingController {
     return tx.bookingLink.findFirst({ where: { slug, isActive: true, isArchived: false } });
   }
 
-  @Get(':org/cancel/:token')
-  cancelInfo(@Param('org') org: string, @Param('token') token: string) {
+  cancelInfo(org: string, token: string) {
     return asTenant(this.db, org, async (t) => {
       const b = await this.db.tenant((tx) => tx.booking.findFirst({ where: { cancelTokenHash: sha256(token) } }));
       if (!b) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'This booking was not found' });
@@ -178,9 +173,7 @@ export class PublicBookingController {
     });
   }
 
-  @Post(':org/cancel/:token')
-  @HttpCode(200)
-  cancel(@Param('org') org: string, @Param('token') token: string, @Ip() ip: string) {
+  cancel(org: string, token: string, ip: string) {
     return asTenant(this.db, org, async () => {
       rateLimit(`booking-cancel:${ip}`, 20);
       return this.db.tenant(async (tx) => {
@@ -203,8 +196,7 @@ export class PublicBookingController {
     });
   }
 
-  @Get(':org/:link')
-  page(@Param('org') org: string, @Param('link') slug: string) {
+  page(org: string, slug: string) {
     return asTenant(this.db, org, async (t) => this.db.tenant(async (tx) => {
       const l = await this.active(tx, slug);
       if (!l) throw new NotFoundException({ code: 'LINK_NOT_FOUND', message: 'This booking page is not available' });
@@ -216,9 +208,7 @@ export class PublicBookingController {
     }));
   }
 
-  @Post(':org/:link')
-  @HttpCode(200)
-  book(@Param('org') org: string, @Param('link') slug: string, @Body() body: unknown, @Ip() ip: string) {
+  book(org: string, slug: string, body: unknown, ip: string) {
     const input = parse(BookBody, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`booking:${t.id}:${ip}`, 10);
@@ -265,3 +255,11 @@ export class PublicBookingController {
     });
   }
 }
+
+/** Routes of PublicBookingController (Express). */
+export const PublicBookingRoutes = controller({ prefix: 'public/booking', create: (get) => new PublicBookingController(get(DbService), get(IntakeService), get(Mailer)) }, (r, c) => {
+  r.get(':org/cancel/:token', {}, (req) => c.cancelInfo(param(req, 'org'), param(req, 'token')));
+  r.post(':org/cancel/:token', { status: 200 }, (req) => c.cancel(param(req, 'org'), param(req, 'token'), req.ip as string));
+  r.get(':org/:link', {}, (req) => c.page(param(req, 'org'), param(req, 'link')));
+  r.post(':org/:link', { status: 200 }, (req) => c.book(param(req, 'org'), param(req, 'link'), req.body, req.ip as string));
+});

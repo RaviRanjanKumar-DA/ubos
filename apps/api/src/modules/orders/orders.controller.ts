@@ -1,9 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
 import { BASE_CURRENCY, dispatchProblems, orderStatusFrom, safeTrackingUrl, toInrPaise, type OrderStatus } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequirePermission } from '../../common/auth.guard';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -11,6 +10,7 @@ import { activity } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
 import { draftInvoice } from '../finance/invoices.controller';
 import { changeStock } from './stock';
+import { controller, param, query } from '../../http/router';
 
 const VIEW = 'crm.order.view', MANAGE = 'crm.order.manage', DISPATCH = 'crm.order.dispatch';
 const id = z.string().uuid();
@@ -33,7 +33,6 @@ const OPEN: OrderStatus[] = ['confirmed', 'partially_dispatched', 'dispatched'];
  * a location, dispatched in one or more parts with tracking, delivered or returned, and invoiced. Every order belongs
  * to a lead and follows that lead's data scope for each permission.
  */
-@Controller('api/v1')
 export class OrdersController {
   constructor(private db: DbService) {}
 
@@ -83,9 +82,7 @@ export class OrdersController {
     };
   }
 
-  @Get('orders')
-  @RequirePermission(VIEW)
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQ, query);
     return this.db.tenant(async (tx) => {
       const where: Prisma.SalesOrderWhereInput = { lead: await scopeFilter(tx, VIEW as never) };
@@ -97,16 +94,12 @@ export class OrdersController {
     });
   }
 
-  @Get('leads/:id/orders')
-  @RequirePermission(VIEW)
-  forLead(@Param('id') leadId: string) {
+  forLead(leadId: string) {
     if (!id.safeParse(leadId).success) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
     return this.db.tenant(async (tx) => tx.salesOrder.findMany({ where: { leadId, lead: await scopeFilter(tx, VIEW as never) }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, totalPaise: true, currency: true, createdAt: true, quoteId: true } }));
   }
 
-  @Get('orders/:id')
-  @RequirePermission(VIEW)
-  one(@Param('id') orderId: string) {
+  one(orderId: string) {
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, VIEW);
       const [lead, location, invoice, quote] = await Promise.all([
@@ -119,9 +112,7 @@ export class OrdersController {
     });
   }
 
-  @Post('orders')
-  @RequirePermission(MANAGE)
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(NewOrder, body);
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await scopeFilter(tx, MANAGE as never)] } });
@@ -135,9 +126,7 @@ export class OrdersController {
     });
   }
 
-  @Post('orders/from-quote/:quoteId')
-  @RequirePermission(MANAGE)
-  fromQuote(@Param('quoteId') quoteId: string, @Body() body: unknown) {
+  fromQuote(quoteId: string, body: unknown) {
     const input = parse(FromQuote, body ?? {});
     if (!id.safeParse(quoteId).success) throw new NotFoundException({ code: 'QUOTE_NOT_FOUND', message: 'Quote not found' });
     return this.db.tenant(async (tx) => {
@@ -161,9 +150,7 @@ export class OrdersController {
     });
   }
 
-  @Put('orders/:id')
-  @RequirePermission(MANAGE)
-  update(@Param('id') orderId: string, @Body() body: unknown) {
+  update(orderId: string, body: unknown) {
     const input = parse(EditOrder, body);
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, MANAGE);
@@ -185,10 +172,7 @@ export class OrdersController {
   }
 
   /** Reserves stock for every product that is counted, at the order's location. All or nothing. */
-  @Post('orders/:id/confirm')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  confirm(@Param('id') orderId: string) {
+  confirm(orderId: string) {
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, MANAGE);
       const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: 'draft' }, data: { status: 'confirmed', confirmedAt: new Date() } });
@@ -206,10 +190,7 @@ export class OrdersController {
   }
 
   /** Releases what is still held. Not possible once something is on its way or delivered (return it first). */
-  @Post('orders/:id/cancel')
-  @RequirePermission(MANAGE)
-  @HttpCode(200)
-  cancel(@Param('id') orderId: string, @Body() body: unknown) {
+  cancel(orderId: string, body: unknown) {
     const { reason } = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, MANAGE);
@@ -225,9 +206,7 @@ export class OrdersController {
     });
   }
 
-  @Post('orders/:id/dispatches')
-  @RequirePermission(DISPATCH)
-  dispatch(@Param('id') orderId: string, @Body() body: unknown) {
+  dispatch(orderId: string, body: unknown) {
     const input = parse(NewDispatch, body);
     const trackingUrl = input.trackingUrl ? safeTrackingUrl(input.trackingUrl) : null;
     if (input.trackingUrl && !trackingUrl) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'The tracking link must be an https address' });
@@ -256,10 +235,7 @@ export class OrdersController {
     });
   }
 
-  @Post('dispatches/:id/delivered')
-  @RequirePermission(DISPATCH)
-  @HttpCode(200)
-  delivered(@Param('id') dispatchId: string) {
+  delivered(dispatchId: string) {
     return this.db.tenant(async (tx) => {
       const d = await this.dispatchOf(tx, dispatchId);
       const done = await tx.dispatch.updateMany({ where: { id: d.id, status: 'shipped' }, data: { status: 'delivered', deliveredAt: new Date() } });
@@ -271,10 +247,7 @@ export class OrdersController {
   }
 
   /** Goods came back: they are counted in stock again and held for the order (cancel the order to free them). */
-  @Post('dispatches/:id/returned')
-  @RequirePermission(DISPATCH)
-  @HttpCode(200)
-  returned(@Param('id') dispatchId: string, @Body() body: unknown) {
+  returned(dispatchId: string, body: unknown) {
     const { reason } = parse(Reason, body);
     return this.db.tenant(async (tx) => {
       const d = await this.dispatchOf(tx, dispatchId);
@@ -296,9 +269,7 @@ export class OrdersController {
   }
 
   /** A draft GST invoice for the whole order (needs the invoice permission too). One live invoice per order and quote. */
-  @Post('orders/:id/invoice')
-  @RequirePermission(MANAGE)
-  invoice(@Param('id') orderId: string) {
+  invoice(orderId: string) {
     if (!auth().permissions['finance.invoice.manage']) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot create invoices' });
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, MANAGE);
@@ -332,3 +303,19 @@ export class OrdersController {
     if (next !== o.status) await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === 'delivered' ? new Date() : null } });
   }
 }
+
+/** Routes of OrdersController (Express). */
+export const OrdersRoutes = controller({ prefix: 'api/v1', create: (get) => new OrdersController(get(DbService)) }, (r, c) => {
+  r.get('orders', { perm: VIEW }, (req) => c.list(query(req)));
+  r.get('leads/:id/orders', { perm: VIEW }, (req) => c.forLead(param(req, 'id')));
+  r.get('orders/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));
+  r.post('orders', { perm: MANAGE }, (req) => c.create(req.body));
+  r.post('orders/from-quote/:quoteId', { perm: MANAGE }, (req) => c.fromQuote(param(req, 'quoteId'), req.body));
+  r.put('orders/:id', { perm: MANAGE }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('orders/:id/confirm', { perm: MANAGE, status: 200 }, (req) => c.confirm(param(req, 'id')));
+  r.post('orders/:id/cancel', { perm: MANAGE, status: 200 }, (req) => c.cancel(param(req, 'id'), req.body));
+  r.post('orders/:id/dispatches', { perm: DISPATCH }, (req) => c.dispatch(param(req, 'id'), req.body));
+  r.post('dispatches/:id/delivered', { perm: DISPATCH, status: 200 }, (req) => c.delivered(param(req, 'id')));
+  r.post('dispatches/:id/returned', { perm: DISPATCH, status: 200 }, (req) => c.returned(param(req, 'id'), req.body));
+  r.post('orders/:id/invoice', { perm: MANAGE }, (req) => c.invoice(param(req, 'id')));
+});

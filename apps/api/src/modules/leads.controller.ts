@@ -1,5 +1,5 @@
 import { queueRescore } from '../common/lead-rules';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { istStamp } from '../common/ist';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -7,7 +7,6 @@ import { normalizeMobile, toCsv, validateCustomFields } from '@ubos/shared';
 import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { RequireFeature, RequirePermission } from '../common/auth.guard';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { scopeFilter } from '../common/scope';
@@ -17,6 +16,7 @@ import { recordTouch } from '../common/attribution';
 import { activity, applyStageChange, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from '../common/lead-ops';
 import { LEAD_ORDER, LeadListQuery as ListQuery, leadWhere } from '../common/lead-filter';
 import { contact, customFields as visibleFields, fieldAccess, lockedFields } from '../common/field-access';
+import { controller, param, query } from '../http/router';
 
 const CreateLead = z.object({
   name: z.string().trim().min(2).max(120),
@@ -37,14 +37,10 @@ const UpdateFields = z.object({ customFields: z.record(z.unknown()) });
 
 const EXPORT_LIMIT = 5000;
 
-@Controller('api/v1/leads')
-@RequireFeature('module.crm')
 export class LeadsController {
   constructor(private db: DbService) {}
 
-  @Get()
-  @RequirePermission('crm.lead.view')
-  list(@Query() query: unknown, @Res({ passthrough: true }) res: Response) {
+  list(query: unknown, res: Response) {
     const q = parse(ListQuery, query);
     return this.db.tenant(async (tx) => {
       const where = await leadWhere(tx, q, 'crm.lead.view');
@@ -84,9 +80,7 @@ export class LeadsController {
   }
 
   /** Creates a lead in the selected workspace; the customer is matched across the organization by the Lead ID. */
-  @Post()
-  @RequirePermission('crm.lead.create')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(CreateLead, body);
     const a = auth();
     if (!a.workspaceId) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Select a workspace (business line) first' });
@@ -167,9 +161,7 @@ export class LeadsController {
     });
   }
 
-  @Patch(':id/stage')
-  @RequirePermission('crm.lead.update')
-  moveStage(@Param('id') id: string, @Body() body: unknown) {
+  moveStage(id: string, body: unknown) {
     const { stageId, lostReason } = parse(MoveStage, body);
     return this.db.tenant(async (tx) => {
       const scope = await scopeFilter(tx, 'crm.lead.update');
@@ -195,9 +187,7 @@ export class LeadsController {
   }
 
   /** Updates some custom fields of a lead (only the keys sent are checked and changed). */
-  @Patch(':id/fields')
-  @RequirePermission('crm.lead.update')
-  updateFields(@Param('id') id: string, @Body() body: unknown) {
+  updateFields(id: string, body: unknown) {
     const { customFields } = parse(UpdateFields, body);
     return this.db.tenant(async (tx) => {
       const scope = await scopeFilter(tx, 'crm.lead.update');
@@ -219,9 +209,7 @@ export class LeadsController {
   }
 
   /** CSV export of exactly what the filters show: only records within the user's scope, capped, always audited. */
-  @Get('export')
-  @RequirePermission('crm.lead.export')
-  async export(@Query() query: unknown, @Res() res: Response) {
+  async export(query: unknown, res: Response) {
     const q = parse(ListQuery, query);
     const rows = await this.db.tenant(async (tx) => {
       const where = await leadWhere(tx, q, 'crm.lead.export');
@@ -271,3 +259,12 @@ export class LeadsController {
     }
   }
 }
+
+/** Routes of LeadsController (Express). */
+export const LeadsRoutes = controller({ prefix: 'api/v1/leads', feature: 'module.crm', create: (get) => new LeadsController(get(DbService)) }, (r, c) => {
+  r.get('', { perm: 'crm.lead.view' }, (req, res) => c.list(query(req), res));
+  r.post('', { perm: 'crm.lead.create' }, (req) => c.create(req.body));
+  r.patch(':id/stage', { perm: 'crm.lead.update' }, (req) => c.moveStage(param(req, 'id'), req.body));
+  r.patch(':id/fields', { perm: 'crm.lead.update' }, (req) => c.updateFields(param(req, 'id'), req.body));
+  r.get('export', { perm: 'crm.lead.export', manual: true }, (req, res) => c.export(query(req), res));
+});

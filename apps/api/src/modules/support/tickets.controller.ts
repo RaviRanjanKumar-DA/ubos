@@ -1,12 +1,12 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Logger, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import type { PermissionKey } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
-import { coveredUserIds, scopeFilter, ticketScope } from '../../common/scope';
+import { scopeFilter, ticketScope } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { notify } from '../../common/notify';
 import { Mailer } from '../../auth/mailer';
@@ -14,6 +14,7 @@ import { CALENDAR_CLOCK, slaClock, type SlaClock } from '../../common/support-cl
 import { intakeLead } from '../../common/lead-intake';
 import { webBase } from '../connected/providers';
 import { cleanWeekHours, DEFAULT_WEEK_HOURS, hoursSummary, type WeekHours } from '@ubos/shared';
+import { controller, param, query } from '../../http/router';
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -83,14 +84,10 @@ export async function notifyTicketBreaches(db: DbService) {
 }
 
 /** Help desk: tickets on the customer record, a conversation with internal notes, SLA targets and clocks. */
-@Controller('api/v1')
-@RequireFeature('module.support')
 export class TicketsController {
   private readonly log = new Logger('Tickets');
   constructor(private db: DbService, private mailer: Mailer) {}
 
-  @Get('tickets/options')
-  @RequirePermission('support.ticket.view')
   options() {
     const ws = auth().workspaceId;
     return this.db.tenant(async (tx) => {
@@ -102,8 +99,6 @@ export class TicketsController {
     });
   }
 
-  @Get('tickets/sla')
-  @RequirePermission('support.ticket.view')
   sla() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -113,9 +108,7 @@ export class TicketsController {
   }
 
   /** New targets apply to tickets raised from now on. */
-  @Put('tickets/sla')
-  @RequirePermission('support.manage')
-  saveSla(@Body() body: unknown) {
+  saveSla(body: unknown) {
     const input = parse(Sla, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -128,8 +121,6 @@ export class TicketsController {
   }
 
   /** 6.6: business hours for the SLA clock and the public help centre of this business line. */
-  @Get('tickets/settings')
-  @RequirePermission('support.ticket.view')
   settings() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -144,9 +135,7 @@ export class TicketsController {
     });
   }
 
-  @Put('tickets/settings')
-  @RequirePermission('support.manage')
-  saveSettings(@Body() body: unknown) {
+  saveSettings(body: unknown) {
     const input = parse(Settings, body);
     const ws = this.ws();
     this.assertManage(ws);
@@ -163,14 +152,10 @@ export class TicketsController {
   }
 
   /** Business lines a ticket can be handed to as a sales lead (any active one of the organization). */
-  @Get('tickets/handoff-lines')
-  @RequirePermission('support.ticket.work')
   handoffLines() {
     return this.db.tenant(async (tx) => (await tx.workspace.findMany({ where: { isArchived: false }, select: { id: true, name: true }, orderBy: { name: 'asc' } })));
   }
 
-  @Get('tickets/summary')
-  @RequirePermission('support.ticket.view')
   summary() {
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -185,9 +170,7 @@ export class TicketsController {
     });
   }
 
-  @Get('tickets')
-  @RequirePermission('support.ticket.view')
-  list(@Query() query: unknown) {
+  list(query: unknown) {
     const q = parse(ListQuery, query);
     return this.db.tenant(async (tx) => {
       const now = new Date();
@@ -212,9 +195,7 @@ export class TicketsController {
     });
   }
 
-  @Post('tickets')
-  @RequirePermission('support.ticket.work')
-  create(@Body() body: unknown) {
+  create(body: unknown) {
     const input = parse(Create, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
@@ -244,9 +225,7 @@ export class TicketsController {
     });
   }
 
-  @Get('tickets/:id')
-  @RequirePermission('support.ticket.view')
-  detail(@Param('id') id: string) {
+  detail(id: string) {
     return this.db.tenant(async (tx) => {
       const t = await this.ticket(tx, id, 'support.ticket.view');
       const [fa, messages, customer] = await Promise.all([fieldAccess(tx), tx.ticketMessage.findMany({ where: { ticketId: id }, orderBy: { createdAt: 'asc' }, take: 500 }), tx.customer.findUniqueOrThrow({ where: { id: t.customerId } })]);
@@ -262,9 +241,7 @@ export class TicketsController {
     });
   }
 
-  @Patch('tickets/:id')
-  @RequirePermission('support.ticket.work')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(id: string, body: unknown) {
     const input = parse(Update, body);
     return this.db.tenant(async (tx) => {
       const t = await this.ticket(tx, id, 'support.ticket.work');
@@ -304,9 +281,7 @@ export class TicketsController {
   }
 
   /** A reply to the customer (emailed when asked) or an internal note. A reply meets the first response target. */
-  @Post('tickets/:id/messages')
-  @RequirePermission('support.ticket.work')
-  async addMessage(@Param('id') id: string, @Body() body: unknown) {
+  async addMessage(id: string, body: unknown) {
     const input = parse(Message, body);
     const org = ctx().tenant!.name;
     const r = await this.db.tenant(async (tx) => {
@@ -331,9 +306,7 @@ export class TicketsController {
    * 6.6: the customer on this ticket wants to buy something. Makes (or adds to) a lead in a sales business line through
    * the usual lead intake (its assignment rules pick the owner), and notes it on the ticket and the lead.
    */
-  @Post('tickets/:id/handoff')
-  @RequirePermission('support.ticket.work')
-  handoff(@Param('id') id: string, @Body() body: unknown) {
+  handoff(id: string, body: unknown) {
     const input = parse(Handoff, body);
     return this.db.tenant(async (tx) => {
       const t = await this.ticket(tx, id, 'support.ticket.work');
@@ -405,3 +378,20 @@ export class TicketsController {
     if (!this.canManage(ws)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only this business line’s managers can change this' });
   }
 }
+
+/** Routes of TicketsController (Express). */
+export const TicketsRoutes = controller({ prefix: 'api/v1', feature: 'module.support', create: (get) => new TicketsController(get(DbService), get(Mailer)) }, (r, c) => {
+  r.get('tickets/options', { perm: 'support.ticket.view' }, () => c.options());
+  r.get('tickets/sla', { perm: 'support.ticket.view' }, () => c.sla());
+  r.put('tickets/sla', { perm: 'support.manage' }, (req) => c.saveSla(req.body));
+  r.get('tickets/settings', { perm: 'support.ticket.view' }, () => c.settings());
+  r.put('tickets/settings', { perm: 'support.manage' }, (req) => c.saveSettings(req.body));
+  r.get('tickets/handoff-lines', { perm: 'support.ticket.work' }, () => c.handoffLines());
+  r.get('tickets/summary', { perm: 'support.ticket.view' }, () => c.summary());
+  r.get('tickets', { perm: 'support.ticket.view' }, (req) => c.list(query(req)));
+  r.post('tickets', { perm: 'support.ticket.work' }, (req) => c.create(req.body));
+  r.get('tickets/:id', { perm: 'support.ticket.view' }, (req) => c.detail(param(req, 'id')));
+  r.patch('tickets/:id', { perm: 'support.ticket.work' }, (req) => c.update(param(req, 'id'), req.body));
+  r.post('tickets/:id/messages', { perm: 'support.ticket.work' }, (req) => c.addMessage(param(req, 'id'), req.body));
+  r.post('tickets/:id/handoff', { perm: 'support.ticket.work' }, (req) => c.handoff(param(req, 'id'), req.body));
+});

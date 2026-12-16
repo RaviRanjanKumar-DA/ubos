@@ -1,4 +1,5 @@
-import { HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { HttpException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import type Anthropic from '@anthropic-ai/sdk';
 import { AGENT_LIMITS, LIVE_TENANT_STATUSES, actionText, agentDayStart, agentSystemPrompt, decideTool, runOpening, type AgentTool } from '@ubos/shared';
 import type { Prisma } from '@ubos/database';
@@ -23,8 +24,7 @@ const STUCK_MS = 15 * 60_000;
  * finishes or the step limit is reached. Every action is stored and audited; every Claude request counts against the
  * organization's monthly AI limit.
  */
-@Injectable()
-export class AgentRunner implements OnModuleInit, OnModuleDestroy {
+export class AgentRunner {
   private readonly log = new Logger('AgentRunner');
   private timer: NodeJS.Timeout | null = null;
   private busy = false;

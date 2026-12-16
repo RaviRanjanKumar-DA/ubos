@@ -1,9 +1,9 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, Param, Patch, Post, Put } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
+import { Logger } from '../../common/logger';
 import { z } from 'zod';
 import { API_METHODS, REPORTS, nextRun, reportCell, toCsv } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { RequireFeature, RequirePermission } from '../../common/auth.guard';
 import { auth, contextStore, tenantId, type TenantInfo } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
@@ -12,6 +12,7 @@ import { callApiTemplate } from '../../common/api-templates';
 import { encrypt, decrypt } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { DOWNLOAD, ReportsController } from '../analytics/reports.controller';
+import { controller, param } from '../../http/router';
 
 const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time like 09:00');
 const ScheduleBody = z.object({
@@ -26,7 +27,6 @@ const TemplateBody = z.object({
 });
 
 /** Sends scheduled report emails that are due. Runs inside the scheduler, once per organization per minute. */
-@Injectable()
 export class ReportScheduleRunner {
   private readonly log = new Logger('ReportSchedules');
   constructor(private db: DbService, private mailer: Mailer) {}
@@ -64,13 +64,10 @@ export class ReportScheduleRunner {
 }
 
 /** Automations: scheduled report emails and API templates. */
-@Controller('api/v1/automation')
 export class AutomationsController {
   constructor(private db: DbService) {}
 
   // ---- Schedules ----
-  @Get('schedules')
-  @RequirePermission('dashboard.view')
   schedules() {
     return this.db.tenant(async (tx) => {
       const rows = await tx.reportSchedule.findMany({ where: { isArchived: false, ...(auth().permissions['dashboard.view' as never] === 'ORGANIZATION' ? {} : { createdById: auth().userId }) }, orderBy: { createdAt: 'desc' } });
@@ -96,9 +93,7 @@ export class AutomationsController {
     if ((await tx.user.count({ where: { id: { in: ids }, isActive: true } })) !== new Set(ids).size) throw new BadRequestException({ code: 'BAD_RECIPIENTS', message: 'Choose active users as recipients' });
   }
 
-  @Post('schedules')
-  @RequirePermission('dashboard.view')
-  createSchedule(@Body() body: unknown) {
+  createSchedule(body: unknown) {
     const data = this.checkSchedule(parse(ScheduleBody, body));
     return this.db.tenant(async (tx) => {
       await this.validRecipients(tx, data.recipientIds);
@@ -108,9 +103,7 @@ export class AutomationsController {
     });
   }
 
-  @Put('schedules/:id')
-  @RequirePermission('dashboard.view')
-  updateSchedule(@Param('id') id: string, @Body() body: unknown) {
+  updateSchedule(id: string, body: unknown) {
     const data = this.checkSchedule(parse(ScheduleBody, body));
     return this.db.tenant(async (tx) => {
       await this.mine(tx, id);
@@ -121,9 +114,7 @@ export class AutomationsController {
     });
   }
 
-  @Patch('schedules/:id')
-  @RequirePermission('dashboard.view')
-  patchSchedule(@Param('id') id: string, @Body() body: unknown) {
+  patchSchedule(id: string, body: unknown) {
     const input = parse(z.object({ isActive: z.boolean().optional(), isArchived: z.boolean().optional(), runNow: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       await this.mine(tx, id);
@@ -139,19 +130,13 @@ export class AutomationsController {
     return s === 'ORGANIZATION' || (!!s && !!ws && auth().workspaceId === ws);
   }
 
-  @Get('api-templates')
-  @RequireFeature('module.workflows')
-  @RequirePermission('crm.lead.view')
   templates() {
     const ws = auth().workspaceId;
     return this.db.tenant(async (tx) => (await tx.apiTemplate.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, ...(ws ? [{ workspaceId: ws }] : [])] }, orderBy: { name: 'asc' } }))
       .map(({ headersEnc, ...t }) => ({ ...t, headerNames: headersEnc ? Object.keys(JSON.parse(decrypt(headersEnc))) : [] })));
   }
 
-  @Post('api-templates')
-  @RequireFeature('module.workflows')
-  @RequirePermission('crm.automation.manage')
-  createTemplate(@Body() body: unknown) {
+  createTemplate(body: unknown) {
     const input = parse(TemplateBody, body);
     const ws = input.workspaceId === undefined ? auth().workspaceId ?? null : input.workspaceId;
     if (!this.canManage(ws)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: ws ? 'Only this business line’s managers can add API templates' : 'Only organization-wide managers can add templates for every business line' });
@@ -164,10 +149,7 @@ export class AutomationsController {
   }
 
   /** Headers are write-only: send keepHeaders to leave the saved ones as they are. */
-  @Put('api-templates/:id')
-  @RequireFeature('module.workflows')
-  @RequirePermission('crm.automation.manage')
-  updateTemplate(@Param('id') id: string, @Body() body: unknown) {
+  updateTemplate(id: string, body: unknown) {
     const input = parse(TemplateBody, body);
     return this.db.tenant(async (tx) => {
       const old = await tx.apiTemplate.findFirst({ where: { id, isArchived: false } });
@@ -180,11 +162,7 @@ export class AutomationsController {
     });
   }
 
-  @Post('api-templates/:id/archive')
-  @HttpCode(200)
-  @RequireFeature('module.workflows')
-  @RequirePermission('crm.automation.manage')
-  archiveTemplate(@Param('id') id: string) {
+  archiveTemplate(id: string) {
     return this.db.tenant(async (tx) => {
       const t = await tx.apiTemplate.findFirst({ where: { id, isArchived: false } });
       if (!t || !this.canManage(t.workspaceId)) throw new NotFoundException({ code: 'API_TEMPLATE_NOT_FOUND', message: 'API template not found' });
@@ -195,11 +173,7 @@ export class AutomationsController {
   }
 
   /** Sends the call now, for a lead you can see (or with only the organization's values), and shows the answer. */
-  @Post('api-templates/:id/test')
-  @HttpCode(200)
-  @RequireFeature('module.workflows')
-  @RequirePermission('crm.automation.manage')
-  test(@Param('id') id: string, @Body() body: unknown) {
+  test(id: string, body: unknown) {
     const { leadId } = parse(z.object({ leadId: z.string().uuid().optional() }), body ?? {});
     return this.db.tenant(async (tx) => {
       if (leadId && !(await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id: leadId }] }, select: { id: true } }))) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -209,3 +183,16 @@ export class AutomationsController {
     });
   }
 }
+
+/** Routes of AutomationsController (Express). */
+export const AutomationsRoutes = controller({ prefix: 'api/v1/automation', create: (get) => new AutomationsController(get(DbService)) }, (r, c) => {
+  r.get('schedules', { perm: 'dashboard.view' }, () => c.schedules());
+  r.post('schedules', { perm: 'dashboard.view' }, (req) => c.createSchedule(req.body));
+  r.put('schedules/:id', { perm: 'dashboard.view' }, (req) => c.updateSchedule(param(req, 'id'), req.body));
+  r.patch('schedules/:id', { perm: 'dashboard.view' }, (req) => c.patchSchedule(param(req, 'id'), req.body));
+  r.get('api-templates', { feature: 'module.workflows', perm: 'crm.lead.view' }, () => c.templates());
+  r.post('api-templates', { feature: 'module.workflows', perm: 'crm.automation.manage' }, (req) => c.createTemplate(req.body));
+  r.put('api-templates/:id', { feature: 'module.workflows', perm: 'crm.automation.manage' }, (req) => c.updateTemplate(param(req, 'id'), req.body));
+  r.post('api-templates/:id/archive', { feature: 'module.workflows', perm: 'crm.automation.manage', status: 200 }, (req) => c.archiveTemplate(param(req, 'id')));
+  r.post('api-templates/:id/test', { feature: 'module.workflows', perm: 'crm.automation.manage', status: 200 }, (req) => c.test(param(req, 'id'), req.body));
+});
