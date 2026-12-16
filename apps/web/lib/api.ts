@@ -1,5 +1,6 @@
 'use client';
 
+import axios from 'axios';
 import { apiUrlFor } from '@ubos/shared';
 
 // Sessions live in httpOnly cookies set by the API (the browser never sees the tokens).
@@ -55,10 +56,23 @@ export class ApiError extends Error {
 /** workspace: send this workspace instead of the one selected in the switcher (e.g. opening a lead of another business line). */
 type Opts = { method?: string; body?: unknown; tenant?: string; noWorkspace?: boolean; workspace?: string | null; onHeaders?: (h: Headers) => void };
 
-async function raw(url: string, init: RequestInit) {
-  const res = await fetch(url, { ...init, credentials: 'include' });
-  if (/text\/csv|application\/pdf|application\/xml|image\/|octet-stream/.test(res.headers.get('content-type') ?? '')) return { res, body: await res.blob() };
-  return { res, body: await res.json().catch(() => ({})) };
+/**
+ * Every API call goes through this one axios instance: cookies included (sessions are httpOnly cookies), replies
+ * read as raw bytes first so a file download (CSV, PDF, image) and a JSON answer are told apart by their type.
+ */
+const http = axios.create({ withCredentials: true, responseType: 'blob', validateStatus: () => true });
+
+type RawInit = { method: string; headers: Record<string, string>; body?: BodyInit };
+
+async function raw(url: string, init: RawInit) {
+  const r = await http.request<Blob>({ url, method: init.method, headers: init.headers, data: init.body });
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(r.headers)) if (v !== undefined && v !== null) headers.set(k, String(v));
+  const res = { ok: r.status >= 200 && r.status < 300, status: r.status, headers };
+  if (/text\/csv|application\/pdf|application\/xml|image\/|octet-stream/.test(headers.get('content-type') ?? '')) return { res, body: r.data };
+  let body: unknown = {};
+  try { body = JSON.parse(await r.data.text()); } catch { /* empty or not JSON */ }
+  return { res, body };
 }
 
 let refreshing: Promise<boolean> | null = null;

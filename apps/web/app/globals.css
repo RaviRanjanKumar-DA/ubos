@@ -3,8 +3,10 @@
  * tables, forms…) → Tailwind utilities. Utilities come last so a class like `mt-4` always wins over the shared styles.
  * Tailwind's reset (preflight) is left out on purpose: the existing pages rely on the UBOS base styles.
  * New UI: build from components in components/ui and use Tailwind utilities; put shared styles in styles/ubos.css.
+ * shadcn/ui components (components/ui/*.tsx, marked with data-slot) get a small reset of their own (layer ui-reset)
+ * and read the UBOS colours through the shadcn tokens below, so they follow the light / dark theme.
  */
-@layer theme, base, ubos, utilities;
+@layer theme, base, ubos, ui-reset, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import '../styles/ubos.css' layer(ubos);
 @import 'tailwindcss/utilities.css' layer(utilities);
@@ -30,4 +32,28 @@
   --color-warn-bg: var(--warn-bg);
   --color-bad: var(--bad);
   --color-bad-bg: var(--bad-bg);
+
+  /* shadcn/ui tokens, mapped to the UBOS palette. (accent and muted keep their UBOS meaning: orange and grey text.) */
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--brand);
+  --color-primary-foreground: var(--on-brand);
+  --color-secondary: var(--hover);
+  --color-secondary-foreground: var(--ink);
+  --color-muted-foreground: var(--muted);
+  --color-destructive: var(--bad);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--brand);
+}
+
+/* The parts of Tailwind's reset that shadcn/ui components expect, only for them (the rest of the app keeps the UBOS base). */
+@layer ui-reset {
+  :where([data-slot]), :where([data-slot])::before, :where([data-slot])::after { box-sizing: border-box; border: 0 solid var(--line); }
+  :where(button[data-slot], input[data-slot], textarea[data-slot]) { margin: 0; font: inherit; color: inherit; background-color: transparent; }
+  :where(button[data-slot]) { padding: 0; }
 }

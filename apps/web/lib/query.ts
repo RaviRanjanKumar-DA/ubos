@@ -1,0 +1,45 @@
+'use client';
+
+import { QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { api, ApiError, session } from './api';
+
+/** One QueryClient per browser tab: cached for 30 s, one retry for network errors, none for API refusals. */
+export function makeQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+        retry: (count, err) => !(err instanceof ApiError) && count < 1,
+      },
+    },
+  });
+}
+
+/** Cache key for a tenant API path: includes the organization and workspace, so switching never shows stale data. */
+export const apiKey = (path: string): QueryKey => {
+  const s = session.get();
+  return ['api', s?.tenant ?? '', s?.workspaceId ?? '', path];
+};
+
+/** Reads a tenant API path (GET). Pass null to wait (e.g. until an id is known). */
+export function useApi<T>(path: string | null, opts: { enabled?: boolean } = {}) {
+  return useQuery<T, ApiError>({
+    queryKey: apiKey(path ?? ''),
+    queryFn: () => api<T>(path!),
+    enabled: path !== null && (opts.enabled ?? true),
+  });
+}
+
+/** Changes data (POST / PUT / PATCH / DELETE) and refreshes the listed paths afterwards. */
+export function useApiMutation<TBody = unknown, TResult = unknown>(
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string | ((body: TBody) => string),
+  opts: { invalidate?: string[] } = {},
+) {
+  const qc = useQueryClient();
+  return useMutation<TResult, ApiError, TBody>({
+    mutationFn: (body: TBody) => api<TResult>(typeof path === 'function' ? path(body) : path, { method, body: method === 'DELETE' ? undefined : body }),
+    onSuccess: () => Promise.all((opts.invalidate ?? []).map((p) => qc.invalidateQueries({ queryKey: apiKey(p) }))),
+  });
+}
