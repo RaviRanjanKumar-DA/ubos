@@ -92,6 +92,7 @@ export const PERMISSIONS = {
   'org.structure.manage': 'Branches, departments and teams',
   'org.billing.manage': 'Buy licences and services, see orders and transactions',
   'org.security.manage': 'Security policy: login methods, 2FA rules, IP allow-list, session timeout',
+  'org.sandbox.manage': 'Make and remove a sandbox (test copy of the organization) and deploy its settings to live',
   'integrations.view': 'View integrations',
   'integrations.manage': 'Activate / deactivate integrations',
   'integrations.developer': 'API keys and outgoing webhooks (organization-wide)',

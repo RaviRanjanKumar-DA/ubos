@@ -71,7 +71,7 @@ export class BillingLifecycle {
     const p = this.db.platform;
     const settings = await platformSettings(p);
     const today = istClock(new Date()).day;
-    const tenants = await p.tenant.findMany({ where: { status: { notIn: ['suspended', 'cancelled'] } }, include: { subscriptions: { orderBy: { currentPeriodEnd: 'desc' }, take: 1 } } });
+    const tenants = await p.tenant.findMany({ where: { status: { notIn: ['suspended', 'cancelled'] }, sandboxOfId: null }, include: { subscriptions: { orderBy: { currentPeriodEnd: 'desc' }, take: 1 } } });
     const done = { changed: 0, reminders: 0, snapshots: 0 };
     for (const t of tenants) {
       try {

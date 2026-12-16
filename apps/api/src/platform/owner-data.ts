@@ -11,7 +11,7 @@ export interface LicenceRow {
 export async function licenceRows(p: PrismaClient, now = new Date()): Promise<LicenceRow[]> {
   const s = await platformSettings(p);
   const tenants = await p.tenant.findMany({
-    where: { isInternal: false },
+    where: { isInternal: false, sandboxOfId: null },
     orderBy: { createdAt: 'asc' },
     include: { subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 }, _count: { select: { users: { where: { isActive: true } } } } },
   });
@@ -37,7 +37,7 @@ export async function dashboardData(p: PrismaClient, now = new Date()) {
   const s = await platformSettings(p);
   const [invoices, tenants, pendingOrders] = await Promise.all([
     p.platformInvoice.findMany({ where: { status: { not: 'void' } }, select: { tenantId: true, issuedAt: true, taxablePaise: true, gstPaise: true, totalPaise: true, items: true } }),
-    p.tenant.findMany({ select: { id: true, name: true, createdAt: true, isInternal: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 } } }),
+    p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, name: true, createdAt: true, isInternal: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 } } }),
     p.tenantOrder.findMany({ where: { status: 'pending' }, select: { totalPaise: true } }),
   ]);
   const subs = tenants.flatMap((t) => t.subscriptions.map((x) => ({

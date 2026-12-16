@@ -44,6 +44,17 @@ export class TenantMiddleware implements NestMiddleware {
     if (tenant.status === 'expired' && !/^\/api\/v1\/(auth|billing|notifications)(\/|$|\?)/.test(req.originalUrl)) {
       throw new HttpException({ code: 'SUBSCRIPTION_EXPIRED', message: 'Your UBOS subscription has ended. Open Billing to continue.' }, 402);
     }
+    // A sandbox (7.3) closes when it runs out or when its live organization is not active.
+    if (tenant.sandboxOfId) {
+      const live = await this.db.app.tenant.findUnique({ where: { id: tenant.sandboxOfId }, select: { status: true } });
+      if (!live || live.status === 'suspended' || live.status === 'cancelled' || (tenant.sandboxExpiresAt && tenant.sandboxExpiresAt < new Date())) {
+        throw new ForbiddenException({ code: 'TENANT_SUSPENDED', message: 'This sandbox is closed' });
+      }
+      // Nothing can be bought from a sandbox (licences and services belong to the live organization).
+      if (req.method !== 'GET' && /^\/api\/v1\/billing(\/|$|\?)/.test(req.originalUrl)) {
+        throw new ForbiddenException({ code: 'SANDBOX_NO_BILLING', message: 'Buy licences and services in the live organization, not in a sandbox' });
+      }
+    }
     ctx().tenant = { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status };
     next();
   }

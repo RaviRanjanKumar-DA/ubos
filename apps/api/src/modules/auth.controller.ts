@@ -323,9 +323,10 @@ export class AuthController {
       }),
       sub: await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } }),
     }));
+    const tRow = await this.db.platform.tenant.findUnique({ where: { id: t.id }, select: { defaultLanguage: true, sandboxOfId: true, sandboxExpiresAt: true } });
     return {
       user: { id: a.userId, name: a.name, email: a.email, language },
-      tenant: { name: t.name, slug: t.slug, status: t.status, defaultLanguage: (await this.db.platform.tenant.findUnique({ where: { id: t.id }, select: { defaultLanguage: true } }))?.defaultLanguage ?? 'en', plan: sub?.plan.name, trialEndsAt: sub?.trialEndsAt, billing: sub && t.status !== 'active' ? billingState(sub, (await this.db.platform.platformSetting.findUnique({ where: { id: 'default' } }))?.graceDays ?? 7) : null },
+      tenant: { name: t.name, slug: t.slug, status: t.status, defaultLanguage: tRow?.defaultLanguage ?? 'en', sandbox: tRow?.sandboxOfId ? await this.db.platform.tenant.findUnique({ where: { id: tRow.sandboxOfId }, select: { name: true, slug: true } }).then((l) => ({ liveName: l?.name ?? '', liveSlug: l?.slug ?? '', expiresAt: tRow.sandboxExpiresAt })) : null, plan: sub?.plan.name, trialEndsAt: sub?.trialEndsAt, billing: sub && t.status !== 'active' ? billingState(sub, (await this.db.platform.platformSetting.findUnique({ where: { id: 'default' } }))?.graceDays ?? 7) : null },
       roles: a.assignments.map((r) => ({ role: r.roleName, workspaceId: r.workspaceId })),
       workspaces,
       currentWorkspaceId: a.workspaceId,

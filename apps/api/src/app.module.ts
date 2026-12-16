@@ -78,6 +78,7 @@ import { ContractsController } from './modules/contracts/contracts.controller';
 import { SigningController } from './modules/contracts/signing.controller';
 import { ForecastController } from './modules/analytics/forecast.controller';
 import { JourneysController } from './modules/analytics/journeys.controller';
+import { SandboxController, SandboxSweeper } from './modules/sandbox.controller';
 import { GridController } from './modules/grid.controller';
 import { ChatController } from './modules/chat/chat.controller';
 import { PortalController } from './modules/portal/portal.controller';
@@ -161,7 +162,7 @@ class HealthController {
     HealthController, AuthController, WorkspacesController, LeadsController,
     IntegrationsController, AuditController, DashboardController, PlatformController,
     SecurityController, OAuthController, UsersController, RolesController, OrgController,
-    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, JourneysController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, McpOAuthController, OAuthConsentController, McpController, AiConnectionsController, ExtensionController, ExtensionSettingsController, OrdersController, InventoryController, ProjectsController, PayrollController, MyPayslipsController, IncentivesController, ComplianceController, MyComplianceController, SecurityCentreController, KeysController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
+    WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, JourneysController, SandboxController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, McpOAuthController, OAuthConsentController, McpController, AiConnectionsController, ExtensionController, ExtensionSettingsController, OrdersController, InventoryController, ProjectsController, PayrollController, MyPayslipsController, IncentivesController, ComplianceController, MyComplianceController, SecurityCentreController, KeysController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
     CustomActionsController, BillingController, SalesController, ProcessController, DealsController, DeveloperController, HooksController, PublicFormsController, PublicApiController, CallsController, CampaignsController, TicketsController, KbController, MobileController, MobileCrmController, WhatsAppController, MessagingController, UnsubscribeController, AutomationController,
   ],
   providers: [AiService, CampaignSender, SocialInboxService, 
@@ -169,6 +170,7 @@ class HealthController {
     SessionService,
     TenantLoginService,
     Mailer,
+    SandboxSweeper,
     BillingLifecycle,
     ReportScheduleRunner,
     AccountingService,

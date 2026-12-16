@@ -34,6 +34,7 @@ jobs:
       SMTP_PORT: 1025
       AUTOMATION_IDLE_MS: 2000 # verify:automation checks idle-lead rules; the default sweep is once a minute
       CAMPAIGN_TICK_MS: 1500 # verify:abtests waits for campaign emails; the default sender tick is 30 s
+      SANDBOX_SWEEP_MS: 2000 # verify:sandbox waits for an expired sandbox to be removed; the default is hourly
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -107,3 +108,5 @@ jobs:
           npm run verify:abtests
           npx tsx packages/database/prisma/seed.ts
           npm run verify:journeys
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:sandbox

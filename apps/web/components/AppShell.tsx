@@ -11,11 +11,12 @@ import { useLive } from '@/lib/live';
 import { Search, PageLink } from './Search';
 import { moduleIcon } from './custom/RecordField';
 import { setLanguage, t, language as currentLanguage } from '@/lib/i18n';
-import { screenLanguage, LANGUAGES, SCREEN_LANGUAGES } from '@ubos/shared';
+import { signInTo } from '@/lib/sandbox';
+import { screenLanguage, sandboxTimeLeft, LANGUAGES, SCREEN_LANGUAGES } from '@ubos/shared';
 
 export interface Me {
   user: { id: string; name: string; email: string; language?: string | null };
-  tenant: { name: string; defaultLanguage?: string; slug: string; status: string; plan?: string; trialEndsAt?: string | null; billing?: { phase: string; endsAt: string; graceEndsAt: string; daysLeft: number } | null };
+  tenant: { name: string; defaultLanguage?: string; slug: string; status: string; plan?: string; trialEndsAt?: string | null; billing?: { phase: string; endsAt: string; graceEndsAt: string; daysLeft: number } | null; sandbox?: { liveName: string; liveSlug: string; expiresAt: string } | null };
   roles: { role: string; workspaceId: string | null }[];
   workspaces: { id: string; name: string; slug: string }[];
   currentWorkspaceId: string | null;
@@ -137,6 +138,7 @@ const NAV: NavGroup[] = [
     { href: '/app/settings/security', label: 'Security Policy', icon: 'lock', perm: 'org.security.manage' },
     { href: '/app/security-centre', label: 'Security centre', icon: 'lock', perm: 'org.security.manage' },
     { href: '/app/compliance', label: 'Compliance (ISO 27001)', icon: 'checklist', perm: 'compliance.view' },
+    { href: '/app/sandbox', label: 'Sandbox', icon: 'board', perm: 'org.sandbox.manage' },
     { href: '/app/billing', label: 'Billing & Licences', icon: 'receipt', perm: 'org.billing.manage' },
   ] },
   { id: 'soon', title: 'Coming soon', startClosed: true, items: [
@@ -384,6 +386,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
           <div className="content" ref={contentRef}>
+            <SandboxBanner me={me} />
             <BillingBanner me={me} canPay={can('org.billing.manage')} />
             {me.tenant.status === 'expired' && !can('org.billing.manage') ? <div className="card empty">Your organization&apos;s UBOS subscription has ended. Ask your admin to renew it; nothing has been deleted.</div> : children}
           </div>
@@ -391,6 +394,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {searching && <Search pages={pages} canLeads={can('crm.lead.view')} canCustomers={can('crm.customer.view')} onClose={() => setSearching(false)} />}
     </Ctx.Provider>
+  );
+}
+
+/** Inside a sandbox (7.3): a strip on every page so nobody mistakes it for the live organization. */
+function SandboxBanner({ me }: { me: Me }) {
+  const s = me.tenant.sandbox;
+  if (!s) return null;
+  return (
+    <div className="billing-banner sandbox" role="status">
+      <span><b>{t('Sandbox')}</b> · {t('A test copy of {org}. Customers never see what you do here; emails go only to your team.', { org: s.liveName })}</span>
+      <span className="flex items-center gap-2"><span className="small">{sandboxTimeLeft(s.expiresAt)}</span><button className="btn sm" onClick={() => signInTo(s.liveSlug)}>{t('Back to live')}</button></span>
+    </div>
   );
 }
 
