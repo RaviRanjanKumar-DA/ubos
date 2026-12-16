@@ -22,7 +22,7 @@ import { CurrencyController } from './modules/finance/currency.controller';
 import { PublicHelpController } from './modules/support/help-centre.controller';
 import { CustomObjectsController, CustomRecordsController, RelatedRecordsController } from './modules/custom/custom.controller';
 import { CalendarSyncController } from './modules/connected/calendar.controller';
-import { Controller, Get, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { DbService } from './common/db.service';
@@ -113,7 +113,6 @@ import { MyPayslipsController, PayrollController } from './modules/hr/payroll.co
 import { IncentivesController } from './modules/sales/incentives.controller';
 import { ComplianceController, MyComplianceController } from './modules/compliance/compliance.controller';
 import { SecurityCentreController } from './modules/compliance/security-centre.controller';
-import { appVersion } from './common/self-host';
 import { SelfHostController, SelfHostReleaseController, UpdateChecker } from './platform/selfhost.controller';
 import { KeysController } from './platform/keys.controller';
 import { CallsController } from './modules/calling/calls.controller';
@@ -131,16 +130,6 @@ import { MessagingService } from './modules/messaging/messaging.service';
 import { AutomationController } from './modules/automation/automation.controller';
 import { FlowsController } from './modules/automation/flows.controller';
 import { AutomationService } from './modules/automation/automation.service';
-
-@Controller('health')
-class HealthController {
-  constructor(private db: DbService) {}
-  @Get()
-  async health() {
-    await this.db.app.$queryRaw`SELECT 1`;
-    return { status: 'ok', version: appVersion(), time: new Date().toISOString() };
-  }
-}
 
 @Module({
   imports: [JwtModule.register({})],
@@ -168,7 +157,7 @@ class HealthController {
     ChatbotController, PublicChatController, ScheduledMessagesController,
     LeadRulesController,
     BookingLinksController, PublicBookingController, ConnectedController, ConnectCallbackController, TrackingController,
-    HealthController, AuthController, WorkspacesController, LeadsController,
+    AuthController, WorkspacesController, LeadsController,
     IntegrationsController, AuditController, DashboardController, PlatformController,
     SecurityController, OAuthController, UsersController, RolesController, OrgController,
     WorkspaceSettingsController, CustomersController, LeadImportController, SetupGuideController, AnalyticsController, LabelsScriptsController, ViewsTasksController, ListsController, IvrController, IvrRoutingController, AiController, AiAgentsController, VoiceResultController, RoiController, EmailCampaignsController, CampaignTrackingController, LandingPagesController, PublicLandingController, EventsController, PublicEventsController, FieldController, VideosController, VideoStreamController, ContractsController, SigningController, ForecastController, JourneysController, SandboxController, AppsController, AppBuilderController, AppReviewController, GridController, ChatController, CalendarSyncController, CustomObjectsController, CustomRecordsController, RelatedRecordsController, LanguageController, PartnersController, PartnerPortalController, WebsiteTrackingController, PublicTrackingController, CurrencyController, PublicHelpController, ChatAppsController, MyChatLinksController, PublicChatCommandController, McpOAuthController, OAuthConsentController, McpController, AiConnectionsController, ExtensionController, ExtensionSettingsController, OrdersController, InventoryController, ProjectsController, PayrollController, MyPayslipsController, IncentivesController, ComplianceController, MyComplianceController, SecurityCentreController, KeysController, SelfHostController, SelfHostReleaseController, PortalController, PortalAdminController, NotificationsSettingsController, DataToolsController, LeadWorkController,
