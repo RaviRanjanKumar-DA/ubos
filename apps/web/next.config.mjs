@@ -23,6 +23,8 @@ const nextConfig = {
     : {}),
   reactStrictMode: true,
   poweredByHeader: false, // don't advertise the framework
+  // Shared UI and the console screens ship as TypeScript source (packages/ui, apps/console); Next compiles them here.
+  transpilePackages: ['@ubos/ui', '@ubos/console'],
   async headers() {
     return [
       { source: '/:path*', headers: baseline },

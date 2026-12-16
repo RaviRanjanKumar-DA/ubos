@@ -5,6 +5,7 @@ import { AuthAside } from '@/components/AuthAside';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, API_URL, ApiError, LOGIN_ERRORS, session } from '@/lib/api';
 import { deviceLanguage, language, setLanguage, t } from '@/lib/i18n';
+import { consoleUrl } from '@/lib/console-url';
 
 type Step = 'org' | 'signin' | 'code' | 'mfa';
 type LoginResponse = { mfaRequired: boolean; mfaToken?: string; mustChangePassword?: boolean };
@@ -248,7 +249,7 @@ function LoginForm() {
       <div className="auth-new">
         <p className="muted">{t('New to UBOS?')}</p>
         <a className="btn" href="/signup">{t('Start a free trial')}</a>
-        <p className="small muted">Platform staff? <a href="/console/login">Open the Platform Console</a></p>
+        <p className="small muted">Platform staff? <a href={consoleUrl('/login')}>Open the Platform Console</a></p>
       </div>
     </div>
   );

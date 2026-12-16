@@ -4,6 +4,8 @@
 #
 #   WEB_URL=https://ubos.example.com API_URL=https://ubos-api.example.com bash scripts/cpanel/build-package.sh
 #   (optional SITE_URL=https://... when the public website address differs from WEB_URL)
+#   (optional ADMIN_URL=https://admin.example.com once the Platform Console runs as its own Node.js app: the website
+#    then forwards /console there. Leave it unset until that app exists, so /console keeps working.)
 #
 # Output: dist-cpanel/ubos-app.zip with this layout (unzip it in the cPanel home folder, NOT in a website folder):
 #   ubos-app/
@@ -13,6 +15,7 @@
 #     node_modules/       → Prisma client (with the CloudLinux engine) and pg, shared by the API
 #     apps/api/           → Node.js App #1, startup file dist/main.js
 #     web/apps/web/       → Node.js App #2, startup file server.js (Next.js standalone, its modules in web/node_modules)
+#     admin/apps/console/ → Node.js App #3 (Platform Console), startup file server.js (optional, see ADMIN_URL)
 set -euo pipefail
 
 : "${WEB_URL:?set WEB_URL, e.g. https://ubos.cosmiccount.com}"
@@ -34,8 +37,11 @@ trap 'rm -f "$ROOT/$CPANEL_SCHEMA"; (cd "$ROOT" && yarn workspace @ubos/database
 yarn workspace @ubos/database run build >/dev/null
 yarn workspace @ubos/api run build >/dev/null
 # NEXT_PUBLIC_* values are fixed at build time: the site address feeds canonical links, sitemap.xml and robots.txt.
+NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_PUBLIC_ADMIN_URL="${ADMIN_URL:-}" \
+  NEXT_TELEMETRY_DISABLED=1 yarn workspace @ubos/web run build >/dev/null
+# Platform Console (admin): its own small Next.js server. Links to organization sign-in and invoices go to the website.
 NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_TELEMETRY_DISABLED=1 \
-  yarn workspace @ubos/web run build >/dev/null
+  yarn workspace @ubos/console run build >/dev/null
 
 rm -rf "$OUT" && mkdir -p "$PKG/apps/api/dist" "$PKG/node_modules"
 
@@ -88,6 +94,13 @@ cp -r apps/web/.next/static "$PKG/web/apps/web/.next/static"
 [ -d apps/web/public ] && cp -r apps/web/public "$PKG/web/apps/web/public"
 # Next reads .env files from its own folder at runtime; the API URL is already built in.
 rm -f "$PKG/web/apps/web/.env"*
+
+echo "== admin (Platform Console, Next.js standalone)"
+cp -r apps/console/.next/standalone "$PKG/admin"
+mkdir -p "$PKG/admin/apps/console/.next"
+cp -r apps/console/.next/static "$PKG/admin/apps/console/.next/static"
+[ -d apps/console/public ] && cp -r apps/console/public "$PKG/admin/apps/console/public"
+rm -f "$PKG/admin/apps/console/.env"*
 
 echo "== zip"
 (cd "$OUT" && zip -qr ubos-app.zip ubos-app)

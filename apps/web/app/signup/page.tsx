@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, ApiError, session } from '@/lib/api';
-import { BusinessLinePicker, type PickedLine } from '@/components/console/BusinessLinePicker';
+import { BusinessLinePicker, type PickedLine } from '@ubos/ui/BusinessLinePicker';
 
 interface Config { enabled: boolean; trialDays: number; licences: number; plan: string | null; maxBusinessLines: number | null }
 const toSlug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);

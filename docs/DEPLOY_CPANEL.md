@@ -37,6 +37,8 @@ WEB_URL=https://ubos.example.com API_URL=https://ubos-api.example.com bash scrip
      (demo data included) or `setup-clean` (Platform Owner only, no demo organizations; set `SEED_OWNER_EMAIL`
      to sign in with your own address). Later updates: `migrate`. Never "Run NPM Install".
    - Web: root `ubos-app/web/apps/web`, startup `server.js`, URL = web host.
+   - Platform Console (optional, see "Platform Console on its own address"): root `ubos-app/admin/apps/console`,
+     startup `server.js`, URL = admin host.
 4. Cron, every minute: `curl -s -o /dev/null https://<api host>/health`.
 5. Sign in with `SEED_PASSWORD`, change every starting password, close the demo organization `abc`.
 
@@ -79,6 +81,26 @@ Setup, once:
 
 Rolling back: cPanel → Git Version Control → Manage → check out an older commit of `deploy` and deploy it, or revert on
 `main`. Migrations only move forward, so roll back code only to builds that share the same database schema.
+
+## Platform Console on its own address (admin)
+
+The Platform Console is its own Next.js app (`apps/console`), shipped in the package as `ubos-app/admin`. Until it
+runs as a Node app on the server, the website keeps showing the same console at `/console`, so nothing goes down.
+To move it to e.g. `https://admin.ubos.in`, in this order:
+
+1. DNS (Hostinger for ubos.in): an `A` record `admin` → the server IP (same as `api`). cPanel → Domains → Create `admin.ubos.in`
+   (its own document root), then SSL/TLS Status → Run AutoSSL so it gets a certificate.
+2. Setup Node.js App → Create: Node 22, Production, root `ubos-app/admin/apps/console`, URL `admin.ubos.in`,
+   startup file `server.js`, env `NODE_OPTIONS=--disable-wasm-trap-handler`. Never "Run NPM Install".
+3. `~/ubos-app/.env`: add the address to `WEB_ORIGIN`, website first, e.g.
+   `WEB_ORIGIN=https://ubos.in,https://admin.ubos.in` (the browser may then call the API from the console).
+   Restart the API app.
+4. Open `https://admin.ubos.in/login` and sign in. When it works, GitHub → repository Variables →
+   `CPANEL_ADMIN_URL=https://admin.ubos.in` and deploy once more: the website then forwards `/console/*` to the new
+   address (permanent redirect) and its "Open the Platform Console" link points there.
+
+Sign-in cookies stay on the API address, so both addresses share one session. Printable invoices still open on the
+website (`/print/ubos-invoice/...`). Every console page sends `noindex` and refuses to be framed.
 
 ## Moving to another domain or cPanel account
 

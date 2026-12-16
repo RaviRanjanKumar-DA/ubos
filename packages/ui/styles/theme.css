@@ -1,0 +1,55 @@
+/*
+ * Shared UBOS theme for Tailwind v4 apps (web and console). Import it after declaring the layer order:
+ *   @layer theme, base, ubos, ui-reset, utilities;
+ *   @import 'tailwindcss/theme.css' layer(theme);
+ *   @import '@ubos/ui/styles/ubos.css' layer(ubos);
+ *   @import 'tailwindcss/utilities.css' layer(utilities);
+ *   @import '@ubos/ui/styles/theme.css';
+ *   @source '<path to packages/ui/src>';
+ */
+/* Brand colours as Tailwind colours: bg-brand, text-muted, border-line, … (values come from the UBOS tokens). */
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-600: var(--brand-600);
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-accent: var(--accent);
+  --color-accent-50: var(--accent-50);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-paper: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+
+  /* shadcn/ui tokens, mapped to the UBOS palette. (accent and muted keep their UBOS meaning: orange and grey text.) */
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--brand);
+  --color-primary-foreground: var(--on-brand);
+  --color-secondary: var(--hover);
+  --color-secondary-foreground: var(--ink);
+  --color-muted-foreground: var(--muted);
+  --color-destructive: var(--bad);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--brand);
+}
+
+/* The parts of Tailwind's reset that shadcn/ui components expect, only for them (the rest of the app keeps the UBOS base). */
+@layer ui-reset {
+  :where([data-slot]), :where([data-slot])::before, :where([data-slot])::after { box-sizing: border-box; border: 0 solid var(--line); }
+  :where(button[data-slot], input[data-slot], textarea[data-slot]) { margin: 0; font: inherit; color: inherit; background-color: transparent; }
+  :where(button[data-slot]) { padding: 0; }
+}
