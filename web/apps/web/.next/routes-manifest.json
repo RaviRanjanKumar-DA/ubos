@@ -333,6 +333,14 @@
       "namedRegex": "^/app/landing\\-pages/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/landing-pages/[id]/insights",
+      "regex": "^/app/landing\\-pages/([^/]+?)/insights(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/landing\\-pages/(?<nxtPid>[^/]+?)/insights(?:/)?$"
+    },
+    {
       "page": "/app/leads/[id]",
       "regex": "^/app/leads/([^/]+?)(?:/)?$",
       "routeKeys": {

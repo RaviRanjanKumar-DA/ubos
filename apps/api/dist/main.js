@@ -75701,6 +75701,135 @@ var require_owner_sales = __commonJS({
   }
 });
 
+// packages/shared/dist/abtest.js
+var require_abtest = __commonJS({
+  "packages/shared/dist/abtest.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.AB_LIMITS = exports2.AB_METRICS = exports2.AB_KEYS = void 0;
+    exports2.shuffled = shuffled;
+    exports2.splitAudience = splitAudience;
+    exports2.normalCdf = normalCdf;
+    exports2.confidence = confidence;
+    exports2.pickWinner = pickWinner;
+    exports2.landingVariant = landingVariant;
+    exports2.checkWeights = checkWeights;
+    exports2.cleanClick = cleanClick;
+    exports2.heatCells = heatCells;
+    exports2.scrollReach = scrollReach;
+    exports2.AB_KEYS = ["A", "B", "C", "D"];
+    exports2.AB_METRICS = { open: "Opens", click: "Clicks" };
+    exports2.AB_LIMITS = { minPct: 10, maxPct: 100, minWaitHours: 1, maxWaitHours: 72, minPerVariant: 1 };
+    var pick = (n, rand) => Math.min(n - 1, Math.floor(rand() * n));
+    function shuffled(rows, rand) {
+      const out = rows.slice();
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = pick(i + 1, rand);
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    }
+    function splitAudience(rows, keys, testPct, rand) {
+      if (keys.length < 2)
+        throw new Error("A test needs at least two versions");
+      const pct = Math.min(100, Math.max(1, Math.round(testPct)));
+      const mixed = shuffled(rows, rand);
+      const size = pct >= 100 ? mixed.length : Math.min(mixed.length, Math.max(keys.length, Math.round(mixed.length * pct / 100)));
+      const offset = pick(keys.length, rand);
+      return { test: mixed.slice(0, size).map((row, i) => ({ row, key: keys[(i + offset) % keys.length] })), hold: mixed.slice(size) };
+    }
+    function normalCdf(z) {
+      const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+      const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+      return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+    }
+    function confidence(a, b) {
+      if (a.n <= 0 || b.n <= 0)
+        return 0;
+      const p = (a.x + b.x) / (a.n + b.n);
+      const se = Math.sqrt(p * (1 - p) * (1 / a.n + 1 / b.n));
+      if (se === 0)
+        return 0;
+      const z = Math.abs(a.x / a.n - b.x / b.n) / se;
+      return Math.round((2 * normalCdf(z) - 1) * 1e3) / 10;
+    }
+    function pickWinner(rows) {
+      const results = rows.map((r) => ({ ...r, rate: r.n ? Math.round(r.x / r.n * 1e3) / 10 : 0 })).sort((p, q) => p.key.localeCompare(q.key));
+      if (!results.length)
+        return { winner: null, results, confidence: 0 };
+      const ranked = results.slice().sort((p, q) => (q.n ? q.x / q.n : 0) - (p.n ? p.x / p.n : 0) || p.key.localeCompare(q.key));
+      return { winner: ranked[0].key, results, confidence: ranked.length > 1 ? confidence(ranked[0], ranked[1]) : 0 };
+    }
+    function landingVariant(keys, visitorId, rand) {
+      const live = keys.filter((k) => k.weight > 0);
+      if (!live.length)
+        return "A";
+      const total = live.reduce((s, k) => s + k.weight, 0);
+      let roll;
+      if (visitorId) {
+        let h = 2166136261;
+        for (let i = 0; i < visitorId.length; i++) {
+          h ^= visitorId.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        roll = (h >>> 0) % 1e4 / 1e4;
+      } else
+        roll = rand();
+      let at = roll * total;
+      for (const k of live) {
+        if (at < k.weight)
+          return k.key;
+        at -= k.weight;
+      }
+      return live[live.length - 1].key;
+    }
+    function checkWeights(w) {
+      if (w.length < 2)
+        return "Add a second version to run a test";
+      if (w.some((x) => !Number.isInteger(x.weight) || x.weight < 0 || x.weight > 100))
+        return "Each share must be a whole number from 0 to 100";
+      if (w.reduce((s, x) => s + x.weight, 0) !== 100)
+        return "The shares must add up to 100%";
+      if (w.filter((x) => x.weight > 0).length < 2)
+        return "At least two versions need a share above 0%";
+      return null;
+    }
+    function cleanClick(c, blocks) {
+      const block = Number(c.block), rx = Number(c.rx), ry = Number(c.ry);
+      if (!Number.isInteger(block) || block < 0 || block >= blocks)
+        return null;
+      if (!Number.isFinite(rx) || !Number.isFinite(ry) || rx < 0 || rx > 1e3 || ry < 0 || ry > 1e3)
+        return null;
+      return { block, rx: Math.round(rx), ry: Math.round(ry) };
+    }
+    function heatCells(clicks, cols = 20, rows = 10) {
+      const grid = /* @__PURE__ */ new Map();
+      for (const c of clicks) {
+        const col = Math.min(cols - 1, Math.floor(c.rx / 1e3 * cols)), row = Math.min(rows - 1, Math.floor(c.ry / 1e3 * rows));
+        const k = `${c.block}:${col}:${row}`;
+        grid.set(k, (grid.get(k) ?? 0) + 1);
+      }
+      const max = Math.max(0, ...grid.values());
+      const out = /* @__PURE__ */ new Map();
+      for (const [k, count] of grid) {
+        const [b, col, row] = k.split(":").map(Number);
+        out.set(b, [...out.get(b) ?? [], { col, row, count, heat: max ? Math.round(count / max * 100) / 100 : 0 }]);
+      }
+      return out;
+    }
+    function scrollReach(depths, blocks) {
+      const total = depths.reduce((s, x) => s + x, 0);
+      const out = [];
+      let reached = total;
+      for (let i = 0; i < blocks; i++) {
+        out.push(total ? Math.round(reached / total * 1e3) / 10 : 0);
+        reached -= depths[i] ?? 0;
+      }
+      return out;
+    }
+  }
+});
+
 // packages/shared/dist/stale-build.js
 var require_stale_build = __commonJS({
   "packages/shared/dist/stale-build.js"(exports2) {
@@ -75799,6 +75928,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_payroll(), exports2);
     __exportStar2(require_incentives(), exports2);
     __exportStar2(require_owner_sales(), exports2);
+    __exportStar2(require_abtest(), exports2);
     __exportStar2(require_stale_build(), exports2);
   }
 });
@@ -114025,6 +114155,124 @@ var require_calling_service = __commonJS({
   }
 });
 
+// apps/api/dist/modules/marketing/ab.js
+var require_ab = __commonJS({
+  "apps/api/dist/modules/marketing/ab.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.asJson = exports2.LandingAb = exports2.EmailAb = exports2.cryptoRand = void 0;
+    exports2.cleanEmailVariants = cleanEmailVariants;
+    exports2.emailVariants = emailVariants;
+    exports2.emailAbResults = emailAbResults;
+    exports2.decideEmailTest = decideEmailTest;
+    exports2.landingVariants = landingVariants;
+    exports2.cleanLandingVariants = cleanLandingVariants;
+    exports2.stableJson = stableJson;
+    var common_12 = require_common();
+    var crypto_12 = require("crypto");
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var cryptoRand = () => (0, crypto_12.randomInt)(0, 2 ** 47) / 2 ** 47;
+    exports2.cryptoRand = cryptoRand;
+    var EmailVariant = zod_1.z.object({
+      key: zod_1.z.enum(["B", "C", "D"]),
+      subject: zod_1.z.string().trim().min(2).max(200),
+      preheader: zod_1.z.string().trim().max(200).nullable().optional(),
+      blocks: zod_1.z.array(zod_1.z.record(zod_1.z.unknown())).max(60).nullable().optional()
+      // null = same email as version A
+    }).strict();
+    exports2.EmailAb = zod_1.z.object({
+      abVariants: zod_1.z.array(EmailVariant).max(3).nullable().optional(),
+      abTestPct: zod_1.z.number().int().min(shared_12.AB_LIMITS.minPct).max(shared_12.AB_LIMITS.maxPct).optional(),
+      abMetric: zod_1.z.enum(["open", "click"]).optional(),
+      abWaitHours: zod_1.z.number().int().min(shared_12.AB_LIMITS.minWaitHours).max(shared_12.AB_LIMITS.maxWaitHours).optional()
+    });
+    function cleanEmailVariants(v) {
+      if (!v || !v.length)
+        return null;
+      const keys = v.map((x) => x.key);
+      if (keys.join("") !== shared_12.AB_KEYS.slice(1, v.length + 1).join(""))
+        throw new common_12.BadRequestException({ code: "AB_KEYS", message: "Versions must be B, C and D in order" });
+      return v.map((x) => {
+        let blocks = null;
+        if (x.blocks) {
+          const r = (0, shared_12.validateEmailBlocks)(x.blocks);
+          if (r.error)
+            throw new common_12.BadRequestException({ code: "INVALID_BLOCKS", message: `Version ${x.key}: ${r.error}` });
+          blocks = r.blocks;
+        }
+        return { key: x.key, subject: x.subject, preheader: x.preheader ?? null, blocks };
+      });
+    }
+    function emailVariants(json) {
+      if (!Array.isArray(json))
+        return [];
+      return json.filter((x) => !!x && typeof x === "object" && typeof x.key === "string" && typeof x.subject === "string");
+    }
+    async function emailAbResults(tx, c) {
+      const keys = ["A", ...emailVariants(c.abVariants).map((v) => v.key)];
+      const [sent, opened, clicked] = await Promise.all([
+        tx.emailRecipient.groupBy({ by: ["variant"], where: { campaignId: c.id, status: "sent", variant: { in: keys } }, _count: true }),
+        tx.emailRecipient.groupBy({ by: ["variant"], where: { campaignId: c.id, status: "sent", variant: { in: keys }, openedAt: { not: null } }, _count: true }),
+        tx.emailRecipient.groupBy({ by: ["variant"], where: { campaignId: c.id, status: "sent", variant: { in: keys }, clickedAt: { not: null } }, _count: true })
+      ]);
+      const n = (rows2, k) => rows2.find((r) => r.variant === k)?._count ?? 0;
+      const rows = keys.map((k) => ({ key: k, n: n(sent, k), x: n(c.abMetric === "click" ? clicked : opened, k), opened: n(opened, k), clicked: n(clicked, k) }));
+      const w = (0, shared_12.pickWinner)(rows);
+      return { ...w, rows };
+    }
+    async function decideEmailTest(tx, c, by, chosen) {
+      if (c.abStatus !== "testing")
+        return null;
+      const r = await emailAbResults(tx, c);
+      const winner = chosen ?? r.winner ?? "A";
+      const claimed = await tx.emailCampaign.updateMany({ where: { id: c.id, abStatus: "testing" }, data: { abStatus: "decided", abWinner: winner, abConfidence: r.confidence, abDecidedBy: by } });
+      if (!claimed.count)
+        return null;
+      const released = await tx.emailRecipient.updateMany({ where: { campaignId: c.id, status: "held" }, data: { status: "queued", variant: winner, sendAt: /* @__PURE__ */ new Date() } });
+      return { winner, confidence: r.confidence, released: released.count };
+    }
+    var LandingVariant = zod_1.z.object({ key: zod_1.z.enum(["B", "C", "D"]), blocks: zod_1.z.array(zod_1.z.record(zod_1.z.unknown())).max(40), weight: zod_1.z.number().int().min(0).max(100) }).strict();
+    exports2.LandingAb = zod_1.z.object({ abVariants: zod_1.z.array(LandingVariant).max(3).nullable().optional(), abWeightA: zod_1.z.number().int().min(0).max(100).optional(), heatmapOn: zod_1.z.boolean().optional() });
+    function landingVariants(json) {
+      if (!Array.isArray(json))
+        return [];
+      return json.filter((x) => !!x && typeof x === "object" && typeof x.key === "string" && Array.isArray(x.blocks));
+    }
+    async function cleanLandingVariants(tx, workspaceId, v, weightA) {
+      if (!v || !v.length)
+        return null;
+      if (v.map((x) => x.key).join("") !== shared_12.AB_KEYS.slice(1, v.length + 1).join(""))
+        throw new common_12.BadRequestException({ code: "AB_KEYS", message: "Versions must be B, C and D in order" });
+      const werr = (0, shared_12.checkWeights)([{ key: "A", weight: weightA }, ...v]);
+      if (werr)
+        throw new common_12.BadRequestException({ code: "AB_WEIGHTS", message: werr });
+      const out = [];
+      for (const x of v) {
+        const r = (0, shared_12.validateLandingBlocks)(x.blocks);
+        if (r.error)
+          throw new common_12.BadRequestException({ code: "INVALID_BLOCKS", message: `Version ${x.key}: ${r.error}` });
+        const form = r.blocks.find((b) => b.type === "form");
+        if (form && !await tx.leadForm.findFirst({ where: { slug: form.formSlug, workspaceId, isArchived: false }, select: { id: true } }))
+          throw new common_12.BadRequestException({ code: "FORM_NOT_FOUND", message: `Version ${x.key}: that form is not in this business line` });
+        if (!form && !r.blocks.some((b) => b.type === "button"))
+          throw new common_12.BadRequestException({ code: "NO_ACTION", message: `Version ${x.key}: add an enquiry form or a button` });
+        out.push({ key: x.key, blocks: r.blocks, weight: x.weight });
+      }
+      return out;
+    }
+    var asJson = (v) => v;
+    exports2.asJson = asJson;
+    function stableJson(v) {
+      if (Array.isArray(v))
+        return `[${v.map(stableJson).join(",")}]`;
+      if (v && typeof v === "object")
+        return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableJson(v[k])}`).join(",")}}`;
+      return JSON.stringify(v ?? null);
+    }
+  }
+});
+
 // apps/api/dist/modules/public.controller.js
 var require_public_controller = __commonJS({
   "apps/api/dist/modules/public.controller.js"(exports2) {
@@ -114060,6 +114308,7 @@ var require_public_controller = __commonJS({
     var whatsapp_service_1 = require_whatsapp_service();
     var messaging_service_1 = require_messaging_service();
     var consent_1 = require_consent();
+    var ab_1 = require_ab();
     var CATALOGUE_NAMES = {};
     var registerIntegrationNames = (names) => Object.assign(CATALOGUE_NAMES, names);
     exports2.registerIntegrationNames = registerIntegrationNames;
@@ -114229,9 +114478,14 @@ var require_public_controller = __commonJS({
             await tx.leadForm.update({ where: { id: f.id }, data: { submissions: { increment: 1 } } });
             await (0, tracking_1.linkVisitor)(tx, body?._vid, out.leadId, out.customerId, `web form \u201C${f.name}\u201D`);
             if (typeof body?._lp === "string" && /^[a-z0-9-]{1,60}$/.test(body._lp)) {
-              const lp = await tx.landingPage.findFirst({ where: { slug: body._lp, isPublished: true, isArchived: false, workspaceId: f.workspaceId }, select: { id: true, blocks: true } });
-              if (lp && JSON.stringify(lp.blocks).includes(`"formSlug":"${f.slug}"`))
+              const lp = await tx.landingPage.findFirst({ where: { slug: body._lp, isPublished: true, isArchived: false, workspaceId: f.workspaceId }, select: { id: true, blocks: true, abActive: true, abVariants: true } });
+              const v = typeof body?._lpv === "string" && /^[B-D]$/.test(body._lpv) ? body._lpv : "A";
+              const shown = v === "A" ? lp?.blocks : (0, ab_1.landingVariants)(lp?.abVariants).find((x) => x.key === v)?.blocks;
+              if (lp && shown && JSON.stringify(shown).includes(`"formSlug":"${f.slug}"`)) {
                 await tx.landingPage.update({ where: { id: lp.id }, data: { submissions: { increment: 1 } } });
+                if (lp.abActive)
+                  await tx.landingVariantStat.upsert({ where: { pageId_variant: { pageId: lp.id, variant: v } }, create: { tenantId: t.id, pageId: lp.id, variant: v, submissions: 1 }, update: { submissions: { increment: 1 } } });
+              }
             }
             if (agreed && out.customerId) {
               const proof = { customerId: out.customerId, source: "web_form", purpose: "Web form " + f.name, noticeVersion: p.noticeVersion, ip, userAgent: String(headers["user-agent"] ?? "") };
@@ -163629,6 +163883,7 @@ var require_campaign_sender = __commonJS({
     var context_12 = require_context();
     var crypto_12 = require_crypto();
     var mailer_1 = require_mailer2();
+    var ab_1 = require_ab();
     var API = () => (process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "");
     var BATCH = 100;
     var clickSig = (token, url) => (0, crypto_12.keyedHash)(`click:${token}:${url}`).slice(0, 20);
@@ -163690,10 +163945,24 @@ var require_campaign_sender = __commonJS({
         const now = /* @__PURE__ */ new Date();
         const campaigns = await this.db.tenant((tx) => tx.emailCampaign.findMany({ where: { status: { in: ["scheduled", "sending"] } } }));
         for (const c of campaigns) {
+          if (c.abStatus === "testing" && c.abDecideAt && c.abDecideAt <= now) {
+            const r = await this.db.tenant(async (tx) => {
+              const out = await (0, ab_1.decideEmailTest)(tx, c, "auto");
+              if (out)
+                await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "email_campaign", entityId: c.id, action: "email_campaign.ab_winner", newValue: { winner: out.winner, chosenBy: "auto", confidence: out.confidence, released: out.released } });
+              return out;
+            });
+            if (r) {
+              c.abStatus = "decided";
+              c.abWinner = r.winner;
+            }
+          }
           const due = await this.db.tenant((tx) => tx.emailRecipient.findMany({ where: { campaignId: c.id, status: "queued", sendAt: { lte: now } }, orderBy: { sendAt: "asc" }, take: BATCH }));
           if (due.length && c.status === "scheduled")
             await this.db.tenant((tx) => tx.emailCampaign.update({ where: { id: c.id }, data: { status: "sending", startedAt: c.startedAt ?? now } }));
           const { blocks } = (0, shared_12.validateEmailBlocks)(c.blocks);
+          const versions = new Map((0, ab_1.emailVariants)(c.abVariants).map((v) => [v.key, { subject: v.subject, preheader: v.preheader ?? c.preheader, blocks: v.blocks ? (0, shared_12.validateEmailBlocks)(v.blocks).blocks : blocks }]));
+          const content = (variant) => variant && versions.get(variant) || { subject: c.subject, preheader: c.preheader, blocks };
           const customers = new Map((await this.db.tenant((tx) => tx.customer.findMany({ where: { id: { in: due.map((r) => r.customerId) } }, select: { id: true, name: true, city: true, emailOptOut: true, erasedAt: true } }))).map((x) => [x.id, x]));
           for (const r of due) {
             const cu = customers.get(r.customerId);
@@ -163703,10 +163972,11 @@ var require_campaign_sender = __commonJS({
             }
             const base = (0, exports2.trackBase)(t.slug);
             const unsub = `${base}/u/${r.token}`;
-            const { html, text } = (0, shared_12.renderEmail)(blocks, {
+            const v = content(r.variant);
+            const { html, text } = (0, shared_12.renderEmail)(v.blocks, {
               org: t.name,
               brandColor: c.brandColor,
-              preheader: c.preheader ?? void 0,
+              preheader: v.preheader ?? void 0,
               person: { name: cu.name, city: cu.city },
               wrapLink: (u) => {
                 const full = (0, shared_12.withUtm)(u, c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40));
@@ -163716,7 +163986,7 @@ var require_campaign_sender = __commonJS({
               unsubscribeUrl: unsub
             });
             try {
-              await this.mailer.send(r.email, c.subject.replace(/\{\{\s*first_name\s*\}\}/gi, cu.name.split(/\s+/)[0] ?? ""), text, void 0, {
+              await this.mailer.send(r.email, v.subject.replace(/\{\{\s*first_name\s*\}\}/gi, cu.name.split(/\s+/)[0] ?? ""), text, void 0, {
                 html,
                 fromName: t.name,
                 headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click", "X-UBOS-Campaign": c.id }
@@ -163728,7 +163998,7 @@ var require_campaign_sender = __commonJS({
               await this.db.tenant((tx) => tx.emailRecipient.update({ where: { id: r.id }, data: { status: permanent ? "bounced" : "failed", error: msg } }));
             }
           }
-          const left = await this.db.tenant((tx) => tx.emailRecipient.count({ where: { campaignId: c.id, status: "queued" } }));
+          const left = await this.db.tenant((tx) => tx.emailRecipient.count({ where: { campaignId: c.id, status: { in: ["queued", "held"] } } }));
           if (!left)
             await this.db.tenant((tx) => tx.emailCampaign.updateMany({ where: { id: c.id, status: { in: ["scheduled", "sending"] } }, data: { status: "sent", finishedAt: /* @__PURE__ */ new Date() } }));
         }
@@ -163765,6 +164035,7 @@ var require_campaigns_controller = __commonJS({
     var common_12 = require_common();
     var zod_1 = require_zod();
     var shared_12 = require_dist6();
+    var database_12 = require_dist7();
     var db_service_12 = require_db_service();
     var auth_guard_1 = require_auth_guard();
     var context_12 = require_context();
@@ -163774,6 +164045,7 @@ var require_campaigns_controller = __commonJS({
     var crypto_12 = require_crypto();
     var mailer_1 = require_mailer2();
     var campaign_sender_1 = require_campaign_sender();
+    var ab_1 = require_ab();
     var MAX_RECIPIENTS = 2e4;
     var Base = zod_1.z.object({
       name: zod_1.z.string().trim().min(2).max(100),
@@ -163782,7 +164054,8 @@ var require_campaigns_controller = __commonJS({
       blocks: zod_1.z.array(zod_1.z.record(zod_1.z.unknown())).max(60).optional(),
       brandColor: zod_1.z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
       listId: zod_1.z.string().uuid().nullable().optional()
-    });
+    }).merge(ab_1.EmailAb);
+    var Winner = zod_1.z.object({ key: zod_1.z.enum(["A", "B", "C", "D"]) });
     var Send = zod_1.z.object({ mode: zod_1.z.enum(["now", "scheduled", "best_time"]), scheduledAt: zod_1.z.coerce.date().optional() });
     var Test = zod_1.z.object({ email: zod_1.z.string().trim().email().max(160).optional() });
     var STARTER = [
@@ -163854,7 +164127,22 @@ var require_campaigns_controller = __commonJS({
           const { blocks, error } = (0, shared_12.validateEmailBlocks)(input.blocks ?? STARTER);
           if (error)
             throw new common_12.BadRequestException({ code: "INVALID_BLOCKS", message: error });
-          const c = await tx.emailCampaign.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: ws, name: input.name, subject: input.subject, preheader: input.preheader ?? null, blocks, brandColor: input.brandColor ?? "#5b3fd6", listId: input.listId ?? null, createdById: (0, context_12.auth)().userId } });
+          const ab = (0, ab_1.cleanEmailVariants)(input.abVariants);
+          const c = await tx.emailCampaign.create({ data: {
+            tenantId: (0, context_12.tenantId)(),
+            workspaceId: ws,
+            name: input.name,
+            subject: input.subject,
+            preheader: input.preheader ?? null,
+            blocks,
+            brandColor: input.brandColor ?? "#5b3fd6",
+            listId: input.listId ?? null,
+            createdById: (0, context_12.auth)().userId,
+            abVariants: ab ? (0, ab_1.asJson)(ab) : database_12.Prisma.DbNull,
+            abTestPct: input.abTestPct,
+            abMetric: input.abMetric,
+            abWaitHours: input.abWaitHours
+          } });
           await this.db.audit(tx, { workspaceId: ws, entity: "email_campaign", entityId: c.id, action: "email_campaign.created", newValue: { name: c.name } });
           return { id: c.id };
         });
@@ -163868,18 +164156,23 @@ var require_campaigns_controller = __commonJS({
             tx.emailRecipient.count({ where: { campaignId: id, clickedAt: { not: null } } }),
             tx.emailRecipient.count({ where: { campaignId: id, unsubscribedAt: { not: null } } }),
             tx.emailLinkClick.groupBy({ by: ["url"], where: { campaignId: id }, _count: true }),
-            tx.emailRecipient.findMany({ where: { campaignId: id }, orderBy: [{ clickedAt: { sort: "desc", nulls: "last" } }, { openedAt: { sort: "desc", nulls: "last" } }], take: 200, select: { id: true, email: true, status: true, sendAt: true, sentAt: true, openedAt: true, openCount: true, clickedAt: true, clickCount: true, unsubscribedAt: true, error: true, leadId: true } })
+            tx.emailRecipient.findMany({ where: { campaignId: id }, orderBy: [{ clickedAt: { sort: "desc", nulls: "last" } }, { openedAt: { sort: "desc", nulls: "last" } }], take: 200, select: { id: true, email: true, status: true, variant: true, sendAt: true, sentAt: true, openedAt: true, openCount: true, clickedAt: true, clickCount: true, unsubscribedAt: true, error: true, leadId: true } })
           ]);
           const n = (s) => byStatus.find((x) => x.status === s)?._count ?? 0;
           const total = byStatus.reduce((a, x) => a + x._count, 0);
           const delivered = n("sent");
           const pct = (a, b) => b ? Math.round(a / b * 1e3) / 10 : 0;
           const { blocks } = (0, shared_12.validateEmailBlocks)(c.blocks);
-          const preview = blocks.length ? (0, shared_12.renderEmail)(blocks, { org: (0, context_12.ctx)().tenant.name, brandColor: c.brandColor, preheader: c.preheader ?? void 0, person: { name: (0, context_12.auth)().name, city: null }, unsubscribeUrl: "#" }).html : "";
+          const render = (b, pre) => b.length ? (0, shared_12.renderEmail)(b, { org: (0, context_12.ctx)().tenant.name, brandColor: c.brandColor, preheader: pre ?? void 0, person: { name: (0, context_12.auth)().name, city: null }, unsubscribeUrl: "#" }).html : "";
+          const preview = render(blocks, c.preheader);
+          const variants = (0, ab_1.emailVariants)(c.abVariants).map((v) => ({ ...v, preview: render(v.blocks ? (0, shared_12.validateEmailBlocks)(v.blocks).blocks : blocks, v.preheader ?? c.preheader) }));
+          const ab = variants.length ? { ...await (0, ab_1.emailAbResults)(tx, c), held: await tx.emailRecipient.count({ where: { campaignId: id, status: "held" } }) } : null;
           return {
             ...c,
             preview,
-            stats: { total, queued: n("queued"), sent: delivered, failed: n("failed"), bounced: n("bounced"), skipped: n("skipped"), opened, clicked, unsubscribed: unsub, openRate: pct(opened, delivered), clickRate: pct(clicked, delivered), clickToOpen: pct(clicked, opened) },
+            variants,
+            ab,
+            stats: { total, queued: n("queued"), held: n("held"), sent: delivered, failed: n("failed"), bounced: n("bounced"), skipped: n("skipped"), opened, clicked, unsubscribed: unsub, openRate: pct(opened, delivered), clickRate: pct(clicked, delivered), clickToOpen: pct(clicked, opened) },
             links: links.map((l) => ({ url: l.url, clicks: l._count })).sort((a, b) => b.clicks - a.clicks),
             recipients: recent
           };
@@ -163900,7 +164193,19 @@ var require_campaigns_controller = __commonJS({
               throw new common_12.BadRequestException({ code: "INVALID_BLOCKS", message: v.error });
             blocks = v.blocks;
           }
-          await tx.emailCampaign.update({ where: { id }, data: { name: input.name, subject: input.subject, preheader: input.preheader, brandColor: input.brandColor, listId: input.listId, ...blocks ? { blocks } : {} } });
+          const ab = input.abVariants === void 0 ? void 0 : (0, ab_1.cleanEmailVariants)(input.abVariants);
+          await tx.emailCampaign.update({ where: { id }, data: {
+            name: input.name,
+            subject: input.subject,
+            preheader: input.preheader,
+            brandColor: input.brandColor,
+            listId: input.listId,
+            ...blocks ? { blocks } : {},
+            ...ab !== void 0 ? { abVariants: ab ? (0, ab_1.asJson)(ab) : database_12.Prisma.DbNull } : {},
+            abTestPct: input.abTestPct,
+            abMetric: input.abMetric,
+            abWaitHours: input.abWaitHours
+          } });
           return { ok: true };
         });
       }
@@ -163947,6 +164252,23 @@ var require_campaigns_controller = __commonJS({
           if (!rows.length)
             throw new common_12.BadRequestException({ code: "NO_RECIPIENTS", message: "Nobody to send to (no emails, or everyone opted out)" });
           const start = input.mode === "scheduled" ? input.scheduledAt : /* @__PURE__ */ new Date();
+          const versions = (0, ab_1.emailVariants)(c.abVariants);
+          if (versions.length) {
+            if (input.mode === "best_time")
+              throw new common_12.BadRequestException({ code: "AB_BEST_TIME", message: "An A/B test is sent now or at a set time, not at each person\u2019s best time" });
+            for (const v2 of versions)
+              if (v2.blocks && (0, shared_12.validateEmailBlocks)(v2.blocks).error)
+                throw new common_12.BadRequestException({ code: "INVALID_BLOCKS", message: `Version ${v2.key} has a problem` });
+            const keys = ["A", ...versions.map((v2) => v2.key)];
+            if (rows.length < keys.length * 2)
+              throw new common_12.BadRequestException({ code: "AB_TOO_SMALL", message: `An A/B test with ${keys.length} versions needs at least ${keys.length * 2} recipients` });
+            const { test, hold } = (0, shared_12.splitAudience)(rows, keys, c.abTestPct, ab_1.cryptoRand);
+            const mk = (r, variant, status) => ({ tenantId: (0, context_12.tenantId)(), campaignId: id, leadId: r.leadId, customerId: r.customerId, email: r.email, token: (0, crypto_12.randomToken)(18), sendAt: start, variant, status });
+            await tx.emailRecipient.createMany({ data: [...test.map((t) => mk(t.row, t.key, "queued")), ...hold.map((r) => mk(r, null, "held"))] });
+            await tx.emailCampaign.update({ where: { id }, data: { status: "scheduled", sendMode: input.mode, scheduledAt: input.mode === "now" ? null : start, abStatus: "testing", abDecideAt: new Date(start.getTime() + c.abWaitHours * 36e5), abWinner: null, abConfidence: null, abDecidedBy: null } });
+            await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "email_campaign", entityId: id, action: "email_campaign.sent", newValue: { mode: input.mode, recipients: rows.length, skipped, abTest: { versions: keys, inTest: test.length, held: hold.length, metric: c.abMetric, waitHours: c.abWaitHours } } });
+            return { recipients: rows.length, skipped, inTest: test.length, held: hold.length };
+          }
           let hourOf = (_e) => 0;
           if (input.mode === "best_time") {
             const opens = await tx.emailRecipient.findMany({ where: { openedAt: { not: null } }, orderBy: { openedAt: "desc" }, take: 5e3, select: { email: true, openedAt: true } });
@@ -163972,8 +164294,8 @@ var require_campaigns_controller = __commonJS({
           const c = await this.find(tx, id);
           if (c.status !== "scheduled" && c.status !== "sending")
             throw new common_12.BadRequestException({ code: "NOT_OUT", message: "Only a scheduled or sending campaign can be stopped" });
-          const r = await tx.emailRecipient.updateMany({ where: { campaignId: id, status: "queued" }, data: { status: "skipped", error: "campaign stopped" } });
-          await tx.emailCampaign.update({ where: { id }, data: { status: "cancelled", finishedAt: /* @__PURE__ */ new Date() } });
+          const r = await tx.emailRecipient.updateMany({ where: { campaignId: id, status: { in: ["queued", "held"] } }, data: { status: "skipped", error: "campaign stopped" } });
+          await tx.emailCampaign.update({ where: { id }, data: { status: "cancelled", finishedAt: /* @__PURE__ */ new Date(), ...c.abStatus === "testing" ? { abStatus: "decided", abDecidedBy: "stopped" } : {} } });
           await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "email_campaign", entityId: id, action: "email_campaign.cancelled", newValue: { notSent: r.count } });
           return { notSent: r.count };
         });
@@ -163981,9 +164303,42 @@ var require_campaigns_controller = __commonJS({
       duplicate(id) {
         return this.db.tenant(async (tx) => {
           const c = await this.find(tx, id);
-          const n = await tx.emailCampaign.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: c.workspaceId, name: `${c.name} (copy)`.slice(0, 100), subject: c.subject, preheader: c.preheader, blocks: c.blocks, brandColor: c.brandColor, listId: c.listId, createdById: (0, context_12.auth)().userId } });
+          const n = await tx.emailCampaign.create({ data: {
+            tenantId: (0, context_12.tenantId)(),
+            workspaceId: c.workspaceId,
+            name: `${c.name} (copy)`.slice(0, 100),
+            subject: c.subject,
+            preheader: c.preheader,
+            blocks: c.blocks,
+            brandColor: c.brandColor,
+            listId: c.listId,
+            createdById: (0, context_12.auth)().userId,
+            abVariants: c.abVariants === null ? database_12.Prisma.DbNull : (0, ab_1.asJson)(c.abVariants),
+            abTestPct: c.abTestPct,
+            abMetric: c.abMetric,
+            abWaitHours: c.abWaitHours
+          } });
           return { id: n.id };
         });
+      }
+      /** Ends an A/B test early with the version a person picks; the held-back people get it now. */
+      async winner(id, body) {
+        const input = (0, errors_1.parse)(Winner, body);
+        const out = await this.db.tenant(async (tx) => {
+          const c = await this.find(tx, id);
+          if (c.abStatus !== "testing")
+            throw new common_12.BadRequestException({ code: "AB_NOT_TESTING", message: "This campaign has no test running" });
+          if (!["A", ...(0, ab_1.emailVariants)(c.abVariants).map((v) => v.key)].includes(input.key))
+            throw new common_12.BadRequestException({ code: "AB_KEY", message: "No such version" });
+          const r = await (0, ab_1.decideEmailTest)(tx, c, (0, context_12.auth)().userId, input.key);
+          if (!r)
+            throw new common_12.BadRequestException({ code: "AB_NOT_TESTING", message: "This campaign has no test running" });
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "email_campaign", entityId: id, action: "email_campaign.ab_winner", newValue: { winner: r.winner, chosenBy: "person", confidence: r.confidence, released: r.released } });
+          return r;
+        });
+        const t = (0, context_12.ctx)().tenant;
+        setImmediate(() => this.sender.runTenantAs(t).catch(() => void 0));
+        return out;
       }
       // ── helpers ──
       async find(tx, id) {
@@ -164104,6 +164459,16 @@ var require_campaigns_controller = __commonJS({
       __metadata2("design:paramtypes", [String]),
       __metadata2("design:returntype", void 0)
     ], EmailCampaignsController.prototype, "duplicate", null);
+    __decorate2([
+      (0, common_12.Post)("email-campaigns/:id/ab/winner"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("marketing.manage"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", Promise)
+    ], EmailCampaignsController.prototype, "winner", null);
     exports2.EmailCampaignsController = EmailCampaignsController = __decorate2([
       (0, common_12.Controller)("api/v1"),
       (0, auth_guard_1.RequireFeature)("module.crm"),
@@ -164290,10 +164655,14 @@ var require_landing_controller = __commonJS({
       };
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PublicLandingController = exports2.LandingPagesController = void 0;
+    exports2.PublicLandingController = exports2.LandingPagesController = exports2.viewToken = void 0;
     var common_12 = require_common();
+    var crypto_12 = require("crypto");
     var zod_1 = require_zod();
     var shared_12 = require_dist6();
+    var database_12 = require_dist7();
+    var crypto_22 = require_crypto();
+    var ab_1 = require_ab();
     var db_service_12 = require_db_service();
     var auth_guard_1 = require_auth_guard();
     var context_12 = require_context();
@@ -164310,7 +164679,46 @@ var require_landing_controller = __commonJS({
       seoDescription: zod_1.z.string().trim().max(300).nullable().optional(),
       customDomain: Domain.nullable().optional().or(zod_1.z.literal("")),
       isPublished: zod_1.z.boolean().optional()
+    }).merge(ab_1.LandingAb);
+    var Stop = zod_1.z.object({ winner: zod_1.z.enum(["A", "B", "C", "D"]) });
+    var Insights = zod_1.z.object({ days: zod_1.z.coerce.number().int().min(1).max(365).default(30), variant: zod_1.z.enum(["A", "B", "C", "D"]).default("A"), device: zod_1.z.enum(["all", "mobile", "desktop"]).default("all") });
+    var Beacon = zod_1.z.object({
+      vt: zod_1.z.string().max(200),
+      mobile: zod_1.z.boolean().optional(),
+      depth: zod_1.z.number().int().min(0).max(39).optional(),
+      clicks: zod_1.z.array(zod_1.z.object({ block: zod_1.z.unknown(), rx: zod_1.z.unknown(), ry: zod_1.z.unknown() })).max(25).optional()
     });
+    var VIEW_TOKEN_HOURS = 6;
+    var DAILY_CLICK_CAP = 5e4;
+    var viewSig = (pageId, variant, ts) => (0, crypto_22.keyedHash)(`lpv:${pageId}:${variant}:${ts}`).slice(0, 32);
+    var viewToken = (pageId, variant) => {
+      const ts = Date.now();
+      return `${variant}.${ts}.${viewSig(pageId, variant, ts)}`;
+    };
+    exports2.viewToken = viewToken;
+    function readViewToken(pageId, vt) {
+      const m = /^([A-D])\.(\d{10,14})\.([0-9a-f]{32})$/.exec(vt);
+      if (!m)
+        return null;
+      const ts = Number(m[2]);
+      if (Date.now() - ts > VIEW_TOKEN_HOURS * 36e5 || ts > Date.now() + 6e4)
+        return null;
+      const want = viewSig(pageId, m[1], ts);
+      return (0, crypto_12.timingSafeEqual)(Buffer.from(want), Buffer.from(m[3])) ? m[1] : null;
+    }
+    var depthSeen = /* @__PURE__ */ new Map();
+    function firstDepth(vt) {
+      const now = Date.now();
+      if (depthSeen.size > 5e4) {
+        for (const [k, t] of depthSeen)
+          if (now - t > VIEW_TOKEN_HOURS * 36e5)
+            depthSeen.delete(k);
+      }
+      if (depthSeen.has(vt))
+        return false;
+      depthSeen.set(vt, now);
+      return true;
+    }
     var pageUrl = (slug) => `${(0, providers_1.webBase)()}/lp/${(0, context_12.ctx)().tenant.slug}/${slug}`;
     var LandingPagesController = class LandingPagesController {
       db;
@@ -164382,6 +164790,17 @@ var require_landing_controller = __commonJS({
             throw new common_12.BadRequestException({ code: "NO_ACTION", message: "Add an enquiry form or a button before publishing" });
           if (input.blocks)
             data.blocks = blocks.blocks;
+          if (input.heatmapOn !== void 0)
+            data.heatmapOn = input.heatmapOn;
+          if (input.abVariants !== void 0 || input.abWeightA !== void 0) {
+            const weightA = input.abWeightA ?? p.abWeightA;
+            const raw = input.abVariants !== void 0 ? input.abVariants : (0, ab_1.landingVariants)(p.abVariants);
+            const v = await (0, ab_1.cleanLandingVariants)(tx, p.workspaceId, raw, weightA);
+            if (p.abActive && ((0, ab_1.stableJson)(v ?? []) !== (0, ab_1.stableJson)((0, ab_1.landingVariants)(p.abVariants)) || weightA !== p.abWeightA))
+              throw new common_12.BadRequestException({ code: "AB_RUNNING", message: "Stop the test before changing its versions or shares" });
+            data.abVariants = v ? (0, ab_1.asJson)(v) : database_12.Prisma.DbNull;
+            data.abWeightA = weightA;
+          }
           const next = await tx.landingPage.update({ where: { id }, data });
           if (input.isPublished !== void 0 && input.isPublished !== p.isPublished)
             await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "landing_page", entityId: id, action: input.isPublished ? "landing_page.published" : "landing_page.unpublished", newValue: { slug: next.slug } });
@@ -164395,6 +164814,86 @@ var require_landing_controller = __commonJS({
           await tx.landingPage.update({ where: { id }, data: { isArchived: true, isPublished: false } });
           await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "landing_page", entityId: id, action: "landing_page.archived", newValue: { slug: p.slug } });
           return { ok: true };
+        });
+      }
+      /** Starts an A/B test with the saved versions: results start from zero, visitors are split by the shares. */
+      start(id) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, id);
+          if (p.abActive)
+            throw new common_12.BadRequestException({ code: "AB_RUNNING", message: "A test is already running" });
+          const v = (0, ab_1.landingVariants)(p.abVariants);
+          if (!v.length)
+            throw new common_12.BadRequestException({ code: "AB_NO_VERSIONS", message: "Add version B first" });
+          if (!p.isPublished)
+            throw new common_12.BadRequestException({ code: "NOT_PUBLISHED", message: "Publish the page first" });
+          await (0, ab_1.cleanLandingVariants)(tx, p.workspaceId, v, p.abWeightA);
+          await tx.landingVariantStat.deleteMany({ where: { pageId: id } });
+          await tx.landingPage.update({ where: { id }, data: { abActive: true, abStartedAt: /* @__PURE__ */ new Date(), abWinner: null } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "landing_page", entityId: id, action: "landing_page.ab_started", newValue: { versions: ["A", ...v.map((x) => x.key)], shares: [p.abWeightA, ...v.map((x) => x.weight)] } });
+          return { ok: true };
+        });
+      }
+      /** Ends the test. Choosing B, C or D makes that version the page (its blocks replace A's). */
+      stop(id, body) {
+        const input = (0, errors_1.parse)(Stop, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, id);
+          if (!p.abActive)
+            throw new common_12.BadRequestException({ code: "AB_NOT_RUNNING", message: "No test is running" });
+          const v = (0, ab_1.landingVariants)(p.abVariants);
+          const win = input.winner === "A" ? null : v.find((x) => x.key === input.winner);
+          if (input.winner !== "A" && !win)
+            throw new common_12.BadRequestException({ code: "AB_KEY", message: "No such version" });
+          const blocks = win ? (0, shared_12.validateLandingBlocks)(win.blocks) : null;
+          if (blocks?.error)
+            throw new common_12.BadRequestException({ code: "INVALID_BLOCKS", message: blocks.error });
+          await tx.landingPage.update({ where: { id }, data: { abActive: false, abWinner: input.winner, ...blocks ? { blocks: (0, ab_1.asJson)(blocks.blocks), abVariants: database_12.Prisma.DbNull } : {} } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "landing_page", entityId: id, action: "landing_page.ab_stopped", newValue: { winner: input.winner } });
+          return { ok: true, winner: input.winner };
+        });
+      }
+      /** Test results per version, click heatmap and scroll reach for one version, device and period. */
+      insights(id, q) {
+        const input = (0, errors_1.parse)(Insights, q);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, id);
+          const versions = (0, ab_1.landingVariants)(p.abVariants);
+          const stats = await tx.landingVariantStat.findMany({ where: { pageId: id } });
+          const A = stats.find((x) => x.variant === "A");
+          const results = ["A", ...versions.map((v) => v.key)].map((k) => {
+            const s = stats.find((x) => x.variant === k);
+            const views = s?.views ?? 0, subs = s?.submissions ?? 0;
+            return {
+              key: k,
+              share: k === "A" ? p.abWeightA : versions.find((v) => v.key === k).weight,
+              views,
+              submissions: subs,
+              conversion: views ? Math.round(subs / views * 1e3) / 10 : 0,
+              confidence: k === "A" || !A ? null : (0, shared_12.confidence)({ n: A.views, x: A.submissions }, { n: views, x: subs })
+            };
+          });
+          const blocks = input.variant === "A" ? (0, shared_12.validateLandingBlocks)(p.blocks).blocks : (0, shared_12.validateLandingBlocks)(versions.find((v) => v.key === input.variant)?.blocks ?? []).blocks;
+          const mobile = input.device === "all" ? void 0 : input.device === "mobile";
+          const since = new Date(Date.now() - input.days * 864e5);
+          const clicks = await tx.landingClick.findMany({ where: { pageId: id, variant: input.variant, at: { gte: since }, ...mobile === void 0 ? {} : { mobile } }, select: { block: true, rx: true, ry: true }, take: 1e5, orderBy: { at: "desc" } });
+          const depths = await tx.landingDepth.groupBy({ by: ["block"], where: { pageId: id, variant: input.variant, ...mobile === void 0 ? {} : { mobile } }, _sum: { count: true } });
+          const perDepth = Array.from({ length: blocks.length }, (_, i) => depths.find((d) => d.block === i)?._sum.count ?? 0);
+          const cells = (0, shared_12.heatCells)(clicks.filter((c) => c.block < blocks.length));
+          return {
+            abActive: p.abActive,
+            abStartedAt: p.abStartedAt,
+            abWinner: p.abWinner,
+            heatmapOn: p.heatmapOn,
+            results,
+            variant: input.variant,
+            blocks,
+            brandColor: p.brandColor,
+            clicks: clicks.length,
+            heat: blocks.map((_, i) => ({ block: i, clicks: clicks.filter((c) => c.block === i).length, cells: cells.get(i) ?? [] })),
+            reach: (0, shared_12.scrollReach)(perDepth, blocks.length),
+            visitors: perDepth.reduce((a, b) => a + b, 0)
+          };
         });
       }
       async find(tx, id) {
@@ -164461,6 +164960,34 @@ var require_landing_controller = __commonJS({
       __metadata2("design:paramtypes", [String]),
       __metadata2("design:returntype", void 0)
     ], LandingPagesController.prototype, "archive", null);
+    __decorate2([
+      (0, common_12.Post)("landing-pages/:id/ab/start"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("marketing.manage"),
+      __param2(0, (0, common_12.Param)("id")),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], LandingPagesController.prototype, "start", null);
+    __decorate2([
+      (0, common_12.Post)("landing-pages/:id/ab/stop"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("marketing.manage"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], LandingPagesController.prototype, "stop", null);
+    __decorate2([
+      (0, common_12.Get)("landing-pages/:id/insights"),
+      (0, auth_guard_1.RequirePermission)("marketing.manage"),
+      __param2(0, (0, common_12.Param)("id")),
+      __param2(1, (0, common_12.Query)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], LandingPagesController.prototype, "insights", null);
     exports2.LandingPagesController = LandingPagesController = __decorate2([
       (0, common_12.Controller)("api/v1"),
       (0, auth_guard_1.RequireFeature)("module.crm"),
@@ -164471,17 +164998,62 @@ var require_landing_controller = __commonJS({
       constructor(db) {
         this.db = db;
       }
-      page(org, slug, ip) {
+      /** ?v = the visitor's random id (kept in their browser) so a reload shows the same version of a test. */
+      page(org, slug, ip, vid) {
         return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
           const p = await tx.landingPage.findFirst({ where: { slug, isPublished: true, isArchived: false } });
           if (!p)
             throw new common_12.NotFoundException({ code: "PAGE_NOT_FOUND", message: "This page is not available" });
+          const versions = p.abActive ? (0, ab_1.landingVariants)(p.abVariants) : [];
+          const visitor = typeof vid === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(vid) ? vid : null;
+          const variant = versions.length ? (0, shared_12.landingVariant)([{ key: "A", weight: p.abWeightA }, ...versions], visitor ? `${p.id}:${visitor}` : null, ab_1.cryptoRand) : "A";
+          const blocks = variant === "A" ? p.blocks : versions.find((v) => v.key === variant).blocks;
           try {
             (0, integration_runtime_1.rateLimit)(`lp-view:${p.id}:${ip}`, 6);
             await tx.landingPage.update({ where: { id: p.id }, data: { views: { increment: 1 } } });
+            if (p.abActive)
+              await tx.landingVariantStat.upsert({ where: { pageId_variant: { pageId: p.id, variant } }, create: { tenantId: t.id, pageId: p.id, variant, views: 1 }, update: { views: { increment: 1 } } });
           } catch {
           }
-          return { organization: t.name, title: p.title, slug: p.slug, blocks: (0, shared_12.validateLandingBlocks)(p.blocks).blocks, brandColor: p.brandColor, seoTitle: p.seoTitle ?? p.title, seoDescription: p.seoDescription };
+          return {
+            organization: t.name,
+            title: p.title,
+            slug: p.slug,
+            blocks: (0, shared_12.validateLandingBlocks)(blocks).blocks,
+            brandColor: p.brandColor,
+            seoTitle: p.seoTitle ?? p.title,
+            seoDescription: p.seoDescription,
+            variant,
+            vt: (0, exports2.viewToken)(p.id, variant),
+            heatmap: p.heatmapOn
+          };
+        }));
+      }
+      /** Clicks (for the heatmap) and how far the visitor scrolled, sent by the page with its signed view token. */
+      beacon(org, slug, ip, body) {
+        const input = (0, errors_1.parse)(Beacon, typeof body === "string" ? safeJson(body) : body);
+        (0, integration_runtime_1.rateLimit)(`lp-beacon:${ip}`, 60);
+        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+          const p = await tx.landingPage.findFirst({ where: { slug, isPublished: true, isArchived: false }, select: { id: true, blocks: true, abVariants: true, heatmapOn: true } });
+          if (!p || !p.heatmapOn)
+            return;
+          const variant = readViewToken(p.id, input.vt);
+          if (!variant)
+            throw new common_12.BadRequestException({ code: "BAD_TOKEN", message: "Reload the page" });
+          const blocks = variant === "A" ? p.blocks : (0, ab_1.landingVariants)(p.abVariants).find((v) => v.key === variant)?.blocks;
+          if (!blocks)
+            return;
+          const count = (0, shared_12.validateLandingBlocks)(blocks).blocks.length;
+          const mobile = input.mobile === true;
+          const clicks = (input.clicks ?? []).map((c) => (0, shared_12.cleanClick)(c, count)).filter((c) => !!c);
+          if (clicks.length) {
+            const today = await tx.landingClick.count({ where: { pageId: p.id, at: { gte: new Date(Date.now() - 864e5) } } });
+            if (today < DAILY_CLICK_CAP)
+              await tx.landingClick.createMany({ data: clicks.map((c) => ({ tenantId: t.id, pageId: p.id, variant, mobile, ...c })) });
+          }
+          if (input.depth !== void 0 && input.depth < count && firstDepth(input.vt)) {
+            await tx.landingDepth.upsert({ where: { pageId_variant_mobile_block: { pageId: p.id, variant, mobile, block: input.depth } }, create: { tenantId: t.id, pageId: p.id, variant, mobile, block: input.depth, count: 1 }, update: { count: { increment: 1 } } });
+          }
         }));
       }
     };
@@ -164491,14 +165063,35 @@ var require_landing_controller = __commonJS({
       __param2(0, (0, common_12.Param)("org")),
       __param2(1, (0, common_12.Param)("slug")),
       __param2(2, (0, common_12.Ip)()),
+      __param2(3, (0, common_12.Query)("v")),
       __metadata2("design:type", Function),
-      __metadata2("design:paramtypes", [String, String, String]),
+      __metadata2("design:paramtypes", [String, String, String, String]),
       __metadata2("design:returntype", void 0)
     ], PublicLandingController.prototype, "page", null);
+    __decorate2([
+      (0, common_12.Post)(":org/:slug/beacon"),
+      (0, common_12.HttpCode)(204),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Param)("slug")),
+      __param2(2, (0, common_12.Ip)()),
+      __param2(3, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, String, Object]),
+      __metadata2("design:returntype", void 0)
+    ], PublicLandingController.prototype, "beacon", null);
     exports2.PublicLandingController = PublicLandingController = __decorate2([
       (0, common_12.Controller)("public/lp"),
       __metadata2("design:paramtypes", [db_service_12.DbService])
     ], PublicLandingController);
+    function safeJson(s) {
+      if (s.length > 8e3)
+        return {};
+      try {
+        return JSON.parse(s);
+      } catch {
+        return {};
+      }
+    }
   }
 });
 
@@ -183402,7 +183995,7 @@ async function bootstrap() {
       res.setHeader("Cache-Control", "no-store");
     next();
   });
-  app.use("/public/track", (req, res, next) => {
+  app.use(["/public/track", "/public/lp"], (req, res, next) => {
     if (req.method !== "POST" || !/^text\/plain/i.test(String(req.headers["content-type"] ?? "")))
       return next();
     let data = "";

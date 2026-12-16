@@ -7201,6 +7201,135 @@ var require_owner_sales = __commonJS({
   }
 });
 
+// packages/shared/dist/abtest.js
+var require_abtest = __commonJS({
+  "packages/shared/dist/abtest.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.AB_LIMITS = exports2.AB_METRICS = exports2.AB_KEYS = void 0;
+    exports2.shuffled = shuffled;
+    exports2.splitAudience = splitAudience;
+    exports2.normalCdf = normalCdf;
+    exports2.confidence = confidence;
+    exports2.pickWinner = pickWinner;
+    exports2.landingVariant = landingVariant;
+    exports2.checkWeights = checkWeights;
+    exports2.cleanClick = cleanClick;
+    exports2.heatCells = heatCells;
+    exports2.scrollReach = scrollReach;
+    exports2.AB_KEYS = ["A", "B", "C", "D"];
+    exports2.AB_METRICS = { open: "Opens", click: "Clicks" };
+    exports2.AB_LIMITS = { minPct: 10, maxPct: 100, minWaitHours: 1, maxWaitHours: 72, minPerVariant: 1 };
+    var pick = (n, rand) => Math.min(n - 1, Math.floor(rand() * n));
+    function shuffled(rows, rand) {
+      const out = rows.slice();
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = pick(i + 1, rand);
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    }
+    function splitAudience(rows, keys, testPct, rand) {
+      if (keys.length < 2)
+        throw new Error("A test needs at least two versions");
+      const pct = Math.min(100, Math.max(1, Math.round(testPct)));
+      const mixed = shuffled(rows, rand);
+      const size = pct >= 100 ? mixed.length : Math.min(mixed.length, Math.max(keys.length, Math.round(mixed.length * pct / 100)));
+      const offset = pick(keys.length, rand);
+      return { test: mixed.slice(0, size).map((row, i) => ({ row, key: keys[(i + offset) % keys.length] })), hold: mixed.slice(size) };
+    }
+    function normalCdf(z) {
+      const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+      const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+      return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+    }
+    function confidence(a, b) {
+      if (a.n <= 0 || b.n <= 0)
+        return 0;
+      const p = (a.x + b.x) / (a.n + b.n);
+      const se = Math.sqrt(p * (1 - p) * (1 / a.n + 1 / b.n));
+      if (se === 0)
+        return 0;
+      const z = Math.abs(a.x / a.n - b.x / b.n) / se;
+      return Math.round((2 * normalCdf(z) - 1) * 1e3) / 10;
+    }
+    function pickWinner(rows) {
+      const results = rows.map((r) => ({ ...r, rate: r.n ? Math.round(r.x / r.n * 1e3) / 10 : 0 })).sort((p, q) => p.key.localeCompare(q.key));
+      if (!results.length)
+        return { winner: null, results, confidence: 0 };
+      const ranked = results.slice().sort((p, q) => (q.n ? q.x / q.n : 0) - (p.n ? p.x / p.n : 0) || p.key.localeCompare(q.key));
+      return { winner: ranked[0].key, results, confidence: ranked.length > 1 ? confidence(ranked[0], ranked[1]) : 0 };
+    }
+    function landingVariant(keys, visitorId, rand) {
+      const live = keys.filter((k) => k.weight > 0);
+      if (!live.length)
+        return "A";
+      const total = live.reduce((s, k) => s + k.weight, 0);
+      let roll;
+      if (visitorId) {
+        let h = 2166136261;
+        for (let i = 0; i < visitorId.length; i++) {
+          h ^= visitorId.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        roll = (h >>> 0) % 1e4 / 1e4;
+      } else
+        roll = rand();
+      let at = roll * total;
+      for (const k of live) {
+        if (at < k.weight)
+          return k.key;
+        at -= k.weight;
+      }
+      return live[live.length - 1].key;
+    }
+    function checkWeights(w) {
+      if (w.length < 2)
+        return "Add a second version to run a test";
+      if (w.some((x) => !Number.isInteger(x.weight) || x.weight < 0 || x.weight > 100))
+        return "Each share must be a whole number from 0 to 100";
+      if (w.reduce((s, x) => s + x.weight, 0) !== 100)
+        return "The shares must add up to 100%";
+      if (w.filter((x) => x.weight > 0).length < 2)
+        return "At least two versions need a share above 0%";
+      return null;
+    }
+    function cleanClick(c, blocks) {
+      const block = Number(c.block), rx = Number(c.rx), ry = Number(c.ry);
+      if (!Number.isInteger(block) || block < 0 || block >= blocks)
+        return null;
+      if (!Number.isFinite(rx) || !Number.isFinite(ry) || rx < 0 || rx > 1e3 || ry < 0 || ry > 1e3)
+        return null;
+      return { block, rx: Math.round(rx), ry: Math.round(ry) };
+    }
+    function heatCells(clicks, cols = 20, rows = 10) {
+      const grid = /* @__PURE__ */ new Map();
+      for (const c of clicks) {
+        const col = Math.min(cols - 1, Math.floor(c.rx / 1e3 * cols)), row = Math.min(rows - 1, Math.floor(c.ry / 1e3 * rows));
+        const k = `${c.block}:${col}:${row}`;
+        grid.set(k, (grid.get(k) ?? 0) + 1);
+      }
+      const max = Math.max(0, ...grid.values());
+      const out = /* @__PURE__ */ new Map();
+      for (const [k, count] of grid) {
+        const [b, col, row] = k.split(":").map(Number);
+        out.set(b, [...out.get(b) ?? [], { col, row, count, heat: max ? Math.round(count / max * 100) / 100 : 0 }]);
+      }
+      return out;
+    }
+    function scrollReach(depths, blocks) {
+      const total = depths.reduce((s, x) => s + x, 0);
+      const out = [];
+      let reached = total;
+      for (let i = 0; i < blocks; i++) {
+        out.push(total ? Math.round(reached / total * 1e3) / 10 : 0);
+        reached -= depths[i] ?? 0;
+      }
+      return out;
+    }
+  }
+});
+
 // packages/shared/dist/stale-build.js
 var require_stale_build = __commonJS({
   "packages/shared/dist/stale-build.js"(exports2) {
@@ -7299,6 +7428,7 @@ var require_dist = __commonJS({
     __exportStar(require_payroll(), exports2);
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
+    __exportStar(require_abtest(), exports2);
     __exportStar(require_stale_build(), exports2);
   }
 });
