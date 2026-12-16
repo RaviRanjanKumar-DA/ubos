@@ -75701,6 +75701,34 @@ var require_owner_sales = __commonJS({
   }
 });
 
+// packages/shared/dist/stale-build.js
+var require_stale_build = __commonJS({
+  "packages/shared/dist/stale-build.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.STALE_RELOAD_WINDOW_MS = void 0;
+    exports2.isStaleBuildError = isStaleBuildError;
+    exports2.shouldReloadForStaleBuild = shouldReloadForStaleBuild;
+    function isStaleBuildError(error) {
+      if (!error || typeof error !== "object")
+        return false;
+      const { name, message } = error;
+      if (name === "ChunkLoadError")
+        return true;
+      const text = typeof message === "string" ? message : "";
+      return /Loading (CSS )?chunk [\w-]+ failed/i.test(text) || /Failed to fetch dynamically imported module/i.test(text) || /Importing a module script failed/i.test(text);
+    }
+    exports2.STALE_RELOAD_WINDOW_MS = 6e4;
+    function shouldReloadForStaleBuild(error, lastReloadAt, now) {
+      if (!isStaleBuildError(error))
+        return false;
+      if (lastReloadAt === null || !Number.isFinite(lastReloadAt))
+        return true;
+      return now - lastReloadAt < 0 || now - lastReloadAt > exports2.STALE_RELOAD_WINDOW_MS;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -75771,6 +75799,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_payroll(), exports2);
     __exportStar2(require_incentives(), exports2);
     __exportStar2(require_owner_sales(), exports2);
+    __exportStar2(require_stale_build(), exports2);
   }
 });
 
