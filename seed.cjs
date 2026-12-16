@@ -8079,6 +8079,64 @@ var require_agents = __commonJS({
   }
 });
 
+// packages/shared/dist/dialer.js
+var require_dialer = __commonJS({
+  "packages/shared/dist/dialer.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.dialerOpen = exports2.abandonPct = exports2.ATTEMPT_STATUS = exports2.DIALER_AGENT_STATUS = exports2.DIALER_LIMITS = void 0;
+    exports2.linesToDial = linesToDial;
+    exports2.pickAgent = pickAgent;
+    exports2.dialerHoursOk = dialerHoursOk;
+    exports2.afterAttempt = afterAttempt;
+    var campaigns_1 = require_campaigns();
+    exports2.DIALER_LIMITS = {
+      pacing: { min: 1, max: 3, default: 1.5 },
+      /** Answered calls with no free caller, as a share of answered calls, today. Above it the dialer drops to one line per caller. */
+      maxAbandonPct: { min: 1, max: 5, default: 3 },
+      ringSec: { min: 15, max: 45, default: 25 },
+      /** Never more lines than this per ready caller, whatever the answer rate. */
+      linesPerAgent: 3,
+      /** Answer-rate samples needed before the dialer trusts it. */
+      minSamples: 20,
+      /** A caller whose screen has not checked in for this long is paused (closed tab, lost network). */
+      agentTimeoutMs: 45e3
+    };
+    exports2.DIALER_AGENT_STATUS = { ready: "Waiting for a call", on_call: "On a call", wrap: "Saving the outcome", paused: "Paused" };
+    exports2.ATTEMPT_STATUS = { dialing: "Ringing", connected: "Connected", no_answer: "No answer", busy: "Busy", failed: "Failed", abandoned: "Answered, no caller free" };
+    var abandonPct = (answered, abandoned) => answered ? Math.round(abandoned / answered * 1e3) / 10 : 0;
+    exports2.abandonPct = abandonPct;
+    function linesToDial(p) {
+      const safe = (0, exports2.abandonPct)(p.answered, p.abandoned) < p.maxAbandonPct;
+      const cap = Math.min(Math.max(1, p.pacing), exports2.DIALER_LIMITS.linesPerAgent);
+      const rate = p.attempts >= exports2.DIALER_LIMITS.minSamples ? p.answered / p.attempts : null;
+      const perAgent = !safe ? 1 : rate === null ? cap : Math.min(cap, Math.max(1, rate > 0 ? 1 / rate : cap));
+      if (p.ready <= 0)
+        return { lines: 0, perAgent: Math.round(perAgent * 100) / 100, safe };
+      const target = Math.max(p.ready, Math.floor(p.ready * perAgent + 1e-9));
+      return { lines: Math.max(0, target - p.dialing), perAgent: Math.round(perAgent * 100) / 100, safe };
+    }
+    function pickAgent(agents) {
+      return agents.filter((a) => a.status === "ready").sort((a, b) => new Date(a.since).getTime() - new Date(b.since).getTime())[0] ?? null;
+    }
+    function dialerHoursOk(from, to) {
+      return from >= 9 && to <= 21 && from < to;
+    }
+    var dialerOpen = (from, to, now = /* @__PURE__ */ new Date()) => {
+      const h = (0, campaigns_1.istHour)(now);
+      return h >= from && h < to;
+    };
+    exports2.dialerOpen = dialerOpen;
+    function afterAttempt(status, attempts, maxAttempts, retryAfterMin, now = /* @__PURE__ */ new Date()) {
+      const used = status === "abandoned" ? attempts : attempts + 1;
+      if (used >= maxAttempts)
+        return { attempts: used, status: "done", nextAt: now };
+      const gap = status === "abandoned" ? Math.min(retryAfterMin, 30) : retryAfterMin;
+      return { attempts: used, status: "pending", nextAt: new Date(now.getTime() + gap * 6e4) };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -8155,6 +8213,7 @@ var require_dist = __commonJS({
     __exportStar(require_sandbox(), exports2);
     __exportStar(require_marketplace(), exports2);
     __exportStar(require_agents(), exports2);
+    __exportStar(require_dialer(), exports2);
   }
 });
 

@@ -76579,6 +76579,64 @@ var require_agents = __commonJS({
   }
 });
 
+// packages/shared/dist/dialer.js
+var require_dialer = __commonJS({
+  "packages/shared/dist/dialer.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.dialerOpen = exports2.abandonPct = exports2.ATTEMPT_STATUS = exports2.DIALER_AGENT_STATUS = exports2.DIALER_LIMITS = void 0;
+    exports2.linesToDial = linesToDial;
+    exports2.pickAgent = pickAgent;
+    exports2.dialerHoursOk = dialerHoursOk;
+    exports2.afterAttempt = afterAttempt;
+    var campaigns_1 = require_campaigns();
+    exports2.DIALER_LIMITS = {
+      pacing: { min: 1, max: 3, default: 1.5 },
+      /** Answered calls with no free caller, as a share of answered calls, today. Above it the dialer drops to one line per caller. */
+      maxAbandonPct: { min: 1, max: 5, default: 3 },
+      ringSec: { min: 15, max: 45, default: 25 },
+      /** Never more lines than this per ready caller, whatever the answer rate. */
+      linesPerAgent: 3,
+      /** Answer-rate samples needed before the dialer trusts it. */
+      minSamples: 20,
+      /** A caller whose screen has not checked in for this long is paused (closed tab, lost network). */
+      agentTimeoutMs: 45e3
+    };
+    exports2.DIALER_AGENT_STATUS = { ready: "Waiting for a call", on_call: "On a call", wrap: "Saving the outcome", paused: "Paused" };
+    exports2.ATTEMPT_STATUS = { dialing: "Ringing", connected: "Connected", no_answer: "No answer", busy: "Busy", failed: "Failed", abandoned: "Answered, no caller free" };
+    var abandonPct = (answered, abandoned) => answered ? Math.round(abandoned / answered * 1e3) / 10 : 0;
+    exports2.abandonPct = abandonPct;
+    function linesToDial(p) {
+      const safe = (0, exports2.abandonPct)(p.answered, p.abandoned) < p.maxAbandonPct;
+      const cap = Math.min(Math.max(1, p.pacing), exports2.DIALER_LIMITS.linesPerAgent);
+      const rate = p.attempts >= exports2.DIALER_LIMITS.minSamples ? p.answered / p.attempts : null;
+      const perAgent = !safe ? 1 : rate === null ? cap : Math.min(cap, Math.max(1, rate > 0 ? 1 / rate : cap));
+      if (p.ready <= 0)
+        return { lines: 0, perAgent: Math.round(perAgent * 100) / 100, safe };
+      const target = Math.max(p.ready, Math.floor(p.ready * perAgent + 1e-9));
+      return { lines: Math.max(0, target - p.dialing), perAgent: Math.round(perAgent * 100) / 100, safe };
+    }
+    function pickAgent(agents) {
+      return agents.filter((a) => a.status === "ready").sort((a, b) => new Date(a.since).getTime() - new Date(b.since).getTime())[0] ?? null;
+    }
+    function dialerHoursOk(from, to) {
+      return from >= 9 && to <= 21 && from < to;
+    }
+    var dialerOpen = (from, to, now = /* @__PURE__ */ new Date()) => {
+      const h = (0, campaigns_1.istHour)(now);
+      return h >= from && h < to;
+    };
+    exports2.dialerOpen = dialerOpen;
+    function afterAttempt(status, attempts, maxAttempts, retryAfterMin, now = /* @__PURE__ */ new Date()) {
+      const used = status === "abandoned" ? attempts : attempts + 1;
+      if (used >= maxAttempts)
+        return { attempts: used, status: "done", nextAt: now };
+      const gap = status === "abandoned" ? Math.min(retryAfterMin, 30) : retryAfterMin;
+      return { attempts: used, status: "pending", nextAt: new Date(now.getTime() + gap * 6e4) };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist6 = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -76655,6 +76713,7 @@ var require_dist6 = __commonJS({
     __exportStar2(require_sandbox(), exports2);
     __exportStar2(require_marketplace(), exports2);
     __exportStar2(require_agents(), exports2);
+    __exportStar2(require_dialer(), exports2);
   }
 });
 
@@ -97867,6 +97926,7 @@ var require_sandbox_guard = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.holdSandboxMail = holdSandboxMail;
     exports2.holdSandboxCall = holdSandboxCall;
+    exports2.isSandbox = isSandbox;
     exports2.forgetSandbox = forgetSandbox;
     var cache = /* @__PURE__ */ new Map();
     var TTL = 6e4;
@@ -97897,6 +97957,9 @@ var require_sandbox_guard = __commonJS({
         return false;
       await platform.sandboxOutbox.create({ data: { tenantId, channel: "call", to: to.slice(0, 500), subject: "AI voice call", body: text.slice(0, 2e4) } });
       return true;
+    }
+    async function isSandbox(platform, tenantId) {
+      return (await info(platform, tenantId)).sandbox;
     }
     function forgetSandbox(tenantId) {
       if (tenantId)
@@ -165068,6 +165131,30 @@ var require_mcp_tools = __commonJS({
   }
 });
 
+// apps/api/dist/common/signed.js
+var require_signed = __commonJS({
+  "apps/api/dist/common/signed.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.signBody = signBody;
+    exports2.verifySigned = verifySigned;
+    var crypto_12 = require("crypto");
+    function signBody(key, body, t = Math.floor(Date.now() / 1e3)) {
+      return `t=${t},v1=${(0, crypto_12.createHmac)("sha256", key).update(`${t}.${body}`).digest("hex")}`;
+    }
+    function verifySigned(key, raw, header, now = Date.now()) {
+      const m = /^t=(\d{9,11}),v1=([0-9a-f]{64})$/.exec(header ?? "");
+      if (!m)
+        return false;
+      if (Math.abs(now / 1e3 - Number(m[1])) > 300)
+        return false;
+      const want = (0, crypto_12.createHmac)("sha256", key).update(`${m[1]}.`).update(raw).digest();
+      const got = Buffer.from(m[2], "hex");
+      return got.length === want.length && (0, crypto_12.timingSafeEqual)(got, want);
+    }
+  }
+});
+
 // apps/api/dist/modules/marketplace/app-runtime.js
 var require_app_runtime = __commonJS({
   "apps/api/dist/modules/marketplace/app-runtime.js"(exports2) {
@@ -165192,21 +165279,20 @@ var require_voice_agent = __commonJS({
       };
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.VoiceResultController = exports2.VoiceDialer = void 0;
+    exports2.VoiceResultController = exports2.VoiceDialer = exports2.verifyVoiceSignature = void 0;
     exports2.queueVoiceCall = queueVoiceCall;
-    exports2.verifyVoiceSignature = verifyVoiceSignature;
-    var crypto_12 = require("crypto");
     var common_12 = require_common();
     var zod_1 = require_zod();
     var shared_12 = require_dist6();
     var db_service_12 = require_db_service();
     var env_12 = require_env();
     var context_12 = require_context();
-    var crypto_22 = require_crypto();
+    var crypto_12 = require_crypto();
     var consent_1 = require_consent();
     var lead_ops_1 = require_lead_ops();
     var ssrf_1 = require_ssrf();
     var sandbox_guard_1 = require_sandbox_guard();
+    var signed_1 = require_signed();
     var agent_queue_1 = require_agent_queue();
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
@@ -165247,16 +165333,7 @@ var require_voice_agent = __commonJS({
       const c = await tx.aiVoiceCall.create({ data: { tenantId: a.tenantId, agentId: a.agent.id, runId: a.runId, actionId: a.actionId, workspaceId: lead.workspaceId, leadId: lead.id, customerId: lead.customer.id, phone: lead.customer.mobile, notBefore: when } });
       return { ok: true, callId: c.id, callAt: ist(when), note: "The answers will come back in a new run after the call." };
     }
-    function verifyVoiceSignature(key, raw, header, now = Date.now()) {
-      const m = /^t=(\d{9,11}),v1=([0-9a-f]{64})$/.exec(header ?? "");
-      if (!m)
-        return false;
-      if (Math.abs(now / 1e3 - Number(m[1])) > 300)
-        return false;
-      const want = (0, crypto_12.createHmac)("sha256", key).update(`${m[1]}.`).update(raw).digest();
-      const got = Buffer.from(m[2], "hex");
-      return got.length === want.length && (0, crypto_12.timingSafeEqual)(got, want);
-    }
+    exports2.verifyVoiceSignature = signed_1.verifySigned;
     var VoiceDialer = class VoiceDialer {
       db;
       log = new common_12.Logger("VoiceDialer");
@@ -165326,7 +165403,7 @@ var require_voice_agent = __commonJS({
         };
         if (await (0, sandbox_guard_1.holdSandboxCall)(this.db.platform, t.id, call.phone, JSON.stringify(payload, null, 2)))
           return end("held", "Sandbox: the call was not placed");
-        const key = (0, crypto_22.decrypt)(s.voiceKeyEnc);
+        const key = (0, crypto_12.decrypt)(s.voiceKeyEnc);
         const body = JSON.stringify(payload);
         try {
           const res = await (0, ssrf_1.publicFetch)(s.voiceUrl, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "X-UBOS-Signature": (0, app_runtime_1.signature)(key, body), "User-Agent": "UBOS-Voice/1.0" }, body, signal: AbortSignal.timeout(1e4), redirect: "error" });
@@ -165367,7 +165444,7 @@ var require_voice_agent = __commonJS({
           const found = await this.db.tenant(async (tx) => ({ call: await tx.aiVoiceCall.findUnique({ where: { id } }), s: await tx.aiSetting.findFirst({ select: { voiceKeyEnc: true } }) }));
           if (!found.call || !found.s?.voiceKeyEnc)
             throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
-          if (!verifyVoiceSignature((0, crypto_22.decrypt)(found.s.voiceKeyEnc), req.rawBody ?? Buffer.alloc(0), sig))
+          if (!(0, exports2.verifyVoiceSignature)((0, crypto_12.decrypt)(found.s.voiceKeyEnc), req.rawBody ?? Buffer.alloc(0), sig))
             throw new common_12.UnauthorizedException({ code: "BAD_SIGNATURE", message: "Signature does not match" });
           const r = Result.safeParse(body);
           if (!r.success)
@@ -184037,14 +184114,51 @@ var require_campaigns_controller2 = __commonJS({
     var ist_1 = require_ist();
     var shared_12 = require_dist6();
     var call_pipeline_1 = require_call_pipeline();
+    var shared_2 = require_dist6();
     var lead_filter_1 = require_lead_filter();
     var MAX_LEADS = 5e3;
     var CLAIM_MS = 30 * 6e4;
     var list = (n) => zod_1.z.array(zod_1.z.string().max(60)).max(n).default([]);
     var Filter = zod_1.z.object({ stageIds: list(50), statuses: list(50), sources: list(50), owners: list(200), dispositions: list(50), contacted: zod_1.z.enum(["any", "no", "yes"]).default("any"), listId: zod_1.z.string().uuid().nullable().optional() });
     var Settings = { agentIds: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(50), maxAttempts: zod_1.z.number().int().min(1).max(10), retryAfterMin: zod_1.z.number().int().min(5).max(10080) };
-    var Create = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), filter: Filter, maxAttempts: Settings.maxAttempts.default(3), retryAfterMin: Settings.retryAfterMin.default(60), agentIds: Settings.agentIds });
-    var Update = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80).optional(), agentIds: Settings.agentIds.optional(), maxAttempts: Settings.maxAttempts.optional(), retryAfterMin: Settings.retryAfterMin.optional(), status: zod_1.z.enum(["active", "paused"]).optional(), archived: zod_1.z.literal(true).optional() });
+    var L = shared_2.DIALER_LIMITS;
+    var Dialing = {
+      mode: zod_1.z.enum(["preview", "predictive"]),
+      pacing: zod_1.z.number().min(L.pacing.min).max(L.pacing.max),
+      maxAbandonPct: zod_1.z.number().min(L.maxAbandonPct.min).max(L.maxAbandonPct.max),
+      ringSec: zod_1.z.number().int().min(L.ringSec.min).max(L.ringSec.max),
+      callFrom: zod_1.z.number().int().min(0).max(23),
+      callTo: zod_1.z.number().int().min(1).max(24)
+    };
+    var hoursOk = (v) => v.callFrom === void 0 || v.callTo === void 0 || (0, shared_2.dialerHoursOk)(v.callFrom, v.callTo);
+    var hoursMsg = { message: "Calling hours must be within 9 AM to 9 PM, start before end", path: ["callTo"] };
+    var Create = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      filter: Filter,
+      maxAttempts: Settings.maxAttempts.default(3),
+      retryAfterMin: Settings.retryAfterMin.default(60),
+      agentIds: Settings.agentIds,
+      mode: Dialing.mode.default("preview"),
+      pacing: Dialing.pacing.default(L.pacing.default),
+      maxAbandonPct: Dialing.maxAbandonPct.default(L.maxAbandonPct.default),
+      ringSec: Dialing.ringSec.default(L.ringSec.default),
+      callFrom: Dialing.callFrom.default(10),
+      callTo: Dialing.callTo.default(19)
+    }).refine(hoursOk, hoursMsg);
+    var Update = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80).optional(),
+      agentIds: Settings.agentIds.optional(),
+      maxAttempts: Settings.maxAttempts.optional(),
+      retryAfterMin: Settings.retryAfterMin.optional(),
+      status: zod_1.z.enum(["active", "paused"]).optional(),
+      archived: zod_1.z.literal(true).optional(),
+      mode: Dialing.mode.optional(),
+      pacing: Dialing.pacing.optional(),
+      maxAbandonPct: Dialing.maxAbandonPct.optional(),
+      ringSec: Dialing.ringSec.optional(),
+      callFrom: Dialing.callFrom.optional(),
+      callTo: Dialing.callTo.optional()
+    });
     var Outcome = zod_1.z.object({ disposition: zod_1.z.string().min(1).max(60), remark: zod_1.z.string().trim().max(2e3).optional(), durationSec: zod_1.z.number().int().min(0).max(36e3).optional(), followUpAt: zod_1.z.coerce.date().optional(), followUpNote: zod_1.z.string().trim().max(300).optional() });
     var CampaignsController = class CampaignsController {
       db;
@@ -184087,6 +184201,12 @@ var require_campaigns_controller2 = __commonJS({
               id: r.id,
               name: r.name,
               status: r.status,
+              mode: r.mode,
+              pacing: r.pacing,
+              maxAbandonPct: r.maxAbandonPct,
+              ringSec: r.ringSec,
+              callFrom: r.callFrom,
+              callTo: r.callTo,
               maxAttempts: r.maxAttempts,
               retryAfterMin: r.retryAfterMin,
               agentIds: r.agentIds,
@@ -184121,9 +184241,9 @@ var require_campaigns_controller2 = __commonJS({
             throw new common_12.BadRequestException({ code: "NO_LEADS", message: "No leads with a mobile number match this list" });
           if (leads.length > MAX_LEADS)
             throw new common_12.BadRequestException({ code: "TOO_MANY_LEADS", message: `A campaign can hold up to ${MAX_LEADS} leads. Narrow the list.` });
-          const c = await tx.callCampaign.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: ws, name: input.name, agentIds: [...new Set(input.agentIds)], maxAttempts: input.maxAttempts, retryAfterMin: input.retryAfterMin, filter: input.filter, createdById: (0, context_12.auth)().userId } });
+          const c = await tx.callCampaign.create({ data: { tenantId: (0, context_12.tenantId)(), workspaceId: ws, name: input.name, agentIds: [...new Set(input.agentIds)], maxAttempts: input.maxAttempts, retryAfterMin: input.retryAfterMin, mode: input.mode, pacing: input.pacing, maxAbandonPct: input.maxAbandonPct, ringSec: input.ringSec, callFrom: input.callFrom, callTo: input.callTo, filter: input.filter, createdById: (0, context_12.auth)().userId } });
           await tx.callCampaignItem.createMany({ data: leads.map((l, i) => ({ tenantId: (0, context_12.tenantId)(), campaignId: c.id, leadId: l.id, position: i })) });
-          await this.db.audit(tx, { workspaceId: ws, entity: "call_campaign", entityId: c.id, action: "campaign.created", newValue: { name: c.name, leads: leads.length, agents: c.agentIds.length } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "call_campaign", entityId: c.id, action: "campaign.created", newValue: { name: c.name, leads: leads.length, agents: c.agentIds.length, mode: c.mode } });
           return { id: c.id, leads: leads.length };
         });
       }
@@ -184134,13 +184254,17 @@ var require_campaigns_controller2 = __commonJS({
           this.assertManage(c.workspaceId);
           if (input.agentIds)
             await this.assertAgents(tx, c.workspaceId, input.agentIds);
+          if (!(0, shared_2.dialerHoursOk)(input.callFrom ?? c.callFrom, input.callTo ?? c.callTo))
+            throw new common_12.BadRequestException({ code: "BAD_HOURS", message: hoursMsg.message });
+          if (input.mode && input.mode !== c.mode && await tx.callCampaignItem.count({ where: { campaignId: id, status: "active" } }))
+            throw new common_12.BadRequestException({ code: "CALLS_OPEN", message: "Calls are open in this campaign. Pause it and let them finish before changing the mode." });
           if (input.status && c.status === "completed")
             throw new common_12.BadRequestException({ code: "CAMPAIGN_COMPLETED", message: "This campaign is already complete" });
           if (input.archived && await tx.callCampaignItem.count({ where: { campaignId: id, status: "active" } }))
             throw new common_12.BadRequestException({ code: "CALLS_OPEN", message: "Someone still has an open call in this campaign. Release it first." });
           const { archived, agentIds, ...rest } = input;
           await tx.callCampaign.update({ where: { id }, data: { ...rest, ...agentIds ? { agentIds: [...new Set(agentIds)] } : {}, ...archived ? { isArchived: true } : {} } });
-          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: id, action: archived ? "campaign.archived" : "campaign.updated", oldValue: { status: c.status, maxAttempts: c.maxAttempts, retryAfterMin: c.retryAfterMin }, newValue: input });
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: id, action: archived ? "campaign.archived" : "campaign.updated", oldValue: { status: c.status, mode: c.mode, maxAttempts: c.maxAttempts, retryAfterMin: c.retryAfterMin }, newValue: input });
           return { ok: true };
         });
       }
@@ -184171,6 +184295,8 @@ var require_campaigns_controller2 = __commonJS({
           await this.release(tx, open.id);
         if (c.status !== "active")
           return { item: null, reason: c.status, ...await this.progress(tx, id) };
+        if (c.mode === "predictive")
+          return { item: null, reason: "predictive", ...await this.progress(tx, id) };
         await tx.callCampaignItem.updateMany({ where: { campaignId: id, status: "active", dialedAt: null, lockedUntil: { lt: now } }, data: { status: "pending", agentId: null, lockedUntil: null, claimedAt: null } });
         const closedStages = await tx.leadStage.findMany({ where: { OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } });
         await tx.callCampaignItem.updateMany({ where: { campaignId: id, status: "pending", lead: { stageId: { in: closedStages.map((s) => s.id) } } }, data: { status: "closed" } });
@@ -184265,7 +184391,7 @@ var require_campaigns_controller2 = __commonJS({
           const [counts, calls, open, opts] = await Promise.all([
             tx.callCampaignItem.groupBy({ by: ["status"], where: { campaignId: id }, _count: true }),
             tx.call.findMany({ where: { campaignId: id }, select: { userId: true, answered: true, talkSec: true, disposition: true }, take: 5e4 }),
-            tx.callCampaignItem.findMany({ where: { campaignId: id, status: "active" }, include: { lead: { select: { customer: { select: { name: true } } } } }, orderBy: { claimedAt: "asc" } }),
+            tx.callCampaignItem.findMany({ where: { campaignId: id, status: "active", agentId: { not: null } }, include: { lead: { select: { customer: { select: { name: true } } } } }, orderBy: { claimedAt: "asc" } }),
             tx.workspaceOption.findMany({ where: { workspaceId: c.workspaceId, kind: "call_disposition" }, select: { value: true, label: true } })
           ]);
           const ids = [...new Set([...calls.map((x) => x.userId), ...open.map((x) => x.agentId)].filter(Boolean))];
@@ -184519,6 +184645,523 @@ var require_campaigns_controller2 = __commonJS({
       (0, auth_guard_1.RequireFeature)("module.crm"),
       __metadata2("design:paramtypes", [db_service_12.DbService])
     ], CampaignsController);
+  }
+});
+
+// apps/api/dist/modules/calling/dialer.js
+var require_dialer2 = __commonJS({
+  "apps/api/dist/modules/calling/dialer.js"(exports2) {
+    "use strict";
+    var __createBinding2 = exports2 && exports2.__createBinding || (Object.create ? (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m, k);
+      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m[k];
+    }));
+    var __setModuleDefault2 = exports2 && exports2.__setModuleDefault || (Object.create ? (function(o, v) {
+      Object.defineProperty(o, "default", { enumerable: true, value: v });
+    }) : function(o, v) {
+      o["default"] = v;
+    });
+    var __decorate2 = exports2 && exports2.__decorate || function(decorators, target, key, desc) {
+      var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+      if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+      else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+      return c > 3 && r && Object.defineProperty(target, key, r), r;
+    };
+    var __importStar2 = exports2 && exports2.__importStar || /* @__PURE__ */ (function() {
+      var ownKeys2 = function(o) {
+        ownKeys2 = Object.getOwnPropertyNames || function(o2) {
+          var ar = [];
+          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
+          return ar;
+        };
+        return ownKeys2(o);
+      };
+      return function(mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) {
+          for (var k = ownKeys2(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding2(result, mod, k[i]);
+        }
+        __setModuleDefault2(result, mod);
+        return result;
+      };
+    })();
+    var __metadata2 = exports2 && exports2.__metadata || function(k, v) {
+      if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    };
+    var __param2 = exports2 && exports2.__param || function(paramIndex, decorator) {
+      return function(target, key) {
+        decorator(target, key, paramIndex);
+      };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.DialerEventsController = exports2.DialerService = exports2.DialerController = void 0;
+    var common_12 = require_common();
+    var zod_1 = require_zod();
+    var shared_12 = require_dist6();
+    var db_service_12 = require_db_service();
+    var auth_guard_1 = require_auth_guard();
+    var context_12 = require_context();
+    var errors_1 = require_errors2();
+    var env_12 = require_env();
+    var scope_1 = require_scope();
+    var lead_ops_1 = require_lead_ops();
+    var consent_1 = require_consent();
+    var ssrf_1 = require_ssrf();
+    var sandbox_guard_1 = require_sandbox_guard();
+    var signed_1 = require_signed();
+    var live_1 = require_live();
+    var crypto_12 = require_crypto();
+    var integration_runtime_1 = require_integration_runtime();
+    var providers_1 = require_providers();
+    var anyHour = () => (0, env_12.isDevMode)() && process.env.DIALER_ANY_HOUR === "true";
+    var now0 = () => /* @__PURE__ */ new Date();
+    var open = (c) => anyHour() || (0, shared_12.dialerOpen)(c.callFrom, c.callTo);
+    async function todayStats(tx, campaignId) {
+      const rows = await tx.dialerAttempt.groupBy({ by: ["status"], where: { campaignId, startedAt: { gte: (0, shared_12.agentDayStart)() } }, _count: true });
+      const n = (s) => rows.find((r) => r.status === s)?._count ?? 0;
+      const ended = rows.filter((r) => r.status !== "dialing").reduce((a, r) => a + r._count, 0);
+      return { dialing: n("dialing"), connected: n("connected"), abandoned: n("abandoned"), answered: n("connected") + n("abandoned"), attempts: ended, noAnswer: n("no_answer") + n("busy") + n("failed") };
+    }
+    var Setting = zod_1.z.object({ url: zod_1.z.string().trim().url().max(500).nullable(), key: zod_1.z.string().trim().min(16).max(300).optional(), fromNumber: zod_1.z.string().trim().max(20).nullable().default(null), isEnabled: zod_1.z.boolean() }).strict();
+    var DialerController = class DialerController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      settings() {
+        return this.db.tenant(async (tx) => {
+          const s = await tx.dialerSetting.findFirst();
+          return { url: s?.url ?? null, hasKey: !!s?.keyEnc, fromNumber: s?.fromNumber ?? null, isEnabled: s?.isEnabled ?? false };
+        });
+      }
+      /** The provider's endpoint and key (stored encrypted, never shown again). The key also signs the provider's call events. */
+      async save(body) {
+        const input = (0, errors_1.parse)(Setting, body);
+        if (input.url) {
+          if (!input.url.startsWith("https://") && !(0, env_12.isDevMode)())
+            throw new common_12.BadRequestException({ code: "HTTPS_ONLY", message: "The dialer endpoint must use https" });
+          await (0, ssrf_1.assertPublicUrl)(input.url).catch(() => {
+            throw new common_12.BadRequestException({ code: "URL_NOT_ALLOWED", message: "That address cannot be used" });
+          });
+        }
+        if (input.fromNumber && !/^\+?[0-9]{6,15}$/.test(input.fromNumber))
+          throw new common_12.BadRequestException({ code: "BAD_NUMBER", message: "Caller number: digits only, with country code" });
+        return this.db.tenant(async (tx) => {
+          const old = await tx.dialerSetting.findFirst();
+          const hasKey = !!(input.key || old?.keyEnc);
+          if (input.isEnabled && (!input.url || !hasKey))
+            throw new common_12.BadRequestException({ code: "DIALER_INCOMPLETE", message: "Add the endpoint and the key before switching the dialer on" });
+          const data = { url: input.url, fromNumber: input.fromNumber, isEnabled: input.isEnabled, updatedById: (0, context_12.auth)().userId, ...input.key ? { keyEnc: (0, crypto_12.encrypt)(input.key) } : {} };
+          const s = old ? await tx.dialerSetting.update({ where: { id: old.id }, data }) : await tx.dialerSetting.create({ data: { tenantId: (0, context_12.tenantId)(), ...data } });
+          if (!s.isEnabled)
+            await tx.dialerAgent.updateMany({ where: { status: "ready" }, data: { status: "paused" } });
+          await this.db.audit(tx, { entity: "dialer", entityId: s.id, action: "dialer.settings_saved", newValue: { url: s.url, fromNumber: s.fromNumber, isEnabled: s.isEnabled, key: input.key ? "changed" : "unchanged" } });
+          return { url: s.url, hasKey: !!s.keyEnc, fromNumber: s.fromNumber, isEnabled: s.isEnabled };
+        });
+      }
+      /** Start taking calls on a predictive campaign (or come back from a pause). */
+      start(id) {
+        (0, integration_runtime_1.rateLimit)(`dialer-start:${(0, context_12.auth)().userId}`, 30);
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_12.auth)().userId;
+          const c = await tx.callCampaign.findUnique({ where: { id } });
+          if (!c || c.isArchived || !(0, context_12.auth)().accessibleWorkspaceIds.includes(c.workspaceId))
+            throw new common_12.NotFoundException({ code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found" });
+          if (!c.agentIds.includes(me))
+            throw new common_12.ForbiddenException({ code: "NOT_ON_CAMPAIGN", message: "You are not a caller on this campaign" });
+          if (c.mode !== "predictive")
+            throw new common_12.BadRequestException({ code: "NOT_PREDICTIVE", message: "This campaign dials one lead at a time" });
+          if (c.status !== "active")
+            throw new common_12.BadRequestException({ code: "CAMPAIGN_NOT_ACTIVE", message: "This campaign is not running" });
+          const s = await tx.dialerSetting.findFirst();
+          if (!s?.isEnabled || !s.url || !s.keyEnc)
+            throw new common_12.BadRequestException({ code: "DIALER_OFF", message: "Predictive dialing is not set up. An admin can add the dialer account under Calling campaigns." });
+          const user = await tx.user.findUnique({ where: { id: me }, select: { mobile: true } });
+          if (!user?.mobile)
+            throw new common_12.BadRequestException({ code: "NO_MOBILE", message: "Add your mobile number in My profile: answered calls are connected to it." });
+          const openItem = await tx.callCampaignItem.findFirst({ where: { agentId: me, status: "active", dialedAt: { not: null } }, select: { id: true } });
+          if (openItem)
+            throw new common_12.ConflictException({ code: "OUTCOME_REQUIRED", message: "Save the outcome of your open call first" });
+          await tx.callCampaignItem.updateMany({ where: { agentId: me, status: "active", dialedAt: null }, data: { status: "pending", agentId: null, claimedAt: null, lockedUntil: null, nextAt: now0() } });
+          const cur = await tx.dialerAgent.findFirst({ where: { agentId: me } });
+          if (cur && (cur.status === "on_call" || cur.status === "wrap"))
+            throw new common_12.ConflictException({ code: "ON_CALL", message: "Finish your current call first" });
+          const now = /* @__PURE__ */ new Date();
+          if (cur)
+            await tx.dialerAgent.update({ where: { id: cur.id }, data: { campaignId: id, status: "ready", since: now, seenAt: now, attemptId: null } });
+          else
+            await tx.dialerAgent.create({ data: { tenantId: (0, context_12.tenantId)(), campaignId: id, agentId: me, status: "ready", since: now, seenAt: now } });
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call_campaign", entityId: id, action: "dialer.started" });
+          return { status: "ready", hoursOpen: open(c), callFrom: c.callFrom, callTo: c.callTo };
+        });
+      }
+      pause() {
+        return this.db.tenant(async (tx) => {
+          const r = await tx.dialerAgent.updateMany({ where: { agentId: (0, context_12.auth)().userId, status: "ready" }, data: { status: "paused", since: /* @__PURE__ */ new Date() } });
+          return { ok: true, paused: r.count > 0 };
+        });
+      }
+      /** The caller's screen checks in every few seconds; an outcome saved after a call puts the caller back to waiting. */
+      me() {
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_12.auth)().userId;
+          const a = await tx.dialerAgent.findFirst({ where: { agentId: me } });
+          if (!a)
+            return { status: null };
+          const now = /* @__PURE__ */ new Date();
+          let status = a.status;
+          if (status === "wrap") {
+            const pending = await tx.callCampaignItem.count({ where: { agentId: me, status: "active" } });
+            if (!pending) {
+              status = "ready";
+              await tx.dialerAgent.update({ where: { id: a.id }, data: { status, since: now, attemptId: null } });
+            }
+          }
+          await tx.dialerAgent.update({ where: { id: a.id }, data: { seenAt: now } });
+          const c = await tx.callCampaign.findUnique({ where: { id: a.campaignId }, select: { id: true, name: true, status: true, callFrom: true, callTo: true } });
+          const stats = c ? await todayStats(tx, c.id) : null;
+          const ready = c ? await tx.dialerAgent.count({ where: { campaignId: c.id, status: "ready", seenAt: { gte: new Date(Date.now() - shared_12.DIALER_LIMITS.agentTimeoutMs) } } }) : 0;
+          return { status, label: shared_12.DIALER_AGENT_STATUS[status] ?? status, since: a.since, campaign: c ? { ...c, hoursOpen: open(c) } : null, waiting: ready, ringing: stats?.dialing ?? 0 };
+        });
+      }
+      /** Live view for the campaign's managers: callers, lines ringing, answer and abandon rates today. */
+      liveView(id) {
+        return this.db.tenant(async (tx) => {
+          const c = await tx.callCampaign.findUnique({ where: { id } });
+          if (!c || !(0, context_12.auth)().accessibleWorkspaceIds.includes(c.workspaceId))
+            throw new common_12.NotFoundException({ code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found" });
+          const s = (0, context_12.auth)().permissions["crm.campaign.manage"];
+          if (!(s === "ORGANIZATION" || (0, context_12.auth)().workspaceId === c.workspaceId))
+            throw new common_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can see this" });
+          const [agents, stats] = await Promise.all([tx.dialerAgent.findMany({ where: { campaignId: id } }), todayStats(tx, id)]);
+          const people = await tx.user.findMany({ where: { id: { in: agents.map((a) => a.agentId) } }, select: { id: true, name: true } });
+          const fresh = (a) => Date.now() - a.seenAt.getTime() < shared_12.DIALER_LIMITS.agentTimeoutMs;
+          const ready = agents.filter((a) => a.status === "ready" && fresh(a)).length;
+          const pace = (0, shared_12.linesToDial)({ ready, dialing: stats.dialing, pacing: c.pacing, answered: stats.answered, attempts: stats.attempts, abandoned: stats.abandoned, maxAbandonPct: c.maxAbandonPct });
+          return {
+            mode: c.mode,
+            pacing: c.pacing,
+            maxAbandonPct: c.maxAbandonPct,
+            hoursOpen: open(c),
+            callFrom: c.callFrom,
+            callTo: c.callTo,
+            today: { ...stats, abandonPct: (0, shared_12.abandonPct)(stats.answered, stats.abandoned), answerPct: stats.attempts ? Math.round(stats.answered / stats.attempts * 100) : 0 },
+            linesPerCaller: pace.perAgent,
+            safe: pace.safe,
+            agents: agents.map((a) => ({ name: people.find((p) => p.id === a.agentId)?.name ?? "\u2014", status: fresh(a) || a.status !== "ready" ? a.status : "away", since: a.since }))
+          };
+        });
+      }
+    };
+    exports2.DialerController = DialerController;
+    __decorate2([
+      (0, common_12.Get)("dialer/settings"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], DialerController.prototype, "settings", null);
+    __decorate2([
+      (0, common_12.Put)("dialer/settings"),
+      (0, auth_guard_1.RequirePermission)("integrations.manage", "ORGANIZATION"),
+      __param2(0, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [Object]),
+      __metadata2("design:returntype", Promise)
+    ], DialerController.prototype, "save", null);
+    __decorate2([
+      (0, common_12.Post)("call-campaigns/:id/dialer/start"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("crm.lead.update"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], DialerController.prototype, "start", null);
+    __decorate2([
+      (0, common_12.Post)("dialer/pause"),
+      (0, common_12.HttpCode)(200),
+      (0, auth_guard_1.RequirePermission)("crm.lead.update"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], DialerController.prototype, "pause", null);
+    __decorate2([
+      (0, common_12.Get)("dialer/me"),
+      (0, auth_guard_1.RequirePermission)("crm.lead.update"),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", []),
+      __metadata2("design:returntype", void 0)
+    ], DialerController.prototype, "me", null);
+    __decorate2([
+      (0, common_12.Get)("call-campaigns/:id/dialer"),
+      (0, auth_guard_1.RequirePermission)("crm.campaign.manage"),
+      __param2(0, (0, common_12.Param)("id", common_12.ParseUUIDPipe)),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String]),
+      __metadata2("design:returntype", void 0)
+    ], DialerController.prototype, "liveView", null);
+    exports2.DialerController = DialerController = __decorate2([
+      (0, common_12.Controller)("api/v1"),
+      (0, auth_guard_1.RequireFeature)("module.crm"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], DialerController);
+    var DialerService = class DialerService {
+      db;
+      log = new common_12.Logger("Dialer");
+      timer = null;
+      busy = false;
+      constructor(db) {
+        this.db = db;
+      }
+      onModuleInit() {
+        if (process.env.DIALER_DISABLED === "true")
+          return;
+        this.timer = setInterval(() => void this.tick(), Number(process.env.DIALER_TICK_MS ?? 2e3));
+      }
+      onModuleDestroy() {
+        if (this.timer)
+          clearInterval(this.timer);
+      }
+      async tick() {
+        if (this.busy)
+          return;
+        this.busy = true;
+        try {
+          const now = Date.now();
+          await this.db.platform.dialerAgent.updateMany({ where: { status: "ready", seenAt: { lt: new Date(now - shared_12.DIALER_LIMITS.agentTimeoutMs) } }, data: { status: "paused", since: /* @__PURE__ */ new Date() } });
+          const lost = await this.db.platform.dialerAttempt.findMany({ where: { status: "dialing", startedAt: { lt: new Date(now - 12e4) } }, select: { id: true, tenantId: true } });
+          for (const l of lost)
+            await this.withTenant(l.tenantId, () => this.db.tenant((tx) => finishAttempt(tx, l.id, "failed", 0, "No report from the dialer")));
+          const groups = await this.db.platform.dialerAgent.groupBy({ by: ["tenantId", "campaignId"], where: { status: "ready" }, _count: true });
+          for (const g of groups)
+            await this.withTenant(g.tenantId, (t) => this.dialFor(t, g.campaignId)).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+        } finally {
+          this.busy = false;
+        }
+      }
+      async withTenant(id, fn) {
+        const t = await this.db.platform.tenant.findUnique({ where: { id }, select: { id: true, slug: true, name: true, status: true } });
+        if (!t || !shared_12.LIVE_TENANT_STATUSES.includes(t.status))
+          return null;
+        return context_12.contextStore.run({ traceId: `dialer-${Date.now()}`, ip: null, tenant: t }, () => fn(t));
+      }
+      async dialFor(t, campaignId) {
+        if (await (0, sandbox_guard_1.isSandbox)(this.db.platform, t.id))
+          return;
+        const plan = await this.db.tenant(async (tx) => {
+          const [c, s] = await Promise.all([tx.callCampaign.findUnique({ where: { id: campaignId } }), tx.dialerSetting.findFirst()]);
+          if (!c || c.mode !== "predictive" || c.status !== "active" || c.isArchived || !s?.isEnabled || !s.url || !s.keyEnc || !open(c))
+            return null;
+          const agents = await tx.dialerAgent.findMany({ where: { campaignId, status: "ready" } });
+          const stats = await todayStats(tx, campaignId);
+          const pace = (0, shared_12.linesToDial)({ ready: agents.length, dialing: stats.dialing, pacing: c.pacing, answered: stats.answered, attempts: stats.attempts, abandoned: stats.abandoned, maxAbandonPct: c.maxAbandonPct });
+          if (!pace.lines)
+            return null;
+          const items = await this.claim(tx, c, agents.map((a) => a.agentId), pace.lines);
+          return { c, s, items };
+        });
+        if (!plan)
+          return;
+        for (const it of plan.items)
+          await this.place(t, plan.c, plan.s.url, (0, crypto_12.decrypt)(plan.s.keyEnc), plan.s.fromNumber, it);
+      }
+      /** Leads to ring: only ones at least one waiting caller may work on (a campaign never widens access). */
+      async claim(tx, c, agentIds, max) {
+        const now = /* @__PURE__ */ new Date();
+        const closed = await tx.leadStage.findMany({ where: { OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } });
+        await tx.callCampaignItem.updateMany({ where: { campaignId: c.id, status: "pending", lead: { stageId: { in: closed.map((s) => s.id) } } }, data: { status: "closed" } });
+        const owners = await this.reach(tx, c.workspaceId, agentIds);
+        const out = [];
+        const cands = await tx.callCampaignItem.findMany({ where: { campaignId: c.id, status: "pending", nextAt: { lte: now }, lead: { AND: [owners, { customer: { mobile: { not: null } } }] } }, orderBy: { position: "asc" }, take: max * 3, include: { lead: { select: { customerId: true, customer: { select: { mobile: true } } } } } });
+        for (const x of cands) {
+          if (out.length >= max)
+            break;
+          const consent = await (0, consent_1.currentConsent)(tx, x.lead.customerId);
+          if (consent.current.call?.granted === false || consent.current.marketing?.granted === false) {
+            await tx.callCampaignItem.update({ where: { id: x.id }, data: { status: "closed" } });
+            continue;
+          }
+          const got = await tx.callCampaignItem.updateMany({ where: { id: x.id, status: "pending" }, data: { status: "active", agentId: null, claimedAt: now, lockedUntil: new Date(now.getTime() + 5 * 6e4), dialedAt: null } });
+          if (got.count)
+            out.push({ itemId: x.id, leadId: x.leadId, phone: x.lead.customer.mobile, attempts: x.attempts });
+        }
+        if (!out.length && !cands.length) {
+          const left = await tx.callCampaignItem.count({ where: { campaignId: c.id, status: { in: ["pending", "active"] } } });
+          if (!left)
+            await tx.callCampaign.updateMany({ where: { id: c.id, status: "active" }, data: { status: "completed" } });
+        }
+        return out;
+      }
+      /** Leads any of these callers may change (their own data scope for crm.lead.update in this business line). */
+      async reach(tx, workspaceId, agentIds) {
+        const { authFor } = await Promise.resolve().then(() => __importStar2(require_auth_for()));
+        const { asWorkspace } = await Promise.resolve().then(() => __importStar2(require_per_workspace()));
+        const ors = [];
+        for (const id of agentIds) {
+          const a = asWorkspace(await authFor(this.db, (0, context_12.ctx)().tenant, id), workspaceId);
+          if (!a.permissions["crm.lead.update"])
+            continue;
+          const base = (0, context_12.ctx)().auth;
+          (0, context_12.ctx)().auth = a;
+          try {
+            ors.push(await (0, scope_1.scopeFilter)(tx, "crm.lead.update"));
+          } finally {
+            (0, context_12.ctx)().auth = base;
+          }
+        }
+        return ors.length ? { OR: ors } : { id: "__none__" };
+      }
+      async place(t, c, url, key, from, it) {
+        const a = await this.db.tenant((tx) => tx.dialerAttempt.create({ data: { tenantId: t.id, campaignId: c.id, itemId: it.itemId, leadId: it.leadId, phone: it.phone } }));
+        const body = JSON.stringify({ attemptId: a.id, to: it.phone, from, ringSec: c.ringSec, eventUrl: `${(0, providers_1.apiBase)()}/public/dialer/${t.slug}/${a.id}` });
+        try {
+          const res = await (0, ssrf_1.publicFetch)(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "X-UBOS-Signature": (0, signed_1.signBody)(key, body), "User-Agent": "UBOS-Dialer/1.0" }, body, signal: AbortSignal.timeout(8e3), redirect: "error" });
+          if (!res.ok)
+            throw new Error(`provider answered ${res.status}`);
+          const r = await res.json().catch(() => ({}));
+          if (typeof r.id === "string")
+            await this.db.tenant((tx) => tx.dialerAttempt.update({ where: { id: a.id }, data: { providerCallId: r.id } }));
+        } catch (e) {
+          await this.db.tenant((tx) => finishAttempt(tx, a.id, "failed", 0, (e instanceof Error ? e.message : String(e)).slice(0, 200)));
+        }
+      }
+    };
+    exports2.DialerService = DialerService;
+    exports2.DialerService = DialerService = __decorate2([
+      (0, common_12.Injectable)(),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], DialerService);
+    async function finishAttempt(tx, id, status, talkSec, error) {
+      const got = await tx.dialerAttempt.updateMany({ where: { id, status: "dialing" }, data: { status, endedAt: /* @__PURE__ */ new Date(), talkSec, error } });
+      if (!got.count)
+        return false;
+      const a = await tx.dialerAttempt.findUniqueOrThrow({ where: { id } });
+      const item = await tx.callCampaignItem.findUnique({ where: { id: a.itemId }, include: { campaign: true } });
+      if (item && item.status === "active" && !item.agentId) {
+        const next = (0, shared_12.afterAttempt)(status, item.attempts, item.campaign.maxAttempts, item.campaign.retryAfterMin);
+        await tx.callCampaignItem.update({ where: { id: item.id }, data: { status: next.status, attempts: next.attempts, nextAt: next.nextAt, lastAt: /* @__PURE__ */ new Date(), connected: false, lockedUntil: null, claimedAt: null } });
+      }
+      return true;
+    }
+    var Event = zod_1.z.object({
+      event: zod_1.z.enum(["answered", "ended"]),
+      status: zod_1.z.enum(["completed", "no_answer", "busy", "failed"]).optional(),
+      talkSec: zod_1.z.number().int().min(0).max(36e3).optional()
+    });
+    var DialerEventsController = class DialerEventsController {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async event(org, id, req, sig, body) {
+        if (!/^[0-9a-f-]{36}$/.test(id))
+          throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`dialer-ip:${(0, context_12.ctx)().ip ?? "unknown"}`, 600);
+          const found = await this.db.tenant(async (tx) => ({ a: await tx.dialerAttempt.findUnique({ where: { id } }), s: await tx.dialerSetting.findFirst({ select: { keyEnc: true } }) }));
+          if (!found.a || !found.s?.keyEnc)
+            throw new common_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+          if (!(0, signed_1.verifySigned)((0, crypto_12.decrypt)(found.s.keyEnc), req.rawBody ?? Buffer.alloc(0), sig))
+            throw new common_12.UnauthorizedException({ code: "BAD_SIGNATURE", message: "Signature does not match" });
+          const e = Event.safeParse(body);
+          if (!e.success)
+            throw new common_12.BadRequestException({ code: "BAD_EVENT", message: "Event not valid" });
+          return e.data.event === "answered" ? this.answered(t, id) : this.ended(id, e.data.status ?? "completed", e.data.talkSec ?? 0);
+        });
+      }
+      async answered(t, id) {
+        const r = await this.db.tenant(async (tx) => {
+          const a = await tx.dialerAttempt.findUniqueOrThrow({ where: { id } });
+          if (a.status !== "dialing" || a.answeredAt)
+            return { action: "hangup", repeat: true };
+          const now = /* @__PURE__ */ new Date();
+          await tx.dialerAttempt.update({ where: { id }, data: { answeredAt: now } });
+          const fresh = new Date(now.getTime() - shared_12.DIALER_LIMITS.agentTimeoutMs);
+          const waiting = await tx.dialerAgent.findMany({ where: { campaignId: a.campaignId, status: "ready", seenAt: { gte: fresh } } });
+          for (let left = [...waiting]; left.length; ) {
+            const ag = (0, shared_12.pickAgent)(left);
+            left = left.filter((x) => x.id !== ag.id);
+            const got = await tx.dialerAgent.updateMany({ where: { id: ag.id, status: "ready" }, data: { status: "on_call", since: now, attemptId: id } });
+            if (!got.count)
+              continue;
+            const [user, lead, c] = await Promise.all([
+              tx.user.findUnique({ where: { id: ag.agentId }, select: { id: true, name: true, mobile: true, isActive: true } }),
+              tx.lead.findUnique({ where: { id: a.leadId } }),
+              tx.callCampaign.findUnique({ where: { id: a.campaignId }, select: { id: true } })
+            ]);
+            const busy = await tx.callCampaignItem.count({ where: { agentId: ag.agentId, status: "active" } });
+            if (busy || !user?.isActive || !user.mobile || !lead || !c) {
+              await tx.dialerAgent.update({ where: { id: ag.id }, data: { status: "paused", attemptId: null } });
+              continue;
+            }
+            const item = await tx.callCampaignItem.updateMany({ where: { id: a.itemId, status: "active", agentId: null }, data: { agentId: user.id, claimedAt: now, dialedAt: now, lockedUntil: null } });
+            if (!item.count) {
+              await tx.dialerAgent.update({ where: { id: ag.id }, data: { status: "ready", attemptId: null } });
+              await tx.dialerAttempt.update({ where: { id }, data: { status: "failed", endedAt: now, error: "Lead left the queue" } });
+              return { action: "hangup", repeat: true };
+            }
+            const act = await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, user.id, { type: "call", connected: true, remark: "Predictive dialer call" }) });
+            const call = await tx.call.create({ data: { tenantId: t.id, externalId: `dialer:${id}`, channel: "cloud", provider: "dialer", direction: "outbound", phone: a.phone, userId: user.id, workspaceId: lead.workspaceId, leadId: lead.id, customerId: lead.customerId, activityId: act.id, startedAt: now, answered: true, campaignId: a.campaignId } });
+            await tx.dialerAttempt.update({ where: { id }, data: { status: "connected", agentId: user.id, callId: call.id } });
+            return { action: "connect", to: user.mobile, agentName: user.name, agentId: user.id, leadId: lead.id, callId: call.id };
+          }
+          await finishAttempt(tx, id, "abandoned", 0, "Answered, no caller free");
+          return { action: "hangup", repeat: false };
+        });
+        if (r.action === "connect") {
+          live_1.live.publish(t.id, { type: "call.logged", userId: r.agentId, leadId: r.leadId, callId: r.callId });
+          return { action: "connect", to: r.to, agentName: r.agentName };
+        }
+        return { action: "hangup", message: r.repeat ? null : "Sorry, all our team members are busy. We will call you back shortly." };
+      }
+      async ended(id, status, talkSec) {
+        return this.db.tenant(async (tx) => {
+          const a = await tx.dialerAttempt.findUniqueOrThrow({ where: { id } });
+          if (a.endedAt)
+            return { ok: true, duplicate: true };
+          if (a.status === "connected") {
+            await tx.dialerAttempt.update({ where: { id }, data: { endedAt: /* @__PURE__ */ new Date(), talkSec } });
+            if (a.callId) {
+              const call = await tx.call.update({ where: { id: a.callId }, data: { talkSec } });
+              if (call.activityId)
+                await tx.leadActivity.update({ where: { id: call.activityId }, data: { durationSec: talkSec } });
+            }
+            await tx.dialerAgent.updateMany({ where: { attemptId: id, status: "on_call" }, data: { status: "wrap", since: /* @__PURE__ */ new Date() } });
+            return { ok: true };
+          }
+          await finishAttempt(tx, id, status === "completed" ? "failed" : status, talkSec, null);
+          return { ok: true };
+        });
+      }
+    };
+    exports2.DialerEventsController = DialerEventsController;
+    __decorate2([
+      (0, common_12.Post)(),
+      (0, common_12.HttpCode)(200),
+      __param2(0, (0, common_12.Param)("org")),
+      __param2(1, (0, common_12.Param)("id")),
+      __param2(2, (0, common_12.Req)()),
+      __param2(3, (0, common_12.Headers)("x-ubos-signature")),
+      __param2(4, (0, common_12.Body)()),
+      __metadata2("design:type", Function),
+      __metadata2("design:paramtypes", [String, String, Object, Object, Object]),
+      __metadata2("design:returntype", Promise)
+    ], DialerEventsController.prototype, "event", null);
+    exports2.DialerEventsController = DialerEventsController = __decorate2([
+      (0, common_12.Controller)("public/dialer/:org/:id"),
+      __metadata2("design:paramtypes", [db_service_12.DbService])
+    ], DialerEventsController);
   }
 });
 
@@ -187334,6 +187977,7 @@ var require_app_module = __commonJS({
     var tickets_controller_1 = require_tickets_controller();
     var kb_controller_1 = require_kb_controller();
     var campaigns_controller_2 = require_campaigns_controller2();
+    var dialer_1 = require_dialer2();
     var mobile_controller_1 = require_mobile_controller();
     var mobile_crm_1 = require_mobile_crm();
     var calling_service_1 = require_calling_service();
@@ -187495,6 +188139,8 @@ var require_app_module = __commonJS({
           public_controller_1.PublicApiController,
           calls_controller_1.CallsController,
           campaigns_controller_2.CampaignsController,
+          dialer_1.DialerController,
+          dialer_1.DialerEventsController,
           tickets_controller_1.TicketsController,
           kb_controller_1.KbController,
           mobile_controller_1.MobileController,
@@ -187515,6 +188161,7 @@ var require_app_module = __commonJS({
           sandbox_controller_1.SandboxSweeper,
           agent_runner_1.AgentRunner,
           voice_agent_1.VoiceDialer,
+          dialer_1.DialerService,
           billing_lifecycle_1.BillingLifecycle,
           automations_controller_1.ReportScheduleRunner,
           accounting_service_1.AccountingService,

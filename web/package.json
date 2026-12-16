@@ -93,7 +93,8 @@
     "verify:journeys": "node scripts/verify-journeys.mjs",
     "verify:sandbox": "node scripts/verify-sandbox.mjs",
     "verify:marketplace": "node scripts/verify-marketplace.mjs",
-    "verify:agents": "node scripts/verify-agents.mjs"
+    "verify:agents": "node scripts/verify-agents.mjs",
+    "verify:dialer": "node scripts/verify-dialer.mjs"
   },
   "engines": {
     "node": ">=20"
