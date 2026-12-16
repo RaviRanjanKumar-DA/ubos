@@ -2,7 +2,7 @@
 // ledger, orders from products and from quotes, reservation on confirm (all or nothing, safe under parallel confirms),
 // part dispatches with tracking, delivery, returns, cancel, invoice from order, low-stock alerts, data scope per
 // person, other organizations, and CSV safety.
-// Usage: npm run verify:orders   (API running, fresh seed)
+// Usage: yarn verify:orders   (API running, fresh seed)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

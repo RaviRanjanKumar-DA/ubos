@@ -20,3 +20,7 @@ packages/database/prisma/schema.cpanel.prisma
 
 # Browser extension zip (scripts/build-extension.mjs, made at web build)
 apps/web/public/downloads/
+
+# Yarn (Corepack downloads Yarn itself; only yarn.lock and .yarnrc.yml are committed)
+.yarn/*
+.pnp.*

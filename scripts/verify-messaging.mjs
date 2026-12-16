@@ -1,6 +1,6 @@
 // End-to-end checks for slice 2.4 (SMS & email): templates and their rules, sending through a URL-pattern gateway and
 // MSG91, delivery reports, email with unsubscribe, opt-outs, bulk sends, scope. A local server plays the SMS gateway;
-// emails land in Mailpit. Usage: npm run verify:messaging   (API + Mailpit running, freshly seeded)
+// emails land in Mailpit. Usage: yarn verify:messaging   (API + Mailpit running, freshly seeded)
 
 import { createServer } from 'node:http';
 

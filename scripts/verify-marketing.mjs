@@ -2,7 +2,7 @@
 // (opt-outs, missing emails, repeats skipped), test send, sending with tracking (open pixel, signed click redirect with
 // UTM, one-click unsubscribe header and page), report, automation on click, schedule / cancel, best time, landing
 // pages (publish rules, views, enquiries with attribution through the web form), permissions, isolation, audit.
-// Usage: npm run verify:marketing   (API running with CAMPAIGN_TICK_MS=1500, freshly seeded, Mailpit on :8025)
+// Usage: yarn verify:marketing   (API running with CAMPAIGN_TICK_MS=1500, freshly seeded, Mailpit on :8025)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

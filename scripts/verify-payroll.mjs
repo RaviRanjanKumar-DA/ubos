@@ -2,7 +2,7 @@
 // unpaid leave or from the attendance register, PF / ESI / professional tax, maker-checker approval, frozen months,
 // hold, the bank transfer file (approvers only, audited, formula-safe), registers, employee self-service payslips,
 // and who can see salaries (nobody without a payroll permission, no other organization).
-// Usage: npm run verify:payroll   (API running, fresh seed)
+// Usage: yarn verify:payroll   (API running, fresh seed)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

@@ -22,7 +22,7 @@ suspected leak.
    `ENCRYPTION_KEYS_OLD` and restart again. Keep a copy of the old key offline until the next backup cycle,
    because older backups are still encrypted with it.
 
-`npm run verify:keys` tests the whole cycle on a development machine.
+`yarn verify:keys` tests the whole cycle on a development machine.
 
 ## Backups and restore drills
 

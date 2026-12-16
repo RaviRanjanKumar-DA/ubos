@@ -1,6 +1,6 @@
 // End-to-end checks for slice 4.2: deleting and restoring leads, the Deleted leads report, the Excel round trip,
 // bulk task upload (IST dates) and bulk task cancel.
-// Usage: npm run verify:bulk   (API running, freshly seeded; run `npm run db:seed` afterwards).
+// Usage: yarn verify:bulk   (API running, freshly seeded; run `yarn db:seed` afterwards).
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password
 let failures = 0;

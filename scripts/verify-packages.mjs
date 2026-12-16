@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.5: product gallery, course and software access with validity, renewal leads.
-// Usage: npm run verify:packages   (API running, freshly seeded, Mailpit on; run `npm run db:seed` afterwards).
+// Usage: yarn verify:packages   (API running, freshly seeded, Mailpit on; run `yarn db:seed` afterwards).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

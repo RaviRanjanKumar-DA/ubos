@@ -1,7 +1,7 @@
 // End-to-end checks for Phase 1.7: inbound webhooks with field mapping and duplicate rules (Website/API, IndiaMART),
 // event log and replay, public API with scoped keys, outgoing signed webhooks with retries, hosted web forms, and
 // Google Sheets sync. A small local server stands in for the other side (webhook receiver and the published sheet).
-// Usage: npm run verify:integrations   (API running, freshly seeded; run `npm run db:seed` afterwards)
+// Usage: yarn verify:integrations   (API running, freshly seeded; run `yarn db:seed` afterwards)
 
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';

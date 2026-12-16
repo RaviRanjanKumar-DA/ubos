@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.2 (languages): the language list, a person's own screen language, the organization
 // default (admins only), a customer's message language, SMS/email templates in several languages, and sending the
 // version in the customer's language (email lands in Mailpit). Screen translations themselves: unit tests + screenshots.
-// Usage: npm run verify:languages   (API + Mailpit running, seeded)
+// Usage: yarn verify:languages   (API + Mailpit running, seeded)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

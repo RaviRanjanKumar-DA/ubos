@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.8a: self-serve trial signup, the trial and renewal lifecycle (grace, expired, paid), reminders, usage.
-// Usage: npm run verify:billing   (API running, freshly seeded, Mailpit on :8025; run `npm run db:seed` afterwards).
+// Usage: yarn verify:billing   (API running, freshly seeded, Mailpit on :8025; run `yarn db:seed` afterwards).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

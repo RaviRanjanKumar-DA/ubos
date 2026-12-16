@@ -1,6 +1,6 @@
 // End-to-end checks for slice 2.3 (WhatsApp): Meta's webhook check and signatures, new chats → leads, resends stored once,
 // inbox visibility, 24-hour rule, delivery statuses, STOP / START, templates, broadcasts, provider failures, live events.
-// A local server plays Meta's Graph API. Usage: npm run verify:whatsapp   (API running, freshly seeded)
+// A local server plays Meta's Graph API. Usage: yarn verify:whatsapp   (API running, freshly seeded)
 
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';

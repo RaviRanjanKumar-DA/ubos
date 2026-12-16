@@ -2,7 +2,7 @@
 // with the lead page's rules (scope, permissions, field-level security, custom-field validation, stage and status
 // lists, eligible owners, unique mobiles), per-cell errors that never stop other cells, customer grid, saved grid
 // views (columns, frozen, group by, widths), journey and audit, isolation.
-// Usage: npm run verify:grid   (API running, freshly seeded)
+// Usage: yarn verify:grid   (API running, freshly seeded)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

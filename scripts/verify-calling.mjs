@@ -2,7 +2,7 @@
 // idempotency and edits, reconcile, resumable recording upload), unmatched / unknown callers, recordings with permission
 // and audit, retention, dialing from the web, CallerDesk webhooks and click-to-call, manual calls in the log, live
 // updates. The phone app and CallerDesk are simulated (a local server plays CallerDesk).
-// Usage: npm run verify:calling   (API running, freshly seeded; run `npm run db:seed` afterwards)
+// Usage: yarn verify:calling   (API running, freshly seeded; run `yarn db:seed` afterwards)
 
 import { createServer } from 'node:http';
 

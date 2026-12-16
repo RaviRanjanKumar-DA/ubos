@@ -1,7 +1,7 @@
 // End-to-end checks for Phase 1.5d: products & price lists, quotes with discount approval, process templates after a sale
 // (steps, owners, forms, gates, step access, lock / unlock, send back, sign-off), payments and payment rules, lead team,
 // accepting-new-leads switch, temporary cover, rating and the process report.
-// Usage: npm run verify:process   (API running, freshly seeded; run `npm run db:seed` afterwards)
+// Usage: yarn verify:process   (API running, freshly seeded; run `yarn db:seed` afterwards)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

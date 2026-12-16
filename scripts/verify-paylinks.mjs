@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.2: Razorpay payment links, signed webhooks, receipts. A local server plays Razorpay on :4597, so a real test account must still be checked.
-// Usage: npm run verify:paylinks   (API running, freshly seeded; run `npm run db:seed` afterwards).
+// Usage: yarn verify:paylinks   (API running, freshly seeded; run `yarn db:seed` afterwards).
 
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';

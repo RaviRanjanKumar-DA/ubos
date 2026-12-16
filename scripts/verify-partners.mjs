@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.3 (partner and dealer portal): partners and their rules, invitation and code sign-in
 // (Mailpit), registering leads (business lines, duplicates, channel manager), what a partner sees, commission on a
 // won lead, approve / pay / cancel, linking a lead by hand, channel sales report, permissions, isolation.
-// Usage: npm run verify:partners   (API + Mailpit running, seeded)
+// Usage: yarn verify:partners   (API + Mailpit running, seeded)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

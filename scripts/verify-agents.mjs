@@ -4,7 +4,7 @@
 // limits, refusal, stop, new-lead and stale-lead triggers, the AI voice agent (signed request to the provider, calling
 // rules, signed result webhook with replay protection, answers filtered to the script, opt-out, follow-up run),
 // isolation between organizations and audit. Claude and the voice provider are local stand-ins on :4593.
-// Usage: npm run verify:agents   (API with AI_BASE_URL=http://localhost:4593/anthropic, AGENT_TICK_MS=1000,
+// Usage: yarn verify:agents   (API with AI_BASE_URL=http://localhost:4593/anthropic, AGENT_TICK_MS=1000,
 //        VOICE_TICK_MS=1000, AGENT_SWEEP_MS=3000, VOICE_ANY_HOUR=true; fresh seed; DATABASE_URL set)
 
 import { createServer } from 'node:http';

@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.5 (multi-currency): switching currencies on, exchange rates (typed and fetched
 // from a stand-in rate feed on :4599), price lists in a currency, quotes in a currency (list prices, MRPs converted,
 // no GST on exports, rupee total for reports), customer's preferred currency, invoice from a foreign quote in rupees.
-// Usage: npm run verify:currency   (API running with FX_RATES_URL=http://localhost:4599/latest)
+// Usage: yarn verify:currency   (API running with FX_RATES_URL=http://localhost:4599/latest)
 import http from 'node:http';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';

@@ -2,7 +2,7 @@
 // provider calls (menu, wrong key, closed hours, holiday, owner first, round robin, ring all, people paused, a named
 // person, voicemail, nobody free, Exotel shape), the IVR report, missed-call and voicemail call-back tasks from the
 // CallerDesk webhook, voicemail drop through the provider address, permissions, isolation, audit.
-// Usage: npm run verify:ivr   (API freshly seeded; port 4597 free for the provider stand-in)
+// Usage: yarn verify:ivr   (API freshly seeded; port 4597 free for the provider stand-in)
 
 import { createServer } from 'node:http';
 

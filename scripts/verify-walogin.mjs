@@ -1,7 +1,7 @@
 // End-to-end checks for sign-in with a WhatsApp code (6.9). Codes go out with the organization's own WhatsApp
 // Business number (authentication template), expire, work once, are limited per number, never reveal whether an
 // account exists, and wait a day after an admin changes someone's mobile.
-// Usage: npm run verify:walogin   (API running, seeded)
+// Usage: yarn verify:walogin   (API running, seeded)
 import { createServer } from 'node:http';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';

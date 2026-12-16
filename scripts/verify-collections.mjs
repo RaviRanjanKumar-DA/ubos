@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.3: ageing, instalment plans, reminders, the customer ledger, access.
-// Usage: npm run verify:collections   (API running, freshly seeded, Mailpit on; run `npm run db:seed` afterwards).
+// Usage: yarn verify:collections   (API running, freshly seeded, Mailpit on; run `yarn db:seed` afterwards).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';

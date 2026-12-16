@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.4: expenses, categories, profit and loss by month, business line and basis, access.
-// Usage: npm run verify:expenses   (API running, freshly seeded; run `npm run db:seed` afterwards).
+// Usage: yarn verify:expenses   (API running, freshly seeded; run `yarn db:seed` afterwards).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

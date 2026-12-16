@@ -2,7 +2,7 @@
 // shown, test button, admins only), call summaries (provider transcript, later resend, pasted notes), message writing
 // per channel/language, refusals and bad keys, the monthly limit, the usage page, win chance and next best action,
 // permissions, isolation, audit. Claude is a local stand-in; no real AI request is made.
-// Usage: npm run verify:ai   (API with AI_BASE_URL=http://localhost:4597/anthropic, freshly seeded)
+// Usage: yarn verify:ai   (API with AI_BASE_URL=http://localhost:4597/anthropic, freshly seeded)
 
 import { createServer } from 'node:http';
 

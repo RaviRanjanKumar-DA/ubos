@@ -1,7 +1,7 @@
 // End-to-end checks for signing in with a code on WhatsApp or SMS (phone app and web), the phone app's sign-in by
 // code (any web sign-in, then a pairing code, then the device token), Google sign-in for the app (token + secret),
 // and signing out from the phone. WhatsApp and the SMS gateway are simulated by a local server.
-// Usage: npm run verify:phonelogin   (API running, freshly seeded; run `npm run db:seed` afterwards)
+// Usage: yarn verify:phonelogin   (API running, freshly seeded; run `yarn db:seed` afterwards)
 
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';

@@ -1,6 +1,6 @@
 // End-to-end checks for Phase 1.5b: stage rules, Lead ID, primary display fields, defaults, custom actions,
 // flexible lead filters, add-lead options, user management (export / bulk / licences) and billing & orders.
-// Usage: npm run verify:admin   (API running, freshly seeded; run `npm run db:seed` afterwards to reset)
+// Usage: yarn verify:admin   (API running, freshly seeded; run `yarn db:seed` afterwards to reset)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

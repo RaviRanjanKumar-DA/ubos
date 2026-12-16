@@ -1,6 +1,6 @@
 // End-to-end checks for the owner panel in the Platform Console: my profile, password, two-factor sign-in and devices;
 // UBOS's company profile on invoices; customer company profiles (owner-only notes); licences, reminders and the sales dashboard.
-// Usage: npm run verify:owner   (API running, freshly seeded, Mailpit on :8025; takes about a minute for the 2FA codes).
+// Usage: yarn verify:owner   (API running, freshly seeded, Mailpit on :8025; takes about a minute for the 2FA codes).
 import { execFileSync } from 'node:child_process';
 import { authenticator } from 'otplib';
 

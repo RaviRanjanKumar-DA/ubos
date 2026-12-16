@@ -2,7 +2,7 @@
 // switching messages on/off (webhook subscription), signed webhook, Messenger and Instagram messages into the inbox
 // (names, duplicates, echoes), lead made when a mobile number is shared or by staff, replies inside Meta's windows
 // (24 h, 7 days with the human-agent tag, closed after), quick replies, channel filter, permissions, isolation, audit.
-// Usage: npm run verify:social   (API with CONNECT_STANDIN_URL=http://localhost:4597, META_APP_ID/SECRET, freshly seeded)
+// Usage: yarn verify:social   (API with CONNECT_STANDIN_URL=http://localhost:4597, META_APP_ID/SECRET, freshly seeded)
 
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';

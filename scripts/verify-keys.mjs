@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.9 key rotation. Starts two extra API processes (ports 4011 / 4012) with a changed
 // ENCRYPTION_KEY: the old key still decrypts, the platform re-encryption run moves every value and file to the new
 // key, and a run back restores the original so the main API keeps working.
-// Usage: npm run verify:keys   (main API running on 4000 from apps/api/dist, seeded; reads ENCRYPTION_KEY from .env)
+// Usage: yarn verify:keys   (main API running on 4000 from apps/api/dist, seeded; reads ENCRYPTION_KEY from .env)
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';

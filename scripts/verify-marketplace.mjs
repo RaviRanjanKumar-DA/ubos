@@ -2,7 +2,7 @@
 // installing with consent and settings, the app's own key and signed webhook, setup / removal calls, lead-page tabs
 // (signed context) and buttons, switching off, updates that need new consent, UBOS review (approve, ask for changes,
 // suspend, restore), and security: permissions, other organizations, secrets never shown again, audit.
-// Usage: npm run verify:marketplace   (API running in development mode, fresh seed)
+// Usage: yarn verify:marketplace   (API running in development mode, fresh seed)
 // A stand-in app runs inside this script on port 4597.
 
 import http from 'node:http';

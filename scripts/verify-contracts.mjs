@@ -1,7 +1,7 @@
 // End-to-end checks for slice 5.5 (contracts and e-signature): templates and merge fields, drafts, blanks block
 // sending, signers and order, signing links by email, one-time codes, drawn and typed signatures, completion with
 // certificate and fresh links, decline, void, link rotation, automation trigger, permissions, isolation, audit.
-// Usage: npm run verify:contracts   (API running, freshly seeded, Mailpit on :8025)
+// Usage: yarn verify:contracts   (API running, freshly seeded, Mailpit on :8025)
 
 import { createHash } from 'node:crypto';
 

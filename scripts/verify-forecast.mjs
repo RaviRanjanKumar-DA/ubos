@@ -1,7 +1,7 @@
 // End-to-end checks for slice 5.13 (forecasting and quotas): close date and forecast category on leads (validated,
 // on the journey), won / commit / best case / pipeline / weighted for month and quarter, undated deals, quotas from
 // Goals with attainment, grouping, each person's own scope, daily trend snapshot, what moved, isolation.
-// Usage: npm run verify:forecast   (API running, freshly seeded)
+// Usage: yarn verify:forecast   (API running, freshly seeded)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

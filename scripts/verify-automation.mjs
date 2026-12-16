@@ -1,6 +1,6 @@
 // End-to-end checks for slice 2.5 (automation): rules with conditions and each action, business-line separation, pause,
 // failure log, loop guard, idle leads, sequences (timing, stop on reply, opt-out, closed leads).
-// Usage: npm run verify:automation   (API running with AUTOMATION_IDLE_MS=2000, freshly seeded)
+// Usage: yarn verify:automation   (API running with AUTOMATION_IDLE_MS=2000, freshly seeded)
 
 import { createServer } from 'node:http';
 

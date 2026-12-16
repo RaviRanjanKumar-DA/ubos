@@ -1,5 +1,5 @@
 // End-to-end checks for slice 3.9: visual automation flows (actions, if/else paths, waits), runs, preview, editing safety.
-// Usage: npm run verify:flows   (API running with AUTOMATION_IDLE_MS=2000 and AUTOMATION_HOUR_MS=4000, freshly seeded)
+// Usage: yarn verify:flows   (API running with AUTOMATION_IDLE_MS=2000 and AUTOMATION_HOUR_MS=4000, freshly seeded)
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password
 let failures = 0;

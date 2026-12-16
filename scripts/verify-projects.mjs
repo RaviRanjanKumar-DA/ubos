@@ -2,7 +2,7 @@
 // tasks; who sees what (members, scope, other business lines and organizations); time logging rules; weekly submit;
 // approval that never lets people approve their own hours; rates fixed at approval; billing approved hours onto one
 // draft invoice, and again after that invoice is cancelled.
-// Usage: npm run verify:projects   (API running, fresh seed)
+// Usage: yarn verify:projects   (API running, fresh seed)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

@@ -3,13 +3,13 @@
 # The full Debian image already has OpenSSL (Prisma) and CA certificates, so nothing is fetched with apt.
 FROM node:22-bookworm AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json yarn.lock .yarnrc.yml ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/database/package.json packages/database/
 COPY packages/database/prisma packages/database/prisma
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-RUN npm ci --no-audit --no-fund
+RUN corepack enable && yarn install --immutable
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps/api apps/api
@@ -21,7 +21,7 @@ ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_SITE_URL
 ARG APP_VERSION=0.0.0
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL NEXT_TELEMETRY_DISABLED=1
-RUN npm run build -w @ubos/shared && npm run build -w @ubos/database && npm run build -w @ubos/api && npm run build -w @ubos/web \
+RUN yarn workspace @ubos/shared run build && yarn workspace @ubos/database run build && yarn workspace @ubos/api run build && yarn workspace @ubos/web run build \
  && rm -rf apps/web/.next/cache
 
 FROM node:22-bookworm

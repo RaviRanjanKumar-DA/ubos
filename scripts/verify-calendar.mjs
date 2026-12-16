@@ -1,7 +1,7 @@
 // End-to-end checks for slice 5.16: two-way sync of meetings and calls with each person's Google Calendar or Outlook calendar, and outside
 // busy times blocking booking links. Google and Microsoft are played by a local stand-in on :4597, so this proves UBOS's side only; real
 // accounts must still be checked (docs/CONNECTED_ACCOUNTS.md).
-// Usage: npm run verify:calendar   (API started with CONNECT_STANDIN_URL=http://localhost:4597 and the test GOOGLE_* / MICROSOFT_* ids; seeded).
+// Usage: yarn verify:calendar   (API started with CONNECT_STANDIN_URL=http://localhost:4597 and the test GOOGLE_* / MICROSOFT_* ids; seeded).
 
 import { createServer } from 'http';
 

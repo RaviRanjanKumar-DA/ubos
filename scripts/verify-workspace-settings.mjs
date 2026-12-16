@@ -1,5 +1,5 @@
 // End-to-end checks for Phase 1.3: pipelines & stages, custom lead fields, lead sources, lost reasons.
-// Usage: npm run verify:settings   (API running, freshly seeded; run `npm run db:seed` afterwards to reset)
+// Usage: yarn verify:settings   (API running, freshly seeded; run `yarn db:seed` afterwards to reset)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

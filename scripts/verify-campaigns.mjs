@@ -1,6 +1,6 @@
 // End-to-end checks for slice 2.6 (calling campaigns): who can create and see campaigns, the dialer queue with a required
 // outcome, retries, access limits, racing claims, phone-reported calls counted once, reports, CSV and coaching comments.
-// Usage: npm run verify:campaigns   (API running, freshly seeded; run `npm run db:seed` afterwards)
+// Usage: yarn verify:campaigns   (API running, freshly seeded; run `yarn db:seed` afterwards)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

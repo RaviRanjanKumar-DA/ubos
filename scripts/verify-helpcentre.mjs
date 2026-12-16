@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.6: help desk settings (SLA in business hours, holidays, the clock pausing while
 // waiting on the customer), the public help centre (public articles only, search, feedback, raising a ticket with a
 // confirmation email), and handing a ticket to sales as a lead.
-// Usage: npm run verify:helpcentre   (API + Mailpit running, seeded)
+// Usage: yarn verify:helpcentre   (API + Mailpit running, seeded)
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { addBusinessMinutes } = require('../packages/shared/dist/index.js');

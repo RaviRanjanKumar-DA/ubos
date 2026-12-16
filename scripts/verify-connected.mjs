@@ -1,6 +1,6 @@
 // End-to-end checks for slice 2.8: booking links, native Facebook Lead Ads, Gmail and Outlook sync, tracked email. Facebook, Google and Microsoft
 // are played by a local stand-in on :4597, so this proves UBOS's side only; real accounts must still be checked (docs/CONNECTED_ACCOUNTS.md).
-// Usage: npm run verify:connected   (API started with CONNECT_STANDIN_URL=http://localhost:4597, META_APP_SECRET=test-meta-secret, META_VERIFY_TOKEN=test-verify and the
+// Usage: yarn verify:connected   (API started with CONNECT_STANDIN_URL=http://localhost:4597, META_APP_SECRET=test-meta-secret, META_VERIFY_TOKEN=test-verify and the
 // test Google and Microsoft IDs; freshly seeded; Mailpit on).
 
 import { createServer } from 'http';

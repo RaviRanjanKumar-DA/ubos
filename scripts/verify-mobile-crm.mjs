@@ -1,7 +1,7 @@
 // End-to-end checks for the phone app's CRM screens: sync lists (stages, statuses, templates, permissions), lead
 // search beyond my own leads, lead detail with calls, adding a lead, stage / status / remark / follow-up, messages sent
 // from the phone, number matching (only customers' calls leave the phone), call history and my performance.
-// Usage: npm run verify:mobilecrm   (API running, freshly seeded; run `npm run db:seed` afterwards)
+// Usage: yarn verify:mobilecrm   (API running, freshly seeded; run `yarn db:seed` afterwards)
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password

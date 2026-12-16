@@ -1,7 +1,7 @@
 // End-to-end checks for slice 6.9: security and compliance pack. ISO 27001 controls (Statement of Applicability),
 // policies with versions and acknowledgements, evidence files (type checks, encrypted, audited), incidents with
 // CERT-In / DPDP clocks, risks, restore drills, the Security centre, and who may see or change what.
-// Usage: npm run verify:compliance   (API running, seeded). Key rotation is checked by verify:keys.
+// Usage: yarn verify:compliance   (API running, seeded). Key rotation is checked by verify:keys.
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password
 let failures = 0;

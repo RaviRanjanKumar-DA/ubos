@@ -2,7 +2,7 @@
 // page views (domain and origin checks, clean addresses, visits), linking a visitor to the lead made by a form or a
 // chat, the lead's website journey, "back on the website" alerts, reports, isolation; company from a business email,
 // GSTIN checks and the GST lookup (a stand-in provider on :4598).
-// Usage: npm run verify:tracking   (API running with TRACK_VISIT_GAP_MS=3000, GST_LOOKUP_URL=http://localhost:4598/gstin, GST_LOOKUP_KEY=test-gst-key)
+// Usage: yarn verify:tracking   (API running with TRACK_VISIT_GAP_MS=3000, GST_LOOKUP_URL=http://localhost:4598/gstin, GST_LOOKUP_KEY=test-gst-key)
 import http from 'node:http';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';

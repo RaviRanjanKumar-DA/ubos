@@ -1,7 +1,7 @@
 // End-to-end checks for slice 5.2: accounting sync. Tally (XML download, push to its HTTP port, cancellations, failures)
 // and Zoho Books (OAuth, customers, invoices, payments, voids, payments pulled back, automatic sync, disconnect).
-// A local server plays Zoho and Tally on :4597. Usage: npm run verify:accounting
-// (test API with CONNECT_STANDIN_URL=http://localhost:4597, ZOHO_CLIENT_ID/SECRET set, freshly seeded; run `npm run db:seed` afterwards).
+// A local server plays Zoho and Tally on :4597. Usage: yarn verify:accounting
+// (test API with CONNECT_STANDIN_URL=http://localhost:4597, ZOHO_CLIENT_ID/SECRET set, freshly seeded; run `yarn db:seed` afterwards).
 import http from 'node:http';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
