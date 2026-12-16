@@ -2,6 +2,7 @@ import type { Tx } from '@ubos/database';
 import type { WebhookEvent } from '@ubos/shared';
 import { contextStore } from './context';
 import { queueChatAlerts } from './chat-alerts';
+import { queueNewLeadAgents } from './agent-queue';
 
 const MAX_RULE_CHAIN = 3;
 
@@ -19,6 +20,7 @@ export async function emitEvent(tx: Tx, tenantId: string, workspaceId: string | 
     await tx.automationEvent.create({ data: { tenantId, workspaceId, event, data: JSON.parse(JSON.stringify(data)), depth } });
   }
   await queueChatAlerts(tx, tenantId, workspaceId, event, data);
+  if (event === 'lead.created' && workspaceId) await queueNewLeadAgents(tx, tenantId, workspaceId, data.leadId);
   const subs = await tx.webhookSubscription.findMany({
     where: { isActive: true, events: { has: event }, ...(workspaceId ? { OR: [{ workspaceId: null }, { workspaceId }] } : { workspaceId: null }) },
     select: { id: true },
