@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { Badge, Card, DataTable, Message, PageHeader } from '@/components/ui';
 import { useShell } from '@/components/AppShell';
-import { api } from '@/lib/api';
+import { useApi } from '@/lib/query';
 import { errorText } from '@/lib/download';
 import { inr } from '@/lib/money';
 import { metricLabel, metricValue } from '@/lib/incentives';
@@ -17,9 +16,9 @@ interface Mine {
 /** A salesperson’s own incentive: live progress this month and approved months. */
 export default function MyIncentivesPage() {
   const { version } = useShell();
-  const [d, setD] = useState<Mine | null>(null);
-  const [err, setErr] = useState('');
-  useEffect(() => { api<Mine>('/api/v1/incentives/me').then(setD).catch((e) => setErr(errorText(e))); }, [version]);
+  const q = useApi<Mine>('/api/v1/incentives/me', { deps: [version] });
+  const d = q.data ?? null;
+  const err = q.error ? errorText(q.error) : '';
   return (
     <>
       <PageHeader title="My incentives" note="How this month is going on your plans, and what was approved before. This month’s figure is an estimate until the month is closed and approved." />
