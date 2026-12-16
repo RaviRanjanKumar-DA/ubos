@@ -61,7 +61,8 @@ Build a new zip, delete `ubos-app/node_modules` and `ubos-app/web`, extract over
    `.cpanel.yml` made by `scripts/cpanel/make-cpanel-yml.sh`. The branch only moves forward, so cPanel can always pull.
 2. If the `CPANEL_API_TOKEN` secret is set, calls the cPanel API (`VersionControl/update`, then
    `VersionControlDeployment/create`) so the server pulls `deploy` and runs `.cpanel.yml`:
-   copy into `~/ubos-app` (never `.env`, `storage/`, logs), `setup-db.mjs` (migrations + access rules), restart both apps.
+   copy into `~/ubos-app` (never `.env`, `storage/`, logs), replace the web build (`.next`) as a whole,
+   `setup-db.mjs` (migrations + access rules), stop both app processes (LiteSpeed starts them on the next request).
    Without the token the branch is still updated and a deploy is two clicks in cPanel → Git Version Control.
 
 Setup, once:
@@ -91,3 +92,18 @@ Rolling back: cPanel → Git Version Control → Manage → check out an older c
    (2FA secrets and integration keys are encrypted with it).
 4. OAuth apps (Google, Microsoft, Zoho, Meta): add the new callback URLs (`<API>/oauth/google/callback`,
    `<API>/oauth/microsoft/callback`, `<API>/connect/zoho/callback`) before switching.
+
+## If the site still shows the old version after a deploy
+
+Seen on 16 Dec 2026 (account `ubos`). Check in this order:
+
+1. **Node app will not start** ("Service Unavailable"): read `~/ubos-app/web/apps/web/stderr.log` (web) or
+   `~/ubos-app/apps/api/stderr.log`. `--disable-wasm-trap- is not allowed in NODE_OPTIONS` means the `NODE_OPTIONS`
+   variable in Setup Node.js App was cut short: set it to exactly `--disable-wasm-trap-handler`, Save, Restart.
+2. **Old process still running**: `restart.txt` and even Stop/Start in Setup Node.js App can leave the old process up
+   (the web shows as `next-server (v15.x)`, the API as `lsnode:/home/<user>/ubos-app/apps/api/`). cPanel has no
+   Terminal here, so add a one-off cron (every minute, delete it after 2 minutes):
+   `pkill -u <user> -f "[n]ext-server"; pkill -u <user> -f "[l]snode:/home/<user>/ubos-app/apps/api"`.
+3. **Old pages from a new build**: if `.next/BUILD_ID` is new but pages still carry the old build id, replace the
+   folder: `rm -rf ~/ubos-app/web/apps/web/.next && cp -a ~/repositories/ubos-deploy/web/apps/web/.next ~/ubos-app/web/apps/web/`
+   and stop `next-server` as above. The deploy now does both on its own.

@@ -2,6 +2,10 @@
 # Prints the .cpanel.yml for the `deploy` branch (used by .github/workflows/deploy-cpanel.yml).
 # cPanel → Git Version Control runs these tasks after "Deploy HEAD Commit" (or the API call in the workflow):
 # copy the build into ~/ubos-app without touching .env, storage/ or logs, apply migrations, restart both Node apps.
+# The web build (.next) is replaced as a whole: rsync once left old prerendered pages next to a new BUILD_ID (16 Dec).
+# touch restart.txt is not enough on this server (the web keeps running as a detached "next-server" process), so both
+# app processes are stopped; LiteSpeed starts them again on the next request. The [x] in each pattern stops pkill
+# from matching the deploy shell's own command line.
 # Usage: make-cpanel-yml.sh /home/<cpanel user>
 set -euo pipefail
 HOME_DIR="${1:?cPanel home folder, e.g. /home/cosmicco}"
@@ -16,7 +20,10 @@ deployment:
     - test -f \$DEPLOYPATH/.env || { echo "\$DEPLOYPATH/.env missing, create it first (docs/DEPLOY_CPANEL.md)"; exit 1; }
     - mkdir -p \$DEPLOYPATH
     - if command -v rsync >/dev/null 2>&1; then rsync -a --delete --exclude=/.git --exclude=/.cpanel.yml --exclude=/DEPLOY_BRANCH.txt --exclude=/.env --exclude=/storage/ --exclude=stderr.log --exclude=tmp/ --exclude=/apps/api/node_modules --exclude=/web/apps/web/node_modules ./ \$DEPLOYPATH/; else tar --exclude=./.git --exclude=./.cpanel.yml --exclude=./DEPLOY_BRANCH.txt -cf - . | (cd \$DEPLOYPATH && tar xf -); fi
+    - rm -rf \$DEPLOYPATH/web/apps/web/.next && cp -a web/apps/web/.next \$DEPLOYPATH/web/apps/web/.next
     - cd \$DEPLOYPATH/apps/api && NODE_OPTIONS=--disable-wasm-trap-handler \$NODEBIN ../../setup-db.mjs
     - mkdir -p \$DEPLOYPATH/apps/api/tmp \$DEPLOYPATH/web/apps/web/tmp
     - touch \$DEPLOYPATH/apps/api/tmp/restart.txt \$DEPLOYPATH/web/apps/web/tmp/restart.txt
+    - pkill -u ${HOME_DIR##*/} -f "[n]ext-server" || true
+    - pkill -u ${HOME_DIR##*/} -f "[l]snode:\$DEPLOYPATH/apps/api" || true
 YML
