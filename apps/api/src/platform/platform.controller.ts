@@ -177,6 +177,7 @@ export class PlatformController {
   @Get('tenants')
   async tenants() {
     const tenants = await this.db.platform.tenant.findMany({
+      where: { sandboxOfId: null }, // sandboxes (7.3) are test copies, not customers
       orderBy: { createdAt: 'asc' },
       include: {
         subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 },

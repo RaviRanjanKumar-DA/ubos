@@ -1,5 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import nodemailer from 'nodemailer';
+import { contextStore } from '../common/context';
+import { DbService } from '../common/db.service';
+import { holdSandboxMail } from '../common/sandbox-guard';
 
 /** Sends mail via SMTP. Locally this is Mailpit (http://localhost:8025) — nothing leaves the laptop. */
 @Injectable()
@@ -12,7 +15,11 @@ export class Mailer {
     auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
   });
 
+  constructor(@Optional() private readonly db?: DbService) {}
+
   async send(to: string, subject: string, text: string, attachments?: { filename: string; content: string; contentType?: string }[], opts: { html?: string; headers?: Record<string, string>; fromName?: string } = {}) {
+    // Sandbox (7.3): mail to anyone outside the sandbox team is kept on the Sandbox page instead of being sent.
+    if (this.db && (await holdSandboxMail(this.db.platform, contextStore.getStore()?.tenant?.id, to, subject, text))) return;
     try {
       const from = process.env.MAIL_FROM ?? 'UBOS <no-reply@ubos.local>';
       const address = from.match(/<([^>]+)>/)?.[1] ?? from;

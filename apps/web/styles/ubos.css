@@ -988,6 +988,7 @@ tr.clickable { cursor: pointer; }
 .billing-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 16px; border-radius: 10px; font-size: 14px; background: var(--brand-50); color: var(--ink); border: 1px solid var(--brand-line); }
 .billing-banner.grace { background: var(--warn-bg); border-color: #f0d9a8; }
 .billing-banner.expired { background: var(--bad-bg); border-color: #f3c4bf; }
+.billing-banner.sandbox { background: var(--warn-bg); border-color: #f0d9a8; border-style: dashed; }
 
 /* Visual flow builder */
 .flow-name { font-family: var(--font-head); font-size: 22px; font-weight: 700; height: 44px; max-width: 520px; }
