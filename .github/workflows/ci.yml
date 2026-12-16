@@ -33,6 +33,7 @@ jobs:
       SMTP_HOST: localhost
       SMTP_PORT: 1025
       AUTOMATION_IDLE_MS: 2000 # verify:automation checks idle-lead rules; the default sweep is once a minute
+      CAMPAIGN_TICK_MS: 1500 # verify:abtests waits for campaign emails; the default sender tick is 30 s
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -102,3 +103,5 @@ jobs:
           npm run verify:incentives
           npx tsx packages/database/prisma/seed.ts
           npm run verify:owner
+          npx tsx packages/database/prisma/seed.ts
+          npm run verify:abtests

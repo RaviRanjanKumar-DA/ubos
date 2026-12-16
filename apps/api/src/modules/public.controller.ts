@@ -13,6 +13,7 @@ import { CALL_PROVIDERS, CallingService } from './calling/calling.service';
 import { WhatsAppService } from './whatsapp/whatsapp.service';
 import { MessagingService } from './messaging/messaging.service';
 import { privacySettings, recordConsent } from '../common/consent';
+import { landingVariants } from './marketing/ab';
 
 const CATALOGUE_NAMES: Record<string, string> = {}; // filled by IntegrationsController at startup (display names for "via")
 export const registerIntegrationNames = (names: Record<string, string>) => Object.assign(CATALOGUE_NAMES, names);
@@ -138,8 +139,14 @@ export class PublicFormsController {
         await linkVisitor(tx, body?._vid, out.leadId, out.customerId, `web form “${f.name}”`); // 6.4: pages seen before the form
         // Sent from a landing page: count the enquiry there too (only a published page that uses this form).
         if (typeof body?._lp === 'string' && /^[a-z0-9-]{1,60}$/.test(body._lp)) {
-          const lp = await tx.landingPage.findFirst({ where: { slug: body._lp, isPublished: true, isArchived: false, workspaceId: f.workspaceId }, select: { id: true, blocks: true } });
-          if (lp && JSON.stringify(lp.blocks).includes(`"formSlug":"${f.slug}"`)) await tx.landingPage.update({ where: { id: lp.id }, data: { submissions: { increment: 1 } } });
+          const lp = await tx.landingPage.findFirst({ where: { slug: body._lp, isPublished: true, isArchived: false, workspaceId: f.workspaceId }, select: { id: true, blocks: true, abActive: true, abVariants: true } });
+          const v = typeof body?._lpv === 'string' && /^[B-D]$/.test(body._lpv) ? body._lpv : 'A';
+          const shown = v === 'A' ? lp?.blocks : landingVariants(lp?.abVariants).find((x) => x.key === v)?.blocks;
+          if (lp && shown && JSON.stringify(shown).includes(`"formSlug":"${f.slug}"`)) {
+            await tx.landingPage.update({ where: { id: lp.id }, data: { submissions: { increment: 1 } } });
+            // 7.1: count the enquiry for the version the visitor saw while a test runs.
+            if (lp.abActive) await tx.landingVariantStat.upsert({ where: { pageId_variant: { pageId: lp.id, variant: v } }, create: { tenantId: t.id, pageId: lp.id, variant: v, submissions: 1 }, update: { submissions: { increment: 1 } } });
+          }
         }
         // DPDP: keep proof of what the person agreed to, with which notice version, from where.
         if (agreed && out.customerId) {

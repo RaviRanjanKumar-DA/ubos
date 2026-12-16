@@ -66,7 +66,8 @@ async function bootstrap() {
 
   // Website page views arrive as text/plain (navigator.sendBeacon) so browsers send them without a CORS check;
   // read them here, small, as a string. JSON bodies still go through the normal parser.
-  app.use('/public/track', (req: Request, res: Response, next: NextFunction) => {
+  // Landing page heatmap beacons (7.1) arrive the same way.
+  app.use(['/public/track', '/public/lp'], (req: Request, res: Response, next: NextFunction) => {
     if (req.method !== 'POST' || !/^text\/plain/i.test(String(req.headers['content-type'] ?? ''))) return next();
     let data = '';
     req.setEncoding('utf8');
