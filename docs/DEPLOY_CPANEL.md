@@ -34,7 +34,8 @@ WEB_URL=https://ubos.example.com API_URL=https://ubos-api.example.com bash scrip
 2. `.env` from `.env.example` (includes `PRISMA_DRIVER_ADAPTER=pg`).
 3. Setup Node.js App, Node 22, mode Production, env `NODE_OPTIONS=--disable-wasm-trap-handler`:
    - API: root `ubos-app/apps/api`, startup `dist/main.js`, URL = API host. "Run JS script" → `setup-db` once
-     (later updates: `migrate`). Never "Run NPM Install".
+     (demo data included) or `setup-clean` (Platform Owner only, no demo organizations; set `SEED_OWNER_EMAIL`
+     to sign in with your own address). Later updates: `migrate`. Never "Run NPM Install".
    - Web: root `ubos-app/web/apps/web`, startup `server.js`, URL = web host.
 4. Cron, every minute: `curl -s -o /dev/null https://<api host>/health`.
 5. Sign in with `SEED_PASSWORD`, change every starting password, close the demo organization `abc`.

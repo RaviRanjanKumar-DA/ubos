@@ -52,6 +52,7 @@ cat > "$PKG/apps/api/package.json" <<'JSON'
   "main": "dist/main.js",
   "scripts": {
     "setup-db": "node ../../setup-db.mjs --seed",
+    "setup-clean": "node ../../setup-db.mjs --seed --clean",
     "migrate": "node ../../setup-db.mjs"
   }
 }
