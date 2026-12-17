@@ -8629,6 +8629,109 @@ var require_selfhost = __commonJS({
   }
 });
 
+// packages/shared/dist/mail-layout.js
+var require_mail_layout = __commonJS({
+  "packages/shared/dist/mail-layout.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MAIL_COLORS = void 0;
+    exports2.escapeHtml = escapeHtml;
+    exports2.safeHref = safeHref;
+    exports2.textToHtmlBlocks = textToHtmlBlocks;
+    exports2.mailHtml = mailHtml;
+    exports2.MAIL_COLORS = { green: "#0f5c4c", saffron: "#e8891c", ink: "#13241f", ink2: "#3f5049", muted: "#6b7a74", line: "#e5e1d7", paper: "#f7f4ee" };
+    var FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    var URL_RE = /\bhttps?:\/\/[^\s<>"'()]+[^\s<>"'().,;:!?]/g;
+    var ONLY_URL = /^\s*(https?:\/\/[^\s<>"']+)\s*$/;
+    var CODE_LINE = /\bcode\b/i;
+    var CODE_RE = /\b(\d{4,8})\b/g;
+    function safeHref(u) {
+      try {
+        const p = new URL(u);
+        return p.protocol === "https:" || p.protocol === "http:" ? p.href : null;
+      } catch {
+        return null;
+      }
+    }
+    function inline(line) {
+      let out = "";
+      let last = 0;
+      for (const m of line.matchAll(URL_RE)) {
+        const href = safeHref(m[0]);
+        out += codes(line.slice(last, m.index), line);
+        out += href ? `<a href="${escapeHtml(href)}" style="color:${exports2.MAIL_COLORS.green};text-decoration:underline;word-break:break-all">${escapeHtml(m[0])}</a>` : escapeHtml(m[0]);
+        last = (m.index ?? 0) + m[0].length;
+      }
+      return out + codes(line.slice(last), line);
+    }
+    function codes(part, line) {
+      const safe = escapeHtml(part);
+      if (!CODE_LINE.test(line))
+        return safe;
+      return safe.replace(CODE_RE, `<span style="display:inline-block;font-family:Menlo,Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:4px;color:${exports2.MAIL_COLORS.ink};background:${exports2.MAIL_COLORS.paper};border:1px solid ${exports2.MAIL_COLORS.line};border-radius:8px;padding:6px 12px;margin:2px 0">$1</span>`);
+    }
+    function button(href, raw) {
+      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px"><tr><td style="border-radius:10px;background:${exports2.MAIL_COLORS.green}"><a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 22px;font-family:${FONT};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px">Open</a></td></tr></table><div style="font-size:12px;line-height:1.5;color:${exports2.MAIL_COLORS.muted};word-break:break-all">${escapeHtml(raw)}</div>`;
+    }
+    function textToHtmlBlocks(text) {
+      const paras = text.replace(/\r\n?/g, "\n").trim().split(/\n{2,}/);
+      return paras.map((p) => {
+        const lines = p.split("\n");
+        if (lines.every((l) => /^[—–-]+\s*$/.test(l)))
+          return `<hr style="border:0;border-top:1px solid ${exports2.MAIL_COLORS.line};margin:20px 0">`;
+        const parts = [];
+        let buf = [];
+        const flush = () => {
+          if (buf.length)
+            parts.push(`<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${exports2.MAIL_COLORS.ink}">${buf.join("<br>")}</p>`);
+          buf = [];
+        };
+        for (const l of lines) {
+          if (/^[—–]\s*$/.test(l)) {
+            flush();
+            parts.push(`<hr style="border:0;border-top:1px solid ${exports2.MAIL_COLORS.line};margin:20px 0">`);
+            continue;
+          }
+          const only = l.match(ONLY_URL);
+          const href = only ? safeHref(only[1]) : null;
+          if (href) {
+            flush();
+            parts.push(`<div style="margin:0 0 16px">${button(href, only[1])}</div>`);
+            continue;
+          }
+          buf.push(inline(l));
+        }
+        flush();
+        return parts.join("");
+      }).join("\n");
+    }
+    function mailHtml(o) {
+      const org = o.org?.name?.trim();
+      const logo = o.logoUrl ? safeHref(o.logoUrl) : null;
+      const site = o.siteUrl ? safeHref(o.siteUrl) : null;
+      const preheader = escapeHtml(o.text.replace(/\s+/g, " ").trim().slice(0, 140));
+      const header = org ? `<span style="font-family:${FONT};font-size:20px;font-weight:700;color:${exports2.MAIL_COLORS.ink}">${escapeHtml(org)}</span>` : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>` + (logo ? `<td style="padding-right:10px;vertical-align:middle"><img src="${escapeHtml(logo)}" width="36" height="36" alt="" style="display:block;border:0;border-radius:9px"></td>` : "") + `<td style="vertical-align:middle;font-family:${FONT};font-size:22px;font-weight:700;letter-spacing:0.5px;color:${exports2.MAIL_COLORS.ink}">UBOS</td></tr></table>`;
+      const siteLink = site ? `<a href="${escapeHtml(site)}" style="color:${exports2.MAIL_COLORS.muted};text-decoration:underline">${escapeHtml(new URL(site).host)}</a>` : "UBOS";
+      const footer = org ? `Sent by ${escapeHtml(org)} using UBOS \xB7 ${siteLink}` : `UBOS \xB7 Unified Business Operating System \xB7 ${siteLink}<br>This is an automatic email about your UBOS account.`;
+      return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(o.subject)}</title></head>
+<body style="margin:0;padding:0;background:${exports2.MAIL_COLORS.paper};-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${preheader}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${exports2.MAIL_COLORS.paper}"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
+<tr><td style="padding:0 4px 18px">${header}</td></tr>
+<tr><td style="background:#ffffff;border:1px solid ${exports2.MAIL_COLORS.line};border-top:4px solid ${exports2.MAIL_COLORS.green};border-radius:14px;padding:28px 28px 16px;font-family:${FONT}">
+${textToHtmlBlocks(o.text)}
+</td></tr>
+<tr><td style="padding:18px 6px 0;font-family:${FONT};font-size:12px;line-height:1.6;color:${exports2.MAIL_COLORS.muted};text-align:center">${footer}</td></tr>
+</table></td></tr></table></body></html>`;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -8707,6 +8810,7 @@ var require_dist = __commonJS({
     __exportStar(require_agents(), exports2);
     __exportStar(require_dialer(), exports2);
     __exportStar(require_selfhost(), exports2);
+    __exportStar(require_mail_layout(), exports2);
   }
 });
 
@@ -109877,6 +109981,10 @@ var require_mailer2 = __commonJS({
     var nodemailer_1 = __importDefault(require_nodemailer());
     var context_1 = require_context();
     var sandbox_guard_1 = require_sandbox_guard();
+    var shared_1 = require_dist();
+    var webOrigin = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].trim().replace(/\/$/, "");
+    var logoUrl = () => process.env.MAIL_LOGO_URL || `${webOrigin()}/email-logo.png`;
+    var siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || webOrigin();
     var Mailer = class {
       db;
       log = new logger_12.Logger("Mailer");
@@ -109895,7 +110003,9 @@ var require_mailer2 = __commonJS({
         try {
           const from = process.env.MAIL_FROM ?? "UBOS <no-reply@ubos.local>";
           const address = from.match(/<([^>]+)>/)?.[1] ?? from;
-          await this.transport.sendMail({ from: opts.fromName ? `"${opts.fromName.replace(/"/g, "")}" <${address}>` : from, to, subject, text, ...opts.html ? { html: opts.html } : {}, ...opts.headers ? { headers: opts.headers } : {}, ...attachments?.length ? { attachments } : {} });
+          const tenant = context_1.contextStore.getStore()?.tenant;
+          const html = opts.html ?? (0, shared_1.mailHtml)({ subject, text, org: tenant ? { name: tenant.name } : null, logoUrl: logoUrl(), siteUrl: siteUrl() });
+          await this.transport.sendMail({ from: opts.fromName ? `"${opts.fromName.replace(/"/g, "")}" <${address}>` : from, to, subject, text, html, ...opts.headers ? { headers: opts.headers } : {}, ...attachments?.length ? { attachments } : {} });
         } catch (e) {
           this.log.error(`Mail to ${to} failed: ${e instanceof Error ? e.message : e}`);
           throw e;
@@ -117392,7 +117502,7 @@ var require_chatbot_controller = __commonJS({
       if (f.steps)
         checkSteps(f.steps, ctx);
     });
-    var WidgetBody = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), greeting: zod_1.z.string().trim().min(1).max(300), color: zod_1.z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#4a2bc2") });
+    var WidgetBody = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), greeting: zod_1.z.string().trim().min(1).max(300), color: zod_1.z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#0f5c4c") });
     var Start = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), mobile: zod_1.z.string().trim().min(6).max(30), email: zod_1.z.string().trim().email().max(160).optional().or(zod_1.z.literal("")), message: zod_1.z.string().trim().max(2e3).optional().or(zod_1.z.literal("")), _hp: zod_1.z.string().optional(), _vid: zod_1.z.string().max(64).optional() });
     var Say = zod_1.z.object({ text: zod_1.z.string().trim().min(1).max(2e3) });
     var Later = zod_1.z.object({ templateId: zod_1.z.string().uuid(), sendAt: zod_1.z.coerce.date() });

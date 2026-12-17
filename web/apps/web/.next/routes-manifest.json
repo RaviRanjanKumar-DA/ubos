@@ -1136,6 +1136,12 @@
       "namedRegex": "^/app/workspaces(?:/)?$"
     },
     {
+      "page": "/apple-icon.png",
+      "regex": "^/apple\\-icon\\.png(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/apple\\-icon\\.png(?:/)?$"
+    },
+    {
       "page": "/console",
       "regex": "^/console(?:/)?$",
       "routeKeys": {},
@@ -1146,6 +1152,12 @@
       "regex": "^/console/login(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/console/login(?:/)?$"
+    },
+    {
+      "page": "/favicon.ico",
+      "regex": "^/favicon\\.ico(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/favicon\\.ico(?:/)?$"
     },
     {
       "page": "/features",
@@ -1176,6 +1188,12 @@
       "regex": "^/login/callback(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/login/callback(?:/)?$"
+    },
+    {
+      "page": "/manifest.webmanifest",
+      "regex": "^/manifest\\.webmanifest(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/manifest\\.webmanifest(?:/)?$"
     },
     {
       "page": "/oauth/consent",
