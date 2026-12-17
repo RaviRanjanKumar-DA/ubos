@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface Info { organization: string; greeting: string; color: string }
 interface Msg { id: string; from: 'you' | 'them'; text: string | null; options: string[]; at: string }
@@ -22,7 +23,8 @@ export default function WebChatPage() {
   const [gone, setGone] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [f, setF] = useState({ name: '', mobile: '', email: '', message: '', _hp: '' });
+  const [f, setF] = useState({ name: '', mobile: '', email: '', message: '' });
+  const human = useHumanCheck();
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,8 +48,9 @@ export default function WebChatPage() {
     e.preventDefault();
     setBusy(true); setErr('');
     try {
-      const r = await fetch(`${base}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, ...visitorId() }) });
+      const r = await fetch(`${base}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, ...visitorId(), ...human.fields() }) });
       const b = await r.json().catch(() => ({}));
+      if (!r.ok) human.reset();
       if (!r.ok) setErr(b.message ?? 'Please check your details.');
       else { setToken(b.token); try { localStorage.setItem(store, b.token); } catch { /* ignore */ } }
     } catch { setErr('Could not connect. Please try again.'); }
@@ -70,7 +73,7 @@ export default function WebChatPage() {
         <form className="wchat-form" onSubmit={start}>
           <p>{info.greeting}</p>
           {err && <div className="error">{err}</div>}
-          <input style={{ position: 'absolute', left: -9999 }} tabIndex={-1} autoComplete="off" aria-hidden="true" value={f._hp} onChange={(e) => setF({ ...f, _hp: e.target.value })} />
+          <HumanCheck check={human} />
           <div className="field"><label htmlFor="c-n">Your name</label><input id="c-n" className="input" required minLength={2} maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
           <div className="field"><label htmlFor="c-m">Mobile number</label><input id="c-m" className="input" type="tel" required maxLength={30} value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
           <div className="field"><label htmlFor="c-e">Email (optional)</label><input id="c-e" className="input" type="email" maxLength={160} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>

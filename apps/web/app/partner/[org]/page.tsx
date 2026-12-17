@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { inr } from '@/lib/money';
 import { partnerApi, PartnerError, partnerToken } from '@/lib/partner';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface Me { organization: string; name: string; code: string; kind: string; contactName: string | null; email: string | null; commissionPct: number; commissionFlatPaise: number; workspaces: { id: string; name: string }[]; leads: number; commission: { pendingPaise: number; approvedPaise: number; paidPaise: number } }
 interface Lead { id: string; name: string; mobile: string | null; city: string | null; workspace: string; state: string; stage: string | null; createdAt: string; commission: { amountPaise: number; status: string } | null }
@@ -56,14 +57,15 @@ function PartnerPortal() {
 
 function SignIn({ org, onDone }: { org: string; onDone: () => void }) {
   const [email, setEmail] = useState('');
+  const human = useHumanCheck();
   const [challenge, setChallenge] = useState<{ id: string; minutes: number } | null>(null);
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const send = async (e?: React.FormEvent) => {
     e?.preventDefault(); setBusy(true); setErr('');
-    try { const r = await partnerApi<{ challenge: string; minutes: number }>(org, '/login', { method: 'POST', body: { email } }); setChallenge({ id: r.challenge, minutes: r.minutes }); setCode(''); }
-    catch (x) { setErr(x instanceof Error ? x.message : 'Failed'); }
+    try { const r = await partnerApi<{ challenge: string; minutes: number }>(org, '/login', { method: 'POST', body: { email, ...human.fields() } }); setChallenge({ id: r.challenge, minutes: r.minutes }); setCode(''); }
+    catch (x) { human.reset(); setErr(x instanceof Error ? x.message : 'Failed'); }
     setBusy(false);
   };
   const verify = async (e: React.FormEvent) => {
@@ -83,6 +85,7 @@ function SignIn({ org, onDone }: { org: string; onDone: () => void }) {
             <input id="pp-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" placeholder="you@yourfirm.com" autoFocus />
             <span className="small muted">The one the team has for you. We send a one-time code — no password needed.</span>
           </div>
+          <HumanCheck check={human} />
           <button className="btn portal-wide" disabled={busy || !email.includes('@')}>{busy ? 'Sending…' : 'Send code'}</button>
         </form>
       ) : (
@@ -95,7 +98,7 @@ function SignIn({ org, onDone }: { org: string; onDone: () => void }) {
           <button className="btn portal-wide" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Sign in'}</button>
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 10 }}>
             <button type="button" className="btn sm ghost" onClick={() => { setChallenge(null); setErr(''); }}>Use another email</button>
-            <button type="button" className="btn sm ghost" disabled={busy} onClick={() => send()}>Send a new code</button>
+            <button type="button" className="btn sm ghost" disabled={busy} onClick={() => { setChallenge(null); setErr(''); }}>Send a new code</button>
           </div>
         </form>
       )}

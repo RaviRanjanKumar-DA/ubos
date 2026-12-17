@@ -5,7 +5,7 @@ import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { isLanOrigin } from '@ubos/shared';
 import { contextStore } from '../common/context';
-import { overLimit, throttleExempt } from '../common/rate-limit';
+import { hitsThisMinute, isPrivateIp, overLimit, throttleExempt, throttleLocal } from '../common/rate-limit';
 import { normalizeIp } from '../auth/ip';
 import { isDevMode } from '../common/env';
 
@@ -62,14 +62,29 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
   // Global per-IP flood ceiling. Generous — the real protection is the per-account lockout and the stricter
   // per-endpoint limits; this only blunts crude floods. Needs TRUST_PROXY set when behind a proxy (see above).
   const floodPerMin = Number(process.env.API_FLOOD_PER_MIN ?? 1200);
+  // Scanner / guessing guard (toolkit point 17): an address that collects many refused answers (401 or 404) in a
+  // minute — trying tokens, guessing ids or paths — is turned away for the rest of that minute. 403 is not counted
+  // (the app asks for things a role may not see). Skipped when the address is a private one on a server: that means
+  // TRUST_PROXY is missing and every visitor shares the proxy's address, so one scanner would lock everybody out.
+  const refusedPerMin = Number(process.env.API_REFUSED_PER_MIN ?? 300);
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.method === 'OPTIONS') return next();
     const ip = normalizeIp(req.ip);
-    if (floodPerMin > 0 && !throttleExempt(ip) && overLimit(`flood:${ip}`, floodPerMin)) {
+    if (throttleExempt(ip)) return next();
+    const guessGuard = refusedPerMin > 0 && (!isPrivateIp(ip) || throttleLocal());
+    if (guessGuard && hitsThisMinute(`refused:${ip}`) >= refusedPerMin) {
+      return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many refused requests from your network. Please wait a minute.' });
+    }
+    if (floodPerMin > 0 && overLimit(`flood:${ip}`, floodPerMin)) {
       return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' });
     }
+    if (guessGuard) res.on('finish', () => { if (res.statusCode === 401 || res.statusCode === 404) overLimit(`refused:${ip}`, Number.MAX_SAFE_INTEGER); });
     next();
   });
+
+  // Content-Security-Policy violation reports from the web app and console (toolkit point 13). Browsers post them
+  // with cookies and without our CSRF header, so this sits before the CSRF check; it only writes a short log line.
+  app.post('/public/csp-report', (req: Request, res: Response) => readCspReport(req, res));
 
   // ALLOW_LAN_ORIGINS=true (testing on this computer's Wi-Fi / hotspot): the web app opened from any private address on
   // its own port is accepted too, so the address the network hands out does not matter. Never set it on a hosted server.
@@ -99,4 +114,35 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
     contextStore.run({ traceId, ip: req.ip ?? null }, next);
   });
   return { app, lanAccess };
+}
+
+/**
+ * Reads one CSP report (application/csp-report or application/reports+json, at most 8 kB) and logs the blocked
+ * address and directive. Limited per IP so nobody can fill the log; the reply is always an empty 204.
+ */
+function readCspReport(req: Request, res: Response) {
+  const ip = normalizeIp(req.ip);
+  if (!/^application\/(csp-report|reports\+json|json)/i.test(String(req.headers['content-type'] ?? '')) || (!throttleExempt(ip) && overLimit(`csp:${ip}`, 20))) {
+    req.resume();
+    return res.status(204).end();
+  }
+  let data = '';
+  let tooBig = false;
+  req.setEncoding('utf8');
+  req.on('data', (chunk: string) => { if (tooBig) return; data += chunk; if (data.length > 8192) { tooBig = true; data = ''; } });
+  req.on('end', () => {
+    res.status(204).end();
+    if (tooBig) return;
+    try {
+      const parsed = JSON.parse(data) as unknown;
+      const items = Array.isArray(parsed) ? parsed.map((r: { body?: unknown }) => r?.body) : [(parsed as { 'csp-report'?: unknown })?.['csp-report']];
+      for (const r of items.slice(0, 5) as Record<string, unknown>[]) {
+        if (!r || typeof r !== 'object') continue;
+        const pick = (...keys: string[]) => { for (const k of keys) if (typeof r[k] === 'string') return (r[k] as string).replace(/[\r\n]/g, ' ').slice(0, 200); return ''; };
+        // Page address without its query string (it may hold tokens); the blocked item as the browser reports it.
+        const page = pick('document-uri', 'documentURL').split(/[?#]/)[0];
+        Logger.warn(`CSP blocked ${pick('blocked-uri', 'blockedURL') || '(inline)'} for ${pick('effective-directive', 'effectiveDirective', 'violated-directive')} on ${page}`, 'CSP');
+      }
+    } catch { /* not JSON: ignore */ }
+  });
 }

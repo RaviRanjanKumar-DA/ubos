@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { startHeatmap, visitorId } from '@/lib/heatmap';
 import { LandingBlocks, type LandingBlock } from '@/components/marketing/LandingBlocks';
 
@@ -46,6 +47,7 @@ function EnquiryForm({ org, formSlug, lpSlug, variant }: { org: string; formSlug
   const url = `${API_URL}/public/forms/${encodeURIComponent(org)}/${encodeURIComponent(formSlug)}`;
   const [def, setDef] = useState<PubForm | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
+  const human = useHumanCheck();
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error'; text?: string }>({ kind: 'idle' });
   useEffect(() => { fetch(url).then(async (r) => (r.ok ? setDef(await r.json()) : setState({ kind: 'error', text: 'The form is not available right now.' }))).catch(() => setState({ kind: 'error', text: 'The form could not be loaded.' })); }, [url]);
   const submit = async (e: React.FormEvent) => {
@@ -54,8 +56,9 @@ function EnquiryForm({ org, formSlug, lpSlug, variant }: { org: string; formSlug
     const q = new URLSearchParams(window.location.search);
     const attribution = { ...Object.fromEntries(ATTR.map((k) => [k, q.get(k)]).filter(([, v]) => v)), ...(document.referrer ? { referrer: document.referrer.slice(0, 300) } : {}), landing_page: window.location.href.split('#')[0].slice(0, 300) };
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...attribution, _lp: lpSlug, _lpv: variant }) });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...attribution, _lp: lpSlug, _lpv: variant, ...human.fields() }) });
       const b = await r.json().catch(() => ({}));
+      if (!r.ok) human.reset();
       if (!r.ok) return setState({ kind: 'error', text: b.message ?? 'Please check your answers and try again.' });
       if (b.redirectUrl) { window.location.href = b.redirectUrl; return; }
       setState({ kind: 'done', text: b.message ?? 'Thank you! We will contact you soon.' });
@@ -74,7 +77,7 @@ function EnquiryForm({ org, formSlug, lpSlug, variant }: { org: string; formSlug
             : <input id={`lp-${f.name}`} className="input" required={f.required} placeholder={f.placeholder} type={f.type === 'phone' ? 'tel' : f.type === 'email' ? 'email' : f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} value={String(values[f.name] ?? '')} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />}
         </div>
       ))}
-      <input type="text" name="_hp" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }} onChange={(e) => setValues({ ...values, _hp: e.target.value })} />
+      <HumanCheck check={human} />
       {def.privacy && (def.privacy.required || def.privacy.text) && (
         <label className="row small lp-consent"><input type="checkbox" required={def.privacy.required} checked={values._consent === true} onChange={(e) => setValues({ ...values, _consent: e.target.checked })} /> <span>I agree to {def.organization} using my details to contact me about this enquiry{def.privacy.url ? <>, as in the <a href={def.privacy.url} target="_blank" rel="noreferrer">privacy notice</a></> : ''}.{def.privacy.required && ' *'}</span></label>
       )}

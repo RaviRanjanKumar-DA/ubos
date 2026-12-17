@@ -1,4 +1,5 @@
 import { RazorpayWebhooks } from './finance/payment-links';
+import { checkHuman } from '../common/bot-guard';
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../http/exceptions';
 import { timingSafeEqual } from 'crypto';
 import { z } from 'zod';
@@ -114,7 +115,7 @@ export class PublicFormsController {
       const f = await this.db.tenant((tx) => tx.leadForm.findFirst({ where: { slug: formSlug, isArchived: false } }));
       if (!f || !f.isActive) throw new NotFoundException({ code: 'FORM_NOT_FOUND', message: 'This form is not available' });
       const thanks = { ok: true, message: f.thankYou, redirectUrl: f.redirectUrl && /^https?:\/\//i.test(f.redirectUrl) ? f.redirectUrl : null };
-      if (body && typeof body === 'object' && body._hp) return thanks; // honeypot filled → a bot; pretend success
+      if ((await checkHuman(body, ip, `form:${t.id}`, { tokenOptional: true })) === 'bot') return thanks; // hidden box filled or sent too fast: a bot, pretend success
       const def = f.fields as { target: string; label: string; required: boolean }[];
       const missing = def.filter((x) => x.required && (body?.[x.target] === undefined || String(body[x.target]).trim() === '')).map((x) => x.label);
       if (missing.length) throw new BadRequestException({ code: 'REQUIRED', message: `Please fill ${missing.join(', ')}` });

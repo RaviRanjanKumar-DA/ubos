@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { contentSecurityPolicy, cspReportUri } from '../../packages/ui/csp.mjs';
 
 /**
  * UBOS Platform Console (admin.ubos.in). Every page is private: never framed by another site, never indexed.
@@ -12,7 +13,13 @@ const headers = [
   { key: 'X-DNS-Prefetch-Control', value: 'off' },
   { key: 'Permissions-Policy', value: 'geolocation=(), microphone=(), camera=(), payment=(), browsing-topics=()' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+  // Full policy (packages/ui/csp.mjs) on production builds; `next dev` needs eval and its own socket.
+  {
+    key: 'Content-Security-Policy',
+    value: prod && process.env.CSP !== 'off'
+      ? contentSecurityPolicy({ apiUrl: process.env.NEXT_PUBLIC_API_URL, frameAncestors: "'none'", reportUri: cspReportUri(process.env.NEXT_PUBLIC_API_URL) })
+      : "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  },
   { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   ...(prod ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),

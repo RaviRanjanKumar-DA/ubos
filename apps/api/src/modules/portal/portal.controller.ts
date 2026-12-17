@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -78,6 +79,8 @@ export class PortalController {
     return asTenant(this.db, org, async (t) => {
       rateLimit(`portal-login:${t.id}:${ip}`, 10);
       rateLimit(`portal-login:${t.id}:${id.value}`, 3);
+      // A bot gets the same answer as an unknown customer, and no code is sent.
+      if ((await checkHuman(body, ip, `portal:${t.id}`)) === 'bot') return { challenge: crypto.randomUUID(), minutes: PORTAL.codeMinutes };
       const prep = await this.db.tenant(async (tx) => {
         const s = await enabledSettings(tx);
         const where: Prisma.CustomerWhereInput = id.kind === 'email'

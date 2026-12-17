@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { GST_STATES, validGstin } from '@ubos/shared';
 import { api, ApiError, rupees, session } from '@/lib/api';
 import { payLicenceOrder, type Quote } from '@/lib/licence-pay';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { BusinessLinePicker, type PickedLine } from '@ubos/ui/BusinessLinePicker';
 
 interface Licence { code: string; name: string; description: string | null; monthlyPaise: number | null; annualPaise: number | null; annualDiscountPct: number }
@@ -33,6 +34,7 @@ function Buy() {
   const [offerCode, setOfferCode] = useState((params.get('offer') ?? '').toUpperCase().slice(0, 30));
   const [quote, setQuote] = useState<(Quote & { onlinePay: boolean }) | null>(null);
   const [email, setEmail] = useState('');
+  const human = useHumanCheck();
   const [f, setF] = useState({ code: '', name: '', orgName: '', slug: '', password: '', mobile: '', gstin: '', state: '', address: '' });
   const [slugTouched, setSlugTouched] = useState(false);
   const [slugState, setSlugState] = useState<{ available: boolean; reason?: string } | null>(null);
@@ -57,7 +59,7 @@ function Buy() {
   }, [f.slug]);
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.'); } setBusy(false); };
-  const sendCode = (e: React.FormEvent) => { e.preventDefault(); run(async () => { await api('/public/v1/signup/code', { method: 'POST', tenant: '', body: { email } }); setStep('details'); }); };
+  const sendCode = (e: React.FormEvent) => { e.preventDefault(); run(async () => { await api('/public/v1/signup/code', { method: 'POST', tenant: '', body: { email, ...human.fields() } }).catch((e) => { human.reset(); throw e; }); setStep('details'); }); };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   const buy = (e: React.FormEvent) => {
@@ -136,6 +138,7 @@ function Buy() {
               {error && <div className="error">{error}</div>}
               <div className="field"><label htmlFor="b-e">Work email</label><input id="b-e" className="input" type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
               {summary}
+              <HumanCheck check={human} />
               <button className="btn" style={full} disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
             </form>
           )}
