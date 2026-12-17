@@ -16,6 +16,7 @@ import { OwnerProfile } from '../components/OwnerProfile';
 import { AppReviews } from '../components/AppReviews';
 import { SelfHosted } from '../components/SelfHosted';
 import { consolePath, invoiceUrl } from '../lib/paths';
+import { LogoMark } from '@ubos/ui/Logo';
 
 type View = 'dashboard' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'apps' | 'selfhost' | 'settings' | 'profile';
 const VIEWS: Record<View, { tab?: string; title: string; note: string }> = {
@@ -107,7 +108,7 @@ export default function ConsolePage() {
   return (
     <div style={{ minHeight: '100vh' }}>
       <header className="topbar">
-        <div className="brand" style={{ padding: 0 }}><span className="logo">U</span> Platform Console</div>
+        <div className="brand" style={{ padding: 0 }}><LogoMark size={32} className="logo" /> Platform Console</div>
         <div className="spacer" />
         <button className="btn ghost sm hide-sm" title="My profile, password and 2FA" onClick={() => setView('profile')}><Icon name="lock" className="ic" />{name}</button>
         <button className="btn ghost sm" title="Sign out" onClick={async () => { await platformApi('/platform/v1/auth/logout', { method: 'POST' }).catch(() => undefined); router.replace(consolePath('/login')); }}>

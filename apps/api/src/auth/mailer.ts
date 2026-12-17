@@ -3,6 +3,12 @@ import nodemailer from 'nodemailer';
 import { contextStore } from '../common/context';
 import { DbService } from '../common/db.service';
 import { holdSandboxMail } from '../common/sandbox-guard';
+import { mailHtml } from '@ubos/shared';
+
+const webOrigin = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',')[0].trim().replace(/\/$/, '');
+/** Picture used in the email header (PNG, served from the web app's public folder). MAIL_LOGO_URL overrides it. */
+const logoUrl = () => process.env.MAIL_LOGO_URL || `${webOrigin()}/email-logo.png`;
+const siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || webOrigin();
 
 /** Sends mail via SMTP. Locally this is Mailpit (http://localhost:8025) — nothing leaves the laptop. */
 export class Mailer {
@@ -22,7 +28,10 @@ export class Mailer {
     try {
       const from = process.env.MAIL_FROM ?? 'UBOS <no-reply@ubos.local>';
       const address = from.match(/<([^>]+)>/)?.[1] ?? from;
-      await this.transport.sendMail({ from: opts.fromName ? `"${opts.fromName.replace(/"/g, '')}" <${address}>` : from, to, subject, text, ...(opts.html ? { html: opts.html } : {}), ...(opts.headers ? { headers: opts.headers } : {}), ...(attachments?.length ? { attachments } : {}) });
+      // Every plain-text email also gets the branded HTML version (logo, card, footer); callers with their own HTML keep it.
+      const tenant = contextStore.getStore()?.tenant;
+      const html = opts.html ?? mailHtml({ subject, text, org: tenant ? { name: tenant.name } : null, logoUrl: logoUrl(), siteUrl: siteUrl() });
+      await this.transport.sendMail({ from: opts.fromName ? `"${opts.fromName.replace(/"/g, '')}" <${address}>` : from, to, subject, text, html, ...(opts.headers ? { headers: opts.headers } : {}), ...(attachments?.length ? { attachments } : {}) });
     } catch (e) {
       this.log.error(`Mail to ${to} failed: ${e instanceof Error ? e.message : e}`);
       throw e;

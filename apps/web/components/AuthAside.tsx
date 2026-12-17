@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { LogoMark } from '@/components/Logo';
 
 const SLIDES = [
   { title: 'Every lead in one place', text: 'Website forms, Facebook and Instagram ads, WhatsApp, calls and walk-ins land in one list, assigned by your rules.' },
@@ -16,7 +17,7 @@ export function AuthAside() {
   const go = (by: number) => setI((n) => (n + by + SLIDES.length) % SLIDES.length);
   return (
     <aside className="auth-aside">
-      <div className="auth-logo"><span className="logo">U</span> UBOS</div>
+      <div className="auth-logo"><LogoMark tone="dark" size={44} className="logo" /> <span className="ubos-word">UBOS</span></div>
       <div className="auth-slides">
         <button type="button" className="auth-arrow" aria-label="Previous" onClick={() => go(-1)}>‹</button>
         <div className="auth-slide" aria-live="polite">

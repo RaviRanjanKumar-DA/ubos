@@ -14,7 +14,8 @@
     "./Dialogs": "./src/Dialogs.tsx",
     "./marketplace": "./src/marketplace.ts",
     "./BusinessLinePicker": "./src/BusinessLinePicker.tsx",
-    "./styles/*": "./styles/*"
+    "./styles/*": "./styles/*",
+    "./Logo": "./src/Logo.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

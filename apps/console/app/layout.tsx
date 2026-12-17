@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, email: false, address: false },
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#5a3bd6' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0f5c4c' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

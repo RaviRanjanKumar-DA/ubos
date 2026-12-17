@@ -5,6 +5,7 @@ import { FEATURE_GROUPS, INDUSTRIES } from '@/lib/site-content';
 import { DEMO_URL } from '@/lib/site';
 import { JsonLd } from '@/components/JsonLd';
 import { orgSchema, websiteSchema } from '@/lib/seo';
+import { LogoMark } from '@/components/Logo';
 
 /** The public website: header with Features and Industries menus, and the footer. Sign-in lives on the app address. */
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
@@ -14,7 +15,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <JsonLd data={[orgSchema(), websiteSchema()]} />
       <header className="s-head">
         <div className="s-wrap s-head-in">
-          <Link href="/" className="s-logo"><span className="logo">U</span> UBOS</Link>
+          <Link href="/" className="s-logo" aria-label="UBOS home"><LogoMark tone="light" size={36} className="logo" /> <span className="ubos-word">UBOS</span></Link>
           <input type="checkbox" id="s-menu" className="s-menu-toggle" aria-label="Open menu" />
           <label htmlFor="s-menu" className="s-burger" aria-hidden="true"><Icon name="menu" /></label>
           <nav className="s-nav" aria-label="Main">

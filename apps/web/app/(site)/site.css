@@ -24,7 +24,8 @@
 .s-head { position: sticky; top: 0; z-index: 50; background: rgba(251,247,240,.92); border-bottom: 1px solid var(--s-line); backdrop-filter: blur(8px); }
 .s-head-in { display: flex; align-items: center; gap: 16px; height: 68px; }
 .s-logo { display: flex; align-items: center; gap: 10px; font-family: var(--s-serif); font-weight: 700; font-size: 23px; color: var(--s-ink) !important; margin-right: auto; }
-.s-logo .logo { width: 34px; height: 34px; border-radius: 50% 50% 50% 8px; display: grid; place-items: center; background: var(--s-green); color: var(--s-saffron2); font-weight: 800; font-family: var(--s-serif); }
+.s-logo .logo { width: 36px; height: 36px; flex: none; display: block; }
+.s-logo .ubos-word { font-family: var(--font-body), Inter, system-ui, sans-serif; font-weight: 700; letter-spacing: 0.02em; }
 .s-nav { display: flex; align-items: center; gap: 4px; }
 .s-nav-link { background: none; border: 0; font: inherit; font-size: 15px; font-weight: 500; color: var(--s-ink2); padding: 8px 12px; border-radius: 999px; cursor: pointer; }
 .s-nav-link:hover { color: var(--s-green); background: var(--s-mint); }

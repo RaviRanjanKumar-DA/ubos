@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, platformApi } from '@ubos/ui/api';
 import { consolePath, webPath } from '../lib/paths';
+import { LogoMark } from '@ubos/ui/Logo';
 
 export default function ConsoleLogin() {
   const router = useRouter();
@@ -46,7 +47,7 @@ export default function ConsoleLogin() {
       </div>
       <div className="form">
         <form className="card" onSubmit={submit}>
-          <div className="brand" style={{ padding: '0 0 16px' }}><span className="logo">U</span> Platform Console</div>
+          <div className="brand" style={{ padding: '0 0 16px' }}><LogoMark size={32} className="logo" /> Platform Console</div>
           {error && <div className="error">{error}</div>}
           <div className="field"><label htmlFor="e">Email</label><input id="e" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
           <div className="field"><label htmlFor="p">Password</label><input id="p" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
