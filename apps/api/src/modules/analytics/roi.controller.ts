@@ -15,7 +15,7 @@ const Spend = z.object({
   day: Day, channel: z.string().trim().min(2).max(40), campaign: z.string().trim().max(120).nullable().optional(), amountPaise: z.number().int().min(0).max(10_000_000_000),
   clicks: z.number().int().min(0).nullable().optional(), impressions: z.number().int().min(0).nullable().optional(), note: z.string().trim().max(300).nullable().optional(),
 });
-const Import = z.object({ rows: z.array(z.record(z.string())).min(1).max(5000), dryRun: z.boolean().default(false) });
+const Import = z.object({ rows: z.array(z.record(z.string(), z.string())).min(1).max(5000), dryRun: z.boolean().default(false) });
 const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const startOf = (day: string) => new Date(`${day}T00:00:00+05:30`);
 const NO_CAMPAIGN = '(no campaign)';

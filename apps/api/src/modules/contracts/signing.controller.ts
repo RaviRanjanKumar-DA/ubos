@@ -20,7 +20,7 @@ const Sign = z.object({
   signatureType: z.enum(['drawn', 'typed']),
   image: z.string().max(400_000).optional(),
   typedName: z.string().trim().min(2).max(120).optional(),
-  agree: z.literal(true, { errorMap: () => ({ message: 'Tick the box to agree to sign electronically' }) }),
+  agree: z.literal(true, { message: 'Tick the box to agree to sign electronically' }),
 });
 const Decline = z.object({ reason: z.string().trim().min(3).max(500) });
 const CODE_MIN = 10;

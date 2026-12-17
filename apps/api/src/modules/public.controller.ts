@@ -170,7 +170,7 @@ interface KeyCtx { id: string; tenantId: string; workspaceId: string | null; sco
 const PublicLead = z.object({
   workspaceId: z.string().uuid().optional(), name: z.string().trim().min(1).max(120), mobile: z.string().max(30).optional(), email: z.string().max(160).optional(),
   city: z.string().max(80).optional(), source: z.string().max(40).default('api'), remark: z.string().max(4000).optional(),
-  customFields: z.record(z.unknown()).optional(), duplicateMode: z.enum(Object.keys(DUPLICATE_MODES) as [DuplicateMode, ...DuplicateMode[]]).default('add_remark'),
+  customFields: z.record(z.string(), z.unknown()).optional(), duplicateMode: z.enum(Object.keys(DUPLICATE_MODES) as [DuplicateMode, ...DuplicateMode[]]).default('add_remark'),
 });
 const PublicPatch = z.object({ status: z.string().max(40).nullable().optional(), stageId: z.string().uuid().optional(), lostReason: z.string().max(80).optional(), remark: z.string().trim().min(1).max(4000).optional() });
 const ListQuery = z.object({ updatedSince: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(200).default(50), workspaceId: z.string().uuid().optional() });

@@ -18,7 +18,7 @@ const ImportBody = z.object({
   defaultSource: z.string().max(60),
   assign: z.object({ mode: z.enum(['me', 'users', 'rules']), userIds: z.array(z.string().uuid()).max(50).default([]) }),
   skipDuplicates: z.boolean().default(true),
-  rows: z.array(z.record(z.string().max(2000))).min(1).max(MAX_ROWS),
+  rows: z.array(z.record(z.string(), z.string().max(2000))).min(1).max(MAX_ROWS),
 });
 type Body = z.infer<typeof ImportBody>;
 

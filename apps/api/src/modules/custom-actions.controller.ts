@@ -25,7 +25,7 @@ const ActionBody = z.object({
   fields: z.array(FormField).min(1, 'Add at least one question').max(30),
 });
 const ListQuery = z.object({ archived: z.enum(['true', 'false']).default('false'), workspaceId: z.string().uuid().optional() });
-const RunBody = z.object({ answers: z.record(z.unknown()) });
+const RunBody = z.object({ answers: z.record(z.string(), z.unknown()) });
 
 /**
  * Custom actions: small forms (e.g. "Course Details", "Site visit report") that users run from a lead.

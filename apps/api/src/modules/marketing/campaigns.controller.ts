@@ -16,7 +16,7 @@ import { controller, param } from '../../http/router';
 const MAX_RECIPIENTS = 20_000;
 const Base = z.object({
   name: z.string().trim().min(2).max(100), subject: z.string().trim().min(2).max(200), preheader: z.string().trim().max(200).nullable().optional(),
-  blocks: z.array(z.record(z.unknown())).max(60).optional(), brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), listId: z.string().uuid().nullable().optional(),
+  blocks: z.array(z.record(z.string(), z.unknown())).max(60).optional(), brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), listId: z.string().uuid().nullable().optional(),
 }).merge(EmailAb);
 const Winner = z.object({ key: z.enum(['A', 'B', 'C', 'D']) });
 const Send = z.object({ mode: z.enum(['now', 'scheduled', 'best_time']), scheduledAt: z.coerce.date().optional() });

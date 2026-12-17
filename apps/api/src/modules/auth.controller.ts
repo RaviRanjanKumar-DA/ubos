@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../http/exceptions';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { billingState } from '@ubos/shared';
@@ -9,7 +8,7 @@ import { DbService } from '../common/db.service';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { decrypt, encrypt, keyedHash, randomCode, sha256 } from '../auth/crypto';
-import { codeAlreadyUsed } from '../auth/totp';
+import { codeAlreadyUsed, totpCheck, totpSecret, totpUri } from '../auth/totp';
 import { timingSafeEqual } from 'node:crypto';
 import { normalizeMobile } from '@ubos/shared';
 import { rateLimit } from '../common/rate-limit';
@@ -23,7 +22,6 @@ import { authThrottle } from '../common/rate-limit';
 import { MessagingService } from './messaging/messaging.service';
 import { controller, param } from '../http/router';
 
-authenticator.options = { window: 1 };
 
 const LoginBody = z.object({
   identifier: z.string().trim().min(1).max(120).optional(),
@@ -251,7 +249,7 @@ export class AuthController {
       const user = await tx.user.findUnique({ where: { id: claims.sub } });
       if (!user?.totpEnabled || !user.totpSecret) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'Please sign in again' });
       this.login.assertNotLocked(user);
-      if (!authenticator.check(code, decrypt(user.totpSecret)) || codeAlreadyUsed(user.id, code)) {
+      if (!totpCheck(code, decrypt(user.totpSecret)) || codeAlreadyUsed(user.id, code)) {
         const settings = await this.login.settings(tx, user.tenantId);
         const error = new UnauthorizedException({ code: 'INVALID_CODE', message: 'Wrong authenticator code' });
         return this.login.registerFailure(tx, user, settings, req, claims.method, error);
@@ -330,9 +328,9 @@ export class AuthController {
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
       if (user.totpEnabled) throw new BadRequestException({ code: 'MFA_ALREADY_ON', message: 'Two-factor authentication is already on' });
-      const secret = authenticator.generateSecret();
+      const secret = totpSecret();
       await tx.user.update({ where: { id: user.id }, data: { totpSecret: encrypt(secret) } });
-      const uri = authenticator.keyuri(user.email, `UBOS (${ctx().tenant!.name})`, secret);
+      const uri = totpUri(user.email, `UBOS (${ctx().tenant!.name})`, secret);
       return { secret, otpauthUrl: uri, qrDataUrl: await QRCode.toDataURL(uri) };
     });
   }
@@ -341,7 +339,7 @@ export class AuthController {
     const { code } = parse(TotpCode, body);
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
-      if (!user.totpSecret || !authenticator.check(code, decrypt(user.totpSecret))) {
+      if (!user.totpSecret || !totpCheck(code, decrypt(user.totpSecret))) {
         throw new BadRequestException({ code: 'INVALID_CODE', message: 'Wrong code — check the time on your phone and try again' });
       }
       await tx.user.update({ where: { id: user.id }, data: { totpEnabled: true } });
@@ -358,7 +356,7 @@ export class AuthController {
         throw new ForbiddenException({ code: 'MFA_REQUIRED_BY_POLICY', message: 'Your organization requires two-factor authentication for your role' });
       }
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
-      if (!user.totpEnabled || !user.totpSecret || !authenticator.check(code, decrypt(user.totpSecret))) {
+      if (!user.totpEnabled || !user.totpSecret || !totpCheck(code, decrypt(user.totpSecret))) {
         throw new BadRequestException({ code: 'INVALID_CODE', message: 'Wrong authenticator code' });
       }
       await tx.user.update({ where: { id: user.id }, data: { totpEnabled: false, totpSecret: null } });

@@ -10,7 +10,7 @@ import { LeadListQuery, leadWhere, listWhere } from '../common/lead-filter';
 import { addToList, removeFromList } from '../common/lead-lists';
 import { controller, param } from '../http/router';
 
-const Query = z.record(z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long');
+const Query = z.record(z.string(), z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long');
 const Create = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(300).nullable().optional(),

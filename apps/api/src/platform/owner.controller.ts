@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, HttpException, NotFoundException } from '../http/exceptions';
 import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
-import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { appendAudit } from '@ubos/database';
@@ -12,7 +11,7 @@ import { parse } from '../common/errors';
 import { rateLimit } from '../common/rate-limit';
 import { decrypt, encrypt } from '../auth/crypto';
 import { Mailer } from '../auth/mailer';
-import { codeAlreadyUsed } from '../auth/totp';
+import { codeAlreadyUsed, totpCheck, totpSecret, totpUri } from '../auth/totp';
 import { PasswordRule } from '../modules/auth.controller';
 import { webBase } from '../modules/connected/providers';
 import { PlatformGuard } from './platform.controller';
@@ -105,9 +104,9 @@ export class OwnerProfileController {
     const u = await this.user();
     await this.checkPassword(u.passwordHash, currentPassword);
     if (u.totpEnabled) throw new BadRequestException({ code: 'MFA_ALREADY_ON', message: 'Two-factor sign-in is already on' });
-    const secret = authenticator.generateSecret();
+    const secret = totpSecret();
     await this.db.platform.platformUser.update({ where: { id: u.id }, data: { totpSecret: encrypt(secret) } });
-    const uri = authenticator.keyuri(u.email, 'UBOS Platform Console', secret);
+    const uri = totpUri(u.email, 'UBOS Platform Console', secret);
     return { secret, otpauthUrl: uri, qrDataUrl: await QRCode.toDataURL(uri) };
   }
 
@@ -117,7 +116,7 @@ export class OwnerProfileController {
     rateLimit(`p2fa:${ctx().platformUserId}`, 5);
     const u = await this.user();
     if (u.totpEnabled) throw new BadRequestException({ code: 'MFA_ALREADY_ON', message: 'Two-factor sign-in is already on' });
-    if (!u.totpSecret || !authenticator.check(code, decrypt(u.totpSecret)) || codeAlreadyUsed(`p:${u.id}`, code)) {
+    if (!u.totpSecret || !totpCheck(code, decrypt(u.totpSecret)) || codeAlreadyUsed(`p:${u.id}`, code)) {
       throw new BadRequestException({ code: 'INVALID_CODE', message: 'Wrong code. Check the time on your phone and try again' });
     }
     await this.db.platform.platformUser.update({ where: { id: u.id }, data: { totpEnabled: true } });
@@ -130,7 +129,7 @@ export class OwnerProfileController {
     const { currentPassword, code } = parse(PasswordOnly.extend({ code: Code }), body);
     const u = await this.user();
     await this.checkPassword(u.passwordHash, currentPassword);
-    if (!u.totpEnabled || !u.totpSecret || !authenticator.check(code, decrypt(u.totpSecret)) || codeAlreadyUsed(`p:${u.id}`, code)) {
+    if (!u.totpEnabled || !u.totpSecret || !totpCheck(code, decrypt(u.totpSecret)) || codeAlreadyUsed(`p:${u.id}`, code)) {
       throw new BadRequestException({ code: 'INVALID_CODE', message: 'Wrong authenticator code' });
     }
     await this.db.platform.platformUser.update({ where: { id: u.id }, data: { totpEnabled: false, totpSecret: null } });

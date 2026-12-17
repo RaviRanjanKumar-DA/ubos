@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
-import type { Tx } from '@ubos/database';
+import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
@@ -452,8 +452,8 @@ export class SalesController {
 
   /** Tier prices checked against the MRP; suggested products must be other products of the same business line. */
   private async productExtras(tx: Tx, workspaceId: string, input: { priceTiers?: PriceTier[]; suggestIds?: string[] }, mrpPaise: number, selfId: string | null, oldTiers: unknown) {
-    const out: { priceTiers?: PriceTier[]; suggestIds?: string[] } = {};
-    out.priceTiers = tiersOrThrow(input.priceTiers ?? (oldTiers as PriceTier[]), mrpPaise);
+    const out: { priceTiers?: Prisma.InputJsonArray; suggestIds?: string[] } = {};
+    out.priceTiers = tiersOrThrow(input.priceTiers ?? (oldTiers as PriceTier[]), mrpPaise) as unknown as Prisma.InputJsonArray; // stored as JSON
     if (input.suggestIds) {
       const ids = [...new Set(input.suggestIds)].filter((x) => x !== selfId);
       if (ids.length && (await tx.package.count({ where: { id: { in: ids }, workspaceId } })) !== ids.length) throw new BadRequestException({ code: 'INVALID_PRODUCT', message: 'Suggest products of this business line' });

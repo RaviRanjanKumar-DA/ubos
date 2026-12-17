@@ -39,7 +39,7 @@ const SetRoles = z.object({ roles: z.array(RoleAssignment).max(20) });
 const BulkUsers = z.object({
   dryRun: z.boolean().default(true),
   sendInvite: z.boolean().default(true),
-  rows: z.array(z.record(z.string().max(200))).min(1).max(500),
+  rows: z.array(z.record(z.string(), z.string().max(200))).min(1).max(500),
 });
 
 type Assignment = z.infer<typeof RoleAssignment>;

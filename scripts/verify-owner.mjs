@@ -2,7 +2,7 @@
 // UBOS's company profile on invoices; customer company profiles (owner-only notes); licences, reminders and the sales dashboard.
 // Usage: yarn verify:owner   (API running, freshly seeded, Mailpit on :8025; takes about a minute for the 2FA codes).
 import { execFileSync } from 'node:child_process';
-import { authenticator } from 'otplib';
+import { totp } from './lib/totp.mjs';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
@@ -27,7 +27,7 @@ const mailTo = async (email, re) => { for (let i = 0; i < 20; i++) { const m = (
 /** A code from a 30-second step no earlier code came from (each code can be used once). */
 let lastStep = 0;
 async function freshCode(secret) {
-  for (;;) { const step = Math.floor(Date.now() / 30_000); if (step > lastStep) { lastStep = step; return authenticator.generate(secret); } await sleep(1000); }
+  for (;;) { const step = Math.floor(Date.now() / 30_000); if (step > lastStep) { lastStep = step; return totp(secret); } await sleep(1000); }
 }
 await fetch(`${MAILPIT}/api/v1/messages`, { method: 'DELETE' });
 
@@ -73,7 +73,7 @@ check('2FA setup needs the password', (await plat('/me/2fa/setup', 'POST', { cur
 const setup = await plat('/me/2fa/setup', 'POST', { currentPassword: PASSWORD });
 check('2FA setup returns a QR code and key', setup.status === 200 && /^data:image\/png;base64,/.test(setup.body.qrDataUrl) && /^otpauth:\/\/totp\//.test(setup.body.otpauthUrl), setup.body);
 const secret = setup.body.secret;
-check('a wrong code does not turn 2FA on', (await plat('/me/2fa/enable', 'POST', { code: '000000' === authenticator.generate(secret) ? '111111' : '000000' })).body.code === 'INVALID_CODE');
+check('a wrong code does not turn 2FA on', (await plat('/me/2fa/enable', 'POST', { code: '000000' === totp(secret) ? '111111' : '000000' })).body.code === 'INVALID_CODE');
 check('2FA is still off', (await plat('/me')).body.totpEnabled === false);
 const c1 = await freshCode(secret);
 check('the code from the app turns 2FA on', (await plat('/me/2fa/enable', 'POST', { code: c1 })).status === 200 && (await plat('/me')).body.totpEnabled === true);

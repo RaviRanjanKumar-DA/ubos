@@ -14,7 +14,7 @@ import { controller, param, query } from '../../http/router';
 
 const Domain = z.string().trim().toLowerCase().regex(/^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/, 'Enter a domain like offers.yourcompany.in').max(200);
 const Page = z.object({
-  title: z.string().trim().min(2).max(120), slug: z.string().trim().max(60).optional(), blocks: z.array(z.record(z.unknown())).max(40).optional(),
+  title: z.string().trim().min(2).max(120), slug: z.string().trim().max(60).optional(), blocks: z.array(z.record(z.string(), z.unknown())).max(40).optional(),
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), seoTitle: z.string().trim().max(120).nullable().optional(), seoDescription: z.string().trim().max(300).nullable().optional(),
   customDomain: Domain.nullable().optional().or(z.literal('')), isPublished: z.boolean().optional(),
 }).merge(LandingAb);

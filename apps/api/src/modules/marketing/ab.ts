@@ -11,7 +11,7 @@ const EmailVariant = z.object({
   key: z.enum(['B', 'C', 'D']),
   subject: z.string().trim().min(2).max(200),
   preheader: z.string().trim().max(200).nullable().optional(),
-  blocks: z.array(z.record(z.unknown())).max(60).nullable().optional(), // null = same email as version A
+  blocks: z.array(z.record(z.string(), z.unknown())).max(60).nullable().optional(), // null = same email as version A
 }).strict();
 export const EmailAb = z.object({
   abVariants: z.array(EmailVariant).max(3).nullable().optional(),
@@ -73,7 +73,7 @@ export async function decideEmailTest(tx: Tx, c: { id: string; abMetric: string;
 
 // ── Landing pages ──
 
-const LandingVariant = z.object({ key: z.enum(['B', 'C', 'D']), blocks: z.array(z.record(z.unknown())).max(40), weight: z.number().int().min(0).max(100) }).strict();
+const LandingVariant = z.object({ key: z.enum(['B', 'C', 'D']), blocks: z.array(z.record(z.string(), z.unknown())).max(40), weight: z.number().int().min(0).max(100) }).strict();
 export const LandingAb = z.object({ abVariants: z.array(LandingVariant).max(3).nullable().optional(), abWeightA: z.number().int().min(0).max(100).optional(), heatmapOn: z.boolean().optional() });
 export type LandingVariantT = { key: string; blocks: Record<string, unknown>[]; weight: number };
 
