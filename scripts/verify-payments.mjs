@@ -62,6 +62,10 @@ const saved = await plat('/settings/billing', 'PUT', billing);
 check('UBOS saves its invoice details and Razorpay keys', saved.status === 200 && saved.body.hasRazorpaySecret && saved.body.hasWebhookSecret && saved.body.sellerName === billing.sellerName, saved.body);
 check('the saved secrets are never sent back', !saved.text.includes(KEY_SECRET) && !saved.text.includes(HOOK_SECRET) && !(await plat('/settings')).text.includes(KEY_SECRET));
 check('an organization cannot change UBOS billing settings', [401, 403].includes((await call('/platform/v1/settings/billing', { token: abc, method: 'PUT', body: billing })).status));
+// Since the payment-gateway update the Razorpay account lives in Platform Console → Payments (PlatformGateway).
+const gw = await plat('/payments/gateways/razorpay', 'PUT', { mode: 'test', keyId: 'rzp_test_ubosAbc123', secret: KEY_SECRET, webhookSecret: HOOK_SECRET, apiBase: 'http://localhost:4596' });
+const on = await plat('/payments/active', 'PUT', { provider: 'razorpay' });
+check('UBOS connects its Razorpay account and switches online payment on', gw.status === 200 && on.body.active === 'razorpay', [gw.body, on.body]);
 
 // ---- Buyer details ----
 check('a bad GSTIN is refused', (await A('/api/v1/billing/details', 'PUT', { billingName: 'ABC Pvt Ltd', gstin: '29BADGSTIN', billingStateCode: '29', billingAddress: 'MG Road, Bengaluru' })).status === 400);
@@ -73,7 +77,7 @@ check('an organization saves its invoice details', det.status === 200 && (await 
 const p1 = await A(`/api/v1/billing/orders/${o1.id}/pay`, 'POST');
 const sent = made[made.length - 1];
 check('paying opens a Razorpay link for the order total', p1.status === 200 && p1.body.url === 'https://rzp.test/ubos/1' && sent.amount === o1.totalPaise && sent.notes.ubos_order_id === o1.id, { p1: p1.body, sent });
-check('the link is made with UBOS keys', sent.auth === `Basic ${Buffer.from(`rzp_test_ubos:${KEY_SECRET}`).toString('base64')}`);
+check('the link is made with UBOS keys', sent.auth === `Basic ${Buffer.from(`rzp_test_ubosAbc123:${KEY_SECRET}`).toString('base64')}`);
 check('asking again reuses the open link', (await A(`/api/v1/billing/orders/${o1.id}/pay`, 'POST')).body.url === p1.body.url && made.length === 1);
 check('another organization cannot pay this order', (await call(`/api/v1/billing/orders/${o1.id}/pay`, { tenant: 'mycompany', token: mine, method: 'POST' })).status === 404);
 check('an unsigned webhook is refused', (await hook(paidEvent('plink_ubos_1', 'pay_X', o1.totalPaise), 'bad')).status === 400);
