@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { SITE, pageMeta } from '@/lib/seo';
+import { SiteVisit } from '@/components/SiteVisit';
 
 export const metadata: Metadata = pageMeta({
   title: 'Start a Free Trial',
@@ -7,4 +8,4 @@ export const metadata: Metadata = pageMeta({
   path: '/signup',
 });
 
-export default function Layout({ children }: { children: React.ReactNode }) { return children; }
+export default function Layout({ children }: { children: React.ReactNode }) { return <><SiteVisit />{children}</>; }
