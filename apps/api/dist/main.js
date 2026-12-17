@@ -10300,6 +10300,72 @@ var require_login_service = __commonJS({
   }
 });
 
+// apps/api/dist/common/rate-limit.js
+var require_rate_limit = __commonJS({
+  "apps/api/dist/common/rate-limit.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.rateLimit = rateLimit;
+    exports2.overLimit = overLimit;
+    exports2.hitsThisMinute = hitsThisMinute;
+    exports2.isPrivateIp = isPrivateIp;
+    exports2.throttleExempt = throttleExempt;
+    exports2.throttleLocal = throttleLocal;
+    exports2.authThrottle = authThrottle;
+    var exceptions_12 = require_exceptions();
+    var env_12 = require_env();
+    var windows = /* @__PURE__ */ new Map();
+    var lastSweep = Date.now();
+    function sweep(now) {
+      if (now - lastSweep < 6e4)
+        return;
+      lastSweep = now;
+      for (const [k, w] of windows)
+        if (now - w.start > 12e4)
+          windows.delete(k);
+    }
+    function rateLimit(key, perMinute) {
+      const now = Date.now();
+      sweep(now);
+      const w = windows.get(key);
+      if (!w || now - w.start > 6e4) {
+        windows.set(key, { start: now, count: 1 });
+        return;
+      }
+      if (++w.count > perMinute)
+        throw new exceptions_12.HttpException({ code: "RATE_LIMITED", message: `Too many requests \u2014 at most ${perMinute} a minute` }, 429);
+    }
+    function overLimit(key, perMinute) {
+      try {
+        rateLimit(key, perMinute);
+        return false;
+      } catch {
+        return true;
+      }
+    }
+    function hitsThisMinute(key) {
+      const w = windows.get(key);
+      return w && Date.now() - w.start <= 6e4 ? w.count : 0;
+    }
+    function isPrivateIp(ip) {
+      const a = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+      return a === "" || a === "::1" || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) || /^f[cd]/i.test(a) || /^fe80/i.test(a);
+    }
+    function throttleExempt(ip) {
+      return (0, env_12.isDevMode)() && isPrivateIp(ip) && !throttleLocal();
+    }
+    function throttleLocal() {
+      return (0, env_12.isDevMode)() && process.env.THROTTLE_LOCAL === "true";
+    }
+    function authThrottle(prefix, ip, perMinute) {
+      const addr = (ip ?? "").startsWith("::ffff:") ? ip.slice(7) : ip ?? "";
+      if (throttleExempt(addr))
+        return;
+      rateLimit(`${prefix}:${addr}`, perMinute);
+    }
+  }
+});
+
 // apps/api/dist/common/auth.guard.js
 var require_auth_guard = __commonJS({
   "apps/api/dist/common/auth.guard.js"(exports2) {
@@ -10311,6 +10377,9 @@ var require_auth_guard = __commonJS({
     var login_service_1 = require_login_service();
     var ip_1 = require_ip();
     var context_1 = require_context();
+    var rate_limit_1 = require_rate_limit();
+    var USER_REQ_PER_MIN = Number(process.env.USER_REQ_PER_MIN ?? 600);
+    var USER_WRITES_PER_MIN = Number(process.env.USER_WRITES_PER_MIN ?? 120);
     var SCOPE_ORDER = ["OWN", "TEAM", "DEPARTMENT", "BRANCH", "WORKSPACE", "ORGANIZATION"];
     var TenantAuthGuard = class {
       sessions;
@@ -10332,6 +10401,11 @@ var require_auth_guard = __commonJS({
         const c = (0, context_1.ctx)();
         if (payload.typ !== "tenant" || payload.tid !== c.tenant?.id) {
           throw new exceptions_12.UnauthorizedException({ code: "TOKEN_TENANT_MISMATCH", message: "Token does not belong to this organization" });
+        }
+        if (!(0, rate_limit_1.throttleExempt)((0, ip_1.normalizeIp)(req.ip))) {
+          (0, rate_limit_1.rateLimit)(`user:${payload.sub}`, USER_REQ_PER_MIN);
+          if (!["GET", "HEAD", "OPTIONS"].includes(req.method))
+            (0, rate_limit_1.rateLimit)(`user-write:${payload.sub}`, USER_WRITES_PER_MIN);
         }
         const requestedWs = req.headers["x-workspace"] || null;
         const data = await this.db.tenant(async (tx) => {
@@ -35674,63 +35748,6 @@ var require_express2 = __commonJS({
   }
 });
 
-// apps/api/dist/common/rate-limit.js
-var require_rate_limit = __commonJS({
-  "apps/api/dist/common/rate-limit.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.rateLimit = rateLimit;
-    exports2.overLimit = overLimit;
-    exports2.isPrivateIp = isPrivateIp;
-    exports2.throttleExempt = throttleExempt;
-    exports2.authThrottle = authThrottle;
-    var exceptions_12 = require_exceptions();
-    var env_12 = require_env();
-    var windows = /* @__PURE__ */ new Map();
-    var lastSweep = Date.now();
-    function sweep(now) {
-      if (now - lastSweep < 6e4)
-        return;
-      lastSweep = now;
-      for (const [k, w] of windows)
-        if (now - w.start > 12e4)
-          windows.delete(k);
-    }
-    function rateLimit(key, perMinute) {
-      const now = Date.now();
-      sweep(now);
-      const w = windows.get(key);
-      if (!w || now - w.start > 6e4) {
-        windows.set(key, { start: now, count: 1 });
-        return;
-      }
-      if (++w.count > perMinute)
-        throw new exceptions_12.HttpException({ code: "RATE_LIMITED", message: `Too many requests \u2014 at most ${perMinute} a minute` }, 429);
-    }
-    function overLimit(key, perMinute) {
-      try {
-        rateLimit(key, perMinute);
-        return false;
-      } catch {
-        return true;
-      }
-    }
-    function isPrivateIp(ip) {
-      const a = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
-      return a === "" || a === "::1" || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) || /^f[cd]/i.test(a) || /^fe80/i.test(a);
-    }
-    function throttleExempt(ip) {
-      return (0, env_12.isDevMode)() && isPrivateIp(ip);
-    }
-    function authThrottle(prefix, ip, perMinute) {
-      const addr = (ip ?? "").startsWith("::ffff:") ? ip.slice(7) : ip ?? "";
-      if (throttleExempt(addr))
-        return;
-      rateLimit(`${prefix}:${addr}`, perMinute);
-    }
-  }
-});
-
 // apps/api/dist/http/app.js
 var require_app = __commonJS({
   "apps/api/dist/http/app.js"(exports2) {
@@ -35794,13 +35811,25 @@ var require_app = __commonJS({
         });
       });
       const floodPerMin = Number(process.env.API_FLOOD_PER_MIN ?? 1200);
+      const refusedPerMin = Number(process.env.API_REFUSED_PER_MIN ?? 300);
       app.use((req, res, next) => {
         if (req.method === "OPTIONS")
           return next();
         const ip = (0, ip_1.normalizeIp)(req.ip);
-        if (floodPerMin > 0 && !(0, rate_limit_1.throttleExempt)(ip) && (0, rate_limit_1.overLimit)(`flood:${ip}`, floodPerMin)) {
+        if ((0, rate_limit_1.throttleExempt)(ip))
+          return next();
+        const guessGuard = refusedPerMin > 0 && (!(0, rate_limit_1.isPrivateIp)(ip) || (0, rate_limit_1.throttleLocal)());
+        if (guessGuard && (0, rate_limit_1.hitsThisMinute)(`refused:${ip}`) >= refusedPerMin) {
+          return res.status(429).json({ code: "RATE_LIMITED", message: "Too many refused requests from your network. Please wait a minute." });
+        }
+        if (floodPerMin > 0 && (0, rate_limit_1.overLimit)(`flood:${ip}`, floodPerMin)) {
           return res.status(429).json({ code: "RATE_LIMITED", message: "Too many requests. Please slow down." });
         }
+        if (guessGuard)
+          res.on("finish", () => {
+            if (res.statusCode === 401 || res.statusCode === 404)
+              (0, rate_limit_1.overLimit)(`refused:${ip}`, Number.MAX_SAFE_INTEGER);
+          });
         next();
       });
       app.post("/public/csp-report", (req, res) => readCspReport(req, res));
@@ -118797,6 +118826,83 @@ var require_chat_apps_controller = __commonJS({
   }
 });
 
+// apps/api/dist/common/bot-guard.js
+var require_bot_guard = __commonJS({
+  "apps/api/dist/common/bot-guard.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.turnstileOn = turnstileOn;
+    exports2.quickVerdict = quickVerdict;
+    exports2.checkHuman = checkHuman;
+    exports2.withoutBotFields = withoutBotFields;
+    var exceptions_12 = require_exceptions();
+    var logger_12 = require_logger();
+    var env_12 = require_env();
+    var rate_limit_1 = require_rate_limit();
+    var MIN_FILL_MS = Number(process.env.FORM_MIN_FILL_MS ?? 1500);
+    var VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+    var log = new logger_12.Logger("BotGuard");
+    function turnstileOn() {
+      return !!process.env.TURNSTILE_SECRET_KEY;
+    }
+    function quickVerdict(body) {
+      if (!body || typeof body !== "object")
+        return "human";
+      const b = body;
+      if (b._hp !== void 0 && b._hp !== null && String(b._hp).trim() !== "")
+        return "bot";
+      if (b._t !== void 0 && b._t !== null && b._t !== "") {
+        const ms = Number(b._t);
+        if (!Number.isFinite(ms) || ms < MIN_FILL_MS)
+          return "bot";
+      }
+      return "human";
+    }
+    async function turnstileOk(token, ip) {
+      if (typeof token !== "string" || !token || token.length > 2048)
+        return false;
+      const url = (0, env_12.isDevMode)() && process.env.TURNSTILE_VERIFY_URL ? process.env.TURNSTILE_VERIFY_URL : VERIFY_URL;
+      try {
+        const form = new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY, response: token });
+        if (ip)
+          form.set("remoteip", ip);
+        const r = await fetch(url, { method: "POST", body: form, signal: AbortSignal.timeout(5e3) });
+        if (!r.ok)
+          throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        return j.success === true;
+      } catch (e) {
+        log.warn(`Turnstile check could not run (${e instanceof Error ? e.message : e}); letting the form through`);
+        return true;
+      }
+    }
+    async function checkHuman(body, ip, scope, opts = {}) {
+      if (quickVerdict(body) === "bot") {
+        (0, rate_limit_1.rateLimit)(`bot:${scope}:${ip}`, 30);
+        return "bot";
+      }
+      if (turnstileOn()) {
+        const token = body && typeof body === "object" ? body._ts : void 0;
+        if (opts.tokenOptional && (token === void 0 || token === null || token === ""))
+          return "human";
+        if (!await turnstileOk(token, ip)) {
+          throw new exceptions_12.BadRequestException({ code: "HUMAN_CHECK_FAILED", message: 'Please complete the "I am human" check and try again' });
+        }
+      }
+      return "human";
+    }
+    function withoutBotFields(body) {
+      if (!body || typeof body !== "object")
+        return body;
+      const { _hp, _t, _ts, ...rest } = body;
+      void _hp;
+      void _t;
+      void _ts;
+      return rest;
+    }
+  }
+});
+
 // apps/api/dist/modules/chatbot/feature.js
 var require_feature = __commonJS({
   "apps/api/dist/modules/chatbot/feature.js"(exports2) {
@@ -119087,6 +119193,7 @@ var require_chatbot_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PublicChatRoutes = exports2.PublicChatController = exports2.ScheduledMessagesRoutes = exports2.ScheduledMessagesController = exports2.ChatbotRoutes = exports2.ChatbotController = void 0;
     var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
     var zod_1 = require_zod();
     var feature_1 = require_feature();
     var db_service_12 = require_db_service();
@@ -119301,7 +119408,7 @@ var require_chatbot_controller = __commonJS({
         const input = (0, errors_12.parse)(Start, body);
         return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`chat-start:${t.id}:${ip}`, 5);
-          if (input._hp)
+          if (input._hp || await (0, bot_guard_1.checkHuman)(body, ip, `chat:${t.id}`) === "bot")
             return { token: (0, crypto_12.randomToken)(24) };
           const w = await this.db.tenant(async (tx) => {
             await (0, feature_1.authFeatureCheck)(tx);
@@ -120176,6 +120283,7 @@ var require_booking_controller = __commonJS({
     exports2.PublicBookingRoutes = exports2.PublicBookingController = exports2.BookingLinksRoutes = exports2.BookingLinksController = void 0;
     exports2.buildSlots = buildSlots;
     var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
     var zod_1 = require_zod();
     var db_service_12 = require_db_service();
     var context_1 = require_context();
@@ -120401,7 +120509,7 @@ var require_booking_controller = __commonJS({
         const input = (0, errors_12.parse)(BookBody, body);
         return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`booking:${t.id}:${ip}`, 10);
-          if (input._hp)
+          if (input._hp || await (0, bot_guard_1.checkHuman)(body, ip, `booking:${t.id}`) === "bot")
             return { ok: true, startAt: input.startAt };
           const token = (0, crypto_12.randomToken)(24);
           const held = await this.db.tenant(async (tx) => {
@@ -125851,6 +125959,7 @@ var require_events_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.EventReminders = exports2.PublicEventsRoutes = exports2.PublicEventsController = exports2.EventsRoutes = exports2.EventsController = void 0;
     var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
     var qrcode_1 = __importDefault(require_lib4());
     var zod_1 = require_zod();
     var shared_1 = require_dist();
@@ -126283,7 +126392,7 @@ var require_events_controller = __commonJS({
         const input = (0, errors_12.parse)(Register, body);
         return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`event-reg:${t.id}:${slug}:${ip}`, 10);
-          if (input.website)
+          if (input.website || await (0, bot_guard_1.checkHuman)(body, ip, `event:${t.id}`) === "bot")
             return { ok: true, message: "Thank you" };
           const step = await this.db.tenant(async (tx) => {
             const e = await tx.event.findFirst({ where: { slug, isArchived: false, status: { not: "draft" } } });
@@ -130359,6 +130468,7 @@ var require_public_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PublicApiRoutes = exports2.PublicApiController = exports2.PublicFormsRoutes = exports2.PublicFormsController = exports2.HooksRoutes = exports2.HooksController = exports2.registerIntegrationNames = void 0;
     var payment_links_1 = require_payment_links();
+    var bot_guard_1 = require_bot_guard();
     var exceptions_12 = require_exceptions();
     var crypto_12 = require("crypto");
     var zod_1 = require_zod();
@@ -130486,7 +130596,7 @@ var require_public_controller = __commonJS({
           if (!f || !f.isActive)
             throw new exceptions_12.NotFoundException({ code: "FORM_NOT_FOUND", message: "This form is not available" });
           const thanks = { ok: true, message: f.thankYou, redirectUrl: f.redirectUrl && /^https?:\/\//i.test(f.redirectUrl) ? f.redirectUrl : null };
-          if (body && typeof body === "object" && body._hp)
+          if (await (0, bot_guard_1.checkHuman)(body, ip, `form:${t.id}`, { tokenOptional: true }) === "bot")
             return thanks;
           const def = f.fields;
           const missing = def.filter((x) => x.required && (body?.[x.target] === void 0 || String(body[x.target]).trim() === "")).map((x) => x.label);
@@ -137192,6 +137302,7 @@ var require_gallery = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PublicGalleryRoutes = exports2.PublicGalleryController = exports2.GalleryRoutes = exports2.GalleryController = void 0;
     var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
     var streamable_1 = require_streamable();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
@@ -137355,7 +137466,7 @@ var require_gallery = __commonJS({
         const input = (0, errors_12.parse)(Enquiry, body);
         return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`gallery:${t.id}:${ip}`, 10);
-          if (input._hp)
+          if (input._hp || await (0, bot_guard_1.checkHuman)(body, ip, `gallery:${t.id}`) === "bot")
             return { ok: true };
           const found = await this.db.tenant(async (tx) => {
             const g = await this.active(tx, slug);
@@ -137388,6 +137499,7 @@ var require_partner_portal_controller = __commonJS({
     exports2.PartnerPortalRoutes = exports2.PartnerPortalController = void 0;
     exports2.partnerSignInLink = partnerSignInLink;
     var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
     var db_service_12 = require_db_service();
@@ -137436,6 +137548,8 @@ var require_partner_portal_controller = __commonJS({
         return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`partner-login:${t.id}:${ip}`, 10);
           (0, integration_runtime_1.rateLimit)(`partner-login:${t.id}:${email}`, 3);
+          if (await (0, bot_guard_1.checkHuman)(body, ip, `partner:${t.id}`) === "bot")
+            return { challenge: crypto.randomUUID(), minutes: shared_1.PARTNER.codeMinutes };
           const prep = await this.db.tenant(async (tx) => {
             const p = await tx.partner.findFirst({ where: { email, status: "active" } });
             if (!p)
@@ -138124,6 +138238,7 @@ var require_portal_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PortalRoutes = exports2.PortalController = void 0;
     var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
     var streamable_1 = require_streamable();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
@@ -138203,6 +138318,8 @@ var require_portal_controller = __commonJS({
         return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`portal-login:${t.id}:${ip}`, 10);
           (0, integration_runtime_1.rateLimit)(`portal-login:${t.id}:${id.value}`, 3);
+          if (await (0, bot_guard_1.checkHuman)(body, ip, `portal:${t.id}`) === "bot")
+            return { challenge: crypto.randomUUID(), minutes: shared_1.PORTAL.codeMinutes };
           const prep = await this.db.tenant(async (tx) => {
             const s = await enabledSettings(tx);
             const where = id.kind === "email" ? { OR: [{ email: { equals: id.value, mode: "insensitive" } }, { alternateEmails: { has: id.value } }] } : { OR: [{ mobile: id.value }, { alternateMobiles: { has: id.value } }] };
@@ -144238,6 +144355,7 @@ var require_signup_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PlatformBillingRoutes = exports2.PlatformBillingController = exports2.SignupRoutes = exports2.SignupController = void 0;
     var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
     var self_host_1 = require_self_host();
     var node_crypto_1 = require("node:crypto");
     var zod_1 = require_zod();
@@ -144322,6 +144440,8 @@ var require_signup_controller = __commonJS({
         const { email, phone, firstVisit } = (0, errors_12.parse)(CodeBody, body);
         (0, integration_runtime_1.rateLimit)(`signup-ip:${ipOf(req)}`, 5);
         (0, integration_runtime_1.rateLimit)(`signup-mail:${email}`, 3);
+        if (await (0, bot_guard_1.checkHuman)(body, ipOf(req), "signup") === "bot")
+          return { sent: true };
         if (!(await (0, billing_lifecycle_1.platformSettings)(this.db.platform)).signupEnabled)
           throw new exceptions_12.ForbiddenException({ code: "SIGNUP_CLOSED", message: "Sign-up is closed right now. Contact us to get started." });
         const code = String((0, node_crypto_1.randomInt)(0, 1e6)).padStart(6, "0");
