@@ -4,6 +4,7 @@ import { TenantLoginService } from './auth/login.service';
 import { Mailer } from './auth/mailer';
 import { SessionService } from './auth/sessions';
 import { DbService } from './common/db.service';
+import { SecurityAlerts } from './common/security-alerts';
 import { AgentRunner } from './modules/ai/agent-runner';
 import { AiService } from './modules/ai/ai.service';
 import { VoiceDialer } from './modules/ai/voice-agent';
@@ -50,6 +51,7 @@ export function registerServices(c: Container): void {
   c.provide(BillingLifecycle, (get) => new BillingLifecycle(get(DbService), get(Mailer)));
   c.provide(PlatformGuard, (get) => new PlatformGuard(get(SessionService), get(DbService)));
   c.provide(UpdateChecker, () => new UpdateChecker());
+  c.provide(SecurityAlerts, (get) => new SecurityAlerts(get(DbService), get(Mailer)));
   c.provide(AgentRunner, (get) => new AgentRunner(get(DbService), get(AiService)));
   c.provide(AiService, (get) => new AiService(get(DbService)));
   c.provide(VoiceDialer, (get) => new VoiceDialer(get(DbService)));

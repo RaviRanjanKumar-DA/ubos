@@ -176,10 +176,12 @@ model Session {
   expiresAt       DateTime
   revokedAt       DateTime?
   revokedReason   String?
+  deviceHash      String? // SHA-256 of the browser's device-id cookie (ubos_did): tells a new browser from a known one
 
   @@index([userId])
   @@index([platformUserId])
   @@index([prevRefreshHash])
+  @@index([deviceHash])
 }
 
 // Security policy per organization (Workspace settings → Preferences / Security).
