@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
+import { checkHuman } from '../common/bot-guard';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request } from 'express';
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
@@ -77,6 +78,8 @@ export class SignupController {
     const { email, phone, firstVisit } = parse(CodeBody, body);
     rateLimit(`signup-ip:${ipOf(req)}`, 5);
     rateLimit(`signup-mail:${email}`, 3);
+    // A bot (hidden box filled, sent too fast) gets the normal answer, and no email goes out.
+    if ((await checkHuman(body, ipOf(req), 'signup')) === 'bot') return { sent: true };
     if (!(await platformSettings(this.db.platform)).signupEnabled) throw new ForbiddenException({ code: 'SIGNUP_CLOSED', message: 'Sign-up is closed right now. Contact us to get started.' });
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.db.platform.signupCode.create({ data: { email, codeHash: hash(email, code), expiresAt: new Date(Date.now() + 15 * 60_000), ip: ipOf(req) } });

@@ -75,6 +75,8 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:auth
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:spam
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:users
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:settings

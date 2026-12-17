@@ -29,6 +29,12 @@ export function overLimit(key: string, perMinute: number): boolean {
   try { rateLimit(key, perMinute); return false; } catch { return true; }
 }
 
+/** How many hits the key has in its current one-minute window (does not count this call). */
+export function hitsThisMinute(key: string): number {
+  const w = windows.get(key);
+  return w && Date.now() - w.start <= 60_000 ? w.count : 0;
+}
+
 /** Loopback, LAN and link-local addresses — trusted local networks, exempt from IP throttles. */
 export function isPrivateIp(ip: string): boolean {
   const a = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
@@ -41,7 +47,12 @@ export function isPrivateIp(ip: string): boolean {
  * claim a private address in X-Forwarded-For — either way the exemption would switch the throttles off for everyone.
  */
 export function throttleExempt(ip: string): boolean {
-  return isDevMode() && isPrivateIp(ip);
+  return isDevMode() && isPrivateIp(ip) && !throttleLocal();
+}
+
+/** Development only: THROTTLE_LOCAL=true applies every IP throttle to this computer too (used by verify:spam). */
+export function throttleLocal(): boolean {
+  return isDevMode() && process.env.THROTTLE_LOCAL === 'true';
 }
 
 /**

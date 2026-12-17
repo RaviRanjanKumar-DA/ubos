@@ -5,7 +5,7 @@ import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { isLanOrigin } from '@ubos/shared';
 import { contextStore } from '../common/context';
-import { overLimit, throttleExempt } from '../common/rate-limit';
+import { hitsThisMinute, isPrivateIp, overLimit, throttleExempt, throttleLocal } from '../common/rate-limit';
 import { normalizeIp } from '../auth/ip';
 import { isDevMode } from '../common/env';
 
@@ -62,12 +62,23 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
   // Global per-IP flood ceiling. Generous — the real protection is the per-account lockout and the stricter
   // per-endpoint limits; this only blunts crude floods. Needs TRUST_PROXY set when behind a proxy (see above).
   const floodPerMin = Number(process.env.API_FLOOD_PER_MIN ?? 1200);
+  // Scanner / guessing guard (toolkit point 17): an address that collects many refused answers (401 or 404) in a
+  // minute — trying tokens, guessing ids or paths — is turned away for the rest of that minute. 403 is not counted
+  // (the app asks for things a role may not see). Skipped when the address is a private one on a server: that means
+  // TRUST_PROXY is missing and every visitor shares the proxy's address, so one scanner would lock everybody out.
+  const refusedPerMin = Number(process.env.API_REFUSED_PER_MIN ?? 300);
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.method === 'OPTIONS') return next();
     const ip = normalizeIp(req.ip);
-    if (floodPerMin > 0 && !throttleExempt(ip) && overLimit(`flood:${ip}`, floodPerMin)) {
+    if (throttleExempt(ip)) return next();
+    const guessGuard = refusedPerMin > 0 && (!isPrivateIp(ip) || throttleLocal());
+    if (guessGuard && hitsThisMinute(`refused:${ip}`) >= refusedPerMin) {
+      return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many refused requests from your network. Please wait a minute.' });
+    }
+    if (floodPerMin > 0 && overLimit(`flood:${ip}`, floodPerMin)) {
       return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' });
     }
+    if (guessGuard) res.on('finish', () => { if (res.statusCode === 401 || res.statusCode === 404) overLimit(`refused:${ip}`, Number.MAX_SAFE_INTEGER); });
     next();
   });
 
