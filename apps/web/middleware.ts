@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from 'next/server';
  * (localhost, a LAN address) keeps serving everything, so nothing existing breaks.
  */
 const SITE_ONLY = ['/features', '/pricing', '/industries'];
-const APP_ONLY = ['/login', '/app', '/console', '/signup'];
+const APP_ONLY = ['/login', '/app', '/console', '/signup', '/buy'];
 const under = (path: string, roots: string[]) => roots.some((r) => path === r || path.startsWith(r + '/'));
 
 /** Once the Platform Console has its own address (NEXT_PUBLIC_ADMIN_URL, fixed at build time), /console here forwards there. */

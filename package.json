@@ -55,6 +55,7 @@
     "verify:hr": "node scripts/verify-hr.mjs",
     "verify:attendance": "node scripts/verify-attendance.mjs",
     "verify:billing": "node scripts/verify-billing.mjs",
+    "verify:checkout": "node scripts/verify-checkout.mjs",
     "verify:payments": "node scripts/verify-payments.mjs",
     "verify:flows": "node scripts/verify-flows.mjs",
     "verify:reports": "node scripts/verify-reports.mjs",

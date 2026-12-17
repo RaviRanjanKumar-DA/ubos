@@ -2,15 +2,16 @@ import { BadRequestException, ConflictException, NotFoundException } from '../ht
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
 import { DbService } from '../common/db.service';
-import { auth, ctx, tenantId } from '../common/context';
+import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { randomToken } from '../auth/crypto';
 import { billingState, istClock } from '@ubos/shared';
 import { platformSettings, usageMonth } from '../platform/billing-lifecycle';
-import { platformGateway, platformRazorpay } from '../platform/billing-orders';
+import { activeGateway, PROVIDER_INFO } from '../platform/gateways';
+import { openPayLink, priceCart, quoteView } from '../platform/checkout';
 import { GST_STATES, amountInWords, validGstin } from '@ubos/shared';
-import { webBase } from './connected/providers';
 import { controller, param, query } from '../http/router';
+import { rateLimit } from './integration-runtime';
 
 export const GST_PCT = 18;
 export const CYCLE_MONTHS: Record<string, number> = { quarterly: 3, annual: 12 };
@@ -19,7 +20,11 @@ const OrderBody = z.object({
   cycle: z.enum(['quarterly', 'annual']).default('annual'),
   items: z.array(z.object({ productCode: z.string().max(60), quantity: z.number().int().min(1).max(10_000) })).min(1).max(20),
   note: z.string().trim().max(300).optional(),
+  offerCode: z.string().trim().max(30).optional().nullable(),
 });
+// A mobile number for the gateway's payment page (Cashfree needs one), when the profile has none.
+const PayBody = z.object({ phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a 10-digit mobile number').optional() });
+const RenewBody = z.object({ cycle: z.enum(['quarterly', 'annual']).default('annual'), offerCode: z.string().trim().max(30).optional().nullable() });
 const Details = z.object({
   billingName: z.string().trim().min(2).max(160), gstin: z.string().trim().toUpperCase().refine((g) => !g || validGstin(g), 'Enter a valid GSTIN').nullable().optional(),
   billingStateCode: z.string().refine((c) => c in GST_STATES, 'Choose the state'), billingAddress: z.string().trim().min(5).max(500),
@@ -73,7 +78,8 @@ export class BillingController {
     const s = await platformSettings(this.db.platform);
     // Where to send a bank transfer or UPI payment for an order (UBOS's company profile in the Platform Console).
     const payTo = s.bankAccountNumber || s.upiId ? { name: s.bankAccountName || s.sellerName, bank: s.bankName, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc, upiId: s.upiId } : null;
-    return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!(await platformGateway(this.db.platform)), payTo };
+    const g = await activeGateway(this.db.platform);
+    return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!g, gateway: g ? PROVIDER_INFO[g.provider].name : null, payTo };
   }
 
   async saveDetails(body: unknown) {
@@ -84,26 +90,46 @@ export class BillingController {
     return { ok: true };
   }
 
-  /** Opens (or reuses) a Razorpay payment link on UBOS's account for a pending order. Paying it applies the order on its own. */
-  async pay(id: string) {
+  /** Opens (or reuses) a payment link on UBOS's gateway for a pending order. Paying it applies the order on its own. */
+  async pay(id: string, body?: unknown) {
+    const { phone } = parse(PayBody, body ?? {});
     const p = this.db.platform;
     const o = await p.tenantOrder.findFirst({ where: { id, tenantId: tenantId() } });
     if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
-    if (o.status !== 'pending') throw new ConflictException({ code: 'ORDER_NOT_PENDING', message: 'This order is already closed' });
-    if (o.paymentLinkUrl && o.paymentLinkExpiresAt && o.paymentLinkExpiresAt > new Date(Date.now() + 3_600_000)) return { url: o.paymentLinkUrl };
-    const g = await platformGateway(p);
-    if (!g) throw new BadRequestException({ code: 'ONLINE_PAY_OFF', message: 'Online payment is not set up yet. Pay by bank transfer or UPI and we will confirm it.' });
     const admin = await p.user.findUnique({ where: { id: auth().userId }, select: { name: true, email: true, mobile: true } });
-    const expiresAt = new Date(Date.now() + 7 * 86_400_000);
-    const made = await platformRazorpay<{ id: string; short_url: string }>(g, '/v1/payment_links', {
-      amount: o.totalPaise, currency: 'INR', accept_partial: false, description: `UBOS order ${o.number}`, reference_id: `${o.number}-${Date.now().toString(36)}`.slice(0, 40), expire_by: Math.floor(expiresAt.getTime() / 1000),
-      customer: { name: admin?.name ?? '', ...(admin?.email ? { email: admin.email } : {}), ...(admin?.mobile ? { contact: admin.mobile } : {}) },
-      notify: { sms: false, email: false }, reminder_enable: false, notes: { ubos_order_id: o.id, order: o.number, organization: ctx().tenant?.slug ?? '' },
-      callback_url: `${webBase()}/app/billing?paid=${encodeURIComponent(o.number)}`, callback_method: 'get',
-    });
-    await p.tenantOrder.update({ where: { id: o.id }, data: { paymentLinkId: made.id, paymentLinkUrl: made.short_url, paymentLinkExpiresAt: expiresAt } });
-    await this.db.tenant((tx) => this.db.audit(tx, { entity: 'order', entityId: o.id, action: 'billing.pay_link_opened', newValue: { number: o.number, totalPaise: o.totalPaise } }));
-    return { url: made.short_url };
+    const r = await openPayLink(p, o, { name: admin?.name ?? '', email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null });
+    await this.db.tenant((tx) => this.db.audit(tx, { entity: 'order', entityId: o.id, action: 'billing.pay_link_opened', newValue: { number: o.number, totalPaise: o.totalPaise, gateway: r.gateway } }));
+    return { url: r.url };
+  }
+
+  /** Prices a cart (with an offer code, or this organization's special price) without placing it. */
+  async quote(body: unknown) {
+    rateLimit(`billing-quote:${tenantId()}`, 60);
+    const input = parse(OrderBody, body);
+    return quoteView(await priceCart(this.db.platform, input, tenantId()));
+  }
+
+  /** What renewing costs: the current plan for the current number of licences, with any offer. */
+  async renewQuote(body: unknown) {
+    rateLimit(`billing-quote:${tenantId()}`, 60);
+    const { cart } = await this.renewalCart(parse(RenewBody, body));
+    return quoteView(await priceCart(this.db.platform, cart, tenantId()));
+  }
+
+  /** Places a renewal order for the current plan and licence count (validity is extended when it is paid). */
+  async renew(body: unknown) {
+    const input = parse(RenewBody, body);
+    const { cart } = await this.renewalCart(input);
+    return this.place(cart, 'renewal', null);
+  }
+
+  private async renewalCart(input: z.infer<typeof RenewBody>) {
+    const p = this.db.platform;
+    const sub = await p.subscription.findFirst({ where: { tenantId: tenantId() }, include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } });
+    if (!sub || sub.status === 'trialing') throw new BadRequestException({ code: 'NOTHING_TO_RENEW', message: 'There is no paid licence to renew yet. Choose licences under Buy licences.' });
+    const product = await p.platformProduct.findFirst({ where: { kind: 'licence', planCode: sub.plan.code, isActive: true }, orderBy: { position: 'asc' } });
+    if (!product) throw new BadRequestException({ code: 'PLAN_NOT_SOLD', message: 'Your plan is no longer sold. Choose a plan under Buy licences.' });
+    return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null } };
   }
 
   invoices() {
@@ -128,30 +154,29 @@ export class BillingController {
     };
   }
 
-  /** Places an order (status "pending"). Payment by gateway comes later; until then the Platform Owner marks it paid. */
-  order(body: unknown) {
+  /** Places an order (status "pending"), priced on the server. Paid online through the gateway, or marked paid by the Platform Owner. */
+  async order(body: unknown) {
     const input = parse(OrderBody, body);
+    return this.place(input, 'buy', input.note ?? null);
+  }
+
+  private async place(cart: z.infer<typeof OrderBody>, purpose: 'buy' | 'renewal', note: string | null) {
+    const q = await priceCart(this.db.platform, cart, tenantId());
+    if (q.offerError) throw new BadRequestException({ code: q.offerError.code, message: q.offerError.message });
+    if (q.totalPaise <= 0) throw new BadRequestException({ code: 'NOTHING_TO_PAY', message: 'This order has nothing to pay. Contact us to apply it.' });
     return this.db.tenant(async (tx) => {
-      const products = await tx.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
-      const items = input.items.map((i) => {
-        const p = products.find((x) => x.code === i.productCode);
-        if (!p) throw new BadRequestException({ code: 'UNKNOWN_PRODUCT', message: `Unknown product ${i.productCode}` });
-        const unitPaise = p.kind === 'licence' ? licenceUnitPaise(p, input.cycle) : p.priceOncePaise ?? 0;
-        return { productCode: p.code, name: p.name, kind: p.kind, planCode: p.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity };
-      });
-      const licencePlans = new Set(items.filter((i) => i.kind === 'licence').map((i) => i.planCode));
-      if (licencePlans.size > 1) throw new BadRequestException({ code: 'ONE_PLAN', message: 'Choose one licence type per order' });
-      const subtotal = items.reduce((s, i) => s + i.amountPaise, 0);
-      const gst = Math.round((subtotal * GST_PCT) / 100);
+      const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise }));
       const now = new Date();
       const number = `UB-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${randomToken(4).toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 5)}`;
       const o = await tx.tenantOrder.create({
         data: {
-          tenantId: tenantId(), number, cycle: licencePlans.size ? input.cycle : 'one_time', items: items as Prisma.InputJsonValue,
-          subtotalPaise: subtotal, gstPaise: gst, totalPaise: subtotal + gst, createdById: auth().userId, note: input.note ?? null,
+          tenantId: tenantId(), number, cycle: q.cycle, items: items as Prisma.InputJsonValue, purpose,
+          // A typed code is kept on the order and invoice; an organization's own special price shows as "Special price".
+          subtotalPaise: q.subtotalPaise, gstPaise: q.gstPaise, totalPaise: q.totalPaise, discountPaise: q.discountPaise, offerId: q.offer?.id ?? null, offerCode: q.offer && !q.offer.auto ? q.offer.code : null,
+          createdById: auth().userId, note,
         },
       });
-      await this.db.audit(tx, { entity: 'order', entityId: o.id, action: 'billing.order_placed', newValue: { number, totalPaise: o.totalPaise, items: items.map((i) => `${i.quantity} × ${i.name}`) } });
+      await this.db.audit(tx, { entity: 'order', entityId: o.id, action: purpose === 'renewal' ? 'billing.renewal_placed' : 'billing.order_placed', newValue: { number, totalPaise: o.totalPaise, discountPaise: q.discountPaise, offer: q.offer?.code ?? null, items: items.map((i) => `${i.quantity} × ${i.name}`) } });
       return o;
     });
   }
@@ -186,7 +211,10 @@ export const BillingRoutes = controller({ prefix: 'api/v1/billing', create: (get
   r.get('catalog', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, () => c.catalog());
   r.get('details', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, () => c.details());
   r.put('details', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.saveDetails(req.body));
-  r.post('orders/:id/pay', { perm: 'org.billing.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.pay(param(req, 'id')));
+  r.post('quote', { perm: 'org.billing.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.quote(req.body));
+  r.post('renew/quote', { perm: 'org.billing.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.renewQuote(req.body));
+  r.post('renew', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.renew(req.body));
+  r.post('orders/:id/pay', { perm: 'org.billing.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.pay(param(req, 'id'), req.body));
   r.get('invoices', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, () => c.invoices());
   r.get('invoices/:id', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.invoice(param(req, 'id')));
   r.get('usage', { perm: 'org.billing.manage', minScope: 'ORGANIZATION' }, (req) => c.usage(query(req, 'month')));
