@@ -7208,6 +7208,86 @@ var require_owner_sales = __commonJS({
   }
 });
 
+// packages/shared/dist/sales-leads.js
+var require_sales_leads = __commonJS({
+  "packages/shared/dist/sales-leads.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SALES_STAGES = exports2.SALES_FOLLOW = void 0;
+    exports2.salesStage = salesStage;
+    exports2.salesFilterTest = salesFilterTest;
+    exports2.salesSource = salesSource;
+    exports2.cleanSignupAttribution = cleanSignupAttribution;
+    var attribution_1 = require_attribution();
+    exports2.SALES_FOLLOW = ["new", "contacted", "interested", "not_interested"];
+    exports2.SALES_STAGES = {
+      paid: { label: "Paid", tone: "ok" },
+      trial: { label: "On trial (unpaid)", tone: "warn" },
+      lapsed: { label: "Trial ended (unpaid)", tone: "bad" },
+      started: { label: "Did not finish sign-up", tone: "grey" }
+    };
+    function salesStage(i, now = /* @__PURE__ */ new Date()) {
+      if (!i.hasTenant)
+        return "started";
+      if (i.paidInvoices > 0)
+        return "paid";
+      const ended = i.tenantStatus === "suspended" || i.tenantStatus === "cancelled" || i.subscriptionStatus === "past_due" || i.subscriptionStatus === "cancelled" || !!i.endsAt && i.endsAt.getTime() < now.getTime();
+      return ended ? "lapsed" : "trial";
+    }
+    function salesFilterTest(f, r, now = /* @__PURE__ */ new Date()) {
+      switch (f) {
+        case "follow":
+          return r.stage !== "paid" && r.followStatus !== "not_interested";
+        case "due":
+          return r.stage !== "paid" && r.followStatus !== "not_interested" && !!r.nextFollowUpAt && new Date(r.nextFollowUpAt).getTime() <= now.getTime();
+        case "all":
+          return true;
+        default:
+          return r.stage === f;
+      }
+    }
+    var CHANNEL_WORDS = { google: "Google Ads", facebook: "Facebook / Instagram", seo: "Search (SEO)", social: "Social media", email: "Email" };
+    function salesSource(a) {
+      if (!a || !Object.keys(a).length)
+        return "Direct";
+      const c = (0, attribution_1.channelOf)(a);
+      if (c === "other")
+        return a.referrer ? hostOf(a.referrer) ?? "Referral" : "Direct";
+      return CHANNEL_WORDS[c] ?? c.replace(/_/g, " ").replace(/^\w/, (x) => x.toUpperCase());
+    }
+    var hostOf = (u) => {
+      try {
+        return new URL(u).host.replace(/^www\./, "");
+      } catch {
+        return null;
+      }
+    };
+    function cleanSignupAttribution(raw) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw))
+        return null;
+      const r = raw;
+      const out = {};
+      for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"]) {
+        const v = r[k];
+        if (typeof v === "string" && v.trim())
+          out[k] = v.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, k.endsWith("clid") ? 200 : 100);
+      }
+      for (const k of ["referrer", "landing_page"]) {
+        const v = r[k];
+        if (typeof v !== "string" || v.length > 2e3)
+          continue;
+        try {
+          const u = new URL(v);
+          if (u.protocol === "http:" || u.protocol === "https:")
+            out[k] = `${u.origin}${u.pathname}`.slice(0, 300);
+        } catch {
+        }
+      }
+      return Object.keys(out).length ? out : null;
+    }
+  }
+});
+
 // packages/shared/dist/abtest.js
 var require_abtest = __commonJS({
   "packages/shared/dist/abtest.js"(exports2) {
@@ -8366,6 +8446,7 @@ var require_dist = __commonJS({
     __exportStar(require_payroll(), exports2);
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
+    __exportStar(require_sales_leads(), exports2);
     __exportStar(require_abtest(), exports2);
     __exportStar(require_journeys(), exports2);
     __exportStar(require_stale_build(), exports2);

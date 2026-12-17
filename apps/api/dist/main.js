@@ -7644,6 +7644,86 @@ var require_owner_sales = __commonJS({
   }
 });
 
+// packages/shared/dist/sales-leads.js
+var require_sales_leads = __commonJS({
+  "packages/shared/dist/sales-leads.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SALES_STAGES = exports2.SALES_FOLLOW = void 0;
+    exports2.salesStage = salesStage;
+    exports2.salesFilterTest = salesFilterTest;
+    exports2.salesSource = salesSource;
+    exports2.cleanSignupAttribution = cleanSignupAttribution;
+    var attribution_1 = require_attribution();
+    exports2.SALES_FOLLOW = ["new", "contacted", "interested", "not_interested"];
+    exports2.SALES_STAGES = {
+      paid: { label: "Paid", tone: "ok" },
+      trial: { label: "On trial (unpaid)", tone: "warn" },
+      lapsed: { label: "Trial ended (unpaid)", tone: "bad" },
+      started: { label: "Did not finish sign-up", tone: "grey" }
+    };
+    function salesStage(i, now = /* @__PURE__ */ new Date()) {
+      if (!i.hasTenant)
+        return "started";
+      if (i.paidInvoices > 0)
+        return "paid";
+      const ended = i.tenantStatus === "suspended" || i.tenantStatus === "cancelled" || i.subscriptionStatus === "past_due" || i.subscriptionStatus === "cancelled" || !!i.endsAt && i.endsAt.getTime() < now.getTime();
+      return ended ? "lapsed" : "trial";
+    }
+    function salesFilterTest(f, r, now = /* @__PURE__ */ new Date()) {
+      switch (f) {
+        case "follow":
+          return r.stage !== "paid" && r.followStatus !== "not_interested";
+        case "due":
+          return r.stage !== "paid" && r.followStatus !== "not_interested" && !!r.nextFollowUpAt && new Date(r.nextFollowUpAt).getTime() <= now.getTime();
+        case "all":
+          return true;
+        default:
+          return r.stage === f;
+      }
+    }
+    var CHANNEL_WORDS = { google: "Google Ads", facebook: "Facebook / Instagram", seo: "Search (SEO)", social: "Social media", email: "Email" };
+    function salesSource(a) {
+      if (!a || !Object.keys(a).length)
+        return "Direct";
+      const c = (0, attribution_1.channelOf)(a);
+      if (c === "other")
+        return a.referrer ? hostOf(a.referrer) ?? "Referral" : "Direct";
+      return CHANNEL_WORDS[c] ?? c.replace(/_/g, " ").replace(/^\w/, (x) => x.toUpperCase());
+    }
+    var hostOf = (u) => {
+      try {
+        return new URL(u).host.replace(/^www\./, "");
+      } catch {
+        return null;
+      }
+    };
+    function cleanSignupAttribution(raw) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw))
+        return null;
+      const r = raw;
+      const out = {};
+      for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"]) {
+        const v = r[k];
+        if (typeof v === "string" && v.trim())
+          out[k] = v.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, k.endsWith("clid") ? 200 : 100);
+      }
+      for (const k of ["referrer", "landing_page"]) {
+        const v = r[k];
+        if (typeof v !== "string" || v.length > 2e3)
+          continue;
+        try {
+          const u = new URL(v);
+          if (u.protocol === "http:" || u.protocol === "https:")
+            out[k] = `${u.origin}${u.pathname}`.slice(0, 300);
+        } catch {
+        }
+      }
+      return Object.keys(out).length ? out : null;
+    }
+  }
+});
+
 // packages/shared/dist/abtest.js
 var require_abtest = __commonJS({
   "packages/shared/dist/abtest.js"(exports2) {
@@ -8802,6 +8882,7 @@ var require_dist = __commonJS({
     __exportStar(require_payroll(), exports2);
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
+    __exportStar(require_sales_leads(), exports2);
     __exportStar(require_abtest(), exports2);
     __exportStar(require_journeys(), exports2);
     __exportStar(require_stale_build(), exports2);
@@ -111562,6 +111643,7 @@ var require_owner_data = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.licenceRows = licenceRows;
     exports2.dashboardData = dashboardData;
+    exports2.salesLeadRows = salesLeadRows;
     var shared_1 = require_dist();
     var billing_lifecycle_1 = require_billing_lifecycle();
     async function licenceRows(p, now = /* @__PURE__ */ new Date()) {
@@ -111621,6 +111703,59 @@ var require_owner_data = __commonJS({
         currentPeriodEnd: x.currentPeriodEnd
       })));
       return { asOf: now, today: (0, shared_1.istClock)(now).day, ...(0, shared_1.ownerDashboard)({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
+    }
+    async function linkOlderSignups(p) {
+      const missing = await p.tenant.findMany({ where: { signedUpVia: "self_serve", isInternal: false, sandboxOfId: null, salesLead: null }, select: { id: true, name: true, createdAt: true }, take: 200 });
+      for (const t of missing) {
+        const admin = await p.user.findFirst({ where: { tenantId: t.id }, orderBy: { createdAt: "asc" }, select: { name: true, email: true, mobile: true } });
+        if (!admin?.email)
+          continue;
+        const email = admin.email.trim().toLowerCase();
+        const had = await p.salesLead.findUnique({ where: { email } });
+        if (had?.tenantId)
+          continue;
+        const data = { name: had?.name ?? admin.name, phone: had?.phone ?? admin.mobile ?? null, company: had?.company ?? t.name, tenantId: t.id };
+        await p.salesLead.upsert({ where: { email }, create: { email, ...data, createdAt: t.createdAt, lastSeenAt: t.createdAt }, update: data }).catch(() => void 0);
+      }
+    }
+    async function salesLeadRows(p, now = /* @__PURE__ */ new Date()) {
+      await linkOlderSignups(p);
+      const s = await (0, billing_lifecycle_1.platformSettings)(p);
+      const leads = await p.salesLead.findMany({
+        orderBy: { lastSeenAt: "desc" },
+        take: 2e3,
+        include: { tenant: { select: { id: true, name: true, slug: true, status: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 } } } }
+      });
+      const ids = leads.flatMap((l) => l.tenantId ? [l.tenantId] : []);
+      const paid = ids.length ? await p.platformInvoice.groupBy({ by: ["tenantId"], where: { tenantId: { in: ids }, status: { not: "void" }, totalPaise: { gt: 0 } }, _count: { _all: true }, _sum: { taxablePaise: true } }) : [];
+      const paidBy = new Map(paid.map((x) => [x.tenantId, x]));
+      return leads.map((l) => {
+        const sub = l.tenant?.subscriptions[0];
+        const st = sub ? (0, shared_1.billingState)(sub, s.graceDays, now) : null;
+        const inv = l.tenantId ? paidBy.get(l.tenantId) : void 0;
+        const stage = (0, shared_1.salesStage)({ hasTenant: !!l.tenant, paidInvoices: inv?._count._all ?? 0, subscriptionStatus: sub?.status ?? null, tenantStatus: l.tenant?.status ?? null, endsAt: st?.endsAt ?? null }, now);
+        const attribution = l.attribution ?? null;
+        return {
+          id: l.id,
+          email: l.email,
+          name: l.name,
+          phone: l.phone,
+          company: l.company,
+          tenant: l.tenant ? { id: l.tenant.id, name: l.tenant.name, slug: l.tenant.slug } : null,
+          stage,
+          plan: sub?.plan.name ?? null,
+          endsAt: st?.endsAt ?? null,
+          paidPaise: inv?._sum.taxablePaise ?? 0,
+          followStatus: l.followStatus,
+          note: l.note,
+          nextFollowUpAt: l.nextFollowUpAt,
+          source: (0, shared_1.salesSource)(attribution),
+          attribution,
+          codeRequests: l.codeRequests,
+          createdAt: l.createdAt,
+          lastSeenAt: l.lastSeenAt
+        };
+      });
     }
   }
 });
@@ -142836,6 +142971,13 @@ var require_owner_controller = __commonJS({
       razorpaySecret: zod_1.z.string().trim().max(200).optional(),
       razorpayWebhookSecret: zod_1.z.string().trim().max(200).optional()
     });
+    var SalesLeadBody = zod_1.z.object({
+      followStatus: zod_1.z.enum(shared_1.SALES_FOLLOW),
+      note: opt(zod_1.z.string().trim().max(2e3)),
+      nextFollowUpOn: opt(zod_1.z.string().refine(shared_1.isDay, "Enter a date")),
+      name: opt(zod_1.z.string().trim().min(2).max(80)),
+      phone: opt(Phone)
+    });
     var RemindersBody = zod_1.z.object({ ownerDigestEnabled: zod_1.z.boolean(), ownerDigestDays: zod_1.z.number().int().min(1).max(90) });
     var OwnerPanelController = class {
       db;
@@ -142854,6 +142996,22 @@ var require_owner_controller = __commonJS({
       }
       licences() {
         return (0, owner_data_1.licenceRows)(this.db.platform);
+      }
+      /** Website sign-ups as sales leads: paid, on trial, trial ended, or never finished (Platform Owner only). */
+      salesLeads() {
+        return (0, owner_data_1.salesLeadRows)(this.db.platform);
+      }
+      /** The sales team's follow-up on one lead: status, note, next follow-up day, name and phone. */
+      async saveSalesLead(id, body) {
+        const input = (0, errors_12.parse)(SalesLeadBody, body);
+        const p = this.db.platform;
+        const old = await p.salesLead.findUnique({ where: { id } });
+        if (!old)
+          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        const data = { followStatus: input.followStatus, note: input.note, nextFollowUpAt: input.nextFollowUpOn ? (0, shared_1.istInstant)(input.nextFollowUpOn, "10:00") : null, name: input.name, phone: input.phone, updatedAt: /* @__PURE__ */ new Date() };
+        await p.salesLead.update({ where: { id }, data });
+        await this.audit("sales_lead", id, null, "platform.sales_lead_updated", { followStatus: old.followStatus, nextFollowUpAt: old.nextFollowUpAt, name: old.name, phone: old.phone }, { followStatus: data.followStatus, nextFollowUpAt: data.nextFollowUpAt, name: data.name, phone: data.phone, noteChanged: (old.note ?? null) !== data.note });
+        return { ok: true };
       }
       /** Sends the organization's billing admins a renewal reminder now (at most once a day per organization). */
       async remind(id) {
@@ -143001,6 +143159,8 @@ var require_owner_controller = __commonJS({
     exports2.OwnerPanelRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new OwnerPanelController(get(db_service_12.DbService), get(mailer_1.Mailer), get(billing_lifecycle_1.BillingLifecycle)) }, (r, c) => {
       r.get("dashboard", {}, () => c.dashboard());
       r.get("licences", {}, () => c.licences());
+      r.get("sales-leads", {}, () => c.salesLeads());
+      r.patch("sales-leads/:id", {}, (req) => c.saveSalesLead((0, router_12.param)(req, "id"), req.body));
       r.post("tenants/:id/remind", { status: 200 }, (req) => c.remind((0, router_12.param)(req, "id")));
       r.get("tenants/:id", {}, (req) => c.tenant((0, router_12.param)(req, "id")));
       r.patch("tenants/:id/profile", {}, (req) => c.saveTenant((0, router_12.param)(req, "id"), req.body));
@@ -143218,6 +143378,11 @@ var require_signup_controller = __commonJS({
       businessLines: zod_1.z.array(zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60), template: zod_1.z.string().max(40).optional() })).min(1).max(5),
       industry: zod_1.z.string().trim().max(40).optional()
     });
+    var CodeBody = zod_1.z.object({
+      email: Email,
+      phone: zod_1.z.string().trim().max(24).optional().or(zod_1.z.literal("")).transform((v) => v ? v : void 0).refine((v) => !v || shared_1.PHONE_RE.test(v), "Enter a valid mobile number"),
+      firstVisit: zod_1.z.unknown().optional()
+    });
     var hash = (email, code) => (0, node_crypto_1.createHash)("sha256").update(`${email}:${code}`).digest("hex");
     var ipOf = (req) => (0, ip_1.normalizeIp)(req.ip) ?? "unknown";
     async function slugProblem(db, slug) {
@@ -143264,7 +143429,7 @@ var require_signup_controller = __commonJS({
         return { available: !reason, reason };
       }
       async code(body, req) {
-        const { email } = (0, errors_12.parse)(zod_1.z.object({ email: Email }), body);
+        const { email, phone, firstVisit } = (0, errors_12.parse)(CodeBody, body);
         (0, integration_runtime_1.rateLimit)(`signup-ip:${ipOf(req)}`, 5);
         (0, integration_runtime_1.rateLimit)(`signup-mail:${email}`, 3);
         if (!(await (0, billing_lifecycle_1.platformSettings)(this.db.platform)).signupEnabled)
@@ -143272,7 +143437,26 @@ var require_signup_controller = __commonJS({
         const code = String((0, node_crypto_1.randomInt)(0, 1e6)).padStart(6, "0");
         await this.db.platform.signupCode.create({ data: { email, codeHash: hash(email, code), expiresAt: new Date(Date.now() + 15 * 6e4), ip: ipOf(req) } });
         await this.mailer.send(email, `${code} is your UBOS sign-up code`, `Your UBOS sign-up code is ${code}. It works for 15 minutes. If you did not ask for it, ignore this email.`);
+        await this.captureLead(email, phone, firstVisit);
         return { sent: true };
+      }
+      /**
+       * The person becomes a sales lead in the owner panel as soon as they ask for a code, even if they never finish.
+       * The first visit's details and an existing phone are kept (a later request can't overwrite them). Never fails the sign-up.
+       */
+      async captureLead(email, phone, firstVisit) {
+        const attribution = (0, shared_1.cleanSignupAttribution)(firstVisit);
+        try {
+          const now = /* @__PURE__ */ new Date();
+          const had = await this.db.platform.salesLead.findUnique({ where: { email }, select: { phone: true, attribution: true } });
+          if (!had)
+            await this.db.platform.salesLead.create({ data: { email, phone: phone ?? null, ...attribution ? { attribution } : {}, lastSeenAt: now } });
+          else
+            await this.db.platform.salesLead.update({ where: { email }, data: { lastSeenAt: now, codeRequests: { increment: 1 }, ...phone && !had.phone ? { phone } : {}, ...attribution && !had.attribution ? { attribution } : {} } });
+        } catch (e) {
+          if (e?.code !== "P2002")
+            new logger_12.Logger("Signup").warn(`Could not save the sales lead: ${e.message}`);
+        }
       }
       async signup(body, req) {
         const input = (0, errors_12.parse)(Signup, body);
@@ -143318,6 +143502,8 @@ var require_signup_controller = __commonJS({
             workspaces: input.businessLines,
             actor: { type: "system" }
           });
+          const lead = { name: input.name, company: input.orgName, tenantId: made.tenant.id, lastSeenAt: /* @__PURE__ */ new Date() };
+          await tx.salesLead.upsert({ where: { email: input.email }, create: { email: input.email, ...lead }, update: lead });
           await (0, database_12.appendAudit)(tx, { tenantId: made.tenant.id, actorType: "system", ip: ipOf(req), entity: "tenant", entityId: made.tenant.id, action: "tenant.signed_up", newValue: { slug: input.slug, plan: plan.code, trialDays: s.trialDays } });
           return made;
         });

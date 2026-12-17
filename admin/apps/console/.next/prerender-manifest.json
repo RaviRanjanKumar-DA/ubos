@@ -113,30 +113,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/",
-      "dataRoute": "/index.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/login": {
       "experimentalBypassFor": [
         {
@@ -160,13 +136,37 @@
         "x-next-revalidated-tags",
         "x-next-revalidate-tag-token"
       ]
+    },
+    "/": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/",
+      "dataRoute": "/index.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
     }
   },
   "dynamicRoutes": {},
   "notFoundRoutes": [],
   "preview": {
-    "previewModeId": "cd14b67444e084b0a95a39417ded6ea0",
-    "previewModeSigningKey": "5e50e1ee81aaf64b86f347905fe104589937bea61bfe5597991a1556247e55c5",
-    "previewModeEncryptionKey": "f79f70a75ddeaf488ee50292383c332b5af4d882df5f794e0b9705df8debcfb1"
+    "previewModeId": "ff8f6b095cd98695f59e39a00b520b6e",
+    "previewModeSigningKey": "3acbbef45367be12acde3f242de52eb0fafa6275988d62011d26c0f56bfceeb4",
+    "previewModeEncryptionKey": "f6457341980fc12f67beae187d5a6a596be63a5cbb07ef436ab5e168d81db084"
   }
 }
