@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@ubos/database';
-import { billingState, istClock, ownerDashboard, renewalBucket, renewalValuePaise, salesSource, salesStage, type Attribution, type RenewalBucket, type SalesStage } from '@ubos/shared';
+import { billingState, istClock, ownerDashboard, renewalBucket, renewalValuePaise, salesFunnel, salesSource, salesStage, type Attribution, type RenewalBucket, type SalesStage } from '@ubos/shared';
 import { platformSettings } from './billing-lifecycle';
 
 export interface LicenceRow {
@@ -43,7 +43,7 @@ export async function dashboardData(p: PrismaClient, now = new Date()) {
   const subs = tenants.flatMap((t) => t.subscriptions.map((x) => ({
     tenantId: t.id, tenantName: t.name, isInternal: t.isInternal, status: x.status, licences: x.licences, pricePerUserPaise: x.plan.pricePerUserPaise, planName: x.plan.name, period: x.period, trialEndsAt: x.trialEndsAt, currentPeriodEnd: x.currentPeriodEnd,
   })));
-  return { asOf: now, today: istClock(now).day, ...ownerDashboard({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
+  return { asOf: now, today: istClock(now).day, ...ownerDashboard({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }), funnel: await websiteFunnel(p, now) };
 }
 
 export interface SalesLeadRow {
@@ -94,4 +94,17 @@ export async function salesLeadRows(p: PrismaClient, now = new Date()): Promise<
       codeRequests: l.codeRequests, createdAt: l.createdAt, lastSeenAt: l.lastSeenAt,
     };
   });
+}
+
+/**
+ * Visitors → sign-ups → trials → paid. Visitors come from the website tracking of your own company's workspace
+ * (Tenant #1, set up in /app/tracking and on the website); only counts are read, nothing about the person.
+ */
+export async function websiteFunnel(p: PrismaClient, now = new Date()) {
+  const own = await p.tenant.findMany({ where: { isInternal: true, sandboxOfId: null }, select: { id: true } });
+  const ids = own.map((t) => t.id);
+  const sites = ids.length ? await p.trackingSite.count({ where: { tenantId: { in: ids }, isActive: true } }) : 0;
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  const visitors = sites ? { last30: await p.visitor.count({ where: { tenantId: { in: ids }, firstSeenAt: { gte: since } } }), all: await p.visitor.count({ where: { tenantId: { in: ids } } }) } : null;
+  return salesFunnel(await salesLeadRows(p, now), visitors, now);
 }

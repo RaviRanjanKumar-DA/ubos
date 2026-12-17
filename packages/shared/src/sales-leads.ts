@@ -68,3 +68,22 @@ export function cleanSignupAttribution(raw: unknown): Attribution | null {
   }
   return Object.keys(out).length ? out : null;
 }
+
+export interface FunnelStep { visitors: number | null; signups: number; trials: number; paid: number; signupPct: number | null; paidPct: number }
+export interface SalesFunnel { last30: FunnelStep; all: FunnelStep; trackingOn: boolean }
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+
+/**
+ * Website funnel for the owner dashboard: visitors (from your own workspace's website tracking) → started a sign-up →
+ * created a trial → paid. Counted by when the person first came (a cohort), for the last 30 days and all time.
+ */
+export function salesFunnel(leads: { stage: SalesStage; createdAt: Date }[], visitors: { last30: number; all: number } | null, now = new Date()): SalesFunnel {
+  const since = now.getTime() - 30 * 86_400_000;
+  const step = (inWindow: (d: Date) => boolean, seen: number | null): FunnelStep => {
+    const l = leads.filter((x) => inWindow(x.createdAt));
+    const signups = l.length, trials = l.filter((x) => x.stage !== 'started').length, paid = l.filter((x) => x.stage === 'paid').length;
+    const visitors = seen;
+    return { visitors, signups, trials, paid, signupPct: visitors === null ? null : pct(signups, visitors), paidPct: pct(paid, signups) };
+  };
+  return { last30: step((d) => d.getTime() >= since, visitors?.last30 ?? null), all: step(() => true, visitors?.all ?? null), trackingOn: !!visitors };
+}

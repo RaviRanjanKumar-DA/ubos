@@ -37,3 +37,15 @@ describe('sales leads', () => {
     expect(cleanSignupAttribution({ utm_campaign: 'x'.repeat(500) })?.utm_campaign).toHaveLength(100);
   });
 });
+
+import { salesFunnel } from './sales-leads';
+describe('sales funnel', () => {
+  it('counts visitors, sign-ups, trials and paid for 30 days and all time', () => {
+    const d = (days: number) => new Date(now.getTime() - days * 86_400_000);
+    const leads = [{ stage: 'paid' as const, createdAt: d(2) }, { stage: 'trial' as const, createdAt: d(5) }, { stage: 'started' as const, createdAt: d(40) }, { stage: 'paid' as const, createdAt: d(90) }];
+    const f = salesFunnel(leads, { last30: 4, all: 5 }, now);
+    expect(f.last30).toEqual({ visitors: 4, signups: 2, trials: 2, paid: 1, signupPct: 50, paidPct: 50 });
+    expect(f.all).toEqual({ visitors: 5, signups: 4, trials: 3, paid: 2, signupPct: 80, paidPct: 50 });
+    expect(salesFunnel(leads, null, now).last30.visitors).toBeNull();
+  });
+});

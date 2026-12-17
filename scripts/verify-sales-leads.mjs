@@ -21,7 +21,7 @@ async function call(path, { tenant = null, token, method = 'GET', body } = {}) {
 }
 const inbox = async () => (await (await fetch(`${MAILPIT}/api/v1/messages?limit=200`)).json()).messages ?? [];
 const codeFor = async (email) => {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 40; i++) {
     const m = (await inbox()).find((x) => x.To?.[0]?.Address === email && /sign-up code/.test(x.Subject));
     if (m) return m.Subject.match(/\d{6}/)[0];
     await new Promise((r) => setTimeout(r, 250));
@@ -63,7 +63,7 @@ check('an unknown lead is refused', (await plat('/sales-leads/00000000-0000-0000
 await call('/public/v1/signup/code', { method: 'POST', body: { email: BUYER } });
 const code = await codeFor(BUYER);
 const made = await call('/public/v1/signup', { method: 'POST', body: { email: BUYER, code, orgName: 'Buyer Traders', slug: SLUG, name: 'Buyer Kumar', password: 'Trial@2026x', businessLines: [{ name: 'Real Estate', template: 'real_estate' }] } });
-check('the trial organization is created', made.status === 201, made.body);
+check('the trial organization is created', made.status === 201, { made: made.body, code });
 let B = (await leads()).find((l) => l.email === BUYER);
 check('the lead now shows the trial, unpaid', B?.stage === 'trial' && B.tenant?.slug === SLUG && B.name === 'Buyer Kumar' && B.company === 'Buyer Traders' && !!B.endsAt && B.paidPaise === 0, B);
 const tok = (await call('/api/v1/auth/login', { tenant: SLUG, method: 'POST', body: { identifier: BUYER, password: 'Trial@2026x' } })).body.accessToken;
@@ -84,6 +84,22 @@ check('without signing in the list is refused', (await call('/platform/v1/sales-
 const staff = (await call('/api/v1/auth/login', { tenant: 'mycompany', method: 'POST', body: { identifier: 'admin@mycompany.local', password: PASSWORD } })).body.accessToken;
 check('an organization admin cannot see it', [401, 403].includes((await call('/platform/v1/sales-leads', { token: staff })).status));
 check('an organization admin cannot change it', [401, 403].includes((await call(`/platform/v1/sales-leads/${L.id}`, { token: staff, method: 'PATCH', body: { followStatus: 'new' } })).status));
+
+
+// ---- Owner dashboard funnel ----
+let F = (await plat('/dashboard')).body.funnel;
+check('the dashboard shows the website funnel', F && F.last30.signups >= 2 && F.last30.trials >= 1 && F.last30.paid >= 1 && F.all.signups >= F.last30.signups, F);
+check('without website tracking there is no visitor count', F.trackingOn === false && F.last30.visitors === null, F);
+const meAdmin = (await call('/api/v1/auth/me', { tenant: 'mycompany', token: staff })).body;
+const W = meAdmin.workspaces[0].id;
+const site = await fetch(`${API}/api/v1/tracking/sites`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tenant': 'mycompany', 'X-Workspace': W, Authorization: `Bearer ${staff}` }, body: JSON.stringify({ name: `Website ${stamp}`, domains: [`site-${stamp}.example.com`] }) }).then((r) => r.json());
+const sites = await fetch(`${API}/api/v1/tracking/sites`, { headers: { 'X-Tenant': 'mycompany', 'X-Workspace': W, Authorization: `Bearer ${staff}` } }).then((r) => r.json());
+const key = sites.find?.((x) => x.id === site.id)?.snippet?.match(/track\/mycompany\/([^/]+)\/t\.js/)?.[1];
+for (const vid of [`vis-${stamp}-aaaaaaaaaa`, `vis-${stamp}-bbbbbbbbbb`]) {
+  await fetch(`${API}/public/track/mycompany/${key}/pv`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ vid, url: `https://site-${stamp}.example.com/pricing`, title: 'Pricing', ref: '' }) });
+}
+F = (await plat('/dashboard')).body.funnel;
+check('with tracking on, website visitors are counted', !!key && F.trackingOn === true && F.last30.visitors >= 2 && F.last30.signupPct !== null, { key, F });
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll sales lead checks passed');
 process.exit(failures ? 1 : 0);

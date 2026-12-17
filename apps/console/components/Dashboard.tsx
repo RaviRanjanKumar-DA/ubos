@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { SalesFunnel } from '@ubos/shared';
 import { platformApi, rupees } from '@ubos/ui/api';
 import { Card, Message, Stat } from '@ubos/ui/kit';
 import { barShares, changePct, monthLabel } from '../lib/owner';
@@ -16,10 +17,11 @@ interface Dash {
   planMix: { plan: string; orgs: number; licences: number }[];
   topCustomers: { tenantId: string; name: string; revenuePaise: number }[];
   pending: { count: number; totalPaise: number };
+  funnel: SalesFunnel;
 }
 
 /** Licence sales dashboard: revenue, licences sold, renewals coming up, plan mix and top customers. Revenue is before GST. */
-export function Dashboard({ go }: { go: (view: 'licences' | 'orders') => void }) {
+export function Dashboard({ go }: { go: (view: 'licences' | 'orders' | 'leads') => void }) {
   const [d, setD] = useState<Dash | null>(null);
   const [error, setError] = useState('');
   useEffect(() => { platformApi<Dash>('/platform/v1/dashboard').then(setD).catch((e) => setError(e.message)); }, []);
@@ -46,6 +48,8 @@ export function Dashboard({ go }: { go: (view: 'licences' | 'orders') => void })
         <Stat label="Renewals in 30 days" value={rupees(d.renewals.due30.valuePaise)} note={`${d.renewals.due30.count} organizations · ${d.renewals.due7.count} within 7 days`} />
         <Stat label="Waiting for payment" value={rupees(d.pending.totalPaise)} note={<button className="link-btn small" onClick={() => go('orders')}>{d.pending.count} {d.pending.count === 1 ? 'order' : 'orders'}</button>} />
       </div>
+
+      <Funnel f={d.funnel} open={() => go('leads')} />
 
       <Card title="Sales by month (before GST)">
         <div className="flex h-44 items-end gap-[2px]" role="img" aria-label="Monthly sales for the last 12 months">
@@ -87,5 +91,40 @@ export function Dashboard({ go }: { go: (view: 'licences' | 'orders') => void })
       </div>
       <p className="small muted">Sales are paid UBOS invoices before GST; your own company is left out. All-time sales: {rupees(d.revenue.allPaise)}. Paused organizations: {d.renewals.expired}.</p>
     </div>
+  );
+}
+
+/** Website funnel: visitors → started sign-up → trial → paid, for the last 30 days or all time. */
+function Funnel({ f, open }: { f: SalesFunnel; open: () => void }) {
+  const [range, setRange] = useState<'last30' | 'all'>('last30');
+  const s = f[range];
+  const top = Math.max(1, s.visitors ?? s.signups);
+  const steps = [
+    ...(s.visitors !== null ? [{ label: 'Visitors', value: s.visitors, note: 'came to the website' }] : []),
+    { label: 'Started sign-up', value: s.signups, note: s.signupPct !== null ? `${s.signupPct}% of visitors` : 'entered their email' },
+    { label: 'Started a trial', value: s.trials, note: s.signups ? `${Math.round((s.trials / s.signups) * 100)}% of sign-ups` : '—' },
+    { label: 'Paid', value: s.paid, note: `${s.paidPct}% of sign-ups` },
+  ];
+  return (
+    <Card title="Website: visitors to paid">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="chips">
+          <button className={`chip ${range === 'last30' ? 'on' : ''}`} onClick={() => setRange('last30')}>Last 30 days</button>
+          <button className={`chip ${range === 'all' ? 'on' : ''}`} onClick={() => setRange('all')}>All time</button>
+        </div>
+        <button className="btn sm ghost" onClick={open}>Open sales leads ({s.signups - s.paid} unpaid)</button>
+      </div>
+      <div className="flex flex-col gap-2">
+        {steps.map((x) => (
+          <div key={x.label} className="flex items-center gap-3">
+            <div className="small" style={{ width: 130 }}>{x.label}</div>
+            <div className="flex-1 rounded bg-black/5" style={{ height: 22 }}><div className="h-full rounded bg-brand" style={{ width: `${Math.max(x.value ? 2 : 0, Math.round((x.value / top) * 100))}%` }} /></div>
+            <div className="tabular-nums text-right" style={{ width: 70 }}><b>{x.value}</b></div>
+            <div className="small muted hide-sm" style={{ width: 140 }}>{x.note}</div>
+          </div>
+        ))}
+      </div>
+      {!f.trackingOn && <p className="small muted mt-2">Visitor counts appear once website tracking is on: in your own workspace open Website tracking, add ubos.in, and set CPANEL_SITE_TRACKING_URL (see docs/DEPLOY_CPANEL.md).</p>}
+    </Card>
   );
 }
