@@ -103,6 +103,7 @@ import { KeysRoutes } from './platform/keys.controller';
 import { OwnerPanelRoutes, OwnerProfileRoutes } from './platform/owner.controller';
 import { PlatformRoutes } from './platform/platform.controller';
 import { TenantLinesRoutes } from './platform/tenant-lines.controller';
+import { TenantModulesRoutes } from './platform/tenant-modules.controller';
 import { SelfHostReleaseRoutes, SelfHostRoutes } from './platform/selfhost.controller';
 import { PlatformBillingRoutes, SignupRoutes } from './platform/signup.controller';
 import { CheckoutRoutes, GatewayWebhookRoutes, PaymentsAdminRoutes } from './platform/payments.controller';
@@ -125,6 +126,7 @@ export const expressRoutes = [
   OwnerPanelRoutes,
   OwnerProfileRoutes,
   TenantLinesRoutes,
+  TenantModulesRoutes,
   GatewayWebhookRoutes,
   CheckoutRoutes,
   PaymentsAdminRoutes,

@@ -305,7 +305,7 @@ export class OrdersController {
 }
 
 /** Routes of OrdersController (Express). */
-export const OrdersRoutes = controller({ prefix: 'api/v1', create: (get) => new OrdersController(get(DbService)) }, (r, c) => {
+export const OrdersRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new OrdersController(get(DbService)) }, (r, c) => {
   r.get('orders', { perm: VIEW }, (req) => c.list(query(req)));
   r.get('leads/:id/orders', { perm: VIEW }, (req) => c.forLead(param(req, 'id')));
   r.get('orders/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));

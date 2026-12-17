@@ -133,7 +133,7 @@ export class MessagingController {
 }
 
 /** Routes of MessagingController (Express). */
-export const MessagingRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new MessagingController(get(DbService), get(MessagingService)) }, (r, c) => {
+export const MessagingRoutes = controller({ prefix: 'api/v1', feature: 'module.followups', create: (get) => new MessagingController(get(DbService), get(MessagingService)) }, (r, c) => {
   r.get('outreach/templates', { perm: 'crm.message.send' }, (req) => c.templates(query(req, 'channel')));
   r.post('outreach/templates', { perm: 'crm.message.manage' }, (req) => c.create(req.body));
   r.patch('outreach/templates/:id', { perm: 'crm.message.manage' }, (req) => c.archive(param(req, 'id'), req.body));

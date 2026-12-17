@@ -11,7 +11,7 @@ import { activity, eligibleOwners } from '../../common/lead-ops';
 import { findCustomer } from '../../common/customers';
 import { keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
-import { asTenant, rateLimit } from '../integration-runtime';
+import { asTenantWith, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { controller, header, param } from '../../http/router';
 
@@ -44,13 +44,13 @@ export class PartnerPortalController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
   branding(org: string) {
-    return asTenant(this.db, org, async (t) => ({ organization: t.name }));
+    return asTenantWith('module.partners', this.db, org, async (t) => ({ organization: t.name }));
   }
 
   /** Same answer whether or not the email belongs to a partner. */
   login(org: string, body: unknown, ip: string) {
     const { email } = parse(Login, body);
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.partners', this.db, org, async (t) => {
       rateLimit(`partner-login:${t.id}:${ip}`, 10);
       rateLimit(`partner-login:${t.id}:${email}`, 3);
       const prep = await this.db.tenant(async (tx) => {
@@ -71,7 +71,7 @@ export class PartnerPortalController {
 
   verify(org: string, body: unknown, ip: string, ua?: string) {
     const input = parse(Verify, body);
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.partners', this.db, org, async (t) => {
       rateLimit(`partner-verify:${t.id}:${ip}`, 20);
       const out = await this.db.tenant(async (tx) => {
         const bad = new UnauthorizedException({ code: 'CODE_INVALID', message: 'That code is wrong or has expired. Ask for a new one.' });
@@ -169,7 +169,7 @@ export class PartnerPortalController {
 
   private signedIn<T>(org: string, authz: string | undefined, fn: (tx: Tx, me: Me, t: TenantInfo) => Promise<T>): Promise<T> {
     const token = authz?.startsWith('Bearer ') ? authz.slice(7).trim() : '';
-    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('module.partners', this.db, org, (t) => this.db.tenant(async (tx) => {
       const out = new UnauthorizedException({ code: 'PARTNER_SIGNED_OUT', message: 'Please sign in again' });
       if (!token) throw out;
       const s = await tx.partnerSession.findUnique({ where: { tokenHash: sha256(token) } });

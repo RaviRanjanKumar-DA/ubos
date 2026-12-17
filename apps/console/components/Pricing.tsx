@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FEATURES } from '@ubos/shared';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
+import { ModulePrices } from './ModulePrices';
 
 export interface PlanRow {
   id: string; code: string; name: string; pricePerUserPaise: number; maxWorkspaces: number | null; storageGbPerUser: number;
@@ -106,6 +107,8 @@ export function Pricing({ onChanged }: { onChanged: () => void }) {
           </tbody>
         </table>
       </div>
+
+      <ModulePrices />
 
       {editPlan && <PlanDialog plan={editPlan === 'new' ? null : editPlan} onClose={() => setEditPlan(null)}
         onSave={async (body) => {

@@ -7,7 +7,7 @@ import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { storage } from '../../common/storage';
-import { asTenant } from '../integration-runtime';
+import { asTenantWith } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
 import { checkPermit, sendVideo, streamPermit } from './video-files';
 import { controller, header, param, query } from '../../http/router';
@@ -207,7 +207,7 @@ export class VideosController {
 }
 
 /** Routes of VideosController (Express). */
-export const VideosRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new VideosController(get(DbService)) }, (r, c) => {
+export const VideosRoutes = controller({ prefix: 'api/v1', feature: 'module.events', create: (get) => new VideosController(get(DbService)) }, (r, c) => {
   r.get('videos/options', { perm: MANAGE }, () => c.options());
   r.get('videos', { perm: MANAGE }, (req) => c.list(query(req, 'packageId')));
   r.post('videos', { perm: MANAGE }, (req) => c.create(req.body));
@@ -224,7 +224,7 @@ export class VideoStreamController {
   constructor(private db: DbService) {}
 
   stream(org: string, id: string, permit: string | undefined, range: string | undefined, res: Response) {
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.events', this.db, org, async (t) => {
       const viewer = checkPermit(t.id, id, permit);
       const v = await this.db.tenant(async (tx) => {
         const v = await tx.classVideo.findUnique({ where: { id } });

@@ -522,7 +522,7 @@ export class FieldController {
 }
 
 /** Routes of FieldController (Express). */
-export const FieldRoutes = controller({ prefix: 'api/v1/field', feature: 'module.crm', create: (get) => new FieldController(get(DbService)) }, (r, c) => {
+export const FieldRoutes = controller({ prefix: 'api/v1/field', feature: 'module.field', create: (get) => new FieldController(get(DbService)) }, (r, c) => {
   r.get('me', { perm: WORK }, () => c.me());
   r.post('duty/start', { perm: WORK }, (req) => c.startDuty(req.body));
   r.post('duty/end', { perm: WORK, status: 200 }, (req) => c.stopDuty(req.body));

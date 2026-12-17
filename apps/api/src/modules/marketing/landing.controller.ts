@@ -8,7 +8,7 @@ import { asJson, cleanLandingVariants, cryptoRand, LandingAb, landingVariants, s
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
-import { asTenant, rateLimit } from '../integration-runtime';
+import { asTenantWith, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { controller, param, query } from '../../http/router';
 
@@ -216,7 +216,7 @@ export class LandingPagesController {
 }
 
 /** Routes of LandingPagesController (Express). */
-export const LandingPagesRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new LandingPagesController(get(DbService)) }, (r, c) => {
+export const LandingPagesRoutes = controller({ prefix: 'api/v1', feature: 'module.marketing', create: (get) => new LandingPagesController(get(DbService)) }, (r, c) => {
   r.get('landing-pages/options', { perm: 'marketing.manage' }, () => c.options());
   r.get('landing-pages', { perm: 'marketing.manage' }, () => c.list());
   r.post('landing-pages', { perm: 'marketing.manage' }, (req) => c.create(req.body));
@@ -234,7 +234,7 @@ export class PublicLandingController {
 
   /** ?v = the visitor's random id (kept in their browser) so a reload shows the same version of a test. */
   page(org: string, slug: string, ip: string, vid?: string) {
-    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('module.marketing', this.db, org, (t) => this.db.tenant(async (tx) => {
       const p = await tx.landingPage.findFirst({ where: { slug, isPublished: true, isArchived: false } });
       if (!p) throw new NotFoundException({ code: 'PAGE_NOT_FOUND', message: 'This page is not available' });
       const versions = p.abActive ? landingVariants(p.abVariants) : [];
@@ -255,7 +255,7 @@ export class PublicLandingController {
   beacon(org: string, slug: string, ip: string, body: unknown) {
     const input = parse(Beacon, typeof body === 'string' ? safeJson(body) : body);
     rateLimit(`lp-beacon:${ip}`, 60);
-    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('module.marketing', this.db, org, (t) => this.db.tenant(async (tx) => {
       const p = await tx.landingPage.findFirst({ where: { slug, isPublished: true, isArchived: false }, select: { id: true, blocks: true, abVariants: true, heatmapOn: true } });
       if (!p || !p.heatmapOn) return;
       const variant = readViewToken(p.id, input.vt);

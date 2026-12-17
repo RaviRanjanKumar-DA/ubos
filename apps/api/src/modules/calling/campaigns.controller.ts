@@ -379,7 +379,7 @@ export class CampaignsController {
 }
 
 /** Routes of CampaignsController (Express). */
-export const CampaignsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new CampaignsController(get(DbService)) }, (r, c) => {
+export const CampaignsRoutes = controller({ prefix: 'api/v1', feature: 'module.followups', create: (get) => new CampaignsController(get(DbService)) }, (r, c) => {
   r.get('call-campaigns/options', { perm: 'crm.lead.view' }, () => c.options());
   r.get('call-campaigns', { perm: 'crm.lead.view' }, () => c.list());
   r.post('call-campaigns/preview', { perm: 'crm.campaign.manage' }, (req) => c.preview(req.body));

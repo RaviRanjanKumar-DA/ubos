@@ -242,7 +242,7 @@ export class CallsController {
 }
 
 /** Routes of CallsController (Express). */
-export const CallsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new CallsController(get(DbService), get(CallingService)) }, (r, c) => {
+export const CallsRoutes = controller({ prefix: 'api/v1', feature: 'module.followups', create: (get) => new CallsController(get(DbService), get(CallingService)) }, (r, c) => {
   r.get('calls', { perm: 'crm.lead.view' }, (req) => c.list(query(req)));
   r.get('calls/:id/recording', { perm: 'crm.call.recording', manual: true }, (req, res) => c.recording(param(req, 'id'), res, query(req, 'as')));
   r.get('calls/:id/comments', { perm: 'crm.call.recording' }, (req) => c.comments(param(req, 'id')));
@@ -254,5 +254,5 @@ export const CallsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm',
   r.post('devices/pair-code', { feature: 'module.sim_calling' }, () => c.pairCode());
   r.get('devices', {}, (req) => c.devices(query(req, 'all')));
   r.post('devices/:id/revoke', {}, (req) => c.revoke(param(req, 'id')));
-  r.get('stream', { sse: true }, () => c.stream());
+  r.get('stream', { sse: true, feature: 'module.crm' }, () => c.stream()); // live updates for every page, not only calls
 });

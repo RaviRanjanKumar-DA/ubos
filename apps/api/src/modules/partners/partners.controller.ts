@@ -238,7 +238,7 @@ export class PartnersController {
 }
 
 /** Routes of PartnersController (Express). */
-export const PartnersRoutes = controller({ prefix: 'api/v1/partners', feature: 'module.crm', create: (get) => new PartnersController(get(DbService), get(Mailer)) }, (r, c) => {
+export const PartnersRoutes = controller({ prefix: 'api/v1/partners', feature: 'module.partners', create: (get) => new PartnersController(get(DbService), get(Mailer)) }, (r, c) => {
   r.get('', { perm: 'partner.view' }, () => c.list());
   r.post('', { perm: 'partner.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
   r.patch(':id', { perm: 'partner.manage', minScope: 'ORGANIZATION' }, (req) => c.update(param(req, 'id'), req.body));

@@ -258,7 +258,7 @@ export class EmailCampaignsController {
 }
 
 /** Routes of EmailCampaignsController (Express). */
-export const EmailCampaignsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new EmailCampaignsController(get(DbService), get(Mailer), get(CampaignSender)) }, (r, c) => {
+export const EmailCampaignsRoutes = controller({ prefix: 'api/v1', feature: 'module.marketing', create: (get) => new EmailCampaignsController(get(DbService), get(Mailer), get(CampaignSender)) }, (r, c) => {
   r.get('email-campaigns/options', { perm: 'marketing.manage' }, () => c.options());
   r.get('email-campaigns', { perm: 'marketing.manage' }, () => c.list());
   r.post('email-campaigns', { perm: 'marketing.manage' }, (req) => c.create(req.body));

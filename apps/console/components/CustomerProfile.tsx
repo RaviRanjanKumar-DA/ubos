@@ -8,6 +8,7 @@ import { BUCKETS, istDate } from '../lib/owner';
 import type { LicenceRow } from './Licences';
 import { invoiceUrl } from '../lib/paths';
 import { TenantLines } from './TenantLines';
+import { TenantModules } from './TenantModules';
 
 interface Detail {
   id: string; name: string; slug: string; status: string; industry: string | null; isInternal: boolean; createdAt: string; signedUpVia: string;
@@ -84,6 +85,7 @@ export function CustomerProfile({ id, onClose, onSaved }: { id: string; onClose:
             <Message kind={msg?.kind}>{msg?.text}</Message>
             <div className="row end"><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button></div>
           </form>
+          <TenantModules tenantId={d.id} onChanged={onSaved} />
           <TenantLines tenantId={d.id} onChanged={() => { load(); onSaved(); }} />
           {d.admins.length > 0 && <p className="small mt-3"><b>Billing admins:</b> {d.admins.map((a) => `${a.name}${a.email ? ` (${a.email})` : ''}`).join(', ')}</p>}
           <div className="mt-3 grid gap-4 md:grid-cols-2">

@@ -1,0 +1,120 @@
+import { NotFoundException } from '../http/exceptions';
+import { z } from 'zod';
+import { appendAudit } from '@ubos/database';
+import type { Prisma, PrismaClient, Tx } from '@ubos/database';
+import {
+  cleanModulePrices, LICENCE_MODULE_KEYS, LICENCE_MODULES, MAX_MODULE_PRICE_PAISE, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise,
+  modulesOn, normaliseModules, type FeatureKey, type ModulePrices,
+} from '@ubos/shared';
+import { DbService } from '../common/db.service';
+import { ctx } from '../common/context';
+import { parse } from '../common/errors';
+import { PlatformGuard } from './platform.controller';
+import { controller, param } from '../http/router';
+
+type PTx = Prisma.TransactionClient | PrismaClient;
+const Id = z.string().uuid();
+const ModuleKey = z.enum(LICENCE_MODULE_KEYS as [string, ...string[]]);
+const PricesBody = z.object({ prices: z.record(ModuleKey, z.number().int().min(0).max(MAX_MODULE_PRICE_PAISE)) });
+// null = go back to exactly what the plan includes.
+const ModulesBody = z.object({ modules: z.array(ModuleKey).max(LICENCE_MODULE_KEYS.length).nullable() });
+
+export async function modulePriceList(p: PTx): Promise<ModulePrices> {
+  const s = await p.platformSetting.findUnique({ where: { id: 'default' }, select: { modulePrices: true } });
+  return cleanModulePrices(s?.modulePrices);
+}
+
+/**
+ * A customer's modules as the platform connection sees them (no RLS, so the organization is named explicitly):
+ * the plan's features with the owner's per-organization switches on top, the same way the API guard works them out.
+ * `custom` is null when the organization simply has its plan's modules (full price).
+ */
+export async function tenantModules(p: PTx, tenantId: string) {
+  const sub = await p.subscription.findFirst({
+    where: { tenantId, status: { in: ['active', 'trialing'] } }, include: { plan: { include: { features: true } } }, orderBy: { currentPeriodEnd: 'desc' },
+  }) ?? await p.subscription.findFirst({ where: { tenantId }, include: { plan: { include: { features: true } } }, orderBy: { currentPeriodEnd: 'desc' } });
+  const planFeatures = new Set<string>((sub?.plan.features ?? []).map((f) => f.featureKey));
+  const overrides = await p.tenantEntitlement.findMany({ where: { tenantId } });
+  const features = new Set(planFeatures);
+  for (const o of overrides) { if (o.enabled) features.add(o.featureKey); else features.delete(o.featureKey); }
+  const custom = overrides.some((o) => MODULE_FEATURES.has(o.featureKey as FeatureKey));
+  return { plan: sub?.plan ?? null, planModules: modulesOn(planFeatures), modules: modulesOn(features), custom };
+}
+
+/**
+ * Per-user monthly price a customer pays for one licence product: the full price, or — when the owner gave the
+ * customer only some modules — the total of those modules' prices (never more than the full price).
+ */
+export async function tenantMonthlyPaise(p: PTx, tenantId: string | null, fullMonthlyPaise: number) {
+  if (!tenantId) return { monthlyPaise: fullMonthlyPaise, modules: null as string[] | null };
+  const m = await tenantModules(p, tenantId);
+  if (!m.custom) return { monthlyPaise: fullMonthlyPaise, modules: null };
+  return { monthlyPaise: moduleMonthlyPaise(fullMonthlyPaise, m.modules, await modulePriceList(p)), modules: m.modules };
+}
+
+/** Owner: module price list, and which modules each customer organization gets (Platform Console → Customers). */
+export class TenantModulesController {
+  constructor(private db: DbService) {}
+
+  private audit(tx: Tx, tenantId: string | null, entity: string, entityId: string, action: string, oldValue: unknown, newValue: unknown) {
+    return appendAudit(tx, { tenantId, actorType: 'platform_user', actorId: ctx().platformUserId, ip: ctx().ip, entity, entityId, action, oldValue: oldValue as never, newValue: newValue as never });
+  }
+
+  async prices() {
+    return { modules: LICENCE_MODULES, prices: await modulePriceList(this.db.platform) };
+  }
+
+  setPrices(body: unknown) {
+    const input = parse(PricesBody, body);
+    return this.db.platform.$transaction(async (tx) => {
+      const old = await modulePriceList(tx);
+      const prices = cleanModulePrices(input.prices);
+      await tx.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', modulePrices: prices }, update: { modulePrices: prices } });
+      await this.audit(tx, null, 'platform_setting', 'default', 'platform.module_prices_updated', old, prices);
+      return { prices };
+    });
+  }
+
+  private async licence(p: PTx, planCode: string | null, fallbackMonthly: number) {
+    const product = planCode ? await p.platformProduct.findFirst({ where: { planCode, kind: 'licence', isActive: true }, orderBy: { position: 'asc' } }) : null;
+    return { product: product ? { code: product.code, name: product.name } : null, fullMonthlyPaise: product?.priceMonthlyPaise ?? fallbackMonthly };
+  }
+
+  async get(tenantId: string) {
+    const id = parse(Id, tenantId);
+    const p = this.db.platform;
+    if (!(await p.tenant.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Organization not found' });
+    const m = await tenantModules(p, id);
+    const { product, fullMonthlyPaise } = await this.licence(p, m.plan?.code ?? null, m.plan?.pricePerUserPaise ?? 0);
+    const prices = await modulePriceList(p);
+    return {
+      plan: m.plan ? { code: m.plan.code, name: m.plan.name } : null, product, custom: m.custom, modules: m.modules, planModules: m.planModules,
+      fullMonthlyPaise, monthlyPaise: m.custom ? moduleMonthlyPaise(fullMonthlyPaise, m.modules, prices) : fullMonthlyPaise, prices,
+    };
+  }
+
+  set(tenantId: string, body: unknown) {
+    const id = parse(Id, tenantId);
+    const input = parse(ModulesBody, body);
+    return this.db.platform.$transaction(async (tx) => {
+      const t = await tx.tenant.findUnique({ where: { id }, select: { id: true } });
+      if (!t) throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Organization not found' });
+      const before = await tenantModules(tx, id);
+      // Only module features are touched; other per-organization switches stay as they are.
+      await tx.tenantEntitlement.deleteMany({ where: { tenantId: id, featureKey: { in: [...MODULE_FEATURES] } } });
+      if (input.modules) await tx.tenantEntitlement.createMany({ data: moduleEntitlements(input.modules).map((e) => ({ tenantId: id, ...e })) });
+      const after = await tenantModules(tx, id);
+      await this.audit(tx, id, 'tenant', id, 'platform.tenant_modules_updated',
+        { modules: before.modules, custom: before.custom }, { modules: input.modules ? normaliseModules(input.modules) : null, custom: after.custom });
+      return { modules: after.modules, custom: after.custom };
+    }).then(() => this.get(id));
+  }
+}
+
+/** Routes of TenantModulesController (Express). */
+export const TenantModulesRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new TenantModulesController(get(DbService)) }, (r, c) => {
+  r.get('module-prices', {}, () => c.prices());
+  r.put('module-prices', {}, (req) => c.setPrices(req.body));
+  r.get('tenants/:id/modules', {}, (req) => c.get(param(req, 'id')));
+  r.put('tenants/:id/modules', {}, (req) => c.set(param(req, 'id'), req.body));
+});

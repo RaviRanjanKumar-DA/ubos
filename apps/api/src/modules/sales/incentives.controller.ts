@@ -365,7 +365,7 @@ export class IncentivesController {
 }
 
 /** Routes of IncentivesController (Express). */
-export const IncentivesRoutes = controller({ prefix: 'api/v1/incentives', create: (get) => new IncentivesController(get(DbService)) }, (r, c) => {
+export const IncentivesRoutes = controller({ prefix: 'api/v1/incentives', feature: 'module.crm', create: (get) => new IncentivesController(get(DbService)) }, (r, c) => {
   r.get('plans', { perm: MANAGE }, (req) => c.plans(query(req, 'archived')));
   r.get('options', { perm: MANAGE }, () => c.options());
   r.post('plans', { perm: MANAGE }, (req) => c.createPlan(req.body));

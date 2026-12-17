@@ -9,7 +9,7 @@ import { scopeFilter } from '../../common/scope';
 import { notify } from '../../common/notify';
 import { activity } from '../../common/lead-ops';
 import { randomToken } from '../../auth/crypto';
-import { asTenant, rateLimit } from '../integration-runtime';
+import { asTenantWith, rateLimit } from '../integration-runtime';
 import { apiBase, webBase } from '../connected/providers';
 import { controller, header, param, query } from '../../http/router';
 
@@ -58,7 +58,7 @@ export class PublicTrackingController {
   }
 
   script(org: string, key: string) {
-    return asTenant(this.db, org, async () => {
+    return asTenantWith('module.marketing', this.db, org, async () => {
       const s = await this.db.tenant((tx) => this.site(tx, key));
       if (!s) return '/* this tracking code is switched off */';
       return trackingScript(`${apiBase()}/public/track/${encodeURIComponent(org)}/${encodeURIComponent(key)}/pv`);
@@ -72,7 +72,7 @@ export class PublicTrackingController {
     if (!b || typeof b !== 'object' || !validVisitorId(b.vid)) return;
     const url = cleanUrl(typeof b.url === 'string' ? b.url : null);
     if (!url) return;
-    await asTenant(this.db, org, async (t) => {
+    await asTenantWith('module.marketing', this.db, org, async (t) => {
       rateLimit(`track:${t.id}:${ip}`, 240);
       await this.db.tenant(async (tx) => {
         const site = await this.site(tx, key);
@@ -235,7 +235,7 @@ export class WebsiteTrackingController {
 }
 
 /** Routes of WebsiteTrackingController (Express). */
-export const WebsiteTrackingRoutes = controller({ prefix: 'api/v1/tracking', feature: 'module.crm', create: (get) => new WebsiteTrackingController(get(DbService)) }, (r, c) => {
+export const WebsiteTrackingRoutes = controller({ prefix: 'api/v1/tracking', feature: 'module.marketing', create: (get) => new WebsiteTrackingController(get(DbService)) }, (r, c) => {
   r.get('sites', { perm: 'marketing.manage' }, () => c.sites());
   r.post('sites', { perm: 'marketing.manage' }, (req) => c.create(req.body));
   r.patch('sites/:id', { perm: 'marketing.manage' }, (req) => c.update(param(req, 'id'), req.body));

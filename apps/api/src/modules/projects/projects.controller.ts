@@ -433,7 +433,7 @@ export class ProjectsController {
 }
 
 /** Routes of ProjectsController (Express). */
-export const ProjectsRoutes = controller({ prefix: 'api/v1', create: (get) => new ProjectsController(get(DbService)) }, (r, c) => {
+export const ProjectsRoutes = controller({ prefix: 'api/v1', feature: 'module.projects', create: (get) => new ProjectsController(get(DbService)) }, (r, c) => {
   r.get('project-people', { perm: MANAGE }, () => c.peopleList());
   r.get('projects', { perm: VIEW }, (req) => c.list(query(req)));
   r.post('projects', { perm: MANAGE }, (req) => c.create(req.body));

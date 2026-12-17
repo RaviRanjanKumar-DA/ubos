@@ -12,13 +12,15 @@ import { appendAudit, createPrismaClient, provisionTenant } from '../src';
 const DEV_PASSWORD = process.env.SEED_PASSWORD || 'Ubos@2026dev';
 const prisma = createPrismaClient(); // owner connection (DATABASE_URL), bypasses RLS
 
+// Modules split out of the CRM in Dec 2026; every plan keeps them so nothing a plan had is lost.
+const SPLIT = ['module.followups', 'module.marketing', 'module.inventory', 'module.projects', 'module.field', 'module.events', 'module.partners', 'module.ai'];
 const PLANS = [
   { code: 'starter', name: 'Starter', price: 49_900, maxWorkspaces: 1, storage: 5, ai: 0, recordings: 30,
-    features: ['module.crm', 'module.integrations', 'module.sim_calling'] },
+    features: ['module.crm', 'module.integrations', 'module.sim_calling', ...SPLIT] },
   { code: 'growth', name: 'Growth', price: 99_900, maxWorkspaces: 3, storage: 10, ai: 50, recordings: 90,
-    features: ['module.crm', 'module.integrations', 'module.workspaces', 'module.telephony', 'module.sim_calling', 'module.whatsapp', 'module.workflows', 'module.support'] },
+    features: ['module.crm', 'module.integrations', 'module.workspaces', 'module.telephony', 'module.sim_calling', 'module.whatsapp', 'module.workflows', 'module.support', ...SPLIT] },
   { code: 'business', name: 'Business', price: 149_900, maxWorkspaces: 10, storage: 20, ai: 100, recordings: 180,
-    features: ['module.crm', 'module.integrations', 'module.workspaces', 'module.telephony', 'module.sim_calling', 'module.whatsapp', 'module.workflows', 'module.support', 'module.hrms', 'module.finance', 'module.audit_explorer'] },
+    features: ['module.crm', 'module.integrations', 'module.workspaces', 'module.telephony', 'module.sim_calling', 'module.whatsapp', 'module.workflows', 'module.support', 'module.hrms', 'module.finance', 'module.audit_explorer', ...SPLIT] },
   { code: 'enterprise', name: 'Enterprise', price: 0, maxWorkspaces: null, storage: 50, ai: 500,
     features: Object.keys(FEATURES) },
 ];

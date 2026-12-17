@@ -166,7 +166,7 @@ export class AiController {
 }
 
 /** Routes of AiController (Express). */
-export const AiRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new AiController(get(DbService), get(AiService)) }, (r, c) => {
+export const AiRoutes = controller({ prefix: 'api/v1', feature: 'module.ai', create: (get) => new AiController(get(DbService), get(AiService)) }, (r, c) => {
   r.get('ai/status', {}, () => c.status());
   r.get('ai/settings', { perm: 'ai.manage' }, () => c.settings());
   r.put('ai/settings', { perm: 'ai.manage' }, (req) => c.save(req.body));
