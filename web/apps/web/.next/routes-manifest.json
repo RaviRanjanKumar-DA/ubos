@@ -1162,6 +1162,12 @@
       "namedRegex": "^/apple\\-icon\\.png(?:/)?$"
     },
     {
+      "page": "/buy",
+      "regex": "^/buy(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/buy(?:/)?$"
+    },
+    {
       "page": "/console",
       "regex": "^/console(?:/)?$",
       "routeKeys": {},

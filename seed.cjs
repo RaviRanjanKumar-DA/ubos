@@ -7208,6 +7208,66 @@ var require_owner_sales = __commonJS({
   }
 });
 
+// packages/shared/dist/checkout.js
+var require_checkout = __commonJS({
+  "packages/shared/dist/checkout.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MAX_OFFER_PCT = exports2.OFFER_CODE_RE = exports2.OFFER_MESSAGES = void 0;
+    exports2.offerProblem = offerProblem;
+    exports2.offerDiscountPaise = offerDiscountPaise;
+    exports2.orderTotals = orderTotals;
+    exports2.offerLabel = offerLabel;
+    exports2.OFFER_MESSAGES = {
+      OFFER_INACTIVE: "This offer code is not valid",
+      OFFER_EXPIRED: "This offer has ended",
+      OFFER_USED_UP: "This offer has been fully used",
+      OFFER_NOT_FOR_YOU: "This offer code is not valid",
+      OFFER_WRONG_PLAN: "This offer does not apply to the chosen plan",
+      OFFER_WRONG_CYCLE: "This offer does not apply to this billing period",
+      OFFER_MIN_USERS: "This offer needs more users"
+    };
+    exports2.OFFER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,29}$/;
+    exports2.MAX_OFFER_PCT = 90;
+    function offerProblem(o, ctx) {
+      if (!o.isActive)
+        return "OFFER_INACTIVE";
+      if (o.tenantId && o.tenantId !== ctx.tenantId)
+        return "OFFER_NOT_FOR_YOU";
+      if (o.validUntil && new Date(o.validUntil).getTime() < ctx.now.getTime())
+        return "OFFER_EXPIRED";
+      if (o.maxUses !== null && o.usedCount >= o.maxUses)
+        return "OFFER_USED_UP";
+      const licences = ctx.lines.filter((l) => l.kind === "licence");
+      const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
+      if (!eligible.length)
+        return "OFFER_WRONG_PLAN";
+      if (o.cycles.length && !o.cycles.includes(ctx.cycle))
+        return "OFFER_WRONG_CYCLE";
+      if (o.minUsers && eligible.reduce((n, l) => n + l.quantity, 0) < o.minUsers)
+        return "OFFER_MIN_USERS";
+      return null;
+    }
+    function offerDiscountPaise(o, lines) {
+      const base = lines.filter((l) => l.kind === "licence" && (!o.productCodes.length || o.productCodes.includes(l.productCode))).reduce((n, l) => n + l.amountPaise, 0);
+      if (base <= 0 || o.value <= 0)
+        return 0;
+      const off = o.kind === "percent" ? Math.round(base * Math.min(o.value, exports2.MAX_OFFER_PCT) / 100) : o.value;
+      return Math.max(0, Math.min(off, base));
+    }
+    function orderTotals(lines, discountPaise, gstPct) {
+      const gross = lines.reduce((n, l) => n + l.amountPaise, 0);
+      const discount = Math.max(0, Math.min(discountPaise, gross));
+      const subtotal = gross - discount;
+      const gst = Math.round(subtotal * gstPct / 100);
+      return { grossPaise: gross, discountPaise: discount, subtotalPaise: subtotal, gstPaise: gst, totalPaise: subtotal + gst };
+    }
+    function offerLabel(o) {
+      return o.kind === "percent" ? `${o.value}% off` : `\u20B9${(o.value / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} off`;
+    }
+  }
+});
+
 // packages/shared/dist/sales-leads.js
 var require_sales_leads = __commonJS({
   "packages/shared/dist/sales-leads.js"(exports2) {
@@ -8446,6 +8506,7 @@ var require_dist = __commonJS({
     __exportStar(require_payroll(), exports2);
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
+    __exportStar(require_checkout(), exports2);
     __exportStar(require_sales_leads(), exports2);
     __exportStar(require_abtest(), exports2);
     __exportStar(require_journeys(), exports2);

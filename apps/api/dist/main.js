@@ -7644,6 +7644,66 @@ var require_owner_sales = __commonJS({
   }
 });
 
+// packages/shared/dist/checkout.js
+var require_checkout = __commonJS({
+  "packages/shared/dist/checkout.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MAX_OFFER_PCT = exports2.OFFER_CODE_RE = exports2.OFFER_MESSAGES = void 0;
+    exports2.offerProblem = offerProblem;
+    exports2.offerDiscountPaise = offerDiscountPaise;
+    exports2.orderTotals = orderTotals;
+    exports2.offerLabel = offerLabel;
+    exports2.OFFER_MESSAGES = {
+      OFFER_INACTIVE: "This offer code is not valid",
+      OFFER_EXPIRED: "This offer has ended",
+      OFFER_USED_UP: "This offer has been fully used",
+      OFFER_NOT_FOR_YOU: "This offer code is not valid",
+      OFFER_WRONG_PLAN: "This offer does not apply to the chosen plan",
+      OFFER_WRONG_CYCLE: "This offer does not apply to this billing period",
+      OFFER_MIN_USERS: "This offer needs more users"
+    };
+    exports2.OFFER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,29}$/;
+    exports2.MAX_OFFER_PCT = 90;
+    function offerProblem(o, ctx) {
+      if (!o.isActive)
+        return "OFFER_INACTIVE";
+      if (o.tenantId && o.tenantId !== ctx.tenantId)
+        return "OFFER_NOT_FOR_YOU";
+      if (o.validUntil && new Date(o.validUntil).getTime() < ctx.now.getTime())
+        return "OFFER_EXPIRED";
+      if (o.maxUses !== null && o.usedCount >= o.maxUses)
+        return "OFFER_USED_UP";
+      const licences = ctx.lines.filter((l) => l.kind === "licence");
+      const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
+      if (!eligible.length)
+        return "OFFER_WRONG_PLAN";
+      if (o.cycles.length && !o.cycles.includes(ctx.cycle))
+        return "OFFER_WRONG_CYCLE";
+      if (o.minUsers && eligible.reduce((n, l) => n + l.quantity, 0) < o.minUsers)
+        return "OFFER_MIN_USERS";
+      return null;
+    }
+    function offerDiscountPaise(o, lines) {
+      const base = lines.filter((l) => l.kind === "licence" && (!o.productCodes.length || o.productCodes.includes(l.productCode))).reduce((n, l) => n + l.amountPaise, 0);
+      if (base <= 0 || o.value <= 0)
+        return 0;
+      const off = o.kind === "percent" ? Math.round(base * Math.min(o.value, exports2.MAX_OFFER_PCT) / 100) : o.value;
+      return Math.max(0, Math.min(off, base));
+    }
+    function orderTotals(lines, discountPaise, gstPct) {
+      const gross = lines.reduce((n, l) => n + l.amountPaise, 0);
+      const discount = Math.max(0, Math.min(discountPaise, gross));
+      const subtotal = gross - discount;
+      const gst = Math.round(subtotal * gstPct / 100);
+      return { grossPaise: gross, discountPaise: discount, subtotalPaise: subtotal, gstPaise: gst, totalPaise: subtotal + gst };
+    }
+    function offerLabel(o) {
+      return o.kind === "percent" ? `${o.value}% off` : `\u20B9${(o.value / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} off`;
+    }
+  }
+});
+
 // packages/shared/dist/sales-leads.js
 var require_sales_leads = __commonJS({
   "packages/shared/dist/sales-leads.js"(exports2) {
@@ -8882,6 +8942,7 @@ var require_dist = __commonJS({
     __exportStar(require_payroll(), exports2);
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
+    __exportStar(require_checkout(), exports2);
     __exportStar(require_sales_leads(), exports2);
     __exportStar(require_abtest(), exports2);
     __exportStar(require_journeys(), exports2);
@@ -111972,6 +112033,182 @@ var require_billing_lifecycle = __commonJS({
   }
 });
 
+// apps/api/dist/platform/gateways.js
+var require_gateways = __commonJS({
+  "apps/api/dist/platform/gateways.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ADAPTERS = exports2.PROVIDER_INFO = exports2.isProvider = exports2.PROVIDERS = void 0;
+    exports2.activeGateway = activeGateway;
+    exports2.gatewayAccount = gatewayAccount;
+    var node_crypto_1 = require("node:crypto");
+    var exceptions_12 = require_exceptions();
+    var crypto_12 = require_crypto();
+    var env_12 = require_env();
+    var ssrf_1 = require_ssrf();
+    exports2.PROVIDERS = ["razorpay", "cashfree"];
+    var isProvider = (p) => typeof p === "string" && exports2.PROVIDERS.includes(p);
+    exports2.isProvider = isProvider;
+    exports2.PROVIDER_INFO = {
+      razorpay: {
+        name: "Razorpay",
+        keyLabel: "Key ID",
+        secretLabel: "Key secret",
+        webhookSecret: true,
+        keyPattern: /^rzp_(live|test)_[A-Za-z0-9]{6,40}$/,
+        keyHint: "A Razorpay key ID looks like rzp_live_\u2026 or rzp_test_\u2026",
+        events: ["payment_link.paid", "payment_link.expired", "payment_link.cancelled"]
+      },
+      cashfree: {
+        name: "Cashfree",
+        keyLabel: "App ID (client ID)",
+        secretLabel: "Secret key (client secret)",
+        webhookSecret: false,
+        keyPattern: /^[A-Za-z0-9_-]{6,80}$/,
+        keyHint: "Copy the App ID from Cashfree \u2192 Developers \u2192 API keys",
+        events: ["Payment link events (PAYMENT_LINK_EVENT)"]
+      }
+    };
+    var DEFAULT_BASE = {
+      razorpay: { test: "https://api.razorpay.com", live: "https://api.razorpay.com" },
+      cashfree: { test: "https://sandbox.cashfree.com", live: "https://api.cashfree.com" }
+    };
+    function toAccount(row) {
+      if (!(0, exports2.isProvider)(row.provider))
+        return null;
+      const mode = row.mode === "test" ? "test" : "live";
+      const base = ((0, env_12.isDevMode)() && row.apiBase ? row.apiBase : DEFAULT_BASE[row.provider][mode]).replace(/\/$/, "");
+      return { provider: row.provider, mode, keyId: row.keyId, secret: (0, crypto_12.decrypt)(row.secretEnc), webhookSecret: row.webhookSecretEnc ? (0, crypto_12.decrypt)(row.webhookSecretEnc) : null, base };
+    }
+    async function activeGateway(p) {
+      const s = await p.platformSetting.findUnique({ where: { id: "default" }, select: { paymentProvider: true } });
+      if (!s?.paymentProvider)
+        return null;
+      const row = await p.platformGateway.findUnique({ where: { provider: s.paymentProvider } });
+      return row ? toAccount(row) : null;
+    }
+    async function gatewayAccount(p, provider) {
+      const row = await p.platformGateway.findUnique({ where: { provider } });
+      return row ? toAccount(row) : null;
+    }
+    async function send(g, method, path, headers, body) {
+      const res = await (0, ssrf_1.publicFetch)(`${g.base}${path}`, { method, signal: AbortSignal.timeout(15e3), headers: { "Content-Type": "application/json", ...headers }, ...body === void 0 ? {} : { body: JSON.stringify(body) } }).catch((e) => {
+        throw new exceptions_12.HttpException({ code: "GATEWAY_UNREACHABLE", message: `${exports2.PROVIDER_INFO[g.provider].name} could not be reached: ${e instanceof Error ? e.message : e}` }, 502);
+      });
+      return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) };
+    }
+    var refused = (g, why) => new exceptions_12.HttpException({ code: "GATEWAY_REFUSED", message: `${exports2.PROVIDER_INFO[g.provider].name} refused this: ${why}` }, 502);
+    var sameHex = (a, b) => {
+      const x = Buffer.from(a), y = Buffer.from(b ?? "");
+      return x.length === y.length && (0, node_crypto_1.timingSafeEqual)(x, y);
+    };
+    var header = (h, k) => {
+      const v = h[k];
+      return Array.isArray(v) ? v[0] : v;
+    };
+    var razorpay = {
+      async createLink(g, r) {
+        const auth = { Authorization: `Basic ${Buffer.from(`${g.keyId}:${g.secret}`).toString("base64")}` };
+        const out = await send(g, "POST", "/v1/payment_links", auth, {
+          amount: r.amountPaise,
+          currency: "INR",
+          accept_partial: false,
+          description: r.description.slice(0, 2048),
+          reference_id: `${r.reference}-${Date.now().toString(36)}`.slice(0, 40),
+          expire_by: Math.floor(r.expiresAt.getTime() / 1e3),
+          customer: { name: r.customer.name, ...r.customer.email ? { email: r.customer.email } : {}, ...r.customer.phone ? { contact: r.customer.phone } : {} },
+          notify: { sms: false, email: false },
+          reminder_enable: false,
+          notes: { ubos_order_id: r.orderId, order: r.reference },
+          callback_url: r.callbackUrl,
+          callback_method: "get"
+        });
+        if (!out.ok || !out.data.id || !out.data.short_url)
+          throw refused(g, out.data.error?.description ?? `HTTP ${out.status}`);
+        return { id: out.data.id, url: out.data.short_url };
+      },
+      verify(g, raw, headers) {
+        if (!g.webhookSecret)
+          return false;
+        return sameHex((0, node_crypto_1.createHmac)("sha256", g.webhookSecret).update(raw).digest("hex"), header(headers, "x-razorpay-signature"));
+      },
+      read(body) {
+        const b = body;
+        const linkId = b.payload?.payment_link?.entity?.id;
+        if (!linkId)
+          return { kind: "ignored" };
+        if (b.event === "payment_link.expired" || b.event === "payment_link.cancelled")
+          return { kind: "closed", linkId };
+        const pay = b.payload?.payment?.entity;
+        if (b.event !== "payment_link.paid" || !pay?.id || typeof pay.amount !== "number")
+          return { kind: "ignored" };
+        return { kind: "paid", linkId, paymentRef: pay.id, amountPaise: pay.amount, currency: pay.currency ?? "INR" };
+      },
+      async test(g) {
+        const out = await send(g, "GET", "/v1/payment_links?count=1", { Authorization: `Basic ${Buffer.from(`${g.keyId}:${g.secret}`).toString("base64")}` });
+        if (!out.ok)
+          throw refused(g, out.data.error?.description ?? `HTTP ${out.status}`);
+      }
+    };
+    var CF_VERSION = "2025-01-01";
+    var cashfree = {
+      async createLink(g, r) {
+        if (!r.customer.phone)
+          throw new exceptions_12.HttpException({ code: "PHONE_NEEDED", message: "Cashfree needs a mobile number. Add one to your profile, then pay again." }, 400);
+        const id = `${r.reference}-${Date.now().toString(36)}`.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 50);
+        const out = await send(g, "POST", "/pg/links", { "x-client-id": g.keyId, "x-client-secret": g.secret, "x-api-version": CF_VERSION, "x-idempotency-key": cryptoUuid() }, {
+          link_id: id,
+          link_amount: r.amountPaise / 100,
+          link_currency: "INR",
+          link_purpose: r.description.slice(0, 500),
+          link_partial_payments: false,
+          link_expiry_time: r.expiresAt.toISOString(),
+          link_notify: { send_sms: false, send_email: false },
+          link_auto_reminders: false,
+          customer_details: { customer_phone: r.customer.phone.replace(/^\+91/, "").replace(/\D/g, "").slice(-10), customer_name: r.customer.name, ...r.customer.email ? { customer_email: r.customer.email } : {} },
+          link_meta: { return_url: r.callbackUrl, notify_url: r.notifyUrl },
+          link_notes: { ubos_order_id: r.orderId, order: r.reference }
+        });
+        if (!out.ok || !out.data.link_url)
+          throw refused(g, out.data.message ?? `HTTP ${out.status}`);
+        return { id: out.data.link_id ?? id, url: out.data.link_url };
+      },
+      verify(g, raw, headers) {
+        const ts = header(headers, "x-webhook-timestamp");
+        if (!ts)
+          return false;
+        const want = (0, node_crypto_1.createHmac)("sha256", g.secret).update(ts + raw.toString("utf8")).digest("base64");
+        return sameHex(want, header(headers, "x-webhook-signature"));
+      },
+      read(body) {
+        const b = body;
+        const d = b.data;
+        if (b.type !== "PAYMENT_LINK_EVENT" || !d?.link_id)
+          return { kind: "ignored" };
+        if (d.link_status === "EXPIRED" || d.link_status === "CANCELLED")
+          return { kind: "closed", linkId: d.link_id };
+        if (d.link_status !== "PAID")
+          return { kind: "ignored" };
+        const paid = Math.round(Number(d.link_amount_paid) * 100);
+        if (!Number.isFinite(paid))
+          return { kind: "ignored" };
+        return { kind: "paid", linkId: d.link_id, paymentRef: `cf_${d.order?.transaction_id ?? d.order?.order_id ?? d.cf_link_id ?? d.link_id}`, amountPaise: paid, currency: d.link_currency ?? "INR" };
+      },
+      async test(g) {
+        const out = await send(g, "GET", "/pg/links/ubos-connection-check", { "x-client-id": g.keyId, "x-client-secret": g.secret, "x-api-version": CF_VERSION });
+        if (out.status === 401 || out.status === 403)
+          throw refused(g, out.data.message ?? "the App ID or secret key is wrong");
+        if (!out.ok && out.status !== 404)
+          throw refused(g, out.data.message ?? `HTTP ${out.status}`);
+      }
+    };
+    function cryptoUuid() {
+      return globalThis.crypto.randomUUID();
+    }
+    exports2.ADAPTERS = { razorpay, cashfree };
+  }
+});
+
 // apps/api/dist/platform/billing-orders.js
 var require_billing_orders = __commonJS({
   "apps/api/dist/platform/billing-orders.js"(exports2) {
@@ -111979,14 +112216,9 @@ var require_billing_orders = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.billingAdmins = billingAdmins;
     exports2.applyOrderPaid = applyOrderPaid;
-    exports2.platformGateway = platformGateway;
-    exports2.platformRazorpay = platformRazorpay;
-    var exceptions_12 = require_exceptions();
     var database_12 = require_dist2();
     var shared_1 = require_dist();
-    var crypto_12 = require_crypto();
     var billing_controller_1 = require_billing_controller();
-    var integration_runtime_1 = require_integration_runtime();
     var billing_lifecycle_1 = require_billing_lifecycle();
     async function billingAdmins(p, tenantId) {
       return p.user.findMany({ where: { tenantId, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { id: true, email: true } });
@@ -112028,7 +112260,9 @@ var require_billing_orders = __commonJS({
           buyer,
           items: order.items,
           placeOfSupply: buyer.stateCode,
-          amountPaise: order.subtotalPaise,
+          amountPaise: order.subtotalPaise + order.discountPaise,
+          discountPaise: order.discountPaise,
+          discountLabel: order.discountPaise ? order.offerCode ? `Offer ${order.offerCode}` : "Special price" : null,
           taxablePaise: order.subtotalPaise,
           cgstPaise: cgst,
           sgstPaise: intra ? order.gstPaise - cgst : 0,
@@ -112060,7 +112294,8 @@ var require_billing_orders = __commonJS({
         const end = new Date(start);
         end.setMonth(end.getMonth() + (billing_controller_1.CYCLE_MONTHS[o.cycle] ?? 12));
         if (sub) {
-          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: sub.status === "active" ? sub.licences + qty : qty, status: "active", trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
+          const licencesNow = o.purpose === "renewal" || sub.status !== "active" ? qty : sub.licences + qty;
+          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: "active", trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
           subId = sub.id;
         } else {
           subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: "active", currentPeriodEnd: end } })).id;
@@ -112069,30 +112304,138 @@ var require_billing_orders = __commonJS({
       } else
         subId = sub?.id ?? null;
       const inv = await issueInvoice(tx, o, subId, pay.paymentRef);
+      if (o.offerId)
+        await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
       await tx.tenantOrder.update({ where: { id: orderId }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
-      await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: "order", entityId: orderId, action: "platform.order_paid", newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
+      await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: "order", entityId: orderId, action: "platform.order_paid", newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
       await (0, database_12.appendAudit)(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: "order", entityId: orderId, action: "billing.order_paid", newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
       const admins = await billingAdmins(tx, o.tenantId);
       if (admins.length)
         await tx.notification.createMany({ data: admins.map((a) => ({ tenantId: o.tenantId, userId: a.id, type: "billing", title: `Payment received for order ${o.number}`, body: `\u20B9${(o.totalPaise / 100).toLocaleString("en-IN")} received. Invoice ${inv.number} is ready in Billing.`, link: "/app/billing" })) });
       return { applied: true, invoiceId: inv.id, invoiceNumber: inv.number };
     }
-    async function platformGateway(p) {
-      const s = await (0, billing_lifecycle_1.platformSettings)(p);
-      if (!s.razorpayKeyId || !s.razorpaySecretEnc)
-        return null;
-      return { keyId: s.razorpayKeyId, secret: (0, crypto_12.decrypt)(s.razorpaySecretEnc), webhookSecret: s.razorpayWebhookSecretEnc ? (0, crypto_12.decrypt)(s.razorpayWebhookSecretEnc) : null, base: (s.razorpayApiBase || "https://api.razorpay.com").replace(/\/$/, "") };
-    }
-    async function platformRazorpay(g, path, body) {
-      const url = `${g.base}${path}`;
-      await (0, integration_runtime_1.assertPublicUrl)(url);
-      const res = await (0, integration_runtime_1.publicFetch)(url, { method: "POST", signal: AbortSignal.timeout(15e3), headers: { Authorization: `Basic ${Buffer.from(`${g.keyId}:${g.secret}`).toString("base64")}`, "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).catch((e) => {
-        throw new exceptions_12.HttpException({ code: "GATEWAY_UNREACHABLE", message: `Razorpay could not be reached: ${e instanceof Error ? e.message : e}` }, 502);
+  }
+});
+
+// apps/api/dist/platform/checkout.js
+var require_checkout2 = __commonJS({
+  "apps/api/dist/platform/checkout.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.priceCart = priceCart;
+    exports2.quoteView = quoteView;
+    exports2.openPayLink = openPayLink;
+    exports2.receiveGatewayWebhook = receiveGatewayWebhook;
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var billing_controller_1 = require_billing_controller();
+    var providers_1 = require_providers();
+    var logger_12 = require_logger();
+    var gateways_1 = require_gateways();
+    var billing_orders_1 = require_billing_orders();
+    var normCode = (c) => (c ?? "").trim().toUpperCase();
+    async function priceCart(p, input, tenantId, now = /* @__PURE__ */ new Date()) {
+      const products = await p.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
+      const lines = input.items.map((i) => {
+        const prod = products.find((x) => x.code === i.productCode);
+        if (!prod)
+          throw new exceptions_12.BadRequestException({ code: "UNKNOWN_PRODUCT", message: `Unknown product ${i.productCode}` });
+        const unitPaise = prod.kind === "licence" ? (0, billing_controller_1.licenceUnitPaise)(prod, input.cycle) : prod.priceOncePaise ?? 0;
+        return { productCode: prod.code, name: prod.name, kind: prod.kind, planCode: prod.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity };
       });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok)
-        throw new exceptions_12.HttpException({ code: "GATEWAY_REFUSED", message: `Razorpay refused this: ${out.error?.description ?? `HTTP ${res.status}`}` }, 502);
-      return out;
+      const plans = new Set(lines.filter((l) => l.kind === "licence").map((l) => l.planCode));
+      if (plans.size > 1)
+        throw new exceptions_12.BadRequestException({ code: "ONE_PLAN", message: "Choose one licence type per order" });
+      const cycle = plans.size ? input.cycle : "one_time";
+      const code = normCode(input.offerCode);
+      let offer = null;
+      let offerError = null;
+      const ctx = { tenantId, cycle, lines, now };
+      if (code) {
+        offer = await p.platformOffer.findUnique({ where: { code } });
+        const problem = offer ? (0, shared_1.offerProblem)(offer, ctx) : "OFFER_INACTIVE";
+        if (problem) {
+          const shown = problem === "OFFER_NOT_FOR_YOU" ? "OFFER_INACTIVE" : problem;
+          offerError = { code: shown, message: shared_1.OFFER_MESSAGES[shown] };
+          offer = null;
+        }
+      } else if (tenantId) {
+        const mine = await p.platformOffer.findMany({ where: { tenantId, autoApply: true, isActive: true } });
+        offer = mine.filter((o) => !(0, shared_1.offerProblem)(o, ctx)).sort((a, b) => (0, shared_1.offerDiscountPaise)(b, lines) - (0, shared_1.offerDiscountPaise)(a, lines))[0] ?? null;
+      }
+      const totals = (0, shared_1.orderTotals)(lines, offer ? (0, shared_1.offerDiscountPaise)(offer, lines) : 0, billing_controller_1.GST_PCT);
+      return {
+        cycle,
+        lines,
+        gstPct: billing_controller_1.GST_PCT,
+        ...totals,
+        offerError,
+        offer: offer && totals.discountPaise > 0 ? { id: offer.id, code: offer.code, name: offer.name, label: (0, shared_1.offerLabel)(offer), auto: !code } : null
+      };
+    }
+    function quoteView(q) {
+      return {
+        cycle: q.cycle,
+        gstPct: q.gstPct,
+        lines: q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise })),
+        grossPaise: q.grossPaise,
+        discountPaise: q.discountPaise,
+        subtotalPaise: q.subtotalPaise,
+        gstPaise: q.gstPaise,
+        totalPaise: q.totalPaise,
+        offer: q.offer ? { code: q.offer.auto ? null : q.offer.code, name: q.offer.name, label: q.offer.label } : null,
+        offerError: q.offerError
+      };
+    }
+    async function openPayLink(p, order, customer, returnPath = "/app/billing") {
+      if (order.status !== "pending")
+        throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "This order is already closed" });
+      const g = await (0, gateways_1.activeGateway)(p);
+      if (!g)
+        throw new exceptions_12.BadRequestException({ code: "ONLINE_PAY_OFF", message: "Online payment is not set up yet. Pay by bank transfer or UPI and we will confirm it." });
+      if (order.paymentLinkUrl && order.gateway === g.provider && order.paymentLinkExpiresAt && order.paymentLinkExpiresAt > new Date(Date.now() + 36e5))
+        return { url: order.paymentLinkUrl, gateway: g.provider };
+      const expiresAt = new Date(Date.now() + 7 * 864e5);
+      const made = await gateways_1.ADAPTERS[g.provider].createLink(g, {
+        amountPaise: order.totalPaise,
+        reference: order.number,
+        orderId: order.id,
+        description: `UBOS order ${order.number}`,
+        expiresAt,
+        customer,
+        callbackUrl: `${(0, providers_1.webBase)()}${returnPath}?paid=${encodeURIComponent(order.number)}`,
+        notifyUrl: `${(0, providers_1.apiBase)()}/public/v1/payments/${g.provider}/webhook`
+      });
+      await p.tenantOrder.update({ where: { id: order.id }, data: { gateway: g.provider, paymentLinkId: made.id, paymentLinkUrl: made.url, paymentLinkExpiresAt: expiresAt } });
+      return { url: made.url, gateway: g.provider };
+    }
+    var log = new logger_12.Logger("Payments");
+    async function receiveGatewayWebhook(p, provider, raw, headers, body) {
+      const g = await (0, gateways_1.gatewayAccount)(p, provider);
+      if (!g || !raw || !gateways_1.ADAPTERS[provider].verify(g, raw, headers))
+        throw new exceptions_12.BadRequestException({ code: "BAD_SIGNATURE", message: "Signature does not match" });
+      const ev = gateways_1.ADAPTERS[provider].read(body);
+      if (ev.kind === "ignored")
+        return { ok: true, ignored: true };
+      const o = await p.tenantOrder.findUnique({ where: { paymentLinkId: ev.linkId } });
+      if (!o || o.gateway && o.gateway !== provider)
+        return { ok: true, ignored: true };
+      if (ev.kind === "closed") {
+        await p.tenantOrder.updateMany({ where: { id: o.id, status: "pending", paymentLinkId: ev.linkId }, data: { paymentLinkId: null, paymentLinkUrl: null, paymentLinkExpiresAt: null } });
+        return { ok: true };
+      }
+      if (ev.currency !== "INR" || ev.amountPaise < o.totalPaise) {
+        log.warn(`Order ${o.number}: ${provider} paid ${ev.currency} ${ev.amountPaise} of ${o.totalPaise}; not applied`);
+        return { ok: true, ignored: true };
+      }
+      const r = await p.$transaction(async (tx) => {
+        if (o.status === "cancelled") {
+          await tx.tenantOrder.updateMany({ where: { id: o.id, status: "cancelled", paymentLinkId: ev.linkId }, data: { status: "pending" } });
+          log.warn(`Order ${o.number} was cancelled but ${provider} payment ${ev.paymentRef} arrived; applied it`);
+        }
+        return (0, billing_orders_1.applyOrderPaid)(tx, o.id, { paymentRef: ev.paymentRef, via: "online", actor: { type: "system" } });
+      });
+      return { ok: true, applied: r.applied };
     }
   }
 });
@@ -112113,17 +112456,21 @@ var require_billing_controller = __commonJS({
     var crypto_12 = require_crypto();
     var shared_1 = require_dist();
     var billing_lifecycle_1 = require_billing_lifecycle();
-    var billing_orders_1 = require_billing_orders();
+    var gateways_1 = require_gateways();
+    var checkout_1 = require_checkout2();
     var shared_2 = require_dist();
-    var providers_1 = require_providers();
     var router_12 = require_router2();
+    var integration_runtime_1 = require_integration_runtime();
     exports2.GST_PCT = 18;
     exports2.CYCLE_MONTHS = { quarterly: 3, annual: 12 };
     var OrderBody = zod_1.z.object({
       cycle: zod_1.z.enum(["quarterly", "annual"]).default("annual"),
       items: zod_1.z.array(zod_1.z.object({ productCode: zod_1.z.string().max(60), quantity: zod_1.z.number().int().min(1).max(1e4) })).min(1).max(20),
-      note: zod_1.z.string().trim().max(300).optional()
+      note: zod_1.z.string().trim().max(300).optional(),
+      offerCode: zod_1.z.string().trim().max(30).optional().nullable()
     });
+    var PayBody = zod_1.z.object({ phone: zod_1.z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, "Enter a 10-digit mobile number").optional() });
+    var RenewBody = zod_1.z.object({ cycle: zod_1.z.enum(["quarterly", "annual"]).default("annual"), offerCode: zod_1.z.string().trim().max(30).optional().nullable() });
     var Details = zod_1.z.object({
       billingName: zod_1.z.string().trim().min(2).max(160),
       gstin: zod_1.z.string().trim().toUpperCase().refine((g) => !g || (0, shared_2.validGstin)(g), "Enter a valid GSTIN").nullable().optional(),
@@ -112179,7 +112526,8 @@ var require_billing_controller = __commonJS({
         const t = await this.db.platform.tenant.findUniqueOrThrow({ where: { id: (0, context_1.tenantId)() } });
         const s = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
         const payTo = s.bankAccountNumber || s.upiId ? { name: s.bankAccountName || s.sellerName, bank: s.bankName, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc, upiId: s.upiId } : null;
-        return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!await (0, billing_orders_1.platformGateway)(this.db.platform), payTo };
+        const g = await (0, gateways_1.activeGateway)(this.db.platform);
+        return { billingName: t.billingName ?? t.name, gstin: t.gstin, billingStateCode: t.billingStateCode, billingAddress: t.billingAddress, onlinePay: !!g, gateway: g ? gateways_1.PROVIDER_INFO[g.provider].name : null, payTo };
       }
       async saveDetails(body) {
         const input = (0, errors_12.parse)(Details, body);
@@ -112189,38 +112537,45 @@ var require_billing_controller = __commonJS({
         await this.db.tenant((tx) => this.db.audit(tx, { entity: "tenant", entityId: t.id, action: "billing.details_saved", newValue: input }));
         return { ok: true };
       }
-      /** Opens (or reuses) a Razorpay payment link on UBOS's account for a pending order. Paying it applies the order on its own. */
-      async pay(id) {
+      /** Opens (or reuses) a payment link on UBOS's gateway for a pending order. Paying it applies the order on its own. */
+      async pay(id, body) {
+        const { phone } = (0, errors_12.parse)(PayBody, body ?? {});
         const p = this.db.platform;
         const o = await p.tenantOrder.findFirst({ where: { id, tenantId: (0, context_1.tenantId)() } });
         if (!o)
           throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-        if (o.status !== "pending")
-          throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "This order is already closed" });
-        if (o.paymentLinkUrl && o.paymentLinkExpiresAt && o.paymentLinkExpiresAt > new Date(Date.now() + 36e5))
-          return { url: o.paymentLinkUrl };
-        const g = await (0, billing_orders_1.platformGateway)(p);
-        if (!g)
-          throw new exceptions_12.BadRequestException({ code: "ONLINE_PAY_OFF", message: "Online payment is not set up yet. Pay by bank transfer or UPI and we will confirm it." });
         const admin = await p.user.findUnique({ where: { id: (0, context_1.auth)().userId }, select: { name: true, email: true, mobile: true } });
-        const expiresAt = new Date(Date.now() + 7 * 864e5);
-        const made = await (0, billing_orders_1.platformRazorpay)(g, "/v1/payment_links", {
-          amount: o.totalPaise,
-          currency: "INR",
-          accept_partial: false,
-          description: `UBOS order ${o.number}`,
-          reference_id: `${o.number}-${Date.now().toString(36)}`.slice(0, 40),
-          expire_by: Math.floor(expiresAt.getTime() / 1e3),
-          customer: { name: admin?.name ?? "", ...admin?.email ? { email: admin.email } : {}, ...admin?.mobile ? { contact: admin.mobile } : {} },
-          notify: { sms: false, email: false },
-          reminder_enable: false,
-          notes: { ubos_order_id: o.id, order: o.number, organization: (0, context_1.ctx)().tenant?.slug ?? "" },
-          callback_url: `${(0, providers_1.webBase)()}/app/billing?paid=${encodeURIComponent(o.number)}`,
-          callback_method: "get"
-        });
-        await p.tenantOrder.update({ where: { id: o.id }, data: { paymentLinkId: made.id, paymentLinkUrl: made.short_url, paymentLinkExpiresAt: expiresAt } });
-        await this.db.tenant((tx) => this.db.audit(tx, { entity: "order", entityId: o.id, action: "billing.pay_link_opened", newValue: { number: o.number, totalPaise: o.totalPaise } }));
-        return { url: made.short_url };
+        const r = await (0, checkout_1.openPayLink)(p, o, { name: admin?.name ?? "", email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null });
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "order", entityId: o.id, action: "billing.pay_link_opened", newValue: { number: o.number, totalPaise: o.totalPaise, gateway: r.gateway } }));
+        return { url: r.url };
+      }
+      /** Prices a cart (with an offer code, or this organization's special price) without placing it. */
+      async quote(body) {
+        (0, integration_runtime_1.rateLimit)(`billing-quote:${(0, context_1.tenantId)()}`, 60);
+        const input = (0, errors_12.parse)(OrderBody, body);
+        return (0, checkout_1.quoteView)(await (0, checkout_1.priceCart)(this.db.platform, input, (0, context_1.tenantId)()));
+      }
+      /** What renewing costs: the current plan for the current number of licences, with any offer. */
+      async renewQuote(body) {
+        (0, integration_runtime_1.rateLimit)(`billing-quote:${(0, context_1.tenantId)()}`, 60);
+        const { cart } = await this.renewalCart((0, errors_12.parse)(RenewBody, body));
+        return (0, checkout_1.quoteView)(await (0, checkout_1.priceCart)(this.db.platform, cart, (0, context_1.tenantId)()));
+      }
+      /** Places a renewal order for the current plan and licence count (validity is extended when it is paid). */
+      async renew(body) {
+        const input = (0, errors_12.parse)(RenewBody, body);
+        const { cart } = await this.renewalCart(input);
+        return this.place(cart, "renewal", null);
+      }
+      async renewalCart(input) {
+        const p = this.db.platform;
+        const sub = await p.subscription.findFirst({ where: { tenantId: (0, context_1.tenantId)() }, include: { plan: true }, orderBy: { currentPeriodEnd: "desc" } });
+        if (!sub || sub.status === "trialing")
+          throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_RENEW", message: "There is no paid licence to renew yet. Choose licences under Buy licences." });
+        const product = await p.platformProduct.findFirst({ where: { kind: "licence", planCode: sub.plan.code, isActive: true }, orderBy: { position: "asc" } });
+        if (!product)
+          throw new exceptions_12.BadRequestException({ code: "PLAN_NOT_SOLD", message: "Your plan is no longer sold. Choose a plan under Buy licences." });
+        return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null } };
       }
       invoices() {
         return this.db.platform.platformInvoice.findMany({ where: { tenantId: (0, context_1.tenantId)() }, orderBy: { issuedAt: "desc" }, select: { id: true, number: true, totalPaise: true, issuedAt: true, status: true, orderId: true } });
@@ -112243,39 +112598,40 @@ var require_billing_controller = __commonJS({
           billing: sub ? { ...(0, shared_1.billingState)(sub, s.graceDays), status: sub.status } : null
         };
       }
-      /** Places an order (status "pending"). Payment by gateway comes later; until then the Platform Owner marks it paid. */
-      order(body) {
+      /** Places an order (status "pending"), priced on the server. Paid online through the gateway, or marked paid by the Platform Owner. */
+      async order(body) {
         const input = (0, errors_12.parse)(OrderBody, body);
+        return this.place(input, "buy", input.note ?? null);
+      }
+      async place(cart, purpose, note) {
+        const q = await (0, checkout_1.priceCart)(this.db.platform, cart, (0, context_1.tenantId)());
+        if (q.offerError)
+          throw new exceptions_12.BadRequestException({ code: q.offerError.code, message: q.offerError.message });
+        if (q.totalPaise <= 0)
+          throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_PAY", message: "This order has nothing to pay. Contact us to apply it." });
         return this.db.tenant(async (tx) => {
-          const products = await tx.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
-          const items = input.items.map((i) => {
-            const p = products.find((x) => x.code === i.productCode);
-            if (!p)
-              throw new exceptions_12.BadRequestException({ code: "UNKNOWN_PRODUCT", message: `Unknown product ${i.productCode}` });
-            const unitPaise = p.kind === "licence" ? licenceUnitPaise(p, input.cycle) : p.priceOncePaise ?? 0;
-            return { productCode: p.code, name: p.name, kind: p.kind, planCode: p.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity };
-          });
-          const licencePlans = new Set(items.filter((i) => i.kind === "licence").map((i) => i.planCode));
-          if (licencePlans.size > 1)
-            throw new exceptions_12.BadRequestException({ code: "ONE_PLAN", message: "Choose one licence type per order" });
-          const subtotal = items.reduce((s, i) => s + i.amountPaise, 0);
-          const gst = Math.round(subtotal * exports2.GST_PCT / 100);
+          const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise }));
           const now = /* @__PURE__ */ new Date();
           const number = `UB-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-${(0, crypto_12.randomToken)(4).toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 5)}`;
           const o = await tx.tenantOrder.create({
             data: {
               tenantId: (0, context_1.tenantId)(),
               number,
-              cycle: licencePlans.size ? input.cycle : "one_time",
+              cycle: q.cycle,
               items,
-              subtotalPaise: subtotal,
-              gstPaise: gst,
-              totalPaise: subtotal + gst,
+              purpose,
+              // A typed code is kept on the order and invoice; an organization's own special price shows as "Special price".
+              subtotalPaise: q.subtotalPaise,
+              gstPaise: q.gstPaise,
+              totalPaise: q.totalPaise,
+              discountPaise: q.discountPaise,
+              offerId: q.offer?.id ?? null,
+              offerCode: q.offer && !q.offer.auto ? q.offer.code : null,
               createdById: (0, context_1.auth)().userId,
-              note: input.note ?? null
+              note
             }
           });
-          await this.db.audit(tx, { entity: "order", entityId: o.id, action: "billing.order_placed", newValue: { number, totalPaise: o.totalPaise, items: items.map((i) => `${i.quantity} \xD7 ${i.name}`) } });
+          await this.db.audit(tx, { entity: "order", entityId: o.id, action: purpose === "renewal" ? "billing.renewal_placed" : "billing.order_placed", newValue: { number, totalPaise: o.totalPaise, discountPaise: q.discountPaise, offer: q.offer?.code ?? null, items: items.map((i) => `${i.quantity} \xD7 ${i.name}`) } });
           return o;
         });
       }
@@ -112309,7 +112665,10 @@ var require_billing_controller = __commonJS({
       r.get("catalog", { perm: "org.billing.manage", minScope: "ORGANIZATION" }, () => c.catalog());
       r.get("details", { perm: "org.billing.manage", minScope: "ORGANIZATION" }, () => c.details());
       r.put("details", { perm: "org.billing.manage", minScope: "ORGANIZATION" }, (req) => c.saveDetails(req.body));
-      r.post("orders/:id/pay", { perm: "org.billing.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.pay((0, router_12.param)(req, "id")));
+      r.post("quote", { perm: "org.billing.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.quote(req.body));
+      r.post("renew/quote", { perm: "org.billing.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.renewQuote(req.body));
+      r.post("renew", { perm: "org.billing.manage", minScope: "ORGANIZATION" }, (req) => c.renew(req.body));
+      r.post("orders/:id/pay", { perm: "org.billing.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.pay((0, router_12.param)(req, "id"), req.body));
       r.get("invoices", { perm: "org.billing.manage", minScope: "ORGANIZATION" }, () => c.invoices());
       r.get("invoices/:id", { perm: "org.billing.manage", minScope: "ORGANIZATION" }, (req) => c.invoice((0, router_12.param)(req, "id")));
       r.get("usage", { perm: "org.billing.manage", minScope: "ORGANIZATION" }, (req) => c.usage((0, router_12.query)(req, "month")));
@@ -142966,11 +143325,6 @@ var require_owner_controller = __commonJS({
       upiId: opt(zod_1.z.string().trim().regex(shared_1.UPI_RE, "Enter a valid UPI ID")),
       invoiceTerms: opt(zod_1.z.string().trim().max(1e3))
     });
-    var PaymentBody = zod_1.z.object({
-      razorpayKeyId: opt(zod_1.z.string().trim().regex(/^rzp_(live|test)_[A-Za-z0-9]{6,40}$/, "A key ID looks like rzp_live_\u2026")),
-      razorpaySecret: zod_1.z.string().trim().max(200).optional(),
-      razorpayWebhookSecret: zod_1.z.string().trim().max(200).optional()
-    });
     var SalesLeadBody = zod_1.z.object({
       followStatus: zod_1.z.enum(shared_1.SALES_FOLLOW),
       note: opt(zod_1.z.string().trim().max(2e3)),
@@ -143121,20 +143475,6 @@ var require_owner_controller = __commonJS({
         await this.audit("platform", "default", null, "platform.company_profile_saved", Object.fromEntries(keys.map((k) => [k, old[k] ?? null])), input);
         return this.settingsView();
       }
-      /** UBOS's own Razorpay account. Secrets are write-only: blank keeps the saved one; clearing the key ID turns online payment off. */
-      async savePayment(body) {
-        const input = (0, errors_12.parse)(PaymentBody, body);
-        const data = {
-          razorpayKeyId: input.razorpayKeyId,
-          ...input.razorpaySecret ? { razorpaySecretEnc: (0, crypto_12.encrypt)(input.razorpaySecret) } : {},
-          ...input.razorpayWebhookSecret ? { razorpayWebhookSecretEnc: (0, crypto_12.encrypt)(input.razorpayWebhookSecret) } : {},
-          ...!input.razorpayKeyId ? { razorpaySecretEnc: null, razorpayWebhookSecretEnc: null } : {},
-          updatedAt: /* @__PURE__ */ new Date()
-        };
-        await this.db.platform.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
-        await this.audit("platform", "default", null, "platform.payment_settings_saved", null, { razorpayKeyId: input.razorpayKeyId, secretChanged: !!input.razorpaySecret, webhookSecretChanged: !!input.razorpayWebhookSecret });
-        return this.settingsView();
-      }
       /** The owner's daily email about licences that are ending. */
       async saveReminders(body) {
         const input = (0, errors_12.parse)(RemindersBody, body);
@@ -143165,7 +143505,6 @@ var require_owner_controller = __commonJS({
       r.get("tenants/:id", {}, (req) => c.tenant((0, router_12.param)(req, "id")));
       r.patch("tenants/:id/profile", {}, (req) => c.saveTenant((0, router_12.param)(req, "id"), req.body));
       r.put("settings/company", {}, (req) => c.saveCompany(req.body));
-      r.put("settings/payment", {}, (req) => c.savePayment(req.body));
       r.put("settings/reminders", {}, (req) => c.saveReminders(req.body));
       r.post("reminders/digest", { status: 200 }, () => c.digestNow());
     });
@@ -143345,7 +143684,7 @@ var require_signup_controller = __commonJS({
   "apps/api/dist/platform/signup.controller.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PlatformRazorpayWebhookRoutes = exports2.PlatformRazorpayWebhook = exports2.PlatformBillingRoutes = exports2.PlatformBillingController = exports2.SignupRoutes = exports2.SignupController = void 0;
+    exports2.PlatformBillingRoutes = exports2.PlatformBillingController = exports2.SignupRoutes = exports2.SignupController = void 0;
     var exceptions_12 = require_exceptions();
     var self_host_1 = require_self_host();
     var node_crypto_1 = require("node:crypto");
@@ -143361,7 +143700,6 @@ var require_signup_controller = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var platform_controller_1 = require_platform_controller();
     var billing_lifecycle_1 = require_billing_lifecycle();
-    var billing_orders_1 = require_billing_orders();
     var billing_controller_1 = require_billing_controller();
     var crypto_12 = require_crypto();
     var logger_12 = require_logger();
@@ -143636,45 +143974,259 @@ var require_signup_controller = __commonJS({
       r.post("billing/run", { status: 200 }, () => c.run());
       r.get("tenants/:id/usage", {}, (req) => c.usage((0, router_12.param)(req, "id"), (0, router_12.query)(req, "month")));
     });
-    var PlatformRazorpayWebhook = class {
+  }
+});
+
+// apps/api/dist/platform/payments.controller.js
+var require_payments_controller = __commonJS({
+  "apps/api/dist/platform/payments.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.GatewayWebhookRoutes = exports2.GatewayWebhookController = exports2.CheckoutRoutes = exports2.CheckoutController = exports2.PaymentsAdminRoutes = exports2.PaymentsAdminController = void 0;
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors3();
+    var crypto_12 = require_crypto();
+    var env_12 = require_env();
+    var ip_1 = require_ip();
+    var integration_runtime_1 = require_integration_runtime();
+    var providers_1 = require_providers();
+    var platform_controller_1 = require_platform_controller();
+    var gateways_1 = require_gateways();
+    var checkout_1 = require_checkout2();
+    var providerParam = (v) => {
+      if (!(0, gateways_1.isProvider)(v))
+        throw new exceptions_12.NotFoundException({ code: "UNKNOWN_GATEWAY", message: "Unknown payment gateway" });
+      return v;
+    };
+    var webhookUrl = (p) => `${(0, providers_1.apiBase)()}/public/v1/payments/${p}/webhook`;
+    var GatewayBody = zod_1.z.object({
+      mode: zod_1.z.enum(["test", "live"]),
+      keyId: zod_1.z.string().trim().min(6).max(80),
+      secret: zod_1.z.string().trim().max(300).optional(),
+      webhookSecret: zod_1.z.string().trim().max(300).optional(),
+      apiBase: zod_1.z.string().trim().url().max(200).optional()
+      // local test stand-in: development only
+    });
+    var ActiveBody = zod_1.z.object({ provider: zod_1.z.enum(gateways_1.PROVIDERS).nullable() });
+    var day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date");
+    var OfferBody = zod_1.z.object({
+      code: zod_1.z.string().trim().toUpperCase().regex(shared_1.OFFER_CODE_RE, "Use 3\u201330 letters, digits, - or _"),
+      name: zod_1.z.string().trim().min(2).max(80),
+      kind: zod_1.z.enum(["percent", "amount"]),
+      value: zod_1.z.number().int().min(1).max(1e9),
+      productCodes: zod_1.z.array(zod_1.z.string().max(60)).max(20).default([]),
+      cycles: zod_1.z.array(zod_1.z.enum(["quarterly", "annual"])).max(2).default([]),
+      tenantId: zod_1.z.string().uuid().nullable().default(null),
+      autoApply: zod_1.z.boolean().default(false),
+      minUsers: zod_1.z.number().int().min(1).max(1e4).nullable().default(null),
+      validUntil: day.nullable().default(null),
+      // last day it works, in IST
+      maxUses: zod_1.z.number().int().min(1).max(1e6).nullable().default(null),
+      isActive: zod_1.z.boolean().default(true),
+      note: zod_1.z.string().trim().max(500).nullable().default(null)
+    }).refine((o) => o.kind !== "percent" || o.value <= shared_1.MAX_OFFER_PCT, { message: `A percent offer can be at most ${shared_1.MAX_OFFER_PCT}%`, path: ["value"] }).refine((o) => !o.autoApply || !!o.tenantId, { message: "Only an offer for one organization can apply on its own", path: ["autoApply"] });
+    var endOfIstDay = (d) => /* @__PURE__ */ new Date(`${d}T23:59:59.999+05:30`);
+    var PaymentsAdminController = class {
       db;
-      log = new logger_12.Logger("PlatformRazorpay");
       constructor(db) {
         this.db = db;
       }
-      async receive(req, body) {
-        const g = await (0, billing_orders_1.platformGateway)(this.db.platform);
-        const raw = req.rawBody, sig = req.headers["x-razorpay-signature"];
-        const want = g?.webhookSecret && raw ? Buffer.from((0, node_crypto_1.createHmac)("sha256", g.webhookSecret).update(raw).digest("hex")) : null;
-        const got = typeof sig === "string" ? Buffer.from(sig) : null;
-        if (!want || !got || want.length !== got.length || !(0, node_crypto_1.timingSafeEqual)(want, got))
-          throw new exceptions_12.BadRequestException({ code: "BAD_SIGNATURE", message: "Signature does not match" });
-        const linkId = body.payload?.payment_link?.entity?.id;
-        if (!linkId)
-          return { ok: true, ignored: true };
-        const o = await this.db.platform.tenantOrder.findUnique({ where: { paymentLinkId: linkId } });
-        if (!o)
-          return { ok: true, ignored: true };
-        if (body.event === "payment_link.expired" || body.event === "payment_link.cancelled") {
-          await this.db.platform.tenantOrder.updateMany({ where: { id: o.id, status: "pending", paymentLinkId: linkId }, data: { paymentLinkId: null, paymentLinkUrl: null, paymentLinkExpiresAt: null } });
-          return { ok: true };
+      audit(entity, entityId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(this.db.platform, { tenantId: null, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity, entityId, action, oldValue, newValue });
+      }
+      /** Every gateway UBOS can use, which ones are set up and which one takes payments. Secrets are never returned. */
+      async gateways() {
+        const p = this.db.platform;
+        const [s, rows] = await Promise.all([p.platformSetting.findUnique({ where: { id: "default" }, select: { paymentProvider: true } }), p.platformGateway.findMany()]);
+        return {
+          active: s?.paymentProvider ?? null,
+          gateways: gateways_1.PROVIDERS.map((provider) => {
+            const r = rows.find((x) => x.provider === provider);
+            const info = gateways_1.PROVIDER_INFO[provider];
+            return {
+              provider,
+              name: info.name,
+              keyLabel: info.keyLabel,
+              secretLabel: info.secretLabel,
+              needsWebhookSecret: info.webhookSecret,
+              keyHint: info.keyHint,
+              events: info.events,
+              webhookUrl: webhookUrl(provider),
+              configured: !!r,
+              mode: r?.mode ?? "test",
+              keyId: r?.keyId ?? "",
+              hasSecret: !!r?.secretEnc,
+              hasWebhookSecret: !!r?.webhookSecretEnc,
+              updatedAt: r?.updatedAt ?? null
+            };
+          })
+        };
+      }
+      /** Saves a gateway's keys. Blank secret fields keep the saved ones, so the owner never has to see them again. */
+      async saveGateway(provider, body) {
+        const input = (0, errors_12.parse)(GatewayBody, body);
+        const info = gateways_1.PROVIDER_INFO[provider];
+        if (!info.keyPattern.test(input.keyId))
+          throw new exceptions_12.BadRequestException({ code: "BAD_KEY_ID", message: info.keyHint });
+        if (provider === "razorpay" && !input.keyId.startsWith(`rzp_${input.mode}_`))
+          throw new exceptions_12.BadRequestException({ code: "MODE_MISMATCH", message: `This is a ${input.keyId.startsWith("rzp_live_") ? "live" : "test"} key: choose that mode` });
+        if (input.apiBase && !(0, env_12.isDevMode)())
+          throw new exceptions_12.BadRequestException({ code: "API_BASE_DEV_ONLY", message: "A custom gateway address is only for local testing" });
+        const p = this.db.platform;
+        const old = await p.platformGateway.findUnique({ where: { provider } });
+        if (!old && !input.secret)
+          throw new exceptions_12.BadRequestException({ code: "SECRET_NEEDED", message: `Enter the ${info.secretLabel}` });
+        if (info.webhookSecret && !old?.webhookSecretEnc && !input.webhookSecret)
+          throw new exceptions_12.BadRequestException({ code: "WEBHOOK_SECRET_NEEDED", message: "Enter the webhook secret (the same one you type in the gateway's webhook settings)" });
+        if (old && old.keyId !== input.keyId && !input.secret)
+          throw new exceptions_12.BadRequestException({ code: "SECRET_NEEDED", message: `A new ${info.keyLabel} needs its ${info.secretLabel} too` });
+        const data = {
+          mode: input.mode,
+          keyId: input.keyId,
+          updatedAt: /* @__PURE__ */ new Date(),
+          apiBase: input.apiBase ?? null,
+          ...input.secret ? { secretEnc: (0, crypto_12.encrypt)(input.secret) } : {},
+          ...input.webhookSecret ? { webhookSecretEnc: (0, crypto_12.encrypt)(input.webhookSecret) } : {}
+        };
+        await p.platformGateway.upsert({ where: { provider }, create: { provider, ...data, secretEnc: data.secretEnc }, update: data });
+        await this.audit("platform_gateway", provider, "platform.gateway_saved", old ? { mode: old.mode, keyId: old.keyId } : null, { mode: input.mode, keyId: input.keyId, secretChanged: !!input.secret, webhookSecretChanged: !!input.webhookSecret });
+        return this.gateways();
+      }
+      /** Tries the saved keys against the gateway with a harmless call. */
+      async testGateway(provider) {
+        (0, integration_runtime_1.rateLimit)(`gw-test:${(0, context_1.ctx)().platformUserId}`, 10);
+        const g = await (0, gateways_1.gatewayAccount)(this.db.platform, provider);
+        if (!g)
+          throw new exceptions_12.BadRequestException({ code: "GATEWAY_NOT_SET", message: "Save the keys first" });
+        await gateways_1.ADAPTERS[provider].test(g);
+        return { ok: true, mode: g.mode };
+      }
+      /** Chooses the gateway that takes new payments (null turns online payment off; bank transfer/UPI keep working). */
+      async setActive(body) {
+        const { provider } = (0, errors_12.parse)(ActiveBody, body);
+        const p = this.db.platform;
+        if (provider) {
+          const row = await p.platformGateway.findUnique({ where: { provider } });
+          if (!row)
+            throw new exceptions_12.BadRequestException({ code: "GATEWAY_NOT_SET", message: "Save this gateway's keys first" });
+          if (gateways_1.PROVIDER_INFO[provider].webhookSecret && !row.webhookSecretEnc)
+            throw new exceptions_12.BadRequestException({ code: "WEBHOOK_SECRET_NEEDED", message: "Add the webhook secret first, or payments will never be confirmed" });
         }
-        if (body.event !== "payment_link.paid")
-          return { ok: true, ignored: true };
-        const pay = body.payload?.payment?.entity;
-        if (!pay?.id || !pay.amount)
-          return { ok: true, ignored: true };
-        if (pay.amount < o.totalPaise) {
-          this.log.warn(`Order ${o.number}: paid ${pay.amount} of ${o.totalPaise}; not applied`);
-          return { ok: true, ignored: true };
+        const old = await p.platformSetting.findUnique({ where: { id: "default" }, select: { paymentProvider: true } });
+        await p.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", paymentProvider: provider }, update: { paymentProvider: provider, updatedAt: /* @__PURE__ */ new Date() } });
+        await this.audit("platform", "default", "platform.gateway_switched", { provider: old?.paymentProvider ?? null }, { provider });
+        return this.gateways();
+      }
+      /** Removes a gateway's keys. The gateway in use cannot be removed: switch first. */
+      async removeGateway(provider) {
+        const p = this.db.platform;
+        const s = await p.platformSetting.findUnique({ where: { id: "default" }, select: { paymentProvider: true } });
+        if (s?.paymentProvider === provider)
+          throw new exceptions_12.ConflictException({ code: "GATEWAY_IN_USE", message: "This gateway takes payments now. Switch to another one (or turn online payment off) first." });
+        const pending = await p.tenantOrder.count({ where: { gateway: provider, status: "pending", paymentLinkExpiresAt: { gt: /* @__PURE__ */ new Date() } } });
+        if (pending)
+          throw new exceptions_12.ConflictException({ code: "GATEWAY_HAS_OPEN_LINKS", message: `${pending} payment link(s) on this gateway are still open. Keep the keys until they expire (7 days), so those payments are still confirmed.` });
+        await p.platformGateway.deleteMany({ where: { provider } });
+        await this.audit("platform_gateway", provider, "platform.gateway_removed", null, null);
+        return this.gateways();
+      }
+      async offers() {
+        const p = this.db.platform;
+        const rows = await p.platformOffer.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
+        const ids = [...new Set(rows.map((r) => r.tenantId).filter((x) => !!x))];
+        const tenants = new Map((await p.tenant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((t) => [t.id, t.name]));
+        return rows.map((r) => ({ ...r, tenantName: r.tenantId ? tenants.get(r.tenantId) ?? null : null }));
+      }
+      async checkOffer(input) {
+        const p = this.db.platform;
+        if (input.tenantId && !await p.tenant.findUnique({ where: { id: input.tenantId }, select: { id: true } }))
+          throw new exceptions_12.BadRequestException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+        if (input.productCodes.length) {
+          const found = await p.platformProduct.count({ where: { code: { in: input.productCodes }, kind: "licence" } });
+          if (found !== new Set(input.productCodes).size)
+            throw new exceptions_12.BadRequestException({ code: "UNKNOWN_PRODUCT", message: "Choose licences from the price list" });
         }
-        const r = await this.db.platform.$transaction((tx) => (0, billing_orders_1.applyOrderPaid)(tx, o.id, { paymentRef: pay.id, via: "online", actor: { type: "system" } }));
-        return { ok: true, applied: r.applied };
+        return { ...input, validUntil: input.validUntil ? endOfIstDay(input.validUntil) : null };
+      }
+      async createOffer(body) {
+        const data = await this.checkOffer((0, errors_12.parse)(OfferBody, body));
+        if (await this.db.platform.platformOffer.findUnique({ where: { code: data.code } }))
+          throw new exceptions_12.ConflictException({ code: "OFFER_CODE_TAKEN", message: "This code is already used by another offer" });
+        const o = await this.db.platform.platformOffer.create({ data });
+        await this.audit("platform_offer", o.id, "platform.offer_created", null, data);
+        return o;
+      }
+      async updateOffer(id, body) {
+        const data = await this.checkOffer((0, errors_12.parse)(OfferBody, body));
+        const p = this.db.platform;
+        const old = await p.platformOffer.findUnique({ where: { id } });
+        if (!old)
+          throw new exceptions_12.NotFoundException({ code: "OFFER_NOT_FOUND", message: "Offer not found" });
+        if (data.code !== old.code && await p.platformOffer.findUnique({ where: { code: data.code } }))
+          throw new exceptions_12.ConflictException({ code: "OFFER_CODE_TAKEN", message: "This code is already used by another offer" });
+        const o = await p.platformOffer.update({ where: { id }, data });
+        await this.audit("platform_offer", id, "platform.offer_updated", { ...old, usedCount: void 0 }, data);
+        return o;
       }
     };
-    exports2.PlatformRazorpayWebhook = PlatformRazorpayWebhook;
-    exports2.PlatformRazorpayWebhookRoutes = (0, router_12.controller)({ prefix: "public/v1/razorpay", create: (get) => new PlatformRazorpayWebhook(get(db_service_12.DbService)) }, (r, c) => {
-      r.post("", { status: 200 }, (req) => c.receive(req, req.body));
+    exports2.PaymentsAdminController = PaymentsAdminController;
+    exports2.PaymentsAdminRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PaymentsAdminController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("payments/gateways", {}, () => c.gateways());
+      r.put("payments/active", {}, (req) => c.setActive(req.body));
+      r.put("payments/gateways/:provider", {}, (req) => c.saveGateway(providerParam((0, router_12.param)(req, "provider")), req.body));
+      r.post("payments/gateways/:provider/test", { status: 200 }, (req) => c.testGateway(providerParam((0, router_12.param)(req, "provider"))));
+      r.delete("payments/gateways/:provider", {}, (req) => c.removeGateway(providerParam((0, router_12.param)(req, "provider"))));
+      r.get("offers", {}, () => c.offers());
+      r.post("offers", {}, (req) => c.createOffer(req.body));
+      r.put("offers/:id", {}, (req) => c.updateOffer((0, router_12.param)(req, "id"), req.body));
+    });
+    var QuoteBody = zod_1.z.object({
+      productCode: zod_1.z.string().max(60),
+      users: zod_1.z.number().int().min(1).max(1e4),
+      cycle: zod_1.z.enum(["quarterly", "annual"]).default("annual"),
+      offerCode: zod_1.z.string().trim().max(30).optional().nullable()
+    });
+    var CheckoutController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async quote(body, req) {
+        (0, integration_runtime_1.rateLimit)(`checkout-quote:${(0, ip_1.normalizeIp)(req.ip) ?? "unknown"}`, 30);
+        const input = (0, errors_12.parse)(QuoteBody, body);
+        const product = await this.db.platform.platformProduct.findUnique({ where: { code: input.productCode } });
+        if (!product || product.kind !== "licence" || !product.isActive)
+          throw new exceptions_12.BadRequestException({ code: "UNKNOWN_PRODUCT", message: "Choose a plan from the price list" });
+        if (product.planCode && !await this.db.platform.plan.findFirst({ where: { code: product.planCode, isPublic: true }, select: { id: true } }))
+          throw new exceptions_12.BadRequestException({ code: "UNKNOWN_PRODUCT", message: "Choose a plan from the price list" });
+        const q = await (0, checkout_1.priceCart)(this.db.platform, { cycle: input.cycle, items: [{ productCode: product.code, quantity: input.users }], offerCode: input.offerCode ?? null }, null);
+        const s = await this.db.platform.platformSetting.findUnique({ where: { id: "default" }, select: { paymentProvider: true } });
+        return { ...(0, checkout_1.quoteView)(q), onlinePay: !!s?.paymentProvider };
+      }
+    };
+    exports2.CheckoutController = CheckoutController;
+    exports2.CheckoutRoutes = (0, router_12.controller)({ prefix: "public/v1/checkout", create: (get) => new CheckoutController(get(db_service_12.DbService)) }, (r, c) => {
+      r.post("quote", { status: 200 }, (req) => c.quote(req.body, req));
+    });
+    var GatewayWebhookController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      receive(provider, req) {
+        return (0, checkout_1.receiveGatewayWebhook)(this.db.platform, provider, req.rawBody, req.headers, req.body);
+      }
+    };
+    exports2.GatewayWebhookController = GatewayWebhookController;
+    exports2.GatewayWebhookRoutes = (0, router_12.controller)({ prefix: "public/v1", create: (get) => new GatewayWebhookController(get(db_service_12.DbService)) }, (r, c) => {
+      r.post("payments/:provider/webhook", { status: 200 }, (req) => c.receive(providerParam((0, router_12.param)(req, "provider")), req));
+      r.post("razorpay", { status: 200 }, (req) => c.receive("razorpay", req));
     });
   }
 });
@@ -143790,6 +144342,7 @@ var require_routes = __commonJS({
     var platform_controller_1 = require_platform_controller();
     var selfhost_controller_1 = require_selfhost_controller();
     var signup_controller_1 = require_signup_controller();
+    var payments_controller_1 = require_payments_controller();
     exports2.expressRoutes = [
       hr_controller_1.HrRoutes,
       attendance_controller_1.AttendanceRoutes,
@@ -143803,7 +144356,9 @@ var require_routes = __commonJS({
       signup_controller_1.PlatformBillingRoutes,
       owner_controller_1.OwnerPanelRoutes,
       owner_controller_1.OwnerProfileRoutes,
-      signup_controller_1.PlatformRazorpayWebhookRoutes,
+      payments_controller_1.GatewayWebhookRoutes,
+      payments_controller_1.CheckoutRoutes,
+      payments_controller_1.PaymentsAdminRoutes,
       access_1.AccessRoutes,
       gallery_1.GalleryRoutes,
       gallery_1.PublicGalleryRoutes,
