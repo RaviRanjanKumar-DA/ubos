@@ -29,6 +29,9 @@ env:
   CPANEL_DEMO_FORM_URL: ${{ vars.CPANEL_DEMO_FORM_URL || '' }}
   # Website tracking script of your own workspace (copy from /app/tracking). Empty = no visitor tracking on the website.
   CPANEL_SITE_TRACKING_URL: ${{ vars.CPANEL_SITE_TRACKING_URL || '' }}
+  # Content-Security-Policy on the website and console (toolkit point 13). Set the repository variable CPANEL_CSP to
+  # "off" only if the policy blocks something on the live site, then report it so the policy can be fixed.
+  CSP: ${{ vars.CPANEL_CSP || 'on' }}
   CPANEL_HOME: ${{ vars.CPANEL_HOME || '/home/cosmicco' }}
   CPANEL_HOST: ${{ vars.CPANEL_HOST || 'server.shodns.in' }}
   CPANEL_USER: ${{ vars.CPANEL_USER || 'cosmicco' }}

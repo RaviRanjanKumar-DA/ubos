@@ -1,7 +1,18 @@
 import { fileURLToPath } from 'node:url';
+import { contentSecurityPolicy, cspReportUri } from '../../packages/ui/csp.mjs';
 
 /** @type {import('next').NextConfig} */
 const prod = process.env.NODE_ENV === 'production';
+
+// Full Content-Security-Policy (packages/ui/csp.mjs) on production builds; `next dev` needs eval and its own socket.
+// The API address is fixed at build time (NEXT_PUBLIC_API_URL), like the rest of the NEXT_PUBLIC_* settings.
+const csp = (frameAncestors) => contentSecurityPolicy({
+  apiUrl: process.env.NEXT_PUBLIC_API_URL,
+  extraOrigins: [process.env.NEXT_PUBLIC_SITE_TRACKING_URL],
+  frameAncestors,
+  reportUri: cspReportUri(process.env.NEXT_PUBLIC_API_URL),
+});
+const policy = (frameAncestors) => (prod && process.env.CSP !== 'off' ? csp(frameAncestors) : `frame-ancestors ${frameAncestors}`);
 
 // Applied to every route. Does not restrict framing (public forms must stay embeddable) — framing is handled below.
 const baseline = [
@@ -10,11 +21,13 @@ const baseline = [
   { key: 'X-DNS-Prefetch-Control', value: 'off' },
   { key: 'Permissions-Policy', value: 'geolocation=(self), microphone=(), camera=(), payment=(), browsing-topics=()' },
   ...(prod ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
+  // Public forms, booking, event and chat pages can be embedded on any website, so any site may frame them.
+  ...(prod && process.env.CSP !== 'off' ? [{ key: 'Content-Security-Policy', value: csp('*') }] : []),
 ];
 // The signed-in app, sign-in and print views can never be shown inside another site (clickjacking).
-const noFraming = [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }];
+const noFraming = [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Content-Security-Policy', value: policy("'none'") }];
 // Public marketing and sign-up pages: allow only same-origin framing. Public forms (/f, /e, /lp, /sign, /portal, /b, /g, /chat) are intentionally left embeddable.
-const sameOrigin = [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" }];
+const sameOrigin = [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: policy("'self'") }];
 
 const nextConfig = {
   // NEXT_OUTPUT=standalone: self-contained server for hosts without npm install (cPanel Node.js App, see docs/DEPLOY_CPANEL.md).

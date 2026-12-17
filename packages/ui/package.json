@@ -19,7 +19,8 @@
     "./Logo": "./src/Logo.tsx"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test csp.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",
