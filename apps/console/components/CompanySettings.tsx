@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { GST_STATES } from '@ubos/shared';
 import { ApiError, platformApi } from '@ubos/ui/api';
 import { Message } from '@ubos/ui/kit';
+import { PaymentGateways } from './PaymentGateways';
 
 interface Settings {
   sellerName: string | null; sellerTradeName: string | null; sellerGstin: string | null; sellerStateCode: string | null; sellerAddress: string | null; sellerEmail: string | null;
   sellerPhone: string | null; sellerWebsite: string | null; sellerPan: string | null; sellerCin: string | null; invoicePrefix: string;
   bankName: string | null; bankAccountName: string | null; bankAccountNumber: string | null; bankIfsc: string | null; upiId: string | null; invoiceTerms: string | null;
-  razorpayKeyId: string | null; hasRazorpaySecret: boolean; hasWebhookSecret: boolean; ownerDigestEnabled: boolean; ownerDigestDays: number;
+  ownerDigestEnabled: boolean; ownerDigestDays: number;
 }
 const COMPANY = ['sellerName', 'sellerTradeName', 'sellerGstin', 'sellerStateCode', 'sellerAddress', 'sellerEmail', 'sellerPhone', 'sellerWebsite', 'sellerPan', 'sellerCin', 'invoicePrefix', 'bankName', 'bankAccountName', 'bankAccountNumber', 'bankIfsc', 'upiId', 'invoiceTerms'] as const;
 type Company = Record<(typeof COMPANY)[number], string>;
@@ -27,7 +28,7 @@ export function CompanySettings() {
   useEffect(() => { load(); }, []);
   if (error) return <Message kind="error">{error}</Message>;
   if (!s) return null;
-  return <><CompanyForm s={s} onSaved={setS} /><PaymentForm s={s} onSaved={setS} /><RemindersForm s={s} onSaved={setS} /></>;
+  return <><CompanyForm s={s} onSaved={setS} /><PaymentGateways /><RemindersForm s={s} onSaved={setS} /></>;
 }
 
 function CompanyForm({ s, onSaved }: { s: Settings; onSaved: (s: Settings) => void }) {
@@ -71,33 +72,6 @@ function CompanyForm({ s, onSaved }: { s: Settings; onSaved: (s: Settings) => vo
       <div className="field"><label htmlFor="co-t">Invoice terms / note (optional)</label><textarea id="co-t" className="input" maxLength={1000} style={{ height: 60, paddingTop: 8 }} value={f.invoiceTerms} onChange={set('invoiceTerms')} placeholder="e.g. Subject to Patna jurisdiction. This is a computer-generated invoice." /></div>
       <Message kind={msg?.kind}>{msg?.text}</Message>
       <button className="btn">Save company profile</button>
-    </form>
-  );
-}
-
-function PaymentForm({ s, onSaved }: { s: Settings; onSaved: (s: Settings) => void }) {
-  const [f, setF] = useState({ razorpayKeyId: s.razorpayKeyId ?? '', razorpaySecret: '', razorpayWebhookSecret: '' });
-  const [msg, setMsg] = useState<Msg>(null);
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault(); setMsg(null);
-    try {
-      onSaved(await platformApi<Settings>('/platform/v1/settings/payment', { method: 'PUT', body: { razorpayKeyId: f.razorpayKeyId, ...(f.razorpaySecret ? { razorpaySecret: f.razorpaySecret } : {}), ...(f.razorpayWebhookSecret ? { razorpayWebhookSecret: f.razorpayWebhookSecret } : {}) } }));
-      setF({ ...f, razorpaySecret: '', razorpayWebhookSecret: '' });
-      setMsg({ kind: 'notice', text: 'Saved.' });
-    } catch (x) { setMsg({ kind: 'error', text: errText(x) }); }
-  };
-  return (
-    <form className="card" style={{ maxWidth: 760, marginTop: 16 }} onSubmit={save}>
-      <h2>Online payment (Razorpay)</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>With your Razorpay keys, customers can pay orders online and their licences start on their own. Secrets are never shown again after saving.</p>
-      <div className="grid gap-x-3 md:grid-cols-3">
-        <div className="field"><label htmlFor="pm-k">Key ID</label><input id="pm-k" className="input" maxLength={60} placeholder="rzp_live_…" value={f.razorpayKeyId} onChange={(e) => setF({ ...f, razorpayKeyId: e.target.value })} /></div>
-        <div className="field"><label htmlFor="pm-s">Key secret</label><input id="pm-s" className="input" type="password" autoComplete="new-password" maxLength={200} placeholder={s.hasRazorpaySecret ? 'Saved; type to replace' : ''} value={f.razorpaySecret} onChange={(e) => setF({ ...f, razorpaySecret: e.target.value })} /></div>
-        <div className="field"><label htmlFor="pm-w">Webhook secret</label><input id="pm-w" className="input" type="password" autoComplete="new-password" maxLength={200} placeholder={s.hasWebhookSecret ? 'Saved; type to replace' : ''} value={f.razorpayWebhookSecret} onChange={(e) => setF({ ...f, razorpayWebhookSecret: e.target.value })} /></div>
-      </div>
-      <p className="small muted">In Razorpay, add a webhook to <code>{'<API address>'}/public/v1/razorpay</code> for the payment link events (paid, expired, cancelled) with the same secret. Clearing the key ID turns online payment off.</p>
-      <Message kind={msg?.kind}>{msg?.text}</Message>
-      <button className="btn">Save</button>
     </form>
   );
 }

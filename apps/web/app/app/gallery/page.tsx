@@ -67,7 +67,7 @@ export default function GalleryPage() {
       <div className="gal-admin">
         {data?.items.map((i) => (
           <div key={i.id} className="card gal-item">
-            <div className="gal-thumb">{i.hasPhoto && data.photoBase ? <img alt={i.name} src={`${API_URL}${data.photoBase}/${i.id}?v=${new Date(i.updatedAt).getTime()}`} /> : <span className="small muted">No photo</span>}</div>
+            <div className="gal-thumb">{i.hasPhoto && data.photoBase ? <img loading="lazy" decoding="async" alt={i.name} src={`${API_URL}${data.photoBase}/${i.id}?v=${new Date(i.updatedAt).getTime()}`} /> : <span className="small muted">No photo</span>}</div>
             <div>
               <b>{i.name}</b><div className="small muted">MRP {inr(i.mrpPaise)}{i.category ? ` · ${i.category}` : ''}</div>
               {manage ? (

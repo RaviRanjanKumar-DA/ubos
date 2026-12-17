@@ -65,7 +65,7 @@ function Portal() {
     <div className="portal-shell" style={style}>
       <header className="portal-top">
         <div className="portal-brand">
-          {logo && !logoFailed ? <img src={logo} alt={brand.organization} className="portal-logo" onError={() => setLogoFailed(true)} /> : <span className="portal-mark" aria-hidden>{brand.organization.charAt(0)}</span>}
+          {logo && !logoFailed ? <img decoding="async" src={logo} alt={brand.organization} className="portal-logo" onError={() => setLogoFailed(true)} /> : <span className="portal-mark" aria-hidden>{brand.organization.charAt(0)}</span>}
           <div><b>{brand.title}</b><div className="small muted">{brand.organization}</div></div>
         </div>
         {me && <div className="portal-who"><span className="small">{me.name}</span><button className="btn sm ghost" onClick={async () => { await portalApi(org, '/logout', { method: 'POST' }).catch(() => undefined); portalToken.clear(org); setMe(null); setSignedIn(false); }}>Sign out</button></div>}

@@ -23,7 +23,7 @@ export function LandingBlocks({ blocks, form, onButton, overlay }: { blocks: Lan
         );
         if (b.type === 'text') return wrap(<section className="lp-section"><p className="lp-text">{b.text}</p></section>);
         if (b.type === 'bullets') return wrap(<section className="lp-section"><ul className="lp-bullets">{(b.items ?? []).map((x, j) => <li key={j}>{x}</li>)}</ul></section>);
-        if (b.type === 'image') return wrap(<section className="lp-section"><img className="lp-img" src={b.url} alt={b.alt ?? ''} /></section>);
+        if (b.type === 'image') return wrap(<section className="lp-section"><img loading="lazy" decoding="async" className="lp-img" src={b.url} alt={b.alt ?? ''} /></section>);
         if (b.type === 'testimonial') return wrap(<section className="lp-section"><blockquote className="lp-quote">“{b.quote}”<cite>— {b.author}</cite></blockquote></section>);
         if (b.type === 'button') return wrap(<section className="lp-section lp-center"><a className="lp-btn" href={b.url} rel="noopener">{b.label}</a></section>);
         if (b.type === 'form') return wrap(<section className="lp-section">{form(b, i)}</section>);

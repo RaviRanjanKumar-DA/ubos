@@ -13,7 +13,7 @@ interface Seller extends Party {
   bank?: { name: string | null; accountName: string | null; accountNumber: string; ifsc: string | null } | null; upiId?: string | null; terms?: string | null;
 }
 interface Item { productCode: string; name: string; quantity: number; unitPaise: number; amountPaise: number }
-interface Inv { id: string; number: string; issuedAt: string; seller: Seller; buyer: Party; items: Item[]; placeOfSupply: string | null; placeOfSupplyName: string | null; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; gstPaise: number; totalPaise: number; gstPct: number; paymentRef: string | null; words: string }
+interface Inv { id: string; number: string; issuedAt: string; seller: Seller; buyer: Party; items: Item[]; placeOfSupply: string | null; placeOfSupplyName: string | null; amountPaise: number; discountPaise?: number; discountLabel?: string | null; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; gstPaise: number; totalPaise: number; gstPct: number; paymentRef: string | null; words: string }
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 /** SAC 998314: IT design and development services, including software as a service. */
@@ -74,6 +74,7 @@ function Sheet() {
           </tbody>
         </table></div>
         <div className="quote-totals" style={{ marginTop: 12 }}>
+          {!!v.discountPaise && <><div><span>Amount</span><b>{inr(v.amountPaise, 2)}</b></div><div><span>Less: {v.discountLabel ?? 'Discount'}</span><b>−{inr(v.discountPaise, 2)}</b></div></>}
           <div><span>Taxable value</span><b>{inr(v.taxablePaise, 2)}</b></div>
           {v.igstPaise > 0 ? <div><span>IGST {v.gstPct}%</span><b>{inr(v.igstPaise, 2)}</b></div> : <><div><span>CGST {v.gstPct / 2}%</span><b>{inr(v.cgstPaise, 2)}</b></div><div><span>SGST {v.gstPct / 2}%</span><b>{inr(v.sgstPaise, 2)}</b></div></>}
           <div className="grand"><span>Total</span><b>{inr(v.totalPaise, 2)}</b></div>

@@ -118,9 +118,9 @@ check('the company profile saves', saved.status === 200 && saved.body.sellerPan 
 check('an organization cannot change the company profile', [401, 403].includes((await call('/platform/v1/settings/company', { token: tenantTok, method: 'PUT', body: company })).status));
 const det = (await T('/api/v1/billing/details')).body;
 check('customers see where to pay by bank transfer / UPI', det.payTo?.accountNumber === '50200012345678' && det.payTo.upiId === 'ubos@hdfcbank', det);
-check('payment keys save, the secret is write-only', (await plat('/settings/payment', 'PUT', { razorpayKeyId: 'rzp_test_abcdef123', razorpaySecret: 's3cret' })).body.hasRazorpaySecret === true);
-check('a malformed key ID is refused', (await plat('/settings/payment', 'PUT', { razorpayKeyId: 'not a key' })).status === 400);
-check('clearing the key ID turns online payment off', (await plat('/settings/payment', 'PUT', { razorpayKeyId: '' })).body.hasRazorpaySecret === false);
+// Payment gateway keys moved to their own screen (Settings → Online payment): verify:checkout covers them.
+check('the old payment-keys address is gone', (await plat('/settings/payment', 'PUT', { razorpayKeyId: 'rzp_test_abcdef123', razorpaySecret: 's3cret' })).status === 404);
+check('gateway keys save write-only', (await plat('/payments/gateways/razorpay', 'PUT', { mode: 'test', keyId: 'rzp_test_abcdef123', secret: 's3cret', webhookSecret: 'h00k' })).body.gateways?.[0]?.hasSecret === true);
 
 // ---- Customer company profile ----
 const abc = (await plat('/tenants')).body.find((t) => t.slug === 'abc');

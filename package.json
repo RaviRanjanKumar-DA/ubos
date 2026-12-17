@@ -24,6 +24,7 @@
     "dev:api": "yarn workspace @ubos/api run dev",
     "dev:web": "yarn workspace @ubos/web run dev",
     "dev:console": "yarn workspace @ubos/console run dev",
+    "check:speed": "node scripts/lighthouse-check.mjs",
     "verify:isolation": "node scripts/verify-isolation.mjs",
     "verify:auth": "node scripts/verify-auth.mjs",
     "verify:users": "node scripts/verify-users.mjs",
@@ -55,6 +56,7 @@
     "verify:hr": "node scripts/verify-hr.mjs",
     "verify:attendance": "node scripts/verify-attendance.mjs",
     "verify:billing": "node scripts/verify-billing.mjs",
+    "verify:checkout": "node scripts/verify-checkout.mjs",
     "verify:payments": "node scripts/verify-payments.mjs",
     "verify:flows": "node scripts/verify-flows.mjs",
     "verify:reports": "node scripts/verify-reports.mjs",
@@ -104,7 +106,9 @@
     "verify:selfhost": "node scripts/verify-selfhost.mjs"
   },
   "devDependencies": {
+    "chrome-launcher": "^1.2.0",
     "esbuild": "0.28.2",
+    "lighthouse": "^12.8.0",
     "prisma": "6.19.3",
     "tsx": "4.23.15"
   },

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request } from 'express';
-import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { appendAudit, provisionTenant } from '@ubos/database';
 import { GST_STATES, PHONE_RE, RESERVED_SLUGS, billingState, cleanSignupAttribution, istClock, istInstant, isDay, validGstin } from '@ubos/shared';
@@ -15,7 +15,6 @@ import { PasswordRule } from '../modules/auth.controller';
 import { rateLimit } from '../modules/integration-runtime';
 import { PlatformGuard } from './platform.controller';
 import { BillingLifecycle, platformSettings, usageMonth } from './billing-lifecycle';
-import { applyOrderPaid, platformGateway } from './billing-orders';
 import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.controller';
 import { encrypt } from '../auth/crypto';
 import { Logger } from '../common/logger';
@@ -249,39 +248,4 @@ export const PlatformBillingRoutes = controller({ prefix: 'platform/v1', guards:
   r.patch('tenants/:id/subscription', {}, (req) => c.subscription(param(req, 'id'), req.body));
   r.post('billing/run', { status: 200 }, () => c.run());
   r.get('tenants/:id/usage', {}, (req) => c.usage(param(req, 'id'), query(req, 'month')));
-});
-
-interface RzpEvent { event?: string; payload?: { payment_link?: { entity?: { id?: string } }; payment?: { entity?: { id?: string; amount?: number } } } }
-
-/** Razorpay webhooks for UBOS's own account: a paid link applies its order. Signed with the webhook secret; repeats change nothing. */
-export class PlatformRazorpayWebhook {
-  private readonly log = new Logger('PlatformRazorpay');
-  constructor(private db: DbService) {}
-
-  async receive(req: Request, body: RzpEvent) {
-    const g = await platformGateway(this.db.platform);
-    const raw = (req as { rawBody?: Buffer }).rawBody, sig = req.headers['x-razorpay-signature'];
-    const want = g?.webhookSecret && raw ? Buffer.from(createHmac('sha256', g.webhookSecret).update(raw).digest('hex')) : null;
-    const got = typeof sig === 'string' ? Buffer.from(sig) : null;
-    if (!want || !got || want.length !== got.length || !timingSafeEqual(want, got)) throw new BadRequestException({ code: 'BAD_SIGNATURE', message: 'Signature does not match' });
-    const linkId = body.payload?.payment_link?.entity?.id;
-    if (!linkId) return { ok: true, ignored: true };
-    const o = await this.db.platform.tenantOrder.findUnique({ where: { paymentLinkId: linkId } });
-    if (!o) return { ok: true, ignored: true };
-    if (body.event === 'payment_link.expired' || body.event === 'payment_link.cancelled') {
-      await this.db.platform.tenantOrder.updateMany({ where: { id: o.id, status: 'pending', paymentLinkId: linkId }, data: { paymentLinkId: null, paymentLinkUrl: null, paymentLinkExpiresAt: null } });
-      return { ok: true };
-    }
-    if (body.event !== 'payment_link.paid') return { ok: true, ignored: true };
-    const pay = body.payload?.payment?.entity;
-    if (!pay?.id || !pay.amount) return { ok: true, ignored: true };
-    if (pay.amount < o.totalPaise) { this.log.warn(`Order ${o.number}: paid ${pay.amount} of ${o.totalPaise}; not applied`); return { ok: true, ignored: true }; }
-    const r = await this.db.platform.$transaction((tx) => applyOrderPaid(tx, o.id, { paymentRef: pay.id!, via: 'online', actor: { type: 'system' } }));
-    return { ok: true, applied: r.applied };
-  }
-}
-
-/** Routes of PlatformRazorpayWebhook (Express). */
-export const PlatformRazorpayWebhookRoutes = controller({ prefix: 'public/v1/razorpay', create: (get) => new PlatformRazorpayWebhook(get(DbService)) }, (r, c) => {
-  r.post('', { status: 200 }, (req) => c.receive(req, req.body));
 });

@@ -1,9 +1,6 @@
-import { HttpException } from '../http/exceptions';
 import { appendAudit, type Prisma, type PrismaClient } from '@ubos/database';
 import { financialYear } from '@ubos/shared';
-import { decrypt } from '../auth/crypto';
 import { CYCLE_MONTHS } from '../modules/billing.controller';
-import { assertPublicUrl, publicFetch } from '../modules/integration-runtime';
 import { platformSettings } from './billing-lifecycle';
 
 type PTx = Prisma.TransactionClient;
@@ -20,7 +17,7 @@ export async function billingAdmins(p: PTx | PrismaClient, tenantId: string) {
 }
 
 /** UBOS's GST tax invoice for a paid order. Numbers run per financial year: UB/26-27/0001. Inside UBOS's state GST splits into CGST and SGST. */
-async function issueInvoice(tx: PTx, order: { id: string; tenantId: string; items: Prisma.JsonValue; subtotalPaise: number; gstPaise: number; totalPaise: number }, subscriptionId: string | null, paymentRef: string) {
+async function issueInvoice(tx: PTx, order: { id: string; tenantId: string; items: Prisma.JsonValue; subtotalPaise: number; gstPaise: number; totalPaise: number; discountPaise: number; offerCode: string | null }, subscriptionId: string | null, paymentRef: string) {
   const s = await platformSettings(tx);
   const t = await tx.tenant.findUniqueOrThrow({ where: { id: order.tenantId } });
   const now = new Date();
@@ -41,7 +38,7 @@ async function issueInvoice(tx: PTx, order: { id: string; tenantId: string; item
     data: {
       tenantId: order.tenantId, orderId: order.id, subscriptionId, number: `${prefix}/${fy}/${String(n).padStart(4, '0')}`, fy,
       seller: seller as unknown as Prisma.InputJsonValue, buyer: buyer as unknown as Prisma.InputJsonValue, items: order.items as Prisma.InputJsonValue, placeOfSupply: buyer.stateCode,
-      amountPaise: order.subtotalPaise, taxablePaise: order.subtotalPaise, cgstPaise: cgst, sgstPaise: intra ? order.gstPaise - cgst : 0, igstPaise: intra ? 0 : order.gstPaise,
+      amountPaise: order.subtotalPaise + order.discountPaise, discountPaise: order.discountPaise, discountLabel: order.discountPaise ? (order.offerCode ? `Offer ${order.offerCode}` : 'Special price') : null, taxablePaise: order.subtotalPaise, cgstPaise: cgst, sgstPaise: intra ? order.gstPaise - cgst : 0, igstPaise: intra ? 0 : order.gstPaise,
       gstPaise: order.gstPaise, totalPaise: order.totalPaise, status: 'paid', paymentRef, issuedAt: now, paidAt: now,
     },
   });
@@ -69,7 +66,9 @@ export async function applyOrderPaid(tx: PTx, orderId: string, pay: { paymentRef
     end.setMonth(end.getMonth() + (CYCLE_MONTHS[o.cycle] ?? 12));
     if (sub) {
       // A trial (or a lapsed subscription) converts to the paid quantity; an active subscription adds the new licences.
-      await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: sub.status === 'active' ? sub.licences + qty : qty, status: 'active', trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
+      // A renewal pays again for the licence count: it extends validity and sets the count, it does not add to it.
+      const licencesNow = o.purpose === 'renewal' || sub.status !== 'active' ? qty : sub.licences + qty;
+      await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: 'active', trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
       subId = sub.id;
     } else {
       subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: 'active', currentPeriodEnd: end } })).id;
@@ -77,28 +76,11 @@ export async function applyOrderPaid(tx: PTx, orderId: string, pay: { paymentRef
     await tx.tenant.update({ where: { id: o.tenantId }, data: { status: 'active', statusChangedAt: new Date() } });
   } else subId = sub?.id ?? null;
   const inv = await issueInvoice(tx, o, subId, pay.paymentRef);
+  if (o.offerId) await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
   await tx.tenantOrder.update({ where: { id: orderId }, data: { status: 'paid', paidAt: new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
-  await appendAudit(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: 'order', entityId: orderId, action: 'platform.order_paid', newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
+  await appendAudit(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: 'order', entityId: orderId, action: 'platform.order_paid', newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
   await appendAudit(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: 'order', entityId: orderId, action: 'billing.order_paid', newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
   const admins = await billingAdmins(tx, o.tenantId);
   if (admins.length) await tx.notification.createMany({ data: admins.map((a) => ({ tenantId: o.tenantId, userId: a.id, type: 'billing', title: `Payment received for order ${o.number}`, body: `₹${(o.totalPaise / 100).toLocaleString('en-IN')} received. Invoice ${inv.number} is ready in Billing.`, link: '/app/billing' })) });
   return { applied: true as const, invoiceId: inv.id, invoiceNumber: inv.number };
-}
-
-/** UBOS's own Razorpay account (Platform Console → Signup & billing), or null when it is not set up. */
-export async function platformGateway(p: PTx | PrismaClient) {
-  const s = await platformSettings(p);
-  if (!s.razorpayKeyId || !s.razorpaySecretEnc) return null;
-  return { keyId: s.razorpayKeyId, secret: decrypt(s.razorpaySecretEnc), webhookSecret: s.razorpayWebhookSecretEnc ? decrypt(s.razorpayWebhookSecretEnc) : null, base: (s.razorpayApiBase || 'https://api.razorpay.com').replace(/\/$/, '') };
-}
-export type PlatformGateway = NonNullable<Awaited<ReturnType<typeof platformGateway>>>;
-
-export async function platformRazorpay<T>(g: PlatformGateway, path: string, body?: unknown): Promise<T> {
-  const url = `${g.base}${path}`;
-  await assertPublicUrl(url);
-  const res = await publicFetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: `Basic ${Buffer.from(`${g.keyId}:${g.secret}`).toString('base64')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
-    .catch((e) => { throw new HttpException({ code: 'GATEWAY_UNREACHABLE', message: `Razorpay could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
-  const out = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
-  if (!res.ok) throw new HttpException({ code: 'GATEWAY_REFUSED', message: `Razorpay refused this: ${out.error?.description ?? `HTTP ${res.status}`}` }, 502);
-  return out;
 }

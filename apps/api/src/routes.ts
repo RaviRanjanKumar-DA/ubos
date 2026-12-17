@@ -104,7 +104,8 @@ import { OwnerPanelRoutes, OwnerProfileRoutes } from './platform/owner.controlle
 import { PlatformRoutes } from './platform/platform.controller';
 import { TenantLinesRoutes } from './platform/tenant-lines.controller';
 import { SelfHostReleaseRoutes, SelfHostRoutes } from './platform/selfhost.controller';
-import { PlatformBillingRoutes, PlatformRazorpayWebhookRoutes, SignupRoutes } from './platform/signup.controller';
+import { PlatformBillingRoutes, SignupRoutes } from './platform/signup.controller';
+import { CheckoutRoutes, GatewayWebhookRoutes, PaymentsAdminRoutes } from './platform/payments.controller';
 
 /**
  * Every route group, in matching order: when two paths could match a request, the earlier group wins.
@@ -124,7 +125,9 @@ export const expressRoutes = [
   OwnerPanelRoutes,
   OwnerProfileRoutes,
   TenantLinesRoutes,
-  PlatformRazorpayWebhookRoutes,
+  GatewayWebhookRoutes,
+  CheckoutRoutes,
+  PaymentsAdminRoutes,
   AccessRoutes,
   GalleryRoutes,
   PublicGalleryRoutes,

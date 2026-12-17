@@ -63,7 +63,7 @@ export default function PortalSettingsPage() {
         <div className="field">
           <label>Logo</label>
           <div className="row">
-            {data.settings.logoKey && data.settings.isEnabled && <img src={logoUrl} alt="Logo" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ height: 40, maxWidth: 160, objectFit: 'contain', border: '1px solid var(--line)', borderRadius: 8, padding: 4, background: '#fff' }} />}
+            {data.settings.logoKey && data.settings.isEnabled && <img decoding="async" src={logoUrl} alt="Logo" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ height: 40, maxWidth: 160, objectFit: 'contain', border: '1px solid var(--line)', borderRadius: 8, padding: 4, background: '#fff' }} />}
             <label className={`btn sm outline ${saved ? '' : 'disabled'}`}>{data.settings.logoKey ? 'Change logo' : 'Add logo'}<input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async (e) => {
               const file = e.target.files?.[0]; e.target.value = '';
               if (!file) return;

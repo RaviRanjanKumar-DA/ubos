@@ -57,7 +57,7 @@ export default function Home() {
       {FEATURE_GROUPS.map((g, gi) => (
         <section key={g.title} className={`s-sec${gi % 2 ? ' alt' : ''}`}>
           <div className="s-wrap s-chapter">
-            <div className="s-chapter-title"><span className="s-num">{String(gi + 1).padStart(2, '0')}</span><h2>{g.title}</h2></div>
+            <div className="s-chapter-title"><span className="s-num" aria-hidden="true">{String(gi + 1).padStart(2, '0')}</span><h2>{g.title}</h2></div>
             <div className="s-cards">
               {g.features.map((f) => (
                 <Link key={f.id} href={`/features#${f.id}`} className="s-card">

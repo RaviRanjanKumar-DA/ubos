@@ -1,6 +1,6 @@
 /* Public website — UBOS's own look: warm paper, deep green ink, saffron accent, serif headings.
    Light on purpose: the site does not follow the app's dark theme. */
-.s-root { --s-paper: #fbf7f0; --s-paper2: #f3ede2; --s-ink: #12261f; --s-ink2: #3f5049; --s-muted: #6f7c76; --s-line: #e3dccd;
+.s-root { --s-paper: #fbf7f0; --s-paper2: #f3ede2; --s-ink: #12261f; --s-ink2: #3f5049; --s-muted: #5b6862; --s-line: #e3dccd;
   --s-green: #0f5c4c; --s-green2: #0b4a3d; --s-mint: #e3f1ea; --s-saffron: #e8891c; --s-saffron2: #f6b04a;
   --s-serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   background: var(--s-paper); color: var(--s-ink); font-size: 16px; line-height: 1.6; min-height: 100vh; }
@@ -124,7 +124,7 @@ a.s-card:hover { box-shadow: 0 14px 32px rgba(18,38,31,.1); transform: translate
 .s-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 370px)); gap: 22px; justify-content: center; }
 .s-plan { border: 1px solid var(--s-line); border-radius: 24px; padding: 30px; display: flex; flex-direction: column; gap: 10px; background: #fffdf9; }
 .s-plan:nth-child(2) { border: 2px solid var(--s-saffron); }
-.s-plan h3 { margin: 0; font-size: 25px; color: var(--s-ink); }
+.s-plan h2, .s-plan h3 { margin: 0; font-size: 25px; color: var(--s-ink); }
 .s-plan p { margin: 0; }
 .s-price b { font-family: var(--s-serif); font-size: 40px; color: var(--s-ink); }
 .s-price span { color: var(--s-muted); }
@@ -143,7 +143,7 @@ a.s-card:hover { box-shadow: 0 14px 32px rgba(18,38,31,.1); transform: translate
 .s-try-card .s-btn.ghost:hover { background: rgba(255,255,255,.12); }
 .s-foot { background: var(--s-ink); color: #b9c7c0; padding: 56px 0 22px; font-size: 14.5px; }
 .s-foot-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr; gap: 30px; }
-.s-foot h4 { color: #fff; margin: 0 0 12px; font-size: 17px; font-family: var(--s-serif); }
+.s-foot h3 { color: #fff; margin: 0 0 12px; font-size: 17px; font-family: var(--s-serif); }
 .s-foot-grid > div { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .s-foot-grid p { margin: 0 0 6px; }
 .s-foot .s-btn { background: var(--s-saffron); border-color: var(--s-saffron); color: #1c1305 !important; }
