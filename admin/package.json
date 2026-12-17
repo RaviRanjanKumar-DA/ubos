@@ -105,7 +105,8 @@
     "verify:agents": "node scripts/verify-agents.mjs",
     "verify:dialer": "node scripts/verify-dialer.mjs",
     "verify:selfhost": "node scripts/verify-selfhost.mjs",
-    "verify:spam": "node scripts/verify-spam.mjs"
+    "verify:spam": "node scripts/verify-spam.mjs",
+    "verify:alerts": "node scripts/verify-alerts.mjs"
   },
   "devDependencies": {
     "chrome-launcher": "^1.2.0",

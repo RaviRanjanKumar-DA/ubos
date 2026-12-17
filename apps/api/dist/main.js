@@ -9987,6 +9987,23 @@ var require_ip = __commonJS({
   }
 });
 
+// apps/api/dist/common/device.js
+var require_device = __commonJS({
+  "apps/api/dist/common/device.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.deviceLabel = deviceLabel;
+    function deviceLabel(ua) {
+      const s = String(ua ?? "");
+      if (!s)
+        return "Unknown device";
+      const os = /Windows/i.test(s) ? "Windows" : /iPhone|iPad|iOS/i.test(s) ? "iPhone/iPad" : /Android/i.test(s) ? "Android" : /Mac OS X|Macintosh/i.test(s) ? "Mac" : /CrOS/i.test(s) ? "Chromebook" : /Linux/i.test(s) ? "Linux" : "";
+      const app = /okhttp|UBOS-Android|Dalvik/i.test(s) ? "UBOS app" : /UBOS-iOS|CFNetwork/i.test(s) ? "UBOS app" : /Edg\//.test(s) ? "Edge" : /OPR\/|Opera/.test(s) ? "Opera" : /SamsungBrowser/.test(s) ? "Samsung Internet" : /Firefox\//.test(s) ? "Firefox" : /Chrome\/|CriOS/.test(s) ? "Chrome" : /Safari\//.test(s) ? "Safari" : /curl|node|python|axios|Go-http/i.test(s) ? "Script or tool" : "Browser";
+      return os ? `${app} on ${os}` : app;
+    }
+  }
+});
+
 // apps/api/dist/auth/tx.js
 var require_tx = __commonJS({
   "apps/api/dist/auth/tx.js"(exports2) {
@@ -10032,8 +10049,11 @@ var require_sessions = __commonJS({
     var database_12 = require_dist2();
     var crypto_12 = require_crypto();
     var ip_1 = require_ip();
+    var device_1 = require_device();
     var tx_1 = require_tx();
     exports2.ACCESS_TTL_SECONDS = 15 * 60;
+    var DEVICE_COOKIE = "ubos_did";
+    var DEVICE_TTL_MS = 400 * 864e5;
     var ABSOLUTE_TTL_MS = 30 * 864e5;
     var REUSE_GRACE_MS = Number(process.env.REFRESH_REUSE_GRACE_MS ?? 3e4);
     exports2.COOKIES = {
@@ -10049,10 +10069,16 @@ var require_sessions = __commonJS({
       cookie(path = "/") {
         return { httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path };
       }
+      /**
+       * Opens a session. `newDevice` is true when this person has signed in before but never from this browser / app
+       * (device-id cookie, or for sessions from before the cookie existed, the same kind of browser and system).
+       */
       async issue(tx, aud, subject, req, res) {
         const refresh = (0, crypto_12.randomToken)();
+        const { deviceHash, newDevice, device } = await this.device(tx, aud, subject.userId, req, res);
         const session = await tx.session.create({
           data: {
+            deviceHash,
             tenantId: subject.tenantId ?? null,
             userId: aud === "tenant" ? subject.userId : null,
             platformUserId: aud === "platform" ? subject.userId : null,
@@ -10064,7 +10090,26 @@ var require_sessions = __commonJS({
         });
         const access = await this.sign(aud, subject.userId, session.id, subject.tenantId);
         this.setCookies(res, aud, access, refresh);
-        return { accessToken: access, sessionId: session.id };
+        return { accessToken: access, sessionId: session.id, newDevice, device };
+      }
+      /** Reads (or gives out) the browser's device id and checks it against this person's earlier sessions. */
+      async device(tx, aud, userId, req, res) {
+        let id = req.cookies?.[DEVICE_COOKIE];
+        if (typeof id !== "string" || !/^[A-Za-z0-9_-]{20,100}$/.test(id)) {
+          id = (0, crypto_12.randomToken)();
+          res.cookie(DEVICE_COOKIE, id, { ...this.cookie("/"), maxAge: DEVICE_TTL_MS });
+        }
+        const deviceHash = (0, crypto_12.sha256)(`device:${id}`);
+        const device = (0, device_1.deviceLabel)(String(req.headers["user-agent"] ?? ""));
+        const earlier = await tx.session.findMany({
+          where: aud === "tenant" ? { userId } : { platformUserId: userId },
+          select: { deviceHash: true, userAgent: true },
+          orderBy: { createdAt: "desc" },
+          take: 300
+        });
+        const keepsCookies = !/okhttp|Dalvik|UBOS-|CFNetwork/i.test(String(req.headers["user-agent"] ?? ""));
+        const known = earlier.some((e) => e.deviceHash === deviceHash || (!e.deviceHash || !keepsCookies) && (0, device_1.deviceLabel)(e.userAgent) === device);
+        return { deviceHash, device, newDevice: earlier.length > 0 && !known };
       }
       /** Rotates the refresh token. `idleMinutes` comes from the organization's security policy (platform: 8h). */
       async refresh(tx, aud, req, res, idleMinutes, tenantId) {
@@ -10267,7 +10312,7 @@ var require_login_service = __commonJS({
         return this.jwt.signAsync({ sub: user.id, tid: user.tenantId, method, typ: "mfa" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 300 });
       }
       async finish(tx, user, method, req, res) {
-        const { accessToken } = await this.sessions.issue(tx, "tenant", { userId: user.id, tenantId: user.tenantId }, req, res);
+        const { accessToken, newDevice, device } = await this.sessions.issue(tx, "tenant", { userId: user.id, tenantId: user.tenantId }, req, res);
         await (0, database_12.appendAudit)(tx, {
           tenantId: user.tenantId,
           actorType: "tenant_user",
@@ -10276,8 +10321,20 @@ var require_login_service = __commonJS({
           entity: "user",
           entityId: user.id,
           action: "auth.login",
-          newValue: { method, mfa: user.totpEnabled }
+          newValue: { method, mfa: user.totpEnabled, device }
         });
+        if (newDevice) {
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: user.tenantId,
+            actorType: "tenant_user",
+            actorId: user.id,
+            ip: (0, ip_1.normalizeIp)(req.ip),
+            entity: "user",
+            entityId: user.id,
+            action: "auth.new_device",
+            newValue: { method, device }
+          });
+        }
         return {
           mfaRequired: false,
           accessToken,
@@ -112845,8 +112902,20 @@ var require_platform_controller = __commonJS({
             throw new tx_1.CommitThenThrow(new exceptions_12.UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Wrong email, password or code" }));
           }
           await tx.platformUser.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
-          const { accessToken } = await this.sessions.issue(tx, "platform", { userId: user.id }, req, res);
+          const { accessToken, newDevice, device } = await this.sessions.issue(tx, "platform", { userId: user.id }, req, res);
           await audit("platform.login");
+          if (newDevice) {
+            await (0, database_12.appendAudit)(tx, {
+              tenantId: null,
+              actorType: "platform_user",
+              actorId: user.id,
+              ip: (0, ip_1.normalizeIp)(req.ip),
+              entity: "platform_user",
+              entityId: user.id,
+              action: "platform.new_device",
+              newValue: { device }
+            });
+          }
           return { mfaRequired: false, accessToken, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
         });
       }
@@ -145158,6 +145227,259 @@ var require_routes = __commonJS({
   }
 });
 
+// apps/api/dist/common/security-alerts.js
+var require_security_alerts = __commonJS({
+  "apps/api/dist/common/security-alerts.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SecurityAlerts = void 0;
+    var shared_1 = require_dist();
+    var providers_1 = require_providers();
+    var ist_1 = require_ist();
+    var logger_12 = require_logger();
+    var PERSONAL = {
+      "auth.new_device": "New sign-in to your account from {device}",
+      "auth.password_changed": "Your password was changed",
+      "auth.2fa_disabled": "Two-factor authentication was turned off on your account",
+      "auth.2fa_enabled": "Two-factor authentication was turned on for your account",
+      "auth.account_locked": "Your account was locked for a while after too many wrong passwords",
+      "auth.password_reset_by_admin": "An admin reset your password",
+      "session.revoked_token_reuse": "A copied sign-in of yours was used and has been blocked; that session is now signed out",
+      "platform.new_device": "New sign-in to your Platform Console account from {device}",
+      "platform.password_changed": "Your Platform Console password was changed",
+      "platform.2fa_disabled": "Two-factor authentication was turned off on your Platform Console account"
+    };
+    var ORG_ADMINS = {
+      "role.created": "Role {role} was created",
+      "role.updated": "Permissions of role {role} were changed",
+      "role.deleted": "Role {role} was deleted",
+      "role.cloned": "Role {role} was copied",
+      "role.field_rules_changed": "Field access of role {role} was changed",
+      "user.roles_changed": "Roles of {user} were changed",
+      "user.created": "User {user} was added",
+      "user.bulk_created": "Several users were added at once",
+      "auth.password_reset_by_admin": "The password of {user} was reset",
+      "auth.unlocked_by_admin": "{user} was unlocked",
+      "auth.2fa_disabled": "Two-factor authentication was turned off for {user}",
+      "settings.security_updated": "Security settings (sign-in methods, IP allowlist, 2FA rules or session length) were changed",
+      "api_key.created": "A new API key was created",
+      "api_key.revoked": "An API key was revoked",
+      "webhook.created": "A new outgoing webhook was added",
+      "webhook.secret_rotated": "A webhook secret was changed",
+      "mcp.settings_changed": "AI assistant access (MCP) settings were changed",
+      "user.exported": "The user list was exported",
+      "privacy.data_exported": "A customer data export was made",
+      "session.revoked_token_reuse": "A copied sign-in of {user} was used and has been blocked"
+    };
+    var PLATFORM = {
+      "platform.new_device": "{actor} signed in to the Platform Console from a new device ({device})",
+      "platform.password_changed": "{actor} changed their Platform Console password",
+      "platform.2fa_disabled": "{actor} turned off two-factor authentication",
+      "platform.gateway_saved": "Payment gateway keys were saved",
+      "platform.gateway_removed": "A payment gateway was removed",
+      "platform.gateway_switched": "The active payment gateway was switched",
+      "platform.settings_saved": "Platform settings (sign-up, trials) were changed",
+      "platform.billing_settings_saved": "Billing settings were changed",
+      "platform.company_profile_saved": "The company profile (invoice details) was changed",
+      "platform.licence_key_created": "A new self-hosted licence signing key was created",
+      "platform.licence_issued": "A self-hosted licence was issued",
+      "platform.licence_revoked": "A self-hosted licence was revoked",
+      "platform.reencrypt_started": "Re-encryption of stored secrets was started",
+      "platform.tenant_modules_updated": "Modules of a customer were changed",
+      "platform.subscription_changed": "A customer subscription was changed",
+      "platform.module_prices_updated": "Module prices were changed",
+      "platform.plan_created": "A plan was created",
+      "platform.plan_updated": "A plan was changed",
+      "platform.product_created": "A product was created",
+      "platform.product_updated": "A product was changed",
+      "platform.offer_created": "An offer was created",
+      "platform.offer_updated": "An offer was changed",
+      "platform.order_paid": "An order was marked paid by hand",
+      "tenant.suspended": "A customer organization was suspended"
+    };
+    var WATCHED = [.../* @__PURE__ */ new Set([...Object.keys(PERSONAL), ...Object.keys(ORG_ADMINS), ...Object.keys(PLATFORM)])];
+    var SecurityAlerts = class {
+      db;
+      mailer;
+      log = new logger_12.Logger("SecurityAlerts");
+      timer = null;
+      cursor = null;
+      lastRound = /* @__PURE__ */ new Date();
+      busy = false;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      onModuleInit() {
+        if (process.env.SECURITY_ALERTS === "off")
+          return;
+        this.timer = setInterval(() => void this.tick(), Number(process.env.SECURITY_ALERT_POLL_MS ?? 15e3));
+      }
+      onModuleDestroy() {
+        if (this.timer)
+          clearInterval(this.timer);
+      }
+      async tick() {
+        if (this.busy)
+          return;
+        this.busy = true;
+        try {
+          const p = this.db.platform;
+          if (this.cursor === null) {
+            this.cursor = (await p.auditLog.findFirst({ orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0n;
+            this.lastRound = /* @__PURE__ */ new Date();
+            return;
+          }
+          const tickStart = /* @__PURE__ */ new Date();
+          const top = (await p.auditLog.findFirst({ orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0n;
+          const restarted = top < this.cursor;
+          const rows = await p.auditLog.findMany({
+            where: { action: { in: WATCHED }, ...restarted ? { createdAt: { gte: this.lastRound } } : { id: { gt: this.cursor } } },
+            orderBy: { id: "asc" },
+            take: 500
+          });
+          if (restarted)
+            this.cursor = top;
+          this.lastRound = new Date(tickStart.getTime() - 1e3);
+          if (!rows.length)
+            return;
+          if (rows[rows.length - 1].id > this.cursor)
+            this.cursor = rows[rows.length - 1].id;
+          const boxes = await this.route(rows);
+          for (const b of boxes.values())
+            await this.send(b);
+        } catch (e) {
+          this.log.error(`Security alerts failed: ${e instanceof Error ? e.message : e}`);
+        } finally {
+          this.busy = false;
+        }
+      }
+      /** Works out who hears about each row, one box per email address. */
+      async route(rows) {
+        const p = this.db.platform;
+        const boxes = /* @__PURE__ */ new Map();
+        const add = (to, item) => {
+          const key = to.email.toLowerCase();
+          const b = boxes.get(key) ?? { ...to, items: [] };
+          b.items.push(item);
+          boxes.set(key, b);
+        };
+        const tenantIds = [...new Set(rows.map((r) => r.tenantId).filter((t) => !!t))];
+        const live = new Set((await p.tenant.findMany({ where: { id: { in: tenantIds }, sandboxOfId: null }, select: { id: true } })).map((t) => t.id));
+        const admins = /* @__PURE__ */ new Map();
+        const orgAdmins = async (tenantId) => {
+          if (!admins.has(tenantId)) {
+            admins.set(tenantId, await p.user.findMany({
+              where: { tenantId, isActive: true, roles: { some: { role: { name: shared_1.ADMIN_ROLE } } } },
+              select: { id: true, name: true, email: true }
+            }));
+          }
+          return admins.get(tenantId);
+        };
+        let owners = null;
+        for (const r of rows) {
+          const nv = r.newValue ?? {};
+          const ov = r.oldValue ?? {};
+          const text = async (tpl) => {
+            let t = tpl;
+            if (t.includes("{device}"))
+              t = t.replace("{device}", String(nv.device ?? "an unknown device"));
+            if (t.includes("{actor}"))
+              t = t.replace("{actor}", await this.actorName(r));
+            if (t.includes("{role}"))
+              t = t.replace("{role}", `"${String(nv.name ?? ov.name ?? (await p.role.findUnique({ where: { id: r.entityId }, select: { name: true } }).catch(() => null))?.name ?? "unknown")}"`);
+            if (t.includes("{user}"))
+              t = t.replace("{user}", (await this.subjectUser(r))?.name ?? "a user");
+            const by = r.action.startsWith("platform.") || r.action.startsWith("auth.new_device") ? "" : ` (by ${await this.actorName(r)})`;
+            return t + by;
+          };
+          if (r.tenantId) {
+            if (!live.has(r.tenantId))
+              continue;
+            if (PERSONAL[r.action]) {
+              const u = await this.subjectUser(r);
+              if (u?.email)
+                add({ email: u.email, name: u.name, tenantId: r.tenantId, userId: u.id }, { at: r.createdAt, text: await text(PERSONAL[r.action]), ip: r.ip });
+            }
+            if (ORG_ADMINS[r.action]) {
+              const item = { at: r.createdAt, text: await text(ORG_ADMINS[r.action]), ip: r.ip };
+              for (const a of await orgAdmins(r.tenantId))
+                add({ email: a.email, name: a.name, tenantId: r.tenantId, userId: a.id }, item);
+            }
+          } else {
+            if (PERSONAL[r.action] && r.entity === "platform_user") {
+              const u = await p.platformUser.findUnique({ where: { id: r.entityId }, select: { name: true, email: true } }).catch(() => null);
+              if (u)
+                add({ email: u.email, name: u.name, tenantId: null, userId: null }, { at: r.createdAt, text: await text(PERSONAL[r.action]), ip: r.ip });
+            }
+            if (PLATFORM[r.action]) {
+              owners ??= await p.platformUser.findMany({ where: { isActive: true, role: { in: ["owner", "admin"] } }, select: { id: true, name: true, email: true } });
+              const item = { at: r.createdAt, text: await text(PLATFORM[r.action]), ip: r.ip };
+              for (const o of owners)
+                if (!(PERSONAL[r.action] && o.id === r.entityId))
+                  add({ email: o.email, name: o.name, tenantId: null, userId: null }, item);
+              const extra = process.env.OWNER_ALERT_EMAIL?.trim();
+              if (extra && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(extra))
+                add({ email: extra, name: "UBOS owner", tenantId: null, userId: null }, item);
+            }
+          }
+        }
+        return boxes;
+      }
+      /** The tenant user a row is about: the user it names, or the owner of the session it names. */
+      async subjectUser(r) {
+        const p = this.db.platform;
+        if (!r.tenantId)
+          return null;
+        let userId = null;
+        if (r.entity === "user")
+          userId = r.entityId;
+        else if (r.entity === "session")
+          userId = (await p.session.findUnique({ where: { id: r.entityId }, select: { userId: true } }).catch(() => null))?.userId ?? null;
+        if (!userId)
+          return null;
+        return p.user.findFirst({ where: { id: userId, tenantId: r.tenantId }, select: { id: true, name: true, email: true } });
+      }
+      async actorName(r) {
+        const p = this.db.platform;
+        if (r.actorType === "tenant_user" && r.actorId)
+          return (await p.user.findFirst({ where: { id: r.actorId, tenantId: r.tenantId ?? void 0 }, select: { name: true } }))?.name ?? "a user";
+        if (r.actorType === "platform_user" && r.actorId)
+          return (await p.platformUser.findUnique({ where: { id: r.actorId }, select: { name: true } }).catch(() => null))?.name ?? "platform staff";
+        if (r.actorType === "api_key")
+          return "an API key";
+        return "UBOS";
+      }
+      async send(b) {
+        const lines = b.items.map((i) => `\u2022 ${(0, ist_1.istText)(i.at)} IST: ${i.text}${i.ip ? ` \xB7 network address ${i.ip}` : ""}`);
+        const where = b.tenantId ? `${(0, providers_1.webBase)()}/app/security` : `${(0, providers_1.webBase)()}/console`;
+        const subject = b.items.length === 1 ? `UBOS security alert: ${b.items[0].text.replace(/ \(by .*\)$/, "")}` : `UBOS security alert: ${b.items.length} changes on your account`;
+        const text = [
+          `Hello ${b.name},`,
+          "",
+          "This happened on your UBOS account:",
+          "",
+          ...lines,
+          "",
+          "If this was you or your team, there is nothing to do.",
+          `If not, change your password now, sign out other sessions and check your account: ${where}`,
+          "",
+          "You get these emails for sign-ins from new devices and for changes to security, roles and permissions."
+        ].join("\n");
+        try {
+          await this.mailer.send(b.email, subject.slice(0, 160), text);
+          if (b.tenantId && b.userId) {
+            await this.db.platform.notification.create({ data: { tenantId: b.tenantId, userId: b.userId, type: "security", title: subject.replace(/^UBOS security alert: /, "Security: ").slice(0, 200), body: lines.join("\n").slice(0, 2e3), link: "/app/security" } });
+          }
+        } catch (e) {
+          this.log.warn(`Alert to ${b.email} not sent: ${e instanceof Error ? e.message : e}`);
+        }
+      }
+    };
+    exports2.SecurityAlerts = SecurityAlerts;
+  }
+});
+
 // apps/api/dist/modules/ai/agent-runner.js
 var require_agent_runner = __commonJS({
   "apps/api/dist/modules/ai/agent-runner.js"(exports2) {
@@ -145377,6 +145699,7 @@ var require_services2 = __commonJS({
     var mailer_1 = require_mailer2();
     var sessions_12 = require_sessions();
     var db_service_12 = require_db_service();
+    var security_alerts_1 = require_security_alerts();
     var agent_runner_1 = require_agent_runner();
     var ai_service_1 = require_ai_service();
     var voice_agent_1 = require_voice_agent();
@@ -145418,6 +145741,7 @@ var require_services2 = __commonJS({
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
+      c.provide(security_alerts_1.SecurityAlerts, (get) => new security_alerts_1.SecurityAlerts(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(agent_runner_1.AgentRunner, (get) => new agent_runner_1.AgentRunner(get(db_service_12.DbService), get(ai_service_1.AiService)));
       c.provide(ai_service_1.AiService, (get) => new ai_service_1.AiService(get(db_service_12.DbService)));
       c.provide(voice_agent_1.VoiceDialer, (get) => new voice_agent_1.VoiceDialer(get(db_service_12.DbService)));
