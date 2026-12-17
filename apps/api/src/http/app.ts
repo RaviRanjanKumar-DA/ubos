@@ -71,6 +71,10 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
     next();
   });
 
+  // Content-Security-Policy violation reports from the web app and console (toolkit point 13). Browsers post them
+  // with cookies and without our CSRF header, so this sits before the CSRF check; it only writes a short log line.
+  app.post('/public/csp-report', (req: Request, res: Response) => readCspReport(req, res));
+
   // ALLOW_LAN_ORIGINS=true (testing on this computer's Wi-Fi / hotspot): the web app opened from any private address on
   // its own port is accepted too, so the address the network hands out does not matter. Never set it on a hosted server.
   const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',').map((o) => o.trim()).filter(Boolean);
@@ -99,4 +103,35 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
     contextStore.run({ traceId, ip: req.ip ?? null }, next);
   });
   return { app, lanAccess };
+}
+
+/**
+ * Reads one CSP report (application/csp-report or application/reports+json, at most 8 kB) and logs the blocked
+ * address and directive. Limited per IP so nobody can fill the log; the reply is always an empty 204.
+ */
+function readCspReport(req: Request, res: Response) {
+  const ip = normalizeIp(req.ip);
+  if (!/^application\/(csp-report|reports\+json|json)/i.test(String(req.headers['content-type'] ?? '')) || (!throttleExempt(ip) && overLimit(`csp:${ip}`, 20))) {
+    req.resume();
+    return res.status(204).end();
+  }
+  let data = '';
+  let tooBig = false;
+  req.setEncoding('utf8');
+  req.on('data', (chunk: string) => { if (tooBig) return; data += chunk; if (data.length > 8192) { tooBig = true; data = ''; } });
+  req.on('end', () => {
+    res.status(204).end();
+    if (tooBig) return;
+    try {
+      const parsed = JSON.parse(data) as unknown;
+      const items = Array.isArray(parsed) ? parsed.map((r: { body?: unknown }) => r?.body) : [(parsed as { 'csp-report'?: unknown })?.['csp-report']];
+      for (const r of items.slice(0, 5) as Record<string, unknown>[]) {
+        if (!r || typeof r !== 'object') continue;
+        const pick = (...keys: string[]) => { for (const k of keys) if (typeof r[k] === 'string') return (r[k] as string).replace(/[\r\n]/g, ' ').slice(0, 200); return ''; };
+        // Page address without its query string (it may hold tokens); the blocked item as the browser reports it.
+        const page = pick('document-uri', 'documentURL').split(/[?#]/)[0];
+        Logger.warn(`CSP blocked ${pick('blocked-uri', 'blockedURL') || '(inline)'} for ${pick('effective-directive', 'effectiveDirective', 'violated-directive')} on ${page}`, 'CSP');
+      }
+    } catch { /* not JSON: ignore */ }
+  });
 }
