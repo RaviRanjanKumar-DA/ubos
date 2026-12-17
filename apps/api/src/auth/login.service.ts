@@ -109,11 +109,18 @@ export class TenantLoginService {
   }
 
   async finish(tx: Tx, user: TenantUser, method: LoginMethod, req: Request, res: Response): Promise<LoginResult> {
-    const { accessToken } = await this.sessions.issue(tx, 'tenant', { userId: user.id, tenantId: user.tenantId }, req, res);
+    const { accessToken, newDevice, device } = await this.sessions.issue(tx, 'tenant', { userId: user.id, tenantId: user.tenantId }, req, res);
     await appendAudit(tx, {
       tenantId: user.tenantId, actorType: 'tenant_user', actorId: user.id, ip: normalizeIp(req.ip),
-      entity: 'user', entityId: user.id, action: 'auth.login', newValue: { method, mfa: user.totpEnabled },
+      entity: 'user', entityId: user.id, action: 'auth.login', newValue: { method, mfa: user.totpEnabled, device },
     });
+    // A browser or app this person never signed in from: the security alerts email them about it.
+    if (newDevice) {
+      await appendAudit(tx, {
+        tenantId: user.tenantId, actorType: 'tenant_user', actorId: user.id, ip: normalizeIp(req.ip),
+        entity: 'user', entityId: user.id, action: 'auth.new_device', newValue: { method, device },
+      });
+    }
     return {
       mfaRequired: false,
       accessToken,

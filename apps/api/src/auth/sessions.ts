@@ -5,9 +5,13 @@ import type { Tx } from '@ubos/database';
 import { appendAudit } from '@ubos/database';
 import { randomToken, sha256 } from './crypto';
 import { normalizeIp } from './ip';
+import { deviceLabel } from '../common/device';
 import { CommitThenThrow } from './tx';
 
 export const ACCESS_TTL_SECONDS = 15 * 60;
+/** Device-id cookie (random, httpOnly): lets sign-in alerts tell a new browser from one used before. */
+const DEVICE_COOKIE = 'ubos_did';
+const DEVICE_TTL_MS = 400 * 86_400_000;
 const ABSOLUTE_TTL_MS = 30 * 86_400_000;
 /** Two tabs refreshing at the same moment is normal; only older reuse is treated as theft. */
 const REUSE_GRACE_MS = Number(process.env.REFRESH_REUSE_GRACE_MS ?? 30_000);
@@ -41,10 +45,16 @@ export class SessionService {
     return { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path };
   }
 
+  /**
+   * Opens a session. `newDevice` is true when this person has signed in before but never from this browser / app
+   * (device-id cookie, or for sessions from before the cookie existed, the same kind of browser and system).
+   */
   async issue(tx: Tx, aud: Audience, subject: { userId: string; tenantId?: string }, req: Request, res: Response) {
     const refresh = randomToken();
+    const { deviceHash, newDevice, device } = await this.device(tx, aud, subject.userId, req, res);
     const session = await tx.session.create({
       data: {
+        deviceHash,
         tenantId: subject.tenantId ?? null,
         userId: aud === 'tenant' ? subject.userId : null,
         platformUserId: aud === 'platform' ? subject.userId : null,
@@ -56,7 +66,28 @@ export class SessionService {
     });
     const access = await this.sign(aud, subject.userId, session.id, subject.tenantId);
     this.setCookies(res, aud, access, refresh);
-    return { accessToken: access, sessionId: session.id };
+    return { accessToken: access, sessionId: session.id, newDevice, device };
+  }
+
+  /** Reads (or gives out) the browser's device id and checks it against this person's earlier sessions. */
+  private async device(tx: Tx, aud: Audience, userId: string, req: Request, res: Response) {
+    let id = req.cookies?.[DEVICE_COOKIE];
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(id)) {
+      id = randomToken();
+      res.cookie(DEVICE_COOKIE, id, { ...this.cookie('/'), maxAge: DEVICE_TTL_MS });
+    }
+    const deviceHash = sha256(`device:${id}`);
+    const device = deviceLabel(String(req.headers['user-agent'] ?? ''));
+    const earlier = await tx.session.findMany({
+      where: aud === 'tenant' ? { userId } : { platformUserId: userId },
+      select: { deviceHash: true, userAgent: true },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
+    // Phone apps keep no cookies, so for them (and for sessions from before the cookie) the kind of device decides.
+    const keepsCookies = !/okhttp|Dalvik|UBOS-|CFNetwork/i.test(String(req.headers['user-agent'] ?? ''));
+    const known = earlier.some((e) => e.deviceHash === deviceHash || ((!e.deviceHash || !keepsCookies) && deviceLabel(e.userAgent) === device));
+    return { deviceHash, device, newDevice: earlier.length > 0 && !known };
   }
 
   /** Rotates the refresh token. `idleMinutes` comes from the organization's security policy (platform: 8h). */

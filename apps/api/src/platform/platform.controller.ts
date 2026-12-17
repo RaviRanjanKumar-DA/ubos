@@ -119,8 +119,14 @@ export class PlatformController {
         throw new CommitThenThrow(new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Wrong email, password or code' }));
       }
       await tx.platformUser.update({ where: { id: user!.id }, data: { failedLogins: 0, lockedUntil: null } });
-      const { accessToken } = await this.sessions.issue(tx, 'platform', { userId: user!.id }, req, res);
+      const { accessToken, newDevice, device } = await this.sessions.issue(tx, 'platform', { userId: user!.id }, req, res);
       await audit('platform.login');
+      if (newDevice) {
+        await appendAudit(tx, {
+          tenantId: null, actorType: 'platform_user', actorId: user!.id, ip: normalizeIp(req.ip),
+          entity: 'platform_user', entityId: user!.id, action: 'platform.new_device', newValue: { device },
+        });
+      }
       return { mfaRequired: false as const, accessToken, user: { id: user!.id, name: user!.name, email: user!.email, role: user!.role } };
     });
   }

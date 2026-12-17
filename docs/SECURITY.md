@@ -15,6 +15,13 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 - **API** (every response): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-site`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`, a strict `Content-Security-Policy` (`default-src 'none'`), HSTS in production, and `Cache-Control: no-store` on `/api/v1` JSON. `X-Powered-By` is removed.
 - **Web** (`next.config.mjs`): `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production on all routes; **frame-deny** on `/app`, `/login`, `/console`, `/print` (clickjacking); **same-origin framing** on the marketing and sign-up pages. Public forms (`/f`, `/e`, `/lp`, `/sign`, `/portal`, `/b`, `/g`, `/chat`) stay embeddable on purpose.
 
+### 2c. Security alerts (toolkit 16)
+- `common/security-alerts.ts` reads new audit-log rows every 15 s (`SECURITY_ALERT_POLL_MS`) and emails, one email per person per round, plus an in-app notification for organization users:
+  - **the person**: sign-in from a new device (`auth.new_device` / `platform.new_device`), password changed or reset, 2FA on/off, account locked, a copied refresh token used;
+  - **the organization's admins** (Organization Admin role): role and field-access changes, user roles changed, users added, password resets/unlocks, security settings, API keys, webhooks, MCP access, user and data exports;
+  - **platform owners/admins** (+ `OWNER_ALERT_EMAIL`): Platform Console changes (gateways, settings, plans, prices, offers, licences, re-encryption, subscriptions, suspensions).
+- New device = a browser without this person's device-id cookie (`ubos_did`, random, httpOnly, 400 days; its hash is on `Session.deviceHash`). Phone apps keep no cookies, so for them the kind of device (e.g. "UBOS app on Android") decides. The first ever sign-in sends nothing. Sandboxes send nothing. `SECURITY_ALERTS=off` turns it off. `yarn verify:alerts` covers it.
+
 ### 3. Tenant isolation
 - Two database roles: **`ubos_app`** has PostgreSQL **row-level security** on — every tenant query runs inside `withTenant()`, which sets `app.tenant_id`, so one organization can never read another's rows even if application code has a bug. **`ubos_platform`** (Platform Console only) bypasses RLS and is never reachable from tenant routes.
 - The tenant is resolved per request (subdomain, verified custom domain, or `X-Tenant`); suspended/expired tenants are blocked (expired still allows Billing so they can pay).

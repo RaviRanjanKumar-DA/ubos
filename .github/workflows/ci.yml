@@ -44,6 +44,7 @@ jobs:
       VOICE_ANY_HOUR: 'true' # tests run at any hour; ignored outside development
       DIALER_TICK_MS: 1000 # verify:dialer: lines are placed within a second
       DIALER_ANY_HOUR: 'true' # verify:dialer: dial at any hour; ignored outside development
+      SECURITY_ALERT_POLL_MS: 1000 # verify:alerts: security alert emails go out within a second (default 15 s)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,6 +75,8 @@ jobs:
           yarn verify:isolation
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:auth
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:alerts
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:users
           yarn tsx packages/database/prisma/seed.ts
