@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
+import { checkHuman } from '../../common/bot-guard';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { EVENT_KINDS, EVENT_MODES, EVENT_STATUSES, eventReminderStage, REGISTRATION_MESSAGES, registrationState, slugify } from '@ubos/shared';
@@ -328,7 +329,7 @@ export class PublicEventsController {
     const input = parse(Register, body);
     return asTenantWith('module.events', this.db, org, async (t) => {
       rateLimit(`event-reg:${t.id}:${slug}:${ip}`, 10);
-      if (input.website) return { ok: true, message: 'Thank you' }; // a bot filled the hidden field
+      if (input.website || (await checkHuman(body, ip, `event:${t.id}`)) === 'bot') return { ok: true, message: 'Thank you' }; // a bot: hidden field filled or sent too fast
       const step = await this.db.tenant(async (tx) => {
         const e = await tx.event.findFirst({ where: { slug, isArchived: false, status: { not: 'draft' } } });
         if (!e) throw new NotFoundException({ code: 'EVENT_NOT_FOUND', message: 'This event is not available' });

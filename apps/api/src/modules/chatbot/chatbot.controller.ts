@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
+import { checkHuman } from '../../common/bot-guard';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { authFeatureCheck } from './feature';
@@ -197,7 +198,7 @@ export class PublicChatController {
     const input = parse(Start, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`chat-start:${t.id}:${ip}`, 5);
-      if (input._hp) return { token: randomToken(24) }; // the hidden field was filled: a bot
+      if (input._hp || (await checkHuman(body, ip, `chat:${t.id}`)) === 'bot') return { token: randomToken(24) }; // a bot: hidden field filled or sent too fast
       const w = await this.db.tenant(async (tx) => { await authFeatureCheck(tx); return this.widget(tx, key); });
       const first = input.message || 'Started a chat';
       const out = await this.intake.process({ tenantId: t.id, integrationKey: `webchat:${w.id}`, workspaceId: w.workspaceId, mode: 'add_remark', via: `website chat “${w.name}”`, record: { name: input.name, mobile: input.mobile, email: input.email }, externalId: null, input: { name: input.name, mobile: input.mobile, email: input.email || null, remark: `Website chat: ${first}`, source: 'website_chat' } });

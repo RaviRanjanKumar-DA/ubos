@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface PubField { name: string; label: string; required: boolean; placeholder: string; type: string; options: string[] }
 interface PubForm { organization: string; title: string; description: string | null; fields: PubField[]; submitLabel: string; color: string; privacy?: { required: boolean; text: string | null; url: string | null; version: number; grievance: { name: string; email: string | null; phone: string | null } | null } }
@@ -15,6 +16,7 @@ function HostedForm() {
   const [def, setDef] = useState<PubForm | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error'; text?: string }>({ kind: 'idle' });
+  const human = useHumanCheck();
   const url = `${API_URL}/public/forms/${encodeURIComponent(org)}/${encodeURIComponent(form)}`;
   useEffect(() => {
     fetch(url).then(async (r) => (r.ok ? setDef(await r.json()) : setState({ kind: 'error', text: 'This form is not available.' }))).catch(() => setState({ kind: 'error', text: 'This form could not be loaded.' }));
@@ -25,9 +27,9 @@ function HostedForm() {
     setState({ kind: 'sending' });
     const utm = { ...Object.fromEntries(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid'].map((k) => [k, params.get(k)]).filter(([, v]) => v)), ...(document.referrer ? { referrer: document.referrer.slice(0, 300) } : {}), ...(/^[A-Za-z0-9-]{16,64}$/.test(params.get('vid') ?? '') ? { _vid: params.get('vid') } : {}) };
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...utm }) });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...values, ...utm, ...human.fields() }) });
       const b = await r.json().catch(() => ({}));
-      if (!r.ok) return setState({ kind: 'error', text: b.message ?? 'Please check your answers and try again.' });
+      if (!r.ok) { human.reset(); return setState({ kind: 'error', text: b.message ?? 'Please check your answers and try again.' }); }
       // Only real web addresses: a javascript: link here would run on this site.
       if (typeof b.redirectUrl === 'string' && /^https?:\/\//i.test(b.redirectUrl)) { (window.top ?? window).location.href = b.redirectUrl; return; }
       setState({ kind: 'done', text: b.message });
@@ -57,8 +59,7 @@ function HostedForm() {
                       value={String(values[f.name] ?? '')} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />}
               </div>
             ))}
-            {/* Honeypot: hidden from people, bots fill it */}
-            <input type="text" name="_hp" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }} onChange={(e) => setValues({ ...values, _hp: e.target.value })} />
+            <HumanCheck check={human} />
             {def.privacy && (def.privacy.required || def.privacy.text) && (
               <div className="pub-consent">
                 {def.privacy.text && <details><summary>Privacy notice</summary><div className="pub-notice">{def.privacy.text}</div>{def.privacy.grievance && <p className="small muted">Questions or complaints about your data: {def.privacy.grievance.name}{def.privacy.grievance.email ? ', ' + def.privacy.grievance.email : ''}{def.privacy.grievance.phone ? ', ' + def.privacy.grievance.phone : ''}</p>}</details>}

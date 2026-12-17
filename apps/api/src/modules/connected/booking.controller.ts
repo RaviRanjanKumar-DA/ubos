@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
+import { checkHuman } from '../../common/bot-guard';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -212,7 +213,7 @@ export class PublicBookingController {
     const input = parse(BookBody, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`booking:${t.id}:${ip}`, 10);
-      if (input._hp) return { ok: true, startAt: input.startAt }; // the hidden field was filled: a bot, so pretend success
+      if (input._hp || (await checkHuman(body, ip, `booking:${t.id}`)) === 'bot') return { ok: true, startAt: input.startAt }; // a bot: pretend success
       const token = randomToken(24);
       // The slot is taken first, under a lock per host, so two visitors can never get the same time.
       const held = await this.db.tenant(async (tx) => {

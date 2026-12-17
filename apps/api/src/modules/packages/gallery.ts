@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
+import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -162,7 +163,7 @@ export class PublicGalleryController {
     const input = parse(Enquiry, body);
     return asTenant(this.db, org, async (t) => {
       rateLimit(`gallery:${t.id}:${ip}`, 10);
-      if (input._hp) return { ok: true }; // the hidden field was filled: a bot, so pretend success
+      if (input._hp || (await checkHuman(body, ip, `gallery:${t.id}`)) === 'bot') return { ok: true }; // a bot: pretend success
       const found = await this.db.tenant(async (tx) => {
         const g = await this.active(tx, slug);
         const item = input.itemId ? await tx.package.findFirst({ where: { id: input.itemId, workspaceId: g.workspaceId, showInGallery: true, isArchived: false }, select: { name: true } }) : null;

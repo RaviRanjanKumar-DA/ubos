@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface Item { id: string; name: string; description: string | null; category: string | null; unit: string; mrpPaise: number; offerPaise: number | null; brochureUrl: string | null; photoVersion: number | null }
 interface Page { organization: string; title: string; intro: string | null; whatsappNumber: string | null; items: Item[] }
@@ -16,14 +17,16 @@ export default function GalleryPublicPage() {
   const [page, setPage] = useState<Page | null>(null);
   const [gone, setGone] = useState('');
   const [item, setItem] = useState<Item | null | undefined>(undefined);
-  const [f, setF] = useState({ name: '', mobile: '', email: '', note: '', _hp: '' });
+  const [f, setF] = useState({ name: '', mobile: '', email: '', note: '' });
+  const human = useHumanCheck();
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error'; text?: string }>({ kind: 'idle' });
   useEffect(() => { fetch(url).then(async (r) => { if (!r.ok) return setGone('This gallery is not available.'); setPage((await r.json()) as Page); }).catch(() => setGone('This page could not be loaded. Please try again.')); }, [url]);
   const open = (i: Item | null) => { setItem(i); setState({ kind: 'idle' }); };
   async function send(e: React.FormEvent) {
     e.preventDefault();
     setState({ kind: 'sending' });
-    const r = await fetch(`${url}/enquiry`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, itemId: item?.id ?? null }) }).catch(() => null);
+    const r = await fetch(`${url}/enquiry`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, itemId: item?.id ?? null, ...human.fields() }) }).catch(() => null);
+    if (!r?.ok) human.reset();
     if (r?.ok) return setState({ kind: 'done' });
     const b = (await r?.json().catch(() => null)) as { message?: string } | null;
     setState({ kind: 'error', text: r?.status === 400 ? 'Please check your name and mobile number.' : b?.message ?? 'That did not go through. Please try again.' });
@@ -59,7 +62,7 @@ export default function GalleryPublicPage() {
             <form className="modal" onSubmit={send}>
               <h2>{item ? item.name : 'Enquire'}</h2>
               {state.kind === 'error' && <div className="error">{state.text}</div>}
-              <input hidden tabIndex={-1} autoComplete="off" aria-hidden="true" value={f._hp} onChange={(e) => setF({ ...f, _hp: e.target.value })} />
+              <HumanCheck check={human} />
               <div className="field"><label htmlFor="e-n">Your name</label><input id="e-n" className="input" required minLength={2} maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
               <div className="field"><label htmlFor="e-m">Mobile</label><input id="e-m" className="input" required inputMode="tel" value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
               <div className="field"><label htmlFor="e-e">Email (optional)</label><input id="e-e" className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
