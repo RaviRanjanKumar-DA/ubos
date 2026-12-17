@@ -1,13 +1,18 @@
-import { ForbiddenException } from '../http/exceptions';
+import { ConflictException, ForbiddenException } from '../http/exceptions';
 import { z } from 'zod';
-import { createWorkspace } from '@ubos/database';
+import { createWorkspace, workspaceNameTaken } from '@ubos/database';
+import type { Tx } from '@ubos/database';
+import { BUSINESS_LINES, cleanLineName, lineRoom, LINE_NAME_MAX, LINE_NAME_MIN } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { controller } from '../http/router';
 
+/** A business line name: spaces squeezed, 2–60 characters. */
+export const LineName = z.string().transform(cleanLineName).pipe(z.string().min(LINE_NAME_MIN).max(LINE_NAME_MAX));
+
 const CreateWorkspace = z.object({
-  name: z.string().trim().min(2).max(60),
+  name: LineName,
   template: z.string().max(40).optional(),
   pipelines: z.array(z.object({ name: z.string().trim().min(2).max(60) })).max(10).optional(),
 });
@@ -31,28 +36,57 @@ export class WorkspacesController {
     });
   }
 
+  /** How many business lines are in use against the plan's limit (for the Business lines page). */
+  room() {
+    return this.db.tenant(async (tx) => {
+      const { plan, used } = await planUsage(tx);
+      return { plan: plan?.name ?? null, ...lineRoom(plan?.maxWorkspaces, used) };
+    });
+  }
+
   /** Creates a business line. Needs organization-wide manage permission and room in the plan. */
   create(body: unknown) {
     const input = parse(CreateWorkspace, body);
     return this.db.tenant(async (tx) => {
-      const sub = await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } });
-      const used = await tx.workspace.count({ where: { isArchived: false } });
-      const max = sub?.plan.maxWorkspaces;
-      if (max !== null && max !== undefined && used >= max) {
-        throw new ForbiddenException({
-          code: 'PLAN_LIMIT_REACHED',
-          message: `Your ${sub!.plan.name} plan allows ${max} workspace(s). Upgrade to add more business lines.`,
-        });
-      }
-      const ws = await createWorkspace(tx, tenantId(), input);
+      await assertLineNameFree(tx, input.name);
+      await assertLineRoom(tx);
+      // A ready business line keeps its industry template; a custom name gets none.
+      const template = input.template ?? BUSINESS_LINES.find((l) => l.name.toLowerCase() === input.name.toLowerCase())?.template;
+      const ws = await createWorkspace(tx, tenantId(), { ...input, template });
       await this.db.audit(tx, { entity: 'workspace', entityId: ws.id, action: 'workspace.created', newValue: input });
       return ws;
     });
   }
 }
 
+/** The organization's current plan and how many active business lines it has (inside a tenant transaction). */
+async function planUsage(tx: Tx) {
+  const sub = await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } });
+  const used = await tx.workspace.count({ where: { isArchived: false } });
+  return { plan: sub?.plan ?? null, used };
+}
+
+/** Stops adding or restoring a business line when the plan's limit is already used. */
+export async function assertLineRoom(tx: Tx) {
+  const { plan, used } = await planUsage(tx);
+  if (lineRoom(plan?.maxWorkspaces, used).full) {
+    throw new ForbiddenException({
+      code: 'PLAN_LIMIT_REACHED',
+      message: `Your ${plan!.name} plan allows ${plan!.maxWorkspaces} business line(s). Archive one or upgrade the plan to add more.`,
+    });
+  }
+}
+
+/** Two business lines of one organization cannot share a name (case ignored, archived ones count too). */
+export async function assertLineNameFree(tx: Tx, name: string, exceptId?: string) {
+  if (await workspaceNameTaken(tx, tenantId(), name, exceptId)) {
+    throw new ConflictException({ code: 'WORKSPACE_NAME_TAKEN', message: `A business line called “${name}” already exists` });
+  }
+}
+
 /** Routes of WorkspacesController (Express). */
 export const WorkspacesRoutes = controller({ prefix: 'api/v1/workspaces', create: (get) => new WorkspacesController(get(DbService)) }, (r, c) => {
   r.get('', { perm: 'org.workspace.view' }, () => c.list());
+  r.get('room', { perm: 'org.workspace.view' }, () => c.room());
   r.post('', { perm: 'org.workspace.manage', minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
 });

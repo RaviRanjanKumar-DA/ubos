@@ -246,9 +246,9 @@ function Onboard({ plans, onClose, onDone }: { plans: Plan[]; onClose: () => voi
           </div>
         </div>
         <div className="field">
-          <label>Business lines (workspaces)</label>
+          <label>Business lines</label>
           <BusinessLinePicker value={lines} onChange={setLines} max={plan?.maxWorkspaces ?? null} />
-          <span className="small muted">Pick from the list or type your own. {plan?.maxWorkspaces ? `${plan.name} allows up to ${plan.maxWorkspaces}.` : 'Unlimited on this plan.'}</span>
+          <span className="small muted">Pick from the list or type your own name, e.g. Course or Software, and press Enter. You can add or rename them later from the company&apos;s profile. {plan?.maxWorkspaces ? `${plan.name} allows up to ${plan.maxWorkspaces}.` : 'Unlimited on this plan.'}</span>
         </div>
         <div className="grid cols-2">
           <div className="field"><label>Admin name</label><input className="input" value={f.adminName} onChange={set('adminName')} required /></div>

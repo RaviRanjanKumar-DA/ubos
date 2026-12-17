@@ -7,6 +7,7 @@ import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { eligibleOwners } from '../common/lead-ops';
 import { controller, param } from '../http/router';
+import { assertLineNameFree, assertLineRoom, LineName } from './workspaces.controller';
 
 const Name = z.string().trim().min(2).max(60);
 const Stage = z.object({
@@ -45,7 +46,7 @@ const Assignment = z.object({
   userIds: z.array(z.string().uuid()).max(100),
   sticky: z.boolean(),
 });
-const WorkspacePatch = z.object({ name: Name.optional(), isArchived: z.boolean().optional() });
+const WorkspacePatch = z.object({ name: LineName.optional(), isArchived: z.boolean().optional() });
 
 /** Pipelines & stages, custom lead fields, lead sources and lost reasons of one workspace (business line). */
 export class WorkspaceSettingsController {
@@ -93,9 +94,12 @@ export class WorkspaceSettingsController {
     return this.db.tenant(async (tx) => {
       const ws = await tx.workspace.findUnique({ where: { id } });
       if (!ws) throw new NotFoundException({ code: 'WORKSPACE_NOT_FOUND', message: 'Workspace not found' });
-      if (input.isArchived === true && (await tx.workspace.count({ where: { isArchived: false } })) <= 1) {
-        throw new ForbiddenException({ code: 'LAST_WORKSPACE', message: 'An organization needs at least one active workspace' });
+      if (input.isArchived === true && !ws.isArchived && (await tx.workspace.count({ where: { isArchived: false } })) <= 1) {
+        throw new ForbiddenException({ code: 'LAST_WORKSPACE', message: 'An organization needs at least one active business line' });
       }
+      // Restoring counts against the plan's limit just like adding a new one.
+      if (input.isArchived === false && ws.isArchived) await assertLineRoom(tx);
+      if (input.name !== undefined && input.name !== ws.name) await assertLineNameFree(tx, input.name, id);
       await tx.workspace.update({ where: { id }, data: input });
       await this.db.audit(tx, {
         entity: 'workspace', entityId: id, action: input.isArchived === undefined ? 'workspace.updated' : input.isArchived ? 'workspace.archived' : 'workspace.restored',

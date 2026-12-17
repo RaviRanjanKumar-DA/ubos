@@ -29,6 +29,7 @@
     "verify:auth": "node scripts/verify-auth.mjs",
     "verify:users": "node scripts/verify-users.mjs",
     "verify:settings": "node scripts/verify-workspace-settings.mjs",
+    "verify:lines": "node scripts/verify-business-lines.mjs",
     "verify:customers": "node scripts/verify-customers.mjs",
     "verify:leadwork": "node scripts/verify-leadwork.mjs",
     "verify:admin": "node scripts/verify-settings-admin.mjs",
