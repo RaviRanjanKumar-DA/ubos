@@ -111,7 +111,7 @@
   "devDependencies": {
     "chrome-launcher": "^1.2.0",
     "esbuild": "0.28.2",
-    "lighthouse": "^12.8.0",
+    "lighthouse": "~13.8.0",
     "prisma": "6.19.3",
     "tsx": "4.23.15"
   },
@@ -131,5 +131,10 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "resolutions": {
+    "effect@npm:3.21.0": "^3.22.6",
+    "deepmerge-ts@npm:7.1.5": "^8.0.2",
+    "postcss@npm:8.4.31": "^8.5.35"
   }
 }
