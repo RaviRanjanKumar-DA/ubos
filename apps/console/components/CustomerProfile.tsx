@@ -7,6 +7,7 @@ import { Badge, Message } from '@ubos/ui/kit';
 import { BUCKETS, istDate } from '../lib/owner';
 import type { LicenceRow } from './Licences';
 import { invoiceUrl } from '../lib/paths';
+import { TenantLines } from './TenantLines';
 
 interface Detail {
   id: string; name: string; slug: string; status: string; industry: string | null; isInternal: boolean; createdAt: string; signedUpVia: string;
@@ -51,7 +52,7 @@ export function CustomerProfile({ id, onClose, onSaved }: { id: string; onClose:
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="m-0">{d.name} {d.isInternal && <Badge>Your company</Badge>}</h2>
-              <div className="small muted">{d.slug} · since {istDate(d.createdAt)} · {d.signedUpVia === 'self_serve' ? 'signed up online' : 'onboarded by you'} · {d.users} active users · {d.workspaces} workspaces</div>
+              <div className="small muted">{d.slug} · since {istDate(d.createdAt)} · {d.signedUpVia === 'self_serve' ? 'signed up online' : 'onboarded by you'} · {d.users} active users · {d.workspaces} business lines</div>
             </div>
             <button className="btn ghost sm" onClick={onClose}>Close</button>
           </div>
@@ -83,6 +84,7 @@ export function CustomerProfile({ id, onClose, onSaved }: { id: string; onClose:
             <Message kind={msg?.kind}>{msg?.text}</Message>
             <div className="row end"><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button></div>
           </form>
+          <TenantLines tenantId={d.id} onChanged={() => { load(); onSaved(); }} />
           {d.admins.length > 0 && <p className="small mt-3"><b>Billing admins:</b> {d.admins.map((a) => `${a.name}${a.email ? ` (${a.email})` : ''}`).join(', ')}</p>}
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             <div>

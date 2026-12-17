@@ -82,10 +82,35 @@ export const DEFAULT_DISPOSITIONS: [string, string, boolean][] = [
   ['switched_off', 'Switched off / Not reachable', false], ['wrong_number', 'Wrong number', false],
 ];
 
+/**
+ * A slug for a new business line that is free in this organization. Names in other scripts (e.g. "कोर्स") give an
+ * empty slug, and two names can give the same one ("Course" and "course!"), so a number is added when needed.
+ * The slug never changes after creation, so renaming a business line does not break anything that points to it.
+ */
+export async function freeWorkspaceSlug(tx: Tx, tenantId: string, name: string) {
+  const base = slugify(name) || 'line';
+  const rows = await tx.workspace.findMany({ where: { tenantId, slug: { startsWith: base.slice(0, 36) } }, select: { slug: true } });
+  const taken = new Set(rows.map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) {
+    const s = `${base.slice(0, 36)}-${i}`;
+    if (!taken.has(s)) return s;
+  }
+}
+
+/** True when another business line of this organization (archived ones too) already has this name, ignoring case. */
+export async function workspaceNameTaken(tx: Tx, tenantId: string, name: string, exceptId?: string) {
+  const hit = await tx.workspace.findFirst({
+    where: { tenantId, name: { equals: name.trim(), mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { id: true },
+  });
+  return !!hit;
+}
+
 /** Creates a workspace with its pipelines, stages, lead sources and lost reasons inside an existing tenant. */
 export async function createWorkspace(tx: Tx, tenantId: string, w: WorkspaceInput) {
   const workspace = await tx.workspace.create({
-    data: { tenantId, name: w.name, slug: slugify(w.name), template: w.template },
+    data: { tenantId, name: w.name.trim(), slug: await freeWorkspaceSlug(tx, tenantId, w.name), template: w.template },
   });
   await tx.workspaceOption.createMany({
     data: [

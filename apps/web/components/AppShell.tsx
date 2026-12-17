@@ -127,7 +127,7 @@ const NAV: NavGroup[] = [
   ] },
   { id: 'org', title: 'Organization', startClosed: true, items: [
     { href: '/app/setup', label: 'Setup Guide', icon: 'checklist', perm: 'org.workspace.manage' },
-    { href: '/app/workspaces', label: 'Workspaces', icon: 'workspaces', perm: 'org.workspace.view' },
+    { href: '/app/workspaces', label: 'Business lines', icon: 'workspaces', perm: 'org.workspace.view' },
     { href: '/app/users', label: 'Users', icon: 'leads', perm: 'org.user.view' },
     { href: '/app/roles', label: 'Roles & Permissions', icon: 'audit', perm: 'org.user.view' },
     { href: '/app/org', label: 'Org Structure', icon: 'tenants', perm: 'org.user.view' },
@@ -251,6 +251,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     load();
   }, [load]);
 
+  // A business line was added, renamed or archived: refresh the switcher at the top.
+  useEffect(() => {
+    const again = () => { load(); };
+    window.addEventListener('ubos:workspaces-changed', again);
+    return () => window.removeEventListener('ubos:workspaces-changed', again);
+  }, [load]);
+
   useEffect(() => { setNavOpen(readNav()); }, []);
 
   // Ctrl+K (Cmd+K on a Mac) opens search from anywhere.
@@ -352,6 +359,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {!hasOrgRole && !me.currentWorkspaceId && <option value="">{t('Select a workspace…')}</option>}
                 {me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
+              {me.permissions['org.workspace.manage'] === 'ORGANIZATION' && (
+                <Link href="/app/workspaces" className="btn ghost sm flex-none" aria-label={t('Add or rename business lines')} title={t('Add or rename business lines')}><Icon name="edit" /></Link>
+              )}
             </div>
             <button className="search-btn" onClick={() => setSearching(true)} aria-label={t('Search')}>
               <Icon name="search" /><span>{t('Search leads, customers or pages')}</span><kbd>Ctrl K</kbd>

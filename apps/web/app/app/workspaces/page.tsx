@@ -6,70 +6,66 @@ import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { LANGUAGES, SCREEN_LANGUAGES } from '@ubos/shared';
 import type { CurrencyInfo } from '@/lib/money';
+import { t } from '@/lib/i18n';
+import { BusinessLinesEditor, type EditableLine, type LineRoomInfo } from '@ubos/ui/BusinessLinesEditor';
 
-interface Workspace {
-  id: string;
-  name: string;
+interface Workspace extends EditableLine {
   template: string | null;
   leadCount: number;
-  isArchived: boolean;
   pipelines: { id: string; name: string; stages: { id: string; name: string }[] }[];
 }
-
-const TEMPLATES = ['education', 'real_estate', 'consulting', 'design_services', 'software', 'insurance', 'healthcare', 'other'];
 
 export default function WorkspacesPage() {
   const { me, can, version } = useShell();
   const [list, setList] = useState<Workspace[] | null>(null);
+  const [room, setRoom] = useState<LineRoomInfo | null>(null);
   const [error, setError] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ name: '', template: 'consulting' });
 
-  const load = () => api<Workspace[]>('/api/v1/workspaces').then(setList).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, [version]);
+  const load = () => Promise.all([
+    api<Workspace[]>('/api/v1/workspaces').then(setList),
+    api<LineRoomInfo>('/api/v1/workspaces/room').then(setRoom),
+  ]).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setError('');
-    try {
-      await api('/api/v1/workspaces', { method: 'POST', body: form, noWorkspace: true });
-      setAdding(false);
-      setForm({ name: '', template: 'consulting' });
-      load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed');
-    }
-  }
-
+  // Only organization admins (org.workspace.manage for the whole organization) can add, rename or archive business lines.
   const canManage = me.permissions['org.workspace.manage'] === 'ORGANIZATION';
+  const after = async (p: Promise<unknown>) => { await p; await load(); window.dispatchEvent(new Event('ubos:workspaces-changed')); };
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Workspaces</h1>
-          <div className="muted small">Each business line has its own leads, pipelines and team. Customers are shared across the organization.</div>
+          <h1>{t('Business lines')}</h1>
+          <div className="muted small">{t('Each business line (for example Course or Software) has its own leads, pipelines and team. Customers are shared across the organization.')}</div>
         </div>
-        {canManage && <button className="btn" onClick={() => setAdding(true)}>+ New workspace</button>}
       </div>
       {error && <div className="error">{error}</div>}
-      {me.permissions['org.workspace.manage'] === 'ORGANIZATION' && <OrgLanguage current={me.tenant.defaultLanguage ?? 'en'} />}
-      {me.permissions['org.workspace.manage'] === 'ORGANIZATION' && <OrgCurrencies />}
+      {list && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <b>{canManage ? t('Name your business lines') : t('Your business lines')}</b>
+          {canManage && <div className="small muted" style={{ margin: '2px 0 8px' }}>{t('These names show in the business line switcher at the top. Rename them any time; leads and settings stay as they are.')}</div>}
+          <BusinessLinesEditor
+            t={t}
+            lines={list}
+            room={room}
+            canEdit={canManage}
+            onAdd={(name) => after(api('/api/v1/workspaces', { method: 'POST', body: { name }, noWorkspace: true }))}
+            onRename={(id, name) => after(api(`/api/v1/workspaces/${id}`, { method: 'PATCH', body: { name }, noWorkspace: true }))}
+            onArchive={(id, isArchived) => after(api(`/api/v1/workspaces/${id}`, { method: 'PATCH', body: { isArchived }, noWorkspace: true }))}
+            extra={(w) => (!w.isArchived ? <Link className="btn sm outline" href={`/app/workspaces/${w.id}`}>{t('Settings')}</Link> : null)}
+          />
+        </div>
+      )}
+      {canManage && <OrgLanguage current={me.tenant.defaultLanguage ?? 'en'} />}
+      {canManage && <OrgCurrencies />}
       <div className="grid cols-3">
-        {list?.map((w) => (
-          <div className="card" key={w.id} style={w.isArchived ? { opacity: 0.6 } : undefined}>
+        {list?.filter((w) => !w.isArchived).map((w) => (
+          <div className="card" key={w.id}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
-              <h2 style={{ margin: 0 }}>{w.name} {w.isArchived && <span className="badge grey">Archived</span>}</h2>
-              <div className="row" style={{ gap: 6 }}>
-                <span className="badge grey">{w.leadCount} leads</span>
-                {w.isArchived ? (
-                  <button className="btn sm outline" onClick={() => api(`/api/v1/workspaces/${w.id}`, { method: 'PATCH', body: { isArchived: false }, noWorkspace: true }).then(load).catch((e) => setError(e.message))}>Restore</button>
-                ) : (
-                  <Link className="btn sm outline" href={`/app/workspaces/${w.id}`}>Settings</Link>
-                )}
-              </div>
+              <h2 style={{ margin: 0 }}>{w.name}</h2>
+              <span className="badge grey">{w.leadCount} {t('leads')}</span>
             </div>
-            <div className="small muted" style={{ margin: '4px 0 10px' }}>Template: {w.template ?? '—'}</div>
+            <div className="small muted" style={{ margin: '4px 0 10px' }}>{t('Template')}: {w.template ?? '—'}</div>
             {w.pipelines.map((p) => (
               <div key={p.id} style={{ marginBottom: 8 }}>
                 <div className="small" style={{ fontWeight: 600 }}>{p.name} pipeline</div>
@@ -81,27 +77,7 @@ export default function WorkspacesPage() {
           </div>
         ))}
       </div>
-      {!can('org.workspace.view') && <div className="empty">You do not have access to workspaces.</div>}
-
-      {adding && (
-        <div className="modal-bg" onClick={() => setAdding(false)}>
-          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={create}>
-            <h2>New workspace (business line)</h2>
-            <div className="field"><label>Name</label><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Numerology Courses" required /></div>
-            <div className="field">
-              <label>Industry template</label>
-              <select className="input" value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })}>
-                {TEMPLATES.map((t) => <option key={t}>{t}</option>)}
-              </select>
-            </div>
-            <p className="small muted">A default "Sales" pipeline with standard stages is created; you can customise it later.</p>
-            <div className="row end">
-              <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>
-              <button className="btn">Create</button>
-            </div>
-          </form>
-        </div>
-      )}
+      {!can('org.workspace.view') && <div className="empty">{t('You do not have access to business lines.')}</div>}
     </>
   );
 }
