@@ -6,6 +6,7 @@ import { DEMO_URL } from '@/lib/site';
 import { JsonLd } from '@/components/JsonLd';
 import { orgSchema, websiteSchema } from '@/lib/seo';
 import { LogoMark } from '@/components/Logo';
+import { SiteVisit } from '@/components/SiteVisit';
 
 /** The public website: header with Features and Industries menus, and the footer. Sign-in lives on the app address. */
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
@@ -13,6 +14,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="s-root">
       <JsonLd data={[orgSchema(), websiteSchema()]} />
+      <SiteVisit />
       <header className="s-head">
         <div className="s-wrap s-head-in">
           <Link href="/" className="s-logo" aria-label="UBOS home"><LogoMark tone="light" size={36} className="logo" /> <span className="ubos-word">UBOS</span></Link>

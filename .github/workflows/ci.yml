@@ -119,6 +119,8 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:owner
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:salesleads
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:abtests
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:journeys

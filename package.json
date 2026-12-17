@@ -95,6 +95,7 @@
     "verify:incentives": "node scripts/verify-incentives.mjs",
     "verify:abtests": "node scripts/verify-abtests.mjs",
     "verify:owner": "node scripts/verify-owner.mjs",
+    "verify:salesleads": "node scripts/verify-sales-leads.mjs",
     "verify:journeys": "node scripts/verify-journeys.mjs",
     "verify:sandbox": "node scripts/verify-sandbox.mjs",
     "verify:marketplace": "node scripts/verify-marketplace.mjs",
