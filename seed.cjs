@@ -1980,7 +1980,7 @@ var require_permissions = __commonJS({
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
-      "module.crm": "CRM: customers, leads, follow-ups",
+      "module.crm": "Leads & Sales: leads, customers, follow-up tasks, quotes, orders",
       "module.workspaces": "Multiple workspaces (business lines)",
       "module.integrations": "Integrations Hub",
       "module.telephony": "Cloud calling (IVR providers: CallerDesk, Exotel, Knowlarity \u2026)",
@@ -1991,7 +1991,14 @@ var require_permissions = __commonJS({
       "module.hrms": "HRMS, payroll, assets",
       "module.finance": "Finance, collections, incentives",
       "module.audit_explorer": "Audit explorer",
-      "module.ai": "AI Suite"
+      "module.ai": "AI assistant and AI agents",
+      "module.followups": "Follow-ups & calling: calls, call campaigns, dialer, SMS & email",
+      "module.marketing": "Marketing: email campaigns, landing pages, website visitors, source ROI",
+      "module.inventory": "Inventory: stock, locations, stock moves",
+      "module.projects": "Projects & timesheets",
+      "module.field": "Field sales: visits, beat plans",
+      "module.events": "Events, workshops and class videos",
+      "module.partners": "Partners & dealers"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2001,13 +2008,13 @@ var require_permissions = __commonJS({
       "crm.lead.export": "module.crm",
       "privacy.manage": "module.crm",
       "portal.manage": "module.crm",
-      "ai.manage": "module.crm",
-      "ai.agent.manage": "module.crm",
-      "ai.agent.use": "module.crm",
-      "events.manage": "module.crm",
-      "events.checkin": "module.crm",
-      "field.work": "module.crm",
-      "field.manage": "module.crm",
+      "ai.manage": "module.ai",
+      "ai.agent.manage": "module.ai",
+      "ai.agent.use": "module.ai",
+      "events.manage": "module.events",
+      "events.checkin": "module.events",
+      "field.work": "module.field",
+      "field.manage": "module.field",
       "crm.lead.delete": "module.crm",
       "crm.lead.import": "module.crm",
       "crm.customer.view": "module.crm",
@@ -2018,19 +2025,19 @@ var require_permissions = __commonJS({
       "crm.order.view": "module.crm",
       "crm.order.manage": "module.crm",
       "crm.order.dispatch": "module.crm",
-      "inventory.view": "module.crm",
-      "inventory.manage": "module.crm",
-      "project.view": "module.crm",
-      "project.manage": "module.crm",
-      "project.time.log": "module.crm",
-      "project.time.approve": "module.crm",
+      "inventory.view": "module.inventory",
+      "inventory.manage": "module.inventory",
+      "project.view": "module.projects",
+      "project.manage": "module.projects",
+      "project.time.log": "module.projects",
+      "project.time.approve": "module.projects",
       "crm.form.manage": "module.crm",
-      "crm.call.recording": "module.crm",
+      "crm.call.recording": "module.followups",
       "crm.automation.manage": "module.workflows",
-      "crm.campaign.manage": "module.crm",
+      "crm.campaign.manage": "module.followups",
       "crm.list.manage": "module.crm",
       "crm.contract.manage": "module.crm",
-      "marketing.manage": "module.crm",
+      "marketing.manage": "module.marketing",
       "crm.booking.manage": "module.crm",
       "crm.access.view": "module.crm",
       "crm.access.manage": "module.crm",
@@ -2062,8 +2069,8 @@ var require_permissions = __commonJS({
       "support.ticket.work": "module.support",
       "support.ticket.assign": "module.support",
       "support.manage": "module.support",
-      "crm.message.send": "module.crm",
-      "crm.message.manage": "module.crm",
+      "crm.message.send": "module.followups",
+      "crm.message.manage": "module.followups",
       "crm.whatsapp.chat": "module.whatsapp",
       "crm.whatsapp.broadcast": "module.whatsapp",
       "integrations.developer": "module.integrations",
@@ -2078,8 +2085,8 @@ var require_permissions = __commonJS({
       "custom.record.view": "module.crm",
       "custom.record.edit": "module.crm",
       "custom.record.delete": "module.crm",
-      "partner.view": "module.crm",
-      "partner.manage": "module.crm"
+      "partner.view": "module.partners",
+      "partner.manage": "module.partners"
     };
     var all = (scope) => exports2.PERMISSION_KEYS.map((key) => ({ key, scope }));
     exports2.ROLE_TEMPLATES = [
@@ -8461,6 +8468,170 @@ ${textToHtmlBlocks(o.text)}
   }
 });
 
+// packages/shared/dist/licence-modules.js
+var require_licence_modules = __commonJS({
+  "packages/shared/dist/licence-modules.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
+    exports2.modulesOn = modulesOn;
+    exports2.normaliseModules = normaliseModules;
+    exports2.moduleEntitlements = moduleEntitlements;
+    exports2.cleanModulePrices = cleanModulePrices;
+    exports2.cleanModuleTiers = cleanModuleTiers;
+    exports2.moduleTierPct = moduleTierPct;
+    exports2.moduleQuote = moduleQuote;
+    exports2.moduleMonthlyPaise = moduleMonthlyPaise;
+    exports2.modulesLabel = modulesLabel;
+    var permissions_1 = require_permissions();
+    exports2.LICENCE_MODULES = [
+      {
+        key: "sales",
+        label: "Leads & Sales",
+        required: true,
+        features: ["module.crm"],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, incentives, follow-up tasks"
+      },
+      {
+        key: "followups",
+        label: "Follow-ups & Calling",
+        features: ["module.followups", "module.telephony", "module.sim_calling", "module.whatsapp"],
+        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot"
+      },
+      {
+        key: "marketing",
+        label: "Marketing",
+        features: ["module.marketing"],
+        description: "Email campaigns, landing pages, website visitors, source ROI"
+      },
+      {
+        key: "support",
+        label: "Help desk",
+        features: ["module.support"],
+        description: "Tickets, knowledge base, public help centre"
+      },
+      {
+        key: "finance",
+        label: "Accounts & Finance",
+        features: ["module.finance", "module.inventory"],
+        description: "Invoices, collections, expenses, profit & loss, accounting sync, inventory"
+      },
+      {
+        key: "hr",
+        label: "HR & Payroll",
+        features: ["module.hrms"],
+        description: "Employees, attendance, leave, assets, payroll, payslips"
+      },
+      {
+        key: "projects",
+        label: "Projects & Timesheet",
+        features: ["module.projects"],
+        description: "Projects, tasks, milestones, timesheets"
+      },
+      {
+        key: "field",
+        label: "Field sales",
+        features: ["module.field"],
+        description: "Field visits, beat plans, check-in at customers"
+      },
+      {
+        key: "events",
+        label: "Events & courses",
+        features: ["module.events"],
+        description: "Workshops and events, registrations, class videos"
+      },
+      {
+        key: "partners",
+        label: "Partners & dealers",
+        features: ["module.partners"],
+        description: "Partners, dealer portal, commissions"
+      },
+      {
+        key: "automation",
+        label: "Automation & Apps",
+        features: ["module.workflows", "module.integrations"],
+        description: "Workflows, rules & sequences, webhooks & API, apps and marketplace"
+      },
+      {
+        key: "ai",
+        label: "AI",
+        features: ["module.ai"],
+        description: "AI assistant and AI agents"
+      }
+    ];
+    exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES.map((m) => m.key);
+    exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => m.features));
+    function modulesOn(features) {
+      const set = new Set(features);
+      return exports2.LICENCE_MODULES.filter((m) => m.features.every((f) => set.has(f))).map((m) => m.key);
+    }
+    function normaliseModules(keys) {
+      const set = new Set(keys);
+      return exports2.LICENCE_MODULES.filter((m) => m.required || set.has(m.key)).map((m) => m.key);
+    }
+    function moduleEntitlements(keys) {
+      const on = new Set(normaliseModules(keys));
+      const out = /* @__PURE__ */ new Map();
+      for (const m of exports2.LICENCE_MODULES)
+        for (const f of m.features)
+          out.set(f, (out.get(f) ?? false) || on.has(m.key));
+      return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
+    }
+    exports2.MAX_MODULE_PRICE_PAISE = 1e7;
+    function cleanModulePrices(raw) {
+      const out = {};
+      if (!raw || typeof raw !== "object")
+        return out;
+      for (const k of exports2.LICENCE_MODULE_KEYS) {
+        const v = raw[k];
+        if (typeof v === "number" && Number.isFinite(v))
+          out[k] = Math.max(0, Math.min(exports2.MAX_MODULE_PRICE_PAISE, Math.round(v)));
+      }
+      return out;
+    }
+    exports2.MAX_MODULE_TIER_PCT = 90;
+    function cleanModuleTiers(raw) {
+      if (!Array.isArray(raw))
+        return [];
+      const by = /* @__PURE__ */ new Map();
+      for (const t of raw.slice(0, exports2.LICENCE_MODULES.length)) {
+        if (!t || typeof t !== "object")
+          continue;
+        const min = Math.round(Number(t.minModules));
+        const pct = Math.round(Number(t.discountPct));
+        if (min >= 2 && min <= exports2.LICENCE_MODULES.length && pct >= 1 && pct <= exports2.MAX_MODULE_TIER_PCT)
+          by.set(min, pct);
+      }
+      return [...by].sort((a, b) => a[0] - b[0]).map(([minModules, discountPct]) => ({ minModules, discountPct }));
+    }
+    function moduleTierPct(count, tiers) {
+      return tiers.filter((t) => count >= t.minModules).reduce((best, t) => Math.max(best, t.discountPct), 0);
+    }
+    function moduleQuote(fullMonthlyPaise, chosen, prices, tiers = []) {
+      const keys = normaliseModules(chosen);
+      const full = { sumPaise: fullMonthlyPaise, discountPct: 0, discountPaise: 0, monthlyPaise: fullMonthlyPaise, capped: false };
+      if (keys.length === exports2.LICENCE_MODULES.length)
+        return full;
+      if (!exports2.LICENCE_MODULE_KEYS.some((k) => typeof prices[k] === "number"))
+        return full;
+      const sum = keys.reduce((n, k) => n + (prices[k] ?? 0), 0);
+      const discountPct = moduleTierPct(keys.length, tiers);
+      const discountPaise = Math.round(sum * discountPct / 100);
+      const after = Math.max(0, sum - discountPaise);
+      return { sumPaise: sum, discountPct, discountPaise, monthlyPaise: Math.min(fullMonthlyPaise, after), capped: after > fullMonthlyPaise };
+    }
+    function moduleMonthlyPaise(fullMonthlyPaise, chosen, prices, tiers = []) {
+      return moduleQuote(fullMonthlyPaise, chosen, prices, tiers).monthlyPaise;
+    }
+    function modulesLabel(keys) {
+      const on = new Set(normaliseModules(keys));
+      return exports2.LICENCE_MODULES.filter((m) => on.has(m.key)).map((m) => m.label).join(" + ");
+    }
+    var isFeatureKey = (k) => Object.prototype.hasOwnProperty.call(permissions_1.FEATURES, k);
+    exports2.isFeatureKey = isFeatureKey;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -8543,6 +8714,7 @@ var require_dist = __commonJS({
     __exportStar(require_dialer(), exports2);
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
+    __exportStar(require_licence_modules(), exports2);
   }
 });
 
@@ -8804,6 +8976,7 @@ var MODELS = new Map(import_client3.Prisma.dmmf.datamodel.models.map((m) => [m.n
 // packages/database/prisma/seed.ts
 var DEV_PASSWORD = process.env.SEED_PASSWORD || "Ubos@2026dev";
 var prisma = createPrismaClient();
+var SPLIT = ["module.followups", "module.marketing", "module.inventory", "module.projects", "module.field", "module.events", "module.partners", "module.ai"];
 var PLANS = [
   {
     code: "starter",
@@ -8813,7 +8986,7 @@ var PLANS = [
     storage: 5,
     ai: 0,
     recordings: 30,
-    features: ["module.crm", "module.integrations", "module.sim_calling"]
+    features: ["module.crm", "module.integrations", "module.sim_calling", ...SPLIT]
   },
   {
     code: "growth",
@@ -8823,7 +8996,7 @@ var PLANS = [
     storage: 10,
     ai: 50,
     recordings: 90,
-    features: ["module.crm", "module.integrations", "module.workspaces", "module.telephony", "module.sim_calling", "module.whatsapp", "module.workflows", "module.support"]
+    features: ["module.crm", "module.integrations", "module.workspaces", "module.telephony", "module.sim_calling", "module.whatsapp", "module.workflows", "module.support", ...SPLIT]
   },
   {
     code: "business",
@@ -8833,7 +9006,7 @@ var PLANS = [
     storage: 20,
     ai: 100,
     recordings: 180,
-    features: ["module.crm", "module.integrations", "module.workspaces", "module.telephony", "module.sim_calling", "module.whatsapp", "module.workflows", "module.support", "module.hrms", "module.finance", "module.audit_explorer"]
+    features: ["module.crm", "module.integrations", "module.workspaces", "module.telephony", "module.sim_calling", "module.whatsapp", "module.workflows", "module.support", "module.hrms", "module.finance", "module.audit_explorer", ...SPLIT]
   },
   {
     code: "enterprise",

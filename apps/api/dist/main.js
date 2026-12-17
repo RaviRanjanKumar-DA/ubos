@@ -2416,7 +2416,7 @@ var require_permissions = __commonJS({
     ];
     exports2.ADMIN_ROLE = "Organization Admin";
     exports2.FEATURES = {
-      "module.crm": "CRM: customers, leads, follow-ups",
+      "module.crm": "Leads & Sales: leads, customers, follow-up tasks, quotes, orders",
       "module.workspaces": "Multiple workspaces (business lines)",
       "module.integrations": "Integrations Hub",
       "module.telephony": "Cloud calling (IVR providers: CallerDesk, Exotel, Knowlarity \u2026)",
@@ -2427,7 +2427,14 @@ var require_permissions = __commonJS({
       "module.hrms": "HRMS, payroll, assets",
       "module.finance": "Finance, collections, incentives",
       "module.audit_explorer": "Audit explorer",
-      "module.ai": "AI Suite"
+      "module.ai": "AI assistant and AI agents",
+      "module.followups": "Follow-ups & calling: calls, call campaigns, dialer, SMS & email",
+      "module.marketing": "Marketing: email campaigns, landing pages, website visitors, source ROI",
+      "module.inventory": "Inventory: stock, locations, stock moves",
+      "module.projects": "Projects & timesheets",
+      "module.field": "Field sales: visits, beat plans",
+      "module.events": "Events, workshops and class videos",
+      "module.partners": "Partners & dealers"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2437,13 +2444,13 @@ var require_permissions = __commonJS({
       "crm.lead.export": "module.crm",
       "privacy.manage": "module.crm",
       "portal.manage": "module.crm",
-      "ai.manage": "module.crm",
-      "ai.agent.manage": "module.crm",
-      "ai.agent.use": "module.crm",
-      "events.manage": "module.crm",
-      "events.checkin": "module.crm",
-      "field.work": "module.crm",
-      "field.manage": "module.crm",
+      "ai.manage": "module.ai",
+      "ai.agent.manage": "module.ai",
+      "ai.agent.use": "module.ai",
+      "events.manage": "module.events",
+      "events.checkin": "module.events",
+      "field.work": "module.field",
+      "field.manage": "module.field",
       "crm.lead.delete": "module.crm",
       "crm.lead.import": "module.crm",
       "crm.customer.view": "module.crm",
@@ -2454,19 +2461,19 @@ var require_permissions = __commonJS({
       "crm.order.view": "module.crm",
       "crm.order.manage": "module.crm",
       "crm.order.dispatch": "module.crm",
-      "inventory.view": "module.crm",
-      "inventory.manage": "module.crm",
-      "project.view": "module.crm",
-      "project.manage": "module.crm",
-      "project.time.log": "module.crm",
-      "project.time.approve": "module.crm",
+      "inventory.view": "module.inventory",
+      "inventory.manage": "module.inventory",
+      "project.view": "module.projects",
+      "project.manage": "module.projects",
+      "project.time.log": "module.projects",
+      "project.time.approve": "module.projects",
       "crm.form.manage": "module.crm",
-      "crm.call.recording": "module.crm",
+      "crm.call.recording": "module.followups",
       "crm.automation.manage": "module.workflows",
-      "crm.campaign.manage": "module.crm",
+      "crm.campaign.manage": "module.followups",
       "crm.list.manage": "module.crm",
       "crm.contract.manage": "module.crm",
-      "marketing.manage": "module.crm",
+      "marketing.manage": "module.marketing",
       "crm.booking.manage": "module.crm",
       "crm.access.view": "module.crm",
       "crm.access.manage": "module.crm",
@@ -2498,8 +2505,8 @@ var require_permissions = __commonJS({
       "support.ticket.work": "module.support",
       "support.ticket.assign": "module.support",
       "support.manage": "module.support",
-      "crm.message.send": "module.crm",
-      "crm.message.manage": "module.crm",
+      "crm.message.send": "module.followups",
+      "crm.message.manage": "module.followups",
       "crm.whatsapp.chat": "module.whatsapp",
       "crm.whatsapp.broadcast": "module.whatsapp",
       "integrations.developer": "module.integrations",
@@ -2514,8 +2521,8 @@ var require_permissions = __commonJS({
       "custom.record.view": "module.crm",
       "custom.record.edit": "module.crm",
       "custom.record.delete": "module.crm",
-      "partner.view": "module.crm",
-      "partner.manage": "module.crm"
+      "partner.view": "module.partners",
+      "partner.manage": "module.partners"
     };
     var all = (scope) => exports2.PERMISSION_KEYS.map((key) => ({ key, scope }));
     exports2.ROLE_TEMPLATES = [
@@ -8897,6 +8904,170 @@ ${textToHtmlBlocks(o.text)}
   }
 });
 
+// packages/shared/dist/licence-modules.js
+var require_licence_modules = __commonJS({
+  "packages/shared/dist/licence-modules.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
+    exports2.modulesOn = modulesOn;
+    exports2.normaliseModules = normaliseModules;
+    exports2.moduleEntitlements = moduleEntitlements;
+    exports2.cleanModulePrices = cleanModulePrices;
+    exports2.cleanModuleTiers = cleanModuleTiers;
+    exports2.moduleTierPct = moduleTierPct;
+    exports2.moduleQuote = moduleQuote;
+    exports2.moduleMonthlyPaise = moduleMonthlyPaise;
+    exports2.modulesLabel = modulesLabel;
+    var permissions_1 = require_permissions();
+    exports2.LICENCE_MODULES = [
+      {
+        key: "sales",
+        label: "Leads & Sales",
+        required: true,
+        features: ["module.crm"],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, incentives, follow-up tasks"
+      },
+      {
+        key: "followups",
+        label: "Follow-ups & Calling",
+        features: ["module.followups", "module.telephony", "module.sim_calling", "module.whatsapp"],
+        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot"
+      },
+      {
+        key: "marketing",
+        label: "Marketing",
+        features: ["module.marketing"],
+        description: "Email campaigns, landing pages, website visitors, source ROI"
+      },
+      {
+        key: "support",
+        label: "Help desk",
+        features: ["module.support"],
+        description: "Tickets, knowledge base, public help centre"
+      },
+      {
+        key: "finance",
+        label: "Accounts & Finance",
+        features: ["module.finance", "module.inventory"],
+        description: "Invoices, collections, expenses, profit & loss, accounting sync, inventory"
+      },
+      {
+        key: "hr",
+        label: "HR & Payroll",
+        features: ["module.hrms"],
+        description: "Employees, attendance, leave, assets, payroll, payslips"
+      },
+      {
+        key: "projects",
+        label: "Projects & Timesheet",
+        features: ["module.projects"],
+        description: "Projects, tasks, milestones, timesheets"
+      },
+      {
+        key: "field",
+        label: "Field sales",
+        features: ["module.field"],
+        description: "Field visits, beat plans, check-in at customers"
+      },
+      {
+        key: "events",
+        label: "Events & courses",
+        features: ["module.events"],
+        description: "Workshops and events, registrations, class videos"
+      },
+      {
+        key: "partners",
+        label: "Partners & dealers",
+        features: ["module.partners"],
+        description: "Partners, dealer portal, commissions"
+      },
+      {
+        key: "automation",
+        label: "Automation & Apps",
+        features: ["module.workflows", "module.integrations"],
+        description: "Workflows, rules & sequences, webhooks & API, apps and marketplace"
+      },
+      {
+        key: "ai",
+        label: "AI",
+        features: ["module.ai"],
+        description: "AI assistant and AI agents"
+      }
+    ];
+    exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES.map((m) => m.key);
+    exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => m.features));
+    function modulesOn(features) {
+      const set = new Set(features);
+      return exports2.LICENCE_MODULES.filter((m) => m.features.every((f) => set.has(f))).map((m) => m.key);
+    }
+    function normaliseModules(keys) {
+      const set = new Set(keys);
+      return exports2.LICENCE_MODULES.filter((m) => m.required || set.has(m.key)).map((m) => m.key);
+    }
+    function moduleEntitlements(keys) {
+      const on = new Set(normaliseModules(keys));
+      const out = /* @__PURE__ */ new Map();
+      for (const m of exports2.LICENCE_MODULES)
+        for (const f of m.features)
+          out.set(f, (out.get(f) ?? false) || on.has(m.key));
+      return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
+    }
+    exports2.MAX_MODULE_PRICE_PAISE = 1e7;
+    function cleanModulePrices(raw) {
+      const out = {};
+      if (!raw || typeof raw !== "object")
+        return out;
+      for (const k of exports2.LICENCE_MODULE_KEYS) {
+        const v = raw[k];
+        if (typeof v === "number" && Number.isFinite(v))
+          out[k] = Math.max(0, Math.min(exports2.MAX_MODULE_PRICE_PAISE, Math.round(v)));
+      }
+      return out;
+    }
+    exports2.MAX_MODULE_TIER_PCT = 90;
+    function cleanModuleTiers(raw) {
+      if (!Array.isArray(raw))
+        return [];
+      const by = /* @__PURE__ */ new Map();
+      for (const t of raw.slice(0, exports2.LICENCE_MODULES.length)) {
+        if (!t || typeof t !== "object")
+          continue;
+        const min = Math.round(Number(t.minModules));
+        const pct = Math.round(Number(t.discountPct));
+        if (min >= 2 && min <= exports2.LICENCE_MODULES.length && pct >= 1 && pct <= exports2.MAX_MODULE_TIER_PCT)
+          by.set(min, pct);
+      }
+      return [...by].sort((a, b) => a[0] - b[0]).map(([minModules, discountPct]) => ({ minModules, discountPct }));
+    }
+    function moduleTierPct(count, tiers) {
+      return tiers.filter((t) => count >= t.minModules).reduce((best, t) => Math.max(best, t.discountPct), 0);
+    }
+    function moduleQuote(fullMonthlyPaise, chosen, prices, tiers = []) {
+      const keys = normaliseModules(chosen);
+      const full = { sumPaise: fullMonthlyPaise, discountPct: 0, discountPaise: 0, monthlyPaise: fullMonthlyPaise, capped: false };
+      if (keys.length === exports2.LICENCE_MODULES.length)
+        return full;
+      if (!exports2.LICENCE_MODULE_KEYS.some((k) => typeof prices[k] === "number"))
+        return full;
+      const sum = keys.reduce((n, k) => n + (prices[k] ?? 0), 0);
+      const discountPct = moduleTierPct(keys.length, tiers);
+      const discountPaise = Math.round(sum * discountPct / 100);
+      const after = Math.max(0, sum - discountPaise);
+      return { sumPaise: sum, discountPct, discountPaise, monthlyPaise: Math.min(fullMonthlyPaise, after), capped: after > fullMonthlyPaise };
+    }
+    function moduleMonthlyPaise(fullMonthlyPaise, chosen, prices, tiers = []) {
+      return moduleQuote(fullMonthlyPaise, chosen, prices, tiers).monthlyPaise;
+    }
+    function modulesLabel(keys) {
+      const on = new Set(normaliseModules(keys));
+      return exports2.LICENCE_MODULES.filter((m) => on.has(m.key)).map((m) => m.label).join(" + ");
+    }
+    var isFeatureKey = (k) => Object.prototype.hasOwnProperty.call(permissions_1.FEATURES, k);
+    exports2.isFeatureKey = isFeatureKey;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -8979,6 +9150,7 @@ var require_dist = __commonJS({
     __exportStar(require_dialer(), exports2);
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
+    __exportStar(require_licence_modules(), exports2);
   }
 });
 
@@ -45793,12 +45965,14 @@ var require_integration_runtime = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.WebhookDispatcher = exports2.publicFetch = exports2.assertPublicUrl = exports2.IntakeService = exports2.rateLimit = exports2.sha256 = exports2.readConfig = void 0;
     exports2.asTenant = asTenant;
+    exports2.asTenantWith = asTenantWith;
     exports2.sheetCsvUrl = sheetCsvUrl;
     exports2.dueSheetSyncs = dueSheetSyncs;
     var exceptions_12 = require_exceptions();
     var logger_12 = require_logger();
     var crypto_12 = require("crypto");
     var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
     var context_1 = require_context();
     var crypto_2 = require_crypto();
     var lead_intake_1 = require_lead_intake();
@@ -45827,6 +46001,14 @@ var require_integration_runtime = __commonJS({
       const info = { id: t.id, slug: t.slug, name: t.name, status: t.status };
       (0, context_1.ctx)().tenant = info;
       return fn(info);
+    }
+    async function asTenantWith(feature, db, slug, fn) {
+      return asTenant(db, slug, async (t) => {
+        const { features } = await db.tenant((tx) => (0, auth_for_1.tenantFeatures)(tx));
+        if (!features.has(feature))
+          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        return fn(t);
+      });
     }
     var IntakeService = class {
       db;
@@ -47381,7 +47563,7 @@ var require_agents_controller = __commonJS({
       }
     };
     exports2.AiAgentsController = AiAgentsController;
-    exports2.AiAgentsRoutes = (0, router_12.controller)({ prefix: "api/v1/ai-agents", feature: "module.crm", create: (get) => new AiAgentsController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.AiAgentsRoutes = (0, router_12.controller)({ prefix: "api/v1/ai-agents", feature: "module.ai", create: (get) => new AiAgentsController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", { perm: "ai.agent.use" }, () => c.list());
       r.get("people", { perm: "ai.agent.manage" }, (req) => c.people((0, router_12.uuid)((0, router_12.query)(req, "workspaceId"))));
       r.post("", { perm: "ai.agent.manage" }, (req) => c.create(req.body));
@@ -91191,7 +91373,7 @@ Extra points from the salesperson: ${input.notes}` : ""}`, { leadId: input.leadI
       }
     };
     exports2.AiController = AiController;
-    exports2.AiRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new AiController(get(db_service_12.DbService), get(ai_service_1.AiService)) }, (r, c) => {
+    exports2.AiRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.ai", create: (get) => new AiController(get(db_service_12.DbService), get(ai_service_1.AiService)) }, (r, c) => {
       r.get("ai/status", {}, () => c.status());
       r.get("ai/settings", { perm: "ai.manage" }, () => c.settings());
       r.put("ai/settings", { perm: "ai.manage" }, (req) => c.save(req.body));
@@ -92959,7 +93141,7 @@ var require_roi_controller = __commonJS({
       }
     };
     exports2.RoiController = RoiController;
-    exports2.RoiRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new RoiController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.RoiRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.marketing", create: (get) => new RoiController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("roi", { perm: "marketing.manage" }, (req) => c.roi((0, router_12.query)(req)));
       r.get("leads/:id/touches", { perm: "crm.lead.view" }, (req) => c.touches((0, router_12.param)(req, "id")));
       r.get("ad-spend", { perm: "marketing.manage" }, (req) => c.spend((0, router_12.query)(req, "from"), (0, router_12.query)(req, "to")));
@@ -111744,6 +111926,271 @@ var require_flows_controller = __commonJS({
   }
 });
 
+// apps/api/dist/common/setup-guide.js
+var require_setup_guide = __commonJS({
+  "apps/api/dist/common/setup-guide.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.STEP_IDS = exports2.GUIDES = void 0;
+    exports2.setupGuide = setupGuide;
+    var WS = (tab) => (c) => c.workspaceId ? `/app/workspaces/${c.workspaceId}?tab=${tab}` : "/app/workspaces";
+    var hrefs = {
+      lead_fields: WS("fields"),
+      lead_stages: WS("stages"),
+      call_feedback: WS("feedback"),
+      custom_actions: WS("actions"),
+      sop_forms: WS("stages"),
+      assignment_rules: WS("assignment"),
+      lead_reports: WS("fields"),
+      labels: WS("labels")
+    };
+    exports2.GUIDES = [
+      {
+        id: "start",
+        title: "All you need to get started",
+        icon: "\u{1F680}",
+        hint: "The essentials \u2014 your leads, your team, and UBOS set up the way you sell.",
+        cards: [
+          {
+            id: "leads",
+            title: "Set up your leads",
+            hint: "Shape your lead data, pipeline and how new leads land.",
+            tone: "#d5efe9",
+            steps: [
+              { id: "lead_fields", title: "Configure lead fields", level: "basic", done: async (c) => await c.db.leadField.count({ where: { tenantId: c.tenantId, isArchived: false } }) > 0 },
+              { id: "lead_stages", title: "Configure lead stages", level: "basic", done: (c) => c.audit("pipeline.") },
+              { id: "add_lead", title: "Add your first lead manually", level: "basic", href: "/app/leads", done: async (c) => await c.db.lead.count({ where: { tenantId: c.tenantId, importId: null } }) > 0 },
+              { id: "import_leads", title: "Import leads from another CRM (Excel / CSV)", level: "basic", href: "/app/leads/import", done: async (c) => await c.db.leadImport.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "import_history", title: "Import past calls and remarks from another CRM", level: "advanced", phase: "1.5c" }
+            ]
+          },
+          {
+            id: "team",
+            title: "Set up your team",
+            hint: "Add your people and decide who can do what.",
+            tone: "#d6e6fb",
+            steps: [
+              { id: "add_members", title: "Add team members", level: "basic", href: "/app/users", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, isActive: true } }) > 1 },
+              { id: "team_structure", title: "Configure branches, departments and teams", level: "basic", href: "/app/org", done: async (c) => await c.db.team.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "member_access", title: "Configure roles and access", level: "advanced", href: "/app/roles", done: async (c) => await c.audit("role.") || await c.audit("user.roles_changed") },
+              { id: "assignment_rules", title: "Set lead assignment rules", level: "basic", done: (c) => c.audit("workspace.assignment_changed") },
+              { id: "role_dashboards", title: "Share a dashboard with a role and make it their landing page", level: "advanced", href: "/app/dashboard", done: (c) => c.audit("dashboard.shared") }
+            ]
+          },
+          {
+            id: "customise",
+            title: "Customise for your business",
+            hint: "Make UBOS sound and behave the way your team already works.",
+            tone: "#fbe0cf",
+            steps: [
+              { id: "call_feedback", title: "Configure call feedback and lead statuses", level: "basic", done: async (c) => await c.audit("workspace.call_disposition") || await c.audit("workspace.lead_status") },
+              { id: "custom_actions", title: "Configure custom actions", level: "basic", done: async (c) => await c.db.customAction.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "sop_forms", title: "Add stage rules (required details before a stage)", level: "advanced", done: async (c) => await c.db.leadStage.count({ where: { tenantId: c.tenantId, requiredFieldKeys: { isEmpty: false } } }) > 0 },
+              { id: "labels", title: "Configure labels (tags)", level: "advanced", done: async (c) => await c.db.label.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "products", title: "Add your products, packages and price lists", level: "basic", href: "/app/products", done: async (c) => await c.db.package.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "process_templates", title: "Process templates after a sale (steps, owners, payments)", level: "advanced", href: "/app/processes", done: async (c) => await c.db.processTemplate.count({ where: { tenantId: c.tenantId } }) > 0 }
+            ]
+          },
+          {
+            id: "secure",
+            title: "Secure your organization",
+            hint: "Protect sign-ins and keep your licences in order.",
+            tone: "#e3d9f7",
+            steps: [
+              { id: "two_factor", title: "Turn on two-factor sign-in for yourself", level: "basic", href: "/app/security", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, totpEnabled: true } }) > 0 },
+              { id: "security_policy", title: "Review the security policy (2FA by role, IP allow-list, sign-in methods)", level: "advanced", href: "/app/settings/security", done: (c) => c.audit("settings.security_updated") },
+              { id: "licences", title: "Buy licences for your team", level: "basic", href: "/app/billing", done: async (c) => await c.db.subscription.count({ where: { tenantId: c.tenantId, status: "active" } }) > 0 }
+            ]
+          }
+        ]
+      },
+      {
+        id: "calling",
+        title: "Calling & Messaging",
+        icon: "\u{1F4DE}",
+        hint: "Calls, SMS, message templates, calling campaigns and AI call notes.",
+        cards: [
+          { id: "sim", title: "SIM-based calling", hint: "Use your reps' own SIMs \u2014 calls log automatically.", tone: "#d5efe9", steps: [
+            { id: "sim_recording", title: "Configure SIM call recording", level: "basic", phase: "2" },
+            { id: "sim_mode", title: "SIM mode in the mobile app", level: "basic", phase: "2" }
+          ] },
+          { id: "templates", title: "Messaging templates", hint: "Pre-written WhatsApp, SMS and email so reps send in one tap.", tone: "#f7d3dc", steps: [
+            { id: "message_templates", title: "WhatsApp / SMS / email templates", level: "advanced", phase: "2" }
+          ] },
+          { id: "campaigns", title: "Calling campaigns", hint: "Work through a list of leads in a focused calling sprint.", tone: "#f6d0cb", steps: [
+            { id: "campaign_setup", title: "Configure calling campaigns", level: "basic", phase: "2" },
+            { id: "first_campaign", title: "Run your first campaign", level: "basic", phase: "2" }
+          ] },
+          { id: "summariser", title: "Call summariser", hint: "AI listens to calls and writes the notes for you.", tone: "#d6e6fb", steps: [
+            { id: "call_summary", title: "Configure AI call notes", level: "advanced", phase: "4" }
+          ] }
+        ]
+      },
+      {
+        id: "whatsapp",
+        title: "WhatsApp",
+        icon: "\u{1F4AC}",
+        hint: "Sync chats, or set up the WhatsApp Business API for templates and broadcasts.",
+        cards: [
+          { id: "wa_sync", title: "WhatsApp chat sync", hint: "Bring WhatsApp conversations onto the lead journey.", tone: "#cdeed8", steps: [
+            { id: "wa_chat_sync", title: "Connect WhatsApp chat sync", level: "advanced", phase: "2" }
+          ] },
+          { id: "wa_api", title: "WhatsApp Business API", hint: "Official WhatsApp for templates and broadcasts.", tone: "#dfe8d2", steps: [
+            { id: "wa_business", title: "Set up WhatsApp Business API", level: "advanced", phase: "2" },
+            { id: "wa_templates", title: "Configure message templates", level: "basic", phase: "2" },
+            { id: "wa_broadcast", title: "Send your first broadcast", level: "basic", phase: "2" }
+          ] }
+        ]
+      },
+      {
+        id: "ivr",
+        title: "IVR / Cloud Telephony",
+        icon: "\u260E\uFE0F",
+        hint: "Connect a cloud telephony provider; calls and recordings land on the lead.",
+        cards: [
+          { id: "ivr_providers", title: "Connect your IVR provider", hint: "Already using an Indian telephony provider? Plug it in.", tone: "#d6e6fb", steps: [
+            { id: "ivr_callerdesk", title: "Connect CallerDesk", level: "advanced", phase: "2" },
+            { id: "ivr_telecmi", title: "Connect TeleCMI", level: "advanced", phase: "2" },
+            { id: "ivr_tata", title: "Connect Tata Tele Services", level: "advanced", phase: "2" },
+            { id: "ivr_knowlarity", title: "Connect Knowlarity", level: "advanced", phase: "2" },
+            { id: "ivr_mcube", title: "Connect MCube", level: "advanced", phase: "2" },
+            { id: "ivr_maqsam", title: "Connect Maqsam", level: "advanced", phase: "2" }
+          ] }
+        ]
+      },
+      {
+        id: "integrations",
+        title: "Integrations & Lead Sources",
+        icon: "\u{1F50C}",
+        hint: "Plug in the tools that send you leads or take payments.",
+        cards: [
+          { id: "sources", title: "Lead sources", hint: "Wire up the channels that bring in your leads.", tone: "#d5efe9", steps: [
+            { id: "src_forms", title: "Put a web form on your website (or share its link)", level: "basic", href: "/app/forms", done: async (c) => await c.db.leadForm.count({ where: { tenantId: c.tenantId } }) > 0 },
+            { id: "src_sheets", title: "Connect Google Sheets", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["google_sheets"] }, status: "active" } }) > 0 },
+            { id: "src_portals", title: "Connect lead portals (IndiaMART, JustDial)", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["indiamart", "justdial"] }, status: "active" } }) > 0 },
+            { id: "src_website", title: "Send website / app leads by webhook or Zapier, Make, n8n", level: "advanced", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["website_api", "zapier", "make", "n8n", "pabbly", "wordpress"] }, status: "active" } }) > 0 },
+            { id: "src_facebook", title: "Connect Facebook Lead Ads (native)", level: "basic", phase: "2" }
+          ] },
+          { id: "ecommerce", title: "E-commerce", hint: "Sync orders and abandoned carts as leads.", tone: "#e3d9f7", steps: [
+            { id: "shopify", title: "Connect Shopify", level: "basic", phase: "3" },
+            { id: "woocommerce", title: "Connect WooCommerce", level: "basic", phase: "3" }
+          ] },
+          { id: "payments", title: "Payments", hint: "Send payment links and track them on leads.", tone: "#d5efe9", steps: [
+            { id: "razorpay", title: "Connect Razorpay", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: "razorpay", status: "active" } }) > 0 }
+          ] }
+        ]
+      },
+      {
+        id: "automation",
+        title: "Automation & Workflows",
+        icon: "\u26A1",
+        hint: "Flowcharts, schedules, sequences and webhooks.",
+        cards: [
+          { id: "first_automation", title: "Build your first automation", hint: "Pick the right tool for the job.", tone: "#fbe0cf", steps: [
+            { id: "flowchart", title: "Create a flowchart", level: "advanced", phase: "3" },
+            { id: "schedule", title: "Set up a schedule", level: "advanced", phase: "2" },
+            { id: "api_templates", title: "Use API templates", level: "advanced", phase: "3" },
+            { id: "sequence", title: "Build a sequence", level: "advanced", phase: "2" }
+          ] },
+          { id: "webhooks", title: "Webhooks", hint: "Send UBOS events to any system.", tone: "#d6e6fb", steps: [
+            { id: "webhook_setup", title: "Configure webhooks", level: "advanced", href: "/app/developer", done: async (c) => await c.db.webhookSubscription.count({ where: { tenantId: c.tenantId } }) > 0 }
+          ] }
+        ]
+      },
+      {
+        id: "reports",
+        title: "Reports & Analytics",
+        icon: "\u{1F4CA}",
+        hint: "Numbers your team can act on.",
+        cards: [
+          { id: "numbers", title: "Explore your numbers", hint: "The three reports every team should know.", tone: "#cdeed8", steps: [
+            { id: "leaderboard", title: "View the leaderboard (Company overview / Team dashboards)", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.") },
+            { id: "call_reports", title: "Build your own dashboard with call numbers", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.created") },
+            { id: "lead_reports", title: "Set a deal value field for pipeline value & forecasts", level: "basic", done: (c) => c.audit("workspace.value_field_changed") }
+          ] }
+        ]
+      },
+      {
+        id: "data",
+        title: "Move your Data Around",
+        icon: "\u{1F5C2}\uFE0F",
+        hint: "Get data in, out and updated without spreadsheet pain.",
+        cards: [
+          { id: "export", title: "Export data", hint: "Take leads or actions out of UBOS (as your access allows).", tone: "#d5efe9", steps: [
+            { id: "export_leads", title: "Export leads", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.exported") },
+            { id: "export_actions", title: "Export calls, remarks and actions", level: "basic", phase: "1.5c" }
+          ] },
+          { id: "update", title: "Update data", hint: "Bulk-edit leads in the app or through Excel.", tone: "#fbe0cf", steps: [
+            { id: "bulk_edit", title: "Bulk edit leads (in the app)", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.bulk_") },
+            { id: "bulk_excel", title: "Bulk edit leads (Excel)", level: "advanced", phase: "1.5c" }
+          ] }
+        ]
+      },
+      {
+        id: "ai",
+        title: "AI Assistants & Connectors",
+        icon: "\u{1F916}",
+        hint: "Connect Claude, ChatGPT and other AI tools to your CRM.",
+        cards: [
+          { id: "mcp", title: "Connect Claude, ChatGPT & other AI tools", hint: "One connector \u2014 AI tools read and act on UBOS within your permissions.", tone: "#e3d9f7", steps: [
+            { id: "mcp_setup", title: "Configure the AI connector (MCP)", level: "advanced", phase: "4" }
+          ] }
+        ]
+      },
+      {
+        id: "developer",
+        title: "Developer & Advanced",
+        icon: "\u{1F6E0}\uFE0F",
+        hint: "Build on top of UBOS.",
+        cards: [
+          { id: "api", title: "API access", hint: "Programmatic access to your data.", tone: "#d5efe9", steps: [
+            { id: "api_keys", title: "Generate API keys", level: "advanced", href: "/app/developer", done: async (c) => await c.db.apiKey.count({ where: { tenantId: c.tenantId } }) > 0 }
+          ] },
+          { id: "embed", title: "Customise the app", hint: "Embed your own tools inside UBOS.", tone: "#d6e6fb", steps: [
+            { id: "embedded_apps", title: "Add embedded apps & iframes", level: "advanced", phase: "5" }
+          ] }
+        ]
+      }
+    ];
+    exports2.STEP_IDS = new Set(exports2.GUIDES.flatMap((g) => g.cards.flatMap((c) => c.steps.map((s) => s.id))));
+    async function setupGuide(db, tenantId) {
+      const [settings, ws, actions] = await Promise.all([
+        db.organizationSetting.findUnique({ where: { tenantId }, select: { setupSkipped: true } }),
+        db.workspace.findFirst({ where: { tenantId, isArchived: false }, orderBy: { name: "asc" }, select: { id: true } }),
+        db.auditLog.findMany({ where: { tenantId }, distinct: ["action"], select: { action: true } })
+      ]);
+      const seen = actions.map((a) => a.action);
+      const ctx = { db, tenantId, workspaceId: ws?.id ?? null, audit: async (prefix) => seen.some((a) => a.startsWith(prefix)) };
+      const skipped = new Set(settings?.setupSkipped ?? []);
+      const guides = [];
+      for (const g of exports2.GUIDES) {
+        const cards = [];
+        for (const c of g.cards) {
+          const steps = [];
+          for (const s of c.steps) {
+            const available = !!s.done;
+            const done = available ? await s.done(ctx) : false;
+            steps.push({
+              id: s.id,
+              title: s.title,
+              level: s.level,
+              available,
+              done,
+              skipped: !done && skipped.has(s.id),
+              href: available ? s.href ?? hrefs[s.id]?.(ctx) ?? null : null,
+              phase: s.phase ?? null
+            });
+          }
+          cards.push({ id: c.id, title: c.title, hint: c.hint, tone: c.tone, steps, done: steps.filter((x) => x.done || x.skipped).length, total: steps.length });
+        }
+        guides.push({ id: g.id, title: g.title, icon: g.icon, hint: g.hint, cards, done: cards.reduce((n, c) => n + c.done, 0), total: cards.reduce((n, c) => n + c.total, 0) });
+      }
+      const avail = guides.flatMap((g) => g.cards.flatMap((c) => c.steps)).filter((s) => s.available);
+      return { guides, available: { done: avail.filter((s) => s.done || s.skipped).length, total: avail.length } };
+    }
+  }
+});
+
 // apps/api/dist/platform/owner-data.js
 var require_owner_data = __commonJS({
   "apps/api/dist/platform/owner-data.js"(exports2) {
@@ -112080,6 +112527,696 @@ var require_billing_lifecycle = __commonJS({
   }
 });
 
+// apps/api/dist/platform/billing-orders.js
+var require_billing_orders = __commonJS({
+  "apps/api/dist/platform/billing-orders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.billingAdmins = billingAdmins;
+    exports2.applyOrderPaid = applyOrderPaid;
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var billing_controller_1 = require_billing_controller();
+    var billing_lifecycle_1 = require_billing_lifecycle();
+    async function billingAdmins(p, tenantId) {
+      return p.user.findMany({ where: { tenantId, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { id: true, email: true } });
+    }
+    async function issueInvoice(tx, order, subscriptionId, paymentRef) {
+      const s = await (0, billing_lifecycle_1.platformSettings)(tx);
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: order.tenantId } });
+      const now = /* @__PURE__ */ new Date();
+      const fy = (0, shared_1.financialYear)(now);
+      const prefix = s.invoicePrefix || "UB";
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ubos-invoice:${prefix}:${fy}`}))`;
+      const n = await tx.platformInvoice.count({ where: { fy, number: { startsWith: `${prefix}/${fy}/` } } }) + 1;
+      const seller = {
+        name: s.sellerName || "UBOS",
+        gstin: s.sellerGstin ?? null,
+        stateCode: s.sellerStateCode ?? null,
+        address: s.sellerAddress ?? null,
+        email: s.sellerEmail ?? null,
+        tradeName: s.sellerTradeName ?? null,
+        phone: s.sellerPhone ?? null,
+        website: s.sellerWebsite ?? null,
+        pan: s.sellerPan ?? null,
+        cin: s.sellerCin ?? null,
+        bank: s.bankAccountNumber ? { name: s.bankName ?? null, accountName: s.bankAccountName ?? null, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc ?? null } : null,
+        upiId: s.upiId ?? null,
+        terms: s.invoiceTerms ?? null
+      };
+      const buyer = { name: t.billingName || t.name, gstin: t.gstin ?? null, stateCode: t.billingStateCode ?? (t.gstin ? t.gstin.slice(0, 2) : null), address: t.billingAddress ?? null };
+      const intra = !!seller.stateCode && seller.stateCode === buyer.stateCode;
+      const cgst = intra ? Math.floor(order.gstPaise / 2) : 0;
+      return tx.platformInvoice.create({
+        data: {
+          tenantId: order.tenantId,
+          orderId: order.id,
+          subscriptionId,
+          number: `${prefix}/${fy}/${String(n).padStart(4, "0")}`,
+          fy,
+          seller,
+          buyer,
+          items: order.items,
+          placeOfSupply: buyer.stateCode,
+          amountPaise: order.subtotalPaise + order.discountPaise,
+          discountPaise: order.discountPaise,
+          discountLabel: order.discountPaise ? order.offerCode ? `Offer ${order.offerCode}` : "Special price" : null,
+          taxablePaise: order.subtotalPaise,
+          cgstPaise: cgst,
+          sgstPaise: intra ? order.gstPaise - cgst : 0,
+          igstPaise: intra ? 0 : order.gstPaise,
+          gstPaise: order.gstPaise,
+          totalPaise: order.totalPaise,
+          status: "paid",
+          paymentRef,
+          issuedAt: now,
+          paidAt: now
+        }
+      });
+    }
+    async function applyOrderPaid(tx, orderId, pay) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order-pay:${orderId}`}))`;
+      const o = await tx.tenantOrder.findUnique({ where: { id: orderId } });
+      if (!o)
+        return { applied: false, reason: "ORDER_NOT_FOUND" };
+      if (o.status !== "pending")
+        return { applied: false, reason: "ORDER_NOT_PENDING" };
+      const items = o.items;
+      const licences = items.filter((i) => i.kind === "licence");
+      let subId = null;
+      const sub = await tx.subscription.findFirst({ where: { tenantId: o.tenantId }, orderBy: { currentPeriodEnd: "desc" } });
+      if (licences.length) {
+        const plan = await tx.plan.findUniqueOrThrow({ where: { code: licences[0].planCode } });
+        const qty = licences.reduce((n, i) => n + i.quantity, 0);
+        const start = sub && sub.status === "active" && sub.currentPeriodEnd > /* @__PURE__ */ new Date() ? sub.currentPeriodEnd : /* @__PURE__ */ new Date();
+        const end = new Date(start);
+        end.setMonth(end.getMonth() + (billing_controller_1.CYCLE_MONTHS[o.cycle] ?? 12));
+        if (sub) {
+          const licencesNow = o.purpose === "renewal" || sub.status !== "active" ? qty : sub.licences + qty;
+          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: "active", trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
+          subId = sub.id;
+        } else {
+          subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: "active", currentPeriodEnd: end } })).id;
+        }
+        await tx.tenant.update({ where: { id: o.tenantId }, data: { status: "active", statusChangedAt: /* @__PURE__ */ new Date() } });
+      } else
+        subId = sub?.id ?? null;
+      const inv = await issueInvoice(tx, o, subId, pay.paymentRef);
+      if (o.offerId)
+        await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
+      await tx.tenantOrder.update({ where: { id: orderId }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
+      await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: "order", entityId: orderId, action: "platform.order_paid", newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
+      await (0, database_12.appendAudit)(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: "order", entityId: orderId, action: "billing.order_paid", newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
+      const admins = await billingAdmins(tx, o.tenantId);
+      if (admins.length)
+        await tx.notification.createMany({ data: admins.map((a) => ({ tenantId: o.tenantId, userId: a.id, type: "billing", title: `Payment received for order ${o.number}`, body: `\u20B9${(o.totalPaise / 100).toLocaleString("en-IN")} received. Invoice ${inv.number} is ready in Billing.`, link: "/app/billing" })) });
+      return { applied: true, invoiceId: inv.id, invoiceNumber: inv.number };
+    }
+  }
+});
+
+// apps/api/dist/platform/platform.controller.js
+var require_platform_controller = __commonJS({
+  "apps/api/dist/platform/platform.controller.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PlatformRoutes = exports2.PlatformController = exports2.PlatformGuard = void 0;
+    var exceptions_12 = require_exceptions();
+    var self_host_1 = require_self_host();
+    var bcryptjs_1 = __importDefault(require_bcryptjs());
+    var otplib_1 = require_otplib();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors3();
+    var crypto_12 = require_crypto();
+    var ip_1 = require_ip();
+    var totp_1 = require_totp();
+    var rate_limit_1 = require_rate_limit();
+    var sessions_12 = require_sessions();
+    var tx_1 = require_tx();
+    var setup_guide_1 = require_setup_guide();
+    var billing_orders_1 = require_billing_orders();
+    var router_12 = require_router2();
+    var PlatformGuard = class {
+      sessions;
+      db;
+      constructor(sessions, db) {
+        this.sessions = sessions;
+        this.db = db;
+      }
+      async check(req) {
+        const token = this.sessions.tokenFrom(req, "platform");
+        if (!token)
+          throw new exceptions_12.UnauthorizedException({ code: "UNAUTHENTICATED", message: "Login required" });
+        const claims = await this.sessions.verifyAccess("platform", token);
+        const session = await this.db.platform.session.findUnique({ where: { id: claims.sid } });
+        if (!session || session.revokedAt || session.platformUserId !== claims.sub) {
+          throw new exceptions_12.UnauthorizedException({ code: "SESSION_REVOKED", message: "You were signed out, please log in again" });
+        }
+        (0, context_1.ctx)().platformUserId = claims.sub;
+        req.platformSessionId = session.id;
+        return true;
+      }
+    };
+    exports2.PlatformGuard = PlatformGuard;
+    var PLATFORM_IDLE_MINUTES = 8 * 60;
+    var PLATFORM_MAX_FAILED = 5;
+    var PLATFORM_LOCK_MINUTES = 15;
+    var LoginBody = zod_1.z.object({ email: zod_1.z.string().email(), password: zod_1.z.string().min(1), code: zod_1.z.string().regex(/^\d{6}$/).optional() });
+    var CreateTenant = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(100),
+      slug: zod_1.z.string().trim().regex(/^[a-z0-9-]{3,40}$/, "Use 3\u201340 lowercase letters, numbers or dashes").optional(),
+      industry: zod_1.z.string().max(40).optional(),
+      planCode: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/),
+      adminName: zod_1.z.string().trim().min(2).max(80),
+      adminEmail: zod_1.z.string().email(),
+      adminPassword: zod_1.z.string().min(10, "At least 10 characters"),
+      // A ready business line ({ name, template }) or a custom name.
+      workspaces: zod_1.z.array(zod_1.z.union([zod_1.z.string().trim().min(2).max(60), zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60), template: zod_1.z.string().max(40).optional() })])).min(1).max(20)
+    });
+    var Features = zod_1.z.array(zod_1.z.enum(Object.keys(shared_1.FEATURES))).max(30);
+    var PlanBody = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(60),
+      pricePerUserPaise: zod_1.z.number().int().min(0).max(1e7),
+      maxWorkspaces: zod_1.z.number().int().min(1).max(1e3).nullable(),
+      storageGbPerUser: zod_1.z.number().int().min(0).max(1e3),
+      aiCreditsPerUser: zod_1.z.number().int().min(0).max(1e5),
+      recordingRetentionDays: zod_1.z.number().int().min(0).max(3650).default(90),
+      isPublic: zod_1.z.boolean(),
+      features: Features.min(1, "Pick at least one module")
+    });
+    var NewPlan = PlanBody.extend({
+      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
+      // Also put it on sale on the organizations' Billing page as a licence at the same price.
+      sellAsLicence: zod_1.z.boolean().default(true),
+      annualDiscountPct: zod_1.z.number().int().min(0).max(90).default(0)
+    });
+    var ProductBody = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      description: zod_1.z.string().trim().max(200).nullable().optional(),
+      priceMonthlyPaise: zod_1.z.number().int().min(0).max(1e7).nullable().optional(),
+      priceOncePaise: zod_1.z.number().int().min(0).max(1e9).nullable().optional(),
+      annualDiscountPct: zod_1.z.number().int().min(0).max(90).optional(),
+      isActive: zod_1.z.boolean().optional(),
+      position: zod_1.z.number().int().min(0).max(1e3).optional()
+    }).partial();
+    var NewProduct = ProductBody.required({ name: true }).extend({
+      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
+      kind: zod_1.z.enum(["licence", "service"]),
+      planCode: zod_1.z.string().max(40).nullable().optional()
+    });
+    var SetStatus = zod_1.z.object({ status: zod_1.z.enum(["active", "suspended"]) });
+    var PlatformController = class {
+      db;
+      sessions;
+      constructor(db, sessions) {
+        this.db = db;
+        this.sessions = sessions;
+      }
+      /** Platform staff sign-in. If 2FA is on, the 6-digit authenticator code must be sent with the password. */
+      login(body, req, res) {
+        const { email, password, code } = (0, errors_12.parse)(LoginBody, body);
+        (0, rate_limit_1.authThrottle)("plogin-ip", req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
+        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), async (tx) => {
+          const user = await tx.platformUser.findUnique({ where: { email: email.toLowerCase() } });
+          const audit = (action) => (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: user?.id ?? null,
+            ip: (0, ip_1.normalizeIp)(req.ip),
+            entity: "platform_user",
+            entityId: user?.id ?? email.toLowerCase(),
+            action
+          });
+          if (user?.lockedUntil && user.lockedUntil > /* @__PURE__ */ new Date()) {
+            throw new exceptions_12.HttpException({ code: "ACCOUNT_LOCKED", message: "Too many failed attempts. Try again later." }, 423);
+          }
+          const passwordOk = !!user && user.isActive && await bcryptjs_1.default.compare(password, user.passwordHash);
+          if (passwordOk && user.totpEnabled && !code)
+            return { mfaRequired: true };
+          const codeOk = !user?.totpEnabled || passwordOk && !!code && !!user.totpSecret && otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(user.totpSecret)) && !(0, totp_1.codeAlreadyUsed)(`p:${user.id}`, code);
+          if (!passwordOk || !codeOk) {
+            if (user) {
+              const failed = user.failedLogins + 1;
+              const lock = failed >= PLATFORM_MAX_FAILED;
+              await tx.platformUser.update({
+                where: { id: user.id },
+                data: lock ? { failedLogins: 0, lockedUntil: new Date(Date.now() + PLATFORM_LOCK_MINUTES * 6e4) } : { failedLogins: failed }
+              });
+            }
+            await audit("platform.login_failed");
+            throw new tx_1.CommitThenThrow(new exceptions_12.UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Wrong email, password or code" }));
+          }
+          await tx.platformUser.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+          const { accessToken } = await this.sessions.issue(tx, "platform", { userId: user.id }, req, res);
+          await audit("platform.login");
+          return { mfaRequired: false, accessToken, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
+        });
+      }
+      refresh(req, res) {
+        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), (tx) => this.sessions.refresh(tx, "platform", req, res, PLATFORM_IDLE_MINUTES));
+      }
+      async logout(req, res) {
+        await this.db.platform.$transaction(async (tx) => {
+          await this.sessions.revoke(tx, req.platformSessionId, "logout");
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_1.ctx)().platformUserId,
+            ip: (0, ip_1.normalizeIp)(req.ip),
+            entity: "session",
+            entityId: req.platformSessionId,
+            action: "platform.logout"
+          });
+        });
+        this.sessions.clear(res, "platform");
+        return { ok: true };
+      }
+      async me() {
+        const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId } });
+        return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
+      }
+      async plans() {
+        const [plans, subs] = await Promise.all([
+          this.db.platform.plan.findMany({ include: { features: true }, orderBy: { pricePerUserPaise: "asc" } }),
+          this.db.platform.subscription.groupBy({ by: ["planId"], _count: true, where: { status: { in: ["active", "trialing"] } } })
+        ]);
+        const count = new Map(subs.map((x) => [x.planId, x._count]));
+        return plans.map((p) => ({ ...p, organizations: count.get(p.id) ?? 0 }));
+      }
+      /** All customer organizations with plan, status and size. Counts only — no tenant business data. */
+      async tenants() {
+        const tenants = await this.db.platform.tenant.findMany({
+          where: { sandboxOfId: null },
+          // sandboxes (7.3) are test copies, not customers
+          orderBy: { createdAt: "asc" },
+          include: {
+            subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 },
+            _count: { select: { users: true, workspaces: true } }
+          }
+        });
+        const setup = new Map(await Promise.all(tenants.map(async (t) => [t.id, (await (0, setup_guide_1.setupGuide)(this.db.platform, t.id)).available])));
+        return tenants.map((t) => {
+          const s = t.subscriptions[0];
+          return {
+            id: t.id,
+            name: t.name,
+            slug: t.slug,
+            status: t.status,
+            industry: t.industry,
+            isInternal: t.isInternal,
+            plan: s?.plan.name,
+            planCode: s?.plan.code,
+            licences: s?.licences,
+            subscriptionStatus: s?.status,
+            trialEndsAt: s?.trialEndsAt,
+            endsAt: s ? s.status === "trialing" ? s.trialEndsAt : s.currentPeriodEnd : null,
+            signedUpVia: t.signedUpVia,
+            statusChangedAt: t.statusChangedAt,
+            users: t._count.users,
+            workspaces: t._count.workspaces,
+            createdAt: t.createdAt,
+            setup: setup.get(t.id),
+            mrrPaise: s && !t.isInternal && s.status === "active" ? s.licences * s.plan.pricePerUserPaise : 0
+          };
+        });
+      }
+      async createTenant(body) {
+        const input = (0, errors_12.parse)(CreateTenant, body);
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "org");
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "user");
+        const slug = input.slug ?? (0, database_12.slugify)(input.name);
+        if (!await this.db.platform.plan.findUnique({ where: { code: input.planCode } })) {
+          throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Unknown plan" });
+        }
+        const names = input.workspaces.map((w) => (typeof w === "string" ? w : w.name).toLowerCase());
+        if (new Set(names).size !== names.length)
+          throw new exceptions_12.ConflictException({ code: "DUPLICATE_WORKSPACE", message: "Each business line can be added once" });
+        if (await this.db.platform.tenant.findUnique({ where: { slug } })) {
+          throw new exceptions_12.ConflictException({ code: "SLUG_TAKEN", message: `Organization code "${slug}" is already in use` });
+        }
+        try {
+          const r = await this.db.platform.$transaction((tx) => (0, database_12.provisionTenant)(tx, {
+            name: input.name,
+            slug,
+            industry: input.industry,
+            planCode: input.planCode,
+            admin: { name: input.adminName, email: input.adminEmail, password: input.adminPassword },
+            workspaces: input.workspaces.map((w) => typeof w === "string" ? { name: w } : w),
+            actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId }
+          }));
+          return { id: r.tenant.id, slug: r.tenant.slug, status: r.tenant.status, workspaces: r.workspaces.map((w) => w.name) };
+        } catch (e) {
+          if (e instanceof Error && e.message.includes("allows at most")) {
+            throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_REACHED", message: e.message });
+          }
+          throw e;
+        }
+      }
+      async setStatus(id, body) {
+        const { status } = (0, errors_12.parse)(SetStatus, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          await tx.tenant.update({ where: { id }, data: { status } });
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_1.ctx)().platformUserId,
+            ip: (0, context_1.ctx)().ip,
+            entity: "tenant",
+            entityId: id,
+            action: `tenant.${status === "active" ? "reactivated" : "suspended"}`,
+            oldValue: { status: t.status },
+            newValue: { status }
+          });
+          return { id, status };
+        });
+      }
+      /** Orders from all organizations (billing). */
+      async orders() {
+        const orders = await this.db.platform.tenantOrder.findMany({ orderBy: { createdAt: "desc" }, take: 300 });
+        const tenants = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(orders.map((o) => o.tenantId))] } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
+        return orders.map((o) => ({ ...o, tenant: tenants.get(o.tenantId) ?? null }));
+      }
+      products() {
+        return this.db.platform.platformProduct.findMany({ orderBy: { position: "asc" } });
+      }
+      // ── Plans (packages) & products. Prices are edited here; a change applies to new orders, trials and renewals.
+      // Orders already placed keep the price they were placed at (each order stores its own line prices).
+      createPlan(body) {
+        const input = (0, errors_12.parse)(NewPlan, body);
+        return this.db.platform.$transaction(async (tx) => {
+          if (await tx.plan.findUnique({ where: { code: input.code } }))
+            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Plan code "${input.code}" is already in use` });
+          if (input.sellAsLicence && await tx.platformProduct.findUnique({ where: { code: input.code } })) {
+            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `A product with code "${input.code}" already exists` });
+          }
+          const plan = await tx.plan.create({
+            data: {
+              code: input.code,
+              name: input.name,
+              pricePerUserPaise: input.pricePerUserPaise,
+              maxWorkspaces: input.maxWorkspaces,
+              storageGbPerUser: input.storageGbPerUser,
+              aiCreditsPerUser: input.aiCreditsPerUser,
+              recordingRetentionDays: input.recordingRetentionDays,
+              isPublic: input.isPublic,
+              billingPeriods: ["quarterly", "annual"],
+              features: { create: [...new Set(input.features)].map((featureKey) => ({ featureKey })) }
+            }
+          });
+          if (input.sellAsLicence) {
+            const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
+            await tx.platformProduct.create({
+              data: { code: input.code, name: input.name, kind: "licence", planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 }
+            });
+          }
+          await this.platformAudit(tx, "plan", plan.id, "platform.plan_created", null, { code: plan.code, name: plan.name, pricePerUserPaise: plan.pricePerUserPaise, features: input.features });
+          return plan;
+        });
+      }
+      updatePlan(code, body) {
+        const input = (0, errors_12.parse)(PlanBody.partial(), body);
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await tx.plan.findUnique({ where: { code }, include: { features: true } });
+          if (!old)
+            throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Plan not found" });
+          const { features, ...data } = input;
+          if (data.maxWorkspaces !== void 0 && data.maxWorkspaces !== null) {
+            const subs = await tx.subscription.findMany({ where: { planId: old.id, status: { in: ["active", "trialing"] } }, select: { tenantId: true } });
+            for (const sub of subs) {
+              const n = await tx.workspace.count({ where: { tenantId: sub.tenantId, isArchived: false } });
+              if (n > data.maxWorkspaces)
+                throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_IN_USE", message: `An organization on this plan already uses ${n} workspaces \u2014 the limit cannot go below that` });
+            }
+          }
+          const plan = await tx.plan.update({ where: { code }, data });
+          if (features) {
+            await tx.planFeature.deleteMany({ where: { planId: old.id } });
+            await tx.planFeature.createMany({ data: [...new Set(features)].map((featureKey) => ({ planId: old.id, featureKey })) });
+          }
+          await this.platformAudit(tx, "plan", old.id, "platform.plan_updated", { name: old.name, pricePerUserPaise: old.pricePerUserPaise, maxWorkspaces: old.maxWorkspaces, isPublic: old.isPublic, features: old.features.map((f) => f.featureKey) }, input);
+          return plan;
+        });
+      }
+      createProduct(body) {
+        const input = (0, errors_12.parse)(NewProduct, body);
+        return this.db.platform.$transaction(async (tx) => {
+          if (await tx.platformProduct.findUnique({ where: { code: input.code } }))
+            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Product code "${input.code}" is already in use` });
+          await this.checkProduct(tx, input.kind, input.planCode ?? null, input.priceMonthlyPaise ?? null, input.priceOncePaise ?? null);
+          const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
+          const product = await tx.platformProduct.create({
+            data: {
+              code: input.code,
+              name: input.name,
+              description: input.description ?? null,
+              kind: input.kind,
+              planCode: input.kind === "licence" ? input.planCode : null,
+              priceMonthlyPaise: input.kind === "licence" ? input.priceMonthlyPaise : null,
+              priceOncePaise: input.kind === "service" ? input.priceOncePaise : null,
+              annualDiscountPct: input.kind === "licence" ? input.annualDiscountPct ?? 0 : 0,
+              isActive: input.isActive ?? true,
+              position: input.position ?? (last?.position ?? 0) + 1
+            }
+          });
+          await this.platformAudit(tx, "product", product.id, "platform.product_created", null, product);
+          return product;
+        });
+      }
+      updateProduct(id, body) {
+        const input = (0, errors_12.parse)(ProductBody, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await tx.platformProduct.findUnique({ where: { id } });
+          if (!old)
+            throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
+          const monthly = input.priceMonthlyPaise !== void 0 ? input.priceMonthlyPaise : old.priceMonthlyPaise;
+          const once = input.priceOncePaise !== void 0 ? input.priceOncePaise : old.priceOncePaise;
+          await this.checkProduct(tx, old.kind, old.planCode, monthly, once);
+          const product = await tx.platformProduct.update({
+            where: { id },
+            data: { ...input, ...old.kind === "licence" ? { priceOncePaise: null } : { priceMonthlyPaise: null, annualDiscountPct: 0 } }
+          });
+          await this.platformAudit(tx, "product", id, "platform.product_updated", { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
+          return product;
+        });
+      }
+      async checkProduct(tx, kind, planCode, monthly, once) {
+        if (kind === "licence") {
+          if (!planCode || !await tx.plan.findUnique({ where: { code: planCode } }))
+            throw new exceptions_12.BadRequestException({ code: "PLAN_REQUIRED", message: "A licence must activate an existing plan" });
+          if (monthly === null)
+            throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the price per user per month" });
+        } else if (once === null) {
+          throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the one-time price" });
+        }
+      }
+      platformAudit(tx, entity, entityId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(tx, {
+          tenantId: null,
+          actorType: "platform_user",
+          actorId: (0, context_1.ctx)().platformUserId,
+          ip: (0, context_1.ctx)().ip,
+          entity,
+          entityId,
+          action,
+          oldValue,
+          newValue
+        });
+      }
+      /**
+       * Marks a pending order as paid (bank transfer / UPI / cash until a payment gateway is connected) and applies it:
+       * licence lines switch the subscription to that plan, add the user licences and extend validity by the cycle.
+       */
+      markPaid(id, body) {
+        const { paymentRef } = (0, errors_12.parse)(zod_1.z.object({ paymentRef: zod_1.z.string().trim().min(2).max(100) }), body);
+        return this.db.platform.$transaction(async (tx) => {
+          const r = await (0, billing_orders_1.applyOrderPaid)(tx, id, { paymentRef, via: "manual", actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip } });
+          if (!r.applied && r.reason === "ORDER_NOT_FOUND")
+            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+          if (!r.applied)
+            throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "Only pending orders can be marked paid" });
+          return { ok: true, invoiceNumber: r.invoiceNumber };
+        });
+      }
+      async metrics() {
+        const list = await this.tenants();
+        const paying = list.filter((t) => t.mrrPaise > 0);
+        const mrr = paying.reduce((s, t) => s + t.mrrPaise, 0);
+        return {
+          mrrPaise: mrr,
+          arrPaise: mrr * 12,
+          tenants: list.length,
+          paying: paying.length,
+          trials: list.filter((t) => t.subscriptionStatus === "trialing").length,
+          suspended: list.filter((t) => t.status === "suspended").length,
+          users: list.reduce((s, t) => s + t.users, 0)
+        };
+      }
+    };
+    exports2.PlatformController = PlatformController;
+    exports2.PlatformRoutes = (0, router_12.controller)({ prefix: "platform/v1", create: (get) => new PlatformController(get(db_service_12.DbService), get(sessions_12.SessionService)) }, (r, c) => {
+      r.post("auth/login", { status: 200 }, (req, res) => c.login(req.body, req, res));
+      r.post("auth/refresh", { status: 200 }, (req, res) => c.refresh(req, res));
+      r.post("auth/logout", { guards: [PlatformGuard], status: 200 }, (req, res) => c.logout(req, res));
+      r.get("auth/me", { guards: [PlatformGuard] }, () => c.me());
+      r.get("plans", { guards: [PlatformGuard] }, () => c.plans());
+      r.get("tenants", { guards: [PlatformGuard] }, () => c.tenants());
+      r.post("tenants", { guards: [PlatformGuard] }, (req) => c.createTenant(req.body));
+      r.patch("tenants/:id/status", { guards: [PlatformGuard] }, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
+      r.get("orders", { guards: [PlatformGuard] }, () => c.orders());
+      r.get("products", { guards: [PlatformGuard] }, () => c.products());
+      r.post("plans", { guards: [PlatformGuard] }, (req) => c.createPlan(req.body));
+      r.patch("plans/:code", { guards: [PlatformGuard] }, (req) => c.updatePlan((0, router_12.param)(req, "code"), req.body));
+      r.post("products", { guards: [PlatformGuard] }, (req) => c.createProduct(req.body));
+      r.patch("products/:id", { guards: [PlatformGuard] }, (req) => c.updateProduct((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/mark-paid", { guards: [PlatformGuard], status: 200 }, (req) => c.markPaid((0, router_12.param)(req, "id"), req.body));
+      r.get("metrics", { guards: [PlatformGuard] }, () => c.metrics());
+    });
+  }
+});
+
+// apps/api/dist/platform/tenant-modules.controller.js
+var require_tenant_modules_controller = __commonJS({
+  "apps/api/dist/platform/tenant-modules.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TenantModulesRoutes = exports2.TenantModulesController = void 0;
+    exports2.modulePriceList = modulePriceList;
+    exports2.tenantModules = tenantModules;
+    exports2.tenantMonthlyPaise = tenantMonthlyPaise;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors3();
+    var platform_controller_1 = require_platform_controller();
+    var router_12 = require_router2();
+    var Id = zod_1.z.string().uuid();
+    var ModuleKey = zod_1.z.enum(shared_1.LICENCE_MODULE_KEYS);
+    var Tier = zod_1.z.object({ minModules: zod_1.z.number().int().min(2).max(shared_1.LICENCE_MODULE_KEYS.length), discountPct: zod_1.z.number().int().min(1).max(shared_1.MAX_MODULE_TIER_PCT) });
+    var PricesBody = zod_1.z.object({
+      prices: zod_1.z.record(ModuleKey, zod_1.z.number().int().min(0).max(shared_1.MAX_MODULE_PRICE_PAISE)),
+      tiers: zod_1.z.array(Tier).max(shared_1.LICENCE_MODULE_KEYS.length).optional()
+    });
+    var ModulesBody = zod_1.z.object({ modules: zod_1.z.array(ModuleKey).max(shared_1.LICENCE_MODULE_KEYS.length).nullable() });
+    async function modulePriceList(p) {
+      const s = await p.platformSetting.findUnique({ where: { id: "default" }, select: { modulePrices: true, moduleTiers: true } });
+      return { prices: (0, shared_1.cleanModulePrices)(s?.modulePrices), tiers: (0, shared_1.cleanModuleTiers)(s?.moduleTiers) };
+    }
+    async function tenantModules(p, tenantId) {
+      const sub = await p.subscription.findFirst({
+        where: { tenantId, status: { in: ["active", "trialing"] } },
+        include: { plan: { include: { features: true } } },
+        orderBy: { currentPeriodEnd: "desc" }
+      }) ?? await p.subscription.findFirst({ where: { tenantId }, include: { plan: { include: { features: true } } }, orderBy: { currentPeriodEnd: "desc" } });
+      const planFeatures = new Set((sub?.plan.features ?? []).map((f) => f.featureKey));
+      const overrides = await p.tenantEntitlement.findMany({ where: { tenantId } });
+      const features = new Set(planFeatures);
+      for (const o of overrides) {
+        if (o.enabled)
+          features.add(o.featureKey);
+        else
+          features.delete(o.featureKey);
+      }
+      const custom = overrides.some((o) => shared_1.MODULE_FEATURES.has(o.featureKey));
+      return { plan: sub?.plan ?? null, planModules: (0, shared_1.modulesOn)(planFeatures), modules: (0, shared_1.modulesOn)(features), custom };
+    }
+    async function tenantMonthlyPaise(p, tenantId, fullMonthlyPaise) {
+      if (!tenantId)
+        return { monthlyPaise: fullMonthlyPaise, modules: null };
+      const m = await tenantModules(p, tenantId);
+      if (!m.custom)
+        return { monthlyPaise: fullMonthlyPaise, modules: null };
+      const { prices, tiers } = await modulePriceList(p);
+      return { monthlyPaise: (0, shared_1.moduleQuote)(fullMonthlyPaise, m.modules, prices, tiers).monthlyPaise, modules: m.modules };
+    }
+    var TenantModulesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      audit(tx, tenantId, entity, entityId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(tx, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity, entityId, action, oldValue, newValue });
+      }
+      async prices() {
+        return { modules: shared_1.LICENCE_MODULES, ...await modulePriceList(this.db.platform) };
+      }
+      setPrices(body) {
+        const input = (0, errors_12.parse)(PricesBody, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await modulePriceList(tx);
+          const prices = (0, shared_1.cleanModulePrices)(input.prices);
+          const tiers = input.tiers ? (0, shared_1.cleanModuleTiers)(input.tiers) : old.tiers;
+          const data = { modulePrices: prices, moduleTiers: tiers };
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+          await this.audit(tx, null, "platform_setting", "default", "platform.module_prices_updated", old, { prices, tiers });
+          return { prices, tiers };
+        });
+      }
+      async licence(p, planCode, fallbackMonthly) {
+        const product = planCode ? await p.platformProduct.findFirst({ where: { planCode, kind: "licence", isActive: true }, orderBy: { position: "asc" } }) : null;
+        return { product: product ? { code: product.code, name: product.name } : null, fullMonthlyPaise: product?.priceMonthlyPaise ?? fallbackMonthly };
+      }
+      async get(tenantId) {
+        const id = (0, errors_12.parse)(Id, tenantId);
+        const p = this.db.platform;
+        if (!await p.tenant.findUnique({ where: { id }, select: { id: true } }))
+          throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+        const m = await tenantModules(p, id);
+        const { product, fullMonthlyPaise } = await this.licence(p, m.plan?.code ?? null, m.plan?.pricePerUserPaise ?? 0);
+        const { prices, tiers } = await modulePriceList(p);
+        const q = (0, shared_1.moduleQuote)(fullMonthlyPaise, m.modules, prices, tiers);
+        return {
+          plan: m.plan ? { code: m.plan.code, name: m.plan.name } : null,
+          product,
+          custom: m.custom,
+          modules: m.modules,
+          planModules: m.planModules,
+          fullMonthlyPaise,
+          monthlyPaise: m.custom ? q.monthlyPaise : fullMonthlyPaise,
+          comboDiscountPct: m.custom ? q.discountPct : 0,
+          prices,
+          tiers
+        };
+      }
+      set(tenantId, body) {
+        const id = (0, errors_12.parse)(Id, tenantId);
+        const input = (0, errors_12.parse)(ModulesBody, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id }, select: { id: true } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          const before = await tenantModules(tx, id);
+          await tx.tenantEntitlement.deleteMany({ where: { tenantId: id, featureKey: { in: [...shared_1.MODULE_FEATURES] } } });
+          if (input.modules)
+            await tx.tenantEntitlement.createMany({ data: (0, shared_1.moduleEntitlements)(input.modules).map((e) => ({ tenantId: id, ...e })) });
+          const after = await tenantModules(tx, id);
+          await this.audit(tx, id, "tenant", id, "platform.tenant_modules_updated", { modules: before.modules, custom: before.custom }, { modules: input.modules ? (0, shared_1.normaliseModules)(input.modules) : null, custom: after.custom });
+          return { modules: after.modules, custom: after.custom };
+        }).then(() => this.get(id));
+      }
+    };
+    exports2.TenantModulesController = TenantModulesController;
+    exports2.TenantModulesRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new TenantModulesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("module-prices", {}, () => c.prices());
+      r.put("module-prices", {}, (req) => c.setPrices(req.body));
+      r.get("tenants/:id/modules", {}, (req) => c.get((0, router_12.param)(req, "id")));
+      r.put("tenants/:id/modules", {}, (req) => c.set((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
 // apps/api/dist/platform/gateways.js
 var require_gateways = __commonJS({
   "apps/api/dist/platform/gateways.js"(exports2) {
@@ -112256,114 +113393,6 @@ var require_gateways = __commonJS({
   }
 });
 
-// apps/api/dist/platform/billing-orders.js
-var require_billing_orders = __commonJS({
-  "apps/api/dist/platform/billing-orders.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.billingAdmins = billingAdmins;
-    exports2.applyOrderPaid = applyOrderPaid;
-    var database_12 = require_dist2();
-    var shared_1 = require_dist();
-    var billing_controller_1 = require_billing_controller();
-    var billing_lifecycle_1 = require_billing_lifecycle();
-    async function billingAdmins(p, tenantId) {
-      return p.user.findMany({ where: { tenantId, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { id: true, email: true } });
-    }
-    async function issueInvoice(tx, order, subscriptionId, paymentRef) {
-      const s = await (0, billing_lifecycle_1.platformSettings)(tx);
-      const t = await tx.tenant.findUniqueOrThrow({ where: { id: order.tenantId } });
-      const now = /* @__PURE__ */ new Date();
-      const fy = (0, shared_1.financialYear)(now);
-      const prefix = s.invoicePrefix || "UB";
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ubos-invoice:${prefix}:${fy}`}))`;
-      const n = await tx.platformInvoice.count({ where: { fy, number: { startsWith: `${prefix}/${fy}/` } } }) + 1;
-      const seller = {
-        name: s.sellerName || "UBOS",
-        gstin: s.sellerGstin ?? null,
-        stateCode: s.sellerStateCode ?? null,
-        address: s.sellerAddress ?? null,
-        email: s.sellerEmail ?? null,
-        tradeName: s.sellerTradeName ?? null,
-        phone: s.sellerPhone ?? null,
-        website: s.sellerWebsite ?? null,
-        pan: s.sellerPan ?? null,
-        cin: s.sellerCin ?? null,
-        bank: s.bankAccountNumber ? { name: s.bankName ?? null, accountName: s.bankAccountName ?? null, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc ?? null } : null,
-        upiId: s.upiId ?? null,
-        terms: s.invoiceTerms ?? null
-      };
-      const buyer = { name: t.billingName || t.name, gstin: t.gstin ?? null, stateCode: t.billingStateCode ?? (t.gstin ? t.gstin.slice(0, 2) : null), address: t.billingAddress ?? null };
-      const intra = !!seller.stateCode && seller.stateCode === buyer.stateCode;
-      const cgst = intra ? Math.floor(order.gstPaise / 2) : 0;
-      return tx.platformInvoice.create({
-        data: {
-          tenantId: order.tenantId,
-          orderId: order.id,
-          subscriptionId,
-          number: `${prefix}/${fy}/${String(n).padStart(4, "0")}`,
-          fy,
-          seller,
-          buyer,
-          items: order.items,
-          placeOfSupply: buyer.stateCode,
-          amountPaise: order.subtotalPaise + order.discountPaise,
-          discountPaise: order.discountPaise,
-          discountLabel: order.discountPaise ? order.offerCode ? `Offer ${order.offerCode}` : "Special price" : null,
-          taxablePaise: order.subtotalPaise,
-          cgstPaise: cgst,
-          sgstPaise: intra ? order.gstPaise - cgst : 0,
-          igstPaise: intra ? 0 : order.gstPaise,
-          gstPaise: order.gstPaise,
-          totalPaise: order.totalPaise,
-          status: "paid",
-          paymentRef,
-          issuedAt: now,
-          paidAt: now
-        }
-      });
-    }
-    async function applyOrderPaid(tx, orderId, pay) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order-pay:${orderId}`}))`;
-      const o = await tx.tenantOrder.findUnique({ where: { id: orderId } });
-      if (!o)
-        return { applied: false, reason: "ORDER_NOT_FOUND" };
-      if (o.status !== "pending")
-        return { applied: false, reason: "ORDER_NOT_PENDING" };
-      const items = o.items;
-      const licences = items.filter((i) => i.kind === "licence");
-      let subId = null;
-      const sub = await tx.subscription.findFirst({ where: { tenantId: o.tenantId }, orderBy: { currentPeriodEnd: "desc" } });
-      if (licences.length) {
-        const plan = await tx.plan.findUniqueOrThrow({ where: { code: licences[0].planCode } });
-        const qty = licences.reduce((n, i) => n + i.quantity, 0);
-        const start = sub && sub.status === "active" && sub.currentPeriodEnd > /* @__PURE__ */ new Date() ? sub.currentPeriodEnd : /* @__PURE__ */ new Date();
-        const end = new Date(start);
-        end.setMonth(end.getMonth() + (billing_controller_1.CYCLE_MONTHS[o.cycle] ?? 12));
-        if (sub) {
-          const licencesNow = o.purpose === "renewal" || sub.status !== "active" ? qty : sub.licences + qty;
-          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: "active", trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
-          subId = sub.id;
-        } else {
-          subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: "active", currentPeriodEnd: end } })).id;
-        }
-        await tx.tenant.update({ where: { id: o.tenantId }, data: { status: "active", statusChangedAt: /* @__PURE__ */ new Date() } });
-      } else
-        subId = sub?.id ?? null;
-      const inv = await issueInvoice(tx, o, subId, pay.paymentRef);
-      if (o.offerId)
-        await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
-      await tx.tenantOrder.update({ where: { id: orderId }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
-      await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: "order", entityId: orderId, action: "platform.order_paid", newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
-      await (0, database_12.appendAudit)(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: "order", entityId: orderId, action: "billing.order_paid", newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
-      const admins = await billingAdmins(tx, o.tenantId);
-      if (admins.length)
-        await tx.notification.createMany({ data: admins.map((a) => ({ tenantId: o.tenantId, userId: a.id, type: "billing", title: `Payment received for order ${o.number}`, body: `\u20B9${(o.totalPaise / 100).toLocaleString("en-IN")} received. Invoice ${inv.number} is ready in Billing.`, link: "/app/billing" })) });
-      return { applied: true, invoiceId: inv.id, invoiceNumber: inv.number };
-    }
-  }
-});
-
 // apps/api/dist/platform/checkout.js
 var require_checkout2 = __commonJS({
   "apps/api/dist/platform/checkout.js"(exports2) {
@@ -112380,16 +113409,25 @@ var require_checkout2 = __commonJS({
     var logger_12 = require_logger();
     var gateways_1 = require_gateways();
     var billing_orders_1 = require_billing_orders();
+    var tenant_modules_controller_1 = require_tenant_modules_controller();
     var normCode = (c) => (c ?? "").trim().toUpperCase();
     async function priceCart(p, input, tenantId, now = /* @__PURE__ */ new Date()) {
       const products = await p.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
-      const lines = input.items.map((i) => {
+      const lines = [];
+      for (const i of input.items) {
         const prod = products.find((x) => x.code === i.productCode);
         if (!prod)
           throw new exceptions_12.BadRequestException({ code: "UNKNOWN_PRODUCT", message: `Unknown product ${i.productCode}` });
-        const unitPaise = prod.kind === "licence" ? (0, billing_controller_1.licenceUnitPaise)(prod, input.cycle) : prod.priceOncePaise ?? 0;
-        return { productCode: prod.code, name: prod.name, kind: prod.kind, planCode: prod.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity };
-      });
+        let name = prod.name;
+        let unitPaise = prod.priceOncePaise ?? 0;
+        if (prod.kind === "licence") {
+          const m = await (0, tenant_modules_controller_1.tenantMonthlyPaise)(p, tenantId, prod.priceMonthlyPaise ?? 0);
+          unitPaise = (0, billing_controller_1.licenceUnitPaise)({ ...prod, priceMonthlyPaise: m.monthlyPaise }, input.cycle);
+          if (m.modules)
+            name = `${prod.name} (${(0, shared_1.modulesLabel)(m.modules)})`.slice(0, 200);
+        }
+        lines.push({ productCode: prod.code, name, kind: prod.kind, planCode: prod.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity });
+      }
       const plans = new Set(lines.filter((l) => l.kind === "licence").map((l) => l.planCode));
       if (plans.size > 1)
         throw new exceptions_12.BadRequestException({ code: "ONE_PLAN", message: "Choose one licence type per order" });
@@ -112497,6 +113535,7 @@ var require_billing_controller = __commonJS({
     exports2.licenceUnitPaise = licenceUnitPaise;
     var exceptions_12 = require_exceptions();
     var zod_1 = require_zod();
+    var tenant_modules_controller_1 = require_tenant_modules_controller();
     var db_service_12 = require_db_service();
     var context_1 = require_context();
     var errors_12 = require_errors3();
@@ -112543,8 +113582,8 @@ var require_billing_controller = __commonJS({
       constructor(db) {
         this.db = db;
       }
-      catalog() {
-        return this.db.tenant(async (tx) => {
+      async catalog() {
+        const out = await this.db.tenant(async (tx) => {
           const products = await tx.platformProduct.findMany({ where: { isActive: true }, orderBy: { position: "asc" } });
           const plans = new Map((await tx.plan.findMany({ include: { features: true } })).map((p) => [p.code, p]));
           const sub = await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: "desc" } });
@@ -112567,6 +113606,15 @@ var require_billing_controller = __commonJS({
             services: products.filter((p) => p.kind === "service").map((p) => ({ code: p.code, name: p.name, description: p.description, pricePaise: p.priceOncePaise }))
           };
         });
+        const mods = await (0, tenant_modules_controller_1.tenantModules)(this.db.platform, (0, context_1.tenantId)());
+        if (mods.custom) {
+          for (const l of out.licences) {
+            const m = await (0, tenant_modules_controller_1.tenantMonthlyPaise)(this.db.platform, (0, context_1.tenantId)(), l.monthlyPaise ?? 0);
+            const priced = { priceMonthlyPaise: m.monthlyPaise, annualDiscountPct: l.annualDiscountPct };
+            Object.assign(l, { monthlyPaise: m.monthlyPaise, quarterlyPaise: licenceUnitPaise(priced, "quarterly"), annualPaise: licenceUnitPaise(priced, "annual") });
+          }
+        }
+        return { ...out, modules: mods.modules.map((k) => ({ key: k, label: shared_1.LICENCE_MODULES.find((x) => x.key === k)?.label ?? k })), customModules: mods.custom };
       }
       /** Who UBOS invoices are made out to. */
       async details() {
@@ -113833,7 +114881,7 @@ var require_calls_controller = __commonJS({
       }
     };
     exports2.CallsController = CallsController;
-    exports2.CallsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new CallsController(get(db_service_12.DbService), get(calling_service_1.CallingService)) }, (r, c) => {
+    exports2.CallsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.followups", create: (get) => new CallsController(get(db_service_12.DbService), get(calling_service_1.CallingService)) }, (r, c) => {
       r.get("calls", { perm: "crm.lead.view" }, (req) => c.list((0, router_12.query)(req)));
       r.get("calls/:id/recording", { perm: "crm.call.recording", manual: true }, (req, res) => c.recording((0, router_12.param)(req, "id"), res, (0, router_12.query)(req, "as")));
       r.get("calls/:id/comments", { perm: "crm.call.recording" }, (req) => c.comments((0, router_12.param)(req, "id")));
@@ -113845,7 +114893,7 @@ var require_calls_controller = __commonJS({
       r.post("devices/pair-code", { feature: "module.sim_calling" }, () => c.pairCode());
       r.get("devices", {}, (req) => c.devices((0, router_12.query)(req, "all")));
       r.post("devices/:id/revoke", {}, (req) => c.revoke((0, router_12.param)(req, "id")));
-      r.get("stream", { sse: true }, () => c.stream());
+      r.get("stream", { sse: true, feature: "module.crm" }, () => c.stream());
     });
   }
 });
@@ -114473,7 +115521,7 @@ var require_campaigns_controller = __commonJS({
       }
     };
     exports2.CampaignsController = CampaignsController;
-    exports2.CampaignsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new CampaignsController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.CampaignsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.followups", create: (get) => new CampaignsController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("call-campaigns/options", { perm: "crm.lead.view" }, () => c.options());
       r.get("call-campaigns", { perm: "crm.lead.view" }, () => c.list());
       r.post("call-campaigns/preview", { perm: "crm.campaign.manage" }, (req) => c.preview(req.body));
@@ -114693,7 +115741,7 @@ var require_dialer2 = __commonJS({
       }
     };
     exports2.DialerController = DialerController;
-    exports2.DialerRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new DialerController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.DialerRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.followups", create: (get) => new DialerController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("dialer/settings", { perm: "integrations.manage", minScope: "ORGANIZATION" }, () => c.settings());
       r.put("dialer/settings", { perm: "integrations.manage", minScope: "ORGANIZATION" }, (req) => c.save(req.body));
       r.post("call-campaigns/:id/dialer/start", { perm: "crm.lead.update", status: 200 }, (req) => c.start((0, router_12.uuid)((0, router_12.param)(req, "id"))));
@@ -125140,7 +126188,7 @@ var require_events_controller = __commonJS({
       }
     };
     exports2.EventsController = EventsController;
-    exports2.EventsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new EventsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+    exports2.EventsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.events", create: (get) => new EventsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
       r.get("events/options", { perm: DOOR }, () => c.options());
       r.get("events", { perm: DOOR }, (req) => c.list((0, router_12.query)(req, "when")));
       r.post("events", { perm: MANAGE }, (req) => c.create(req.body));
@@ -125182,7 +126230,7 @@ var require_events_controller = __commonJS({
         };
       }
       page(org, slug) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, (t) => this.db.tenant(async (tx) => {
           const e = await tx.event.findFirst({ where: { slug, isArchived: false, status: { not: "draft" } } });
           if (!e)
             throw new exceptions_12.NotFoundException({ code: "EVENT_NOT_FOUND", message: "This event is not available" });
@@ -125191,7 +126239,7 @@ var require_events_controller = __commonJS({
       }
       register(org, slug, body, ip) {
         const input = (0, errors_12.parse)(Register, body);
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`event-reg:${t.id}:${slug}:${ip}`, 10);
           if (input.website)
             return { ok: true, message: "Thank you" };
@@ -125252,7 +126300,7 @@ var require_events_controller = __commonJS({
         });
       }
       ticket(org, token) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, (t) => this.db.tenant(async (tx) => {
           const r = await tx.eventRegistration.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) }, include: { event: true } });
           if (!r)
             throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
@@ -125277,7 +126325,7 @@ var require_events_controller = __commonJS({
       }
       /** An unpaid ticket whose payment window ran out: a new payment link, if a seat is still free. */
       pay(org, token, ip) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`event-pay:${t.id}:${ip}`, 5);
           const { e, r } = await this.db.tenant(async (tx) => {
             const r2 = await tx.eventRegistration.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) }, include: { event: true } });
@@ -125639,7 +126687,7 @@ var require_videos_controller = __commonJS({
       }
     };
     exports2.VideosController = VideosController;
-    exports2.VideosRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new VideosController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.VideosRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.events", create: (get) => new VideosController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("videos/options", { perm: MANAGE }, () => c.options());
       r.get("videos", { perm: MANAGE }, (req) => c.list((0, router_12.query)(req, "packageId")));
       r.post("videos", { perm: MANAGE }, (req) => c.create(req.body));
@@ -125656,7 +126704,7 @@ var require_videos_controller = __commonJS({
         this.db = db;
       }
       stream(org, id, permit, range, res) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, async (t) => {
           const viewer = (0, video_files_1.checkPermit)(t.id, id, permit);
           const v = await this.db.tenant(async (tx) => {
             const v2 = await tx.classVideo.findUnique({ where: { id } });
@@ -126277,7 +127325,7 @@ var require_field_controller = __commonJS({
       }
     };
     exports2.FieldController = FieldController;
-    exports2.FieldRoutes = (0, router_12.controller)({ prefix: "api/v1/field", feature: "module.crm", create: (get) => new FieldController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.FieldRoutes = (0, router_12.controller)({ prefix: "api/v1/field", feature: "module.field", create: (get) => new FieldController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("me", { perm: WORK }, () => c.me());
       r.post("duty/start", { perm: WORK }, (req) => c.startDuty(req.body));
       r.post("duty/end", { perm: WORK, status: 200 }, (req) => c.stopDuty(req.body));
@@ -131617,7 +132665,7 @@ var require_campaigns_controller2 = __commonJS({
       }
     };
     exports2.EmailCampaignsController = EmailCampaignsController;
-    exports2.EmailCampaignsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new EmailCampaignsController(get(db_service_12.DbService), get(mailer_1.Mailer), get(campaign_sender_1.CampaignSender)) }, (r, c) => {
+    exports2.EmailCampaignsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.marketing", create: (get) => new EmailCampaignsController(get(db_service_12.DbService), get(mailer_1.Mailer), get(campaign_sender_1.CampaignSender)) }, (r, c) => {
       r.get("email-campaigns/options", { perm: "marketing.manage" }, () => c.options());
       r.get("email-campaigns", { perm: "marketing.manage" }, () => c.list());
       r.post("email-campaigns", { perm: "marketing.manage" }, (req) => c.create(req.body));
@@ -131895,7 +132943,7 @@ var require_landing_controller = __commonJS({
       }
     };
     exports2.LandingPagesController = LandingPagesController;
-    exports2.LandingPagesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new LandingPagesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.LandingPagesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.marketing", create: (get) => new LandingPagesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("landing-pages/options", { perm: "marketing.manage" }, () => c.options());
       r.get("landing-pages", { perm: "marketing.manage" }, () => c.list());
       r.post("landing-pages", { perm: "marketing.manage" }, (req) => c.create(req.body));
@@ -131913,7 +132961,7 @@ var require_landing_controller = __commonJS({
       }
       /** ?v = the visitor's random id (kept in their browser) so a reload shows the same version of a test. */
       page(org, slug, ip, vid) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("module.marketing", this.db, org, (t) => this.db.tenant(async (tx) => {
           const p = await tx.landingPage.findFirst({ where: { slug, isPublished: true, isArchived: false } });
           if (!p)
             throw new exceptions_12.NotFoundException({ code: "PAGE_NOT_FOUND", message: "This page is not available" });
@@ -131946,7 +132994,7 @@ var require_landing_controller = __commonJS({
       beacon(org, slug, ip, body) {
         const input = (0, errors_12.parse)(Beacon, typeof body === "string" ? safeJson(body) : body);
         (0, integration_runtime_1.rateLimit)(`lp-beacon:${ip}`, 60);
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("module.marketing", this.db, org, (t) => this.db.tenant(async (tx) => {
           const p = await tx.landingPage.findFirst({ where: { slug, isPublished: true, isArchived: false }, select: { id: true, blocks: true, abVariants: true, heatmapOn: true } });
           if (!p || !p.heatmapOn)
             return;
@@ -132168,7 +133216,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         return tx.trackingSite.findFirst({ where: { publicKey: key, isActive: true } });
       }
       script(org, key) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, async () => {
+        return (0, integration_runtime_1.asTenantWith)("module.marketing", this.db, org, async () => {
           const s = await this.db.tenant((tx) => this.site(tx, key));
           if (!s)
             return "/* this tracking code is switched off */";
@@ -132188,7 +133236,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         const url = (0, shared_1.cleanUrl)(typeof b.url === "string" ? b.url : null);
         if (!url)
           return;
-        await (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+        await (0, integration_runtime_1.asTenantWith)("module.marketing", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`track:${t.id}:${ip}`, 240);
           await this.db.tenant(async (tx) => {
             const site = await this.site(tx, key);
@@ -132381,7 +133429,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       }
     };
     exports2.WebsiteTrackingController = WebsiteTrackingController;
-    exports2.WebsiteTrackingRoutes = (0, router_12.controller)({ prefix: "api/v1/tracking", feature: "module.crm", create: (get) => new WebsiteTrackingController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.WebsiteTrackingRoutes = (0, router_12.controller)({ prefix: "api/v1/tracking", feature: "module.marketing", create: (get) => new WebsiteTrackingController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("sites", { perm: "marketing.manage" }, () => c.sites());
       r.post("sites", { perm: "marketing.manage" }, (req) => c.create(req.body));
       r.patch("sites/:id", { perm: "marketing.manage" }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
@@ -132845,720 +133893,6 @@ var require_builder_controller = __commonJS({
       r.post(":id/submit", { perm: "org.apps.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.submit((0, router_12.uuid)((0, router_12.param)(req, "id"))));
       r.post(":id/rotate-secret", { perm: "org.apps.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.rotate((0, router_12.uuid)((0, router_12.param)(req, "id"))));
       r.delete(":id", { perm: "org.apps.manage", minScope: "ORGANIZATION" }, (req) => c.remove((0, router_12.uuid)((0, router_12.param)(req, "id"))));
-    });
-  }
-});
-
-// apps/api/dist/common/setup-guide.js
-var require_setup_guide = __commonJS({
-  "apps/api/dist/common/setup-guide.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.STEP_IDS = exports2.GUIDES = void 0;
-    exports2.setupGuide = setupGuide;
-    var WS = (tab) => (c) => c.workspaceId ? `/app/workspaces/${c.workspaceId}?tab=${tab}` : "/app/workspaces";
-    var hrefs = {
-      lead_fields: WS("fields"),
-      lead_stages: WS("stages"),
-      call_feedback: WS("feedback"),
-      custom_actions: WS("actions"),
-      sop_forms: WS("stages"),
-      assignment_rules: WS("assignment"),
-      lead_reports: WS("fields"),
-      labels: WS("labels")
-    };
-    exports2.GUIDES = [
-      {
-        id: "start",
-        title: "All you need to get started",
-        icon: "\u{1F680}",
-        hint: "The essentials \u2014 your leads, your team, and UBOS set up the way you sell.",
-        cards: [
-          {
-            id: "leads",
-            title: "Set up your leads",
-            hint: "Shape your lead data, pipeline and how new leads land.",
-            tone: "#d5efe9",
-            steps: [
-              { id: "lead_fields", title: "Configure lead fields", level: "basic", done: async (c) => await c.db.leadField.count({ where: { tenantId: c.tenantId, isArchived: false } }) > 0 },
-              { id: "lead_stages", title: "Configure lead stages", level: "basic", done: (c) => c.audit("pipeline.") },
-              { id: "add_lead", title: "Add your first lead manually", level: "basic", href: "/app/leads", done: async (c) => await c.db.lead.count({ where: { tenantId: c.tenantId, importId: null } }) > 0 },
-              { id: "import_leads", title: "Import leads from another CRM (Excel / CSV)", level: "basic", href: "/app/leads/import", done: async (c) => await c.db.leadImport.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "import_history", title: "Import past calls and remarks from another CRM", level: "advanced", phase: "1.5c" }
-            ]
-          },
-          {
-            id: "team",
-            title: "Set up your team",
-            hint: "Add your people and decide who can do what.",
-            tone: "#d6e6fb",
-            steps: [
-              { id: "add_members", title: "Add team members", level: "basic", href: "/app/users", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, isActive: true } }) > 1 },
-              { id: "team_structure", title: "Configure branches, departments and teams", level: "basic", href: "/app/org", done: async (c) => await c.db.team.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "member_access", title: "Configure roles and access", level: "advanced", href: "/app/roles", done: async (c) => await c.audit("role.") || await c.audit("user.roles_changed") },
-              { id: "assignment_rules", title: "Set lead assignment rules", level: "basic", done: (c) => c.audit("workspace.assignment_changed") },
-              { id: "role_dashboards", title: "Share a dashboard with a role and make it their landing page", level: "advanced", href: "/app/dashboard", done: (c) => c.audit("dashboard.shared") }
-            ]
-          },
-          {
-            id: "customise",
-            title: "Customise for your business",
-            hint: "Make UBOS sound and behave the way your team already works.",
-            tone: "#fbe0cf",
-            steps: [
-              { id: "call_feedback", title: "Configure call feedback and lead statuses", level: "basic", done: async (c) => await c.audit("workspace.call_disposition") || await c.audit("workspace.lead_status") },
-              { id: "custom_actions", title: "Configure custom actions", level: "basic", done: async (c) => await c.db.customAction.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "sop_forms", title: "Add stage rules (required details before a stage)", level: "advanced", done: async (c) => await c.db.leadStage.count({ where: { tenantId: c.tenantId, requiredFieldKeys: { isEmpty: false } } }) > 0 },
-              { id: "labels", title: "Configure labels (tags)", level: "advanced", done: async (c) => await c.db.label.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "products", title: "Add your products, packages and price lists", level: "basic", href: "/app/products", done: async (c) => await c.db.package.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "process_templates", title: "Process templates after a sale (steps, owners, payments)", level: "advanced", href: "/app/processes", done: async (c) => await c.db.processTemplate.count({ where: { tenantId: c.tenantId } }) > 0 }
-            ]
-          },
-          {
-            id: "secure",
-            title: "Secure your organization",
-            hint: "Protect sign-ins and keep your licences in order.",
-            tone: "#e3d9f7",
-            steps: [
-              { id: "two_factor", title: "Turn on two-factor sign-in for yourself", level: "basic", href: "/app/security", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, totpEnabled: true } }) > 0 },
-              { id: "security_policy", title: "Review the security policy (2FA by role, IP allow-list, sign-in methods)", level: "advanced", href: "/app/settings/security", done: (c) => c.audit("settings.security_updated") },
-              { id: "licences", title: "Buy licences for your team", level: "basic", href: "/app/billing", done: async (c) => await c.db.subscription.count({ where: { tenantId: c.tenantId, status: "active" } }) > 0 }
-            ]
-          }
-        ]
-      },
-      {
-        id: "calling",
-        title: "Calling & Messaging",
-        icon: "\u{1F4DE}",
-        hint: "Calls, SMS, message templates, calling campaigns and AI call notes.",
-        cards: [
-          { id: "sim", title: "SIM-based calling", hint: "Use your reps' own SIMs \u2014 calls log automatically.", tone: "#d5efe9", steps: [
-            { id: "sim_recording", title: "Configure SIM call recording", level: "basic", phase: "2" },
-            { id: "sim_mode", title: "SIM mode in the mobile app", level: "basic", phase: "2" }
-          ] },
-          { id: "templates", title: "Messaging templates", hint: "Pre-written WhatsApp, SMS and email so reps send in one tap.", tone: "#f7d3dc", steps: [
-            { id: "message_templates", title: "WhatsApp / SMS / email templates", level: "advanced", phase: "2" }
-          ] },
-          { id: "campaigns", title: "Calling campaigns", hint: "Work through a list of leads in a focused calling sprint.", tone: "#f6d0cb", steps: [
-            { id: "campaign_setup", title: "Configure calling campaigns", level: "basic", phase: "2" },
-            { id: "first_campaign", title: "Run your first campaign", level: "basic", phase: "2" }
-          ] },
-          { id: "summariser", title: "Call summariser", hint: "AI listens to calls and writes the notes for you.", tone: "#d6e6fb", steps: [
-            { id: "call_summary", title: "Configure AI call notes", level: "advanced", phase: "4" }
-          ] }
-        ]
-      },
-      {
-        id: "whatsapp",
-        title: "WhatsApp",
-        icon: "\u{1F4AC}",
-        hint: "Sync chats, or set up the WhatsApp Business API for templates and broadcasts.",
-        cards: [
-          { id: "wa_sync", title: "WhatsApp chat sync", hint: "Bring WhatsApp conversations onto the lead journey.", tone: "#cdeed8", steps: [
-            { id: "wa_chat_sync", title: "Connect WhatsApp chat sync", level: "advanced", phase: "2" }
-          ] },
-          { id: "wa_api", title: "WhatsApp Business API", hint: "Official WhatsApp for templates and broadcasts.", tone: "#dfe8d2", steps: [
-            { id: "wa_business", title: "Set up WhatsApp Business API", level: "advanced", phase: "2" },
-            { id: "wa_templates", title: "Configure message templates", level: "basic", phase: "2" },
-            { id: "wa_broadcast", title: "Send your first broadcast", level: "basic", phase: "2" }
-          ] }
-        ]
-      },
-      {
-        id: "ivr",
-        title: "IVR / Cloud Telephony",
-        icon: "\u260E\uFE0F",
-        hint: "Connect a cloud telephony provider; calls and recordings land on the lead.",
-        cards: [
-          { id: "ivr_providers", title: "Connect your IVR provider", hint: "Already using an Indian telephony provider? Plug it in.", tone: "#d6e6fb", steps: [
-            { id: "ivr_callerdesk", title: "Connect CallerDesk", level: "advanced", phase: "2" },
-            { id: "ivr_telecmi", title: "Connect TeleCMI", level: "advanced", phase: "2" },
-            { id: "ivr_tata", title: "Connect Tata Tele Services", level: "advanced", phase: "2" },
-            { id: "ivr_knowlarity", title: "Connect Knowlarity", level: "advanced", phase: "2" },
-            { id: "ivr_mcube", title: "Connect MCube", level: "advanced", phase: "2" },
-            { id: "ivr_maqsam", title: "Connect Maqsam", level: "advanced", phase: "2" }
-          ] }
-        ]
-      },
-      {
-        id: "integrations",
-        title: "Integrations & Lead Sources",
-        icon: "\u{1F50C}",
-        hint: "Plug in the tools that send you leads or take payments.",
-        cards: [
-          { id: "sources", title: "Lead sources", hint: "Wire up the channels that bring in your leads.", tone: "#d5efe9", steps: [
-            { id: "src_forms", title: "Put a web form on your website (or share its link)", level: "basic", href: "/app/forms", done: async (c) => await c.db.leadForm.count({ where: { tenantId: c.tenantId } }) > 0 },
-            { id: "src_sheets", title: "Connect Google Sheets", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["google_sheets"] }, status: "active" } }) > 0 },
-            { id: "src_portals", title: "Connect lead portals (IndiaMART, JustDial)", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["indiamart", "justdial"] }, status: "active" } }) > 0 },
-            { id: "src_website", title: "Send website / app leads by webhook or Zapier, Make, n8n", level: "advanced", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["website_api", "zapier", "make", "n8n", "pabbly", "wordpress"] }, status: "active" } }) > 0 },
-            { id: "src_facebook", title: "Connect Facebook Lead Ads (native)", level: "basic", phase: "2" }
-          ] },
-          { id: "ecommerce", title: "E-commerce", hint: "Sync orders and abandoned carts as leads.", tone: "#e3d9f7", steps: [
-            { id: "shopify", title: "Connect Shopify", level: "basic", phase: "3" },
-            { id: "woocommerce", title: "Connect WooCommerce", level: "basic", phase: "3" }
-          ] },
-          { id: "payments", title: "Payments", hint: "Send payment links and track them on leads.", tone: "#d5efe9", steps: [
-            { id: "razorpay", title: "Connect Razorpay", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: "razorpay", status: "active" } }) > 0 }
-          ] }
-        ]
-      },
-      {
-        id: "automation",
-        title: "Automation & Workflows",
-        icon: "\u26A1",
-        hint: "Flowcharts, schedules, sequences and webhooks.",
-        cards: [
-          { id: "first_automation", title: "Build your first automation", hint: "Pick the right tool for the job.", tone: "#fbe0cf", steps: [
-            { id: "flowchart", title: "Create a flowchart", level: "advanced", phase: "3" },
-            { id: "schedule", title: "Set up a schedule", level: "advanced", phase: "2" },
-            { id: "api_templates", title: "Use API templates", level: "advanced", phase: "3" },
-            { id: "sequence", title: "Build a sequence", level: "advanced", phase: "2" }
-          ] },
-          { id: "webhooks", title: "Webhooks", hint: "Send UBOS events to any system.", tone: "#d6e6fb", steps: [
-            { id: "webhook_setup", title: "Configure webhooks", level: "advanced", href: "/app/developer", done: async (c) => await c.db.webhookSubscription.count({ where: { tenantId: c.tenantId } }) > 0 }
-          ] }
-        ]
-      },
-      {
-        id: "reports",
-        title: "Reports & Analytics",
-        icon: "\u{1F4CA}",
-        hint: "Numbers your team can act on.",
-        cards: [
-          { id: "numbers", title: "Explore your numbers", hint: "The three reports every team should know.", tone: "#cdeed8", steps: [
-            { id: "leaderboard", title: "View the leaderboard (Company overview / Team dashboards)", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.") },
-            { id: "call_reports", title: "Build your own dashboard with call numbers", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.created") },
-            { id: "lead_reports", title: "Set a deal value field for pipeline value & forecasts", level: "basic", done: (c) => c.audit("workspace.value_field_changed") }
-          ] }
-        ]
-      },
-      {
-        id: "data",
-        title: "Move your Data Around",
-        icon: "\u{1F5C2}\uFE0F",
-        hint: "Get data in, out and updated without spreadsheet pain.",
-        cards: [
-          { id: "export", title: "Export data", hint: "Take leads or actions out of UBOS (as your access allows).", tone: "#d5efe9", steps: [
-            { id: "export_leads", title: "Export leads", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.exported") },
-            { id: "export_actions", title: "Export calls, remarks and actions", level: "basic", phase: "1.5c" }
-          ] },
-          { id: "update", title: "Update data", hint: "Bulk-edit leads in the app or through Excel.", tone: "#fbe0cf", steps: [
-            { id: "bulk_edit", title: "Bulk edit leads (in the app)", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.bulk_") },
-            { id: "bulk_excel", title: "Bulk edit leads (Excel)", level: "advanced", phase: "1.5c" }
-          ] }
-        ]
-      },
-      {
-        id: "ai",
-        title: "AI Assistants & Connectors",
-        icon: "\u{1F916}",
-        hint: "Connect Claude, ChatGPT and other AI tools to your CRM.",
-        cards: [
-          { id: "mcp", title: "Connect Claude, ChatGPT & other AI tools", hint: "One connector \u2014 AI tools read and act on UBOS within your permissions.", tone: "#e3d9f7", steps: [
-            { id: "mcp_setup", title: "Configure the AI connector (MCP)", level: "advanced", phase: "4" }
-          ] }
-        ]
-      },
-      {
-        id: "developer",
-        title: "Developer & Advanced",
-        icon: "\u{1F6E0}\uFE0F",
-        hint: "Build on top of UBOS.",
-        cards: [
-          { id: "api", title: "API access", hint: "Programmatic access to your data.", tone: "#d5efe9", steps: [
-            { id: "api_keys", title: "Generate API keys", level: "advanced", href: "/app/developer", done: async (c) => await c.db.apiKey.count({ where: { tenantId: c.tenantId } }) > 0 }
-          ] },
-          { id: "embed", title: "Customise the app", hint: "Embed your own tools inside UBOS.", tone: "#d6e6fb", steps: [
-            { id: "embedded_apps", title: "Add embedded apps & iframes", level: "advanced", phase: "5" }
-          ] }
-        ]
-      }
-    ];
-    exports2.STEP_IDS = new Set(exports2.GUIDES.flatMap((g) => g.cards.flatMap((c) => c.steps.map((s) => s.id))));
-    async function setupGuide(db, tenantId) {
-      const [settings, ws, actions] = await Promise.all([
-        db.organizationSetting.findUnique({ where: { tenantId }, select: { setupSkipped: true } }),
-        db.workspace.findFirst({ where: { tenantId, isArchived: false }, orderBy: { name: "asc" }, select: { id: true } }),
-        db.auditLog.findMany({ where: { tenantId }, distinct: ["action"], select: { action: true } })
-      ]);
-      const seen = actions.map((a) => a.action);
-      const ctx = { db, tenantId, workspaceId: ws?.id ?? null, audit: async (prefix) => seen.some((a) => a.startsWith(prefix)) };
-      const skipped = new Set(settings?.setupSkipped ?? []);
-      const guides = [];
-      for (const g of exports2.GUIDES) {
-        const cards = [];
-        for (const c of g.cards) {
-          const steps = [];
-          for (const s of c.steps) {
-            const available = !!s.done;
-            const done = available ? await s.done(ctx) : false;
-            steps.push({
-              id: s.id,
-              title: s.title,
-              level: s.level,
-              available,
-              done,
-              skipped: !done && skipped.has(s.id),
-              href: available ? s.href ?? hrefs[s.id]?.(ctx) ?? null : null,
-              phase: s.phase ?? null
-            });
-          }
-          cards.push({ id: c.id, title: c.title, hint: c.hint, tone: c.tone, steps, done: steps.filter((x) => x.done || x.skipped).length, total: steps.length });
-        }
-        guides.push({ id: g.id, title: g.title, icon: g.icon, hint: g.hint, cards, done: cards.reduce((n, c) => n + c.done, 0), total: cards.reduce((n, c) => n + c.total, 0) });
-      }
-      const avail = guides.flatMap((g) => g.cards.flatMap((c) => c.steps)).filter((s) => s.available);
-      return { guides, available: { done: avail.filter((s) => s.done || s.skipped).length, total: avail.length } };
-    }
-  }
-});
-
-// apps/api/dist/platform/platform.controller.js
-var require_platform_controller = __commonJS({
-  "apps/api/dist/platform/platform.controller.js"(exports2) {
-    "use strict";
-    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
-      return mod && mod.__esModule ? mod : { "default": mod };
-    };
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PlatformRoutes = exports2.PlatformController = exports2.PlatformGuard = void 0;
-    var exceptions_12 = require_exceptions();
-    var self_host_1 = require_self_host();
-    var bcryptjs_1 = __importDefault(require_bcryptjs());
-    var otplib_1 = require_otplib();
-    var zod_1 = require_zod();
-    var database_12 = require_dist2();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors3();
-    var crypto_12 = require_crypto();
-    var ip_1 = require_ip();
-    var totp_1 = require_totp();
-    var rate_limit_1 = require_rate_limit();
-    var sessions_12 = require_sessions();
-    var tx_1 = require_tx();
-    var setup_guide_1 = require_setup_guide();
-    var billing_orders_1 = require_billing_orders();
-    var router_12 = require_router2();
-    var PlatformGuard = class {
-      sessions;
-      db;
-      constructor(sessions, db) {
-        this.sessions = sessions;
-        this.db = db;
-      }
-      async check(req) {
-        const token = this.sessions.tokenFrom(req, "platform");
-        if (!token)
-          throw new exceptions_12.UnauthorizedException({ code: "UNAUTHENTICATED", message: "Login required" });
-        const claims = await this.sessions.verifyAccess("platform", token);
-        const session = await this.db.platform.session.findUnique({ where: { id: claims.sid } });
-        if (!session || session.revokedAt || session.platformUserId !== claims.sub) {
-          throw new exceptions_12.UnauthorizedException({ code: "SESSION_REVOKED", message: "You were signed out, please log in again" });
-        }
-        (0, context_1.ctx)().platformUserId = claims.sub;
-        req.platformSessionId = session.id;
-        return true;
-      }
-    };
-    exports2.PlatformGuard = PlatformGuard;
-    var PLATFORM_IDLE_MINUTES = 8 * 60;
-    var PLATFORM_MAX_FAILED = 5;
-    var PLATFORM_LOCK_MINUTES = 15;
-    var LoginBody = zod_1.z.object({ email: zod_1.z.string().email(), password: zod_1.z.string().min(1), code: zod_1.z.string().regex(/^\d{6}$/).optional() });
-    var CreateTenant = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(100),
-      slug: zod_1.z.string().trim().regex(/^[a-z0-9-]{3,40}$/, "Use 3\u201340 lowercase letters, numbers or dashes").optional(),
-      industry: zod_1.z.string().max(40).optional(),
-      planCode: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/),
-      adminName: zod_1.z.string().trim().min(2).max(80),
-      adminEmail: zod_1.z.string().email(),
-      adminPassword: zod_1.z.string().min(10, "At least 10 characters"),
-      // A ready business line ({ name, template }) or a custom name.
-      workspaces: zod_1.z.array(zod_1.z.union([zod_1.z.string().trim().min(2).max(60), zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60), template: zod_1.z.string().max(40).optional() })])).min(1).max(20)
-    });
-    var Features = zod_1.z.array(zod_1.z.enum(Object.keys(shared_1.FEATURES))).max(30);
-    var PlanBody = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(60),
-      pricePerUserPaise: zod_1.z.number().int().min(0).max(1e7),
-      maxWorkspaces: zod_1.z.number().int().min(1).max(1e3).nullable(),
-      storageGbPerUser: zod_1.z.number().int().min(0).max(1e3),
-      aiCreditsPerUser: zod_1.z.number().int().min(0).max(1e5),
-      recordingRetentionDays: zod_1.z.number().int().min(0).max(3650).default(90),
-      isPublic: zod_1.z.boolean(),
-      features: Features.min(1, "Pick at least one module")
-    });
-    var NewPlan = PlanBody.extend({
-      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
-      // Also put it on sale on the organizations' Billing page as a licence at the same price.
-      sellAsLicence: zod_1.z.boolean().default(true),
-      annualDiscountPct: zod_1.z.number().int().min(0).max(90).default(0)
-    });
-    var ProductBody = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(80),
-      description: zod_1.z.string().trim().max(200).nullable().optional(),
-      priceMonthlyPaise: zod_1.z.number().int().min(0).max(1e7).nullable().optional(),
-      priceOncePaise: zod_1.z.number().int().min(0).max(1e9).nullable().optional(),
-      annualDiscountPct: zod_1.z.number().int().min(0).max(90).optional(),
-      isActive: zod_1.z.boolean().optional(),
-      position: zod_1.z.number().int().min(0).max(1e3).optional()
-    }).partial();
-    var NewProduct = ProductBody.required({ name: true }).extend({
-      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
-      kind: zod_1.z.enum(["licence", "service"]),
-      planCode: zod_1.z.string().max(40).nullable().optional()
-    });
-    var SetStatus = zod_1.z.object({ status: zod_1.z.enum(["active", "suspended"]) });
-    var PlatformController = class {
-      db;
-      sessions;
-      constructor(db, sessions) {
-        this.db = db;
-        this.sessions = sessions;
-      }
-      /** Platform staff sign-in. If 2FA is on, the 6-digit authenticator code must be sent with the password. */
-      login(body, req, res) {
-        const { email, password, code } = (0, errors_12.parse)(LoginBody, body);
-        (0, rate_limit_1.authThrottle)("plogin-ip", req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
-        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), async (tx) => {
-          const user = await tx.platformUser.findUnique({ where: { email: email.toLowerCase() } });
-          const audit = (action) => (0, database_12.appendAudit)(tx, {
-            tenantId: null,
-            actorType: "platform_user",
-            actorId: user?.id ?? null,
-            ip: (0, ip_1.normalizeIp)(req.ip),
-            entity: "platform_user",
-            entityId: user?.id ?? email.toLowerCase(),
-            action
-          });
-          if (user?.lockedUntil && user.lockedUntil > /* @__PURE__ */ new Date()) {
-            throw new exceptions_12.HttpException({ code: "ACCOUNT_LOCKED", message: "Too many failed attempts. Try again later." }, 423);
-          }
-          const passwordOk = !!user && user.isActive && await bcryptjs_1.default.compare(password, user.passwordHash);
-          if (passwordOk && user.totpEnabled && !code)
-            return { mfaRequired: true };
-          const codeOk = !user?.totpEnabled || passwordOk && !!code && !!user.totpSecret && otplib_1.authenticator.check(code, (0, crypto_12.decrypt)(user.totpSecret)) && !(0, totp_1.codeAlreadyUsed)(`p:${user.id}`, code);
-          if (!passwordOk || !codeOk) {
-            if (user) {
-              const failed = user.failedLogins + 1;
-              const lock = failed >= PLATFORM_MAX_FAILED;
-              await tx.platformUser.update({
-                where: { id: user.id },
-                data: lock ? { failedLogins: 0, lockedUntil: new Date(Date.now() + PLATFORM_LOCK_MINUTES * 6e4) } : { failedLogins: failed }
-              });
-            }
-            await audit("platform.login_failed");
-            throw new tx_1.CommitThenThrow(new exceptions_12.UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Wrong email, password or code" }));
-          }
-          await tx.platformUser.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
-          const { accessToken } = await this.sessions.issue(tx, "platform", { userId: user.id }, req, res);
-          await audit("platform.login");
-          return { mfaRequired: false, accessToken, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
-        });
-      }
-      refresh(req, res) {
-        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), (tx) => this.sessions.refresh(tx, "platform", req, res, PLATFORM_IDLE_MINUTES));
-      }
-      async logout(req, res) {
-        await this.db.platform.$transaction(async (tx) => {
-          await this.sessions.revoke(tx, req.platformSessionId, "logout");
-          await (0, database_12.appendAudit)(tx, {
-            tenantId: null,
-            actorType: "platform_user",
-            actorId: (0, context_1.ctx)().platformUserId,
-            ip: (0, ip_1.normalizeIp)(req.ip),
-            entity: "session",
-            entityId: req.platformSessionId,
-            action: "platform.logout"
-          });
-        });
-        this.sessions.clear(res, "platform");
-        return { ok: true };
-      }
-      async me() {
-        const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId } });
-        return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
-      }
-      async plans() {
-        const [plans, subs] = await Promise.all([
-          this.db.platform.plan.findMany({ include: { features: true }, orderBy: { pricePerUserPaise: "asc" } }),
-          this.db.platform.subscription.groupBy({ by: ["planId"], _count: true, where: { status: { in: ["active", "trialing"] } } })
-        ]);
-        const count = new Map(subs.map((x) => [x.planId, x._count]));
-        return plans.map((p) => ({ ...p, organizations: count.get(p.id) ?? 0 }));
-      }
-      /** All customer organizations with plan, status and size. Counts only — no tenant business data. */
-      async tenants() {
-        const tenants = await this.db.platform.tenant.findMany({
-          where: { sandboxOfId: null },
-          // sandboxes (7.3) are test copies, not customers
-          orderBy: { createdAt: "asc" },
-          include: {
-            subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 },
-            _count: { select: { users: true, workspaces: true } }
-          }
-        });
-        const setup = new Map(await Promise.all(tenants.map(async (t) => [t.id, (await (0, setup_guide_1.setupGuide)(this.db.platform, t.id)).available])));
-        return tenants.map((t) => {
-          const s = t.subscriptions[0];
-          return {
-            id: t.id,
-            name: t.name,
-            slug: t.slug,
-            status: t.status,
-            industry: t.industry,
-            isInternal: t.isInternal,
-            plan: s?.plan.name,
-            planCode: s?.plan.code,
-            licences: s?.licences,
-            subscriptionStatus: s?.status,
-            trialEndsAt: s?.trialEndsAt,
-            endsAt: s ? s.status === "trialing" ? s.trialEndsAt : s.currentPeriodEnd : null,
-            signedUpVia: t.signedUpVia,
-            statusChangedAt: t.statusChangedAt,
-            users: t._count.users,
-            workspaces: t._count.workspaces,
-            createdAt: t.createdAt,
-            setup: setup.get(t.id),
-            mrrPaise: s && !t.isInternal && s.status === "active" ? s.licences * s.plan.pricePerUserPaise : 0
-          };
-        });
-      }
-      async createTenant(body) {
-        const input = (0, errors_12.parse)(CreateTenant, body);
-        await (0, self_host_1.assertInstallAllows)(this.db.platform, "org");
-        await (0, self_host_1.assertInstallAllows)(this.db.platform, "user");
-        const slug = input.slug ?? (0, database_12.slugify)(input.name);
-        if (!await this.db.platform.plan.findUnique({ where: { code: input.planCode } })) {
-          throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Unknown plan" });
-        }
-        const names = input.workspaces.map((w) => (typeof w === "string" ? w : w.name).toLowerCase());
-        if (new Set(names).size !== names.length)
-          throw new exceptions_12.ConflictException({ code: "DUPLICATE_WORKSPACE", message: "Each business line can be added once" });
-        if (await this.db.platform.tenant.findUnique({ where: { slug } })) {
-          throw new exceptions_12.ConflictException({ code: "SLUG_TAKEN", message: `Organization code "${slug}" is already in use` });
-        }
-        try {
-          const r = await this.db.platform.$transaction((tx) => (0, database_12.provisionTenant)(tx, {
-            name: input.name,
-            slug,
-            industry: input.industry,
-            planCode: input.planCode,
-            admin: { name: input.adminName, email: input.adminEmail, password: input.adminPassword },
-            workspaces: input.workspaces.map((w) => typeof w === "string" ? { name: w } : w),
-            actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId }
-          }));
-          return { id: r.tenant.id, slug: r.tenant.slug, status: r.tenant.status, workspaces: r.workspaces.map((w) => w.name) };
-        } catch (e) {
-          if (e instanceof Error && e.message.includes("allows at most")) {
-            throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_REACHED", message: e.message });
-          }
-          throw e;
-        }
-      }
-      async setStatus(id, body) {
-        const { status } = (0, errors_12.parse)(SetStatus, body);
-        return this.db.platform.$transaction(async (tx) => {
-          const t = await tx.tenant.findUnique({ where: { id } });
-          if (!t)
-            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
-          await tx.tenant.update({ where: { id }, data: { status } });
-          await (0, database_12.appendAudit)(tx, {
-            tenantId: null,
-            actorType: "platform_user",
-            actorId: (0, context_1.ctx)().platformUserId,
-            ip: (0, context_1.ctx)().ip,
-            entity: "tenant",
-            entityId: id,
-            action: `tenant.${status === "active" ? "reactivated" : "suspended"}`,
-            oldValue: { status: t.status },
-            newValue: { status }
-          });
-          return { id, status };
-        });
-      }
-      /** Orders from all organizations (billing). */
-      async orders() {
-        const orders = await this.db.platform.tenantOrder.findMany({ orderBy: { createdAt: "desc" }, take: 300 });
-        const tenants = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(orders.map((o) => o.tenantId))] } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
-        return orders.map((o) => ({ ...o, tenant: tenants.get(o.tenantId) ?? null }));
-      }
-      products() {
-        return this.db.platform.platformProduct.findMany({ orderBy: { position: "asc" } });
-      }
-      // ── Plans (packages) & products. Prices are edited here; a change applies to new orders, trials and renewals.
-      // Orders already placed keep the price they were placed at (each order stores its own line prices).
-      createPlan(body) {
-        const input = (0, errors_12.parse)(NewPlan, body);
-        return this.db.platform.$transaction(async (tx) => {
-          if (await tx.plan.findUnique({ where: { code: input.code } }))
-            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Plan code "${input.code}" is already in use` });
-          if (input.sellAsLicence && await tx.platformProduct.findUnique({ where: { code: input.code } })) {
-            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `A product with code "${input.code}" already exists` });
-          }
-          const plan = await tx.plan.create({
-            data: {
-              code: input.code,
-              name: input.name,
-              pricePerUserPaise: input.pricePerUserPaise,
-              maxWorkspaces: input.maxWorkspaces,
-              storageGbPerUser: input.storageGbPerUser,
-              aiCreditsPerUser: input.aiCreditsPerUser,
-              recordingRetentionDays: input.recordingRetentionDays,
-              isPublic: input.isPublic,
-              billingPeriods: ["quarterly", "annual"],
-              features: { create: [...new Set(input.features)].map((featureKey) => ({ featureKey })) }
-            }
-          });
-          if (input.sellAsLicence) {
-            const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
-            await tx.platformProduct.create({
-              data: { code: input.code, name: input.name, kind: "licence", planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 }
-            });
-          }
-          await this.platformAudit(tx, "plan", plan.id, "platform.plan_created", null, { code: plan.code, name: plan.name, pricePerUserPaise: plan.pricePerUserPaise, features: input.features });
-          return plan;
-        });
-      }
-      updatePlan(code, body) {
-        const input = (0, errors_12.parse)(PlanBody.partial(), body);
-        return this.db.platform.$transaction(async (tx) => {
-          const old = await tx.plan.findUnique({ where: { code }, include: { features: true } });
-          if (!old)
-            throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Plan not found" });
-          const { features, ...data } = input;
-          if (data.maxWorkspaces !== void 0 && data.maxWorkspaces !== null) {
-            const subs = await tx.subscription.findMany({ where: { planId: old.id, status: { in: ["active", "trialing"] } }, select: { tenantId: true } });
-            for (const sub of subs) {
-              const n = await tx.workspace.count({ where: { tenantId: sub.tenantId, isArchived: false } });
-              if (n > data.maxWorkspaces)
-                throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_IN_USE", message: `An organization on this plan already uses ${n} workspaces \u2014 the limit cannot go below that` });
-            }
-          }
-          const plan = await tx.plan.update({ where: { code }, data });
-          if (features) {
-            await tx.planFeature.deleteMany({ where: { planId: old.id } });
-            await tx.planFeature.createMany({ data: [...new Set(features)].map((featureKey) => ({ planId: old.id, featureKey })) });
-          }
-          await this.platformAudit(tx, "plan", old.id, "platform.plan_updated", { name: old.name, pricePerUserPaise: old.pricePerUserPaise, maxWorkspaces: old.maxWorkspaces, isPublic: old.isPublic, features: old.features.map((f) => f.featureKey) }, input);
-          return plan;
-        });
-      }
-      createProduct(body) {
-        const input = (0, errors_12.parse)(NewProduct, body);
-        return this.db.platform.$transaction(async (tx) => {
-          if (await tx.platformProduct.findUnique({ where: { code: input.code } }))
-            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Product code "${input.code}" is already in use` });
-          await this.checkProduct(tx, input.kind, input.planCode ?? null, input.priceMonthlyPaise ?? null, input.priceOncePaise ?? null);
-          const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
-          const product = await tx.platformProduct.create({
-            data: {
-              code: input.code,
-              name: input.name,
-              description: input.description ?? null,
-              kind: input.kind,
-              planCode: input.kind === "licence" ? input.planCode : null,
-              priceMonthlyPaise: input.kind === "licence" ? input.priceMonthlyPaise : null,
-              priceOncePaise: input.kind === "service" ? input.priceOncePaise : null,
-              annualDiscountPct: input.kind === "licence" ? input.annualDiscountPct ?? 0 : 0,
-              isActive: input.isActive ?? true,
-              position: input.position ?? (last?.position ?? 0) + 1
-            }
-          });
-          await this.platformAudit(tx, "product", product.id, "platform.product_created", null, product);
-          return product;
-        });
-      }
-      updateProduct(id, body) {
-        const input = (0, errors_12.parse)(ProductBody, body);
-        return this.db.platform.$transaction(async (tx) => {
-          const old = await tx.platformProduct.findUnique({ where: { id } });
-          if (!old)
-            throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
-          const monthly = input.priceMonthlyPaise !== void 0 ? input.priceMonthlyPaise : old.priceMonthlyPaise;
-          const once = input.priceOncePaise !== void 0 ? input.priceOncePaise : old.priceOncePaise;
-          await this.checkProduct(tx, old.kind, old.planCode, monthly, once);
-          const product = await tx.platformProduct.update({
-            where: { id },
-            data: { ...input, ...old.kind === "licence" ? { priceOncePaise: null } : { priceMonthlyPaise: null, annualDiscountPct: 0 } }
-          });
-          await this.platformAudit(tx, "product", id, "platform.product_updated", { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
-          return product;
-        });
-      }
-      async checkProduct(tx, kind, planCode, monthly, once) {
-        if (kind === "licence") {
-          if (!planCode || !await tx.plan.findUnique({ where: { code: planCode } }))
-            throw new exceptions_12.BadRequestException({ code: "PLAN_REQUIRED", message: "A licence must activate an existing plan" });
-          if (monthly === null)
-            throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the price per user per month" });
-        } else if (once === null) {
-          throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the one-time price" });
-        }
-      }
-      platformAudit(tx, entity, entityId, action, oldValue, newValue) {
-        return (0, database_12.appendAudit)(tx, {
-          tenantId: null,
-          actorType: "platform_user",
-          actorId: (0, context_1.ctx)().platformUserId,
-          ip: (0, context_1.ctx)().ip,
-          entity,
-          entityId,
-          action,
-          oldValue,
-          newValue
-        });
-      }
-      /**
-       * Marks a pending order as paid (bank transfer / UPI / cash until a payment gateway is connected) and applies it:
-       * licence lines switch the subscription to that plan, add the user licences and extend validity by the cycle.
-       */
-      markPaid(id, body) {
-        const { paymentRef } = (0, errors_12.parse)(zod_1.z.object({ paymentRef: zod_1.z.string().trim().min(2).max(100) }), body);
-        return this.db.platform.$transaction(async (tx) => {
-          const r = await (0, billing_orders_1.applyOrderPaid)(tx, id, { paymentRef, via: "manual", actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip } });
-          if (!r.applied && r.reason === "ORDER_NOT_FOUND")
-            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-          if (!r.applied)
-            throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "Only pending orders can be marked paid" });
-          return { ok: true, invoiceNumber: r.invoiceNumber };
-        });
-      }
-      async metrics() {
-        const list = await this.tenants();
-        const paying = list.filter((t) => t.mrrPaise > 0);
-        const mrr = paying.reduce((s, t) => s + t.mrrPaise, 0);
-        return {
-          mrrPaise: mrr,
-          arrPaise: mrr * 12,
-          tenants: list.length,
-          paying: paying.length,
-          trials: list.filter((t) => t.subscriptionStatus === "trialing").length,
-          suspended: list.filter((t) => t.status === "suspended").length,
-          users: list.reduce((s, t) => s + t.users, 0)
-        };
-      }
-    };
-    exports2.PlatformController = PlatformController;
-    exports2.PlatformRoutes = (0, router_12.controller)({ prefix: "platform/v1", create: (get) => new PlatformController(get(db_service_12.DbService), get(sessions_12.SessionService)) }, (r, c) => {
-      r.post("auth/login", { status: 200 }, (req, res) => c.login(req.body, req, res));
-      r.post("auth/refresh", { status: 200 }, (req, res) => c.refresh(req, res));
-      r.post("auth/logout", { guards: [PlatformGuard], status: 200 }, (req, res) => c.logout(req, res));
-      r.get("auth/me", { guards: [PlatformGuard] }, () => c.me());
-      r.get("plans", { guards: [PlatformGuard] }, () => c.plans());
-      r.get("tenants", { guards: [PlatformGuard] }, () => c.tenants());
-      r.post("tenants", { guards: [PlatformGuard] }, (req) => c.createTenant(req.body));
-      r.patch("tenants/:id/status", { guards: [PlatformGuard] }, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
-      r.get("orders", { guards: [PlatformGuard] }, () => c.orders());
-      r.get("products", { guards: [PlatformGuard] }, () => c.products());
-      r.post("plans", { guards: [PlatformGuard] }, (req) => c.createPlan(req.body));
-      r.patch("plans/:code", { guards: [PlatformGuard] }, (req) => c.updatePlan((0, router_12.param)(req, "code"), req.body));
-      r.post("products", { guards: [PlatformGuard] }, (req) => c.createProduct(req.body));
-      r.patch("products/:id", { guards: [PlatformGuard] }, (req) => c.updateProduct((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/mark-paid", { guards: [PlatformGuard], status: 200 }, (req) => c.markPaid((0, router_12.param)(req, "id"), req.body));
-      r.get("metrics", { guards: [PlatformGuard] }, () => c.metrics());
     });
   }
 });
@@ -134742,7 +135076,7 @@ var require_messaging_controller = __commonJS({
       }
     };
     exports2.MessagingController = MessagingController;
-    exports2.MessagingRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new MessagingController(get(db_service_12.DbService), get(messaging_service_1.MessagingService)) }, (r, c) => {
+    exports2.MessagingRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.followups", create: (get) => new MessagingController(get(db_service_12.DbService), get(messaging_service_1.MessagingService)) }, (r, c) => {
       r.get("outreach/templates", { perm: "crm.message.send" }, (req) => c.templates((0, router_12.query)(req, "channel")));
       r.post("outreach/templates", { perm: "crm.message.manage" }, (req) => c.create(req.body));
       r.patch("outreach/templates/:id", { perm: "crm.message.manage" }, (req) => c.archive((0, router_12.param)(req, "id"), req.body));
@@ -135997,7 +136331,7 @@ var require_inventory_controller = __commonJS({
       }
     };
     exports2.InventoryController = InventoryController;
-    exports2.InventoryRoutes = (0, router_12.controller)({ prefix: "api/v1/inventory", create: (get) => new InventoryController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.InventoryRoutes = (0, router_12.controller)({ prefix: "api/v1/inventory", feature: "module.inventory", create: (get) => new InventoryController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("locations", { perm: "crm.lead.view" }, () => c.locations());
       r.post("locations", { perm: MANAGE }, (req) => c.addLocation(req.body));
       r.put("locations/:id", { perm: MANAGE }, (req) => c.editLocation((0, router_12.param)(req, "id"), req.body));
@@ -136359,7 +136693,7 @@ var require_orders_controller = __commonJS({
       }
     };
     exports2.OrdersController = OrdersController;
-    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", create: (get) => new OrdersController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new OrdersController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
       r.get("leads/:id/orders", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
       r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
@@ -137052,12 +137386,12 @@ var require_partner_portal_controller = __commonJS({
         this.mailer = mailer;
       }
       branding(org) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => ({ organization: t.name }));
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => ({ organization: t.name }));
       }
       /** Same answer whether or not the email belongs to a partner. */
       login(org, body, ip) {
         const { email } = (0, errors_12.parse)(Login, body);
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`partner-login:${t.id}:${ip}`, 10);
           (0, integration_runtime_1.rateLimit)(`partner-login:${t.id}:${email}`, 3);
           const prep = await this.db.tenant(async (tx) => {
@@ -137089,7 +137423,7 @@ ${t.name}`).catch(() => {
       }
       verify(org, body, ip, ua) {
         const input = (0, errors_12.parse)(Verify, body);
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`partner-verify:${t.id}:${ip}`, 20);
           const out = await this.db.tenant(async (tx) => {
             const bad = new exceptions_12.UnauthorizedException({ code: "CODE_INVALID", message: "That code is wrong or has expired. Ask for a new one." });
@@ -137197,7 +137531,7 @@ ${t.name}`).catch(() => {
       }
       signedIn(org, authz, fn) {
         const token = authz?.startsWith("Bearer ") ? authz.slice(7).trim() : "";
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, (t) => this.db.tenant(async (tx) => {
           const out = new exceptions_12.UnauthorizedException({ code: "PARTNER_SIGNED_OUT", message: "Please sign in again" });
           if (!token)
             throw out;
@@ -137511,7 +137845,7 @@ ${t.name}`).catch(() => {
       }
     };
     exports2.PartnersController = PartnersController;
-    exports2.PartnersRoutes = (0, router_12.controller)({ prefix: "api/v1/partners", feature: "module.crm", create: (get) => new PartnersController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+    exports2.PartnersRoutes = (0, router_12.controller)({ prefix: "api/v1/partners", feature: "module.partners", create: (get) => new PartnersController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
       r.get("", { perm: "partner.view" }, () => c.list());
       r.post("", { perm: "partner.manage", minScope: "ORGANIZATION" }, (req) => c.create(req.body));
       r.patch(":id", { perm: "partner.manage", minScope: "ORGANIZATION" }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
@@ -139555,7 +139889,7 @@ var require_projects_controller = __commonJS({
       }
     };
     exports2.ProjectsController = ProjectsController;
-    exports2.ProjectsRoutes = (0, router_12.controller)({ prefix: "api/v1", create: (get) => new ProjectsController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.ProjectsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.projects", create: (get) => new ProjectsController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("project-people", { perm: MANAGE }, () => c.peopleList());
       r.get("projects", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
       r.post("projects", { perm: MANAGE }, (req) => c.create(req.body));
@@ -140838,7 +141172,7 @@ var require_incentives_controller = __commonJS({
       }
     };
     exports2.IncentivesController = IncentivesController;
-    exports2.IncentivesRoutes = (0, router_12.controller)({ prefix: "api/v1/incentives", create: (get) => new IncentivesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.IncentivesRoutes = (0, router_12.controller)({ prefix: "api/v1/incentives", feature: "module.crm", create: (get) => new IncentivesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("plans", { perm: MANAGE }, (req) => c.plans((0, router_12.query)(req, "archived")));
       r.get("options", { perm: MANAGE }, () => c.options());
       r.post("plans", { perm: MANAGE }, (req) => c.createPlan(req.body));
@@ -141212,7 +141546,7 @@ var require_help_centre_controller = __commonJS({
       }
       home(org, query) {
         const q = (0, errors_12.parse)(ListQuery, query);
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, (t) => this.db.tenant(async (tx) => {
           const lines = await this.lines(tx);
           if (!lines.length)
             throw new exceptions_12.NotFoundException({ code: "NO_HELP_CENTRE", message: "This help centre is not open" });
@@ -141238,7 +141572,7 @@ var require_help_centre_controller = __commonJS({
       article(org, id) {
         if (!/^[0-9a-f-]{36}$/i.test(id))
           throw new exceptions_12.NotFoundException({ code: "ARTICLE_NOT_FOUND", message: "Article not found" });
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, (t) => this.db.tenant(async (tx) => {
           const lines = await this.lines(tx);
           const a = await tx.kbArticle.findFirst({ where: { id, workspaceId: { in: lines.map((l) => l.id) }, status: "published", isPublic: true, isArchived: false } });
           if (!a)
@@ -141250,7 +141584,7 @@ var require_help_centre_controller = __commonJS({
       }
       feedback(org, id, body, ip) {
         const { helpful } = (0, errors_12.parse)(Feedback, body);
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => {
+        return (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, (t) => {
           (0, integration_runtime_1.rateLimit)(`help-feedback:${t.id}:${ip}`, 20);
           return this.db.tenant(async (tx) => {
             const lines = await this.lines(tx);
@@ -141264,7 +141598,7 @@ var require_help_centre_controller = __commonJS({
       /** A question from the help centre becomes a ticket on the customer's record (found by email or mobile, else new). */
       async ticket(org, body, ip, ua) {
         const input = (0, errors_12.parse)(NewTicket, body);
-        const out = await (0, integration_runtime_1.asTenant)(this.db, org, (t) => {
+        const out = await (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, (t) => {
           (0, integration_runtime_1.rateLimit)(`help-ticket:${t.id}:${ip}`, 5);
           if (input._hp)
             return Promise.resolve({ ok: true, number: 0, email: null, org: t.name });
@@ -144517,6 +144851,7 @@ var require_routes = __commonJS({
     var owner_controller_1 = require_owner_controller();
     var platform_controller_1 = require_platform_controller();
     var tenant_lines_controller_1 = require_tenant_lines_controller();
+    var tenant_modules_controller_1 = require_tenant_modules_controller();
     var selfhost_controller_1 = require_selfhost_controller();
     var signup_controller_1 = require_signup_controller();
     var payments_controller_1 = require_payments_controller();
@@ -144534,6 +144869,7 @@ var require_routes = __commonJS({
       owner_controller_1.OwnerPanelRoutes,
       owner_controller_1.OwnerProfileRoutes,
       tenant_lines_controller_1.TenantLinesRoutes,
+      tenant_modules_controller_1.TenantModulesRoutes,
       payments_controller_1.GatewayWebhookRoutes,
       payments_controller_1.CheckoutRoutes,
       payments_controller_1.PaymentsAdminRoutes,
