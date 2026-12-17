@@ -89,6 +89,7 @@ export class SecurityAlerts {
   private readonly log = new Logger('SecurityAlerts');
   private timer: NodeJS.Timeout | null = null;
   private cursor: bigint | null = null;
+  private lastRound = new Date();
   private busy = false;
 
   constructor(private db: DbService, private mailer: Mailer) {}
@@ -107,11 +108,22 @@ export class SecurityAlerts {
       // Start from now: what happened before this server started was handled by the previous one.
       if (this.cursor === null) {
         this.cursor = (await p.auditLog.findFirst({ orderBy: { id: 'desc' }, select: { id: true } }))?.id ?? 0n;
+        this.lastRound = new Date();
         return;
       }
-      const rows = await p.auditLog.findMany({ where: { id: { gt: this.cursor }, action: { in: WATCHED } }, orderBy: { id: 'asc' }, take: 500 });
+      const tickStart = new Date();
+      // The audit table was emptied and its numbering restarted (only a test database is re-seeded like this):
+      // pick up from the time of the last round instead of a number that no longer exists.
+      const top = (await p.auditLog.findFirst({ orderBy: { id: 'desc' }, select: { id: true } }))?.id ?? 0n;
+      const restarted = top < this.cursor;
+      const rows = await p.auditLog.findMany({
+        where: { action: { in: WATCHED }, ...(restarted ? { createdAt: { gte: this.lastRound } } : { id: { gt: this.cursor } }) },
+        orderBy: { id: 'asc' }, take: 500,
+      });
+      if (restarted) this.cursor = top;
+      this.lastRound = new Date(tickStart.getTime() - 1000);
       if (!rows.length) return;
-      this.cursor = rows[rows.length - 1].id;
+      if (rows[rows.length - 1].id > this.cursor) this.cursor = rows[rows.length - 1].id;
       const boxes = await this.route(rows);
       for (const b of boxes.values()) await this.send(b);
     } catch (e) {
