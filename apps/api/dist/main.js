@@ -35803,6 +35803,7 @@ var require_app = __commonJS({
         }
         next();
       });
+      app.post("/public/csp-report", (req, res) => readCspReport(req, res));
       const webOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",").map((o) => o.trim()).filter(Boolean);
       const webPorts = webOrigins.map((o) => {
         try {
@@ -35833,6 +35834,47 @@ var require_app = __commonJS({
         context_1.contextStore.run({ traceId, ip: req.ip ?? null }, next);
       });
       return { app, lanAccess };
+    }
+    function readCspReport(req, res) {
+      const ip = (0, ip_1.normalizeIp)(req.ip);
+      if (!/^application\/(csp-report|reports\+json|json)/i.test(String(req.headers["content-type"] ?? "")) || !(0, rate_limit_1.throttleExempt)(ip) && (0, rate_limit_1.overLimit)(`csp:${ip}`, 20)) {
+        req.resume();
+        return res.status(204).end();
+      }
+      let data = "";
+      let tooBig = false;
+      req.setEncoding("utf8");
+      req.on("data", (chunk) => {
+        if (tooBig)
+          return;
+        data += chunk;
+        if (data.length > 8192) {
+          tooBig = true;
+          data = "";
+        }
+      });
+      req.on("end", () => {
+        res.status(204).end();
+        if (tooBig)
+          return;
+        try {
+          const parsed = JSON.parse(data);
+          const items = Array.isArray(parsed) ? parsed.map((r) => r?.body) : [parsed?.["csp-report"]];
+          for (const r of items.slice(0, 5)) {
+            if (!r || typeof r !== "object")
+              continue;
+            const pick = (...keys) => {
+              for (const k of keys)
+                if (typeof r[k] === "string")
+                  return r[k].replace(/[\r\n]/g, " ").slice(0, 200);
+              return "";
+            };
+            const page = pick("document-uri", "documentURL").split(/[?#]/)[0];
+            logger_12.Logger.warn(`CSP blocked ${pick("blocked-uri", "blockedURL") || "(inline)"} for ${pick("effective-directive", "effectiveDirective", "violated-directive")} on ${page}`, "CSP");
+          }
+        } catch {
+        }
+      });
     }
   }
 });
