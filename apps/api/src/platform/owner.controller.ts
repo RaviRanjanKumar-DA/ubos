@@ -208,10 +208,6 @@ const CompanyBody = z.object({
   upiId: opt(z.string().trim().regex(UPI_RE, 'Enter a valid UPI ID')),
   invoiceTerms: opt(z.string().trim().max(1000)),
 });
-const PaymentBody = z.object({
-  razorpayKeyId: opt(z.string().trim().regex(/^rzp_(live|test)_[A-Za-z0-9]{6,40}$/, 'A key ID looks like rzp_live_…')),
-  razorpaySecret: z.string().trim().max(200).optional(), razorpayWebhookSecret: z.string().trim().max(200).optional(),
-});
 const RemindersBody = z.object({ ownerDigestEnabled: z.boolean(), ownerDigestDays: z.number().int().min(1).max(90) });
 
 /** Owner panel: sales dashboard, licences and renewals, customer company profiles, UBOS's own company profile. */
@@ -306,21 +302,6 @@ export class OwnerPanelController {
     return this.settingsView();
   }
 
-  /** UBOS's own Razorpay account. Secrets are write-only: blank keeps the saved one; clearing the key ID turns online payment off. */
-  async savePayment(body: unknown) {
-    const input = parse(PaymentBody, body);
-    const data = {
-      razorpayKeyId: input.razorpayKeyId,
-      ...(input.razorpaySecret ? { razorpaySecretEnc: encrypt(input.razorpaySecret) } : {}),
-      ...(input.razorpayWebhookSecret ? { razorpayWebhookSecretEnc: encrypt(input.razorpayWebhookSecret) } : {}),
-      ...(!input.razorpayKeyId ? { razorpaySecretEnc: null, razorpayWebhookSecretEnc: null } : {}),
-      updatedAt: new Date(),
-    };
-    await this.db.platform.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
-    await this.audit('platform', 'default', null, 'platform.payment_settings_saved', null, { razorpayKeyId: input.razorpayKeyId, secretChanged: !!input.razorpaySecret, webhookSecretChanged: !!input.razorpayWebhookSecret });
-    return this.settingsView();
-  }
-
   /** The owner's daily email about licences that are ending. */
   async saveReminders(body: unknown) {
     const input = parse(RemindersBody, body);
@@ -352,7 +333,6 @@ export const OwnerPanelRoutes = controller({ prefix: 'platform/v1', guards: [Pla
   r.get('tenants/:id', {}, (req) => c.tenant(param(req, 'id')));
   r.patch('tenants/:id/profile', {}, (req) => c.saveTenant(param(req, 'id'), req.body));
   r.put('settings/company', {}, (req) => c.saveCompany(req.body));
-  r.put('settings/payment', {}, (req) => c.savePayment(req.body));
   r.put('settings/reminders', {}, (req) => c.saveReminders(req.body));
   r.post('reminders/digest', { status: 200 }, () => c.digestNow());
 });

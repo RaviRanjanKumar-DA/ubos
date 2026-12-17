@@ -119,7 +119,9 @@ model PlatformInvoice {
   buyer          Json // the organization's billing name, GSTIN, state, address
   items          Json // the order lines
   placeOfSupply  String?
-  amountPaise    Int // before GST
+  amountPaise    Int // before GST and before any discount
+  discountPaise  Int           @default(0)
+  discountLabel  String? // e.g. "Offer DIWALI20"
   taxablePaise   Int
   cgstPaise      Int           @default(0)
   sgstPaise      Int           @default(0)
@@ -1477,6 +1479,11 @@ model TenantOrder {
   paymentLinkExpiresAt DateTime?
   paidVia              String? // manual | online
   invoiceId            String?
+  purpose              String    @default("buy") // buy (adds licences) | renewal (keeps the licence count, extends validity)
+  gateway              String? // razorpay | cashfree: who made paymentLinkId
+  discountPaise        Int       @default(0) // offer discount, already taken off subtotalPaise
+  offerId              String?
+  offerCode            String?
 
   @@index([tenantId, createdAt])
 }
@@ -2560,6 +2567,45 @@ model AttendanceRequest {
 }
 
 /**
+ * UBOS's own payment gateway accounts (Platform Console → Settings → Online payment). One row per gateway; the one in
+ * PlatformSetting.paymentProvider takes payments. Secrets are encrypted and never sent to a browser. Platform-only table.
+ */
+model PlatformGateway {
+  provider         String   @id // razorpay | cashfree
+  mode             String   @default("live") // test | live
+  keyId            String // Razorpay key ID / Cashfree app ID
+  secretEnc        String // Razorpay key secret / Cashfree secret key
+  webhookSecretEnc String? // Razorpay webhook secret (Cashfree signs webhooks with the secret key)
+  apiBase          String? // local test stand-in, honoured in development only
+  updatedAt        DateTime @default(now())
+}
+
+/**
+ * Special offers on UBOS licences (Platform Console → Offers). A code the buyer types on the website or in Billing, or a
+ * special price for one organization that applies to its next order on its own. Platform-only table.
+ */
+model PlatformOffer {
+  id           String    @id @default(uuid())
+  code         String    @unique // uppercase, what the buyer types
+  name         String // shown to the buyer, e.g. "Launch offer"
+  kind         String // percent | amount
+  value        Int // percent: 1-90; amount: paise off the licence subtotal of one order
+  productCodes String[]  @default([]) // licences it works on; empty = every licence
+  cycles       String[]  @default([]) // quarterly | annual; empty = both
+  tenantId     String? // only this organization may use it
+  autoApply    Boolean   @default(false) // with tenantId: applied to that organization's orders without typing the code
+  minUsers     Int? // smallest licence quantity it works on
+  validUntil   DateTime?
+  maxUses      Int? // paid orders allowed in all
+  usedCount    Int       @default(0) // paid orders that used it
+  isActive     Boolean   @default(true)
+  note         String? // owner-only
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId])
+}
+
+/**
  * Platform-wide settings for self-serve signup and the trial and renewal lifecycle (one row, id "default").
  */
 model PlatformSetting {
@@ -2579,6 +2625,9 @@ model PlatformSetting {
   razorpaySecretEnc        String?
   razorpayWebhookSecretEnc String?
   razorpayApiBase          String? // test stand-in only
+  // Online payment for UBOS licences: the gateway in use (a row in PlatformGateway), or null when online payment is off.
+  // The razorpay* columns above are only read once, by the migration that moved them into PlatformGateway.
+  paymentProvider          String?
   // Company profile shown on UBOS invoices (owner panel)
   sellerTradeName          String?
   sellerPhone              String?

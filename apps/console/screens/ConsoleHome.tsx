@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Icon } from '@ubos/ui/Icon';
 import { Pricing } from '../components/Pricing';
+import { Offers } from '../components/Offers';
 import { BusinessLinePicker, PickedLine } from '@ubos/ui/BusinessLinePicker';
 import { Dashboard } from '../components/Dashboard';
 import { Licences } from '../components/Licences';
@@ -18,7 +19,7 @@ import { SelfHosted } from '../components/SelfHosted';
 import { consolePath, invoiceUrl } from '../lib/paths';
 import { LogoMark } from '@ubos/ui/Logo';
 
-type View = 'dashboard' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'apps' | 'selfhost' | 'settings' | 'profile';
+type View = 'dashboard' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'offers' | 'apps' | 'selfhost' | 'settings' | 'profile';
 const VIEWS: Record<View, { tab?: string; title: string; note: string }> = {
   dashboard: { tab: 'Dashboard', title: 'Dashboard', note: 'Licence sales, renewals coming up and money waiting.' },
   tenants: { tab: 'Organizations', title: 'Organizations', note: 'Every company using UBOS, including your own (Tenant #1). Open one to manage its profile.' },
@@ -26,6 +27,7 @@ const VIEWS: Record<View, { tab?: string; title: string; note: string }> = {
   orders: { tab: 'Orders & payments', title: 'Orders & payments', note: 'Licence and service orders from every organization. Confirm a payment to apply it.' },
   invoices: { tab: 'Invoices', title: 'Invoices', note: 'Tax invoices UBOS issued to customers.' },
   pricing: { tab: 'Plans & prices', title: 'Plans & prices', note: 'Create packages, change prices and choose what organizations can buy.' },
+  offers: { tab: 'Offers', title: 'Offers & special prices', note: 'Discount codes for the website and Billing, and special prices for one customer.' },
   apps: { tab: 'Apps', title: 'App marketplace', note: 'Apps that partners and customers want to list for everyone. Check what they ask for before approving.' },
   selfhost: { tab: 'Self-hosted', title: 'Self-hosted', note: 'Licences for customers who run UBOS on their own server, and this server\'s own licence and version.' },
   settings: { tab: 'Settings', title: 'Settings', note: 'Your company profile, online payment, reminders, signup and trials, security keys.' },
@@ -136,6 +138,7 @@ export default function ConsolePage() {
         {view === 'selfhost' && <SelfHosted />}
         {view === 'orders' && <Orders onChanged={load} />}
         {view === 'pricing' && <Pricing onChanged={load} />}
+        {view === 'offers' && <Offers tenants={tenants ?? []} />}
         {view === 'settings' && <><CompanySettings /><div className="mt-4" /><SignupSettings plans={plans} /><KeyRotation /></>}
         {view === 'profile' && <OwnerProfile onName={setName} />}
         {view === 'tenants' && <>

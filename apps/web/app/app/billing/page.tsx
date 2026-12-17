@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, rupees } from '@/lib/api';
 import { GST_STATES } from '@ubos/shared';
 import { useShell } from '@/components/AppShell';
+import { payLicenceOrder, type Quote } from '@/lib/licence-pay';
 
 type Cycle = 'quarterly' | 'annual';
 interface LicenceProduct { code: string; name: string; description: string | null; planCode: string; monthlyPaise: number; quarterlyPaise: number; annualPaise: number; annualDiscountPct: number; features: string[]; recordingRetentionDays: number }
@@ -18,6 +19,7 @@ interface OrderItem { productCode: string; name: string; kind: string; quantity:
 interface Order {
   id: string; number: string; cycle: string; items: OrderItem[]; subtotalPaise: number; gstPaise: number; totalPaise: number;
   status: 'pending' | 'paid' | 'cancelled'; createdAt: string; paidAt: string | null; paymentRef: string | null; note: string | null; paidVia: string | null; invoiceId: string | null;
+  purpose?: string; discountPaise: number; offerCode: string | null;
 }
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const STATUS_BADGE: Record<Order['status'], string> = { pending: 'warn', paid: 'ok', cancelled: 'grey' };
@@ -50,13 +52,14 @@ export default function BillingPage() {
         </div>
       </div>
       <div className="row" style={{ gap: 2, marginBottom: 14, borderBottom: '1px solid var(--line)' }}>
-        {([['buy', 'Buy licences'], ['usage', 'Usage'], ['history', 'Transaction history'], ['details', 'Invoice details']] as const).map(([k, l]) => (
+        {([['buy', sub && sub.status !== 'trialing' ? 'Renew or buy' : 'Buy licences'], ['usage', 'Usage'], ['history', 'Transaction history'], ['details', 'Invoice details']] as const).map(([k, l]) => (
           <button key={k} className="btn ghost" onClick={() => { setTab(k); setNotice(''); }}
             style={{ borderRadius: 0, borderBottom: tab === k ? '2px solid var(--brand)' : '2px solid transparent', color: tab === k ? 'var(--brand)' : undefined }}>{l}</button>
         ))}
       </div>
       {error && <div className="error">{error}</div>}
       {notice && <div className="notice">{notice}</div>}
+      {tab === 'buy' && catalog && sub && sub.status !== 'trialing' && <Renew catalog={catalog} onOrdered={(n) => { setNotice(`Renewal order ${n} placed. Pay it under Transaction history; your licences are extended as soon as the payment is confirmed.`); setTab('history'); }} />}
       {tab === 'buy' && catalog && <Buy catalog={catalog} onOrdered={(n) => { setNotice(`Order ${n} placed. It becomes active as soon as the payment is confirmed — see Transaction history.`); setTab('history'); loadCatalog(); }} />}
       {tab === 'history' && <History />}
       {tab === 'usage' && <Usage />}
@@ -72,6 +75,9 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
   const [services, setServices] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [offerCode, setOfferCode] = useState('');
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const onlinePay = useOnlinePay();
   const months = cycle === 'annual' ? 12 : 3;
   const lic = catalog.licences.find((l) => l.code === plan);
   const unit = lic ? (cycle === 'annual' ? lic.annualPaise : lic.quarterlyPaise) : 0;
@@ -79,14 +85,23 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
     ...(lic && qty > 0 ? [{ code: lic.code, name: `${lic.name} · ${qty} user(s) × ${months} months`, amount: unit * qty, quantity: qty }] : []),
     ...catalog.services.filter((s) => services[s.code]).map((s) => ({ code: s.code, name: `${s.name}${services[s.code] > 1 ? ` × ${services[s.code]}` : ''}`, amount: s.pricePaise * services[s.code], quantity: services[s.code] })),
   ];
-  const subtotal = lines.reduce((n, l) => n + l.amount, 0);
-  const gst = Math.round((subtotal * catalog.gstPct) / 100);
+  const cart = JSON.stringify({ cycle, items: lines.map((l) => ({ productCode: l.code, quantity: l.quantity })), offerCode: offerCode.trim() || null });
+  // Prices (with an offer code, or this organization's special price) always come from the server.
+  useEffect(() => {
+    if (!lines.length) { setQuote(null); return; }
+    const t = setTimeout(() => { api<Quote>('/api/v1/billing/quote', { method: 'POST', noWorkspace: true, body: JSON.parse(cart) }).then(setQuote).catch(() => setQuote(null)); }, 300);
+    return () => clearTimeout(t);
+  }, [cart, lines.length]);
+  const subtotal = quote?.grossPaise ?? lines.reduce((n, l) => n + l.amount, 0);
+  const discount = quote?.discountPaise ?? 0;
+  const gst = quote?.gstPaise ?? Math.round((subtotal * catalog.gstPct) / 100);
+  const total = quote?.totalPaise ?? subtotal + gst;
 
   async function place() {
     setBusy(true); setError('');
     try {
-      const o = await api<Order>('/api/v1/billing/orders', { method: 'POST', noWorkspace: true, body: { cycle, items: lines.map((l) => ({ productCode: l.code, quantity: l.quantity })) } });
-      onOrdered(o.number);
+      const o = await api<Order>('/api/v1/billing/orders', { method: 'POST', noWorkspace: true, body: JSON.parse(cart) });
+      if (onlinePay) await payLicenceOrder(o.id).catch(() => onOrdered(o.number)); else onOrdered(o.number);
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Failed'); setBusy(false); }
   }
 
@@ -165,13 +180,90 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
         ))}
         <div style={{ borderTop: '1px solid var(--line)', margin: '8px 0', paddingTop: 8 }}>
           <div className="row small" style={{ justifyContent: 'space-between' }}><span>Subtotal</span><span>{rupees(subtotal)}</span></div>
+          {discount > 0 && <div className="row small" style={{ justifyContent: 'space-between', color: 'var(--ok)' }}><span>{quote?.offer?.name ?? 'Offer'} ({quote?.offer?.label})</span><span>−{rupees(discount)}</span></div>}
           <div className="row small" style={{ justifyContent: 'space-between' }}><span>GST ({catalog.gstPct}%)</span><span>{rupees(gst)}</span></div>
-          <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700, fontSize: 16, marginTop: 6 }}><span>Total</span><span>{rupees(subtotal + gst)}</span></div>
+          <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700, fontSize: 16, marginTop: 6 }}><span>Total</span><span>{rupees(total)}</span></div>
         </div>
-        <button className="btn" style={{ width: '100%' }} disabled={!lines.length || busy} onClick={place}>{busy ? 'Placing…' : 'Place order'}</button>
-        <p className="small muted" style={{ marginTop: 8 }}>Online payment is not connected yet. After you place the order, pay by bank transfer / UPI; licences are added as soon as the payment is confirmed.</p>
+        <OfferField value={offerCode} onChange={setOfferCode} quote={quote} />
+        <button className="btn" style={{ width: '100%' }} disabled={!lines.length || busy || !!quote?.offerError} onClick={place}>{busy ? 'Please wait…' : onlinePay ? 'Place order & pay' : 'Place order'}</button>
+        <p className="small muted" style={{ marginTop: 8 }}>{onlinePay ? 'You pay on the secure payment page (card, UPI or net banking). Licences are added the moment the payment goes through.' : 'After you place the order, pay by bank transfer / UPI; licences are added as soon as the payment is confirmed.'}</p>
       </div>
       <style>{`@media (max-width: 900px) { .billing-grid { grid-template-columns: 1fr !important; } }`}</style>
+    </div>
+  );
+}
+
+/** Whether UBOS takes online payment right now (a gateway is set up in the Platform Console). */
+function useOnlinePay() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { api<{ onlinePay: boolean }>('/api/v1/billing/details', { noWorkspace: true }).then((d) => setOn(d.onlinePay)).catch(() => setOn(false)); }, []);
+  return on;
+}
+
+/** Offer code box: shows the offer that applies (typed, or this organization's own special price) or why a code does not work. */
+function OfferField({ value, onChange, quote }: { value: string; onChange: (v: string) => void; quote: Quote | null }) {
+  const [open, setOpen] = useState(!!value);
+  return (
+    <div style={{ margin: '4px 0 10px' }}>
+      {quote?.offer && !quote.offer.code && <div className="small" style={{ color: 'var(--ok)' }}>Your special price is applied: {quote.offer.name}</div>}
+      {open
+        ? <input className="input" placeholder="Offer code" aria-label="Offer code" maxLength={30} value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+        : <button type="button" className="btn sm ghost" style={{ padding: 0 }} onClick={() => setOpen(true)}>Have an offer code?</button>}
+      {value && quote?.offerError && <div className="small kpi-bad">{quote.offerError.message}</div>}
+      {value && quote?.offer?.code && <div className="small" style={{ color: 'var(--ok)' }}>{quote.offer.name}: {quote.offer.label}</div>}
+    </div>
+  );
+}
+
+/** Renew: the same plan and number of licences for another quarter or year, paid online or by transfer. */
+function Renew({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: string) => void }) {
+  const sub = catalog.subscription!;
+  const [cycle, setCycle] = useState<Cycle>('annual');
+  const [offerCode, setOfferCode] = useState('');
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const onlinePay = useOnlinePay();
+  const body = JSON.stringify({ cycle, offerCode: offerCode.trim() || null });
+  useEffect(() => {
+    const t = setTimeout(() => { api<Quote>('/api/v1/billing/renew/quote', { method: 'POST', noWorkspace: true, body: JSON.parse(body) }).then((q) => { setQuote(q); setError(''); }).catch((e) => setError(e instanceof ApiError ? e.message : 'Failed')); }, 300);
+    return () => clearTimeout(t);
+  }, [body]);
+  const ended = new Date(sub.expiresAt) < new Date();
+  async function renew() {
+    setBusy(true); setError('');
+    try {
+      const o = await api<Order>('/api/v1/billing/renew', { method: 'POST', noWorkspace: true, body: JSON.parse(body) });
+      if (onlinePay) await payLicenceOrder(o.id).catch(() => onOrdered(o.number)); else onOrdered(o.number);
+    } catch (e) { setError(e instanceof ApiError ? e.message : 'Failed'); setBusy(false); }
+  }
+  return (
+    <div className="card" style={{ marginBottom: 14, borderColor: ended ? 'var(--bad)' : undefined }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div>
+          <h2 style={{ margin: 0 }}>Renew your licence</h2>
+          <div className="small muted">{sub.plan} · {sub.licences} user(s) · {ended ? <b className="kpi-bad">ended {fmt(sub.expiresAt)}</b> : <>valid till {fmt(sub.expiresAt)}</>}. Renewing adds the time after your current end date, so nothing is lost by renewing early.</div>
+        </div>
+        <div className="row" style={{ gap: 0, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+          {(['quarterly', 'annual'] as Cycle[]).map((c) => <button key={c} className={`btn sm ${cycle === c ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setCycle(c)}>{c === 'annual' ? '1 year' : '3 months'}</button>)}
+        </div>
+      </div>
+      {error && <div className="error mt-1">{error}</div>}
+      {quote && (
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 10 }}>
+          <div className="small" style={{ minWidth: 220 }}>
+            <div>{quote.lines[0]?.quantity} × {quote.lines[0]?.name} = {rupees(quote.grossPaise)}</div>
+            {quote.discountPaise > 0 && <div style={{ color: 'var(--ok)' }}>{quote.offer?.name} ({quote.offer?.label}): −{rupees(quote.discountPaise)}</div>}
+            <div className="muted">GST {quote.gstPct}%: {rupees(quote.gstPaise)}</div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>Total {rupees(quote.totalPaise)}</div>
+          </div>
+          <div style={{ minWidth: 220 }}>
+            <OfferField value={offerCode} onChange={setOfferCode} quote={quote} />
+            <button className="btn" style={{ width: '100%' }} disabled={busy || !!quote.offerError} onClick={renew}>{busy ? 'Please wait…' : onlinePay ? `Renew & pay ${rupees(quote.totalPaise)}` : 'Place renewal order'}</button>
+          </div>
+        </div>
+      )}
+      <p className="small muted" style={{ marginTop: 8, marginBottom: 0 }}>Need more users? Choose them below; the new licences are added to these.</p>
     </div>
   );
 }
@@ -184,7 +276,7 @@ function History() {
   const [onlinePay, setOnlinePay] = useState(false);
   const [payTo, setPayTo] = useState<PayTo | null>(null);
   useEffect(() => { api<{ onlinePay: boolean; payTo: PayTo | null }>('/api/v1/billing/details', { noWorkspace: true }).then((d) => { setOnlinePay(d.onlinePay); setPayTo(d.payTo); }).catch(() => setOnlinePay(false)); }, []);
-  const pay = async (o: Order) => { setError(''); try { const r = await api<{ url: string }>(`/api/v1/billing/orders/${o.id}/pay`, { method: 'POST', noWorkspace: true }); window.open(r.url, '_blank', 'noopener'); } catch (e) { setError(e instanceof ApiError ? e.message : 'Failed'); } };
+  const pay = async (o: Order) => { setError(''); try { await payLicenceOrder(o.id); } catch (e) { setError(e instanceof ApiError ? e.message : 'Failed'); } };
   const load = useCallback(() => {
     const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
     api<Order[]>(`/api/v1/billing/orders${qs ? `?${qs}` : ''}`, { noWorkspace: true }).then(setOrders).catch((e) => setError(e.message));
@@ -218,7 +310,7 @@ function History() {
             <tbody>
               {orders?.map((o) => [
                 <tr key={o.id} className="clickable" onClick={() => setOpen(open === o.id ? null : o.id)}>
-                  <td><b>{o.number}</b></td>
+                  <td><b>{o.number}</b>{o.purpose === 'renewal' && <div className="small muted">Renewal</div>}</td>
                   <td className="small">{fmt(o.createdAt)}</td>
                   <td className="small">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</td>
                   <td className="small">{o.cycle === 'one_time' ? 'One-time' : o.cycle === 'annual' ? 'Annual' : 'Quarterly'}</td>
@@ -235,6 +327,7 @@ function History() {
                           <span>{i.quantity} × {i.name} @ {rupees(i.unitPaise)}</span><span>{rupees(i.amountPaise)}</span>
                         </div>
                       ))}
+                      {o.discountPaise > 0 && <div className="row small" style={{ justifyContent: 'space-between', maxWidth: 520 }}><span>{o.offerCode ? `Offer ${o.offerCode}` : 'Special price'}</span><span>−{rupees(o.discountPaise)}</span></div>}
                       <div className="row small" style={{ justifyContent: 'space-between', maxWidth: 520, marginTop: 4 }}><span>Subtotal · GST</span><span>{rupees(o.subtotalPaise)} · {rupees(o.gstPaise)}</span></div>
                       {o.paymentRef && <div className="small muted">Payment reference: {o.paymentRef}{o.paidVia === 'online' ? ' (paid online)' : ''}</div>}
                       {o.status === 'pending' && <div className="small muted">{onlinePay ? 'Pay online by card, UPI or net banking, or ' : ''}Pay by bank transfer or UPI and share the reference with us; we mark it paid and the licences start straight away.</div>}
