@@ -33,7 +33,7 @@ export function SignatureBlock({ signers }: { signers: DocSigner[] }) {
       {signers.map((s, i) => (
         <div key={s.id ?? i} className="ct-sig">
           <div className="ct-sig-box">
-            {s.status === 'signed' ? (s.signatureImage ? <img src={s.signatureImage} alt={`Signature of ${s.name}`} /> : <span className="ct-typed">{s.typedName}</span>) : <span className="muted small">{s.status === 'declined' ? 'Declined' : 'Not signed yet'}</span>}
+            {s.status === 'signed' ? (s.signatureImage ? <img loading="lazy" decoding="async" src={s.signatureImage} alt={`Signature of ${s.name}`} /> : <span className="ct-typed">{s.typedName}</span>) : <span className="muted small">{s.status === 'declined' ? 'Declined' : 'Not signed yet'}</span>}
           </div>
           <b>{s.name}</b>
           <span className="small muted">{ROLE[s.role] ?? s.role}{s.signedAt ? ` · signed ${when(s.signedAt)}` : ''}</span>

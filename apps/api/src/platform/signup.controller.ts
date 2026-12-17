@@ -4,7 +4,8 @@ import type { Request } from 'express';
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { appendAudit, provisionTenant } from '@ubos/database';
-import { GST_STATES, RESERVED_SLUGS, billingState, istClock, istInstant, isDay, validGstin } from '@ubos/shared';
+import { GST_STATES, PHONE_RE, RESERVED_SLUGS, billingState, cleanSignupAttribution, istClock, istInstant, isDay, validGstin } from '@ubos/shared';
+import type { Prisma } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
@@ -16,6 +17,7 @@ import { PlatformGuard } from './platform.controller';
 import { BillingLifecycle, platformSettings, usageMonth } from './billing-lifecycle';
 import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.controller';
 import { encrypt } from '../auth/crypto';
+import { Logger } from '../common/logger';
 import { controller, param, query } from '../http/router';
 
 const Email = z.string().trim().toLowerCase().email().max(160);
@@ -23,6 +25,11 @@ const Slug = z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38})
 const Signup = z.object({
   email: Email, code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'), orgName: z.string().trim().min(2).max(100), slug: Slug, name: z.string().trim().min(2).max(80), password: PasswordRule,
   businessLines: z.array(z.object({ name: z.string().trim().min(2).max(60), template: z.string().max(40).optional() })).min(1).max(5), industry: z.string().trim().max(40).optional(),
+});
+const CodeBody = z.object({
+  email: Email,
+  phone: z.string().trim().max(24).optional().or(z.literal('')).transform((v) => (v ? v : undefined)).refine((v) => !v || PHONE_RE.test(v), 'Enter a valid mobile number'),
+  firstVisit: z.unknown().optional(),
 });
 const hash = (email: string, code: string) => createHash('sha256').update(`${email}:${code}`).digest('hex');
 const ipOf = (req: Request) => normalizeIp(req.ip) ?? 'unknown';
@@ -67,14 +74,31 @@ export class SignupController {
   }
 
   async code(body: unknown, req: Request) {
-    const { email } = parse(z.object({ email: Email }), body);
+    const { email, phone, firstVisit } = parse(CodeBody, body);
     rateLimit(`signup-ip:${ipOf(req)}`, 5);
     rateLimit(`signup-mail:${email}`, 3);
     if (!(await platformSettings(this.db.platform)).signupEnabled) throw new ForbiddenException({ code: 'SIGNUP_CLOSED', message: 'Sign-up is closed right now. Contact us to get started.' });
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.db.platform.signupCode.create({ data: { email, codeHash: hash(email, code), expiresAt: new Date(Date.now() + 15 * 60_000), ip: ipOf(req) } });
     await this.mailer.send(email, `${code} is your UBOS sign-up code`, `Your UBOS sign-up code is ${code}. It works for 15 minutes. If you did not ask for it, ignore this email.`);
+    await this.captureLead(email, phone, firstVisit);
     return { sent: true };
+  }
+
+  /**
+   * The person becomes a sales lead in the owner panel as soon as they ask for a code, even if they never finish.
+   * The first visit's details and an existing phone are kept (a later request can't overwrite them). Never fails the sign-up.
+   */
+  private async captureLead(email: string, phone: string | undefined, firstVisit: unknown) {
+    const attribution = cleanSignupAttribution(firstVisit) as Prisma.InputJsonValue | null;
+    try {
+      const now = new Date();
+      const had = await this.db.platform.salesLead.findUnique({ where: { email }, select: { phone: true, attribution: true } });
+      if (!had) await this.db.platform.salesLead.create({ data: { email, phone: phone ?? null, ...(attribution ? { attribution } : {}), lastSeenAt: now } });
+      else await this.db.platform.salesLead.update({ where: { email }, data: { lastSeenAt: now, codeRequests: { increment: 1 }, ...(phone && !had.phone ? { phone } : {}), ...(attribution && !had.attribution ? { attribution } : {}) } });
+    } catch (e) {
+      if ((e as { code?: string })?.code !== 'P2002') new Logger('Signup').warn(`Could not save the sales lead: ${(e as Error).message}`);
+    }
   }
 
   async signup(body: unknown, req: Request) {
@@ -104,6 +128,8 @@ export class SignupController {
         name: input.orgName, slug: input.slug, industry: input.industry, planCode: plan.code, signedUpVia: 'self_serve', trial: { days: s.trialDays, licences: s.trialLicences },
         admin: { name: input.name, email: input.email, password: input.password }, workspaces: input.businessLines, actor: { type: 'system' },
       });
+      const lead = { name: input.name, company: input.orgName, tenantId: made.tenant.id, lastSeenAt: new Date() };
+      await tx.salesLead.upsert({ where: { email: input.email }, create: { email: input.email, ...lead }, update: lead });
       await appendAudit(tx, { tenantId: made.tenant.id, actorType: 'system', ip: ipOf(req), entity: 'tenant', entityId: made.tenant.id, action: 'tenant.signed_up', newValue: { slug: input.slug, plan: plan.code, trialDays: s.trialDays } });
       return made;
     });

@@ -5,7 +5,7 @@ import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { appendAudit } from '@ubos/database';
-import { BANK_ACCOUNT_RE, GST_STATES, IFSC_RE, PAN_RE, PHONE_RE, UPI_RE, istClock, validGstin } from '@ubos/shared';
+import { BANK_ACCOUNT_RE, GST_STATES, IFSC_RE, PAN_RE, PHONE_RE, SALES_FOLLOW, UPI_RE, istClock, istInstant, isDay, validGstin } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
@@ -18,7 +18,7 @@ import { webBase } from '../modules/connected/providers';
 import { PlatformGuard } from './platform.controller';
 import { BillingLifecycle, platformSettings } from './billing-lifecycle';
 import { billingAdmins } from './billing-orders';
-import { dashboardData, licenceRows } from './owner-data';
+import { dashboardData, licenceRows, salesLeadRows } from './owner-data';
 import { controller, param } from '../http/router';
 
 /** Wrong current-password attempts per console user (one API instance; a restart clears it). */
@@ -208,6 +208,13 @@ const CompanyBody = z.object({
   upiId: opt(z.string().trim().regex(UPI_RE, 'Enter a valid UPI ID')),
   invoiceTerms: opt(z.string().trim().max(1000)),
 });
+const SalesLeadBody = z.object({
+  followStatus: z.enum(SALES_FOLLOW),
+  note: opt(z.string().trim().max(2000)),
+  nextFollowUpOn: opt(z.string().refine(isDay, 'Enter a date')),
+  name: opt(z.string().trim().min(2).max(80)),
+  phone: opt(Phone),
+});
 const RemindersBody = z.object({ ownerDigestEnabled: z.boolean(), ownerDigestDays: z.number().int().min(1).max(90) });
 
 /** Owner panel: sales dashboard, licences and renewals, customer company profiles, UBOS's own company profile. */
@@ -221,6 +228,23 @@ export class OwnerPanelController {
   dashboard() { return dashboardData(this.db.platform); }
 
   licences() { return licenceRows(this.db.platform); }
+
+  /** Website sign-ups as sales leads: paid, on trial, trial ended, or never finished (Platform Owner only). */
+  salesLeads() { return salesLeadRows(this.db.platform); }
+
+  /** The sales team's follow-up on one lead: status, note, next follow-up day, name and phone. */
+  async saveSalesLead(id: string, body: unknown) {
+    const input = parse(SalesLeadBody, body);
+    const p = this.db.platform;
+    const old = await p.salesLead.findUnique({ where: { id } });
+    if (!old) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
+    const data = { followStatus: input.followStatus, note: input.note, nextFollowUpAt: input.nextFollowUpOn ? istInstant(input.nextFollowUpOn, '10:00') : null, name: input.name, phone: input.phone, updatedAt: new Date() };
+    await p.salesLead.update({ where: { id }, data });
+    await this.audit('sales_lead', id, null, 'platform.sales_lead_updated',
+      { followStatus: old.followStatus, nextFollowUpAt: old.nextFollowUpAt, name: old.name, phone: old.phone },
+      { followStatus: data.followStatus, nextFollowUpAt: data.nextFollowUpAt, name: data.name, phone: data.phone, noteChanged: (old.note ?? null) !== data.note });
+    return { ok: true };
+  }
 
   /** Sends the organization's billing admins a renewal reminder now (at most once a day per organization). */
   async remind(id: string) {
@@ -329,6 +353,8 @@ export class OwnerPanelController {
 export const OwnerPanelRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new OwnerPanelController(get(DbService), get(Mailer), get(BillingLifecycle)) }, (r, c) => {
   r.get('dashboard', {}, () => c.dashboard());
   r.get('licences', {}, () => c.licences());
+  r.get('sales-leads', {}, () => c.salesLeads());
+  r.patch('sales-leads/:id', {}, (req) => c.saveSalesLead(param(req, 'id'), req.body));
   r.post('tenants/:id/remind', { status: 200 }, (req) => c.remind(param(req, 'id')));
   r.get('tenants/:id', {}, (req) => c.tenant(param(req, 'id')));
   r.patch('tenants/:id/profile', {}, (req) => c.saveTenant(param(req, 'id'), req.body));

@@ -48,6 +48,7 @@ export * from './payroll';
 export * from './incentives';
 export * from './owner-sales';
 export * from './checkout';
+export * from './sales-leads';
 export * from './abtest';
 export * from './journeys';
 export * from './stale-build';

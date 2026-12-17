@@ -121,6 +121,8 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:owner
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:salesleads
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:abtests
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:journeys
@@ -134,3 +136,9 @@ jobs:
           yarn verify:dialer
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:selfhost
+      - name: Website speed (Lighthouse, every public page must score 90+)
+        run: |
+          curl -sf http://localhost:4000/health || { node apps/api/dist/main.js & for i in $(seq 1 30); do curl -sf http://localhost:4000/health && break; sleep 1; done; }
+          yarn workspace @ubos/web run start &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3030/ && break; sleep 1; done
+          CHROME_PATH=$(command -v google-chrome || command -v chromium) yarn check:speed

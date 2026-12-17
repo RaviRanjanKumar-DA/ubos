@@ -10,6 +10,7 @@ import { Offers } from '../components/Offers';
 import { BusinessLinePicker, PickedLine } from '@ubos/ui/BusinessLinePicker';
 import { Dashboard } from '../components/Dashboard';
 import { Licences } from '../components/Licences';
+import { SalesLeads } from '../components/SalesLeads';
 import { Invoices } from '../components/Invoices';
 import { CustomerProfile } from '../components/CustomerProfile';
 import { CompanySettings } from '../components/CompanySettings';
@@ -19,9 +20,10 @@ import { SelfHosted } from '../components/SelfHosted';
 import { consolePath, invoiceUrl } from '../lib/paths';
 import { LogoMark } from '@ubos/ui/Logo';
 
-type View = 'dashboard' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'offers' | 'apps' | 'selfhost' | 'settings' | 'profile';
+type View = 'dashboard' | 'leads' | 'tenants' | 'licences' | 'orders' | 'invoices' | 'pricing' | 'offers' | 'apps' | 'selfhost' | 'settings' | 'profile';
 const VIEWS: Record<View, { tab?: string; title: string; note: string }> = {
   dashboard: { tab: 'Dashboard', title: 'Dashboard', note: 'Licence sales, renewals coming up and money waiting.' },
+  leads: { tab: 'Sales leads', title: 'Sales leads', note: 'Everyone who started a sign-up on your website: paid, on trial or never finished. Call the unpaid ones and note what they said.' },
   tenants: { tab: 'Organizations', title: 'Organizations', note: 'Every company using UBOS, including your own (Tenant #1). Open one to manage its profile.' },
   licences: { tab: 'Licences', title: 'Licences', note: 'Every customer licence with its end date. Follow up on renewals before they lapse.' },
   orders: { tab: 'Orders & payments', title: 'Orders & payments', note: 'Licence and service orders from every organization. Confirm a payment to apply it.' },
@@ -133,6 +135,7 @@ export default function ConsolePage() {
         </div>
         {view === 'dashboard' && <Dashboard go={setView} />}
         {view === 'licences' && <Licences open={setProfileOf} />}
+        {view === 'leads' && <SalesLeads open={setProfileOf} />}
         {view === 'invoices' && <Invoices />}
         {view === 'apps' && <AppReviews />}
         {view === 'selfhost' && <SelfHosted />}

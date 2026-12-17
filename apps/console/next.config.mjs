@@ -25,7 +25,14 @@ const nextConfig = {
     : {}),
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ['@ubos/ui'],
+  compress: process.env.NEXT_COMPRESS !== 'off', // off on cPanel: LiteSpeed compresses with Brotli instead
+  // @ubos/shared is compiled from its TypeScript source here (not its CommonJS dist), so the bundler keeps only what a
+  // page uses: a page that needs one helper no longer ships the whole package (about 200 kB) to the browser.
+  transpilePackages: ['@ubos/ui', '@ubos/shared'],
+  webpack(config) {
+    config.resolve.alias = { ...config.resolve.alias, '@ubos/shared$': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)) };
+    return config;
+  },
   async headers() {
     return [{ source: '/:path*', headers }];
   },
