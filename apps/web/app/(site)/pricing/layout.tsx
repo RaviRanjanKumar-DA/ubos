@@ -10,7 +10,7 @@ export const metadata: Metadata = pageMeta({
   keywords: ['CRM pricing India', 'CRM price per user', 'affordable CRM'],
 });
 
-/** The pricing page itself is a client page (prices load from the API), so its metadata and schema live here. */
+/** Metadata and schema for the pricing page (the page renders the price list from the API). */
 export default function PricingLayout({ children }: { children: React.ReactNode }) {
   return <><JsonLd data={[webPageSchema({ name: 'Pricing', description: DESC, path: '/pricing' }), breadcrumbSchema([{ name: 'Pricing', path: '/pricing' }])]} />{children}</>;
 }

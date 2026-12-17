@@ -40,7 +40,7 @@ export default function GalleryPublicPage() {
       <div className="gal-grid">
         {page.items.map((i) => (
           <article key={i.id} className="card gal-card">
-            {i.photoVersion && <img alt={i.name} loading="lazy" src={`${url}/photo/${i.id}?v=${i.photoVersion}`} />}
+            {i.photoVersion && <img alt={i.name} loading="lazy" decoding="async" src={`${url}/photo/${i.id}?v=${i.photoVersion}`} />}
             <div className="gal-body">
               {i.category && <div className="small muted">{i.category}</div>}
               <h2>{i.name}</h2>

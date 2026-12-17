@@ -281,7 +281,7 @@ function ChatFile({ m }: { m: Msg }) {
   const [url, setUrl] = useState<string | null>(null);
   const isImg = m.file!.mime.startsWith('image/');
   useEffect(() => { if (isImg) fileUrl(m.id).then(setUrl).catch(() => setUrl(null)); }, [m.id, isImg]);
-  if (isImg && url) return <a href={url} target="_blank" rel="noreferrer"><img className="tc-img" src={url} alt={m.file!.name} /></a>;
+  if (isImg && url) return <a href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" className="tc-img" src={url} alt={m.file!.name} /></a>;
   return (
     <button className="tc-file" onClick={async () => { try { const u = await fileUrl(m.id); const a = document.createElement('a'); a.href = u; a.download = m.file!.name; a.target = '_blank'; a.click(); } catch { /* gone */ } }}>
       <Icon name="download" className="ic" /> {m.file!.name} <span className="muted small">{size(m.file!.bytes)}</span>
