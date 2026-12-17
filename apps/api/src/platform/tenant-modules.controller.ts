@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { appendAudit } from '@ubos/database';
 import type { Prisma, PrismaClient, Tx } from '@ubos/database';
 import {
-  cleanModulePrices, LICENCE_MODULE_KEYS, LICENCE_MODULES, MAX_MODULE_PRICE_PAISE, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise,
-  modulesOn, normaliseModules, type FeatureKey, type ModulePrices,
+  cleanModulePrices, cleanModuleTiers, LICENCE_MODULE_KEYS, LICENCE_MODULES, MAX_MODULE_PRICE_PAISE, MAX_MODULE_TIER_PCT, MODULE_FEATURES, moduleEntitlements, moduleQuote,
+  modulesOn, normaliseModules, type FeatureKey, type ModulePrices, type ModuleTier,
 } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
@@ -15,13 +15,17 @@ import { controller, param } from '../http/router';
 type PTx = Prisma.TransactionClient | PrismaClient;
 const Id = z.string().uuid();
 const ModuleKey = z.enum(LICENCE_MODULE_KEYS as [string, ...string[]]);
-const PricesBody = z.object({ prices: z.record(ModuleKey, z.number().int().min(0).max(MAX_MODULE_PRICE_PAISE)) });
+const Tier = z.object({ minModules: z.number().int().min(2).max(LICENCE_MODULE_KEYS.length), discountPct: z.number().int().min(1).max(MAX_MODULE_TIER_PCT) });
+const PricesBody = z.object({
+  prices: z.record(ModuleKey, z.number().int().min(0).max(MAX_MODULE_PRICE_PAISE)),
+  tiers: z.array(Tier).max(LICENCE_MODULE_KEYS.length).optional(),
+});
 // null = go back to exactly what the plan includes.
 const ModulesBody = z.object({ modules: z.array(ModuleKey).max(LICENCE_MODULE_KEYS.length).nullable() });
 
-export async function modulePriceList(p: PTx): Promise<ModulePrices> {
-  const s = await p.platformSetting.findUnique({ where: { id: 'default' }, select: { modulePrices: true } });
-  return cleanModulePrices(s?.modulePrices);
+export async function modulePriceList(p: PTx): Promise<{ prices: ModulePrices; tiers: ModuleTier[] }> {
+  const s = await p.platformSetting.findUnique({ where: { id: 'default' }, select: { modulePrices: true, moduleTiers: true } });
+  return { prices: cleanModulePrices(s?.modulePrices), tiers: cleanModuleTiers(s?.moduleTiers) };
 }
 
 /**
@@ -49,7 +53,8 @@ export async function tenantMonthlyPaise(p: PTx, tenantId: string | null, fullMo
   if (!tenantId) return { monthlyPaise: fullMonthlyPaise, modules: null as string[] | null };
   const m = await tenantModules(p, tenantId);
   if (!m.custom) return { monthlyPaise: fullMonthlyPaise, modules: null };
-  return { monthlyPaise: moduleMonthlyPaise(fullMonthlyPaise, m.modules, await modulePriceList(p)), modules: m.modules };
+  const { prices, tiers } = await modulePriceList(p);
+  return { monthlyPaise: moduleQuote(fullMonthlyPaise, m.modules, prices, tiers).monthlyPaise, modules: m.modules };
 }
 
 /** Owner: module price list, and which modules each customer organization gets (Platform Console → Customers). */
@@ -61,7 +66,7 @@ export class TenantModulesController {
   }
 
   async prices() {
-    return { modules: LICENCE_MODULES, prices: await modulePriceList(this.db.platform) };
+    return { modules: LICENCE_MODULES, ...(await modulePriceList(this.db.platform)) };
   }
 
   setPrices(body: unknown) {
@@ -69,9 +74,11 @@ export class TenantModulesController {
     return this.db.platform.$transaction(async (tx) => {
       const old = await modulePriceList(tx);
       const prices = cleanModulePrices(input.prices);
-      await tx.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', modulePrices: prices }, update: { modulePrices: prices } });
-      await this.audit(tx, null, 'platform_setting', 'default', 'platform.module_prices_updated', old, prices);
-      return { prices };
+      const tiers = input.tiers ? cleanModuleTiers(input.tiers) : old.tiers;
+      const data = { modulePrices: prices, moduleTiers: tiers as unknown as Prisma.InputJsonValue };
+      await tx.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
+      await this.audit(tx, null, 'platform_setting', 'default', 'platform.module_prices_updated', old, { prices, tiers });
+      return { prices, tiers };
     });
   }
 
@@ -86,10 +93,11 @@ export class TenantModulesController {
     if (!(await p.tenant.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Organization not found' });
     const m = await tenantModules(p, id);
     const { product, fullMonthlyPaise } = await this.licence(p, m.plan?.code ?? null, m.plan?.pricePerUserPaise ?? 0);
-    const prices = await modulePriceList(p);
+    const { prices, tiers } = await modulePriceList(p);
+    const q = moduleQuote(fullMonthlyPaise, m.modules, prices, tiers);
     return {
       plan: m.plan ? { code: m.plan.code, name: m.plan.name } : null, product, custom: m.custom, modules: m.modules, planModules: m.planModules,
-      fullMonthlyPaise, monthlyPaise: m.custom ? moduleMonthlyPaise(fullMonthlyPaise, m.modules, prices) : fullMonthlyPaise, prices,
+      fullMonthlyPaise, monthlyPaise: m.custom ? q.monthlyPaise : fullMonthlyPaise, comboDiscountPct: m.custom ? q.discountPct : 0, prices, tiers,
     };
   }
 

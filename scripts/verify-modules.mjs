@@ -95,6 +95,18 @@ check('with every module the price is the full price', all.status === 200 && all
 const capped = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: ['followups', 'hr', 'finance'] });
 check('the module total never goes above the full price', capped.body.monthlyPaise === 79_900, capped.body);
 
+// ── Combo discount for several modules ──
+const badTier = await plat('/module-prices', 'PUT', { prices: { sales: 40_000 }, tiers: [{ minModules: 1, discountPct: 99 }] });
+check('a combo step below 2 modules or above 90% is refused', badTier.status === 400, badTier.body);
+const setT = await plat('/module-prices', 'PUT', { prices: { sales: 20_000, followups: 15_000, hr: 10_000, finance: 15_000 }, tiers: [{ minModules: 3, discountPct: 5 }, { minModules: 4, discountPct: 12 }] });
+check('the owner saves combo steps', setT.status === 200 && setT.body.tiers.length === 2, setT.body);
+const four = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: ['followups', 'hr', 'finance'] });
+check('four modules (₹600) cost 12% less (₹528)', four.body.monthlyPaise === 52_800 && four.body.comboDiscountPct === 12, four.body);
+const q4 = await abc('/api/v1/billing/quote', { method: 'POST', body: { cycle: 'quarterly', items: [{ productCode: 'core_crm', quantity: 1 }] } });
+check('checkout charges the combo price', q4.status === 200 && q4.body.lines[0].unitPaise === 158_400, q4.body);
+const two = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: ['hr'] });
+check('two modules get no combo discount', two.body.monthlyPaise === 30_000 && two.body.comboDiscountPct === 0, two.body);
+
 // ── Reset to the plan ──
 const reset = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: null });
 check('reset goes back to the plan', reset.status === 200 && reset.body.custom === false && reset.body.modules.includes('followups') && !reset.body.modules.includes('hr'), reset.body);

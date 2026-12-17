@@ -19,4 +19,5 @@ WHERE te."featureKey" = 'module.crm' AND te."enabled" = false
 ON CONFLICT DO NOTHING;
 
 -- Owner's price list per module (paise per user per month, by module key). Only the Platform Console changes it.
-ALTER TABLE "PlatformSetting" ADD COLUMN "modulePrices" JSONB;
+-- Combo discount steps for customers who take several modules, e.g. [{"minModules":4,"discountPct":12}].
+ALTER TABLE "PlatformSetting" ADD COLUMN "modulePrices" JSONB, ADD COLUMN "moduleTiers" JSONB;

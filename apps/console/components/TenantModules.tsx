@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { LICENCE_MODULES, moduleMonthlyPaise, normaliseModules, type LicenceModule, type ModulePrices } from '@ubos/shared';
+import { LICENCE_MODULES, moduleQuote, normaliseModules, type LicenceModule, type ModulePrices, type ModuleTier } from '@ubos/shared';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Button, Message } from '@ubos/ui/kit';
 
 interface Modules {
   plan: { code: string; name: string } | null; product: { code: string; name: string } | null;
-  custom: boolean; modules: string[]; planModules: string[]; fullMonthlyPaise: number; monthlyPaise: number; prices: ModulePrices;
+  custom: boolean; modules: string[]; planModules: string[]; fullMonthlyPaise: number; monthlyPaise: number; prices: ModulePrices; tiers: ModuleTier[];
 }
 
 /**
@@ -34,7 +34,8 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
   if (!d) return <div className="mt-4"><h3 className="mb-1 text-base">Modules</h3><Message kind={msg?.kind}>{msg?.text}</Message></div>;
   const chosen = normaliseModules(pick);
   const changed = chosen.join() !== normaliseModules(d.modules).join();
-  const price = moduleMonthlyPaise(d.fullMonthlyPaise, chosen, d.prices);
+  const q = moduleQuote(d.fullMonthlyPaise, chosen, d.prices, d.tiers);
+  const price = q.monthlyPaise;
   const noPrices = !Object.keys(d.prices).length;
   return (
     <div className="mt-4">
@@ -54,6 +55,7 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
       </div>
       <p className="small mt-2">
         Price per user per month: <b>{rupees(price)}</b>
+        {q.discountPct > 0 && <span className="muted"> (modules {rupees(q.sumPaise)} less {q.discountPct}% combo discount)</span>}
         {price < d.fullMonthlyPaise && <span className="muted"> (full system price {rupees(d.fullMonthlyPaise)}, saving {rupees(d.fullMonthlyPaise - price)})</span>}
         {d.product && <span className="muted"> · licence {d.product.name}</span>}
       </p>

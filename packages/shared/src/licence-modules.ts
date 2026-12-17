@@ -79,15 +79,49 @@ export function cleanModulePrices(raw: unknown): ModulePrices {
 }
 
 /**
- * Per-user monthly price for a customer with only some modules: the total of the chosen modules' prices, never more
- * than the full licence price. With every module on, or with no price list set, it is the full price.
+ * Combo discount: a customer who takes at least `minModules` modules (Leads & Sales counts) gets `discountPct` off the
+ * total of their module prices. The owner sets the steps, e.g. 3 modules → 8% off, 4 or more → 12% off.
  */
-export function moduleMonthlyPaise(fullMonthlyPaise: number, chosen: string[], prices: ModulePrices): number {
+export interface ModuleTier { minModules: number; discountPct: number }
+export const MAX_MODULE_TIER_PCT = 90;
+
+/** Cleans a stored or posted list of combo steps: whole numbers in range, one per module count, sorted. */
+export function cleanModuleTiers(raw: unknown): ModuleTier[] {
+  if (!Array.isArray(raw)) return [];
+  const by = new Map<number, number>();
+  for (const t of raw.slice(0, LICENCE_MODULES.length)) {
+    if (!t || typeof t !== 'object') continue;
+    const min = Math.round(Number((t as ModuleTier).minModules));
+    const pct = Math.round(Number((t as ModuleTier).discountPct));
+    if (min >= 2 && min <= LICENCE_MODULES.length && pct >= 1 && pct <= MAX_MODULE_TIER_PCT) by.set(min, pct);
+  }
+  return [...by].sort((a, b) => a[0] - b[0]).map(([minModules, discountPct]) => ({ minModules, discountPct }));
+}
+
+/** The best combo discount for this many modules (0 when no step applies). */
+export function moduleTierPct(count: number, tiers: ModuleTier[]): number {
+  return tiers.filter((t) => count >= t.minModules).reduce((best, t) => Math.max(best, t.discountPct), 0);
+}
+
+/**
+ * Per-user monthly price for a customer with only some modules: the total of the chosen modules' prices, less the combo
+ * discount for taking several, never more than the full licence price. With every module on, or with no price list
+ * set, it is the full price.
+ */
+export function moduleQuote(fullMonthlyPaise: number, chosen: string[], prices: ModulePrices, tiers: ModuleTier[] = []) {
   const keys = normaliseModules(chosen);
-  if (keys.length === LICENCE_MODULES.length) return fullMonthlyPaise;
-  if (!LICENCE_MODULE_KEYS.some((k) => typeof prices[k] === 'number')) return fullMonthlyPaise;
+  const full = { sumPaise: fullMonthlyPaise, discountPct: 0, discountPaise: 0, monthlyPaise: fullMonthlyPaise, capped: false };
+  if (keys.length === LICENCE_MODULES.length) return full;
+  if (!LICENCE_MODULE_KEYS.some((k) => typeof prices[k] === 'number')) return full;
   const sum = keys.reduce((n, k) => n + (prices[k] ?? 0), 0);
-  return Math.max(0, Math.min(fullMonthlyPaise, sum));
+  const discountPct = moduleTierPct(keys.length, tiers);
+  const discountPaise = Math.round((sum * discountPct) / 100);
+  const after = Math.max(0, sum - discountPaise);
+  return { sumPaise: sum, discountPct, discountPaise, monthlyPaise: Math.min(fullMonthlyPaise, after), capped: after > fullMonthlyPaise };
+}
+
+export function moduleMonthlyPaise(fullMonthlyPaise: number, chosen: string[], prices: ModulePrices, tiers: ModuleTier[] = []): number {
+  return moduleQuote(fullMonthlyPaise, chosen, prices, tiers).monthlyPaise;
 }
 
 /** Short text for an order line, e.g. "Leads & Sales + HR & Payroll". */

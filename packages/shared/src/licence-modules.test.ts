@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURES, PERMISSION_FEATURE } from './permissions';
 import {
-  cleanModulePrices, isFeatureKey, LICENCE_MODULES, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise, modulesLabel, modulesOn, normaliseModules,
+  cleanModulePrices, cleanModuleTiers, isFeatureKey, moduleQuote, LICENCE_MODULES, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise, modulesLabel, modulesOn, normaliseModules,
 } from './licence-modules';
 
 describe('licence modules', () => {
@@ -42,6 +42,22 @@ describe('licence modules', () => {
     expect(moduleMonthlyPaise(99_900, ['followups', 'hr', 'finance'], prices)).toBe(99_900);
     expect(moduleMonthlyPaise(99_900, LICENCE_MODULES.map((m) => m.key), prices)).toBe(99_900);
     expect(moduleMonthlyPaise(99_900, ['sales'], {})).toBe(99_900);
+  });
+
+  it('gives the combo discount for several modules', () => {
+    // Ravie's example: four modules adding up to ₹1,700 cost ₹1,500 together.
+    const prices = { sales: 500_00, followups: 400_00, hr: 400_00, finance: 400_00 };
+    const tiers = [{ minModules: 4, discountPct: 12 }, { minModules: 3, discountPct: 5 }];
+    expect(moduleQuote(5000_00, ['followups', 'hr', 'finance'], prices, tiers)).toMatchObject({ sumPaise: 1700_00, discountPct: 12, monthlyPaise: 1496_00 });
+    expect(moduleQuote(5000_00, ['followups', 'hr'], prices, tiers)).toMatchObject({ sumPaise: 1300_00, discountPct: 5, monthlyPaise: 1235_00 });
+    expect(moduleQuote(5000_00, ['hr'], prices, tiers)).toMatchObject({ discountPct: 0, monthlyPaise: 900_00 });
+    expect(moduleQuote(1000_00, ['followups', 'hr', 'finance'], prices, tiers).monthlyPaise).toBe(1000_00);
+  });
+
+  it('cleans combo steps', () => {
+    expect(cleanModuleTiers([{ minModules: 4, discountPct: 12 }, { minModules: 1, discountPct: 50 }, { minModules: 3, discountPct: 95 }, { minModules: 3, discountPct: 8 }, 'x']))
+      .toEqual([{ minModules: 3, discountPct: 8 }, { minModules: 4, discountPct: 12 }]);
+    expect(cleanModuleTiers(null)).toEqual([]);
   });
 
   it('cleans posted prices', () => {
