@@ -21,6 +21,16 @@ export interface SetupDef {
 
 const key = (label = 'API key'): SetupField => ({ key: 'apiKey', label, type: 'secret', required: true });
 const secret = (label = 'API secret'): SetupField => ({ key: 'apiSecret', label, type: 'secret', required: true });
+// Click-to-call from a lead: which connection the Call button uses, and — for any provider — the provider's
+// "call two numbers" address with placeholders, so a calling app without a built-in adapter still works.
+const PH = '{agent} {customer} (E.164, +91…), {agent10} {customer10} (10 digits), {callerid} {key} {secret} {sid} {webhook}';
+export const DIAL_FIELDS: SetupField[] = [
+  { key: 'dialDefault', label: 'Use for the Call button', type: 'select', options: ['no', 'yes'], help: 'With more than one calling provider connected, the Call button on a lead uses the one marked yes.' },
+  { key: 'dialUrl', label: 'Click-to-call address (optional)', type: 'url', placeholder: 'https://api.provider.com/click2call?from={agent10}&to={customer10}&caller={callerid}&key={key}', help: `Only needed for a provider UBOS has no built-in click-to-call for, or to override it. Your provider's API address that rings the agent and then the customer, with ${PH} where the values go.` },
+  { key: 'dialMethod', label: 'Click-to-call method', type: 'select', options: ['GET', 'POST'], help: 'POST when the provider wants a body.' },
+  { key: 'dialBody', label: 'Click-to-call body (optional)', type: 'text', placeholder: '{"from":"{agent}","to":"{customer}","callerId":"{callerid}"}', help: `JSON or form text (a=1&b=2), with the same placeholders.` },
+  { key: 'dialAuthHeader', label: 'Click-to-call auth header (optional)', type: 'secret', placeholder: 'Authorization: Bearer {key}', help: 'One header as “Name: value”; placeholders work here too.' },
+];
 const workspaceField: SetupField = { key: 'businessLine', label: 'Put new leads in business line', type: 'select', help: 'Leads from this source land here (assignment rules apply).' };
 
 /** Defaults per category; specific integrations below override them. */
@@ -35,7 +45,7 @@ const BY_CATEGORY: Record<string, SetupDef> = {
   },
   Calling: {
     steps: ['In your telephony account, create API credentials.', 'Paste them below with your virtual number (caller ID).', 'Copy the webhook URL into the provider’s “call events” setting so calls and recordings land on leads.'],
-    fields: [key(), secret(), { key: 'callerId', label: 'Virtual number / caller ID', type: 'text', required: true, placeholder: '+91 80 1234 5678' }, workspaceField], webhook: true,
+    fields: [key(), secret(), { key: 'callerId', label: 'Virtual number / caller ID', type: 'text', required: true, placeholder: '+91 80 1234 5678' }, workspaceField, ...DIAL_FIELDS], webhook: true,
   },
   Messaging: {
     steps: ['Get API credentials from your messaging provider.', 'Paste them below.', 'Copy the webhook URL into the provider so incoming messages create leads.'],
@@ -109,7 +119,7 @@ const SPECIFIC: Record<string, SetupDef> = {
   },
   callerdesk: {
     steps: ['In CallerDesk, open Settings → API and copy the auth code.', 'Paste it below with your CallerDesk number.', 'Copy the webhook URL into CallerDesk → Webhook so calls, missed calls and recordings land on leads.'],
-    fields: [key('CallerDesk auth code'), { key: 'callerId', label: 'CallerDesk number', type: 'text', required: true }, { key: 'apiBase', label: 'API address', type: 'url', placeholder: 'https://app.callerdesk.io/api', help: 'Leave empty for CallerDesk’s usual address.' }, { ...workspaceField, label: 'Business line for calls from unknown numbers', required: false }, { key: 'voicemailDropUrl', label: 'Voicemail drop address (optional)', type: 'url', help: 'Your provider’s API address for playing a recorded message to a number, with {to}, {audio}, {callerid} and {key} where the values go.' }, { key: 'voicemailAudio', label: 'Recorded message link (optional)', type: 'url', help: 'An MP3 your provider can play, e.g. “Sorry we missed you, we will call back”.' }], webhook: true,
+    fields: [key('CallerDesk auth code'), { key: 'callerId', label: 'CallerDesk number', type: 'text', required: true }, { key: 'apiBase', label: 'API address', type: 'url', placeholder: 'https://app.callerdesk.io/api', help: 'Leave empty for CallerDesk’s usual address.' }, { ...workspaceField, label: 'Business line for calls from unknown numbers', required: false }, { key: 'voicemailDropUrl', label: 'Voicemail drop address (optional)', type: 'url', help: 'Your provider’s API address for playing a recorded message to a number, with {to}, {audio}, {callerid} and {key} where the values go.' }, { key: 'voicemailAudio', label: 'Recorded message link (optional)', type: 'url', help: 'An MP3 your provider can play, e.g. “Sorry we missed you, we will call back”.' }, ...DIAL_FIELDS], webhook: true,
   },
   exotel: {
     steps: ['In Exotel, open Settings → API and copy the API key, token and account SID.', 'Paste them below with your Exotel number.', 'Copy the webhook URL into your Exotel flow’s “Passthru” (after the call) so calls, missed calls and recordings land on leads. For IVR routing, use the routing address from Calls → IVR & routing in the flow’s “Connect” applet.'],
@@ -252,13 +262,18 @@ const MORE: Record<string, SetupDef> = {
   // Calling & messaging providers
   exotel: {
     steps: ['In Exotel → API settings, copy the API key, token and account SID.', 'Paste them with your ExoPhone.', 'Add the webhook URL as the “Status callback” on your call flows.'],
-    fields: [{ key: 'apiKey', label: 'API key', type: 'secret', required: true }, { key: 'apiSecret', label: 'API token', type: 'secret', required: true }, { key: 'sid', label: 'Account SID', type: 'text', required: true }, { key: 'callerId', label: 'ExoPhone', type: 'text', required: true }, workspaceField],
+    fields: [{ key: 'apiKey', label: 'API key', type: 'secret', required: true }, { key: 'apiSecret', label: 'API token', type: 'secret', required: true }, { key: 'sid', label: 'Account SID', type: 'text', required: true }, { key: 'callerId', label: 'ExoPhone', type: 'text', required: true }, workspaceField, { key: 'apiBase', label: 'API address', type: 'url', placeholder: 'https://api.exotel.com', help: 'Leave empty for Exotel’s usual address (api.in.exotel.com for the Mumbai cluster).' }, ...DIAL_FIELDS],
     webhook: true,
   },
   knowlarity: {
     steps: ['Get the API key and authorization token from Knowlarity SuperReceptionist → Settings → API.', 'Paste them with your SR number; add the webhook URL for call events.'],
-    fields: [{ key: 'apiKey', label: 'x-api-key', type: 'secret', required: true }, { key: 'apiSecret', label: 'Authorization token', type: 'secret', required: true }, { key: 'callerId', label: 'SR number', type: 'text', required: true }, workspaceField],
+    fields: [{ key: 'apiKey', label: 'x-api-key', type: 'secret', required: true }, { key: 'apiSecret', label: 'Authorization token', type: 'secret', required: true }, { key: 'callerId', label: 'SR number', type: 'text', required: true }, workspaceField, ...DIAL_FIELDS],
     webhook: true,
+  },
+  twilio: {
+    steps: ['In the Twilio Console copy the Account SID and Auth token (or create an API key and secret).', 'Paste them with your Twilio voice number. Add your own mobile to your UBOS profile — Twilio rings it first, then the customer.', 'Copy the webhook URL below; UBOS also sends it to Twilio with every call, so finished calls and recordings land on the lead.'],
+    fields: [{ key: 'apiKey', label: 'Account SID (AC…) or API key SID (SK…)', type: 'secret', required: true }, { key: 'apiSecret', label: 'Auth token (or API key secret)', type: 'secret', required: true }, { key: 'accountSid', label: 'Account SID (only with an API key SID)', type: 'text' }, { key: 'callerId', label: 'Twilio number', type: 'text', required: true, placeholder: '+1 415 555 0100' }, workspaceField, ...DIAL_FIELDS],
+    webhook: true, where: 'console.twilio.com → Account info',
   },
   interakt: {
     steps: ['In Interakt → Settings → Developer settings, copy the secret key.', 'Paste it; set the webhook URL in the same page for incoming messages.'],

@@ -2,6 +2,7 @@ import { activity } from '../../common/lead-ops';
 import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { normalizeMobile } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
@@ -13,7 +14,8 @@ import { notify } from '../../common/notify';
 import { randomCode, sha256 } from '../../auth/crypto';
 import { readConfig } from '../integration-runtime';
 import { attachToLead } from './call-pipeline';
-import { CallingService } from './calling.service';
+import { CALL_PROVIDERS, CallingService } from './calling.service';
+import { dialerFor } from './dialers';
 import { controller, param, query, type EventStream } from '../../http/router';
 
 const ListQuery = z.object({
@@ -21,7 +23,8 @@ const ListQuery = z.object({
   channel: z.enum(['sim', 'cloud', 'manual']).optional(), direction: z.enum(['outbound', 'inbound']).optional(), answered: z.enum(['true', 'false']).optional(),
   view: z.enum(['all', 'unmatched']).default('all'), limit: z.coerce.number().int().min(1).max(500).default(200),
 });
-const Dial = z.object({ via: z.enum(['phone', 'cloud']).optional() });
+// via: the paired phone or cloud calling; provider: one cloud connection by its key (e.g. 'exotel'), else the default one
+const Dial = z.object({ via: z.enum(['phone', 'cloud']).optional(), provider: z.string().max(40).optional() });
 const Comment = z.object({ body: z.string().trim().min(1).max(1000), atSec: z.number().int().min(0).max(36_000).nullable().optional() });
 
 /** Calls of every channel: log with filters, recordings (permission + audit), unmatched calls, dialing, paired phones, live stream. */
@@ -140,7 +143,7 @@ export class CallsController {
       if (!call?.leadId || !(await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.update'), { id: call.leadId }] }, select: { id: true } }))) throw new NotFoundException({ code: 'CALL_NOT_FOUND', message: 'Call not found' });
       if (call.direction !== 'outbound' || call.answered) throw new BadRequestException({ code: 'NOT_UNANSWERED', message: 'A voicemail can be left only on an unanswered outgoing call' });
       if (call.voicemailDroppedAt) throw new BadRequestException({ code: 'ALREADY_DROPPED', message: 'A voicemail was already left for this call' });
-      const conn = await tx.integrationConnection.findFirst({ where: { key: { in: call.provider ? [call.provider] : ['callerdesk', 'exotel', 'knowlarity'] }, workspaceId: null, status: 'active' } });
+      const conn = await tx.integrationConnection.findFirst({ where: { key: { in: call.provider ? [call.provider] : [...CALL_PROVIDERS] }, workspaceId: null, status: 'active' } });
       if (!conn) throw new BadRequestException({ code: 'NO_CLOUD', message: 'Cloud calling is not set up' });
       return { call, cfg: readConfig(conn.configEncrypted) };
     });
@@ -156,16 +159,27 @@ export class CallsController {
   async dial(id: string, body: unknown) {
     const input = parse(Dial, body ?? {});
     const a = auth();
-    const { lead, device, cloud, me } = await this.db.tenant(async (tx) => {
+    const { lead, device, clouds, me } = await this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.update'), { id }] }, include: { customer: true } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
       if (!lead.customer.mobile) throw new BadRequestException({ code: 'NO_NUMBER', message: 'This lead has no mobile number' });
       const device = a.features.has('module.sim_calling') ? await tx.device.findFirst({ where: { userId: a.userId, revokedAt: null } }) : null;
-      const conn = a.features.has('module.telephony') ? await tx.integrationConnection.findFirst({ where: { key: 'callerdesk', workspaceId: null, status: 'active' } }) : null;
+      // Every active calling connection that can place calls (built-in adapter or its own click-to-call address)
+      const conns = a.features.has('module.telephony') ? await tx.integrationConnection.findMany({ where: { workspaceId: null, status: 'active' }, orderBy: { activatedAt: 'desc' } }) : [];
+      const clouds = conns.map((c) => ({ key: c.key, cfg: readConfig(c.configEncrypted) }))
+        .map((c) => ({ ...c, dialer: dialerFor(c.key, c.cfg) }))
+        .filter((c): c is typeof c & { dialer: NonNullable<typeof c.dialer> } => !!c.dialer);
       const me = await tx.user.findUniqueOrThrow({ where: { id: a.userId } });
-      return { lead, device, cloud: conn ? readConfig(conn.configEncrypted) : null, me };
+      return { lead, device, clouds, me };
     });
-    const via = input.via ?? (device ? 'phone' : cloud ? 'cloud' : null);
+    // Which cloud connection: the one asked for, else the one marked "use for the Call button", else the one
+    // whose business line is the lead's, else the most recently activated one that has all its settings.
+    const ready = clouds.filter((c) => !c.dialer.missing(c.cfg));
+    const cloud = input.provider
+      ? clouds.find((c) => c.key === input.provider) ?? null
+      : ready.find((c) => c.cfg.values.dialDefault === 'yes') ?? ready.find((c) => c.cfg.values.businessLine === lead.workspaceId) ?? ready[0] ?? clouds[0] ?? null;
+    if (input.provider && !cloud) throw new BadRequestException({ code: 'NO_CLOUD', message: `${input.provider} is not connected for calling (Automation & Apps → Integrations)` });
+    const via = input.provider ? 'cloud' : input.via ?? (device ? 'phone' : cloud ? 'cloud' : null);
     if (via === 'phone') {
       if (!device) throw new BadRequestException({ code: 'NO_PHONE', message: 'Pair your phone first (My Security → My phone)' });
       const r = await this.db.tenant(async (tx) => {
@@ -176,13 +190,18 @@ export class CallsController {
       return { via: 'phone', requestId: r.id, message: `Your phone (${device.name}) will dial ${lead.customer.name}` };
     }
     if (via === 'cloud') {
-      if (!cloud) throw new BadRequestException({ code: 'NO_CLOUD', message: 'Cloud calling (CallerDesk) is not set up' });
-      if (!me.mobile) throw new BadRequestException({ code: 'NO_AGENT_NUMBER', message: 'Add your mobile number to your user profile — CallerDesk rings it first' });
-      await this.calling.clickToCall(cloud, me.mobile, lead.customer.mobile!);
-      await this.db.tenant((tx) => this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'lead', entityId: lead.id, action: 'call.click_to_call', newValue: { provider: 'callerdesk' } }));
-      return { via: 'cloud', message: `CallerDesk is ringing your phone; ${lead.customer.name} is connected when you answer` };
+      if (!cloud) throw new BadRequestException({ code: 'NO_CLOUD', message: 'Cloud calling is not set up — connect a calling provider in Automation & Apps → Integrations' });
+      const missing = cloud.dialer.missing(cloud.cfg);
+      if (missing) throw new BadRequestException({ code: 'CLOUD_INCOMPLETE', message: `${cloud.dialer.name}: ${missing}` });
+      const agent = normalizeMobile(me.mobile);
+      if (!agent) throw new BadRequestException({ code: 'NO_AGENT_NUMBER', message: `Add your mobile number to your user profile — ${cloud.dialer.name} rings it first` });
+      const customer = normalizeMobile(lead.customer.mobile)!;
+      const webhookUrl = cloud.cfg.webhookToken ? `${(process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '')}/hooks/${ctx().tenant!.slug}/${cloud.key}/${cloud.cfg.webhookToken}` : null;
+      await cloud.dialer.dial(cloud.cfg, { agent, customer, webhookUrl });
+      await this.db.tenant((tx) => this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'lead', entityId: lead.id, action: 'call.click_to_call', newValue: { provider: cloud.key } }));
+      return { via: 'cloud', provider: cloud.key, message: `${cloud.dialer.name} is ringing your phone; ${lead.customer.name} is connected when you answer` };
     }
-    throw new BadRequestException({ code: 'NO_CALLING', message: 'Pair your phone or set up cloud calling to call from UBOS' });
+    throw new BadRequestException({ code: 'NO_CALLING', message: 'Pair your phone (My Security → My phone) or connect a calling provider (Automation & Apps → Integrations) to call from UBOS' });
   }
 
   // ── Phones ──

@@ -12,10 +12,13 @@ import { assertPublicUrl, publicFetch, type IntegrationConfig } from '../integra
 import { ingestCall, normalizeCloudCall } from './call-pipeline';
 
 const MAX_RECORDING = 50 * 1024 * 1024;
-export const CALL_PROVIDERS = new Set(['callerdesk', 'exotel', 'knowlarity']);
+// Webhooks of these connections carry calls (not enquiries) and go through the call pipeline. Every integration of the
+// catalogue's Calling category is added at startup (registerCallProviders), so a newly listed provider needs no change here.
+export const CALL_PROVIDERS = new Set(['callerdesk', 'exotel', 'knowlarity', 'twilio']);
+export const registerCallProviders = (keys: string[]) => keys.forEach((k) => CALL_PROVIDERS.add(k));
 export const recordingKey = (tenantId: string, callId: string) => `${tenantId}/recordings/${callId}.rec`;
 
-/** Cloud calling (CallerDesk first): incoming call webhooks, recordings copied or linked, click-to-call, retention. */
+/** Cloud calling: incoming call webhooks, recordings copied or linked, retention. Click-to-call is in dialers.ts. */
 export class CallingService {
   private readonly log = new Logger('Calling');
   constructor(private db: DbService) {}
@@ -91,17 +94,6 @@ export class CallingService {
       }
     }
     await this.db.tenant((tx) => tx.call.update({ where: { id: callId }, data: { recordingStatus: 'link', recordingLinkEnc: encrypt(url) } }));
-  }
-
-  /** Asks the cloud provider to ring the agent's phone and then connect the customer. */
-  async clickToCall(cfg: IntegrationConfig, agentMobile: string, customer: string) {
-    const base = (cfg.values.apiBase || 'https://app.callerdesk.io/api').replace(/\/$/, '');
-    const url = `${base}/click_to_call_v2?${new URLSearchParams({ calling_party_a: agentMobile.replace(/^\+91/, ''), calling_party_b: customer.replace(/^\+91/, ''), deskphone: cfg.values.callerId ?? '', authcode: cfg.values.apiKey ?? '', call_from_did: '1' })}`;
-    await assertPublicUrl(url);
-    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `CallerDesk could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
-    const text = await res.text();
-    if (!res.ok || /"type"\s*:\s*"error"|invalid|fail/i.test(text)) throw new HttpException({ code: 'PROVIDER_REFUSED', message: `CallerDesk refused the call: ${text.slice(0, 160)}` }, 502);
-    return { ok: true };
   }
 
   /** The recording bytes (decrypted) or the provider link for one call. */
