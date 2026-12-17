@@ -3303,6 +3303,31 @@ var require_catalog = __commonJS({
   }
 });
 
+// packages/shared/dist/business-lines.js
+var require_business_lines = __commonJS({
+  "packages/shared/dist/business-lines.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.cleanLineName = exports2.LINE_NAME_MAX = exports2.LINE_NAME_MIN = void 0;
+    exports2.lineRoom = lineRoom;
+    exports2.lineRoomText = lineRoomText;
+    function lineRoom(max, used) {
+      const limit = max ?? null;
+      const left = limit === null ? null : Math.max(0, limit - used);
+      return { used, max: limit, left, full: limit !== null && used >= limit };
+    }
+    function lineRoomText(max, used) {
+      const r = lineRoom(max, used);
+      const noun = (n) => `${n} business line${n === 1 ? "" : "s"}`;
+      return r.max === null ? `${noun(used)} (unlimited on this plan)` : `${used} of ${noun(r.max)} used`;
+    }
+    exports2.LINE_NAME_MIN = 2;
+    exports2.LINE_NAME_MAX = 60;
+    var cleanLineName = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+    exports2.cleanLineName = cleanLineName;
+  }
+});
+
 // packages/shared/dist/integration-setup.js
 var require_integration_setup = __commonJS({
   "packages/shared/dist/integration-setup.js"(exports2) {
@@ -8900,6 +8925,7 @@ var require_dist = __commonJS({
     __exportStar(require_csv(), exports2);
     __exportStar(require_analytics(), exports2);
     __exportStar(require_catalog(), exports2);
+    __exportStar(require_business_lines(), exports2);
     __exportStar(require_integration_setup(), exports2);
     __exportStar(require_developer(), exports2);
     __exportStar(require_automation(), exports2);
@@ -8966,6 +8992,8 @@ var require_provision = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.DEFAULT_DISPOSITIONS = exports2.DEFAULT_STATUSES = exports2.DEFAULT_LOST_REASONS = exports2.DEFAULT_SOURCES = exports2.slugify = exports2.INTEGRATION_CATALOGUE = exports2.DEFAULT_STAGES = exports2.STAGE_COLORS = void 0;
     exports2.syncPermissionCatalog = syncPermissionCatalog;
+    exports2.freeWorkspaceSlug = freeWorkspaceSlug;
+    exports2.workspaceNameTaken = workspaceNameTaken;
     exports2.createWorkspace = createWorkspace;
     exports2.provisionTenant = provisionTenant;
     var bcryptjs_1 = __importDefault(require_bcryptjs());
@@ -9040,9 +9068,28 @@ var require_provision = __commonJS({
       ["switched_off", "Switched off / Not reachable", false],
       ["wrong_number", "Wrong number", false]
     ];
+    async function freeWorkspaceSlug(tx, tenantId, name) {
+      const base = (0, exports2.slugify)(name) || "line";
+      const rows = await tx.workspace.findMany({ where: { tenantId, slug: { startsWith: base.slice(0, 36) } }, select: { slug: true } });
+      const taken = new Set(rows.map((r) => r.slug));
+      if (!taken.has(base))
+        return base;
+      for (let i = 2; ; i++) {
+        const s = `${base.slice(0, 36)}-${i}`;
+        if (!taken.has(s))
+          return s;
+      }
+    }
+    async function workspaceNameTaken(tx, tenantId, name, exceptId) {
+      const hit = await tx.workspace.findFirst({
+        where: { tenantId, name: { equals: name.trim(), mode: "insensitive" }, ...exceptId ? { id: { not: exceptId } } : {} },
+        select: { id: true }
+      });
+      return !!hit;
+    }
     async function createWorkspace(tx, tenantId, w) {
       const workspace = await tx.workspace.create({
-        data: { tenantId, name: w.name, slug: (0, exports2.slugify)(w.name), template: w.template }
+        data: { tenantId, name: w.name.trim(), slug: await freeWorkspaceSlug(tx, tenantId, w.name), template: w.template }
       });
       await tx.workspaceOption.createMany({
         data: [
@@ -142429,6 +142476,95 @@ var require_whatsapp_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/workspaces.controller.js
+var require_workspaces_controller = __commonJS({
+  "apps/api/dist/modules/workspaces.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.WorkspacesRoutes = exports2.WorkspacesController = exports2.LineName = void 0;
+    exports2.assertLineRoom = assertLineRoom;
+    exports2.assertLineNameFree = assertLineNameFree;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors3();
+    var router_12 = require_router2();
+    exports2.LineName = zod_1.z.string().transform(shared_1.cleanLineName).pipe(zod_1.z.string().min(shared_1.LINE_NAME_MIN).max(shared_1.LINE_NAME_MAX));
+    var CreateWorkspace = zod_1.z.object({
+      name: exports2.LineName,
+      template: zod_1.z.string().max(40).optional(),
+      pipelines: zod_1.z.array(zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60) })).max(10).optional()
+    });
+    var WorkspacesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      list() {
+        const a = (0, context_1.auth)();
+        const orgAdmin = a.permissions["org.workspace.manage"] === "ORGANIZATION";
+        return this.db.tenant(async (tx) => {
+          const workspaces = await tx.workspace.findMany({
+            where: orgAdmin ? {} : { id: { in: a.accessibleWorkspaceIds }, isArchived: false },
+            orderBy: [{ isArchived: "asc" }, { name: "asc" }],
+            include: { pipelines: { orderBy: { position: "asc" }, include: { stages: { orderBy: { position: "asc" } } } } }
+          });
+          const counts = await tx.lead.groupBy({ by: ["workspaceId"], _count: true, where: { workspaceId: { in: workspaces.map((w) => w.id) } } });
+          const byWs = new Map(counts.map((c) => [c.workspaceId, c._count]));
+          return workspaces.map((w) => ({ ...w, leadCount: byWs.get(w.id) ?? 0 }));
+        });
+      }
+      /** How many business lines are in use against the plan's limit (for the Business lines page). */
+      room() {
+        return this.db.tenant(async (tx) => {
+          const { plan, used } = await planUsage(tx);
+          return { plan: plan?.name ?? null, ...(0, shared_1.lineRoom)(plan?.maxWorkspaces, used) };
+        });
+      }
+      /** Creates a business line. Needs organization-wide manage permission and room in the plan. */
+      create(body) {
+        const input = (0, errors_12.parse)(CreateWorkspace, body);
+        return this.db.tenant(async (tx) => {
+          await assertLineNameFree(tx, input.name);
+          await assertLineRoom(tx);
+          const template = input.template ?? shared_1.BUSINESS_LINES.find((l) => l.name.toLowerCase() === input.name.toLowerCase())?.template;
+          const ws = await (0, database_12.createWorkspace)(tx, (0, context_1.tenantId)(), { ...input, template });
+          await this.db.audit(tx, { entity: "workspace", entityId: ws.id, action: "workspace.created", newValue: input });
+          return ws;
+        });
+      }
+    };
+    exports2.WorkspacesController = WorkspacesController;
+    async function planUsage(tx) {
+      const sub = await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: "desc" } });
+      const used = await tx.workspace.count({ where: { isArchived: false } });
+      return { plan: sub?.plan ?? null, used };
+    }
+    async function assertLineRoom(tx) {
+      const { plan, used } = await planUsage(tx);
+      if ((0, shared_1.lineRoom)(plan?.maxWorkspaces, used).full) {
+        throw new exceptions_12.ForbiddenException({
+          code: "PLAN_LIMIT_REACHED",
+          message: `Your ${plan.name} plan allows ${plan.maxWorkspaces} business line(s). Archive one or upgrade the plan to add more.`
+        });
+      }
+    }
+    async function assertLineNameFree(tx, name, exceptId) {
+      if (await (0, database_12.workspaceNameTaken)(tx, (0, context_1.tenantId)(), name, exceptId)) {
+        throw new exceptions_12.ConflictException({ code: "WORKSPACE_NAME_TAKEN", message: `A business line called \u201C${name}\u201D already exists` });
+      }
+    }
+    exports2.WorkspacesRoutes = (0, router_12.controller)({ prefix: "api/v1/workspaces", create: (get) => new WorkspacesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { perm: "org.workspace.view" }, () => c.list());
+      r.get("room", { perm: "org.workspace.view" }, () => c.room());
+      r.post("", { perm: "org.workspace.manage", minScope: "ORGANIZATION" }, (req) => c.create(req.body));
+    });
+  }
+});
+
 // apps/api/dist/modules/workspace-settings.controller.js
 var require_workspace_settings_controller = __commonJS({
   "apps/api/dist/modules/workspace-settings.controller.js"(exports2) {
@@ -142443,6 +142579,7 @@ var require_workspace_settings_controller = __commonJS({
     var errors_12 = require_errors3();
     var lead_ops_1 = require_lead_ops();
     var router_12 = require_router2();
+    var workspaces_controller_1 = require_workspaces_controller();
     var Name = zod_1.z.string().trim().min(2).max(60);
     var Stage = zod_1.z.object({
       id: zod_1.z.string().uuid().optional(),
@@ -142480,7 +142617,7 @@ var require_workspace_settings_controller = __commonJS({
       userIds: zod_1.z.array(zod_1.z.string().uuid()).max(100),
       sticky: zod_1.z.boolean()
     });
-    var WorkspacePatch = zod_1.z.object({ name: Name.optional(), isArchived: zod_1.z.boolean().optional() });
+    var WorkspacePatch = zod_1.z.object({ name: workspaces_controller_1.LineName.optional(), isArchived: zod_1.z.boolean().optional() });
     var WorkspaceSettingsController = class {
       db;
       constructor(db) {
@@ -142542,9 +142679,13 @@ var require_workspace_settings_controller = __commonJS({
           const ws = await tx.workspace.findUnique({ where: { id } });
           if (!ws)
             throw new exceptions_12.NotFoundException({ code: "WORKSPACE_NOT_FOUND", message: "Workspace not found" });
-          if (input.isArchived === true && await tx.workspace.count({ where: { isArchived: false } }) <= 1) {
-            throw new exceptions_12.ForbiddenException({ code: "LAST_WORKSPACE", message: "An organization needs at least one active workspace" });
+          if (input.isArchived === true && !ws.isArchived && await tx.workspace.count({ where: { isArchived: false } }) <= 1) {
+            throw new exceptions_12.ForbiddenException({ code: "LAST_WORKSPACE", message: "An organization needs at least one active business line" });
           }
+          if (input.isArchived === false && ws.isArchived)
+            await (0, workspaces_controller_1.assertLineRoom)(tx);
+          if (input.name !== void 0 && input.name !== ws.name)
+            await (0, workspaces_controller_1.assertLineNameFree)(tx, input.name, id);
           await tx.workspace.update({ where: { id }, data: input });
           await this.db.audit(tx, {
             entity: "workspace",
@@ -142928,70 +143069,6 @@ var require_workspace_settings_controller = __commonJS({
       r.put("workspaces/:id/display", { perm: "org.workspace.view" }, (req) => c.saveDisplay((0, router_12.param)(req, "id"), req.body));
       r.put("settings/lead-identifier", { perm: "org.workspace.manage", minScope: "ORGANIZATION" }, (req) => c.saveLeadIdentifier(req.body));
       r.put("workspaces/:id/assignment", { perm: "org.workspace.view" }, (req) => c.saveAssignment((0, router_12.param)(req, "id"), req.body));
-    });
-  }
-});
-
-// apps/api/dist/modules/workspaces.controller.js
-var require_workspaces_controller = __commonJS({
-  "apps/api/dist/modules/workspaces.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.WorkspacesRoutes = exports2.WorkspacesController = void 0;
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var database_12 = require_dist2();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors3();
-    var router_12 = require_router2();
-    var CreateWorkspace = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(60),
-      template: zod_1.z.string().max(40).optional(),
-      pipelines: zod_1.z.array(zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60) })).max(10).optional()
-    });
-    var WorkspacesController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      list() {
-        const a = (0, context_1.auth)();
-        const orgAdmin = a.permissions["org.workspace.manage"] === "ORGANIZATION";
-        return this.db.tenant(async (tx) => {
-          const workspaces = await tx.workspace.findMany({
-            where: orgAdmin ? {} : { id: { in: a.accessibleWorkspaceIds }, isArchived: false },
-            orderBy: [{ isArchived: "asc" }, { name: "asc" }],
-            include: { pipelines: { orderBy: { position: "asc" }, include: { stages: { orderBy: { position: "asc" } } } } }
-          });
-          const counts = await tx.lead.groupBy({ by: ["workspaceId"], _count: true, where: { workspaceId: { in: workspaces.map((w) => w.id) } } });
-          const byWs = new Map(counts.map((c) => [c.workspaceId, c._count]));
-          return workspaces.map((w) => ({ ...w, leadCount: byWs.get(w.id) ?? 0 }));
-        });
-      }
-      /** Creates a business line. Needs organization-wide manage permission and room in the plan. */
-      create(body) {
-        const input = (0, errors_12.parse)(CreateWorkspace, body);
-        return this.db.tenant(async (tx) => {
-          const sub = await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: "desc" } });
-          const used = await tx.workspace.count({ where: { isArchived: false } });
-          const max = sub?.plan.maxWorkspaces;
-          if (max !== null && max !== void 0 && used >= max) {
-            throw new exceptions_12.ForbiddenException({
-              code: "PLAN_LIMIT_REACHED",
-              message: `Your ${sub.plan.name} plan allows ${max} workspace(s). Upgrade to add more business lines.`
-            });
-          }
-          const ws = await (0, database_12.createWorkspace)(tx, (0, context_1.tenantId)(), input);
-          await this.db.audit(tx, { entity: "workspace", entityId: ws.id, action: "workspace.created", newValue: input });
-          return ws;
-        });
-      }
-    };
-    exports2.WorkspacesController = WorkspacesController;
-    exports2.WorkspacesRoutes = (0, router_12.controller)({ prefix: "api/v1/workspaces", create: (get) => new WorkspacesController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("", { perm: "org.workspace.view" }, () => c.list());
-      r.post("", { perm: "org.workspace.manage", minScope: "ORGANIZATION" }, (req) => c.create(req.body));
     });
   }
 });
@@ -143507,6 +143584,105 @@ var require_owner_controller = __commonJS({
       r.put("settings/company", {}, (req) => c.saveCompany(req.body));
       r.put("settings/reminders", {}, (req) => c.saveReminders(req.body));
       r.post("reminders/digest", { status: 200 }, () => c.digestNow());
+    });
+  }
+});
+
+// apps/api/dist/platform/tenant-lines.controller.js
+var require_tenant_lines_controller = __commonJS({
+  "apps/api/dist/platform/tenant-lines.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TenantLinesRoutes = exports2.TenantLinesController = void 0;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors3();
+    var workspaces_controller_1 = require_workspaces_controller();
+    var platform_controller_1 = require_platform_controller();
+    var router_12 = require_router2();
+    var Template = zod_1.z.string().max(40).optional();
+    var NewLine = zod_1.z.object({ name: workspaces_controller_1.LineName, template: Template });
+    var LinePatch = zod_1.z.object({ name: workspaces_controller_1.LineName.optional(), isArchived: zod_1.z.boolean().optional() }).refine((v) => v.name !== void 0 || v.isArchived !== void 0, "Nothing to change");
+    var Id = zod_1.z.string().uuid();
+    var TenantLinesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async org(tx, tenantId) {
+        const t = await tx.tenant.findUnique({
+          where: { id: (0, errors_12.parse)(Id, tenantId) },
+          select: { id: true, name: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 } }
+        });
+        if (!t)
+          throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+        const used = await tx.workspace.count({ where: { tenantId: t.id, isArchived: false } });
+        const plan = t.subscriptions[0]?.plan ?? null;
+        return { tenant: t, plan, room: (0, shared_1.lineRoom)(plan?.maxWorkspaces, used) };
+      }
+      full(plan) {
+        return new exceptions_12.ForbiddenException({ code: "PLAN_LIMIT_REACHED", message: `The ${plan?.name ?? ""} plan allows ${plan?.maxWorkspaces} business line(s). Change the plan or archive one first.` });
+      }
+      audit(tx, tenantId, workspaceId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(tx, { tenantId, workspaceId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: "workspace", entityId: workspaceId, action, oldValue, newValue });
+      }
+      list(tenantId) {
+        return this.db.platform.$transaction(async (tx) => {
+          const { plan, room } = await this.org(tx, tenantId);
+          const rows = await tx.workspace.findMany({
+            where: { tenantId },
+            orderBy: [{ isArchived: "asc" }, { name: "asc" }],
+            select: { id: true, name: true, template: true, isArchived: true }
+          });
+          const counts = await tx.lead.groupBy({ by: ["workspaceId"], _count: true, where: { tenantId, workspaceId: { in: rows.map((r) => r.id) } } });
+          const byWs = new Map(counts.map((c) => [c.workspaceId, c._count]));
+          return { plan: plan?.name ?? null, ...room, lines: rows.map((r) => ({ ...r, leadCount: byWs.get(r.id) ?? 0 })) };
+        });
+      }
+      create(tenantId, body) {
+        const input = (0, errors_12.parse)(NewLine, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const { tenant, plan, room } = await this.org(tx, tenantId);
+          if (await (0, database_12.workspaceNameTaken)(tx, tenant.id, input.name))
+            throw new exceptions_12.ConflictException({ code: "WORKSPACE_NAME_TAKEN", message: `${tenant.name} already has a business line called \u201C${input.name}\u201D` });
+          if (room.full)
+            throw this.full(plan);
+          const template = input.template ?? shared_1.BUSINESS_LINES.find((l) => l.name.toLowerCase() === input.name.toLowerCase())?.template;
+          const ws = await (0, database_12.createWorkspace)(tx, tenant.id, { name: input.name, template });
+          await this.audit(tx, tenant.id, ws.id, "workspace.created", null, { name: ws.name, template: ws.template, by: "platform" });
+          return { id: ws.id, name: ws.name };
+        });
+      }
+      update(tenantId, workspaceId, body) {
+        const input = (0, errors_12.parse)(LinePatch, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const { tenant, plan, room } = await this.org(tx, tenantId);
+          const ws = await tx.workspace.findFirst({ where: { id: (0, errors_12.parse)(Id, workspaceId), tenantId: tenant.id } });
+          if (!ws)
+            throw new exceptions_12.NotFoundException({ code: "WORKSPACE_NOT_FOUND", message: "Business line not found" });
+          if (input.isArchived === true && !ws.isArchived && room.used <= 1)
+            throw new exceptions_12.ForbiddenException({ code: "LAST_WORKSPACE", message: "An organization needs at least one active business line" });
+          if (input.isArchived === false && ws.isArchived && room.full)
+            throw this.full(plan);
+          if (input.name !== void 0 && input.name !== ws.name && await (0, database_12.workspaceNameTaken)(tx, tenant.id, input.name, ws.id)) {
+            throw new exceptions_12.ConflictException({ code: "WORKSPACE_NAME_TAKEN", message: `${tenant.name} already has a business line called \u201C${input.name}\u201D` });
+          }
+          await tx.workspace.update({ where: { id: ws.id }, data: input });
+          const action = input.isArchived === void 0 || input.isArchived === ws.isArchived ? "workspace.updated" : input.isArchived ? "workspace.archived" : "workspace.restored";
+          await this.audit(tx, tenant.id, ws.id, action, { name: ws.name, isArchived: ws.isArchived }, { ...input, by: "platform" });
+          return { id: ws.id };
+        });
+      }
+    };
+    exports2.TenantLinesController = TenantLinesController;
+    exports2.TenantLinesRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new TenantLinesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("tenants/:id/workspaces", {}, (req) => c.list((0, router_12.param)(req, "id")));
+      r.post("tenants/:id/workspaces", {}, (req) => c.create((0, router_12.param)(req, "id"), req.body));
+      r.patch("tenants/:id/workspaces/:wid", {}, (req) => c.update((0, router_12.param)(req, "id"), (0, router_12.param)(req, "wid"), req.body));
     });
   }
 });
@@ -144340,6 +144516,7 @@ var require_routes = __commonJS({
     var keys_controller_1 = require_keys_controller();
     var owner_controller_1 = require_owner_controller();
     var platform_controller_1 = require_platform_controller();
+    var tenant_lines_controller_1 = require_tenant_lines_controller();
     var selfhost_controller_1 = require_selfhost_controller();
     var signup_controller_1 = require_signup_controller();
     var payments_controller_1 = require_payments_controller();
@@ -144356,6 +144533,7 @@ var require_routes = __commonJS({
       signup_controller_1.PlatformBillingRoutes,
       owner_controller_1.OwnerPanelRoutes,
       owner_controller_1.OwnerProfileRoutes,
+      tenant_lines_controller_1.TenantLinesRoutes,
       payments_controller_1.GatewayWebhookRoutes,
       payments_controller_1.CheckoutRoutes,
       payments_controller_1.PaymentsAdminRoutes,

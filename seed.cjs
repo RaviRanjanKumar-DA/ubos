@@ -2867,6 +2867,31 @@ var require_catalog = __commonJS({
   }
 });
 
+// packages/shared/dist/business-lines.js
+var require_business_lines = __commonJS({
+  "packages/shared/dist/business-lines.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.cleanLineName = exports2.LINE_NAME_MAX = exports2.LINE_NAME_MIN = void 0;
+    exports2.lineRoom = lineRoom;
+    exports2.lineRoomText = lineRoomText;
+    function lineRoom(max, used) {
+      const limit = max ?? null;
+      const left = limit === null ? null : Math.max(0, limit - used);
+      return { used, max: limit, left, full: limit !== null && used >= limit };
+    }
+    function lineRoomText(max, used) {
+      const r = lineRoom(max, used);
+      const noun = (n) => `${n} business line${n === 1 ? "" : "s"}`;
+      return r.max === null ? `${noun(used)} (unlimited on this plan)` : `${used} of ${noun(r.max)} used`;
+    }
+    exports2.LINE_NAME_MIN = 2;
+    exports2.LINE_NAME_MAX = 60;
+    var cleanLineName = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+    exports2.cleanLineName = cleanLineName;
+  }
+});
+
 // packages/shared/dist/integration-setup.js
 var require_integration_setup = __commonJS({
   "packages/shared/dist/integration-setup.js"(exports2) {
@@ -8464,6 +8489,7 @@ var require_dist = __commonJS({
     __exportStar(require_csv(), exports2);
     __exportStar(require_analytics(), exports2);
     __exportStar(require_catalog(), exports2);
+    __exportStar(require_business_lines(), exports2);
     __exportStar(require_integration_setup(), exports2);
     __exportStar(require_developer(), exports2);
     __exportStar(require_automation(), exports2);
@@ -8642,9 +8668,19 @@ var DEFAULT_DISPOSITIONS = [
   ["switched_off", "Switched off / Not reachable", false],
   ["wrong_number", "Wrong number", false]
 ];
+async function freeWorkspaceSlug(tx, tenantId, name) {
+  const base = slugify(name) || "line";
+  const rows = await tx.workspace.findMany({ where: { tenantId, slug: { startsWith: base.slice(0, 36) } }, select: { slug: true } });
+  const taken = new Set(rows.map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) {
+    const s = `${base.slice(0, 36)}-${i}`;
+    if (!taken.has(s)) return s;
+  }
+}
 async function createWorkspace(tx, tenantId, w) {
   const workspace = await tx.workspace.create({
-    data: { tenantId, name: w.name, slug: slugify(w.name), template: w.template }
+    data: { tenantId, name: w.name.trim(), slug: await freeWorkspaceSlug(tx, tenantId, w.name), template: w.template }
   });
   await tx.workspaceOption.createMany({
     data: [
