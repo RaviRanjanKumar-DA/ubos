@@ -36,14 +36,15 @@ trap 'rm -f "$ROOT/$CPANEL_SCHEMA"; (cd "$ROOT" && yarn workspace @ubos/database
 (cd packages/database && yarn prisma generate --schema prisma/schema.cpanel.prisma >/dev/null)
 yarn workspace @ubos/database run build >/dev/null
 yarn workspace @ubos/api run build >/dev/null
+# NEXT_COMPRESS=off: LiteSpeed compresses responses with Brotli, so Next leaves them uncompressed.
 # NEXT_PUBLIC_* values are fixed at build time: the site address feeds canonical links, sitemap.xml and robots.txt.
 # DEMO_FORM_URL: where "Request a demo" goes (a UBOS web form, so each request is a lead in your own workspace).
 # SITE_TRACKING_URL: your workspace's website tracking script (/app/tracking), so ubos.in visitors show up there.
-NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_PUBLIC_ADMIN_URL="${ADMIN_URL:-}" \
+NEXT_OUTPUT=standalone NEXT_COMPRESS=off NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_PUBLIC_ADMIN_URL="${ADMIN_URL:-}" \
   NEXT_PUBLIC_DEMO_FORM_URL="${DEMO_FORM_URL:-}" NEXT_PUBLIC_SITE_TRACKING_URL="${SITE_TRACKING_URL:-}" \
   NEXT_TELEMETRY_DISABLED=1 yarn workspace @ubos/web run build >/dev/null
 # Platform Console (admin): its own small Next.js server. Links to organization sign-in and invoices go to the website.
-NEXT_OUTPUT=standalone NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_TELEMETRY_DISABLED=1 \
+NEXT_OUTPUT=standalone NEXT_COMPRESS=off NEXT_PUBLIC_API_URL="$API_URL" NEXT_PUBLIC_SITE_URL="${SITE_URL:-$WEB_URL}" NEXT_TELEMETRY_DISABLED=1 \
   yarn workspace @ubos/console run build >/dev/null
 
 rm -rf "$OUT" && mkdir -p "$PKG/apps/api/dist" "$PKG/node_modules"

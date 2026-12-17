@@ -23,11 +23,24 @@ const nextConfig = {
     : {}),
   reactStrictMode: true,
   poweredByHeader: false, // don't advertise the framework
+  // The cPanel build sets NEXT_COMPRESS=off: LiteSpeed in front then compresses pages with Brotli (smaller than Next's
+  // own gzip, which it would otherwise pass through unchanged). Everywhere else Next keeps compressing.
+  compress: process.env.NEXT_COMPRESS !== 'off',
   // Shared UI and the console screens ship as TypeScript source (packages/ui, apps/console); Next compiles them here.
-  transpilePackages: ['@ubos/ui', '@ubos/console'],
+  // @ubos/shared is compiled from its TypeScript source here (not its CommonJS dist), so the bundler keeps only what a
+  // page uses: a page that needs one helper no longer ships the whole package (about 200 kB) to the browser.
+  transpilePackages: ['@ubos/ui', '@ubos/console', '@ubos/shared'],
+  webpack(config) {
+    config.resolve.alias = { ...config.resolve.alias, '@ubos/shared$': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)) };
+    return config;
+  },
   async headers() {
     return [
       { source: '/:path*', headers: baseline },
+      // Icons and logos in public/ have fixed names (no hash), so browsers keep them a week and refresh in the background.
+      // Built JS/CSS under /_next/static already get a one-year immutable cache from Next.
+      { source: '/:file(icon-192.png|icon-512.png|icon-maskable-512.png|logo.svg|email-logo.png)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }] },
+      { source: '/downloads/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600' }] },
       ...['/app/:path*', '/login', '/oauth/:path*', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
       ...['/', '/pricing', '/features', '/features/:path*', '/industries', '/industries/:path*', '/legal/:path*', '/signup'].map((source) => ({ source, headers: sameOrigin })),
     ];
