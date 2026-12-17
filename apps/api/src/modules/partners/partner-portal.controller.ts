@@ -1,4 +1,5 @@
 import { BadRequestException, UnauthorizedException } from '../../http/exceptions';
+import { checkHuman } from '../../common/bot-guard';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { normalizeMobile, PARTNER, PARTNER_KINDS, partnerLeadState } from '@ubos/shared';
@@ -53,6 +54,8 @@ export class PartnerPortalController {
     return asTenantWith('module.partners', this.db, org, async (t) => {
       rateLimit(`partner-login:${t.id}:${ip}`, 10);
       rateLimit(`partner-login:${t.id}:${email}`, 3);
+      // A bot gets the same answer as an unknown email, and no code is sent.
+      if ((await checkHuman(body, ip, `partner:${t.id}`)) === 'bot') return { challenge: crypto.randomUUID(), minutes: PARTNER.codeMinutes };
       const prep = await this.db.tenant(async (tx) => {
         const p = await tx.partner.findFirst({ where: { email, status: 'active' } });
         if (!p) return null;

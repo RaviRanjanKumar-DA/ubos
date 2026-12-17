@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { api, ApiError, session } from '@/lib/api';
 import { BusinessLinePicker, type PickedLine } from '@ubos/ui/BusinessLinePicker';
 import { firstVisit } from '@/lib/first-visit';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface Config { enabled: boolean; trialDays: number; licences: number; plan: string | null; maxBusinessLines: number | null }
 const toSlug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
@@ -15,6 +16,7 @@ export default function SignupPage() {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [step, setStep] = useState<'email' | 'details'>('email');
   const [email, setEmail] = useState('');
+  const human = useHumanCheck();
   const [phone, setPhone] = useState('');
   const [f, setF] = useState({ code: '', name: '', orgName: '', slug: '', password: '' });
   const [slugTouched, setSlugTouched] = useState(false);
@@ -32,7 +34,7 @@ export default function SignupPage() {
   }, [f.slug]);
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.'); } setBusy(false); };
-  const sendCode = (e: React.FormEvent) => { e.preventDefault(); run(async () => { await api('/public/v1/signup/code', { method: 'POST', tenant: '', body: { email, phone, firstVisit: firstVisit() } }); setStep('details'); }); };
+  const sendCode = (e: React.FormEvent) => { e.preventDefault(); run(async () => { await api('/public/v1/signup/code', { method: 'POST', tenant: '', body: { email, phone, firstVisit: firstVisit(), ...human.fields() } }).catch((e) => { human.reset(); throw e; }); setStep('details'); }); };
   const create = (e: React.FormEvent) => {
     e.preventDefault();
     if (!lines.length) return setError('Pick at least one business line');
@@ -69,6 +71,7 @@ export default function SignupPage() {
               {error && <div className="error">{error}</div>}
               <div className="field"><label htmlFor="su-e">Work email</label><input id="su-e" className="input" type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
               <div className="field"><label htmlFor="su-m">Mobile <span className="muted">(optional)</span></label><input id="su-m" className="input" type="tel" inputMode="tel" maxLength={20} autoComplete="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} /><span className="small muted">So our team can help you get started.</span></div>
+              <HumanCheck check={human} />
               <button className="btn" style={full} disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
             </form>
           )}

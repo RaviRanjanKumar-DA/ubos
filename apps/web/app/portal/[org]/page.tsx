@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
 import { inr } from '@/lib/money';
 import { portalApi, PortalError, portalToken } from '@/lib/portal';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
 import { PortalVideos } from '@/components/portal/PortalVideos';
 
@@ -84,14 +85,15 @@ function Portal() {
 
 function SignIn({ org, brand, onDone }: { org: string; brand: Branding; onDone: () => void }) {
   const [identifier, setIdentifier] = useState('');
+  const human = useHumanCheck();
   const [challenge, setChallenge] = useState<{ id: string; minutes: number } | null>(null);
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const send = async (e?: React.FormEvent) => {
     e?.preventDefault(); setBusy(true); setErr('');
-    try { const r = await portalApi<{ challenge: string; minutes: number }>(org, '/login', { method: 'POST', body: { identifier } }); setChallenge({ id: r.challenge, minutes: r.minutes }); setCode(''); }
-    catch (x) { setErr(x instanceof Error ? x.message : 'Failed'); }
+    try { const r = await portalApi<{ challenge: string; minutes: number }>(org, '/login', { method: 'POST', body: { identifier, ...human.fields() } }); setChallenge({ id: r.challenge, minutes: r.minutes }); setCode(''); }
+    catch (x) { human.reset(); setErr(x instanceof Error ? x.message : 'Failed'); }
     setBusy(false);
   };
   const verify = async (e: React.FormEvent) => {
@@ -111,6 +113,7 @@ function SignIn({ org, brand, onDone }: { org: string; brand: Branding; onDone: 
             <input id="p-id" className="input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoComplete="username" inputMode={brand.smsCodes ? 'text' : 'email'} placeholder={brand.smsCodes ? 'you@example.com or 98765 43210' : 'you@example.com'} autoFocus />
             <span className="small muted">Use the one you gave us. We send a one-time code — no password needed.</span>
           </div>
+          <HumanCheck check={human} />
           <button className="btn portal-wide" disabled={busy || identifier.trim().length < 3}>{busy ? 'Sending…' : 'Send code'}</button>
         </form>
       ) : (
@@ -123,7 +126,7 @@ function SignIn({ org, brand, onDone }: { org: string; brand: Branding; onDone: 
           <button className="btn portal-wide" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Sign in'}</button>
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 10 }}>
             <button type="button" className="btn sm ghost" onClick={() => { setChallenge(null); setErr(''); }}>Use another email / number</button>
-            <button type="button" className="btn sm ghost" disabled={busy} onClick={() => send()}>Send a new code</button>
+            <button type="button" className="btn sm ghost" disabled={busy} onClick={() => { setChallenge(null); setErr(''); }}>Send a new code</button>
           </div>
         </form>
       )}

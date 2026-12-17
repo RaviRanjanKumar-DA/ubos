@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { istWhen } from '@/lib/ist';
 
 interface Pub {
@@ -17,6 +18,7 @@ export default function EventRegistrationPage() {
   const [ev, setEv] = useState<Pub | null>(null);
   const [gone, setGone] = useState('');
   const [f, setF] = useState({ name: '', mobile: '', email: '', website: '' });
+  const human = useHumanCheck();
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error'; text?: string; ticketUrl?: string }>({ kind: 'idle' });
   const url = `${API_URL}/public/events/${encodeURIComponent(org)}/${encodeURIComponent(slug)}`;
   useEffect(() => {
@@ -31,8 +33,9 @@ export default function EventRegistrationPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setState({ kind: 'sending' });
     try {
-      const r = await fetch(`${url}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) });
+      const r = await fetch(`${url}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, ...human.fields() }) });
       const b = await r.json().catch(() => ({}));
+      if (!r.ok) human.reset();
       if (!r.ok) return setState({ kind: 'error', text: b.message ?? 'Please check your details and try again.' });
       if (b.payUrl) { window.location.href = b.payUrl; return; }
       setState({ kind: 'done', text: b.message, ticketUrl: b.ticketUrl });
@@ -63,6 +66,7 @@ export default function EventRegistrationPage() {
             <div className="field"><label htmlFor="r-m">Mobile *</label><input id="r-m" className="input" required inputMode="tel" minLength={8} maxLength={20} autoComplete="tel" value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
             <div className="field"><label htmlFor="r-e">Email * (your ticket is sent here)</label><input id="r-e" className="input" type="email" required maxLength={160} autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
             <input className="ev-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} />
+            <HumanCheck check={human} />
             <button className="lp-btn" disabled={state.kind === 'sending'}>{state.kind === 'sending' ? 'Please wait…' : ev.pricePaise ? `Pay ${price(ev.pricePaise)} and register` : 'Register'}</button>
           </form>
         )}

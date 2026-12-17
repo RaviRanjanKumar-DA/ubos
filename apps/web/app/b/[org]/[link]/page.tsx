@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface Day { date: string; slots: string[] }
 interface Page { organization: string; title: string; description: string | null; durationMin: number; location: string | null; video?: boolean; host: string; days: Day[] }
@@ -19,7 +20,8 @@ export default function BookingPublicPage() {
   const [page, setPage] = useState<Page | null>(null);
   const [day, setDay] = useState('');
   const [slot, setSlot] = useState('');
-  const [f, setF] = useState({ name: '', mobile: '', email: '', note: '', _hp: '' });
+  const [f, setF] = useState({ name: '', mobile: '', email: '', note: '' });
+  const human = useHumanCheck();
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'done' | 'error' | 'gone'; text?: string; meetingUrl?: string | null }>({ kind: 'idle' });
 
   const load = () => fetch(url).then(async (r) => {
@@ -33,8 +35,9 @@ export default function BookingPublicPage() {
     e.preventDefault();
     setState({ kind: 'sending' });
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, startAt: slot }) });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, startAt: slot, ...human.fields() }) });
       const b = await r.json().catch(() => ({}));
+      if (!r.ok) human.reset();
       if (r.ok) return setState({ kind: 'done', meetingUrl: b.meetingUrl ?? null });
       setState({ kind: 'error', text: b.message ?? 'Please check your details and try again.' });
       if (b.code === 'SLOT_TAKEN') { setSlot(''); load(); }
@@ -78,11 +81,11 @@ export default function BookingPublicPage() {
             ) : (
               <form onSubmit={submit}>
                 <div className="notice book-chosen"><span>{full(slot)} IST</span><button type="button" className="btn sm ghost" onClick={() => setSlot('')}>Change</button></div>
-                <input className="book-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f._hp} onChange={(e) => setF({ ...f, _hp: e.target.value })} />
                 <div className="field"><label htmlFor="n">Your name</label><input id="n" className="input" required minLength={2} maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
                 <div className="field"><label htmlFor="m">Mobile number</label><input id="m" className="input" type="tel" required maxLength={30} value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} /></div>
                 <div className="field"><label htmlFor="e">Email (for your confirmation)</label><input id="e" className="input" type="email" maxLength={160} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
                 <div className="field"><label htmlFor="o">Anything we should know? (optional)</label><textarea id="o" className="input" rows={2} maxLength={1000} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+                <HumanCheck check={human} />
                 <button className="btn" style={{ width: '100%' }} disabled={state.kind === 'sending'}>{state.kind === 'sending' ? 'Booking…' : 'Confirm booking'}</button>
               </form>
             )}

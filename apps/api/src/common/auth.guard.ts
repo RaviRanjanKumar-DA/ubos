@@ -8,7 +8,11 @@ import { SessionService } from '../auth/sessions';
 import { DEFAULT_SETTINGS } from '../auth/login.service';
 import { ipAllowed, normalizeIp } from '../auth/ip';
 import { ctx } from './context';
+import { rateLimit, throttleExempt } from './rate-limit';
 import type { RouteRules } from '../http/router';
+
+const USER_REQ_PER_MIN = Number(process.env.USER_REQ_PER_MIN ?? 600);
+const USER_WRITES_PER_MIN = Number(process.env.USER_WRITES_PER_MIN ?? 120);
 
 const SCOPE_ORDER: DataScope[] = ['OWN', 'TEAM', 'DEPARTMENT', 'BRANCH', 'WORKSPACE', 'ORGANIZATION'];
 
@@ -31,6 +35,13 @@ export class TenantAuthGuard {
     // A token issued for one organization can never be used against another.
     if (payload.typ !== 'tenant' || payload.tid !== c.tenant?.id) {
       throw new UnauthorizedException({ code: 'TOKEN_TENANT_MISMATCH', message: 'Token does not belong to this organization' });
+    }
+
+    // Per-person limits (toolkit point 17), checked before any database work: a stolen session or a runaway script
+    // can't hammer the API, and one person can't slow the organization down. Generous for people clicking around.
+    if (!throttleExempt(normalizeIp(req.ip))) {
+      rateLimit(`user:${payload.sub}`, USER_REQ_PER_MIN);
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) rateLimit(`user-write:${payload.sub}`, USER_WRITES_PER_MIN);
     }
 
     const requestedWs = (req.headers['x-workspace'] as string) || null;
