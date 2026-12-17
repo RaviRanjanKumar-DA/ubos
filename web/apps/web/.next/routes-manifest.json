@@ -40,6 +40,26 @@
       "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
     },
     {
+      "source": "/:file(icon-192.png|icon-512.png|icon-maskable-512.png|logo.svg|email-logo.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, stale-while-revalidate=86400"
+        }
+      ],
+      "regex": "^(?:/(icon-192.png|icon-512.png|icon-maskable-512.png|logo.svg|email-logo.png))(?:/)?$"
+    },
+    {
+      "source": "/downloads/:file*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ],
+      "regex": "^/downloads(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
+    },
+    {
       "source": "/app/:path*",
       "headers": [
         {

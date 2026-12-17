@@ -7657,9 +7657,9 @@ var require_sandbox = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.DEPLOY_MODEL = exports2.DEPLOY_PARENT = exports2.DEPLOY_FIELDS = exports2.DEPLOY_KINDS = exports2.SAFE_FIELD_TYPES = exports2.isUuid = exports2.SANDBOX_COPY_LABELS = exports2.SANDBOX_COPY = exports2.SANDBOX_LIMITS = void 0;
-    exports2.remapIds = remapIds2;
+    exports2.remapIds = remapIds;
     exports2.unknownIds = unknownIds;
-    exports2.samplePerson = samplePerson2;
+    exports2.samplePerson = samplePerson;
     exports2.diffItems = diffItems;
     exports2.stable = stable;
     exports2.sandboxSlug = sandboxSlug;
@@ -7734,15 +7734,15 @@ var require_sandbox = __commonJS({
     var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     var isUuid = (v) => typeof v === "string" && UUID.test(v);
     exports2.isUuid = isUuid;
-    function remapIds2(value, map) {
+    function remapIds(value, map) {
       if (typeof value === "string")
         return map.get(value) ?? value;
       if (Array.isArray(value))
-        return value.map((v) => remapIds2(v, map));
+        return value.map((v) => remapIds(v, map));
       if (value && typeof value === "object" && !(value instanceof Date)) {
         const out = {};
         for (const [k, v] of Object.entries(value))
-          out[k] = remapIds2(v, map);
+          out[k] = remapIds(v, map);
         return out;
       }
       return value;
@@ -7759,7 +7759,7 @@ var require_sandbox = __commonJS({
           unknownIds(v, known, out);
       return out;
     }
-    function samplePerson2(i) {
+    function samplePerson(i) {
       const first = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Isha", "Vivaan", "Anaya", "Arjun", "Sara"][i % 10];
       return { name: `${first} Sample ${i + 1}`, mobile: `+9190000${String(1e4 + i).slice(-5)}`, email: `sample${i + 1}@example.invalid` };
     }
@@ -8461,7 +8461,7 @@ var require_dist = __commonJS({
 
 // packages/database/prisma/seed.ts
 var import_bcryptjs2 = __toESM(require_bcryptjs());
-var import_shared3 = __toESM(require_dist());
+var import_shared2 = __toESM(require_dist());
 
 // packages/database/src/index.ts
 var import_client4 = require("@prisma/client");
@@ -8702,7 +8702,6 @@ function createPrismaClient(url) {
 
 // packages/database/src/sandbox.ts
 var import_client3 = require("@prisma/client");
-var import_shared2 = __toESM(require_dist());
 var MODELS = new Map(import_client3.Prisma.dmmf.datamodel.models.map((m) => [m.name, m]));
 
 // packages/database/prisma/seed.ts
@@ -8746,7 +8745,7 @@ var PLANS = [
     maxWorkspaces: null,
     storage: 50,
     ai: 500,
-    features: Object.keys(import_shared3.FEATURES)
+    features: Object.keys(import_shared2.FEATURES)
   }
 ];
 async function reset() {
@@ -8759,7 +8758,7 @@ async function reset() {
 }
 async function main() {
   await reset();
-  await prisma.permission.createMany({ data: Object.keys(import_shared3.PERMISSIONS).map((key) => ({ key })) });
+  await prisma.permission.createMany({ data: Object.keys(import_shared2.PERMISSIONS).map((key) => ({ key })) });
   for (const p of PLANS) {
     await prisma.plan.create({
       data: {
@@ -8901,7 +8900,7 @@ async function main() {
 async function seedLeads(tenantId, workspaceId, rows) {
   const pipeline = await prisma.pipeline.findFirstOrThrow({ where: { workspaceId }, include: { stages: { orderBy: { position: "asc" } } } });
   for (const [i, [name, phone, source, ownerId]] of rows.entries()) {
-    const mobile = (0, import_shared3.normalizeMobile)(phone);
+    const mobile = (0, import_shared2.normalizeMobile)(phone);
     const customer = await prisma.customer.findFirst({ where: { tenantId, mobile } }) ?? await prisma.customer.create({
       data: { tenantId, name, mobile, code: `C${String(await prisma.customer.count({ where: { tenantId } }) + 1).padStart(5, "0")}` }
     });

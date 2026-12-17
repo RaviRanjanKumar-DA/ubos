@@ -2,7 +2,6 @@
   "version": 1,
   "config": {
     "env": {},
-    "webpack": null,
     "eslint": {
       "ignoreDuringBuilds": false
     },
@@ -25,7 +24,7 @@
       "js"
     ],
     "poweredByHeader": false,
-    "compress": true,
+    "compress": false,
     "images": {
       "deviceSizes": [
         640,
@@ -290,7 +289,8 @@
     "configFileName": "next.config.mjs",
     "transpilePackages": [
       "@ubos/ui",
-      "@ubos/console"
+      "@ubos/console",
+      "@ubos/shared"
     ],
     "turbopack": {
       "root": "/home/runner/work/ubos/ubos/"
