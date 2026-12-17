@@ -15,11 +15,11 @@ import { asManifest, callApp, contextToken } from './app-runtime';
 import { controller, param, uuid } from '../../http/router';
 
 const Install = z.object({
-  accept: z.literal(true, { errorMap: () => ({ message: 'Agree to what the app may do' }) }),
-  settings: z.record(z.unknown()).default({}),
+  accept: z.literal(true, { message: 'Agree to what the app may do' }),
+  settings: z.record(z.string(), z.unknown()).default({}),
   workspaceId: z.string().uuid().nullable().default(null),
 }).strict();
-const Settings = z.object({ settings: z.record(z.unknown()) }).strict();
+const Settings = z.object({ settings: z.record(z.string(), z.unknown()) }).strict();
 const Accept = z.object({ accept: z.literal(true) }).strict();
 const Action = z.object({ installId: z.string().uuid(), key: z.string().min(1).max(40) }).strict();
 

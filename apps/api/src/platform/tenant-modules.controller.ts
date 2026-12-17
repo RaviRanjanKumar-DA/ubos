@@ -17,7 +17,7 @@ const Id = z.string().uuid();
 const ModuleKey = z.enum(LICENCE_MODULE_KEYS as [string, ...string[]]);
 const Tier = z.object({ minModules: z.number().int().min(2).max(LICENCE_MODULE_KEYS.length), discountPct: z.number().int().min(1).max(MAX_MODULE_TIER_PCT) });
 const PricesBody = z.object({
-  prices: z.record(ModuleKey, z.number().int().min(0).max(MAX_MODULE_PRICE_PAISE)),
+  prices: z.partialRecord(ModuleKey, z.number().int().min(0).max(MAX_MODULE_PRICE_PAISE)),
   tiers: z.array(Tier).max(LICENCE_MODULE_KEYS.length).optional(),
 });
 // null = go back to exactly what the plan includes.

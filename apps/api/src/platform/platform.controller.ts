@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, HttpException, NotFoundExceptio
 import { assertInstallAllows } from '../common/self-host';
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { authenticator } from 'otplib';
 import { z } from 'zod';
 import { appendAudit, provisionTenant, slugify } from '@ubos/database';
 import type { Tx } from '@ubos/database';
@@ -12,7 +11,7 @@ import { ctx } from '../common/context';
 import { parse } from '../common/errors';
 import { decrypt } from '../auth/crypto';
 import { normalizeIp } from '../auth/ip';
-import { codeAlreadyUsed } from '../auth/totp';
+import { codeAlreadyUsed, totpCheck } from '../auth/totp';
 import { authThrottle } from '../common/rate-limit';
 import { SessionService } from '../auth/sessions';
 import { authTransaction, CommitThenThrow } from '../auth/tx';
@@ -105,7 +104,7 @@ export class PlatformController {
       const passwordOk = !!user && user.isActive && (await bcrypt.compare(password, user.passwordHash));
       if (passwordOk && user!.totpEnabled && !code) return { mfaRequired: true as const };
       // A code that already signed someone in cannot be used again (replay).
-      const codeOk = !user?.totpEnabled || (passwordOk && !!code && !!user.totpSecret && authenticator.check(code, decrypt(user.totpSecret)) && !codeAlreadyUsed(`p:${user.id}`, code));
+      const codeOk = !user?.totpEnabled || (passwordOk && !!code && !!user.totpSecret && totpCheck(code, decrypt(user.totpSecret)) && !codeAlreadyUsed(`p:${user.id}`, code));
       if (!passwordOk || !codeOk) {
         if (user) {
           const failed = user.failedLogins + 1;

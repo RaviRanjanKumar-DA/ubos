@@ -1,7 +1,7 @@
 // End-to-end checks for Phase 1.1 sign-in & security, against a running API (seeded) and Mailpit.
 // Usage: yarn verify:auth   — changes some users (2FA, passwords); run `yarn db:seed` afterwards to reset.
 // Includes one ~31 s wait to test refresh-token theft detection.
-import { authenticator } from 'otplib';
+import { totp } from './lib/totp.mjs';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
@@ -134,15 +134,15 @@ const nb = new Browser();
 await nb.call('/api/v1/auth/login', { method: 'POST', body: { identifier: 'manager@mycompany.local', password: PASSWORD } });
 const setup = await nb.call('/api/v1/auth/2fa/setup', { method: 'POST' });
 check('2FA setup returns a QR code', setup.status === 200 && String(setup.body.qrDataUrl).startsWith('data:image/png'), setup.status);
-const enable = await nb.call('/api/v1/auth/2fa/enable', { method: 'POST', body: { code: authenticator.generate(setup.body.secret) } });
+const enable = await nb.call('/api/v1/auth/2fa/enable', { method: 'POST', body: { code: totp(setup.body.secret) } });
 check('2FA can be enabled with a valid authenticator code', enable.status === 200, enable.body);
 const step1 = await new Browser().call('/api/v1/auth/login', { method: 'POST', body: { identifier: 'manager@mycompany.local', password: PASSWORD } });
 check('password alone is no longer enough (2FA challenge)', step1.body.mfaRequired === true && !!step1.body.mfaToken, step1.body);
 const mb = new Browser();
 const badMfa = await mb.call('/api/v1/auth/2fa/verify', { method: 'POST', body: { mfaToken: step1.body.mfaToken, code: '000000' } });
-const goodMfa = await mb.call('/api/v1/auth/2fa/verify', { method: 'POST', body: { mfaToken: step1.body.mfaToken, code: authenticator.generate(setup.body.secret) } });
+const goodMfa = await mb.call('/api/v1/auth/2fa/verify', { method: 'POST', body: { mfaToken: step1.body.mfaToken, code: totp(setup.body.secret) } });
 check('wrong 2FA code rejected, right code signs in', badMfa.status === 401 && goodMfa.status === 200 && mb.jar.has('ubos_at'), { badMfa: badMfa.status, goodMfa: goodMfa.body });
-const disable = await mb.call('/api/v1/auth/2fa/disable', { method: 'POST', body: { code: authenticator.generate(setup.body.secret) } });
+const disable = await mb.call('/api/v1/auth/2fa/disable', { method: 'POST', body: { code: totp(setup.body.secret) } });
 check('2FA can be switched off again with a code', disable.status === 200);
 
 // ── Organization security policy ──

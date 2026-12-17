@@ -18,7 +18,7 @@ import { controller, param } from '../../http/router';
 
 const IST_MIN = 330;
 const Range = z.tuple([z.number().int().min(0).max(1440), z.number().int().min(0).max(1440)]).refine(([a, b]) => a < b, 'A start time must be before its end time');
-const Hours = z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(Range).max(3));
+const Hours = z.partialRecord(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(Range).max(3));
 const LinkBody = z.object({
   title: z.string().trim().min(2).max(120), description: z.string().trim().max(1000).nullable().optional(), hostId: z.string().uuid().optional(),
   durationMin: z.number().int().refine((n) => [15, 30, 45, 60, 90, 120].includes(n), 'Choose a listed duration').default(30), bufferMin: z.number().int().min(0).max(120).default(0),

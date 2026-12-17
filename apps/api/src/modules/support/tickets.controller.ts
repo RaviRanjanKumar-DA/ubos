@@ -32,7 +32,7 @@ const Update = z.object({ subject: z.string().trim().min(3).max(160).optional(),
 const Message = z.object({ kind: z.enum(['reply', 'note']), body: z.string().trim().min(1).max(5000), email: z.boolean().default(true) });
 const ListQuery = z.object({ view: z.enum(['open', 'mine', 'unassigned', 'overdue', 'all']).default('open'), status: z.enum(['open', 'pending', 'resolved', 'closed']).optional(), priority: z.enum(PRIORITIES).optional(), q: z.string().trim().max(100).optional(), customerId: z.string().uuid().optional() });
 const Settings = z.object({
-  businessHoursOnly: z.boolean().optional(), hours: z.record(z.array(z.tuple([z.number().int(), z.number().int()])).max(3)).optional(), skipHolidays: z.boolean().optional(),
+  businessHoursOnly: z.boolean().optional(), hours: z.record(z.string(), z.array(z.tuple([z.number().int(), z.number().int()])).max(3)).optional(), skipHolidays: z.boolean().optional(),
   helpCentre: z.boolean().optional(), helpTitle: z.string().trim().max(80).nullable().optional(), helpIntro: z.string().trim().max(500).nullable().optional(), ticketForm: z.boolean().optional(),
 });
 const Handoff = z.object({ workspaceId: z.string().uuid(), remark: z.string().trim().max(2000).optional() });

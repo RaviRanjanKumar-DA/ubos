@@ -25,7 +25,7 @@ const CreateLead = z.object({
   city: z.string().trim().max(80).optional(),
   source: z.string().max(40).default('manual'),
   pipelineId: z.string().uuid().optional(),
-  customFields: z.record(z.unknown()).optional(),
+  customFields: z.record(z.string(), z.unknown()).optional(),
   // Optional at creation: who owns it ("rules" = workspace assignment rules), status, first remark and follow-up.
   ownerId: z.union([z.string().uuid(), z.literal('rules')]).optional(),
   status: z.string().max(60).optional(),
@@ -33,7 +33,7 @@ const CreateLead = z.object({
   followUpAt: z.coerce.date().optional(),
 });
 const MoveStage = z.object({ stageId: z.string().uuid(), lostReason: z.string().trim().max(120).optional() });
-const UpdateFields = z.object({ customFields: z.record(z.unknown()) });
+const UpdateFields = z.object({ customFields: z.record(z.string(), z.unknown()) });
 
 const EXPORT_LIMIT = 5000;
 

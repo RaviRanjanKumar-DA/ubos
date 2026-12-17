@@ -20,7 +20,7 @@ const UpdateRows = z.object({
   match: Match.default('mobile'),
   rows: z.array(z.object({
     key: z.string().max(120), stage: cell, status: cell, owner: cell, source: cell, labels: cell, followUp: cell, remark: cell,
-    fields: z.record(z.string().max(2000)).optional(),
+    fields: z.record(z.string(), z.string().max(2000)).optional(),
   })).min(1).max(5000),
 });
 const ActivityRows = z.object({

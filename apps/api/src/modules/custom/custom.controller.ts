@@ -32,7 +32,7 @@ const RuleBody = z.object({
   name: z.string().trim().min(2).max(80), trigger: z.enum(['created', 'updated']), watchField: z.string().max(40).nullable().optional(),
   conditions: z.array(Cond).max(10).default([]), actions: z.array(Action).min(1).max(10), isActive: z.boolean().default(true),
 });
-const RecordBody = z.object({ data: z.record(z.unknown()).default({}), ownerId: z.string().uuid().optional(), workspaceId: z.string().uuid().optional() });
+const RecordBody = z.object({ data: z.record(z.string(), z.unknown()).default({}), ownerId: z.string().uuid().optional(), workspaceId: z.string().uuid().optional() });
 const ListQuery = z.object({
   q: z.string().trim().max(100).optional(), field: z.string().max(40).optional(), value: z.string().max(200).optional(), owner: z.string().uuid().optional(),
   sort: z.enum(['updated', 'number', 'title']).default('updated'), take: z.coerce.number().int().min(1).max(200).default(50), skip: z.coerce.number().int().min(0).default(0),

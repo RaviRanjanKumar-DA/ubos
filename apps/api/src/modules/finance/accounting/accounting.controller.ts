@@ -30,7 +30,7 @@ const TallyBody = z.object({
 const TaxPair = z.object({ intra: z.string().trim().max(40).optional(), inter: z.string().trim().max(40).optional() });
 const ZohoBody = z.object({
   organizationId: z.string().trim().max(40).optional(), syncFrom: Day, autoSync: z.boolean(),
-  mapping: z.object({ taxes: z.record(z.enum(GST_RATES_BP.filter((r) => r > 0).map(String) as [string, ...string[]]), TaxPair).default({}), modes: modes(z.string().trim().min(1).max(60)), depositAccountId: z.string().trim().max(40).default(''), pullPayments: z.boolean() }),
+  mapping: z.object({ taxes: z.partialRecord(z.enum(GST_RATES_BP.filter((r) => r > 0).map(String) as [string, ...string[]]), TaxPair).default({}), modes: modes(z.string().trim().min(1).max(60)), depositAccountId: z.string().trim().max(40).default(''), pullPayments: z.boolean() }),
 });
 
 export class AccountingController {
@@ -101,7 +101,7 @@ export class AccountingController {
       const org = input.organizationId ? prev.organizations?.find((o) => o.id === input.organizationId) : prev.organizations?.find((o) => o.id === prev.organizationId);
       if (input.organizationId && !org) throw new BadRequestException({ code: 'BAD_ORG', message: 'That organization is not in this Zoho account' });
       if (prev.organizationId && org && org.id !== prev.organizationId && (await tx.accountingRecord.count({ where: { provider: 'zoho' } }))) throw new BadRequestException({ code: 'ORG_LOCKED', message: 'Records were already sent to another Zoho organization; it cannot be changed' });
-      const settings: ZohoSettings = { ...prev, organizationId: org?.id, orgName: org?.name, mapping: input.mapping };
+      const settings: ZohoSettings = { ...prev, organizationId: org?.id, orgName: org?.name, mapping: input.mapping as ZohoSettings['mapping'] };
       await tx.accountingLink.update({ where: { id: link.id }, data: { settings: settings as Prisma.InputJsonValue, syncFrom: ist(input.syncFrom), autoSync: input.autoSync } });
       await this.db.audit(tx, { entity: 'accounting_link', entityId: link.id, action: 'accounting.zoho_saved', newValue: { organization: org?.name, syncFrom: input.syncFrom, autoSync: input.autoSync } });
       return { ok: true };

@@ -181,7 +181,7 @@ export class IntegrationsController {
   saveSetup(key: string, body: unknown) {
     const entry = CATALOGUE[key];
     if (!entry) throw new NotFoundException({ code: 'INTEGRATION_NOT_FOUND', message: 'Unknown integration' });
-    const input = parse(z.object({ values: z.record(z.string().max(2000)), activate: z.boolean().default(false) }), body);
+    const input = parse(z.object({ values: z.record(z.string(), z.string().max(2000)), activate: z.boolean().default(false) }), body);
     const def = setupFor(key, entry.category);
     return this.db.tenant(async (tx) => {
       const conn = await tx.integrationConnection.findFirst({ where: { key, workspaceId: null } });
@@ -218,7 +218,7 @@ export class IntegrationsController {
     if (!bringsLeads(setupFor(key, entry.category))) throw new BadRequestException({ code: 'NO_MAPPING', message: 'This integration does not bring leads' });
     const input = parse(z.object({
       sourceFields: z.array(z.string().trim().min(1).max(80)).min(1).max(80),
-      map: z.record(z.string().max(80)),
+      map: z.record(z.string(), z.string().max(80)),
       duplicateMode: z.enum(Object.keys(DUPLICATE_MODES) as [DuplicateMode, ...DuplicateMode[]]),
       defaultSource: z.string().trim().max(40).optional(),
     }), body);
@@ -247,7 +247,7 @@ export class IntegrationsController {
 
   /** Shows what a sample record would become, without saving anything. */
   previewMapping(key: string, body: unknown) {
-    const { sample } = parse(z.object({ sample: z.record(z.unknown()) }), body);
+    const { sample } = parse(z.object({ sample: z.record(z.string(), z.unknown()) }), body);
     return this.db.tenant(async (tx) => {
       const conn = await tx.integrationConnection.findFirst({ where: { key, workspaceId: null } });
       const cfg = this.config(conn?.configEncrypted);

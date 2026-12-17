@@ -19,21 +19,21 @@ const meetingFrom = (m: string | null | undefined) => (m === 'jitsi' ? newJitsiR
 const ViewBody = z.object({
   name: z.string().trim().min(2).max(60),
   workspaceId: z.string().uuid().nullable().optional(),
-  query: z.record(z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long'),
+  query: z.record(z.string(), z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long'),
   columns: z.array(z.string().max(60)).max(60).default([]),
   layout: z.enum(['list', 'board', 'grid']).default('list'),
   entity: z.enum(['lead', 'customer']).default('lead'),
-  grid: z.record(z.unknown()).refine((g) => JSON.stringify(g).length < 4000, 'Layout is too long').nullable().optional(),
+  grid: z.record(z.string(), z.unknown()).refine((g) => JSON.stringify(g).length < 4000, 'Layout is too long').nullable().optional(),
 }).refine((v) => v.entity === 'lead' || v.layout === 'grid', { message: 'Customer views are grids', path: ['layout'] });
 const ViewQuery = z.object({ entity: z.enum(['lead', 'customer']).optional() });
 const ViewPatch = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   workspaceId: z.string().uuid().nullable().optional(),
-  query: z.record(z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long').optional(),
+  query: z.record(z.string(), z.unknown()).refine((q) => JSON.stringify(q).length < 8000, 'Filters are too long').optional(),
   columns: z.array(z.string().max(60)).max(60).optional(),
   layout: z.enum(['list', 'board', 'grid']).optional(),
   entity: z.enum(['lead', 'customer']).optional(),
-  grid: z.record(z.unknown()).refine((g) => JSON.stringify(g).length < 4000, 'Layout is too long').nullable().optional(),
+  grid: z.record(z.string(), z.unknown()).refine((g) => JSON.stringify(g).length < 4000, 'Layout is too long').nullable().optional(),
 });
 const ViewShare = z.object({ sharedRoleIds: z.array(z.string().uuid()).max(50) });
 const TaskBody = z.object({
