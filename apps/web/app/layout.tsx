@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#5a3bd6' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0f5c4c' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

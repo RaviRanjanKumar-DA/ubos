@@ -13,6 +13,7 @@ import { moduleIcon } from './custom/RecordField';
 import { setLanguage, t, language as currentLanguage } from '@/lib/i18n';
 import { signInTo } from '@/lib/sandbox';
 import { screenLanguage, sandboxTimeLeft, LANGUAGES, SCREEN_LANGUAGES } from '@ubos/shared';
+import { LogoMark } from '@/components/Logo';
 
 export interface Me {
   user: { id: string; name: string; email: string; language?: string | null };
@@ -315,7 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <Ctx.Provider value={{ me, can, version, switchWorkspace }}>
       <div className={`shell ${navHidden ? 'nav-hidden' : ''}`}>
         <aside className={`sidebar ${open ? 'open' : ''}`}>
-          <div className="brand"><span className="logo">U</span> UBOS</div>
+          <div className="brand"><LogoMark tone="dark" size={32} className="logo" /> <span className="ubos-word">UBOS</span></div>
           {groups.map((g) => {
             const hasActive = g.items.some((i) => isLink(i) && i.href === activeHref);
             const isOpen = !g.title || hasActive || (navOpen[g.id] ?? !g.startClosed);

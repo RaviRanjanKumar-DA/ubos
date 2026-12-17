@@ -71,7 +71,7 @@ export const orgSchema = () => ({
   name: SITE.name,
   legalName: SITE.legalName,
   url: SITE.url,
-  logo: absUrl('/icon.svg'),
+  logo: absUrl('/icon-512.png'),
   description: SITE.description,
   ...(SITE.email ? { email: SITE.email } : {}),
   ...(SITE.sameAs.length ? { sameAs: SITE.sameAs } : {}),

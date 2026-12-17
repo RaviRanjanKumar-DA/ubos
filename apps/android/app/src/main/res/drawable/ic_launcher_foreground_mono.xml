@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Signal Wave mark on the 108dp adaptive-icon canvas, scaled to sit inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="27" android:translateY="27" android:scaleX="0.54" android:scaleY="0.54">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M33,30V52A17,17 0,0 0,67 52V30" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M14,36V52A36,36 0,0 0,86 52V12" />
+        <path android:fillColor="#FFFFFF" android:pathData="M43.5,46a6.5,6.5 0,1 0,13 0a6.5,6.5 0,1 0,-13 0z" />
+    </group>
+</vector>

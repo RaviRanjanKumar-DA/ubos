@@ -20,12 +20,12 @@ import android.widget.TextView
 
 /** Small helpers so screens share one look, matching the web app. */
 object Ui {
-    val brand = Color.parseColor("#4A2BC2")
-    val ink = Color.parseColor("#1B1830")
-    val muted = Color.parseColor("#6D6985")
-    val line = Color.parseColor("#E4E1EE")
-    val bg = Color.parseColor("#F5F4FA")
-    val soft = Color.parseColor("#F2EFFD")
+    val brand = Color.parseColor("#0F5C4C")
+    val ink = Color.parseColor("#13241F")
+    val muted = Color.parseColor("#6B7A74")
+    val line = Color.parseColor("#E5E1D7")
+    val bg = Color.parseColor("#F7F4EE")
+    val soft = Color.parseColor("#E7F3EE")
     val bad = Color.parseColor("#BB3226")
     val okBg = Color.parseColor("#E0F5E8")
     val ok = Color.parseColor("#17854A")
@@ -45,11 +45,11 @@ object Ui {
     }
 
     fun Context.outline(s: String, click: () -> Unit) = Button(this).apply {
-        text = s; isAllCaps = false; setTextColor(brand); background = round(Color.WHITE, 10, Color.parseColor("#CFC6F2")); stateListAnimator = null; minHeight = dp(44); setOnClickListener { click() }
+        text = s; isAllCaps = false; setTextColor(brand); background = round(Color.WHITE, 10, Color.parseColor("#B6DACB")); stateListAnimator = null; minHeight = dp(44); setOnClickListener { click() }
     }
 
     fun Context.input(hint: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply {
-        this.hint = hint; contentDescription = hint; inputType = type; setTextColor(ink); setHintTextColor(muted); background = round(Color.WHITE, 10, Color.parseColor("#D6D2E4")); setPadding(dp(12), dp(10), dp(12), dp(10)); minHeight = dp(48)
+        this.hint = hint; contentDescription = hint; inputType = type; setTextColor(ink); setHintTextColor(muted); background = round(Color.WHITE, 10, Color.parseColor("#D5D0C3")); setPadding(dp(12), dp(10), dp(12), dp(10)); minHeight = dp(48)
     }
 
     val warnBg = Color.parseColor("#FFF4E0")
