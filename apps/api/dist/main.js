@@ -3340,13 +3340,21 @@ var require_integration_setup = __commonJS({
   "packages/shared/dist/integration-setup.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.MAP_TARGETS = exports2.DUPLICATE_MODES = void 0;
+    exports2.MAP_TARGETS = exports2.DUPLICATE_MODES = exports2.DIAL_FIELDS = void 0;
     exports2.setupFor = setupFor;
     exports2.guessTarget = guessTarget;
     exports2.sourceFieldsFor = sourceFieldsFor;
     exports2.bringsLeads = bringsLeads;
     var key = (label = "API key") => ({ key: "apiKey", label, type: "secret", required: true });
     var secret = (label = "API secret") => ({ key: "apiSecret", label, type: "secret", required: true });
+    var PH = "{agent} {customer} (E.164, +91\u2026), {agent10} {customer10} (10 digits), {callerid} {key} {secret} {sid} {webhook}";
+    exports2.DIAL_FIELDS = [
+      { key: "dialDefault", label: "Use for the Call button", type: "select", options: ["no", "yes"], help: "With more than one calling provider connected, the Call button on a lead uses the one marked yes." },
+      { key: "dialUrl", label: "Click-to-call address (optional)", type: "url", placeholder: "https://api.provider.com/click2call?from={agent10}&to={customer10}&caller={callerid}&key={key}", help: `Only needed for a provider UBOS has no built-in click-to-call for, or to override it. Your provider's API address that rings the agent and then the customer, with ${PH} where the values go.` },
+      { key: "dialMethod", label: "Click-to-call method", type: "select", options: ["GET", "POST"], help: "POST when the provider wants a body." },
+      { key: "dialBody", label: "Click-to-call body (optional)", type: "text", placeholder: '{"from":"{agent}","to":"{customer}","callerId":"{callerid}"}', help: `JSON or form text (a=1&b=2), with the same placeholders.` },
+      { key: "dialAuthHeader", label: "Click-to-call auth header (optional)", type: "secret", placeholder: "Authorization: Bearer {key}", help: "One header as \u201CName: value\u201D; placeholders work here too." }
+    ];
     var workspaceField = { key: "businessLine", label: "Put new leads in business line", type: "select", help: "Leads from this source land here (assignment rules apply)." };
     var BY_CATEGORY = {
       "Lead sources": {
@@ -3361,7 +3369,7 @@ var require_integration_setup = __commonJS({
       },
       Calling: {
         steps: ["In your telephony account, create API credentials.", "Paste them below with your virtual number (caller ID).", "Copy the webhook URL into the provider\u2019s \u201Ccall events\u201D setting so calls and recordings land on leads."],
-        fields: [key(), secret(), { key: "callerId", label: "Virtual number / caller ID", type: "text", required: true, placeholder: "+91 80 1234 5678" }, workspaceField],
+        fields: [key(), secret(), { key: "callerId", label: "Virtual number / caller ID", type: "text", required: true, placeholder: "+91 80 1234 5678" }, workspaceField, ...exports2.DIAL_FIELDS],
         webhook: true
       },
       Messaging: {
@@ -3442,7 +3450,7 @@ var require_integration_setup = __commonJS({
       },
       callerdesk: {
         steps: ["In CallerDesk, open Settings \u2192 API and copy the auth code.", "Paste it below with your CallerDesk number.", "Copy the webhook URL into CallerDesk \u2192 Webhook so calls, missed calls and recordings land on leads."],
-        fields: [key("CallerDesk auth code"), { key: "callerId", label: "CallerDesk number", type: "text", required: true }, { key: "apiBase", label: "API address", type: "url", placeholder: "https://app.callerdesk.io/api", help: "Leave empty for CallerDesk\u2019s usual address." }, { ...workspaceField, label: "Business line for calls from unknown numbers", required: false }, { key: "voicemailDropUrl", label: "Voicemail drop address (optional)", type: "url", help: "Your provider\u2019s API address for playing a recorded message to a number, with {to}, {audio}, {callerid} and {key} where the values go." }, { key: "voicemailAudio", label: "Recorded message link (optional)", type: "url", help: "An MP3 your provider can play, e.g. \u201CSorry we missed you, we will call back\u201D." }],
+        fields: [key("CallerDesk auth code"), { key: "callerId", label: "CallerDesk number", type: "text", required: true }, { key: "apiBase", label: "API address", type: "url", placeholder: "https://app.callerdesk.io/api", help: "Leave empty for CallerDesk\u2019s usual address." }, { ...workspaceField, label: "Business line for calls from unknown numbers", required: false }, { key: "voicemailDropUrl", label: "Voicemail drop address (optional)", type: "url", help: "Your provider\u2019s API address for playing a recorded message to a number, with {to}, {audio}, {callerid} and {key} where the values go." }, { key: "voicemailAudio", label: "Recorded message link (optional)", type: "url", help: "An MP3 your provider can play, e.g. \u201CSorry we missed you, we will call back\u201D." }, ...exports2.DIAL_FIELDS],
         webhook: true
       },
       exotel: {
@@ -3611,13 +3619,19 @@ var require_integration_setup = __commonJS({
       // Calling & messaging providers
       exotel: {
         steps: ["In Exotel \u2192 API settings, copy the API key, token and account SID.", "Paste them with your ExoPhone.", "Add the webhook URL as the \u201CStatus callback\u201D on your call flows."],
-        fields: [{ key: "apiKey", label: "API key", type: "secret", required: true }, { key: "apiSecret", label: "API token", type: "secret", required: true }, { key: "sid", label: "Account SID", type: "text", required: true }, { key: "callerId", label: "ExoPhone", type: "text", required: true }, workspaceField],
+        fields: [{ key: "apiKey", label: "API key", type: "secret", required: true }, { key: "apiSecret", label: "API token", type: "secret", required: true }, { key: "sid", label: "Account SID", type: "text", required: true }, { key: "callerId", label: "ExoPhone", type: "text", required: true }, workspaceField, { key: "apiBase", label: "API address", type: "url", placeholder: "https://api.exotel.com", help: "Leave empty for Exotel\u2019s usual address (api.in.exotel.com for the Mumbai cluster)." }, ...exports2.DIAL_FIELDS],
         webhook: true
       },
       knowlarity: {
         steps: ["Get the API key and authorization token from Knowlarity SuperReceptionist \u2192 Settings \u2192 API.", "Paste them with your SR number; add the webhook URL for call events."],
-        fields: [{ key: "apiKey", label: "x-api-key", type: "secret", required: true }, { key: "apiSecret", label: "Authorization token", type: "secret", required: true }, { key: "callerId", label: "SR number", type: "text", required: true }, workspaceField],
+        fields: [{ key: "apiKey", label: "x-api-key", type: "secret", required: true }, { key: "apiSecret", label: "Authorization token", type: "secret", required: true }, { key: "callerId", label: "SR number", type: "text", required: true }, workspaceField, ...exports2.DIAL_FIELDS],
         webhook: true
+      },
+      twilio: {
+        steps: ["In the Twilio Console copy the Account SID and Auth token (or create an API key and secret).", "Paste them with your Twilio voice number. Add your own mobile to your UBOS profile \u2014 Twilio rings it first, then the customer.", "Copy the webhook URL below; UBOS also sends it to Twilio with every call, so finished calls and recordings land on the lead."],
+        fields: [{ key: "apiKey", label: "Account SID (AC\u2026) or API key SID (SK\u2026)", type: "secret", required: true }, { key: "apiSecret", label: "Auth token (or API key secret)", type: "secret", required: true }, { key: "accountSid", label: "Account SID (only with an API key SID)", type: "text" }, { key: "callerId", label: "Twilio number", type: "text", required: true, placeholder: "+1 415 555 0100" }, workspaceField, ...exports2.DIAL_FIELDS],
+        webhook: true,
+        where: "console.twilio.com \u2192 Account info"
       },
       interakt: {
         steps: ["In Interakt \u2192 Settings \u2192 Developer settings, copy the secret key.", "Paste it; set the webhook URL in the same page for incoming messages."],
@@ -136704,7 +136718,7 @@ var require_calling_service = __commonJS({
   "apps/api/dist/modules/calling/calling.service.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.CallingService = exports2.recordingKey = exports2.CALL_PROVIDERS = void 0;
+    exports2.CallingService = exports2.recordingKey = exports2.registerCallProviders = exports2.CALL_PROVIDERS = void 0;
     var exceptions_12 = require_exceptions();
     var logger_12 = require_logger();
     var shared_1 = require_dist();
@@ -136717,7 +136731,9 @@ var require_calling_service = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
     var MAX_RECORDING = 50 * 1024 * 1024;
-    exports2.CALL_PROVIDERS = /* @__PURE__ */ new Set(["callerdesk", "exotel", "knowlarity"]);
+    exports2.CALL_PROVIDERS = /* @__PURE__ */ new Set(["callerdesk", "exotel", "knowlarity", "twilio"]);
+    var registerCallProviders = (keys) => keys.forEach((k) => exports2.CALL_PROVIDERS.add(k));
+    exports2.registerCallProviders = registerCallProviders;
     var recordingKey = (tenantId, callId) => `${tenantId}/recordings/${callId}.rec`;
     exports2.recordingKey = recordingKey;
     var CallingService = class {
@@ -136813,19 +136829,6 @@ var require_calling_service = __commonJS({
         }
         await this.db.tenant((tx) => tx.call.update({ where: { id: callId }, data: { recordingStatus: "link", recordingLinkEnc: (0, crypto_12.encrypt)(url) } }));
       }
-      /** Asks the cloud provider to ring the agent's phone and then connect the customer. */
-      async clickToCall(cfg, agentMobile, customer) {
-        const base = (cfg.values.apiBase || "https://app.callerdesk.io/api").replace(/\/$/, "");
-        const url = `${base}/click_to_call_v2?${new URLSearchParams({ calling_party_a: agentMobile.replace(/^\+91/, ""), calling_party_b: customer.replace(/^\+91/, ""), deskphone: cfg.values.callerId ?? "", authcode: cfg.values.apiKey ?? "", call_from_did: "1" })}`;
-        await (0, integration_runtime_1.assertPublicUrl)(url);
-        const res = await (0, integration_runtime_1.publicFetch)(url, { signal: AbortSignal.timeout(15e3) }).catch((e) => {
-          throw new exceptions_12.HttpException({ code: "PROVIDER_UNREACHABLE", message: `CallerDesk could not be reached: ${e instanceof Error ? e.message : e}` }, 502);
-        });
-        const text = await res.text();
-        if (!res.ok || /"type"\s*:\s*"error"|invalid|fail/i.test(text))
-          throw new exceptions_12.HttpException({ code: "PROVIDER_REFUSED", message: `CallerDesk refused the call: ${text.slice(0, 160)}` }, 502);
-        return { ok: true };
-      }
       /** The recording bytes (decrypted) or the provider link for one call. */
       async recording(call) {
         if (call.recordingStatus === "ready" && call.recordingKey)
@@ -136861,6 +136864,130 @@ var require_calling_service = __commonJS({
   }
 });
 
+// apps/api/dist/modules/calling/dialers.js
+var require_dialers = __commonJS({
+  "apps/api/dist/modules/calling/dialers.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.DIALERS = exports2.templateDialer = void 0;
+    exports2.dialerFor = dialerFor;
+    var exceptions_12 = require_exceptions();
+    var integration_runtime_1 = require_integration_runtime();
+    var local10 = (e164) => e164.replace(/^\+91/, "");
+    var digits = (e164) => e164.replace(/\D/g, "");
+    var basic = (user, pass) => `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`;
+    var need = (cfg, fields) => {
+      const absent = fields.filter(([k]) => !cfg.values[k]?.trim()).map(([, label]) => label);
+      return absent.length ? `Add ${absent.join(", ")} in the calling integration` : null;
+    };
+    async function send(name, url, init, refused = /"type"\s*:\s*"error"|"status"\s*:\s*"(error|fail)/i) {
+      const res = await (0, integration_runtime_1.publicFetch)(url, { ...init, signal: AbortSignal.timeout(15e3) }).catch((e) => {
+        throw new exceptions_12.HttpException({ code: "PROVIDER_UNREACHABLE", message: `${name} could not be reached: ${e instanceof Error ? e.message : e}` }, 502);
+      });
+      const text = await res.text();
+      if (!res.ok || refused.test(text))
+        throw new exceptions_12.HttpException({ code: "PROVIDER_REFUSED", message: `${name} refused the call: ${text.slice(0, 200) || `HTTP ${res.status}`}` }, 502);
+    }
+    var callerdesk = {
+      name: "CallerDesk",
+      missing: (cfg) => need(cfg, [["apiKey", "the auth code"], ["callerId", "the CallerDesk number"]]),
+      async dial(cfg, { agent, customer }) {
+        const base = (cfg.values.apiBase || "https://app.callerdesk.io/api").replace(/\/$/, "");
+        const q = new URLSearchParams({ calling_party_a: local10(agent), calling_party_b: local10(customer), deskphone: cfg.values.callerId, authcode: cfg.values.apiKey, call_from_did: "1" });
+        await send("CallerDesk", `${base}/click_to_call_v2?${q}`, {}, /"type"\s*:\s*"error"|invalid|fail/i);
+      }
+    };
+    var exotel = {
+      name: "Exotel",
+      missing: (cfg) => need(cfg, [["apiKey", "the API key"], ["apiSecret", "the API token"], ["sid", "the account SID"], ["callerId", "the ExoPhone"]]),
+      async dial(cfg, { agent, customer, webhookUrl }) {
+        const v = cfg.values;
+        const host = (v.apiBase || "https://api.exotel.com").replace(/\/$/, "");
+        const body = new URLSearchParams({ From: local10(agent), To: local10(customer), CallerId: v.callerId, ...webhookUrl ? { StatusCallback: webhookUrl } : {} });
+        await send("Exotel", `${host}/v1/Accounts/${encodeURIComponent(v.sid)}/Calls/connect.json`, {
+          method: "POST",
+          headers: { Authorization: basic(v.apiKey, v.apiSecret), "Content-Type": "application/x-www-form-urlencoded" },
+          body
+        });
+      }
+    };
+    var knowlarity = {
+      name: "Knowlarity",
+      missing: (cfg) => need(cfg, [["apiKey", "the x-api-key"], ["apiSecret", "the authorization token"], ["callerId", "the SR number"]]),
+      async dial(cfg, { agent, customer }) {
+        const v = cfg.values;
+        const base = (v.apiBase || "https://kpi.knowlarity.com/Basic/v1/account").replace(/\/$/, "");
+        await send("Knowlarity", `${base}/call/makecall`, {
+          method: "POST",
+          headers: { "x-api-key": v.apiKey, Authorization: v.apiSecret, "Content-Type": "application/json" },
+          body: JSON.stringify({ k_number: v.callerId, agent_number: agent, customer_number: customer })
+        });
+      }
+    };
+    var twilio = {
+      name: "Twilio",
+      missing: (cfg) => need(cfg, [["apiKey", "the Account SID (or API key SID)"], ["apiSecret", "the Auth token (or API key secret)"], ["callerId", "the Twilio number"]]) ?? (!/^AC/i.test(cfg.values.apiKey) && !cfg.values.accountSid ? "Add the Account SID (AC\u2026) in the Twilio integration" : null),
+      async dial(cfg, { agent, customer, webhookUrl }) {
+        const v = cfg.values;
+        const account = /^AC/i.test(v.apiKey) ? v.apiKey : v.accountSid;
+        const from = `+${digits(v.callerId)}`;
+        const twiml = `<Response><Dial callerId="${from}">${customer}</Dial></Response>`;
+        const body = new URLSearchParams({ To: agent, From: from, Twiml: twiml });
+        if (webhookUrl) {
+          body.set("StatusCallback", webhookUrl);
+          body.append("StatusCallbackEvent", "completed");
+        }
+        await send("Twilio", `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(account)}/Calls.json`, {
+          method: "POST",
+          headers: { Authorization: basic(v.apiKey, v.apiSecret), "Content-Type": "application/x-www-form-urlencoded" },
+          body
+        });
+      }
+    };
+    var PLACEHOLDERS = /\{(agent|agent10|customer|customer10|callerid|key|secret|sid|webhook)\}/g;
+    function fill(template, cfg, r, enc) {
+      const v = cfg.values;
+      const values = {
+        agent: r.agent,
+        agent10: local10(r.agent),
+        customer: r.customer,
+        customer10: local10(r.customer),
+        callerid: v.callerId ?? "",
+        key: v.apiKey ?? "",
+        secret: v.apiSecret ?? "",
+        sid: v.sid ?? v.accountSid ?? "",
+        webhook: r.webhookUrl ?? ""
+      };
+      return template.replace(PLACEHOLDERS, (_, k) => enc(values[k]));
+    }
+    var jsonEnc = (s) => JSON.stringify(s).slice(1, -1);
+    exports2.templateDialer = {
+      name: "Click-to-call address",
+      missing: (cfg) => cfg.values.dialUrl?.trim() ? null : "Add the click-to-call address in the calling integration",
+      async dial(cfg, r) {
+        const v = cfg.values;
+        const url = fill(v.dialUrl.trim(), cfg, r, encodeURIComponent);
+        const body = v.dialBody?.trim() ? fill(v.dialBody.trim(), cfg, r, /^[[{]/.test(v.dialBody.trim()) ? jsonEnc : encodeURIComponent) : void 0;
+        const method = (v.dialMethod || (body ? "POST" : "GET")).toUpperCase() === "POST" ? "POST" : "GET";
+        const headers = {};
+        if (body)
+          headers["Content-Type"] = /^[[{]/.test(body) ? "application/json" : "application/x-www-form-urlencoded";
+        const auth = v.dialAuthHeader?.trim() ? fill(v.dialAuthHeader.trim(), cfg, r, (s) => s) : "";
+        const i = auth.indexOf(":");
+        if (i > 0)
+          headers[auth.slice(0, i).trim()] = auth.slice(i + 1).trim();
+        await send(cfg.values.providerName || "The calling provider", url, { method, headers, body: method === "POST" ? body : void 0 });
+      }
+    };
+    exports2.DIALERS = { callerdesk, exotel, knowlarity, twilio };
+    function dialerFor(key, cfg) {
+      if (cfg.values.dialUrl?.trim())
+        return exports2.templateDialer;
+      return exports2.DIALERS[key] ?? null;
+    }
+  }
+});
+
 // apps/api/dist/modules/calling/calls.controller.js
 var require_calls_controller = __commonJS({
   "apps/api/dist/modules/calling/calls.controller.js"(exports2) {
@@ -136870,6 +136997,7 @@ var require_calls_controller = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var exceptions_12 = require_exceptions();
     var zod_1 = require_zod();
+    var shared_1 = require_dist();
     var db_service_12 = require_db_service();
     var context_1 = require_context();
     var errors_12 = require_errors4();
@@ -136881,6 +137009,7 @@ var require_calls_controller = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
     var calling_service_1 = require_calling_service();
+    var dialers_1 = require_dialers();
     var router_12 = require_router2();
     var ListQuery = zod_1.z.object({
       from: zod_1.z.coerce.date().optional(),
@@ -136893,7 +137022,7 @@ var require_calls_controller = __commonJS({
       view: zod_1.z.enum(["all", "unmatched"]).default("all"),
       limit: zod_1.z.coerce.number().int().min(1).max(500).default(200)
     });
-    var Dial = zod_1.z.object({ via: zod_1.z.enum(["phone", "cloud"]).optional() });
+    var Dial = zod_1.z.object({ via: zod_1.z.enum(["phone", "cloud"]).optional(), provider: zod_1.z.string().max(40).optional() });
     var Comment = zod_1.z.object({ body: zod_1.z.string().trim().min(1).max(1e3), atSec: zod_1.z.number().int().min(0).max(36e3).nullable().optional() });
     var CallsController = class {
       db;
@@ -137041,7 +137170,7 @@ var require_calls_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "NOT_UNANSWERED", message: "A voicemail can be left only on an unanswered outgoing call" });
           if (call2.voicemailDroppedAt)
             throw new exceptions_12.BadRequestException({ code: "ALREADY_DROPPED", message: "A voicemail was already left for this call" });
-          const conn = await tx.integrationConnection.findFirst({ where: { key: { in: call2.provider ? [call2.provider] : ["callerdesk", "exotel", "knowlarity"] }, workspaceId: null, status: "active" } });
+          const conn = await tx.integrationConnection.findFirst({ where: { key: { in: call2.provider ? [call2.provider] : [...calling_service_1.CALL_PROVIDERS] }, workspaceId: null, status: "active" } });
           if (!conn)
             throw new exceptions_12.BadRequestException({ code: "NO_CLOUD", message: "Cloud calling is not set up" });
           return { call: call2, cfg: (0, integration_runtime_1.readConfig)(conn.configEncrypted) };
@@ -137057,18 +137186,23 @@ var require_calls_controller = __commonJS({
       async dial(id, body) {
         const input = (0, errors_12.parse)(Dial, body ?? {});
         const a = (0, context_1.auth)();
-        const { lead, device, cloud, me } = await this.db.tenant(async (tx) => {
+        const { lead, device, clouds, me } = await this.db.tenant(async (tx) => {
           const lead2 = await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.update"), { id }] }, include: { customer: true } });
           if (!lead2)
             throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
           if (!lead2.customer.mobile)
             throw new exceptions_12.BadRequestException({ code: "NO_NUMBER", message: "This lead has no mobile number" });
           const device2 = a.features.has("module.sim_calling") ? await tx.device.findFirst({ where: { userId: a.userId, revokedAt: null } }) : null;
-          const conn = a.features.has("module.telephony") ? await tx.integrationConnection.findFirst({ where: { key: "callerdesk", workspaceId: null, status: "active" } }) : null;
+          const conns = a.features.has("module.telephony") ? await tx.integrationConnection.findMany({ where: { workspaceId: null, status: "active" }, orderBy: { activatedAt: "desc" } }) : [];
+          const clouds2 = conns.map((c) => ({ key: c.key, cfg: (0, integration_runtime_1.readConfig)(c.configEncrypted) })).map((c) => ({ ...c, dialer: (0, dialers_1.dialerFor)(c.key, c.cfg) })).filter((c) => !!c.dialer);
           const me2 = await tx.user.findUniqueOrThrow({ where: { id: a.userId } });
-          return { lead: lead2, device: device2, cloud: conn ? (0, integration_runtime_1.readConfig)(conn.configEncrypted) : null, me: me2 };
+          return { lead: lead2, device: device2, clouds: clouds2, me: me2 };
         });
-        const via = input.via ?? (device ? "phone" : cloud ? "cloud" : null);
+        const ready = clouds.filter((c) => !c.dialer.missing(c.cfg));
+        const cloud = input.provider ? clouds.find((c) => c.key === input.provider) ?? null : ready.find((c) => c.cfg.values.dialDefault === "yes") ?? ready.find((c) => c.cfg.values.businessLine === lead.workspaceId) ?? ready[0] ?? clouds[0] ?? null;
+        if (input.provider && !cloud)
+          throw new exceptions_12.BadRequestException({ code: "NO_CLOUD", message: `${input.provider} is not connected for calling (Automation & Apps \u2192 Integrations)` });
+        const via = input.provider ? "cloud" : input.via ?? (device ? "phone" : cloud ? "cloud" : null);
         if (via === "phone") {
           if (!device)
             throw new exceptions_12.BadRequestException({ code: "NO_PHONE", message: "Pair your phone first (My Security \u2192 My phone)" });
@@ -137081,14 +137215,20 @@ var require_calls_controller = __commonJS({
         }
         if (via === "cloud") {
           if (!cloud)
-            throw new exceptions_12.BadRequestException({ code: "NO_CLOUD", message: "Cloud calling (CallerDesk) is not set up" });
-          if (!me.mobile)
-            throw new exceptions_12.BadRequestException({ code: "NO_AGENT_NUMBER", message: "Add your mobile number to your user profile \u2014 CallerDesk rings it first" });
-          await this.calling.clickToCall(cloud, me.mobile, lead.customer.mobile);
-          await this.db.tenant((tx) => this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "lead", entityId: lead.id, action: "call.click_to_call", newValue: { provider: "callerdesk" } }));
-          return { via: "cloud", message: `CallerDesk is ringing your phone; ${lead.customer.name} is connected when you answer` };
+            throw new exceptions_12.BadRequestException({ code: "NO_CLOUD", message: "Cloud calling is not set up \u2014 connect a calling provider in Automation & Apps \u2192 Integrations" });
+          const missing = cloud.dialer.missing(cloud.cfg);
+          if (missing)
+            throw new exceptions_12.BadRequestException({ code: "CLOUD_INCOMPLETE", message: `${cloud.dialer.name}: ${missing}` });
+          const agent = (0, shared_1.normalizeMobile)(me.mobile);
+          if (!agent)
+            throw new exceptions_12.BadRequestException({ code: "NO_AGENT_NUMBER", message: `Add your mobile number to your user profile \u2014 ${cloud.dialer.name} rings it first` });
+          const customer = (0, shared_1.normalizeMobile)(lead.customer.mobile);
+          const webhookUrl = cloud.cfg.webhookToken ? `${(process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "")}/hooks/${(0, context_1.ctx)().tenant.slug}/${cloud.key}/${cloud.cfg.webhookToken}` : null;
+          await cloud.dialer.dial(cloud.cfg, { agent, customer, webhookUrl });
+          await this.db.tenant((tx) => this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "lead", entityId: lead.id, action: "call.click_to_call", newValue: { provider: cloud.key } }));
+          return { via: "cloud", provider: cloud.key, message: `${cloud.dialer.name} is ringing your phone; ${lead.customer.name} is connected when you answer` };
         }
-        throw new exceptions_12.BadRequestException({ code: "NO_CALLING", message: "Pair your phone or set up cloud calling to call from UBOS" });
+        throw new exceptions_12.BadRequestException({ code: "NO_CALLING", message: "Pair your phone (My Security \u2192 My phone) or connect a calling provider (Automation & Apps \u2192 Integrations) to call from UBOS" });
       }
       // ── Phones ──
       /** A 6-digit code (10 minutes) to pair the phone app with this person. */
@@ -153055,6 +153195,7 @@ var require_integrations_controller = __commonJS({
     var context_2 = require_context();
     var integration_runtime_1 = require_integration_runtime();
     var public_controller_1 = require_public_controller();
+    var calling_service_1 = require_calling_service();
     var router_12 = require_router2();
     var CATALOGUE = {
       // Lead sources / portals
@@ -153164,9 +153305,10 @@ var require_integrations_controller = __commonJS({
       kylas: { name: "Kylas", description: "Import leads, deals and call history", category: "Other CRMs", phase: "Phase 5" }
     };
     exports2.INTEGRATION_KEYS = Object.keys(CATALOGUE);
-    exports2.LIVE_NOW = /* @__PURE__ */ new Set(["razorpay", "acres99", "magicbricks", "housing", "sulekha", "facebook_leads", "website_api", "google_sheets", "indiamart", "justdial", "google_forms", "google_ads", "wordpress", "shopify", "woocommerce", "calendly", "zapier", "make", "n8n", "pabbly", "callerdesk", "exotel", "knowlarity", "whatsapp", "sms_dlt"]);
+    exports2.LIVE_NOW = /* @__PURE__ */ new Set(["razorpay", "acres99", "magicbricks", "housing", "sulekha", "facebook_leads", "website_api", "google_sheets", "indiamart", "justdial", "google_forms", "google_ads", "wordpress", "shopify", "woocommerce", "calendly", "zapier", "make", "n8n", "pabbly", "callerdesk", "exotel", "knowlarity", "twilio", "whatsapp", "sms_dlt"]);
     for (const k of exports2.LIVE_NOW)
       CATALOGUE[k].phase = "Live";
+    (0, calling_service_1.registerCallProviders)(Object.entries(CATALOGUE).filter(([, c]) => c.category === "Calling").map(([k]) => k));
     (0, public_controller_1.registerIntegrationNames)(Object.fromEntries(Object.entries(CATALOGUE).map(([k, e]) => [k, e.name])));
     exports2.INTEGRATION_CATEGORIES = [
       "Lead sources",
