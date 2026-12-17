@@ -32,6 +32,9 @@ env:
   # Cloudflare Turnstile site key (free, public) for the "I am human" check on public forms and sign-up. Needs
   # TURNSTILE_SECRET_KEY in the API's .env on the server too. Empty = only the hidden-box and timer checks.
   CPANEL_TURNSTILE_SITE_KEY: ${{ vars.CPANEL_TURNSTILE_SITE_KEY || '' }}
+  # Content-Security-Policy on the website and console (toolkit point 13). Set the repository variable CPANEL_CSP to
+  # "off" only if the policy blocks something on the live site, then report it so the policy can be fixed.
+  CSP: ${{ vars.CPANEL_CSP || 'on' }}
   CPANEL_HOME: ${{ vars.CPANEL_HOME || '/home/cosmicco' }}
   CPANEL_HOST: ${{ vars.CPANEL_HOST || 'server.shodns.in' }}
   CPANEL_USER: ${{ vars.CPANEL_USER || 'cosmicco' }}
