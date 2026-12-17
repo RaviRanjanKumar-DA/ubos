@@ -62,6 +62,7 @@ model Tenant {
   sandboxExpiresAt DateTime? // a sandbox is removed after this
   sandboxCreatedBy String? // live user who made it
   account          TenantAccount?
+  salesLead        SalesLead?
   domains          TenantDomain[]
   subscriptions    Subscription[]
   overrides        TenantEntitlement[]
@@ -2607,6 +2608,30 @@ model TenantAccount {
   contactPhone String?
   notes        String?
   updatedAt    DateTime @default(now())
+}
+
+/**
+ * Owner-only sales pipeline: everyone who asked for a sign-up code on the UBOS website (finished or not), and
+ * what the UBOS sales team did about them. Paid / trial / not signed up is worked out live from the organization.
+ */
+model SalesLead {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  name           String?
+  phone          String?
+  company        String?
+  tenantId       String?   @unique
+  tenant         Tenant?   @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  followStatus   String    @default("new") // new | contacted | interested | not_interested
+  note           String?
+  nextFollowUpAt DateTime?
+  attribution    Json? // first visit on the website: utm tags, ad click ids, referrer, landing page
+  codeRequests   Int       @default(1)
+  createdAt      DateTime  @default(now())
+  lastSeenAt     DateTime  @default(now())
+  updatedAt      DateTime  @default(now())
+
+  @@index([lastSeenAt])
 }
 
 /**

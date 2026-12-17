@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@ubos/database';
-import { billingState, istClock, ownerDashboard, renewalBucket, renewalValuePaise, type RenewalBucket } from '@ubos/shared';
+import { billingState, istClock, ownerDashboard, renewalBucket, renewalValuePaise, salesSource, salesStage, type Attribution, type RenewalBucket, type SalesStage } from '@ubos/shared';
 import { platformSettings } from './billing-lifecycle';
 
 export interface LicenceRow {
@@ -44,4 +44,54 @@ export async function dashboardData(p: PrismaClient, now = new Date()) {
     tenantId: t.id, tenantName: t.name, isInternal: t.isInternal, status: x.status, licences: x.licences, pricePerUserPaise: x.plan.pricePerUserPaise, planName: x.plan.name, period: x.period, trialEndsAt: x.trialEndsAt, currentPeriodEnd: x.currentPeriodEnd,
   })));
   return { asOf: now, today: istClock(now).day, ...ownerDashboard({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
+}
+
+export interface SalesLeadRow {
+  id: string; email: string; name: string | null; phone: string | null; company: string | null;
+  tenant: { id: string; name: string; slug: string } | null; stage: SalesStage; plan: string | null; endsAt: Date | null; paidPaise: number;
+  followStatus: string; note: string | null; nextFollowUpAt: Date | null; source: string; attribution: Attribution | null;
+  codeRequests: number; createdAt: Date; lastSeenAt: Date;
+}
+
+/**
+ * Organizations that signed up on the website before the sales list existed get a lead too (their first admin's
+ * email and name), so nobody who signed up is missing from the list.
+ */
+async function linkOlderSignups(p: PrismaClient) {
+  const missing = await p.tenant.findMany({ where: { signedUpVia: 'self_serve', isInternal: false, sandboxOfId: null, salesLead: null }, select: { id: true, name: true, createdAt: true }, take: 200 });
+  for (const t of missing) {
+    const admin = await p.user.findFirst({ where: { tenantId: t.id }, orderBy: { createdAt: 'asc' }, select: { name: true, email: true, mobile: true } });
+    if (!admin?.email) continue;
+    const email = admin.email.trim().toLowerCase();
+    const had = await p.salesLead.findUnique({ where: { email } });
+    if (had?.tenantId) continue; // the same person also signed up another organization
+    const data = { name: had?.name ?? admin.name, phone: had?.phone ?? admin.mobile ?? null, company: had?.company ?? t.name, tenantId: t.id };
+    await p.salesLead.upsert({ where: { email }, create: { email, ...data, createdAt: t.createdAt, lastSeenAt: t.createdAt }, update: data }).catch(() => undefined);
+  }
+}
+
+/** Everyone who started a sign-up on the website, newest first, with paid / trial / lapsed worked out live. */
+export async function salesLeadRows(p: PrismaClient, now = new Date()): Promise<SalesLeadRow[]> {
+  await linkOlderSignups(p);
+  const s = await platformSettings(p);
+  const leads = await p.salesLead.findMany({
+    orderBy: { lastSeenAt: 'desc' }, take: 2000,
+    include: { tenant: { select: { id: true, name: true, slug: true, status: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 } } } },
+  });
+  const ids = leads.flatMap((l) => (l.tenantId ? [l.tenantId] : []));
+  const paid = ids.length ? await p.platformInvoice.groupBy({ by: ['tenantId'], where: { tenantId: { in: ids }, status: { not: 'void' }, totalPaise: { gt: 0 } }, _count: { _all: true }, _sum: { taxablePaise: true } }) : [];
+  const paidBy = new Map(paid.map((x) => [x.tenantId, x]));
+  return leads.map((l) => {
+    const sub = l.tenant?.subscriptions[0];
+    const st = sub ? billingState(sub, s.graceDays, now) : null;
+    const inv = l.tenantId ? paidBy.get(l.tenantId) : undefined;
+    const stage = salesStage({ hasTenant: !!l.tenant, paidInvoices: inv?._count._all ?? 0, subscriptionStatus: sub?.status ?? null, tenantStatus: l.tenant?.status ?? null, endsAt: st?.endsAt ?? null }, now);
+    const attribution = (l.attribution ?? null) as Attribution | null;
+    return {
+      id: l.id, email: l.email, name: l.name, phone: l.phone, company: l.company,
+      tenant: l.tenant ? { id: l.tenant.id, name: l.tenant.name, slug: l.tenant.slug } : null, stage, plan: sub?.plan.name ?? null, endsAt: st?.endsAt ?? null, paidPaise: inv?._sum.taxablePaise ?? 0,
+      followStatus: l.followStatus, note: l.note, nextFollowUpAt: l.nextFollowUpAt, source: salesSource(attribution), attribution,
+      codeRequests: l.codeRequests, createdAt: l.createdAt, lastSeenAt: l.lastSeenAt,
+    };
+  });
 }

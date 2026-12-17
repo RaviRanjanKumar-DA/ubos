@@ -102,6 +102,19 @@ To move it to e.g. `https://admin.ubos.in`, in this order:
 Sign-in cookies stay on the API address, so both addresses share one session. Printable invoices still open on the
 website (`/print/ubos-invoice/...`). Every console page sends `noindex` and refuses to be framed.
 
+## Website visitors and sign-ups as leads
+
+- **Sign-ups:** nothing to set. Everyone who asks for a sign-up code on the website shows up in the Platform Console under
+  **Sales leads** (did not finish / on trial / trial ended / paid), with their mobile if they gave it and where their
+  first visit came from. Paid is worked out from confirmed licence payments.
+- **"Request a demo" button:** create a web form in your own workspace (`/app/forms`), then set the repository
+  variable `CPANEL_DEMO_FORM_URL` to its full link (e.g. `https://ubos.in/f/<your-org>/<form>`) and deploy. Each request
+  becomes a lead in your workspace.
+- **Visitor tracking on the website:** in your own workspace open `/app/tracking`, add a site with the domain `ubos.in`,
+  and set the repository variable `CPANEL_SITE_TRACKING_URL` to its script address (or the whole snippet) and deploy.
+  Visitors then show up there, and a demo-form lead keeps the pages that person viewed. Only a tracking script on your
+  own API address is accepted.
+
 ## Moving to another domain or cPanel account
 
 1. New account: database, three users, `.env`, both Node apps, cron, exactly as above, with the new paths
