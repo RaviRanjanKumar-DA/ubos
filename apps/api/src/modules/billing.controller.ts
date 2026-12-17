@@ -1,11 +1,12 @@
 import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { Prisma } from '@ubos/database';
+import { tenantModules, tenantMonthlyPaise } from '../platform/tenant-modules.controller';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { randomToken } from '../auth/crypto';
-import { billingState, istClock } from '@ubos/shared';
+import { billingState, istClock, LICENCE_MODULES } from '@ubos/shared';
 import { platformSettings, usageMonth } from '../platform/billing-lifecycle';
 import { activeGateway, PROVIDER_INFO } from '../platform/gateways';
 import { openPayLink, priceCart, quoteView } from '../platform/checkout';
@@ -52,8 +53,8 @@ export function licenceUnitPaise(p: { priceMonthlyPaise: number | null; annualDi
 export class BillingController {
   constructor(private db: DbService) {}
 
-  catalog() {
-    return this.db.tenant(async (tx) => {
+  async catalog() {
+    const out = await this.db.tenant(async (tx) => {
       const products = await tx.platformProduct.findMany({ where: { isActive: true }, orderBy: { position: 'asc' } });
       const plans = new Map((await tx.plan.findMany({ include: { features: true } })).map((p) => [p.code, p]));
       const sub = await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } });
@@ -70,6 +71,16 @@ export class BillingController {
         services: products.filter((p) => p.kind === 'service').map((p) => ({ code: p.code, name: p.name, description: p.description, pricePaise: p.priceOncePaise })),
       };
     });
+    // Modules the owner gave this organization; with only some of them, licences cost what checkout will charge.
+    const mods = await tenantModules(this.db.platform, tenantId());
+    if (mods.custom) {
+      for (const l of out.licences) {
+        const m = await tenantMonthlyPaise(this.db.platform, tenantId(), l.monthlyPaise ?? 0);
+        const priced = { priceMonthlyPaise: m.monthlyPaise, annualDiscountPct: l.annualDiscountPct };
+        Object.assign(l, { monthlyPaise: m.monthlyPaise, quarterlyPaise: licenceUnitPaise(priced, 'quarterly'), annualPaise: licenceUnitPaise(priced, 'annual') });
+      }
+    }
+    return { ...out, modules: mods.modules.map((k) => ({ key: k, label: LICENCE_MODULES.find((x) => x.key === k)?.label ?? k })), customModules: mods.custom };
   }
 
   /** Who UBOS invoices are made out to. */

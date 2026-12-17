@@ -1,11 +1,12 @@
 import type { Prisma, PrismaClient } from '@ubos/database';
-import { OFFER_MESSAGES, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type CartLine } from '@ubos/shared';
+import { modulesLabel, OFFER_MESSAGES, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type CartLine } from '@ubos/shared';
 import { BadRequestException, ConflictException } from '../http/exceptions';
 import { GST_PCT, licenceUnitPaise } from '../modules/billing.controller';
 import { apiBase, webBase } from '../modules/connected/providers';
 import { Logger } from '../common/logger';
 import { ADAPTERS, activeGateway, gatewayAccount, type Provider } from './gateways';
 import { applyOrderPaid } from './billing-orders';
+import { tenantMonthlyPaise } from './tenant-modules.controller';
 
 type PTx = Prisma.TransactionClient | PrismaClient;
 export interface CartInput { cycle: 'quarterly' | 'annual'; items: { productCode: string; quantity: number }[]; offerCode?: string | null }
@@ -19,12 +20,20 @@ const normCode = (c?: string | null) => (c ?? '').trim().toUpperCase();
  */
 export async function priceCart(p: PTx, input: CartInput, tenantId: string | null, now = new Date()) {
   const products = await p.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
-  const lines: OrderLine[] = input.items.map((i) => {
+  const lines: OrderLine[] = [];
+  for (const i of input.items) {
     const prod = products.find((x) => x.code === i.productCode);
     if (!prod) throw new BadRequestException({ code: 'UNKNOWN_PRODUCT', message: `Unknown product ${i.productCode}` });
-    const unitPaise = prod.kind === 'licence' ? licenceUnitPaise(prod, input.cycle) : prod.priceOncePaise ?? 0;
-    return { productCode: prod.code, name: prod.name, kind: prod.kind, planCode: prod.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity };
-  });
+    let name = prod.name;
+    let unitPaise = prod.priceOncePaise ?? 0;
+    if (prod.kind === 'licence') {
+      // A customer the owner gave only some modules pays for those modules (never more than the full price).
+      const m = await tenantMonthlyPaise(p, tenantId, prod.priceMonthlyPaise ?? 0);
+      unitPaise = licenceUnitPaise({ ...prod, priceMonthlyPaise: m.monthlyPaise }, input.cycle);
+      if (m.modules) name = `${prod.name} (${modulesLabel(m.modules)})`.slice(0, 200);
+    }
+    lines.push({ productCode: prod.code, name, kind: prod.kind, planCode: prod.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity });
+  }
   const plans = new Set(lines.filter((l) => l.kind === 'licence').map((l) => l.planCode));
   if (plans.size > 1) throw new BadRequestException({ code: 'ONE_PLAN', message: 'Choose one licence type per order' });
   const cycle = plans.size ? input.cycle : 'one_time';

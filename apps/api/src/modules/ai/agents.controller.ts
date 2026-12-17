@@ -326,7 +326,7 @@ export class AiAgentsController {
 }
 
 /** Routes of AiAgentsController (Express). */
-export const AiAgentsRoutes = controller({ prefix: 'api/v1/ai-agents', feature: 'module.crm', create: (get) => new AiAgentsController(get(DbService)) }, (r, c) => {
+export const AiAgentsRoutes = controller({ prefix: 'api/v1/ai-agents', feature: 'module.ai', create: (get) => new AiAgentsController(get(DbService)) }, (r, c) => {
   r.get('', { perm: 'ai.agent.use' }, () => c.list());
   r.get('people', { perm: 'ai.agent.manage' }, (req) => c.people(uuid(query(req, 'workspaceId'))));
   r.post('', { perm: 'ai.agent.manage' }, (req) => c.create(req.body));

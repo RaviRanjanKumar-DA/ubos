@@ -59,3 +59,4 @@ export * from './agents';
 export * from './dialer';
 export * from './selfhost';
 export * from './mail-layout';
+export * from './licence-modules';

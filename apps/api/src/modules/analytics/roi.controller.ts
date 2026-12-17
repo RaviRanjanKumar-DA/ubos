@@ -160,7 +160,7 @@ export class RoiController {
 }
 
 /** Routes of RoiController (Express). */
-export const RoiRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new RoiController(get(DbService)) }, (r, c) => {
+export const RoiRoutes = controller({ prefix: 'api/v1', feature: 'module.marketing', create: (get) => new RoiController(get(DbService)) }, (r, c) => {
   r.get('roi', { perm: 'marketing.manage' }, (req) => c.roi(query(req)));
   r.get('leads/:id/touches', { perm: 'crm.lead.view' }, (req) => c.touches(param(req, 'id')));
   r.get('ad-spend', { perm: 'marketing.manage' }, (req) => c.spend(query(req, 'from'), query(req, 'to')));

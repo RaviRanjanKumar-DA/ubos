@@ -150,7 +150,7 @@ export class DialerController {
 }
 
 /** Routes of DialerController (Express). */
-export const DialerRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new DialerController(get(DbService)) }, (r, c) => {
+export const DialerRoutes = controller({ prefix: 'api/v1', feature: 'module.followups', create: (get) => new DialerController(get(DbService)) }, (r, c) => {
   r.get('dialer/settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.settings());
   r.put('dialer/settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
   r.post('call-campaigns/:id/dialer/start', { perm: 'crm.lead.update', status: 200 }, (req) => c.start(uuid(param(req, 'id'))));

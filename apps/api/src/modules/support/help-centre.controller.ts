@@ -10,7 +10,7 @@ import { privacySettings, recordConsent } from '../../common/consent';
 import { raiseTicket } from '../../common/support-clock';
 import { notify } from '../../common/notify';
 import { Mailer } from '../../auth/mailer';
-import { asTenant, rateLimit } from '../integration-runtime';
+import { asTenantWith, rateLimit } from '../integration-runtime';
 import { controller, header, param, query } from '../../http/router';
 
 const ListQuery = z.object({ q: z.string().trim().max(100).optional(), category: z.string().trim().max(60).optional(), line: z.string().uuid().optional() });
@@ -36,7 +36,7 @@ export class PublicHelpController {
 
   home(org: string, query: unknown) {
     const q = parse(ListQuery, query);
-    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('module.support', this.db, org, (t) => this.db.tenant(async (tx) => {
       const lines = await this.lines(tx);
       if (!lines.length) throw new NotFoundException({ code: 'NO_HELP_CENTRE', message: 'This help centre is not open' });
       const ids = q.line && lines.some((l) => l.id === q.line) ? [q.line] : lines.map((l) => l.id);
@@ -57,7 +57,7 @@ export class PublicHelpController {
 
   article(org: string, id: string) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new NotFoundException({ code: 'ARTICLE_NOT_FOUND', message: 'Article not found' });
-    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('module.support', this.db, org, (t) => this.db.tenant(async (tx) => {
       const lines = await this.lines(tx);
       const a = await tx.kbArticle.findFirst({ where: { id, workspaceId: { in: lines.map((l) => l.id) }, status: 'published', isPublic: true, isArchived: false } });
       if (!a) throw new NotFoundException({ code: 'ARTICLE_NOT_FOUND', message: 'Article not found' });
@@ -69,7 +69,7 @@ export class PublicHelpController {
 
   feedback(org: string, id: string, body: unknown, ip: string) {
     const { helpful } = parse(Feedback, body);
-    return asTenant(this.db, org, (t) => {
+    return asTenantWith('module.support', this.db, org, (t) => {
       rateLimit(`help-feedback:${t.id}:${ip}`, 20);
       return this.db.tenant(async (tx) => {
         const lines = await this.lines(tx);
@@ -83,7 +83,7 @@ export class PublicHelpController {
   /** A question from the help centre becomes a ticket on the customer's record (found by email or mobile, else new). */
   async ticket(org: string, body: unknown, ip: string, ua: string | undefined) {
     const input = parse(NewTicket, body);
-    const out = await asTenant(this.db, org, (t) => {
+    const out = await asTenantWith('module.support', this.db, org, (t) => {
       rateLimit(`help-ticket:${t.id}:${ip}`, 5);
       if (input._hp) return Promise.resolve({ ok: true, number: 0, email: null as string | null, org: t.name }); // a bot filled the hidden field
       return this.db.tenant(async (tx) => {

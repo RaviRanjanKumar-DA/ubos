@@ -186,7 +186,7 @@ export class InventoryController {
 }
 
 /** Routes of InventoryController (Express). */
-export const InventoryRoutes = controller({ prefix: 'api/v1/inventory', create: (get) => new InventoryController(get(DbService)) }, (r, c) => {
+export const InventoryRoutes = controller({ prefix: 'api/v1/inventory', feature: 'module.inventory', create: (get) => new InventoryController(get(DbService)) }, (r, c) => {
   r.get('locations', { perm: 'crm.lead.view' }, () => c.locations());
   r.post('locations', { perm: MANAGE }, (req) => c.addLocation(req.body));
   r.put('locations/:id', { perm: MANAGE }, (req) => c.editLocation(param(req, 'id'), req.body));

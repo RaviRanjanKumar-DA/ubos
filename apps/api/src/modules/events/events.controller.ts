@@ -10,7 +10,7 @@ import { intakeLead } from '../../common/lead-intake';
 import { activity } from '../../common/lead-ops';
 import { encrypt, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
-import { asTenant, rateLimit, readConfig } from '../integration-runtime';
+import { asTenantWith, rateLimit, readConfig } from '../integration-runtime';
 import { razorpay } from '../finance/payment-links';
 import { eventUrl, holdUntil, noteConfirmed, rupees, seatsTaken, ticketMail, ticketUrl } from './event-core';
 import { controller, param, query } from '../../http/router';
@@ -287,7 +287,7 @@ export class EventsController {
 }
 
 /** Routes of EventsController (Express). */
-export const EventsRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new EventsController(get(DbService), get(Mailer)) }, (r, c) => {
+export const EventsRoutes = controller({ prefix: 'api/v1', feature: 'module.events', create: (get) => new EventsController(get(DbService), get(Mailer)) }, (r, c) => {
   r.get('events/options', { perm: DOOR }, () => c.options());
   r.get('events', { perm: DOOR }, (req) => c.list(query(req, 'when')));
   r.post('events', { perm: MANAGE }, (req) => c.create(req.body));
@@ -317,7 +317,7 @@ export class PublicEventsController {
   }
 
   page(org: string, slug: string) {
-    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('module.events', this.db, org, (t) => this.db.tenant(async (tx) => {
       const e = await tx.event.findFirst({ where: { slug, isArchived: false, status: { not: 'draft' } } });
       if (!e) throw new NotFoundException({ code: 'EVENT_NOT_FOUND', message: 'This event is not available' });
       return { organization: t.name, ...this.publicEvent(e, await seatsTaken(tx, e.id)) };
@@ -326,7 +326,7 @@ export class PublicEventsController {
 
   register(org: string, slug: string, body: unknown, ip: string) {
     const input = parse(Register, body);
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.events', this.db, org, async (t) => {
       rateLimit(`event-reg:${t.id}:${slug}:${ip}`, 10);
       if (input.website) return { ok: true, message: 'Thank you' }; // a bot filled the hidden field
       const step = await this.db.tenant(async (tx) => {
@@ -370,7 +370,7 @@ export class PublicEventsController {
   }
 
   ticket(org: string, token: string) {
-    return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('module.events', this.db, org, (t) => this.db.tenant(async (tx) => {
       const r = await tx.eventRegistration.findUnique({ where: { tokenHash: sha256(token) }, include: { event: true } });
       if (!r) throw new NotFoundException({ code: 'TICKET_NOT_FOUND', message: 'Ticket not found' });
       const e = r.event, now = new Date();
@@ -388,7 +388,7 @@ export class PublicEventsController {
 
   /** An unpaid ticket whose payment window ran out: a new payment link, if a seat is still free. */
   pay(org: string, token: string, ip: string) {
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.events', this.db, org, async (t) => {
       rateLimit(`event-pay:${t.id}:${ip}`, 5);
       const { e, r } = await this.db.tenant(async (tx) => {
         const r = await tx.eventRegistration.findUnique({ where: { tokenHash: sha256(token) }, include: { event: true } });

@@ -2645,6 +2645,10 @@ model PlatformSetting {
   ownerDigestEnabled       Boolean  @default(true)
   ownerDigestDays          Int      @default(30)
   ownerDigestLastDay       String? // IST day the last digest went out
+  // Per-module price list for licences with only some modules (paise per user per month, by module key)
+  modulePrices             Json?
+  // Combo discount steps for several modules: [{ minModules, discountPct }]
+  moduleTiers              Json?
   updatedAt                DateTime @default(now())
 }
 

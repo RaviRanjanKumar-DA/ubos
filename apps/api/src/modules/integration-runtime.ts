@@ -1,8 +1,9 @@
 import { HttpException, NotFoundException } from '../http/exceptions';
 import { Logger } from '../common/logger';
 import { createHash, createHmac } from 'crypto';
-import { DUPLICATE_MODES, parseCsv, type DuplicateMode, LIVE_TENANT_STATUSES, attributionFrom } from '@ubos/shared';
+import { DUPLICATE_MODES, parseCsv, type DuplicateMode, type FeatureKey, LIVE_TENANT_STATUSES, attributionFrom } from '@ubos/shared';
 import { DbService } from '../common/db.service';
+import { tenantFeatures } from '../common/auth-for';
 import { contextStore, ctx, TenantInfo } from '../common/context';
 import { decrypt, encrypt } from '../auth/crypto';
 import { applyMapping, intakeLead, type IntakeInput, type IntakeResult } from '../common/lead-intake';
@@ -29,6 +30,18 @@ export async function asTenant<T>(db: DbService, slug: string, fn: (t: TenantInf
   const info: TenantInfo = { id: t.id, slug: t.slug, name: t.name, status: t.status };
   ctx().tenant = info;
   return fn(info);
+}
+
+/**
+ * asTenant for a public page that belongs to a sellable module (help centre, partner portal, landing pages …): when the
+ * organization's licence does not include the module, the page answers exactly like an unknown organization.
+ */
+export async function asTenantWith<T>(feature: FeatureKey, db: DbService, slug: string, fn: (t: TenantInfo) => Promise<T>): Promise<T> {
+  return asTenant(db, slug, async (t) => {
+    const { features } = await db.tenant((tx) => tenantFeatures(tx));
+    if (!features.has(feature)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+    return fn(t);
+  });
 }
 
 /**
