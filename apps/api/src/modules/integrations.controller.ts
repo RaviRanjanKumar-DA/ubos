@@ -10,6 +10,7 @@ import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { IntakeService } from './integration-runtime';
 import { registerIntegrationNames } from './public.controller';
+import { registerCallProviders } from './calling/calling.service';
 import { controller, param } from '../http/router';
 
 type Category =
@@ -130,8 +131,9 @@ const CATALOGUE: Record<string, Entry> = {
 };
 export const INTEGRATION_KEYS = Object.keys(CATALOGUE);
 /** Lead sources whose live connection works now (webhook receiver or Google Sheets sync). */
-export const LIVE_NOW = new Set(['razorpay', 'acres99', 'magicbricks', 'housing', 'sulekha', 'facebook_leads', 'website_api', 'google_sheets', 'indiamart', 'justdial', 'google_forms', 'google_ads', 'wordpress', 'shopify', 'woocommerce', 'calendly', 'zapier', 'make', 'n8n', 'pabbly', 'callerdesk', 'exotel', 'knowlarity', 'whatsapp', 'sms_dlt']);
+export const LIVE_NOW = new Set(['razorpay', 'acres99', 'magicbricks', 'housing', 'sulekha', 'facebook_leads', 'website_api', 'google_sheets', 'indiamart', 'justdial', 'google_forms', 'google_ads', 'wordpress', 'shopify', 'woocommerce', 'calendly', 'zapier', 'make', 'n8n', 'pabbly', 'callerdesk', 'exotel', 'knowlarity', 'twilio', 'whatsapp', 'sms_dlt']);
 for (const k of LIVE_NOW) CATALOGUE[k].phase = 'Live';
+registerCallProviders(Object.entries(CATALOGUE).filter(([, c]) => c.category === 'Calling').map(([k]) => k));
 registerIntegrationNames(Object.fromEntries(Object.entries(CATALOGUE).map(([k, e]) => [k, e.name])));
 export const INTEGRATION_CATEGORIES: Category[] = [
   'Lead sources', 'Forms & surveys', 'Calling', 'Messaging', 'Website & e-commerce', 'Payments', 'Accounting',
