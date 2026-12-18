@@ -106,6 +106,7 @@ import { TenantLinesRoutes } from './platform/tenant-lines.controller';
 import { TenantModulesRoutes } from './platform/tenant-modules.controller';
 import { SelfHostReleaseRoutes, SelfHostRoutes } from './platform/selfhost.controller';
 import { PlatformBillingRoutes, SignupRoutes } from './platform/signup.controller';
+import { SiteHitRoutes, SiteOwnerRoutes } from './platform/site-stats';
 import { CheckoutRoutes, GatewayWebhookRoutes, PaymentsAdminRoutes } from './platform/payments.controller';
 
 /**
@@ -124,6 +125,8 @@ export const expressRoutes = [
   SignupRoutes,
   PlatformBillingRoutes,
   OwnerPanelRoutes,
+  SiteHitRoutes,
+  SiteOwnerRoutes,
   OwnerProfileRoutes,
   TenantLinesRoutes,
   TenantModulesRoutes,

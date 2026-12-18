@@ -2651,6 +2651,12 @@ model PlatformSetting {
   modulePrices             Json?
   // Combo discount steps for several modules: [{ minModules, discountPct }]
   moduleTiers              Json?
+  // UBOS's own sales run in UBOS: website sign-ups also become leads in this organization and business line
+  salesTenantId            String?
+  salesWorkspaceId         String?
+  // Website visitor stats: today's random salt for the daily visitor id (encrypted); replaced every IST day
+  siteSaltDay              String?
+  siteSaltEnc              String?
   updatedAt                DateTime @default(now())
 }
 
@@ -2682,11 +2688,31 @@ model SalesLead {
   nextFollowUpAt DateTime?
   attribution    Json? // first visit on the website: utm tags, ad click ids, referrer, landing page
   codeRequests   Int       @default(1)
+  crmLeadId      String? // the lead in your own organization's CRM (Platform Console → Sales leads → Your own CRM)
   createdAt      DateTime  @default(now())
   lastSeenAt     DateTime  @default(now())
   updatedAt      DateTime  @default(now())
 
   @@index([lastSeenAt])
+}
+
+/// One page view on the UBOS website (ubos.in), for the owner panel's visitor stats. Platform role only. No IP,
+/// no cookie: `visitor` is a hash of address + browser with a salt that is thrown away every day, so the same
+/// person cannot be followed from one day to the next. Rows older than SITE_STATS.keepDays are removed.
+model SiteHit {
+  id       String   @id @default(uuid())
+  day      String // IST day, YYYY-MM-DD
+  visitor  String // daily visitor id (16 hex characters)
+  path     String
+  landing  Boolean  @default(false) // first page of a visit
+  source   String // "Google Ads", "Search (SEO)", "linkedin.com", "Direct"; "Internal" on later pages
+  referrer String? // host of the other website, first page only
+  campaign String?
+  device   String
+  at       DateTime @default(now())
+
+  @@index([day])
+  @@index([at])
 }
 
 /**

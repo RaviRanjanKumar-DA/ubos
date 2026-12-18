@@ -5,12 +5,14 @@ import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Message } from '@ubos/ui/kit';
 import { SALES_STAGES, salesFilterTest, type SalesFilter, type SalesStage } from '@ubos/shared';
 import { istDate } from '../lib/owner';
+import { webPath } from '../lib/paths';
+import { SalesInbox } from './SalesInbox';
 
 export interface SalesLeadRow {
   id: string; email: string; name: string | null; phone: string | null; company: string | null;
   tenant: { id: string; name: string; slug: string } | null; stage: SalesStage; plan: string | null; endsAt: string | null; paidPaise: number;
   followStatus: string; note: string | null; nextFollowUpAt: string | null; source: string; attribution: Record<string, string> | null;
-  codeRequests: number; createdAt: string; lastSeenAt: string;
+  codeRequests: number; createdAt: string; lastSeenAt: string; crmLeadId: string | null;
 }
 
 const FOLLOW: Record<string, string> = { new: 'New', contacted: 'Contacted', interested: 'Interested', not_interested: 'Not interested' };
@@ -45,6 +47,7 @@ export function SalesLeads({ open }: { open: (tenantId: string) => void }) {
 
   return (
     <>
+      <SalesInbox onSynced={load} />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="chips">
           {FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>{l}{rows && <span className="count">{rows.filter((r) => salesFilterTest(k, r, now)).length}</span>}</button>)}
@@ -79,7 +82,10 @@ export function SalesLeads({ open }: { open: (tenantId: string) => void }) {
                     {r.nextFollowUpAt && <div className={`small ${new Date(r.nextFollowUpAt) <= now && r.stage !== 'paid' ? 'kpi-bad' : 'muted'}`}>next {istDate(r.nextFollowUpAt)}</div>}
                     {r.note && <div className="small muted" style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.note}>{r.note}</div>}
                   </td>
-                  <td className="text-right"><button className="btn sm ghost" onClick={() => setEditing(r)}>Update</button></td>
+                  <td className="text-right">
+                    <button className="btn sm ghost" onClick={() => setEditing(r)}>Update</button>
+                    {r.crmLeadId && <div className="small mt-1"><a href={webPath(`/app/leads/${encodeURIComponent(r.crmLeadId)}`)} target="_blank" rel="noopener noreferrer">Open in CRM</a></div>}
+                  </td>
                 </tr>
               ))}
             </tbody>

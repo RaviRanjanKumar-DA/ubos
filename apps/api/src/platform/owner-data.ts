@@ -50,7 +50,7 @@ export interface SalesLeadRow {
   id: string; email: string; name: string | null; phone: string | null; company: string | null;
   tenant: { id: string; name: string; slug: string } | null; stage: SalesStage; plan: string | null; endsAt: Date | null; paidPaise: number;
   followStatus: string; note: string | null; nextFollowUpAt: Date | null; source: string; attribution: Attribution | null;
-  codeRequests: number; createdAt: Date; lastSeenAt: Date;
+  codeRequests: number; createdAt: Date; lastSeenAt: Date; crmLeadId: string | null;
 }
 
 /**
@@ -91,7 +91,7 @@ export async function salesLeadRows(p: PrismaClient, now = new Date()): Promise<
       id: l.id, email: l.email, name: l.name, phone: l.phone, company: l.company,
       tenant: l.tenant ? { id: l.tenant.id, name: l.tenant.name, slug: l.tenant.slug } : null, stage, plan: sub?.plan.name ?? null, endsAt: st?.endsAt ?? null, paidPaise: inv?._sum.taxablePaise ?? 0,
       followStatus: l.followStatus, note: l.note, nextFollowUpAt: l.nextFollowUpAt, source: salesSource(attribution), attribution,
-      codeRequests: l.codeRequests, createdAt: l.createdAt, lastSeenAt: l.lastSeenAt,
+      codeRequests: l.codeRequests, createdAt: l.createdAt, lastSeenAt: l.lastSeenAt, crmLeadId: l.crmLeadId,
     };
   });
 }
