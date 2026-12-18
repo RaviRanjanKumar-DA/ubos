@@ -8646,6 +8646,120 @@ var require_licence_modules = __commonJS({
   }
 });
 
+// packages/shared/dist/site-stats.js
+var require_site_stats = __commonJS({
+  "packages/shared/dist/site-stats.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.pctOf = exports2.SITE_STATS = void 0;
+    exports2.isBotAgent = isBotAgent;
+    exports2.deviceOf = deviceOf;
+    exports2.cleanSitePath = cleanSitePath;
+    exports2.referrerHost = referrerHost;
+    exports2.parseSiteHit = parseSiteHit;
+    exports2.dayList = dayList;
+    exports2.siteFunnel = siteFunnel;
+    var sales_leads_1 = require_sales_leads();
+    exports2.SITE_STATS = { maxDays: 365, keepDays: 400, maxPath: 200 };
+    var BOT_RE = /bot|crawl|spider|slurp|preview|fetch|monitor|lighthouse|pagespeed|headless|phantom|puppeteer|playwright|selenium|python|curl|wget|httpclient|java\/|go-http|axios|node-fetch|postman|insomnia|facebookexternalhit|whatsapp|telegram|discord|skype|embedly|bitlybot|pingdom|uptime|statuscake|datadog|newrelic|semrush|ahrefs|mj12|dotbot|petal|yandex|baidu|bytespider|gptbot|claude|anthropic|perplexity|ccbot/i;
+    function isBotAgent(ua) {
+      if (!ua || ua.length < 20 || ua.length > 600)
+        return true;
+      return BOT_RE.test(ua);
+    }
+    function deviceOf(ua) {
+      const u = ua ?? "";
+      if (/iPad|Tablet|PlayBook|Silk|(Android(?!.*Mobile))/i.test(u))
+        return "tablet";
+      if (/Mobi|iPhone|iPod|Android|Opera Mini|IEMobile/i.test(u))
+        return "mobile";
+      return "desktop";
+    }
+    function cleanSitePath(raw) {
+      if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.length > 2e3)
+        return null;
+      let p = raw.split(/[?#]/)[0];
+      try {
+        p = decodeURIComponent(p);
+      } catch {
+        return null;
+      }
+      if (/[\u0000-\u001f<>"'`\\]/.test(p))
+        return null;
+      p = p.toLowerCase().replace(/\/{2,}/g, "/");
+      p = p.split("/").map((seg) => /^[0-9a-f-]{16,}$/.test(seg) || /^[a-z0-9_-]{24,}$/.test(seg) || /@/.test(seg) || /^\d{5,}$/.test(seg) ? ":id" : seg).join("/");
+      if (p.length > 1)
+        p = p.replace(/\/$/, "");
+      return p.slice(0, exports2.SITE_STATS.maxPath) || "/";
+    }
+    function referrerHost(raw, ownHosts) {
+      if (typeof raw !== "string" || !raw || raw.length > 2e3)
+        return null;
+      try {
+        const u = new URL(raw);
+        if (u.protocol !== "http:" && u.protocol !== "https:")
+          return null;
+        const host = u.hostname.toLowerCase().replace(/^www\./, "");
+        if (!/^[a-z0-9.-]{1,253}$/.test(host))
+          return null;
+        if (ownHosts.some((h) => host === h || host.endsWith(`.${h}`)))
+          return null;
+        return host;
+      } catch {
+        return null;
+      }
+    }
+    var TAG = (v, max = 100) => typeof v === "string" && v.trim() ? v.replace(/[\u0000-\u001f<>"'`\\]/g, "").trim().slice(0, max) : void 0;
+    function parseSiteHit(raw, ownHosts) {
+      let b;
+      try {
+        b = typeof raw === "string" ? JSON.parse(raw) : raw;
+      } catch {
+        return null;
+      }
+      if (!b || typeof b !== "object" || Array.isArray(b))
+        return null;
+      const path = cleanSitePath(b.p);
+      if (!path)
+        return null;
+      const landing = b.l === 1 || b.l === true;
+      const ref = landing ? referrerHost(b.r, ownHosts) : null;
+      const a = {};
+      if (landing) {
+        for (const k of ["utm_source", "utm_medium", "utm_campaign"]) {
+          const v = TAG(b[k]);
+          if (v)
+            a[k] = v;
+        }
+        for (const k of ["gclid", "fbclid"])
+          if (TAG(b[k], 200))
+            a[k] = "1";
+        if (ref)
+          a.referrer = `https://${ref}/`;
+      }
+      return { path, referrer: ref, source: landing ? (0, sales_leads_1.salesSource)(a) : "Internal", campaign: a.utm_campaign ?? null, landing };
+    }
+    function dayList(from, to) {
+      const out = [];
+      const end = Date.parse(`${to}T00:00:00Z`);
+      for (let t = Date.parse(`${from}T00:00:00Z`); t <= end && out.length <= exports2.SITE_STATS.maxDays + 1; t += 864e5)
+        out.push(new Date(t).toISOString().slice(0, 10));
+      return out;
+    }
+    var pctOf = (a, b) => b > 0 ? Math.round(a / b * 1e3) / 10 : 0;
+    exports2.pctOf = pctOf;
+    function siteFunnel(c) {
+      const steps = [
+        ["visitors", "Visitors", c.visitors],
+        ["started", "Started sign-up", c.started],
+        ["orgs", "Started a trial", c.orgs],
+        ["paid", "Paid", c.paid]
+      ];
+      return steps.map(([key, label, count], i) => ({ key, label, count, pctOfPrev: i ? (0, exports2.pctOf)(count, steps[i - 1][2]) : 100, pctOfFirst: i ? (0, exports2.pctOf)(count, steps[0][2]) : 100 }));
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -8729,6 +8843,7 @@ var require_dist = __commonJS({
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_licence_modules(), exports2);
+    __exportStar(require_site_stats(), exports2);
   }
 });
 

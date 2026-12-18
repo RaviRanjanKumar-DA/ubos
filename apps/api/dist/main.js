@@ -9082,6 +9082,120 @@ var require_licence_modules = __commonJS({
   }
 });
 
+// packages/shared/dist/site-stats.js
+var require_site_stats = __commonJS({
+  "packages/shared/dist/site-stats.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.pctOf = exports2.SITE_STATS = void 0;
+    exports2.isBotAgent = isBotAgent;
+    exports2.deviceOf = deviceOf;
+    exports2.cleanSitePath = cleanSitePath;
+    exports2.referrerHost = referrerHost;
+    exports2.parseSiteHit = parseSiteHit;
+    exports2.dayList = dayList;
+    exports2.siteFunnel = siteFunnel;
+    var sales_leads_1 = require_sales_leads();
+    exports2.SITE_STATS = { maxDays: 365, keepDays: 400, maxPath: 200 };
+    var BOT_RE = /bot|crawl|spider|slurp|preview|fetch|monitor|lighthouse|pagespeed|headless|phantom|puppeteer|playwright|selenium|python|curl|wget|httpclient|java\/|go-http|axios|node-fetch|postman|insomnia|facebookexternalhit|whatsapp|telegram|discord|skype|embedly|bitlybot|pingdom|uptime|statuscake|datadog|newrelic|semrush|ahrefs|mj12|dotbot|petal|yandex|baidu|bytespider|gptbot|claude|anthropic|perplexity|ccbot/i;
+    function isBotAgent(ua) {
+      if (!ua || ua.length < 20 || ua.length > 600)
+        return true;
+      return BOT_RE.test(ua);
+    }
+    function deviceOf(ua) {
+      const u = ua ?? "";
+      if (/iPad|Tablet|PlayBook|Silk|(Android(?!.*Mobile))/i.test(u))
+        return "tablet";
+      if (/Mobi|iPhone|iPod|Android|Opera Mini|IEMobile/i.test(u))
+        return "mobile";
+      return "desktop";
+    }
+    function cleanSitePath(raw) {
+      if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.length > 2e3)
+        return null;
+      let p = raw.split(/[?#]/)[0];
+      try {
+        p = decodeURIComponent(p);
+      } catch {
+        return null;
+      }
+      if (/[\u0000-\u001f<>"'`\\]/.test(p))
+        return null;
+      p = p.toLowerCase().replace(/\/{2,}/g, "/");
+      p = p.split("/").map((seg) => /^[0-9a-f-]{16,}$/.test(seg) || /^[a-z0-9_-]{24,}$/.test(seg) || /@/.test(seg) || /^\d{5,}$/.test(seg) ? ":id" : seg).join("/");
+      if (p.length > 1)
+        p = p.replace(/\/$/, "");
+      return p.slice(0, exports2.SITE_STATS.maxPath) || "/";
+    }
+    function referrerHost(raw, ownHosts) {
+      if (typeof raw !== "string" || !raw || raw.length > 2e3)
+        return null;
+      try {
+        const u = new URL(raw);
+        if (u.protocol !== "http:" && u.protocol !== "https:")
+          return null;
+        const host = u.hostname.toLowerCase().replace(/^www\./, "");
+        if (!/^[a-z0-9.-]{1,253}$/.test(host))
+          return null;
+        if (ownHosts.some((h) => host === h || host.endsWith(`.${h}`)))
+          return null;
+        return host;
+      } catch {
+        return null;
+      }
+    }
+    var TAG = (v, max = 100) => typeof v === "string" && v.trim() ? v.replace(/[\u0000-\u001f<>"'`\\]/g, "").trim().slice(0, max) : void 0;
+    function parseSiteHit(raw, ownHosts) {
+      let b;
+      try {
+        b = typeof raw === "string" ? JSON.parse(raw) : raw;
+      } catch {
+        return null;
+      }
+      if (!b || typeof b !== "object" || Array.isArray(b))
+        return null;
+      const path = cleanSitePath(b.p);
+      if (!path)
+        return null;
+      const landing = b.l === 1 || b.l === true;
+      const ref = landing ? referrerHost(b.r, ownHosts) : null;
+      const a = {};
+      if (landing) {
+        for (const k of ["utm_source", "utm_medium", "utm_campaign"]) {
+          const v = TAG(b[k]);
+          if (v)
+            a[k] = v;
+        }
+        for (const k of ["gclid", "fbclid"])
+          if (TAG(b[k], 200))
+            a[k] = "1";
+        if (ref)
+          a.referrer = `https://${ref}/`;
+      }
+      return { path, referrer: ref, source: landing ? (0, sales_leads_1.salesSource)(a) : "Internal", campaign: a.utm_campaign ?? null, landing };
+    }
+    function dayList(from, to) {
+      const out = [];
+      const end = Date.parse(`${to}T00:00:00Z`);
+      for (let t = Date.parse(`${from}T00:00:00Z`); t <= end && out.length <= exports2.SITE_STATS.maxDays + 1; t += 864e5)
+        out.push(new Date(t).toISOString().slice(0, 10));
+      return out;
+    }
+    var pctOf = (a, b) => b > 0 ? Math.round(a / b * 1e3) / 10 : 0;
+    exports2.pctOf = pctOf;
+    function siteFunnel(c) {
+      const steps = [
+        ["visitors", "Visitors", c.visitors],
+        ["started", "Started sign-up", c.started],
+        ["orgs", "Started a trial", c.orgs],
+        ["paid", "Paid", c.paid]
+      ];
+      return steps.map(([key, label, count], i) => ({ key, label, count, pctOfPrev: i ? (0, exports2.pctOf)(count, steps[i - 1][2]) : 100, pctOfFirst: i ? (0, exports2.pctOf)(count, steps[0][2]) : 100 }));
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -9165,6 +9279,7 @@ var require_dist = __commonJS({
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_licence_modules(), exports2);
+    __exportStar(require_site_stats(), exports2);
   }
 });
 
@@ -134579,7 +134694,8 @@ var require_owner_data = __commonJS({
           attribution,
           codeRequests: l.codeRequests,
           createdAt: l.createdAt,
-          lastSeenAt: l.lastSeenAt
+          lastSeenAt: l.lastSeenAt,
+          crmLeadId: l.crmLeadId
         };
       });
     }
@@ -134634,7 +134750,11 @@ var require_billing_lifecycle = __commonJS({
         invoiceTerms: null,
         ownerDigestEnabled: true,
         ownerDigestDays: 30,
-        ownerDigestLastDay: null
+        ownerDigestLastDay: null,
+        salesTenantId: null,
+        salesWorkspaceId: null,
+        siteSaltDay: null,
+        siteSaltEnc: null
       };
     }
     async function usageOn(p, tenantId, day) {
@@ -134719,6 +134839,7 @@ var require_billing_lifecycle = __commonJS({
           }
         }
         await this.ownerDigest().catch((e) => this.log.error(`owner digest: ${e instanceof Error ? e.message : e}`));
+        await p.siteHit.deleteMany({ where: { at: { lt: new Date(Date.now() - shared_1.SITE_STATS.keepDays * 864e5) } } }).catch((e) => this.log.error(`website page views clean-up: ${e instanceof Error ? e.message : e}`));
         return done;
       }
       /**
@@ -166686,6 +166807,256 @@ UBOS_LICENCE=${token}` };
   }
 });
 
+// apps/api/dist/platform/site-stats.js
+var require_site_stats2 = __commonJS({
+  "apps/api/dist/platform/site-stats.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SiteOwnerRoutes = exports2.SiteHitRoutes = exports2.SiteOwnerController = exports2.SiteHitController = void 0;
+    exports2.siteStats = siteStats;
+    exports2.pushToSalesInbox = pushToSalesInbox;
+    var node_crypto_1 = require("node:crypto");
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var logger_12 = require_logger();
+    var rate_limit_1 = require_rate_limit();
+    var ip_1 = require_ip();
+    var crypto_12 = require_crypto();
+    var lead_intake_1 = require_lead_intake();
+    var providers_1 = require_providers();
+    var router_12 = require_router2();
+    var platform_controller_1 = require_platform_controller();
+    var billing_lifecycle_1 = require_billing_lifecycle();
+    var log = new logger_12.Logger("SiteStats");
+    var webOrigins = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
+    var hostOf = (u) => {
+      try {
+        return new URL(u).hostname.toLowerCase().replace(/^www\./, "");
+      } catch {
+        return null;
+      }
+    };
+    var ownHosts = () => [...new Set([...webOrigins(), (0, providers_1.apiBase)()].map(hostOf).filter((h) => !!h))];
+    var saltCache = null;
+    async function daySalt(p, day) {
+      if (saltCache?.day === day)
+        return saltCache.salt;
+      const read = async () => {
+        const s = await p.platformSetting.findUnique({ where: { id: "default" }, select: { siteSaltDay: true, siteSaltEnc: true } });
+        if (s?.siteSaltDay === day && s.siteSaltEnc) {
+          try {
+            return (0, crypto_12.decrypt)(s.siteSaltEnc);
+          } catch {
+            return null;
+          }
+        }
+        return null;
+      };
+      let salt = await read();
+      if (!salt) {
+        const fresh = (0, node_crypto_1.randomBytes)(32).toString("hex");
+        await p.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", siteSaltDay: day, siteSaltEnc: (0, crypto_12.encrypt)(fresh) }, update: {} });
+        await p.platformSetting.updateMany({ where: { id: "default", OR: [{ siteSaltDay: null }, { siteSaltDay: { not: day } }] }, data: { siteSaltDay: day, siteSaltEnc: (0, crypto_12.encrypt)(fresh) } });
+        salt = await read() ?? fresh;
+      }
+      saltCache = { day, salt };
+      return salt;
+    }
+    var SiteHitController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async hit(raw, req) {
+        const origin = String(req.headers.origin ?? "").replace(/\/$/, "");
+        if (!origin || !webOrigins().includes(origin))
+          return;
+        const ua = String(req.headers["user-agent"] ?? "");
+        if (req.headers.dnt === "1" || req.headers["sec-gpc"] === "1" || (0, shared_1.isBotAgent)(ua))
+          return;
+        const ip = (0, ip_1.normalizeIp)(req.ip) ?? "unknown";
+        if ((0, rate_limit_1.overLimit)(`sitehit:${ip}`, 60) || (0, rate_limit_1.overLimit)("sitehit:all", 3e3))
+          return;
+        const h = (0, shared_1.parseSiteHit)(raw, ownHosts());
+        if (!h)
+          return;
+        const day = (0, shared_1.istClock)(/* @__PURE__ */ new Date()).day;
+        const salt = await daySalt(this.db.platform, day);
+        const visitor = (0, node_crypto_1.createHash)("sha256").update(`${salt}|${ip}|${ua}`).digest("hex").slice(0, 16);
+        await this.db.platform.siteHit.create({ data: { day, visitor, path: h.path, landing: h.landing, source: h.source, referrer: h.referrer, campaign: h.campaign, device: (0, shared_1.deviceOf)(ua) } }).catch((e) => log.warn(`Page view not saved: ${e.message}`));
+      }
+    };
+    exports2.SiteHitController = SiteHitController;
+    var n = (v) => Number(v ?? 0);
+    async function siteStats(p, days, now = /* @__PURE__ */ new Date()) {
+      const today = (0, shared_1.istClock)(now).day;
+      const from = (0, shared_1.istClock)(new Date((0, shared_1.istInstant)(today, "12:00").getTime() - (days - 1) * 864e5)).day;
+      const since = (0, shared_1.istInstant)(from, "00:00");
+      const [daily, pages, sources, campaigns, devices, live, leads, orgs] = await Promise.all([
+        p.$queryRaw`
+      SELECT "day", COUNT(DISTINCT "visitor") AS visitors, COUNT(*) AS views, COUNT(*) FILTER (WHERE "landing") AS visits FROM "SiteHit" WHERE "day" >= ${from} GROUP BY "day"`,
+        p.$queryRaw`
+      SELECT "path", COUNT(*) AS views, COUNT(DISTINCT ("day", "visitor")) AS visitors FROM "SiteHit" WHERE "day" >= ${from} GROUP BY "path" ORDER BY views DESC, "path" LIMIT 10`,
+        p.$queryRaw`
+      SELECT "source", COUNT(*) AS visits FROM "SiteHit" WHERE "day" >= ${from} AND "landing" GROUP BY "source" ORDER BY visits DESC, "source" LIMIT 10`,
+        p.$queryRaw`
+      SELECT "campaign", COUNT(*) AS visits FROM "SiteHit" WHERE "day" >= ${from} AND "landing" AND "campaign" IS NOT NULL GROUP BY "campaign" ORDER BY visits DESC LIMIT 5`,
+        p.$queryRaw`
+      SELECT "device", COUNT(DISTINCT ("day", "visitor")) AS visitors FROM "SiteHit" WHERE "day" >= ${from} GROUP BY "device" ORDER BY visitors DESC`,
+        p.$queryRaw`SELECT COUNT(DISTINCT "visitor") AS visitors FROM "SiteHit" WHERE "at" > ${new Date(now.getTime() - 5 * 6e4)}`,
+        p.salesLead.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true } }),
+        p.tenant.findMany({ where: { signedUpVia: "self_serve", isInternal: false, sandboxOfId: null, createdAt: { gte: since } }, select: { id: true, createdAt: true } })
+      ]);
+      const paidOrgs = orgs.length ? new Set((await p.platformInvoice.findMany({ where: { tenantId: { in: orgs.map((o) => o.id) }, status: { not: "void" } }, select: { tenantId: true } })).map((i) => i.tenantId)) : /* @__PURE__ */ new Set();
+      const byDay = new Map(daily.map((d) => [d.day, d]));
+      const countBy = (list) => {
+        const m = /* @__PURE__ */ new Map();
+        for (const x of list) {
+          const d = (0, shared_1.istClock)(x.createdAt).day;
+          m.set(d, (m.get(d) ?? 0) + 1);
+        }
+        return m;
+      };
+      const leadDays = countBy(leads), orgDays = countBy(orgs);
+      const series = (0, shared_1.dayList)(from, today).map((day) => ({ day, visitors: n(byDay.get(day)?.visitors), views: n(byDay.get(day)?.views), visits: n(byDay.get(day)?.visits), signups: leadDays.get(day) ?? 0, trials: orgDays.get(day) ?? 0 }));
+      const visitors = series.reduce((s, d) => s + d.visitors, 0);
+      const totals = { visitors, views: series.reduce((s, d) => s + d.views, 0), visits: series.reduce((s, d) => s + d.visits, 0), signups: leads.length, trials: orgs.length, paid: paidOrgs.size, liveNow: n(live[0]?.visitors) };
+      const deviceTotal = devices.reduce((s, d) => s + n(d.visitors), 0);
+      return {
+        from,
+        to: today,
+        days,
+        totals,
+        conversionPct: (0, shared_1.pctOf)(leads.length, visitors),
+        series,
+        funnel: (0, shared_1.siteFunnel)({ visitors, started: leads.length, orgs: orgs.length, paid: paidOrgs.size }),
+        pages: pages.map((r) => ({ path: r.path, views: n(r.views), visitors: n(r.visitors) })),
+        sources: sources.map((r) => ({ source: r.source, visits: n(r.visits), pct: (0, shared_1.pctOf)(n(r.visits), totals.visits) })),
+        campaigns: campaigns.map((r) => ({ campaign: r.campaign, visits: n(r.visits) })),
+        devices: devices.map((r) => ({ device: r.device, visitors: n(r.visitors), pct: (0, shared_1.pctOf)(n(r.visitors), deviceTotal) }))
+      };
+    }
+    async function pushToSalesInbox(db, lead) {
+      try {
+        const p = db.platform;
+        const s = await (0, billing_lifecycle_1.platformSettings)(p);
+        if (!s.salesTenantId || !s.salesWorkspaceId)
+          return null;
+        const t = await p.tenant.findUnique({ where: { id: s.salesTenantId }, select: { id: true, slug: true, name: true, status: true } });
+        if (!t || !shared_1.LIVE_TENANT_STATUSES.includes(t.status))
+          return null;
+        const name = (lead.name?.trim() || lead.email.split("@")[0]).slice(0, 120);
+        const phone = lead.phone || (await p.salesLead.findUnique({ where: { email: lead.email }, select: { phone: true } }))?.phone || null;
+        const remark = [lead.remark, lead.company ? `Company: ${lead.company}` : null].filter(Boolean).join(" \xB7 ");
+        const r = await context_1.contextStore.run({ traceId: (0, node_crypto_1.randomUUID)(), ip: null, tenant: { id: t.id, slug: t.slug, name: t.name, status: t.status } }, () => (0, database_12.withTenant)(db.app, t.id, (tx) => (0, lead_intake_1.intakeLead)(tx, t.id, s.salesWorkspaceId, { name, email: lead.email, mobile: phone, source: "website", remark, attribution: lead.attribution ?? void 0 }, "add_remark", "UBOS website sign-up")));
+        if (!r.leadId) {
+          log.warn(`Website sign-up not added to your CRM: ${r.errors.join("; ")}`);
+          return null;
+        }
+        await p.salesLead.updateMany({ where: { email: lead.email }, data: { crmLeadId: r.leadId } });
+        return r.leadId;
+      } catch (e) {
+        log.warn(`Website sign-up not added to your CRM: ${e.message}`);
+        return null;
+      }
+    }
+    var InboxBody = zod_1.z.object({ tenantId: zod_1.z.string().uuid().nullable(), workspaceId: zod_1.z.string().uuid().nullable() }).refine((b) => !!b.tenantId === !!b.workspaceId, "Choose both the organization and the business line, or neither");
+    var SiteOwnerController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      stats(daysRaw) {
+        const days = Number(daysRaw ?? 30);
+        if (!Number.isInteger(days) || days < 1 || days > shared_1.SITE_STATS.maxDays)
+          throw new exceptions_12.BadRequestException({ code: "BAD_RANGE", message: `Choose 1 to ${shared_1.SITE_STATS.maxDays} days` });
+        return siteStats(this.db.platform, days);
+      }
+      /** The current setting, every live organization with its business lines to choose from, and what the choice needs. */
+      async inbox() {
+        const p = this.db.platform;
+        const s = await (0, billing_lifecycle_1.platformSettings)(p);
+        const tenants = await p.tenant.findMany({
+          where: { sandboxOfId: null, status: { in: [...shared_1.LIVE_TENANT_STATUSES] } },
+          orderBy: [{ isInternal: "desc" }, { name: "asc" }],
+          take: 500,
+          select: { id: true, name: true, slug: true, isInternal: true, workspaces: { where: { isArchived: false }, select: { id: true, name: true }, orderBy: { name: "asc" } } }
+        });
+        const chosen = s.salesTenantId ? await p.organizationSetting.findFirst({ where: { tenantId: s.salesTenantId }, select: { leadIdentifier: true } }) : null;
+        const [linked, waiting] = await Promise.all([p.salesLead.count({ where: { crmLeadId: { not: null } } }), p.salesLead.count({ where: { crmLeadId: null } })]);
+        return { tenantId: s.salesTenantId, workspaceId: s.salesWorkspaceId, leadIdentifier: chosen?.leadIdentifier ?? null, linked, waiting, tenants };
+      }
+      async saveInbox(body) {
+        const input = (0, errors_12.parse)(InboxBody, body);
+        const p = this.db.platform;
+        const old = await (0, billing_lifecycle_1.platformSettings)(p);
+        if (input.tenantId) {
+          const ws = await p.workspace.findFirst({ where: { id: input.workspaceId, tenantId: input.tenantId, isArchived: false }, select: { id: true, tenant: { select: { status: true, sandboxOfId: true } } } });
+          if (!ws || ws.tenant.sandboxOfId || !shared_1.LIVE_TENANT_STATUSES.includes(ws.tenant.status))
+            throw new exceptions_12.NotFoundException({ code: "WORKSPACE_NOT_FOUND", message: "That business line was not found in this organization" });
+        }
+        await p.$transaction(async (tx) => {
+          const data = { salesTenantId: input.tenantId, salesWorkspaceId: input.workspaceId, updatedAt: /* @__PURE__ */ new Date() };
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+          if (input.tenantId)
+            await tx.tenant.update({ where: { id: input.tenantId }, data: { isInternal: true } });
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_1.ctx)().platformUserId,
+            ip: (0, context_1.ctx)().ip,
+            entity: "platform",
+            entityId: "default",
+            action: "platform.sales_inbox_saved",
+            oldValue: { tenantId: old.salesTenantId, workspaceId: old.salesWorkspaceId },
+            newValue: input
+          });
+        });
+        return this.inbox();
+      }
+      /** Sends website sign-ups that are not in your CRM yet (oldest first, up to 200 per press). */
+      async syncInbox() {
+        (0, rate_limit_1.rateLimit)(`sales-inbox-sync:${(0, context_1.ctx)().platformUserId}`, 3);
+        const p = this.db.platform;
+        const s = await (0, billing_lifecycle_1.platformSettings)(p);
+        if (!s.salesTenantId || !s.salesWorkspaceId)
+          throw new exceptions_12.BadRequestException({ code: "INBOX_NOT_SET", message: "Choose your organization and business line first" });
+        const rows = await p.salesLead.findMany({ where: { crmLeadId: null }, orderBy: { createdAt: "asc" }, take: 200, include: { tenant: { select: { name: true, slug: true } } } });
+        let added = 0;
+        for (const r of rows) {
+          const id = await pushToSalesInbox(this.db, {
+            email: r.email,
+            phone: r.phone,
+            name: r.name,
+            company: r.company ?? r.tenant?.name ?? null,
+            attribution: r.attribution ?? null,
+            remark: r.tenant ? `Started a free trial on the UBOS website (organization ${r.tenant.slug})` : "Asked for a sign-up code on the UBOS website"
+          });
+          if (id)
+            added++;
+        }
+        await (0, database_12.appendAudit)(p, { tenantId: null, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: "platform", entityId: "default", action: "platform.sales_inbox_synced", newValue: { tried: rows.length, added } });
+        return { tried: rows.length, added, ...await this.inbox() };
+      }
+    };
+    exports2.SiteOwnerController = SiteOwnerController;
+    exports2.SiteHitRoutes = (0, router_12.controller)({ prefix: "public/track/site", create: (get) => new SiteHitController(get(db_service_12.DbService)) }, (r, c) => {
+      r.post("hit", { status: 204 }, (req) => c.hit(req.body, req));
+    });
+    exports2.SiteOwnerRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new SiteOwnerController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("site-stats", {}, (req) => c.stats((0, router_12.query)(req, "days")));
+      r.get("sales-inbox", {}, () => c.inbox());
+      r.put("sales-inbox", {}, (req) => c.saveInbox(req.body));
+      r.post("sales-inbox/sync", { status: 200 }, () => c.syncInbox());
+    });
+  }
+});
+
 // apps/api/dist/platform/signup.controller.js
 var require_signup_controller = __commonJS({
   "apps/api/dist/platform/signup.controller.js"(exports2) {
@@ -166712,6 +167083,7 @@ var require_signup_controller = __commonJS({
     var crypto_12 = require_crypto();
     var logger_12 = require_logger();
     var router_12 = require_router2();
+    var site_stats_1 = require_site_stats2();
     var Email = zod_1.z.string().trim().toLowerCase().email().max(160);
     var Slug = zod_1.z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/, "Use 3\u201340 lowercase letters, numbers or dashes");
     var Signup = zod_1.z.object({
@@ -166786,6 +167158,7 @@ var require_signup_controller = __commonJS({
         await this.db.platform.signupCode.create({ data: { email, codeHash: hash(email, code), expiresAt: new Date(Date.now() + 15 * 6e4), ip: ipOf(req) } });
         await this.mailer.send(email, `${code} is your UBOS sign-up code`, `Your UBOS sign-up code is ${code}. It works for 15 minutes. If you did not ask for it, ignore this email.`);
         await this.captureLead(email, phone, firstVisit);
+        await (0, site_stats_1.pushToSalesInbox)(this.db, { email, phone, attribution: (0, shared_1.cleanSignupAttribution)(firstVisit), remark: "Asked for a sign-up code on the UBOS website" });
         return { sent: true };
       }
       /**
@@ -166855,6 +167228,7 @@ var require_signup_controller = __commonJS({
           await (0, database_12.appendAudit)(tx, { tenantId: made.tenant.id, actorType: "system", ip: ipOf(req), entity: "tenant", entityId: made.tenant.id, action: "tenant.signed_up", newValue: { slug: input.slug, plan: plan.code, trialDays: s.trialDays } });
           return made;
         });
+        await (0, site_stats_1.pushToSalesInbox)(this.db, { email: input.email, name: input.name, company: input.orgName, remark: `Started a free trial on the UBOS website: ${input.name}, organization ${input.slug}` });
         return { slug: r.tenant.slug, trialDays: s.trialDays };
       }
     };
@@ -167354,6 +167728,7 @@ var require_routes = __commonJS({
     var tenant_modules_controller_1 = require_tenant_modules_controller();
     var selfhost_controller_1 = require_selfhost_controller();
     var signup_controller_1 = require_signup_controller();
+    var site_stats_1 = require_site_stats2();
     var payments_controller_1 = require_payments_controller();
     exports2.expressRoutes = [
       hr_controller_1.HrRoutes,
@@ -167367,6 +167742,8 @@ var require_routes = __commonJS({
       signup_controller_1.SignupRoutes,
       signup_controller_1.PlatformBillingRoutes,
       owner_controller_1.OwnerPanelRoutes,
+      site_stats_1.SiteHitRoutes,
+      site_stats_1.SiteOwnerRoutes,
       owner_controller_1.OwnerProfileRoutes,
       tenant_lines_controller_1.TenantLinesRoutes,
       tenant_modules_controller_1.TenantModulesRoutes,
