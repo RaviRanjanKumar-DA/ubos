@@ -20,6 +20,7 @@ import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.contr
 import { encrypt } from '../auth/crypto';
 import { Logger } from '../common/logger';
 import { controller, param, query } from '../http/router';
+import { pushToSalesInbox } from './site-stats';
 
 const Email = z.string().trim().toLowerCase().email().max(160);
 const Slug = z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/, 'Use 3–40 lowercase letters, numbers or dashes');
@@ -85,6 +86,8 @@ export class SignupController {
     await this.db.platform.signupCode.create({ data: { email, codeHash: hash(email, code), expiresAt: new Date(Date.now() + 15 * 60_000), ip: ipOf(req) } });
     await this.mailer.send(email, `${code} is your UBOS sign-up code`, `Your UBOS sign-up code is ${code}. It works for 15 minutes. If you did not ask for it, ignore this email.`);
     await this.captureLead(email, phone, firstVisit);
+    // UBOS's own sales in UBOS: the person also becomes a lead in the owner's organization (if one is chosen).
+    await pushToSalesInbox(this.db, { email, phone, attribution: cleanSignupAttribution(firstVisit), remark: 'Asked for a sign-up code on the UBOS website' });
     return { sent: true };
   }
 
@@ -136,6 +139,7 @@ export class SignupController {
       await appendAudit(tx, { tenantId: made.tenant.id, actorType: 'system', ip: ipOf(req), entity: 'tenant', entityId: made.tenant.id, action: 'tenant.signed_up', newValue: { slug: input.slug, plan: plan.code, trialDays: s.trialDays } });
       return made;
     });
+    await pushToSalesInbox(this.db, { email: input.email, name: input.name, company: input.orgName, remark: `Started a free trial on the UBOS website: ${input.name}, organization ${input.slug}` });
     return { slug: r.tenant.slug, trialDays: s.trialDays };
   }
 }

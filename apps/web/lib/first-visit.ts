@@ -24,6 +24,30 @@ export function firstVisit(): Record<string, string> | undefined {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return v && typeof v === 'object' ? v : undefined; } catch { return undefined; }
 }
 
+let landed = false;
+/**
+ * One page view for the owner panel's website stats. Sent to the UBOS API without cookies (credentials: 'omit') as
+ * text/plain, so no CORS pre-check is needed. Only the path is sent; the referrer and campaign tags only on the first
+ * page of the visit. Nothing is sent when the browser asks not to be tracked (Do Not Track / Global Privacy Control).
+ */
+export function sendSiteHit(path: string) {
+  const api = process.env.NEXT_PUBLIC_API_URL;
+  if (!api || typeof window === 'undefined') return;
+  const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
+  if (nav.doNotTrack === '1' || nav.globalPrivacyControl) return;
+  const body: Record<string, string | number> = { p: path };
+  if (!landed) {
+    landed = true;
+    body.l = 1;
+    if (document.referrer) body.r = document.referrer;
+    const q = new URLSearchParams(location.search);
+    for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'gclid', 'fbclid']) { const v = q.get(k); if (v) body[k] = v.slice(0, 200); }
+  }
+  try {
+    fetch(`${api.replace(/\/$/, '')}/public/track/site/hit`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', keepalive: true, mode: 'cors' }).catch(() => undefined);
+  } catch { /* offline or blocked: nothing to count */ }
+}
+
 /**
  * The workspace tracking script to load on the website, only if it is a UBOS tracking address on the UBOS API
  * (NEXT_PUBLIC_SITE_TRACKING_URL, set at build time: the address or the whole snippet from /app/tracking), so a wrong setting can never load someone else's script.

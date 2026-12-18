@@ -1,6 +1,6 @@
 import { Logger } from '../common/logger';
 import { appendAudit, type PrismaClient } from '@ubos/database';
-import { LIVE_TENANT_STATUSES, RENEWAL_REMINDER_DAYS, billingState, istClock, istInstant, monthDays } from '@ubos/shared';
+import { LIVE_TENANT_STATUSES, RENEWAL_REMINDER_DAYS, SITE_STATS, billingState, istClock, istInstant, monthDays } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { Mailer } from '../auth/mailer';
 import { webBase } from '../modules/connected/providers';
@@ -17,6 +17,7 @@ export async function platformSettings(p: Pick<PrismaClient, 'platformSetting'>)
     sellerName: null, sellerGstin: null, sellerStateCode: null, sellerAddress: null, sellerEmail: null, invoicePrefix: 'UB', razorpayKeyId: null, razorpaySecretEnc: null, razorpayWebhookSecretEnc: null, razorpayApiBase: null,
     sellerTradeName: null, sellerPhone: null, sellerWebsite: null, sellerPan: null, sellerCin: null, bankName: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, upiId: null, invoiceTerms: null,
     ownerDigestEnabled: true, ownerDigestDays: 30, ownerDigestLastDay: null,
+    salesTenantId: null as string | null, salesWorkspaceId: null as string | null, siteSaltDay: null as string | null, siteSaltEnc: null as string | null,
   };
 }
 
@@ -100,6 +101,8 @@ export class BillingLifecycle {
       }
     }
     await this.ownerDigest().catch((e) => this.log.error(`owner digest: ${e instanceof Error ? e.message : e}`));
+    // Website page views (owner Dashboard visitor stats) are kept for SITE_STATS.keepDays.
+    await p.siteHit.deleteMany({ where: { at: { lt: new Date(Date.now() - SITE_STATS.keepDays * 86_400_000) } } }).catch((e) => this.log.error(`website page views clean-up: ${e instanceof Error ? e.message : e}`));
     return done;
   }
 

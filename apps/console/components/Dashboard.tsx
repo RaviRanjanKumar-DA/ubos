@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { platformApi, rupees } from '@ubos/ui/api';
 import { Card, Message, Stat } from '@ubos/ui/kit';
 import { barShares, changePct, monthLabel } from '../lib/owner';
+import { WebsiteStats } from './WebsiteStats';
 
 interface Dash {
   today: string;
@@ -46,6 +47,8 @@ export function Dashboard({ go }: { go: (view: 'licences' | 'orders') => void })
         <Stat label="Renewals in 30 days" value={rupees(d.renewals.due30.valuePaise)} note={`${d.renewals.due30.count} organizations · ${d.renewals.due7.count} within 7 days`} />
         <Stat label="Waiting for payment" value={rupees(d.pending.totalPaise)} note={<button className="link-btn small" onClick={() => go('orders')}>{d.pending.count} {d.pending.count === 1 ? 'order' : 'orders'}</button>} />
       </div>
+
+      <WebsiteStats />
 
       <Card title="Sales by month (before GST)">
         <div className="flex h-44 items-end gap-[2px]" role="img" aria-label="Monthly sales for the last 12 months">

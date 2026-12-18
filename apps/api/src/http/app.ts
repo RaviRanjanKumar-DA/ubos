@@ -50,7 +50,7 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
 
   // Website page views arrive as text/plain (navigator.sendBeacon) so browsers send them without a CORS check;
   // read them here, small, as a string. JSON bodies still go through the normal parser.
-  // Landing page heatmap beacons (7.1) arrive the same way.
+  // Landing page heatmap beacons (7.1) arrive the same way, and the UBOS website's own page views (/public/track/site).
   app.use(['/public/track', '/public/lp'], (req: Request, res: Response, next: NextFunction) => {
     if (req.method !== 'POST' || !/^text\/plain/i.test(String(req.headers['content-type'] ?? ''))) return next();
     let data = '';
