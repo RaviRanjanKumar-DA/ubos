@@ -104,8 +104,8 @@ const NAV: NavGroup[] = [
     { href: '/app/inventory', label: 'Inventory', icon: 'integrations', perm: 'inventory.view', feature: 'module.inventory' },
   ] },
   { id: 'people', title: 'HR & Payroll', feature: 'module.hrms', items: [
-    { href: '/app/me/attendance', label: 'My attendance', icon: 'clock', perm: '' },
-    { href: '/app/my-payslips', label: 'My payslips', icon: 'receipt', perm: '' },
+    { href: '/app/me/attendance', label: 'My attendance', icon: 'clock', perm: '', feature: 'svc.hr_attendance' },
+    { href: '/app/my-payslips', label: 'My payslips', icon: 'receipt', perm: '', feature: 'svc.hr_payroll' },
     { href: '/app/hr', label: 'Employees', icon: 'hr', perm: 'hr.employee.view' },
     { href: '/app/hr/attendance', label: 'Attendance', icon: 'calendar', perm: 'hr.attendance.view' },
     { href: '/app/hr/leave', label: 'Leave', icon: 'checklist', perm: 'hr.leave.approve' },

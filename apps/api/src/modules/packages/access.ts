@@ -215,7 +215,7 @@ export class AccessController {
 }
 
 /** Routes of AccessController (Express). */
-export const AccessRoutes = controller({ prefix: 'api/v1', feature: 'module.crm', create: (get) => new AccessController(get(DbService)) }, (r, c) => {
+export const AccessRoutes = controller({ prefix: 'api/v1', feature: 'svc.access', create: (get) => new AccessController(get(DbService)) }, (r, c) => {
   r.get('access', { perm: VIEW }, (req) => c.list(query(req)));
   r.get('access.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="access.csv"' } }, (req) => c.csv(query(req)));
   r.post('access', { perm: WORK }, (req) => c.grant(req.body));

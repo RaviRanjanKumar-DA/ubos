@@ -4,7 +4,7 @@ import { appendAudit } from '@ubos/database';
 import type { Prisma, PrismaClient, Tx } from '@ubos/database';
 import {
   cleanModulePrices, cleanModuleTiers, LICENCE_MODULE_KEYS, LICENCE_MODULES, MAX_MODULE_PRICE_PAISE, MAX_MODULE_TIER_PCT, MODULE_FEATURES, moduleEntitlements, moduleQuote,
-  modulesOn, normaliseModules, type FeatureKey, type ModulePrices, type ModuleTier,
+  modulesOn, normaliseModules, SERVICE_MODULE, servicesOff, type FeatureKey, type ModulePrices, type ModuleTier,
 } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
@@ -20,8 +20,14 @@ const PricesBody = z.object({
   prices: z.partialRecord(ModuleKey, z.number().int().min(0).max(MAX_MODULE_PRICE_PAISE)),
   tiers: z.array(Tier).max(LICENCE_MODULE_KEYS.length).optional(),
 });
-// null = go back to exactly what the plan includes.
-const ModulesBody = z.object({ modules: z.array(ModuleKey).max(LICENCE_MODULE_KEYS.length).nullable() });
+const ServiceKey = z.enum([...SERVICE_MODULE.keys()] as [string, ...string[]]);
+// modules null = the plan's modules. servicesOff = services switched off inside modules that are on.
+// Both left out / empty = go back to exactly what the plan includes.
+const ModulesBody = z.object({
+  modules: z.array(ModuleKey).max(LICENCE_MODULE_KEYS.length).nullable(),
+  servicesOff: z.array(ServiceKey).max(SERVICE_MODULE.size).optional(),
+  servicesOn: z.array(ServiceKey).max(SERVICE_MODULE.size).optional(), // opt-in services switched on
+});
 
 export async function modulePriceList(p: PTx): Promise<{ prices: ModulePrices; tiers: ModuleTier[] }> {
   const s = await p.platformSetting.findUnique({ where: { id: 'default' }, select: { modulePrices: true, moduleTiers: true } });
@@ -42,7 +48,11 @@ export async function tenantModules(p: PTx, tenantId: string) {
   const features = new Set(planFeatures);
   for (const o of overrides) { if (o.enabled) features.add(o.featureKey); else features.delete(o.featureKey); }
   const custom = overrides.some((o) => MODULE_FEATURES.has(o.featureKey as FeatureKey));
-  return { plan: sub?.plan ?? null, planModules: modulesOn(planFeatures), modules: modulesOn(features), custom };
+  const planModules = modulesOn(planFeatures);
+  const modules = modulesOn(features);
+  // Module prices apply only when the modules differ from the plan; switching services off keeps the plan's price.
+  const priced = custom && modules.join() !== planModules.join();
+  return { plan: sub?.plan ?? null, planModules, modules, servicesOff: servicesOff(features), planServicesOff: servicesOff(planFeatures), custom, priced };
 }
 
 /**
@@ -52,7 +62,7 @@ export async function tenantModules(p: PTx, tenantId: string) {
 export async function tenantMonthlyPaise(p: PTx, tenantId: string | null, fullMonthlyPaise: number) {
   if (!tenantId) return { monthlyPaise: fullMonthlyPaise, modules: null as string[] | null };
   const m = await tenantModules(p, tenantId);
-  if (!m.custom) return { monthlyPaise: fullMonthlyPaise, modules: null };
+  if (!m.priced) return { monthlyPaise: fullMonthlyPaise, modules: null };
   const { prices, tiers } = await modulePriceList(p);
   return { monthlyPaise: moduleQuote(fullMonthlyPaise, m.modules, prices, tiers).monthlyPaise, modules: m.modules };
 }
@@ -97,7 +107,8 @@ export class TenantModulesController {
     const q = moduleQuote(fullMonthlyPaise, m.modules, prices, tiers);
     return {
       plan: m.plan ? { code: m.plan.code, name: m.plan.name } : null, product, custom: m.custom, modules: m.modules, planModules: m.planModules,
-      fullMonthlyPaise, monthlyPaise: m.custom ? q.monthlyPaise : fullMonthlyPaise, comboDiscountPct: m.custom ? q.discountPct : 0, prices, tiers,
+      servicesOff: m.servicesOff, planServicesOff: m.planServicesOff,
+      fullMonthlyPaise, monthlyPaise: m.priced ? q.monthlyPaise : fullMonthlyPaise, comboDiscountPct: m.priced ? q.discountPct : 0, prices, tiers,
     };
   }
 
@@ -110,10 +121,14 @@ export class TenantModulesController {
       const before = await tenantModules(tx, id);
       // Only module features are touched; other per-organization switches stay as they are.
       await tx.tenantEntitlement.deleteMany({ where: { tenantId: id, featureKey: { in: [...MODULE_FEATURES] } } });
-      if (input.modules) await tx.tenantEntitlement.createMany({ data: moduleEntitlements(input.modules).map((e) => ({ tenantId: id, ...e })) });
+      const off = [...new Set(input.servicesOff ?? [])];
+      const optedIn = [...new Set(input.servicesOn ?? [])];
+      const modules = input.modules ?? (off.length || optedIn.length ? before.planModules : null);
+      if (modules) await tx.tenantEntitlement.createMany({ data: moduleEntitlements(modules, off, optedIn).map((e) => ({ tenantId: id, ...e })) });
       const after = await tenantModules(tx, id);
       await this.audit(tx, id, 'tenant', id, 'platform.tenant_modules_updated',
-        { modules: before.modules, custom: before.custom }, { modules: input.modules ? normaliseModules(input.modules) : null, custom: after.custom });
+        { modules: before.modules, servicesOff: before.servicesOff, custom: before.custom },
+        { modules: modules ? normaliseModules(modules) : null, servicesOff: after.servicesOff, custom: after.custom });
       return { modules: after.modules, custom: after.custom };
     }).then(() => this.get(id));
   }

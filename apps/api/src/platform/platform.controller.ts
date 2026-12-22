@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { appendAudit, provisionTenant, slugify } from '@ubos/database';
 import type { Tx } from '@ubos/database';
-import { FEATURES, FeatureKey } from '@ubos/shared';
+import { FEATURES, FeatureKey, withServices } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
@@ -20,6 +20,15 @@ import { applyOrderPaid } from './billing-orders';
 import { controller, param } from '../http/router';
 
 /** Platform staff guard: separate cookies and signing secret, so tenant sessions can never reach these routes. */
+/**
+ * Features saved on a plan. A list with no service (svc.*) at all comes from an older screen or API caller: it gets the
+ * services of its modules, as before services existed. A list that names services is saved as it is.
+ */
+function planFeatures(features: string[]) {
+  const unique = [...new Set(features)];
+  return unique.some((f) => f.startsWith('svc.')) ? unique : withServices(unique);
+}
+
 export class PlatformGuard {
   constructor(private sessions: SessionService, private db: DbService) {}
   async check(req: Request) {
@@ -255,7 +264,7 @@ export class PlatformController {
         data: {
           code: input.code, name: input.name, pricePerUserPaise: input.pricePerUserPaise, maxWorkspaces: input.maxWorkspaces,
           storageGbPerUser: input.storageGbPerUser, aiCreditsPerUser: input.aiCreditsPerUser, recordingRetentionDays: input.recordingRetentionDays, isPublic: input.isPublic,
-          billingPeriods: ['quarterly', 'annual'], features: { create: [...new Set(input.features)].map((featureKey) => ({ featureKey })) },
+          billingPeriods: ['quarterly', 'annual'], features: { create: planFeatures(input.features).map((featureKey) => ({ featureKey })) },
         },
       });
       if (input.sellAsLicence) {
@@ -285,7 +294,7 @@ export class PlatformController {
       const plan = await tx.plan.update({ where: { code }, data });
       if (features) {
         await tx.planFeature.deleteMany({ where: { planId: old.id } });
-        await tx.planFeature.createMany({ data: [...new Set(features)].map((featureKey) => ({ planId: old.id, featureKey })) });
+        await tx.planFeature.createMany({ data: planFeatures(features).map((featureKey) => ({ planId: old.id, featureKey })) });
       }
       await this.platformAudit(tx, 'plan', old.id, 'platform.plan_updated',
         { name: old.name, pricePerUserPaise: old.pricePerUserPaise, maxWorkspaces: old.maxWorkspaces, isPublic: old.isPublic, features: old.features.map((f) => f.featureKey) },

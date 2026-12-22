@@ -148,7 +148,7 @@ export class AccountingController {
 }
 
 /** Routes of AccountingController (Express). */
-export const AccountingRoutes = controller({ prefix: 'api/v1/accounting', feature: 'module.finance', create: (get) => new AccountingController(get(DbService), get(AccountingService), get(JwtService)) }, (r, c) => {
+export const AccountingRoutes = controller({ prefix: 'api/v1/accounting', feature: 'svc.accounting', create: (get) => new AccountingController(get(DbService), get(AccountingService), get(JwtService)) }, (r, c) => {
   r.get('', { perm: PERM, minScope: 'ORGANIZATION' }, () => c.overview());
   r.put('tally', { perm: PERM, minScope: 'ORGANIZATION' }, (req) => c.saveTally(req.body));
   r.post('tally/test', { perm: PERM, minScope: 'ORGANIZATION', status: 200 }, () => c.testTally());

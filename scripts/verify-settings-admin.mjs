@@ -324,7 +324,7 @@ const abcCat = (await call('/api/v1/billing/catalog', { token: abc, tenant: 'abc
 const proLic = abcCat.licences.find((l) => l.code === 'pro_test');
 check('a new plan can go on sale on the Billing page with its annual discount', proLic?.monthlyPaise === 129_900 && proLic.annualPaise === Math.round(129_900 * 12 * 0.85), proLic);
 const plansList = (await call('/platform/v1/plans', { token: owner, tenant: null })).body;
-check('plans list shows modules and how many organizations use each', plansList.find((x) => x.code === 'pro_test')?.features.length === 3 && typeof plansList.find((x) => x.code === 'growth')?.organizations === 'number', plansList.map((x) => [x.code, x.organizations]));
+check('plans list shows modules (with the services of a module a plan has) and how many organizations use each', (() => { const f = plansList.find((x) => x.code === 'pro_test')?.features.map((x) => x.featureKey) ?? []; return ['module.crm', 'module.workspaces', 'module.whatsapp', 'svc.orders'].every((k) => f.includes(k)) && !f.includes('module.telephony'); })() && typeof plansList.find((x) => x.code === 'growth')?.organizations === 'number', plansList.map((x) => [x.code, x.organizations]));
 const noModules = await call('/platform/v1/plans/pro_test', { token: owner, tenant: null, method: 'PATCH', body: { features: [] } });
 check('a plan needs at least one module', noModules.status === 400, noModules.status);
 const tooSmall = await call('/platform/v1/plans/growth', { token: owner, tenant: null, method: 'PATCH', body: { maxWorkspaces: 1 } });
