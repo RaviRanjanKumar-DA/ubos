@@ -118,7 +118,7 @@ const SPECIFIC: Record<string, SetupDef> = {
     fields: [workspaceField], webhook: true,
   },
   callerdesk: {
-    steps: ['In CallerDesk, open Settings → API and copy the auth code.', 'Paste it below with your CallerDesk number.', 'Copy the webhook URL into CallerDesk → Webhook so calls, missed calls and recordings land on leads.'],
+    steps: ['No CallerDesk account? Ask UBOS about UBOS Calling: calls work without one. Otherwise, in CallerDesk open Settings → API and copy the auth code.', 'Paste it below with your CallerDesk number.', 'Copy the webhook URL into CallerDesk → Webhook so calls, missed calls and recordings land on leads.'],
     fields: [key('CallerDesk auth code'), { key: 'callerId', label: 'CallerDesk number', type: 'text', required: true }, { key: 'apiBase', label: 'API address', type: 'url', placeholder: 'https://app.callerdesk.io/api', help: 'Leave empty for CallerDesk’s usual address.' }, { ...workspaceField, label: 'Business line for calls from unknown numbers', required: false }, { key: 'voicemailDropUrl', label: 'Voicemail drop address (optional)', type: 'url', help: 'Your provider’s API address for playing a recorded message to a number, with {to}, {audio}, {callerid} and {key} where the values go.' }, { key: 'voicemailAudio', label: 'Recorded message link (optional)', type: 'url', help: 'An MP3 your provider can play, e.g. “Sorry we missed you, we will call back”.' }, ...DIAL_FIELDS], webhook: true,
   },
   exotel: {

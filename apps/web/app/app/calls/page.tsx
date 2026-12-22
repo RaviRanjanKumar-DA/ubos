@@ -3,11 +3,13 @@
 import { askConfirm } from '@/components/Dialogs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { MANAGED_CALLING } from '@ubos/shared';
 import { api, ApiError } from '@/lib/api';
 import { istDay, istDayStart } from '@/lib/ist';
 import { useShell } from '@/components/AppShell';
 import { useLive } from '@/lib/live';
 import { CHANNEL, dur, RecordingPlayer } from '@/components/calls/Player';
+import { ManagedCalling } from '@/components/calls/ManagedCalling';
 import { CoachingDialog } from '@/components/calls/Coaching';
 import { CallSummaryView, SummarizeDialog } from '@/components/ai/CallSummary';
 
@@ -71,6 +73,7 @@ export default function CallsPage() {
         </div>
         {fresh > 0 && <span className="badge ok" title="The list refreshed with new calls">● Live</span>}
       </div>
+      <ManagedCalling />
       <div className="dash-tabs" role="tablist">
         {([['log', 'Call log'], ['unmatched', 'Unknown numbers'], ['phones', 'Phones']] as [Tab, string][]).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`dash-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>
@@ -99,7 +102,7 @@ export default function CallsPage() {
                         <td>{r.leadId ? <Link href={`/app/leads/${r.leadId}`}><b>{r.customerName ?? 'Lead'}</b></Link> : <b>{r.phone}</b>}<div className="small muted">{r.leadId ? r.phone : 'Not in UBOS yet'}</div></td>
                         <td className="small">{r.userName ?? '—'}</td>
                         <td className="small">{CHANNEL[r.channel] ?? r.channel}{r.provider ? ` · ${r.provider}` : ''}</td>
-                        <td className="small">{r.answered ? dur(r.talkSec) : r.isVoicemail ? <span className="badge warn">Voicemail</span> : <span style={{ color: 'var(--bad)' }}>Missed / no answer</span>}{!r.answered && r.direction === 'outbound' && r.channel === 'cloud' && r.leadId && (r.voicemailDroppedAt ? <div className="muted">Voicemail left</div> : can('crm.lead.update') && <div><button className="link-btn small" onClick={async () => { try { await api(`/api/v1/calls/${r.id}/voicemail-drop`, { method: 'POST' }); setMsg({ type: 'notice', text: 'Recorded voicemail sent.' }); load(); } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); } }}>Leave voicemail</button></div>)}</td>
+                        <td className="small">{r.answered ? dur(r.talkSec) : r.isVoicemail ? <span className="badge warn">Voicemail</span> : <span style={{ color: 'var(--bad)' }}>Missed / no answer</span>}{!r.answered && r.direction === 'outbound' && r.channel === 'cloud' && r.provider !== MANAGED_CALLING && r.leadId && (r.voicemailDroppedAt ? <div className="muted">Voicemail left</div> : can('crm.lead.update') && <div><button className="link-btn small" onClick={async () => { try { await api(`/api/v1/calls/${r.id}/voicemail-drop`, { method: 'POST' }); setMsg({ type: 'notice', text: 'Recorded voicemail sent.' }); load(); } catch (e) { setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); } }}>Leave voicemail</button></div>)}</td>
                         <td className="small">{r.dispositionLabel ?? '—'}{r.remark && <div className="muted" style={{ maxWidth: 260 }}>{r.remark}</div>}{r.aiSummary && <CallSummaryView summary={r.aiSummary} sentiment={r.aiSentiment ?? null} nextSteps={r.aiNextSteps ?? []} />}{aiOn && r.leadId && can('crm.lead.update') && (r.answered || r.hasTranscript) && <div><button className="link-btn small" onClick={() => setSumm({ id: r.id, title: r.customerName ?? r.phone ?? 'this caller', hasTranscript: !!r.hasTranscript })}>{r.aiSummary ? 'Summarize again' : '✨ Summarize'}</button></div>}</td>
                         <td>{r.canListen ? <RecordingPlayer callId={r.id} /> : <span className="small muted">{r.recording === 'uploading' ? 'Uploading…' : r.recording === 'deleted' ? 'Deleted (retention)' : r.recording === 'none' ? '—' : 'No access'}</span>}{r.canComment && <button className="link-btn small coach-open" onClick={() => setCoach({ id: r.id, title: r.customerName ?? r.phone ?? 'this call', canListen: r.canListen })}>{r.comments ? `Comments (${r.comments})` : 'Comment'}</button>}</td>
                         {tab === 'unmatched' && <td><LinkCall call={r} onDone={(t) => { setMsg({ type: 'notice', text: t }); load(); }} onError={(t) => setMsg({ type: 'error', text: t })} /></td>}

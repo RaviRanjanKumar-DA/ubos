@@ -2,7 +2,7 @@ import { activity } from '../../common/lead-ops';
 import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { normalizeMobile } from '@ubos/shared';
+import { MANAGED_CALLING, MANAGED_CALLING_NAME, normalizeMobile } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
@@ -15,7 +15,9 @@ import { randomCode, sha256 } from '../../auth/crypto';
 import { readConfig } from '../integration-runtime';
 import { attachToLead } from './call-pipeline';
 import { CALL_PROVIDERS, CallingService } from './calling.service';
+import { rememberCloudDial } from './cloud-dials';
 import { dialerFor } from './dialers';
+import { managedDial, managedLine, managedStatus } from './managed-calling';
 import { controller, param, query, type EventStream } from '../../http/router';
 
 const ListQuery = z.object({
@@ -175,11 +177,14 @@ export class CallsController {
     // Which cloud connection: the one asked for, else the one marked "use for the Call button", else the one
     // whose business line is the lead's, else the most recently activated one that has all its settings.
     const ready = clouds.filter((c) => !c.dialer.missing(c.cfg));
-    const cloud = input.provider
+    // Without an account of their own that is ready, people call through UBOS Calling when the owner gave it to them.
+    const wantsManaged = input.provider === MANAGED_CALLING || (!input.provider && !ready.length);
+    const managed = wantsManaged && a.features.has('module.telephony') ? await managedLine(this.db.platform, tenantId()) : null;
+    const cloud = managed ? null : input.provider
       ? clouds.find((c) => c.key === input.provider) ?? null
       : ready.find((c) => c.cfg.values.dialDefault === 'yes') ?? ready.find((c) => c.cfg.values.businessLine === lead.workspaceId) ?? ready[0] ?? clouds[0] ?? null;
-    if (input.provider && !cloud) throw new BadRequestException({ code: 'NO_CLOUD', message: `${input.provider} is not connected for calling (Automation & Apps → Integrations)` });
-    const via = input.provider ? 'cloud' : input.via ?? (device ? 'phone' : cloud ? 'cloud' : null);
+    if (input.provider && !cloud && !managed) throw new BadRequestException({ code: 'NO_CLOUD', message: `${input.provider} is not connected for calling (Automation & Apps → Integrations)` });
+    const via = input.provider ? 'cloud' : input.via ?? (device ? 'phone' : cloud || managed ? 'cloud' : null);
     if (via === 'phone') {
       if (!device) throw new BadRequestException({ code: 'NO_PHONE', message: 'Pair your phone first (My Security → My phone)' });
       const r = await this.db.tenant(async (tx) => {
@@ -189,6 +194,14 @@ export class CallsController {
       live.publish(tenantId(), { type: 'dial.requested', leadId: lead.id, userId: a.userId });
       return { via: 'phone', requestId: r.id, message: `Your phone (${device.name}) will dial ${lead.customer.name}` };
     }
+    if (via === 'cloud' && managed) {
+      const agent = normalizeMobile(me.mobile);
+      if (!agent) throw new BadRequestException({ code: 'NO_AGENT_NUMBER', message: `Add your mobile number to your user profile — ${MANAGED_CALLING_NAME} rings it first` });
+      const customer = normalizeMobile(lead.customer.mobile)!;
+      const ref = await managedDial(this.db.platform, managed, { tenantId: tenantId(), userId: a.userId, agent, customer });
+      await this.placed(lead, MANAGED_CALLING, ref, agent, customer);
+      return { via: 'cloud', provider: MANAGED_CALLING, message: `${MANAGED_CALLING_NAME} is ringing your phone; ${lead.customer.name} is connected when you answer` };
+    }
     if (via === 'cloud') {
       if (!cloud) throw new BadRequestException({ code: 'NO_CLOUD', message: 'Cloud calling is not set up — connect a calling provider in Automation & Apps → Integrations' });
       const missing = cloud.dialer.missing(cloud.cfg);
@@ -197,12 +210,23 @@ export class CallsController {
       if (!agent) throw new BadRequestException({ code: 'NO_AGENT_NUMBER', message: `Add your mobile number to your user profile — ${cloud.dialer.name} rings it first` });
       const customer = normalizeMobile(lead.customer.mobile)!;
       const webhookUrl = cloud.cfg.webhookToken ? `${(process.env.API_PUBLIC_URL ?? 'http://localhost:4000').replace(/\/$/, '')}/hooks/${ctx().tenant!.slug}/${cloud.key}/${cloud.cfg.webhookToken}` : null;
-      await cloud.dialer.dial(cloud.cfg, { agent, customer, webhookUrl });
-      await this.db.tenant((tx) => this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'lead', entityId: lead.id, action: 'call.click_to_call', newValue: { provider: cloud.key } }));
+      const ref = await cloud.dialer.dial(cloud.cfg, { agent, customer, webhookUrl });
+      await this.placed(lead, cloud.key, ref || null, agent, customer);
       return { via: 'cloud', provider: cloud.key, message: `${cloud.dialer.name} is ringing your phone; ${lead.customer.name} is connected when you answer` };
     }
     throw new BadRequestException({ code: 'NO_CALLING', message: 'Pair your phone (My Security → My phone) or connect a calling provider (Automation & Apps → Integrations) to call from UBOS' });
   }
+
+  /** After the provider took a click-to-call: remembered for its call report, and audited. */
+  private placed(lead: { id: string; workspaceId: string }, provider: string, ref: string | null, agent: string, customer: string) {
+    return this.db.tenant(async (tx) => {
+      await rememberCloudDial(tx, { tenantId: tenantId(), provider, ref, agent, customer, userId: auth().userId, leadId: lead.id });
+      await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'lead', entityId: lead.id, action: 'call.click_to_call', newValue: { provider } });
+    });
+  }
+
+  /** UBOS Calling for this organization: numbers and this month's minutes, when the owner switched it on. */
+  managed() { return managedStatus(this.db, tenantId()); }
 
   // ── Phones ──
 
@@ -263,6 +287,7 @@ export class CallsController {
 /** Routes of CallsController (Express). */
 export const CallsRoutes = controller({ prefix: 'api/v1', feature: 'module.followups', create: (get) => new CallsController(get(DbService), get(CallingService)) }, (r, c) => {
   r.get('calls', { perm: 'crm.lead.view' }, (req) => c.list(query(req)));
+  r.get('calls/managed', { perm: 'crm.lead.view' }, () => c.managed());
   r.get('calls/:id/recording', { perm: 'crm.call.recording', manual: true }, (req, res) => c.recording(param(req, 'id'), res, query(req, 'as')));
   r.get('calls/:id/comments', { perm: 'crm.call.recording' }, (req) => c.comments(param(req, 'id')));
   r.post('calls/:id/comments', { perm: 'crm.call.recording' }, (req) => c.addComment(param(req, 'id'), req.body));

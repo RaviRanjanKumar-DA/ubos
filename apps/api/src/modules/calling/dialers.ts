@@ -21,7 +21,8 @@ export interface Dialer {
   name: string;
   /** Missing settings that stop this connection from dialing, or null when it can dial. */
   missing(cfg: IntegrationConfig): string | null;
-  dial(cfg: IntegrationConfig, req: DialRequest): Promise<void>;
+  /** Places the call; gives the provider's id for the request when it returns one that its call report repeats. */
+  dial(cfg: IntegrationConfig, req: DialRequest): Promise<string | null | void>;
 }
 
 const local10 = (e164: string) => e164.replace(/^\+91/, '');
@@ -38,17 +39,24 @@ async function send(name: string, url: string, init: RequestInit, refused = /"ty
     .catch((e) => { throw new HttpException({ code: 'PROVIDER_UNREACHABLE', message: `${name} could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
   const text = await res.text();
   if (!res.ok || refused.test(text)) throw new HttpException({ code: 'PROVIDER_REFUSED', message: `${name} refused the call: ${text.slice(0, 200) || `HTTP ${res.status}`}` }, 502);
+  return text;
+}
+
+/** CallerDesk's id for a click-to-call request ("campid"), which it repeats in the call report. */
+export function callerdeskRef(text: string): string | null {
+  const id = text.match(/"camp(?:aign)?_?id"\s*:\s*"?([A-Za-z0-9_.-]{1,60})/i)?.[1];
+  return id && !/^(0|null)$/i.test(id) ? id : null;
 }
 
 // ── Built-in providers ──
 
-const callerdesk: Dialer = {
+export const callerdesk: Dialer = {
   name: 'CallerDesk',
   missing: (cfg) => need(cfg, [['apiKey', 'the auth code'], ['callerId', 'the CallerDesk number']]),
   async dial(cfg, { agent, customer }) {
     const base = (cfg.values.apiBase || 'https://app.callerdesk.io/api').replace(/\/$/, '');
     const q = new URLSearchParams({ calling_party_a: local10(agent), calling_party_b: local10(customer), deskphone: cfg.values.callerId, authcode: cfg.values.apiKey, call_from_did: '1' });
-    await send('CallerDesk', `${base}/click_to_call_v2?${q}`, {}, /"type"\s*:\s*"error"|invalid|fail/i);
+    return callerdeskRef(await send('CallerDesk', `${base}/click_to_call_v2?${q}`, {}, /"type"\s*:\s*"error"|invalid|fail/i));
   },
 };
 
