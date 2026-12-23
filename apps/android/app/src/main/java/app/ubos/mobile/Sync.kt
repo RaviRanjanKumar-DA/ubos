@@ -14,7 +14,7 @@ import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val APP_VERSION = "0.4.2"
+const val APP_VERSION = "0.5.0"
 
 private data class Recording(val uri: android.net.Uri, val size: Long, val mime: String, val mark: String)
 
@@ -98,6 +98,7 @@ class Sync(private val ctx: Context) {
             if (batch.isEmpty()) break
             val arr = JSONArray().also { a -> batch.forEach { a.put(queue.toJson(it)) } }
             val res = Api.json(store.server, "/mobile/v1/calls", "POST", t, JSONObject().put("calls", arr).put("pending", queue.waitingCount())).getJSONArray("results")
+            if (res.length() == 0) break // the server answered for none of them: the next pass tries again
             for (i in 0 until res.length()) {
                 val r = res.getJSONObject(i)
                 val id = r.getString("externalId")
@@ -173,11 +174,12 @@ class Sync(private val ctx: Context) {
 
     fun heartbeat() = authed { t -> Api.json(store.server, "/mobile/v1/heartbeat", "POST", t, JSONObject().put("appVersion", APP_VERSION).put("pending", queue.waitingCount())) }
 
-    /** One full pass, used by the background job. */
-    fun all(): JSONArray {
+    /** One full pass, used by the background job and the open app. `news` is called as soon as the leads are here, before any uploads. */
+    fun all(news: () -> Unit = {}): JSONArray {
         // The call log is read first, so calls are kept and outcomes asked for even with no network.
         capture()
         val dial = down()
+        news()
         Reminders.plan(ctx)
         capture()
         flush()

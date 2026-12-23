@@ -1,9 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Ubos" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">#0F5C4C</item>
-        <item name="android:colorAccent">#0F5C4C</item>
-        <item name="android:statusBarColor">#0F5C4C</item>
-        <item name="android:windowBackground">#F7F4EE</item>
+        <item name="android:colorPrimary">@color/ubos_green</item>
+        <item name="android:colorAccent">@color/ubos_green</item>
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/ubos_page</item>
+    </style>
+    <!-- A panel that slides up from the bottom (Sheet in Ui.kt); the app behind it is dimmed. -->
+    <style name="Sheet" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:colorAccent">@color/ubos_green</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:windowAnimationStyle">@style/SheetMotion</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+    <style name="SheetMotion">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
     </style>
 </resources>

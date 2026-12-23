@@ -31,7 +31,12 @@ object Api {
     }
 
     /** GET for endpoints that answer with a list. */
-    fun array(server: String, path: String, token: String?): JSONArray {
+    fun array(server: String, path: String, token: String?): JSONArray = again { arrayOnce(server, path, token) }
+
+    /** Mobile networks drop a request now and then. Reading is safe to repeat, so it is tried once more; sending is not. */
+    private fun <T> again(fn: () -> T): T = try { fn() } catch (_: java.io.IOException) { Thread.sleep(700); fn() }
+
+    private fun arrayOnce(server: String, path: String, token: String?): JSONArray {
         val c = open(server.trimEnd('/') + path, "GET", token)
         try { val t = text(c); return try { JSONArray(t) } catch (_: Exception) { JSONArray() } } finally { c.disconnect() }
     }
@@ -59,7 +64,10 @@ object Api {
         } finally { c.disconnect() }
     }
 
-    fun json(server: String, path: String, method: String, token: String?, body: JSONObject? = null): JSONObject {
+    fun json(server: String, path: String, method: String, token: String?, body: JSONObject? = null): JSONObject =
+        if (method == "GET") again { jsonOnce(server, path, method, token, body) } else jsonOnce(server, path, method, token, body)
+
+    private fun jsonOnce(server: String, path: String, method: String, token: String?, body: JSONObject?): JSONObject {
         val c = open(server.trimEnd('/') + path, method, token)
         try {
             if (body != null) {

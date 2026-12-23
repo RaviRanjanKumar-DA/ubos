@@ -37,9 +37,14 @@ def find(text, exact=True):
     return next((n for n in nodes() if (n.get('text') == text or n.get('content-desc') == text if exact else text in n.get('text', ''))), None)
 
 
-def tap(text, exact=True, tries=8, scroll=False):
+def box(text):
+    """The text box with this name or this text in it (its name also stands above it as plain text)."""
+    return next((n for n in nodes() if n.get('class', '').endswith('EditText') and text in (n.get('text'), n.get('content-desc'))), None)
+
+
+def tap(text, exact=True, tries=8, scroll=False, look=find):
     for _ in range(tries):
-        n = find(text, exact)
+        n = look(text, exact) if look is find else look(text)
         if n is not None:
             a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
             adb('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2)); time.sleep(1.5)
@@ -51,7 +56,7 @@ def tap(text, exact=True, tries=8, scroll=False):
 
 
 def fill(old, new):
-    tap(old)
+    tap(old, look=box)
     adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
     adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 30))
     adb('shell', 'input', 'text', new)
@@ -81,11 +86,11 @@ fill('6-digit pairing code', api('/api/v1/devices/pair-code', rm, {})['code'])
 tap('Connect'); time.sleep(8)
 shot('02-home')
 tap('Leads'); shot('03-leads')
-tap('All mine'); shot('04-leads-all')
+tap('All mine', exact=False); shot('04-leads-all')
 tap('Follow-ups'); shot('05-follow-ups')
 tap('Calls'); time.sleep(3); shot('06-calls')
 tap('More'); shot('07-more')
-tap('+ Lead'); shot('08-add-lead')
+tap('Add a lead'); shot('08-add-lead')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
 
 # A notification from UBOS while the app is on screen (its own sync brings it: no Firebase here).
@@ -97,6 +102,8 @@ adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3)
 shot('09-notification')
 tap('Send the Vastu plan today', exact=False); time.sleep(4)
 shot('10-lead-from-notification')
+tap('Calls and history'); shot('11-lead-history')
+tap('Remark'); time.sleep(2); shot('12-remark')
 
 crash = [l for l in adb('logcat', '-d', '-s', 'AndroidRuntime:E').splitlines() if 'AndroidRuntime' in l]
 if crash:

@@ -13,12 +13,33 @@ object Phones {
     fun externalId(deviceId: String, callLogId: Long, startedAt: Long) = "$deviceId:$callLogId:$startedAt"
 }
 
+/** How codes, lengths and money are written for people. */
+object Words {
+    fun pretty(code: String) = code.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    fun duration(sec: Int): String = if (sec >= 3600) "${sec / 3600}h ${sec % 3600 / 60}m" else if (sec >= 60) "${sec / 60}m ${sec % 60}s" else "${sec}s"
+
+    /** Rupees the Indian way: ₹2,50,000. */
+    fun rupees(v: Double): String = (if (v < 0) "-₹" else "₹") + Math.abs(v).let { a -> val whole = a.toLong().toString(); val head = whole.dropLast(3); (if (head.isEmpty()) "" else head.reversed().chunked(2).joinToString(",").reversed() + ",") + whole.takeLast(3) + (Math.round((a - a.toLong()) * 100).let { p -> if (p in 1..99) ".%02d".format(p) else "" }) }
+
+    /** "2m 10s · Interested", or for a call nobody answered only what was noted: "Switched off". */
+    fun result(talk: Int, answered: Boolean, disposition: String?): String = if (answered) duration(talk) + (disposition?.let { " · " + pretty(it) } ?: "") else disposition?.let(::pretty) ?: "Not answered"
+}
+
 /** UBOS shows every date in IST, whatever the phone is set to. */
 object Ist {
     val zone: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
     private fun fmt(p: String) = SimpleDateFormat(p, Locale("en", "IN")).apply { timeZone = zone }
     fun dateTime(ms: Long): String = fmt("d MMM, h:mm a").format(Date(ms))
+    fun date(ms: Long): String = fmt("d MMM").format(Date(ms))
     fun time(ms: Long): String = fmt("h:mm a").format(Date(ms))
+    /** "Today, 5:10 pm", "Tomorrow, 11:00 am", "Yesterday, 4:31 pm", else the date. */
+    fun near(ms: Long, now: Long): String = when (days(now, ms)) { 0L -> "Today, " + time(ms); 1L -> "Tomorrow, " + time(ms); -1L -> "Yesterday, " + time(ms); else -> dateTime(ms) }
+    fun dayName(ms: Long, now: Long): String = when (days(now, ms)) { 0L -> "Today"; -1L -> "Yesterday"; else -> fmt("EEE, d MMM").format(Date(ms)) }
+    /** How long a follow-up has been waiting: "25 min late", "3 h late", "2 days late". */
+    fun late(ms: Long, now: Long): String { val min = (now - ms) / 60_000; return if (min < 60) "${maxOf(min, 1)} min late" else if (min < 1440) "${min / 60} h late" else (min / 1440).let { if (it == 1L) "1 day late" else "$it days late" } }
+    /** Calendar days in IST from one moment to another. */
+    private fun days(from: Long, to: Long): Long { val off = zone.rawOffset; return Math.floorDiv(to + off, 86_400_000L) - Math.floorDiv(from + off, 86_400_000L) }
+    fun weekday(ms: Long): String = fmt("EEE").format(Date(ms))
     fun day(ms: Long): String = fmt("yyyy-MM-dd").format(Date(ms))
     fun iso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
     fun parse(iso: String?): Long? {

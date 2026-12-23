@@ -12,7 +12,14 @@ data class QCall(
 )
 
 /** Calls waiting to reach UBOS. Survives restarts; a call stays here until the server has confirmed it. */
-class Queue(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db", null, 1) {
+class Queue private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db", null, 1) {
+    companion object {
+        @Volatile private var one: Queue? = null
+        /** One open database for the whole app, so the screens and the background sync never lock each other out. */
+        operator fun invoke(ctx: Context): Queue = one ?: synchronized(this) { one ?: Queue(ctx.applicationContext).also { one = it } }
+    }
+
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE calls (externalId TEXT PRIMARY KEY, leadId TEXT, number TEXT NOT NULL, direction TEXT NOT NULL, startedAt INTEGER NOT NULL, talkSec INTEGER NOT NULL, answered INTEGER NOT NULL, disposition TEXT, remark TEXT, followUpAt INTEGER, updatedAt INTEGER, needsOutcome INTEGER NOT NULL DEFAULT 0, synced INTEGER NOT NULL DEFAULT 0, error TEXT, recState TEXT)")
         db.execSQL("CREATE INDEX calls_synced ON calls(synced, startedAt)")

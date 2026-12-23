@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- UBOS brand (Signal Wave logo) -->
+    <!-- UBOS brand (Signal Wave logo). The app's other colours are in Ui.kt. -->
     <color name="ic_launcher_background">#0F5C4C</color>
     <color name="ubos_green">#0F5C4C</color>
     <color name="ubos_saffron">#E8891C</color>
+    <color name="ubos_page">#F4F7F5</color>
 </resources>

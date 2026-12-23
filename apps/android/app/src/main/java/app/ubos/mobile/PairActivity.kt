@@ -5,16 +5,14 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
-import android.view.Gravity
-import android.widget.ScrollView
+import app.ubos.mobile.Ui.bottomBar
 import app.ubos.mobile.Ui.column
-import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.gap
-import app.ubos.mobile.Ui.input
 import app.ubos.mobile.Ui.label
 import app.ubos.mobile.Ui.primary
-import app.ubos.mobile.Ui.round
+import app.ubos.mobile.Ui.scroll
 import app.ubos.mobile.Ui.show
+import app.ubos.mobile.Ui.topBar
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
@@ -23,23 +21,21 @@ class PairActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val store = Store(this)
-        val box = column(24)
-        box.gravity = Gravity.CENTER_HORIZONTAL
-        val brand = label("U", 26f, android.graphics.Color.WHITE, true).apply { gravity = Gravity.CENTER; background = round(Ui.brand, 14) }
-        box.addView(brand, Ui.lp(dp(56), dp(56)))
-        box.addView(gap(label("Connect this phone", 22f, Ui.ink, true).apply { gravity = Gravity.CENTER }, 14))
-        box.addView(gap(label("In UBOS on your computer, open Calls, then My phone, and create a pairing code.", 14f, Ui.muted).apply { gravity = Gravity.CENTER }, 6))
-        val server = input("Server address", InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT).apply { setText(store.server.ifEmpty { Api.LIVE }) }
-        val org = input("Organization code").apply { setText(store.org); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
-        val code = input("6-digit pairing code", InputType.TYPE_CLASS_NUMBER)
-        val err = label("", 14f, Ui.bad).apply { gravity = Gravity.CENTER }
-        box.addView(gap(server, 20)); box.addView(gap(org, 10)); box.addView(gap(code, 10)); box.addView(gap(err, 10))
-        lateinit var go: android.widget.Button
+        val box = column(20)
+        box.addView(label("In UBOS on your computer, open Calls, then My phone, and create a pairing code. Type it here.", 15f, Ui.muted).apply { setLineSpacing(0f, 1.15f) })
+        val server = Field(this, "Server address", InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT, text = store.server.ifEmpty { Api.LIVE })
+        val org = Field(this, "Organization code", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, text = store.org)
+        val code = Field(this, "6-digit pairing code", InputType.TYPE_CLASS_NUMBER)
+        val err = label("", 14f, Ui.bad)
+        box.addView(gap(server, 20)); box.addView(gap(org, 14)); box.addView(gap(code, 14)); box.addView(gap(err, 12))
+        lateinit var go: Btn
         go = primary("Connect") {
             err.text = ""
-            val s = server.text.toString().trim(); val o = org.text.toString().trim().lowercase(); val c = code.text.toString().trim()
-            if (s.length < 10 || o.length < 2 || c.length != 6) { err.text = "Fill in all three boxes."; return@primary }
-            go.isEnabled = false; go.text = "Connecting…"
+            val s = server.value; val o = org.value.lowercase(); val c = code.value
+            if (s.length < 10) { server.error("Enter the server address."); return@primary }
+            if (o.length < 2) { org.error("Enter your organization code."); return@primary }
+            if (c.length != 6) { code.error("Enter the 6 digits."); return@primary }
+            go.busy = true
             thread {
                 try {
                     val r = Api.json(s, "/mobile/v1/pair", "POST", null, JSONObject().put("org", o).put("code", c).put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}".take(60)).put("platform", "android").put("appVersion", APP_VERSION))
@@ -52,11 +48,10 @@ class PairActivity : Activity() {
                     SyncJob.schedule(this)
                     runOnUiThread { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)); finish() }
                 } catch (e: Exception) {
-                    runOnUiThread { err.text = if (e is ApiError) e.message else "Could not reach the server. Check the address and your internet."; go.isEnabled = true; go.text = "Connect" }
+                    runOnUiThread { err.text = if (e is ApiError) e.message else "Could not reach the server. Check the address and your internet."; go.busy = false }
                 }
             }
         }
-        box.addView(gap(go, 8))
-        show(ScrollView(this).apply { isFillViewport = true; addView(box) })
+        show(topBar("Connect this phone"), scroll(box), bottomBar(go))
     }
 }
