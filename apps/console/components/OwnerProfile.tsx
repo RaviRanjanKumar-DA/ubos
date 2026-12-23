@@ -14,7 +14,7 @@ const errText = (x: unknown) => {
 };
 
 /** My profile: name and email, password, two-factor sign-in (authenticator app) and signed-in devices. */
-export function OwnerProfile({ onName }: { onName: (name: string) => void }) {
+export function OwnerProfile({ tab, onName }: { tab: string; onName: (name: string) => void }) {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(() => platformApi<Me>('/platform/v1/me').then((m) => { setMe(m); onName(m.name); }).catch((e) => setError(e.message)), [onName]);
@@ -22,11 +22,10 @@ export function OwnerProfile({ onName }: { onName: (name: string) => void }) {
   if (error) return <Message kind="error">{error}</Message>;
   if (!me) return <p className="muted">Loading…</p>;
   return (
-    <div className="flex max-w-[760px] flex-col gap-4">
-      <ProfileForm me={me} onSaved={load} />
-      <TwoFactor me={me} onChanged={load} />
-      <PasswordForm />
-      <Devices />
+    <div className="flex max-w-4xl flex-col gap-4">
+      {tab === 'account' && <ProfileForm me={me} onSaved={load} />}
+      {tab === 'security' && <><TwoFactor me={me} onChanged={load} /><PasswordForm /></>}
+      {tab === 'devices' && <Devices />}
     </div>
   );
 }
@@ -42,7 +41,7 @@ function ProfileForm({ me, onSaved }: { me: Me; onSaved: () => void }) {
   };
   return (
     <form className="card m-0" onSubmit={save}>
-      <h2>My profile</h2>
+      <h2>Name and sign-in email</h2>
       <p className="small muted" style={{ marginTop: -6 }}>Role: {me.role}. This is how you sign in to the Platform Console.</p>
       <div className="grid gap-x-3 md:grid-cols-2">
         <div className="field"><label htmlFor="op-n">Name</label><input id="op-n" className="input" required minLength={2} maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>

@@ -35,7 +35,7 @@ export function PushAccount() {
   );
 
   return (
-    <div className="card mt-4 max-w-[760px]">
+    <div className="card">
       <h2>Phone notifications (your Firebase project) {a?.configured && <Badge tone={a.isActive ? 'ok' : 'grey'}>{a.isActive ? 'On' : 'Off'}</Badge>}</h2>
       <p className="small muted -mt-1">New leads, messages, mentions and “Call” clicks reach the UBOS Android app within seconds. Without this they arrive at the phone’s next sync, up to 15 minutes later. Firebase messaging is free, and Google is only told “something is new”: names, numbers and texts stay in UBOS.</p>
       {a && (

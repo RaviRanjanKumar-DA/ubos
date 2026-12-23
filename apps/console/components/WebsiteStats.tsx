@@ -25,7 +25,7 @@ function ShareRow({ label, value, share, title }: { label: React.ReactNode; valu
   return (
     <li className="py-1.5" title={title}>
       <div className="flex justify-between gap-3 text-sm"><span className="truncate">{label}</span><span className="tabular-nums muted">{value}</span></div>
-      <div className="mt-1 h-1.5 rounded bg-line"><div className="h-1.5 rounded bg-brand" style={{ width: `${share}%` }} /></div>
+      <div className="mt-1 h-1.5 rounded bg-line"><div className="h-1.5 rounded bg-brand" style={{ width: `${Math.min(100, Math.max(0, share))}%` }} /></div>
     </li>
   );
 }
@@ -39,7 +39,8 @@ export function WebsiteStats() {
   const [d, setD] = useState<SiteStats | null>(null);
   const [error, setError] = useState('');
   useEffect(() => { setError(''); platformApi<SiteStats>(`/platform/v1/site-stats?days=${days}`).then(setD).catch((e) => setError(e.message)); }, [days]);
-  const shares = barShares(d?.series.map((s) => s.visitors) ?? []);
+  // A day with no visitors has no bar (barShares gives every value a 2% minimum so small days stay visible).
+  const shares = barShares(d?.series.map((s) => s.visitors) ?? []).map((v, i) => (d!.series[i].visitors ? v : 0));
   const pageMax = Math.max(1, ...(d?.pages.map((p) => p.views) ?? []));
   const step = d ? Math.ceil(d.series.length / 7) : 1;
   return (

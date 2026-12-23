@@ -1,7 +1,7 @@
 'use client';
 
 import { QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { api, ApiError, session } from './api';
+import { api, ApiError, platformApi, session } from './api';
 
 /** One QueryClient per browser tab: cached for 30 s, one retry for network errors, none for API refusals. */
 export function makeQueryClient() {
@@ -46,3 +46,11 @@ export function useApiMutation<TBody = unknown, TResult = unknown>(
     onSuccess: () => Promise.all((opts.invalidate ?? []).map((p) => qc.invalidateQueries({ queryKey: apiKey(p) }))),
   });
 }
+
+export const platformKey = (path: string): QueryKey => ['platform', path];
+/** Reads a Platform Console path (GET), shared between everything on the page that needs it. */
+export function usePlatform<T>(path: string) {
+  return useQuery<T, ApiError>({ queryKey: platformKey(path), queryFn: () => platformApi<T>(path) });
+}
+
+export { useQueryClient };

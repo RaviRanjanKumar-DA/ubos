@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Message } from '@ubos/ui/kit';
 import { SALES_STAGES, salesFilterTest, type SalesFilter, type SalesStage } from '@ubos/shared';
+import { customerHref } from '../lib/nav';
 import { istDate } from '../lib/owner';
 import { webPath } from '../lib/paths';
-import { SalesInbox } from './SalesInbox';
 
 export interface SalesLeadRow {
   id: string; email: string; name: string | null; phone: string | null; company: string | null;
@@ -24,7 +24,7 @@ const waLink = (phone: string) => { const d = phone.replace(/\D/g, ''); return `
 const cell = (v: unknown) => { let s = v === null || v === undefined ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
 
 /** People who started a sign-up on the website: paid, on trial, trial ended or never finished, with the team's follow-up. */
-export function SalesLeads({ open }: { open: (tenantId: string) => void }) {
+export function SalesLeads() {
   const [rows, setRows] = useState<SalesLeadRow[] | null>(null);
   const [filter, setFilter] = useState<SalesFilter>('follow');
   const [q, setQ] = useState('');
@@ -47,7 +47,6 @@ export function SalesLeads({ open }: { open: (tenantId: string) => void }) {
 
   return (
     <>
-      <SalesInbox onSynced={load} />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="chips">
           {FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>{l}{rows && <span className="count">{rows.filter((r) => salesFilterTest(k, r, now)).length}</span>}</button>)}
@@ -69,7 +68,7 @@ export function SalesLeads({ open }: { open: (tenantId: string) => void }) {
                     <b>{r.name ?? r.email}</b>
                     <div className="small muted"><a href={`mailto:${r.email}`}>{r.email}</a></div>
                     {r.phone && <div className="small"><a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`}>{r.phone}</a> · <a href={waLink(r.phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></div>}
-                    {(r.tenant || r.company) && <div className="small muted">{r.tenant ? <button className="link-btn" onClick={() => open(r.tenant!.id)}>{r.tenant.name}</button> : r.company}</div>}
+                    {(r.tenant || r.company) && <div className="small muted">{r.tenant ? <a href={customerHref(r.tenant.id)}>{r.tenant.name}</a> : r.company}</div>}
                   </td>
                   <td>
                     <Badge tone={SALES_STAGES[r.stage].tone}>{SALES_STAGES[r.stage].label}</Badge>
