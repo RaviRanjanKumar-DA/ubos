@@ -28,6 +28,7 @@ class SearchActivity : Activity() {
     private lateinit var box: LinearLayout
     private lateinit var search: Field
     private var menu: SiteMenu? = null
+    private var sells = true
     private var leads: List<JSONObject>? = null
     private var customers: List<JSONObject>? = null
     private var failed: String? = null
@@ -38,7 +39,8 @@ class SearchActivity : Activity() {
         super.onCreate(b)
         if (Store(this).token == null) { finish(); return }
         menu = Web(this).keptMenu()
-        search = Field(this, "", hint = "Leads, customers or features")
+        sells = Meta(Store(this).loadSync()).sells != false
+        search = Field(this, "", hint = if (sells) "Leads, customers or features" else if (menu?.canCustomers == true) "Customers or features" else "Search features")
         val top = row().apply { setBackgroundColor(Color.WHITE); setPadding(dp(4), dp(8), dp(16), dp(8)) }
         top.addView(iconButton(R.drawable.ic_arrow_back, "Back") { finish() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         top.addView(search, LinearLayout.LayoutParams(0, -2, 1f))
@@ -53,11 +55,14 @@ class SearchActivity : Activity() {
         val mine = asked
         // Leads this phone knows are there before UBOS answers.
         val m = Meta(Store(this).loadSync())
-        leads = m.leads.filter { it.optString("name").contains(q, true) || (q.count(Char::isDigit) >= 3 && it.optString("phoneDisplay").filter(Char::isDigit).contains(q.filter(Char::isDigit))) }.take(SHOWN).ifEmpty { null }
+        if (!sells) leads = emptyList()
+        else {
+            leads = m.leads.filter { it.optString("name").contains(q, true) || (q.count(Char::isDigit) >= 3 && it.optString("phoneDisplay").filter(Char::isDigit).contains(q.filter(Char::isDigit))) }.take(SHOWN).ifEmpty { null }
+        }
         draw()
-        work({ Crm(this).search(q, null, true) }, { if (mine == asked) { failed = it; leads = leads ?: emptyList(); draw() } }) { if (mine == asked) { leads = it.take(SHOWN); draw() } }
+        if (sells) work({ Crm(this).search(q, null, true) }, { if (mine == asked) { failed = it; leads = leads ?: emptyList(); draw() } }) { if (mine == asked) { leads = it.take(SHOWN); draw() } }
         if (menu?.canCustomers == true) work({ Web(this).list("/api/v1/customers?q=" + java.net.URLEncoder.encode(q, "UTF-8")).objects() }, { if (mine == asked) { customers = emptyList(); draw() } }) { if (mine == asked) { customers = it.take(SHOWN); draw() } }
-        else customers = emptyList()
+        else { customers = emptyList(); draw() }
     }
 
     private fun draw() {
@@ -71,7 +76,7 @@ class SearchActivity : Activity() {
         val searching = q.length >= 2 && (leads == null || customers == null)
         if (searching) box.addView(gapped(label("Searching…", 14f, Ui.muted), 20))
         else if (failed != null && l.isEmpty()) box.addView(empty(R.drawable.ic_cloud_off, "Search did not work", failed!!, "Try again") { failed = null; leads = null; customers = null; ask(q) })
-        else if (q.length >= 2 && l.isEmpty() && c.isEmpty() && pages.isEmpty()) box.addView(empty(R.drawable.ic_search_off, "Nothing found", "Check the spelling, or search by mobile number."))
+        else if (q.length >= 2 && l.isEmpty() && c.isEmpty() && pages.isEmpty()) box.addView(empty(R.drawable.ic_search_off, "Nothing found", if (sells) "Check the spelling, or search by mobile number." else "Check the spelling."))
     }
 
     private fun group(title: String, lines: List<View>) {

@@ -10,6 +10,7 @@ import app.ubos.mobile.Ui.card
 import app.ubos.mobile.Ui.divider
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.gap
+import app.ubos.mobile.Ui.icon
 import app.ubos.mobile.Ui.label
 import app.ubos.mobile.Ui.listCard
 import app.ubos.mobile.Ui.loading
@@ -25,7 +26,10 @@ import app.ubos.mobile.Ui.vertical
 import app.ubos.mobile.Ui.work
 import org.json.JSONObject
 
-/** Home: who to call now, the features used most, the next follow-ups, my numbers and my leads by stage. */
+/**
+ * Home follows the role. With leads: who to call now, the next follow-ups, my numbers and my leads by stage. In every
+ * other department: its numbers and what to do first (see mobile-home.ts on the server).
+ */
 class HomeTab(a: MainActivity) : Tab(a) {
     private val ranges = listOf("today" to "Today", "week" to "7 days", "month" to "30 days")
     private var range = "today"
@@ -35,9 +39,27 @@ class HomeTab(a: MainActivity) : Tab(a) {
     private val box = a.vertical().apply { setPadding(a.dp(16), 0, a.dp(16), a.dp(36)) }
     override val view: View = a.scroll(a.vertical().apply { addView(head); addView(box) })
 
-    override fun opened() { draw(); load() }
+    /** The department cards for this person's role, as UBOS sent them. */
+    private var cards: JSONObject? = a.store.kept("home")?.let { runCatching { JSONObject(it) }.getOrNull() }
+    private var cardsAt = 0L
+    /** True for the first drawing after Home was opened: only then things move. */
+    private var fresh = false
+
+    override fun opened() { fresh = true; draw(); fresh = false; cardsAt = 0; load(); loadCards() }
+
+    /** The role changed: nothing of the old one stays on screen. */
+    fun forget() { cards = null; cardsAt = 0; stats.clear() }
+
+    private fun loadCards() {
+        val now = System.currentTimeMillis()
+        if (now - cardsAt < 120_000 || a.store.loadSync() == null) return
+        cardsAt = now
+        val line = a.store.workspaceId to a.store.access
+        a.work({ Web(a).home() }, { }) { if (line != a.store.workspaceId to a.store.access) cardsAt = 0 else { val old = cards?.toString(); cards = it; if (it.toString() != old) draw() } }
+    }
 
     private fun load() {
+        if (a.meta().sells != true) return
         val r = range
         failed = false
         a.work({ Crm(a).stats(r) }, { failed = true; if (stats(r) == null) draw() }) { val old = stats(r)?.toString(); stats[r] = it; a.store.keep("stats-$r", it.toString()); if (r == range && it.toString() != old) draw() }
@@ -48,12 +70,74 @@ class HomeTab(a: MainActivity) : Tab(a) {
 
     override fun draw() {
         val m = a.meta()
+        val now = System.currentTimeMillis()
         head.removeAllViews()
         box.removeAllViews()
-        val now = System.currentTimeMillis()
-        head.addView(hero(m, now))
+        loadCards()
+        val departments = cards?.optJSONArray("cards").objects()
+        // Whoever has leads of their own starts with calling them; the others with the numbers of their department.
+        val own = m.sells == true && (m.leads.isNotEmpty() || departments.isEmpty())
+        head.addView(hero(m, now, own, departments.firstOrNull()))
         if (a.store.loadSync() == null) { box.addView(a.gap(a.nothingYet(), 16)); return }
-        box.addView(a.gap(shortcuts(), 16))
+        box.addView(a.gap(shortcuts(m), 16))
+        if (own) mine(m, now)
+        val tasks = if (m.sells == false) m.tasks.filter { it.optString("id") !in FollowTab.done }.take(3) else emptyList()
+        if (tasks.isNotEmpty()) { more("My tasks") { a.open("follow") }; box.addView(a.listCard(tasks.map { a.taskRow(it, m, now) }, 72)) }
+        departments.forEachIndexed { i, d -> department(d, tiles = own || i > 0) }
+        if (fresh) (0 until box.childCount).forEach { i -> with(Ui) { box.getChildAt(i).rise(minOf(i, 6)) } }
+    }
+
+    private fun more(title: String, click: () -> Unit) {
+        val head = a.section(title)
+        head.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(a.label("See all", 14f, Ui.brand, true).apply { gravity = Gravity.CENTER; background = a.pressable(Color.TRANSPARENT, 8); minHeight = a.dp(36); setPadding(a.dp(10), 0, a.dp(4), 0); setOnClickListener { click() } })
+        box.addView(head)
+    }
+
+    /** One department: its numbers and what to do first. `tiles` is off when the numbers are already on top of the screen. */
+    private fun department(d: JSONObject, tiles: Boolean) {
+        val lines = d.optJSONArray("rows").objects()
+        val numbers = if (tiles) d.optJSONArray("tiles").objects() else emptyList()
+        if (numbers.isEmpty() && lines.isEmpty()) return
+        val color = Look.colour(d.optString("id"))
+        val title = d.optString("title")
+        fun open() = WebActivity.open(a, d.optString("href"), null)
+        if (numbers.isEmpty()) more(d.str("rowsTitle") ?: title, ::open)
+        else {
+            more(title, ::open)
+            val grid = a.card(12)
+            numbers.chunked(2).forEachIndexed { i, pair ->
+                grid.addView(a.row().apply {
+                    pair.forEachIndexed { k, t ->
+                        addView(a.vertical().apply {
+                            background = a.round(Look.pale(color), 14); setPadding(a.dp(14), a.dp(12), a.dp(10), a.dp(12))
+                            addView(a.label(t.optString("value"), 21f, tone(t.str("tone"), color), true).oneLine())
+                            addView(a.label(t.optString("label"), 13f, Ui.muted).oneLine())
+                        }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (k > 0) leftMargin = a.dp(10) })
+                    }
+                    if (pair.size == 1) addView(View(a), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = a.dp(10) })
+                }, Ui.lp().apply { if (i > 0) topMargin = a.dp(10) })
+            }
+            box.addView(grid)
+            if (lines.isNotEmpty()) box.addView(a.label(d.optString("rowsTitle"), 14f, Ui.muted, true).apply { setPadding(a.dp(2), a.dp(14), 0, a.dp(8)) })
+        }
+        if (lines.isNotEmpty()) box.addView(a.listCard(lines.map { row(it, color) }, 66))
+    }
+
+    private fun tone(t: String?, usual: Int) = when (t) { "bad" -> Ui.bad; "warn" -> Ui.warn; "good" -> Ui.ok; else -> usual }
+
+    private fun row(l: JSONObject, color: Int) = a.row().apply {
+        background = a.pressable(Color.WHITE, 0); minimumHeight = a.dp(62); setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10)); setOnClickListener { WebActivity.open(a, l.optString("href"), l.optString("title")) }
+        addView(a.label(Ui.initials(l.optString("title")), 14f, color, true).apply { gravity = Gravity.CENTER; background = a.round(Look.pale(color), 12) }, LinearLayout.LayoutParams(a.dp(40), a.dp(40)))
+        val t = a.vertical().apply { setPadding(a.dp(12), 0, a.dp(10), 0) }
+        t.addView(a.label(l.optString("title"), 15f, Ui.ink, true).oneLine())
+        l.str("sub")?.let { t.addView(a.label(it, 13f, Ui.muted).oneLine()) }
+        addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        l.str("right")?.let { addView(a.label(it, 14f, tone(l.str("tone"), Ui.ink), true).oneLine()) }
+    }
+
+    /** Calling, follow-ups, my numbers and my leads by stage: for people who have leads. */
+    private fun mine(m: Meta, now: Long) {
         val left = a.store.dialerIds.size - a.store.dialerPos
         if (a.store.dialerIds.isNotEmpty() && left > 0) box.addView(a.gap(a.card(14) { a.continueDialer() }.apply {
             val r = a.row()
@@ -64,10 +148,7 @@ class HomeTab(a: MainActivity) : Tab(a) {
 
         val next = m.followUps.sortedBy { Ist.parse(it.str("dueAt")) ?: 0L }.take(3)
         if (next.isNotEmpty()) {
-            val head = a.section("Next follow-ups")
-            head.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
-            head.addView(a.label("See all", 14f, Ui.brand, true).apply { gravity = Gravity.CENTER; background = a.pressable(Color.TRANSPARENT, 8); minHeight = a.dp(36); setPadding(a.dp(10), 0, a.dp(4), 0); setOnClickListener { a.open("follow") } })
-            box.addView(head)
+            more("Next follow-ups") { a.open("follow") }
             box.addView(a.listCard(next.map { FollowRow.make(a, it, m, now) }, 72))
         }
 
@@ -92,30 +173,75 @@ class HomeTab(a: MainActivity) : Tab(a) {
     }
 
     /** The features this person put on Home (or uses most), and the way to all the others. */
-    private fun shortcuts(): View {
+    private fun shortcuts(m: Meta): View {
         val menu = a.menu
-        val tiles = arrayListOf(Look.tile(a, "Add lead", R.drawable.ic_person_add, Ui.ok) { a.addLead() })
-        menu?.home(a.store.pins, MenuTab.HOME).orEmpty().forEach { p -> tiles += Look.tile(a, p.label, Look.icon(p), Look.colour(p.group), if (p.href == "/app/chat") a.chatUnread() else 0) { WebActivity.open(a, p.href, p.label) } }
+        val tiles = ArrayList<View>()
+        if (m.sells == true && m.me.optJSONArray("canCreateIn").strings().isNotEmpty()) tiles += Look.tile(a, "Add lead", R.drawable.ic_person_add, Ui.ok) { a.addLead() }
+        menu?.home(a.store.pins, 7 - tiles.size).orEmpty().forEach { p -> tiles += Look.tile(a, p.label, Look.icon(p), Look.colour(p.group), if (p.href == "/app/chat") a.chatUnread() else 0) { WebActivity.open(a, p.href, p.label) } }
         tiles += Look.tile(a, "All features", R.drawable.ic_grid_view, Ui.brand) { a.open("menu") }
         return Look.grid(a, tiles)
     }
 
-    /** The one thing to do now: call everybody who is due. It continues the green bar on top. */
-    private fun hero(m: Meta, now: Long): View {
+    /** My attendance today, for people with an employee record: check in or out with one tap. */
+    private fun attendance(): View? {
+        val j = cards?.optJSONObject("attendance") ?: return null
+        val start = Ist.parse(j.str("checkInAt")); val end = Ist.parse(j.str("checkOutAt"))
+        val words = if (start == null) "Check in" else if (end == null) "In since ${Ist.time(start)}" else "Out at ${Ist.time(end)}"
+        return a.row().apply {
+            background = a.pressable(if (start == null) Ui.saffron else 0x26FFFFFF, 20); minimumHeight = a.dp(40); setPadding(a.dp(12), 0, a.dp(14), 0); contentDescription = "My attendance: $words"
+            val c = if (start == null) Ui.brandDeep else Color.WHITE
+            addView(a.icon(R.drawable.ic_fingerprint, c), LinearLayout.LayoutParams(a.dp(18), a.dp(18)).apply { rightMargin = a.dp(6) })
+            addView(a.label(words, 13f, c, true).oneLine())
+            setOnClickListener { WebActivity.open(a, "/app/me/attendance", "My attendance") }
+        }
+    }
+
+    /** The one thing to do now. It continues the green bar on top. */
+    private fun hero(m: Meta, now: Long, own: Boolean, first: JSONObject?): View {
+        val c = a.vertical().apply { background = Waves(a, 28); setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(22)) }
+        val hour = java.util.Calendar.getInstance(Ist.zone).get(java.util.Calendar.HOUR_OF_DAY)
+        val name = a.store.userName.substringBefore(' ')
+        val top = a.row()
+        val hello = a.vertical()
+        hello.addView(a.label((if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening") + (if (name.isEmpty()) "" else ", $name"), 22f, Color.WHITE, true).oneLine())
+        hello.addView(a.gap(a.label(listOf(a.menu?.role ?: (Ist.weekday(now) + ", " + Ist.date(now)), a.store.organization).filter { it.isNotEmpty() }.joinToString(" · "), 14f, Ui.pale).oneLine(), 2))
+        top.addView(hello, LinearLayout.LayoutParams(0, -2, 1f))
+        // Next to the name, or below it on a narrow phone or with big letters.
+        val narrow = a.resources.configuration.let { it.screenWidthDp / it.fontScale < 330 }
+        val pill = attendance()
+        if (pill != null && !narrow) top.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = a.dp(10) })
+        c.addView(top)
+        if (pill != null && narrow) c.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = a.dp(10) })
+        if (a.store.loadSync() == null) return c
+        val panel = if (own) calling(m, now) else first?.let(::numbersOf)
+        if (panel != null) c.addView(a.gap(panel, 16))
+        return c
+    }
+
+    /** The numbers of the person's own department, on the green. */
+    private fun numbersOf(d: JSONObject): View {
+        val box = a.vertical()
+        d.optJSONArray("tiles").objects().chunked(2).forEachIndexed { i, pair ->
+            box.addView(a.row().apply {
+                pair.forEachIndexed { k, t ->
+                    addView(a.vertical().apply {
+                        background = a.pressable(0x21FFFFFF, 18, 0x2EFFFFFF); setPadding(a.dp(14), a.dp(13), a.dp(10), a.dp(13)); setOnClickListener { WebActivity.open(a, d.optString("href"), null) }
+                        val color = when (t.str("tone")) { "bad" -> Color.parseColor("#FFB9AE"); "warn" -> Ui.saffron; "good" -> Color.parseColor("#93F0C4"); else -> Color.WHITE }
+                        addView(a.label(t.optString("value"), 25f, color, true).oneLine())
+                        addView(a.label(t.optString("label"), 13f, Ui.pale).oneLine())
+                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (k > 0) leftMargin = a.dp(10) })
+                }
+                if (pair.size == 1) addView(View(a), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = a.dp(10) })
+            }, Ui.lp().apply { if (i > 0) topMargin = a.dp(10) })
+        }
+        return box
+    }
+
+    /** Call everybody who is due. */
+    private fun calling(m: Meta, now: Long): View {
         val end = Ist.endOfToday(now)
         val due = m.leads.mapNotNull { l -> Ist.parse(l.str("nextFollowUpAt"))?.takeIf { it <= end }?.let { l to it } }.sortedBy { it.second }
         val late = due.count { it.second < now }
-        val c = a.vertical().apply {
-            val r = a.dp(26).toFloat()
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.brand, Ui.brandDeep)).apply { cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
-            setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(20))
-        }
-        val hour = java.util.Calendar.getInstance(Ist.zone).get(java.util.Calendar.HOUR_OF_DAY)
-        val first = a.store.userName.substringBefore(' ')
-        c.addView(a.label((if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening") + (if (first.isEmpty()) "" else ", $first"), 22f, Color.WHITE, true).oneLine())
-        c.addView(a.gap(a.label(listOf(Ist.weekday(now) + ", " + Ist.date(now), a.store.organization).filter { it.isNotEmpty() }.joinToString(" · "), 14f, Ui.pale).oneLine(), 2))
-        if (a.store.loadSync() == null) return c
-
         val panel = a.vertical().apply { background = a.round(0x1FFFFFFF, 18, 0x33FFFFFF); setPadding(a.dp(16), a.dp(14), a.dp(16), a.dp(16)) }
         val ids: List<String>
         if (due.isEmpty()) {
@@ -133,8 +259,7 @@ class HomeTab(a: MainActivity) : Tab(a) {
             panel.addView(r)
         }
         if (ids.isNotEmpty()) panel.addView(a.gap(Btn(a, if (due.isEmpty()) "Call my ${ids.size} leads" else "Start calling", R.drawable.ic_call, Ui.brandDeep, Color.WHITE, null) { a.startDialer(ids) }, 14))
-        c.addView(a.gap(panel, 16))
-        return c
+        return panel
     }
 
     /** How many calls were answered as a ring, and the other numbers around it. */
@@ -143,7 +268,7 @@ class HomeTab(a: MainActivity) : Tab(a) {
         fun cell(v: String, n: String, color: Int = Ui.ink) = a.vertical().apply { addView(a.label(v, 20f, color, true).oneLine()); addView(a.label(n, 13f, Ui.muted).oneLine()) }
         val c = a.card()
         val r = a.row()
-        r.addView(Ring(a, connected, calls, Ui.brand, Ui.grey, Ui.ink), LinearLayout.LayoutParams(a.dp(96), a.dp(96)))
+        r.addView(Ring(a, connected, calls, Ui.brand, Ui.grey, Ui.ink).apply { if (fresh) grow() }, LinearLayout.LayoutParams(a.dp(96), a.dp(96)))
         val t = a.vertical().apply { setPadding(a.dp(18), 0, 0, 0) }
         t.addView(a.label("$connected of $calls calls answered", 15f, Ui.ink, true))
         t.addView(a.gap(a.row().apply { addView(cell("$calls", "Calls"), LinearLayout.LayoutParams(0, -2, 1f)); addView(cell(Words.duration(s.optInt("talkSec")), "Talk time"), LinearLayout.LayoutParams(0, -2, 1.3f)) }, 10))

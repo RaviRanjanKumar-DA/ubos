@@ -18,6 +18,12 @@ class SiteMenu(private val j: JSONObject) {
     val organizationView: Boolean get() = j.optBoolean("organizationView")
     val workspaces: List<JSONObject> get() = j.optJSONArray("workspaces").objects()
     val workspaceName: String get() = workspaces.firstOrNull { it.optString("id") == workspaceId }?.optString("name") ?: "All business lines"
+    /** The person's role as the admin named it. */
+    val role: String? get() = j.str("role")
+    /** Pages closed in every business line. */
+    private val closed: Set<String> = j.optJSONArray("closed").strings().toSet()
+    /** Whether a link leads to a page this person's role does not open: `/app/hr/leave/5` belongs to `/app/hr/leave`. */
+    fun shut(link: String?): Boolean = shut(link, web, closed, pages.mapTo(HashSet()) { it.href })
     val canCustomers: Boolean get() = j.optBoolean("canCustomers")
     /** Titles with their pages; the first group has no title on the website. */
     val groups: List<Pair<String, List<Page>>> = j.optJSONArray("groups").objects().map { g ->
@@ -32,8 +38,24 @@ class SiteMenu(private val j: JSONObject) {
         return (pinned ?: USUAL).mapNotNull { by[it] }.take(room)
     }
 
+    /** The two pages beside Home in the bar at the bottom, for people without leads: the main pages of their work. */
+    fun main(): List<Page> = main(pages)
+
     companion object {
-        private val USUAL = listOf("/app/dashboard", "/app/inbox", "/app/customers", "/app/calendar", "/app/me/attendance", "/app/reports", "/app/orders", "/app/invoices", "/app/tickets", "/app/chat", "/app/projects", "/app/goals")
+        private val MAIN = listOf("/app/invoices", "/app/orders", "/app/tickets", "/app/hr/attendance", "/app/projects", "/app/field", "/app/events", "/app/collections", "/app/inventory", "/app/knowledge", "/app/hr/leave", "/app/payroll", "/app/timesheet", "/app/email-campaigns", "/app/partners", "/app/expenses", "/app/dashboard", "/app/chat", "/app/me/attendance")
+        private val USUAL = listOf("/app/dashboard", "/app/inbox", "/app/customers", "/app/calendar", "/app/me/attendance", "/app/reports", "/app/orders", "/app/invoices", "/app/collections", "/app/tickets", "/app/inventory", "/app/projects", "/app/hr", "/app/hr/leave", "/app/chat", "/app/expenses", "/app/pnl", "/app/goals", "/app/my-payslips")
+        fun main(pages: List<Page>): List<Page> {
+            val by = pages.associateBy { it.href }
+            val first = MAIN.mapNotNull { by[it] }
+            // Two departments before two pages of one.
+            return (first.distinctBy { it.group } + first).distinct().take(2)
+        }
+        /** The nearest page above a link decides: closed for this role, or open. */
+        fun shut(link: String?, web: String, closed: Set<String>, open: Set<String>): Boolean {
+            var p = path(link, web)?.substringBefore('?')?.substringBefore('#') ?: return false
+            while (p.length > 4) { if (p in closed) return true; if (p in open) return false; p = p.substringBeforeLast('/', "") }
+            return false
+        }
         /** `/app/leads/<id>` opens the app's own lead screen. */
         fun leadId(link: String?): String? = link?.let { Regex("""/app/leads/([0-9a-fA-F-]{36})(?:[/?#].*)?$""").find(it) }?.groupValues?.get(1)
         /** The path of a link to our own website ("/app/…", or the full address), null for any other address. */
@@ -81,6 +103,8 @@ class Web(ctx: Context) {
         store.keep("menu", j.toString())
         return SiteMenu(j)
     }
+    /** What waits in each department this person works in. */
+    fun home(): JSONObject = Api.json(store.server, "/mobile/v1/home", "GET", store.token ?: throw ApiError(401, "NOT_PAIRED", "This phone is not paired"), null, store.workspaceId).also { store.keep("home", it.toString()) }
     fun keptMenu(): SiteMenu? = store.kept("menu")?.let { runCatching { SiteMenu(JSONObject(it)) }.getOrNull() }
 
     companion object {

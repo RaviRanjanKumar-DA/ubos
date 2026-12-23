@@ -14,7 +14,7 @@ Google's Material icons (Apache 2.0).
 
 | Tab / screen | Features |
 |---|---|
-| Home | My calls, connected calls, talk time, leads called, follow-ups due and overdue, leads added and won (today, 7 or 30 days), calls by day, my leads by stage; start the auto-dialer |
+| Home | My calls, connected calls, talk time, leads called, follow-ups due and overdue, leads added and won (today, 7 or 30 days), calls by day, my leads by stage; start the auto-dialer. Other departments: their numbers and what to do first (`GET /mobile/v1/home`) |
 | Leads | Due today, overdue, not called yet, all mine, or search every lead I may see in UBOS; filter by stage; one-tap call; "Call all" sends the list to the auto-dialer |
 | Lead | Call, WhatsApp and SMS with templates (filled with the lead's name, city, owner, custom fields), change stage (with lost reason) and status, remarks, follow-ups, details and custom fields, calls with recording status, the full journey |
 | Add lead | Business line, contact details, source, status, custom fields (required ones enforced), first remark and follow-up; an existing customer is linked, not duplicated |
@@ -25,6 +25,21 @@ Google's Material icons (Apache 2.0).
 | Menu | Every page of the website this person's role and licence open, by group; business line switch; search. Press and hold a feature to put it on Home |
 | Settings (from the menu) | Message templates, auto-dialer pause, sync now, permissions, notification settings, log out |
 | Search, Notifications | One search over leads, customers and features; the same list as the bell on the website |
+
+## Each role sees its own app
+
+The server decides, the app only draws what it gets. `POST /mobile/v1/sync` sends leads and follow-ups only for business lines
+where the person may open leads, and says so in `me.leads`; `me.access` changes with the person's permissions, and the
+app then drops the old data and reloads the menu.
+
+| Person | Bar at the bottom | Home |
+|---|---|---|
+| Works with leads | Leads, Follow-ups, Home, Calls, Menu | Calling and follow-ups; managers also get a card per department they may see |
+| No access to leads (accounts, operations, support, HR…) | Their two main pages, Tasks, Home, Menu | The numbers of their department, what to do first, their tasks |
+
+Without leads the app reads no call history, asks for no call permissions and has no dialer, follow-ups or message
+templates. Search and notifications leave out closed pages as well. Ready-made roles (Sales Executive, Accounts, Operations, Support,
+HR) are on the website under *Roles & Permissions, New role* (`ROLE_PRESETS` in `packages/shared/src/permissions.ts`).
 
 ## The website's features in the app
 

@@ -53,31 +53,16 @@ class FollowTab(a: MainActivity) : Tab(a) {
         group("Tomorrow", later) { FollowRow.make(a, it, m, now) }
         val tasks = m.tasks.filter { it.optString("id") !in done }
         group("Tasks", tasks) { task(it, m, now) }
-        if (all.isEmpty() && tasks.isEmpty()) box.addView(a.empty(R.drawable.ic_event_available, "Nothing waiting", "No follow-ups or tasks are due before tomorrow night.", "See my leads") { a.open("leads") })
+        if (all.isEmpty() && tasks.isEmpty()) box.addView(if (m.sells == false) a.empty(R.drawable.ic_event_available, "No tasks waiting", "Tasks that somebody gives you, and that are due by tomorrow, show up here.") else a.empty(R.drawable.ic_event_available, "Nothing waiting", "No follow-ups or tasks are due before tomorrow night.", "See my leads") { a.open("leads") })
     }
 
-    private fun task(t: JSONObject, m: Meta, now: Long): View {
-        val lead = t.str("leadId")
-        val r = a.row().apply { background = a.pressable(Color.WHITE, 0); setPadding(a.dp(16), a.dp(12), a.dp(8), a.dp(12)); if (lead != null) setOnClickListener { a.openLead(lead) } }
-        r.addView(a.icon(R.drawable.ic_flag, Ui.info).apply { scaleType = android.widget.ImageView.ScaleType.CENTER; background = with(Ui) { a.round(infoBg, 22) } }, LinearLayout.LayoutParams(a.dp(44), a.dp(44)))
-        val x = a.vertical().apply { setPadding(a.dp(12), 0, a.dp(8), 0) }
-        x.addView(a.label(t.optString("title"), 15f, Ui.ink, true).apply { maxLines = 2 })
-        m.lead(lead)?.let { x.addView(a.label(it.optString("name"), 14f, Ui.muted).oneLine()) }
-        Ist.parse(t.str("dueAt"))?.let { x.addView(a.gapped(a.dueLine(it, now), 4)) }
-        r.addView(x, LinearLayout.LayoutParams(0, -2, 1f))
-        r.addView(a.iconButton(R.drawable.ic_check, "Mark task done", Ui.brand, Ui.soft) {
-            a.pick(t.optString("title"), listOf("Mark as done")) { finish(t.getString("id")) { Crm(a).taskDone(t.getString("id")) } }
-        }, LinearLayout.LayoutParams(a.dp(44), a.dp(44)))
-        return r
-    }
-
-    /** Takes it off the list at once; it comes back if UBOS did not accept it. */
-    private fun finish(id: String, send: () -> Unit) = finish(a, id, "Task done", send) { draw() }
+    private fun task(t: JSONObject, m: Meta, now: Long) = a.taskRow(t, m, now)
 
     companion object {
         /** Marked done on this phone, until the next sync leaves them out too. */
         val done = HashSet<String>()
 
+        /** Takes it off the list at once; it comes back if UBOS did not accept it. */
         fun finish(a: MainActivity, id: String, said: String, send: () -> Unit, draw: () -> Unit) {
             done += id; draw()
             a.work({ send() }, { done -= id; draw(); a.toast(it) }) { a.toast(said); a.refresh() }
@@ -113,3 +98,20 @@ object FollowRow {
         }
     }
 }
+
+/** One of my tasks in a list. */
+fun MainActivity.taskRow(t: JSONObject, m: Meta, now: Long): View {
+    val lead = t.str("leadId")
+    val a = this
+    val r = a.row().apply { background = a.pressable(Color.WHITE, 0); setPadding(a.dp(16), a.dp(12), a.dp(8), a.dp(12)); if (lead != null) setOnClickListener { a.openLead(lead) } }
+    r.addView(a.icon(R.drawable.ic_flag, Ui.info).apply { scaleType = android.widget.ImageView.ScaleType.CENTER; background = with(Ui) { a.round(infoBg, 22) } }, LinearLayout.LayoutParams(a.dp(44), a.dp(44)))
+    val x = a.vertical().apply { setPadding(a.dp(12), 0, a.dp(8), 0) }
+    x.addView(a.label(t.optString("title"), 15f, Ui.ink, true).apply { maxLines = 2 })
+    m.lead(lead)?.let { x.addView(a.label(it.optString("name"), 14f, Ui.muted).oneLine()) }
+    Ist.parse(t.str("dueAt"))?.let { x.addView(a.gapped(a.dueLine(it, now), 4)) }
+    r.addView(x, LinearLayout.LayoutParams(0, -2, 1f))
+    r.addView(a.iconButton(R.drawable.ic_check, "Mark task done", Ui.brand, Ui.soft) {
+        a.pick(t.optString("title"), listOf("Mark as done")) { FollowTab.finish(a, t.getString("id"), "Task done", { Crm(a).taskDone(t.getString("id")) }) { a.redraw() } }
+    }, LinearLayout.LayoutParams(a.dp(44), a.dp(44)))
+    return r
+    }

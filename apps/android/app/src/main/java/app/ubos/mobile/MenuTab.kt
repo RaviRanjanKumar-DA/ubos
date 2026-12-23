@@ -1,6 +1,8 @@
 package app.ubos.mobile
 
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -8,6 +10,7 @@ import android.widget.LinearLayout
 import app.ubos.mobile.Ask.pick
 import app.ubos.mobile.Ui.avatar
 import app.ubos.mobile.Ui.card
+import app.ubos.mobile.Ui.chip
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.empty
 import app.ubos.mobile.Ui.gap
@@ -37,7 +40,7 @@ object Look {
         "ai" to R.drawable.ic_auto_awesome, "megaphone" to R.drawable.ic_campaign, "finance" to R.drawable.ic_account_balance_wallet, "chat" to R.drawable.ic_chat, "refresh" to R.drawable.ic_sync, "integrations" to R.drawable.ic_link, "code" to R.drawable.ic_code,
         "workspaces" to R.drawable.ic_workspaces, "leads" to R.drawable.ic_people, "audit" to R.drawable.ic_verified_user, "tenants" to R.drawable.ic_apartment, "lock" to R.drawable.ic_lock, "history" to R.drawable.ic_history, "pin" to R.drawable.ic_location_on, "play" to R.drawable.ic_play_circle, "bolt" to R.drawable.ic_bolt,
     )
-    private val colours = mapOf("work" to "#0F5C4C", "sales" to "#24589E", "comm" to "#14753F", "marketing" to "#A32E5B", "support" to "#1B6575", "finance" to "#8A5200", "people" to "#6A3FA0", "projects" to "#3A55B4", "field" to "#A6401B", "automations" to "#4C5A6B", "ai" to "#7A3E9D", "org" to "#4C5A55", "custom" to "#1B6575").mapValues { Color.parseColor(it.value) }
+    private val colours = mapOf("work" to "#0F5C4C", "sales" to "#24589E", "comm" to "#14753F", "marketing" to "#A32E5B", "support" to "#1B6575", "finance" to "#B45309", "people" to "#6A3FA0", "projects" to "#3A55B4", "field" to "#A6401B", "automations" to "#4C5A6B", "ai" to "#7A3E9D", "org" to "#4C5A55", "custom" to "#1B6575", "orders" to "#A6401B").mapValues { Color.parseColor(it.value) }
 
     fun icon(p: Page) = byPage[p.href] ?: byName[p.icon] ?: R.drawable.ic_grid_view
     fun colour(group: String) = colours[group] ?: Ui.brand
@@ -48,12 +51,13 @@ object Look {
     fun tile(a: MainActivity, name: String, picture: Int, colour: Int, badge: Int = 0, hold: (() -> Unit)? = null, click: () -> Unit): View = with(Ui) {
         a.vertical().apply {
             gravity = Gravity.CENTER_HORIZONTAL; background = a.pressable(Color.TRANSPARENT, 14); setPadding(a.dp(2), a.dp(10), a.dp(2), a.dp(8)); contentDescription = name
-            setOnClickListener { click() }
+            setOnClickListener { click() }; springy(); clipChildren = false; clipToPadding = false
             if (hold != null) setOnLongClickListener { hold(); true }
-            val f = FrameLayout(a)
-            f.addView(a.icon(picture, colour).apply { background = a.round(pale(colour), 16); setPadding(a.dp(13), a.dp(13), a.dp(13), a.dp(13)) }, FrameLayout.LayoutParams(a.dp(50), a.dp(50), Gravity.CENTER))
-            if (badge > 0) f.addView(a.badge().apply { text = if (badge > 99) "99+" else "$badge" }, FrameLayout.LayoutParams(-2, a.dp(18), Gravity.TOP or Gravity.END))
-            addView(f, LinearLayout.LayoutParams(a.dp(60), a.dp(52)))
+            val f = FrameLayout(a).apply { clipChildren = false }
+            // White on a strong colour, with a little light from the top left, so every department is known by its colour.
+            f.addView(a.icon(picture, Color.WHITE).apply { background = a.blend(lighter(colour, 0.28f), colour, 17); lift(3); setPadding(a.dp(13), a.dp(13), a.dp(13), a.dp(13)) }, FrameLayout.LayoutParams(a.dp(50), a.dp(50), Gravity.CENTER))
+            if (badge > 0) f.addView(a.badge().apply { text = if (badge > 99) "99+" else "$badge"; elevation = a.dp(4).toFloat(); outlineProvider = null }, FrameLayout.LayoutParams(-2, a.dp(18), Gravity.TOP or Gravity.END))
+            addView(f, LinearLayout.LayoutParams(a.dp(60), a.dp(54)))
             addView(a.label(name, 12f, ink).apply { gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, a.dp(6), 0, 0) })
         }
     }
@@ -82,21 +86,24 @@ class MenuTab(a: MainActivity) : Tab(a) {
         val m = a.menu
         box.removeAllViews()
         // Who is signed in, and the way to the settings.
-        box.addView(a.card(14) { a.open("settings") }.apply {
+        box.addView(a.card(16) { a.open("settings") }.apply {
             contentDescription = "Settings and log out"
+            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), Waves(a, 18, 18), a.round(Color.WHITE, 18))
             val r = a.row()
             r.addView(a.avatar(s.userName, 48))
             val t = a.vertical().apply { setPadding(a.dp(12), 0, a.dp(8), 0) }
-            t.addView(a.label(s.userName, 17f, Ui.ink, true).oneLine())
-            t.addView(a.label(s.organization, 13f, Ui.muted).oneLine())
+            t.addView(a.label(s.userName, 18f, Color.WHITE, true).oneLine())
+            t.addView(a.label(s.organization, 13f, Ui.pale).oneLine())
+            // What the admin made this person, so it is clear why these features are here.
+            m?.role?.let { role -> t.addView(a.row().apply { setPadding(0, a.dp(8), 0, 0); addView(a.icon(R.drawable.ic_verified_user, Ui.saffron), LinearLayout.LayoutParams(a.dp(15), a.dp(15)).apply { rightMargin = a.dp(5) }); addView(a.label(role, 13f, Color.WHITE, true).oneLine()) }) }
             r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-            r.addView(a.icon(R.drawable.ic_settings, Ui.brand), LinearLayout.LayoutParams(a.dp(24), a.dp(24)))
+            r.addView(a.icon(R.drawable.ic_settings, Color.WHITE), LinearLayout.LayoutParams(a.dp(24), a.dp(24)))
             addView(r)
         })
         box.addView(a.gap(a.row().apply {
             background = a.pressable(Color.WHITE, 14, Ui.line); minimumHeight = a.dp(50); setPadding(a.dp(14), 0, a.dp(14), 0); contentDescription = "Search everything"; setOnClickListener { a.search() }
             addView(a.icon(R.drawable.ic_search, Ui.muted), LinearLayout.LayoutParams(a.dp(22), a.dp(22)))
-            addView(a.label("Search leads, customers or features", 15f, Ui.muted).oneLine().apply { setPadding(a.dp(12), 0, 0, 0) })
+            addView(a.label(if (a.meta().sells == true) "Search leads, customers or features" else "Search features", 15f, Ui.muted).oneLine().apply { setPadding(a.dp(12), 0, 0, 0) })
         }, 12))
         if (m == null) {
             val why = a.menuProblem
@@ -113,8 +120,14 @@ class MenuTab(a: MainActivity) : Tab(a) {
             addView(r)
         }, 12))
         a.menuProblem?.let { box.addView(a.gap(a.notice(R.drawable.ic_cloud_off, "The menu may be out of date. $it", "Retry") { a.loadMenu(true) }, 12)) }
+        // Straight to a department, when there are many.
+        val heads = HashMap<String, View>()
+        if (m.groups.size > 3) box.addView(a.gap(android.widget.HorizontalScrollView(a).apply {
+            isHorizontalScrollBarEnabled = false; clipToPadding = false
+            addView(a.row().apply { m.groups.forEach { (title, _) -> addView(a.chip(title, false) { heads[title]?.let { (view as android.widget.ScrollView).smoothScrollTo(0, it.top) } }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = a.dp(8) }) } })
+        }, 14))
         for ((title, pages) in m.groups) {
-            box.addView(a.section(title))
+            box.addView(a.section(title).also { heads[title] = it })
             box.addView(Look.grid(a, pages.map { p -> Look.tile(a, p.label, Look.icon(p), Look.colour(p.group), if (p.href == "/app/chat") a.chatUnread() else 0, hold = { pin(p, m) }) { WebActivity.open(a, p.href, p.label) } }))
         }
         box.addView(a.gap(a.label("Tip: press and hold a feature to put it on Home, or to take it off.", 13f, Ui.muted), 16))

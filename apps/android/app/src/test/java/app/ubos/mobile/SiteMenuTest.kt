@@ -1,7 +1,9 @@
 package app.ubos.mobile
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SiteMenuTest {
@@ -27,5 +29,24 @@ class SiteMenuTest {
         assertNull(SiteMenu.leadId("/app/leads"))
         assertNull(SiteMenu.leadId("/app/leads/import"))
         assertNull(SiteMenu.leadId(null))
+    }
+
+    @Test fun aLinkToAClosedPageIsShut() {
+        val closed = setOf("/app/leads", "/app/hr"); val open = setOf("/app/invoices", "/app/hr/leave")
+        fun shut(link: String?) = SiteMenu.shut(link, web, closed, open)
+        assertTrue(shut("/app/leads/$id"))
+        assertTrue(shut("https://ubos.in/app/leads?tab=mine"))
+        assertTrue(shut("/app/hr/employees"))
+        assertFalse(shut("/app/hr/leave/5"))
+        assertFalse(shut("/app/invoices/7#payments"))
+        assertFalse(shut("/app/profile"))
+        assertFalse(shut(null))
+    }
+
+    @Test fun theBarShowsTheMainPagesOfTheRole() {
+        fun main(vararg p: Pair<String, String>) = SiteMenu.main(p.map { (href, group) -> Page(href, href, "", group) }).map { it.href }
+        assertEquals(listOf("/app/invoices", "/app/chat"), main("/app/chat" to "work", "/app/expenses" to "finance", "/app/invoices" to "finance"))
+        assertEquals(listOf("/app/orders", "/app/projects"), main("/app/projects" to "projects", "/app/orders" to "sales"))
+        assertEquals(emptyList<String>(), main("/app/unknown" to "x"))
     }
 }

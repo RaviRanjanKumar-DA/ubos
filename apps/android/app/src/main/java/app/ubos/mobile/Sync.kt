@@ -14,7 +14,7 @@ import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val APP_VERSION = "0.6.0"
+const val APP_VERSION = "0.7.0"
 
 private data class Recording(val uri: android.net.Uri, val size: Long, val mime: String, val mark: String)
 
@@ -52,6 +52,7 @@ class Sync(private val ctx: Context) {
     fun capture(windowMs: Long = 48 * 3_600_000L): Int {
         if (!has(Manifest.permission.READ_CALL_LOG) || store.deviceId.isEmpty() || store.token == null) return 0
         val sync = store.loadSync() ?: return 0
+        if (Meta(sync).sells == false) return 0 // no leads in this role: the call log is not read at all
         val leads = HashMap<String, String>()
         sync.optJSONArray("leads")?.let { a -> for (i in 0 until a.length()) { val l = a.getJSONObject(i); val k = Phones.key(l.optString("dialNumber")); if (k.isNotEmpty()) leads[k] = l.getString("id") } }
         val unknownToo = sync.optBoolean("captureUnknown", false)

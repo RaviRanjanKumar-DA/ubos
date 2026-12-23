@@ -3,6 +3,7 @@
 import { Icon } from '@/components/Icon';
 import { askConfirm, askText } from '@/components/Dialogs';
 import { useEffect, useMemo, useState } from 'react';
+import { ROLE_PRESETS } from '@ubos/shared';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 
@@ -153,6 +154,20 @@ export default function RolesPage() {
                   )}
                 </div>
               </div>
+              {selected === 'new' && (
+                <div style={{ marginTop: 12 }}>
+                  <div className="small muted" style={{ marginBottom: 6 }}>Start from a ready-made role. It opens only its own department, on the website and in the phone app. You can change it before saving.</div>
+                  <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    {ROLE_PRESETS.map((p) => (
+                      <button key={p.name} type="button" className="btn sm outline" title={p.hint} onClick={async () => {
+                        if (Object.values(grants).some(Boolean) && !await askConfirm(`Replace the permissions chosen so far with “${p.name}”?`)) return;
+                        setGrants(Object.fromEntries(p.grants.filter((g) => cat.groups.some((c) => c.permissions.some((x) => x.key === g.key))).map((g) => [g.key, g.scope])));
+                        if (!name.trim() || ROLE_PRESETS.some((x) => x.name === name)) setName(roles?.some((r) => r.name.toLowerCase() === p.name.toLowerCase()) ? `${p.name} 2` : p.name);
+                      }}>{p.name}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {current?.isProtected && <div className="notice small" style={{ marginTop: 10, marginBottom: 0 }}>The Organization Admin role always has full access and cannot be changed. Duplicate it to make a custom admin role.</div>}
               <div className="level-legend">
                 {levels.map((l) => <span key={l.value || 'none'}><i className={`lvl lvl-${l.value || 'NONE'}`} />{l.short}<span className="muted"> — {l.long}</span></span>)}

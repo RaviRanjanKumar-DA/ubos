@@ -125,3 +125,17 @@ export function navFor(nav: NavGroup[], features: Iterable<string>, can: (perm: 
   const open = (i: NavLink, g: NavGroup) => { const f = i.feature ?? g.feature; return (!f || on.has(f)) && (!i.perm || can(i.perm)); };
   return nav.map((g) => ({ ...g, items: g.items.filter((i) => !isNavLink(i) || open(i, g)) })).filter((g) => g.items.length);
 }
+
+const PAGES = NAV.flatMap((g) => g.items.filter(isNavLink).map((i) => i.href)).sort((a, b) => b.length - a.length);
+
+/** The menu page a link belongs to (`/app/leads/<id>` → `/app/leads`), or null for pages outside the menu. */
+export function navPageOf(link: string): string | null {
+  const path = link.split(/[?#]/)[0].replace(/\/+$/, '');
+  return PAGES.find((h) => path === h || path.startsWith(`${h}/`)) ?? null;
+}
+
+/** Every page of the menu that this person cannot open: the phone app leaves out notifications about them. */
+export function navClosed(features: Iterable<string>, can: (perm: string) => boolean): string[] {
+  const open = new Set(navFor(NAV, features, can).flatMap((g) => g.items.filter(isNavLink).map((i) => i.href)));
+  return PAGES.filter((h) => !open.has(h));
+}
