@@ -9,7 +9,8 @@ import { notify } from '../../common/notify';
 import { storage } from '../../common/storage';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { assertPublicUrl, publicFetch, type IntegrationConfig } from '../integration-runtime';
-import { ingestCall, normalizeCloudCall } from './call-pipeline';
+import { ingestCall, isLiveNotice, normalizeCloudCall } from './call-pipeline';
+import { findCloudDial, forgetCloudDials } from './cloud-dials';
 
 const MAX_RECORDING = 50 * 1024 * 1024;
 // Webhooks of these connections carry calls (not enquiries) and go through the call pipeline. Every integration of the
@@ -25,14 +26,18 @@ export class CallingService {
 
   /** One webhook record from a cloud-calling provider → the call pipeline. */
   async ingestCloud(tenantId: string, provider: string, cfg: IntegrationConfig, record: Record<string, unknown>) {
+    if (isLiveNotice(record)) return { status: 'ignored' as const };
     const n = normalizeCloudCall(provider, record);
+    // A call made with the Call button: the request says exactly who called whom, and for which lead.
+    const dial = n.direction === 'outbound' ? await this.db.tenant((tx) => findCloudDial(tx, provider, n)) : null;
+    if (dial) n.phone = dial.customer;
     if (!n.externalId || !n.phone) return { status: 'rejected' as const, error: 'The call id or the customer number is missing' };
     const settings = await this.db.tenant((tx) => tx.organizationSetting.findFirst());
     const agent = n.agent ? normalizeMobile(n.agent) : null;
-    const user = agent ? await this.db.tenant((tx) => tx.user.findFirst({ where: { mobile: agent, isActive: true } })) : null;
+    const user = dial ? { id: dial.userId } : agent ? await this.db.tenant((tx) => tx.user.findFirst({ where: { mobile: agent, isActive: true } })) : null;
     const r = await this.db.tenant((tx) => ingestCall(tx, {
       tenantId, userId: user?.id ?? null, channel: 'cloud', provider, unknownWorkspaceId: cfg.values.businessLine || settings?.unknownCallerWorkspaceId || null,
-    }, { externalId: n.externalId!, direction: n.direction, phone: n.phone!, startedAt: n.startedAt, ringSec: n.ringSec, talkSec: n.talkSec, answered: n.answered }));
+    }, { externalId: n.externalId!, direction: n.direction, phone: n.phone!, startedAt: n.startedAt, ringSec: n.ringSec, talkSec: n.talkSec, answered: n.answered, leadId: dial?.leadId ?? null }));
     r.live.forEach((e) => live.publish(tenantId, e));
     if (n.recordingUrl && r.status !== 'duplicate') await this.keepRecording(tenantId, r.callId, n.recordingUrl, settings?.recordingMode ?? 'ubos');
     if (n.transcript && r.callId) await this.db.tenant((tx) => tx.call.updateMany({ where: { id: r.callId!, transcript: null }, data: { transcript: n.transcript } }));
@@ -109,6 +114,7 @@ export class CallingService {
     let removed = 0;
     for (const t of tenants) {
       await contextStore.run({ traceId: `purge-${Date.now()}`, ip: null, tenant: { id: t.id, slug: t.slug, name: t.name, status: t.status } }, async () => {
+        await this.db.tenant((tx) => forgetCloudDials(tx));
         const { plan } = await this.db.tenant((tx) => tenantFeatures(tx));
         const org = await this.db.tenant((tx) => tx.organizationSetting.findFirst());
         const days = Math.min(plan?.recordingRetentionDays ?? 90, org?.recordingRetentionDays ?? Number.MAX_SAFE_INTEGER);

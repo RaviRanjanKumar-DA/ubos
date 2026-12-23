@@ -85,7 +85,9 @@ export class HooksController {
 
 /** Routes of HooksController (Express). */
 export const HooksRoutes = controller({ prefix: 'hooks', create: (get) => new HooksController(get(DbService), get(IntakeService), get(CallingService), get(WhatsAppService), get(MessagingService), get(RazorpayWebhooks)) }, (r, c) => {
-  r.get(':slug/:key/:token', {}, (req) => c.verify(param(req, 'slug'), param(req, 'key'), param(req, 'token'), query(req, 'hub.verify_token'), query(req, 'hub.challenge')));
+  r.get(':slug/:key/:token', {}, (req) => (CALL_PROVIDERS.has(param(req, 'key')) // CallerDesk can send its call reports as GET
+    ? c.receive(param(req, 'slug'), param(req, 'key'), param(req, 'token'), { ...req.query }, header(req), req)
+    : c.verify(param(req, 'slug'), param(req, 'key'), param(req, 'token'), query(req, 'hub.verify_token'), query(req, 'hub.challenge'))));
   r.post(':slug/:key/:token', { status: 200 }, (req) => c.receive(param(req, 'slug'), param(req, 'key'), param(req, 'token'), req.body, header(req), req));
 });
 

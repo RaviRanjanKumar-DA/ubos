@@ -7,6 +7,7 @@ import { Badge, Message } from '@ubos/ui/kit';
 import { BUCKETS, istDate } from '../lib/owner';
 import type { LicenceRow } from './Licences';
 import { invoiceUrl } from '../lib/paths';
+import { TenantCalling } from './TenantCalling';
 import { TenantLines } from './TenantLines';
 import { TenantModules } from './TenantModules';
 
@@ -86,6 +87,7 @@ export function CustomerProfile({ id, onClose, onSaved }: { id: string; onClose:
             <div className="row end"><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button></div>
           </form>
           <TenantModules tenantId={d.id} onChanged={onSaved} />
+          <TenantCalling tenantId={d.id} />
           <TenantLines tenantId={d.id} onChanged={() => { load(); onSaved(); }} />
           {d.admins.length > 0 && <p className="small mt-3"><b>Billing admins:</b> {d.admins.map((a) => `${a.name}${a.email ? ` (${a.email})` : ''}`).join(', ')}</p>}
           <div className="mt-3 grid gap-4 md:grid-cols-2">

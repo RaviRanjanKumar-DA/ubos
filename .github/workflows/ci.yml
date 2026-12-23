@@ -104,6 +104,8 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:calling
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:managedcalling
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:mobilecrm
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:phonelogin

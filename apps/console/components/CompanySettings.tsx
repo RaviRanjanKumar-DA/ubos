@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { GST_STATES } from '@ubos/shared';
 import { ApiError, platformApi } from '@ubos/ui/api';
 import { Message } from '@ubos/ui/kit';
+import { CallingAccount } from './CallingAccount';
 import { PaymentGateways } from './PaymentGateways';
 
 interface Settings {
@@ -28,7 +29,7 @@ export function CompanySettings() {
   useEffect(() => { load(); }, []);
   if (error) return <Message kind="error">{error}</Message>;
   if (!s) return null;
-  return <><CompanyForm s={s} onSaved={setS} /><PaymentGateways /><RemindersForm s={s} onSaved={setS} /></>;
+  return <><CompanyForm s={s} onSaved={setS} /><PaymentGateways /><CallingAccount /><RemindersForm s={s} onSaved={setS} /></>;
 }
 
 function CompanyForm({ s, onSaved }: { s: Settings; onSaved: (s: Settings) => void }) {

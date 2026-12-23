@@ -178,21 +178,38 @@ const seconds = (v: string | null) => {
   return Number.isFinite(n) ? Math.round(n) : 0;
 };
 
+/** A provider's time. Without a time zone it is India time, which is what Indian providers send. */
+export function providerTime(v: string | null): Date {
+  if (!v) return new Date();
+  const naive = v.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?$/);
+  const d = /^\d{10}$/.test(v) ? new Date(Number(v) * 1000) : new Date(naive ? `${naive[1]}T${naive[2]}+05:30` : v);
+  return Number.isNaN(d.getTime()) ? new Date() : d;
+}
+
+/** CallerDesk's "live call" notice, sent while the phone rings: the full report follows with the same call id. */
+export const isLiveNotice = (r: Record<string, unknown>) =>
+  'CallSid' in r && 'SourceNumber' in r && !['CallDuration', 'TalkDuration', 'EndTime'].some((k) => k in r);
+
 /**
  * A cloud-telephony webhook (CallerDesk and similar) as a call. Field names differ per provider and account, so the
  * usual names are accepted; verify against a real account when connecting one.
  */
 export function normalizeCloudCall(provider: string, r: Record<string, unknown>) {
   const id = pick(r, ['call_id', 'callid', 'CallSid', 'unique_id', 'uniqueid', 'call_uuid', 'uuid', 'id']);
-  const customer = pick(r, ['customer_number', 'caller_number', 'SourceNumber', 'CallFrom', 'From', 'caller_id', 'caller', 'customer', 'calling_party_b', 'mobile']);
-  const agent = pick(r, ['agent_number', 'DialWhomNumber', 'DestinationNumber', 'To', 'agent_phone', 'receiver', 'calling_party_a', 'member_number']);
+  let customer = pick(r, ['customer_number', 'caller_number', 'SourceNumber', 'CallFrom', 'From', 'caller_id', 'caller', 'customer', 'calling_party_b', 'mobile']);
+  let agent = pick(r, ['agent_number', 'DialWhomNumber', 'DestinationNumber', 'To', 'agent_phone', 'receiver', 'calling_party_a', 'member_number']);
   const dir = (pick(r, ['direction', 'call_type', 'Direction', 'type']) ?? '').toLowerCase();
   const start = pick(r, ['start_time', 'StartTime', 'call_start_time', 'CallStartTime', 'call_date', 'date', 'timestamp']);
-  const talk = seconds(pick(r, ['talk_duration', 'DialCallDuration', 'CallDuration', 'billsec', 'duration', 'call_duration', 'talk_time']));
+  const talk = seconds(pick(r, ['talk_duration', 'TalkDuration', 'DialCallDuration', 'CallDuration', 'billsec', 'duration', 'call_duration', 'talk_time']));
   const ring = seconds(pick(r, ['ring_duration', 'RingDuration', 'ring_time']));
   const status = (pick(r, ['call_status', 'Status', 'status', 'DialCallStatus']) ?? '').toLowerCase();
-  const recording = pick(r, ['recording_url', 'RecordingUrl', 'recording', 'call_recording', 'recording_link']);
-  const startedAt = start ? new Date(/^\d{10}$/.test(start) ? Number(start) * 1000 : start.replace(' ', 'T')) : new Date();
+  const recording = pick(r, ['recording_url', 'RecordingUrl', 'CallRecordingUrl', 'recording', 'call_recording', 'recording_link']);
+  const outbound = /out|obd/.test(dir); // CallerDesk: IVR = incoming, WEBOBD = click-to-call
+  // CallerDesk's report of a click-to-call has the agent as the source: the agent's phone is rung first.
+  if (outbound && pick(r, ['SourceNumber']) && !pick(r, ['customer_number', 'calling_party_b'])) {
+    agent = pick(r, ['SourceNumber']);
+    customer = pick(r, ['DialWhomNumber', 'DestinationNumber']);
+  }
   // A voicemail: flagged by the provider, or a status / call type saying so.
   const vmFlag = (pick(r, ['is_voicemail', 'voicemail', 'IsVoicemail']) ?? '').toLowerCase();
   const kind = (pick(r, ['call_type', 'CallType', 'type']) ?? '').toLowerCase();
@@ -202,7 +219,9 @@ export function normalizeCloudCall(provider: string, r: Record<string, unknown>)
   const answered = !isVoicemail && talk > 0 && !/(miss|no.?answer|busy|fail|cancel)/.test(status);
   return {
     externalId: id ? `${provider}:${id}` : null, phone: customer, agent,
-    direction: (/out/.test(dir) ? 'outbound' : 'inbound') as 'outbound' | 'inbound',
-    startedAt: Number.isNaN(startedAt.getTime()) ? new Date() : startedAt, talkSec: talk, ringSec: ring, answered, recordingUrl: recording, isVoicemail, transcript,
+    direction: (outbound ? 'outbound' : 'inbound') as 'outbound' | 'inbound',
+    startedAt: providerTime(start), talkSec: talk, ringSec: ring, answered, recordingUrl: recording, isVoicemail, transcript,
+    // The click-to-call request this call came from, and every number in the report (to find that request without an id).
+    ref: pick(r, ['campid', 'campaign_id']), numbers: ['SourceNumber', 'DialWhomNumber', 'DestinationNumber', 'customer_number', 'agent_number', 'deskphone', 'did'].map((k) => pick(r, [k])).filter((x): x is string => !!x),
   };
 }
