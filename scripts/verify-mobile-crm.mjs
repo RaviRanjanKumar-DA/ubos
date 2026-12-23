@@ -200,6 +200,7 @@ check('a notice about a lead leaves the phone of accounts; a task given to them 
 const ops = await hire('Operations');
 const o1 = await look(ops);
 check('operations sees orders, stock and projects, and no sales or accounts', ['/app/orders', '/app/inventory', '/app/projects'].every((h) => pagesOf(o1.menu).includes(h)) && !['/app/leads', '/app/calls', '/app/invoices', '/app/expenses', '/app/pnl', '/app/dashboard'].some((h) => pagesOf(o1.menu).includes(h)), pagesOf(o1.menu));
+check('operations has no Sales or Accounts title in the menu', o1.menu.body.groups.some((g) => g.title === 'Orders & Stock' && g.items.length === 2) && !o1.menu.body.groups.some((g) => ['sales', 'finance'].includes(g.id)), o1.menu.body.groups.map((g) => g.title));
 check('operations’ Home shows orders and projects only', cards(o1).join() === 'orders,projects' && o1.sync.me.leads === false, cards(o1));
 
 const s1 = a0;

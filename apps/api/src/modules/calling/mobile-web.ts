@@ -19,6 +19,16 @@ function roleName(a: AuthInfo, workspaceId: string | null) {
   return [...new Set(here.map((r) => r.roleName))].slice(0, 2).join(', ') || null;
 }
 
+type MenuGroup = { id: string; title: string | null; items: { href: string; label: string; icon: string }[] };
+
+/** Orders and stock under one title of their own for people in operations, who have nothing else of Sales or Accounts. */
+function ordersApart(groups: MenuGroup[]): MenuGroup[] {
+  const alone = groups.filter((g) => g.items.every((i) => i.href === '/app/orders' || i.href === '/app/inventory'));
+  if (!alone.length) return groups;
+  const own = { id: 'orders', title: 'Orders & Stock', items: alone.flatMap((g) => g.items) };
+  return groups.flatMap((g) => (g === alone[0] ? [own] : alone.includes(g) ? [] : [g]));
+}
+
 /**
  * The website's features inside the phone app: the menu the person has on the website, and a website session for the
  * pages the app opens in itself (and for the website's API), so nobody signs in twice.
@@ -48,7 +58,7 @@ export class MobileWebController {
       const groups = navFor([NAV[0], ...own, ...NAV.slice(1)], a.features, (p) => !!permissions[p as keyof typeof permissions]);
       return {
         web: web(), workspaceId, organizationView, workspaces, role: roleName(a, workspaceId),
-        groups: groups.map((g) => ({ id: g.id, title: g.title ?? null, items: g.items.filter(isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon })) })).filter((g) => g.items.length),
+        groups: ordersApart(groups.map((g) => ({ id: g.id as string, title: g.title ?? null, items: g.items.filter(isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon })) })).filter((g) => g.items.length)),
         canCustomers: a.features.has('module.crm') && !!permissions['crm.customer.view'],
         // Pages closed in every business line: the app leaves out notifications that lead to them.
         closed,
