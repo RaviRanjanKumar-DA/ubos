@@ -23,6 +23,18 @@ async function call(path, { tenant = null, token, method = 'GET', body } = {}) {
   let json; try { json = JSON.parse(text); } catch { json = text; }
   return { status: res.status, body: json };
 }
+/**
+ * Asks for a sign-up code. The API allows 5 code requests a minute per address, and the scripts CI runs just before
+ * this one (verify:salesleads …) use some from the same address, so a 429 means: wait for the minute to pass, try again.
+ */
+async function askCode(body) {
+  let r = await call('/public/v1/signup/code', { method: 'POST', body });
+  for (let i = 0; r.status === 429 && i < 2; i++) {
+    await new Promise((ok) => setTimeout(ok, 61_000));
+    r = await call('/public/v1/signup/code', { method: 'POST', body });
+  }
+  return r;
+}
 const sql = (q) => execFileSync('psql', [DB, '-tAc', q], { encoding: 'utf8' }).trim();
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
@@ -64,7 +76,8 @@ const bad = await hit('{not json');
 check('a broken page view still gets 204', bad.status === 204);
 check('foreign, bot, do-not-track and malformed page views are dropped', Number(sql('SELECT COUNT(*) FROM "SiteHit"')) === n0, Number(sql('SELECT COUNT(*) FROM "SiteHit"')) - n0);
 const salt = sql(`SELECT "siteSaltDay"||'|'||left("siteSaltEnc", 3) FROM "PlatformSetting" WHERE id = 'default'`);
-check('the day salt is stored encrypted', /^\d{4}-\d{2}-\d{2}\|v2\.$/.test(salt), salt);
+// Empty when the API already made today's salt before the last re-seed (it keeps the day's salt in memory).
+check('the day salt is stored encrypted', salt === '' || /^\d{4}-\d{2}-\d{2}\|v2\.$/.test(salt), salt);
 
 // ---- Owner Dashboard ----
 const st = await plat('/site-stats?days=7');
@@ -89,7 +102,7 @@ check('the owner chooses the organization and business line', saved.status === 2
 
 const stamp = Date.now().toString(36);
 const EMAIL = `prospect-${stamp}@example.com`;
-const code = await call('/public/v1/signup/code', { method: 'POST', body: { email: EMAIL, phone: '+91 98111 22334', firstVisit: { utm_source: 'google', utm_campaign: 'Winter', landing_page: 'https://ubos.in/pricing' } } });
+const code = await askCode({ email: EMAIL, phone: '+91 98111 22334', firstVisit: { utm_source: 'google', utm_campaign: 'Winter', landing_page: 'https://ubos.in/pricing' } });
 check('asking for a sign-up code still works', code.status === 200, code.body);
 const leadId = sql(`SELECT COALESCE("crmLeadId", '') FROM "SalesLead" WHERE "email" = '${EMAIL}'`);
 check('the sign-up is linked to a lead in your CRM', !!leadId, leadId);
@@ -97,7 +110,8 @@ const lead = sql(`SELECT l."tenantId"||'|'||l."workspaceId"||'|'||c."email"||'|'
 check('the lead is in the chosen organization and business line', lead.startsWith(`${own.id}|${line.id}|${EMAIL}|`) && lead.includes('9811122334'), lead);
 const touch = sql(`SELECT COUNT(*) FROM "LeadTouch" WHERE "leadId" = '${leadId}'`);
 check('where they came from is on the lead', Number(touch) >= 1, touch);
-await call('/public/v1/signup/code', { method: 'POST', body: { email: EMAIL } });
+const again = await askCode({ email: EMAIL });
+check('asking again is accepted', again.status === 200, again.body);
 const leads = sql(`SELECT COUNT(*) FROM "Lead" l JOIN "Customer" c ON c."id" = l."customerId" WHERE c."email" = '${EMAIL}'`);
 const repeat = sql(`SELECT COUNT(*) FROM "LeadActivity" WHERE "leadId" = '${leadId}' AND "remark" LIKE 'Repeat enquiry%'`);
 check('asking again adds a remark, not a second lead', leads === '1' && repeat === '1', { leads, repeat });
@@ -113,7 +127,8 @@ check('older sign-ups are added with the button', synced.status === 200 && synce
 const off = await plat('/sales-inbox', 'PUT', { tenantId: null, workspaceId: null });
 check('it can be turned off', off.status === 200 && off.body.tenantId === null);
 const OFFMAIL = `after-off-${stamp}@example.com`;
-await call('/public/v1/signup/code', { method: 'POST', body: { email: OFFMAIL, phone: '+91 98333 44556' } });
+const offCode = await askCode({ email: OFFMAIL, phone: '+91 98333 44556' });
+check('a sign-up code works while it is off', offCode.status === 200, offCode.body);
 check('when off, a sign-up is only a sales lead', sql(`SELECT COALESCE("crmLeadId", 'none') FROM "SalesLead" WHERE "email" = '${OFFMAIL}'`) === 'none');
 check('the audit log has the setting changes', Number(sql(`SELECT COUNT(*) FROM "AuditLog" WHERE "action" = 'platform.sales_inbox_saved'`)) >= 2);
 
