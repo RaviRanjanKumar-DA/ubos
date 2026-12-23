@@ -41,6 +41,7 @@
     "verify:calling": "node scripts/verify-calling.mjs",
     "verify:managedcalling": "node scripts/verify-managed-calling.mjs",
     "verify:mobilecrm": "node scripts/verify-mobile-crm.mjs",
+    "verify:push": "node scripts/verify-push.mjs",
     "verify:phonelogin": "node scripts/verify-phone-login.mjs",
     "verify:whatsapp": "node scripts/verify-whatsapp.mjs",
     "verify:messaging": "node scripts/verify-messaging.mjs",

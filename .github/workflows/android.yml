@@ -19,6 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle # downloads are kept between runs: Maven Central refuses shared runners that ask too often (429)
       # The Ubuntu runner ships the Android SDK; the Android Gradle plugin downloads a missing platform by itself.
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: chmod +x gradlew
@@ -29,4 +30,32 @@ jobs:
         with:
           name: ubos-phone-app-debug
           path: apps/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      # The release app. The key lives only in this repository's secrets (see apps/android/README.md); without them
+      # the app is built unsigned, which phones refuse to install until it is signed.
+      - name: Build the release app
+        id: release
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          UBOS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          UBOS_KEY_ALIAS: ubos
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            ./gradlew --no-daemon assembleRelease
+            echo "name=ubos-phone-app-release-unsigned" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          export UBOS_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$UBOS_KEYSTORE_FILE"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 -d > "$UBOS_KEYSTORE_FILE"
+          ./gradlew --no-daemon assembleRelease
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          echo "name=ubos-phone-app-release" >> "$GITHUB_OUTPUT"
+      - name: Upload the release APK
+        if: steps.release.outputs.name != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.release.outputs.name }}
+          path: apps/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error

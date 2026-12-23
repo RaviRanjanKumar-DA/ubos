@@ -1,6 +1,6 @@
 # UBOS phone app (telecalling CRM + SIM calling)
 
-Kotlin, no third-party libraries. Design: `docs/design/SIM-CALLING.md`.
+Kotlin; the only library is Firebase messaging (push). Design: `docs/design/SIM-CALLING.md`.
 
 ## What it does
 
@@ -14,9 +14,17 @@ Kotlin, no third-party libraries. Design: `docs/design/SIM-CALLING.md`.
 | Outcome sheet | After every call with a customer: outcome, remark, optional stage change, next follow-up |
 | Follow-ups | Overdue, today and tomorrow, with tasks; call, mark done, or dial all that are due |
 | Calls | My calls of the last 7 days from every channel, and calls still waiting to sync |
-| More | Message templates, auto-dialer pause, sync now, permissions, disconnect |
+| More | Message templates, auto-dialer pause, sync now, permissions, notification settings, disconnect |
 
 Follow-up reminders ring 10 minutes before each follow-up.
+
+## Notifications
+
+The UBOS bell list (new and assigned leads, messages, mentions, tasks, approvals…) also shows on the phone; a tap opens
+the lead, or the page on the website, and marks it read. “Call” on the website asks the phone to dial: at once if the
+app is on screen, else as a notification to tap (Android lets no app start a call by itself from the background).
+With Firebase set up (`docs/PHONE_PUSH.md`) this takes seconds; without it, up to 15 minutes. The Firebase settings
+come from UBOS with the sync, so there is no `google-services.json` in this folder.
 
 ## Log in
 
@@ -41,6 +49,20 @@ Open this folder in Android Studio, or build from a terminal:
 
 GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every pull request that touches this folder
 and attaches it to the run as `ubos-phone-app-debug`.
+
+### Release APK
+
+Every push that touches this folder also builds the release app. With these two GitHub repository secrets it is signed
+(`ubos-phone-app-release`); without them it is `ubos-phone-app-release-unsigned`, which phones refuse.
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the release keystore file, as base64 (key alias `ubos`) |
+| `ANDROID_KEYSTORE_PASSWORD` | its password |
+
+Keep the keystore and password safe and out of this repository: Android installs an update only when it is signed with
+the same key. A phone with the debug app must remove it once before installing the release app. Raise `versionCode` for
+every release.
 
 The debug build can reach a test server without https: `http://10.0.2.2:<port>` from the emulator, or this computer's Wi-Fi address from a real phone on the same network. Release builds use https only.
 

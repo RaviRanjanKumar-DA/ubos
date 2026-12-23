@@ -66,6 +66,15 @@ class Store(private val ctx: Context) {
     /** Follow-up reminders already planned (id@time), so a sync does not ring twice. */
     var planned: Set<String> get() = p.getStringSet("planned", emptySet()) ?: emptySet(); set(v) = p.edit().putStringSet("planned", v).apply()
 
+    /** UBOS notifications already shown on this phone, and the moment from which they are shown (0 = not started). */
+    var noticesSeen: Set<String> get() = p.getStringSet("noticesSeen", emptySet()) ?: emptySet(); set(v) = p.edit().putStringSet("noticesSeen", v).apply()
+    var noticesFrom: Long get() = p.getLong("noticesFrom", 0); set(v) = p.edit().putLong("noticesFrom", v).apply()
+    /** Push: Firebase settings from UBOS, whether UBOS has this phone's address, a changed address, the last try. */
+    var pushConfig: String get() = p.getString("pushConfig", "") ?: ""; set(v) = p.edit().putString("pushConfig", v).apply()
+    var pushReady: Boolean get() = p.getBoolean("pushReady", false); set(v) = p.edit().putBoolean("pushReady", v).apply()
+    var pushChanged: Boolean get() = p.getBoolean("pushChanged", false); set(v) = p.edit().putBoolean("pushChanged", v).apply()
+    var pushTried: Long get() = p.getLong("pushTried", 0); set(v) = p.edit().putLong("pushTried", v).apply()
+
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -96,5 +105,5 @@ class Store(private val ctx: Context) {
     fun saveSync(j: JSONObject) { cache.writeText(j.toString()) }
     fun loadSync(): JSONObject? = try { if (cache.exists()) JSONObject(cache.readText()) else null } catch (_: Exception) { null }
 
-    fun unpair() { signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; p.edit().remove("matches").remove("planned").apply(); cache.delete() }
+    fun unpair() { signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").apply(); cache.delete() }
 }

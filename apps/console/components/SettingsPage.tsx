@@ -9,6 +9,7 @@ import { CallingAccount } from './CallingAccount';
 import { KeyRotation } from './KeyRotation';
 import { LinkTabs, TabPanels } from './layout';
 import { PaymentGateways } from './PaymentGateways';
+import { PushAccount } from './PushAccount';
 import { RemindersForm } from './RemindersForm';
 import { CompanyForm, InvoicingForm } from './SellerForms';
 import { SignupSettings } from './SignupSettings';
@@ -31,6 +32,7 @@ export function SettingsPage({ tab, plans }: { tab: string; plans: Plan[] }) {
           invoicing: () => (s ? <InvoicingForm s={s} onSaved={onSaved} /> : wait),
           payment: () => <PaymentGateways />,
           calling: () => <CallingAccount />,
+          push: () => <PushAccount />,
           signup: () => <SignupSettings plans={plans} />,
           reminders: () => (s ? <RemindersForm s={s} onSaved={onSaved} /> : wait),
           encryption: () => <KeyRotation />,

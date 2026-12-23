@@ -105,6 +105,7 @@ import { PlatformRoutes } from './platform/platform.controller';
 import { TenantLinesRoutes } from './platform/tenant-lines.controller';
 import { ManagedCallWebhookRoutes } from './modules/calling/managed-calling';
 import { ManagedCallingRoutes } from './platform/managed-calling.controller';
+import { PushAccountRoutes } from './platform/push-account.controller';
 import { TenantModulesRoutes } from './platform/tenant-modules.controller';
 import { SelfHostReleaseRoutes, SelfHostRoutes } from './platform/selfhost.controller';
 import { PlatformBillingRoutes, SignupRoutes } from './platform/signup.controller';
@@ -133,6 +134,7 @@ export const expressRoutes = [
   TenantLinesRoutes,
   TenantModulesRoutes,
   ManagedCallingRoutes,
+  PushAccountRoutes,
   ManagedCallWebhookRoutes,
   GatewayWebhookRoutes,
   CheckoutRoutes,

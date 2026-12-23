@@ -14,7 +14,7 @@ import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val APP_VERSION = "0.3.0"
+const val APP_VERSION = "0.4.0"
 
 private data class Recording(val uri: android.net.Uri, val size: Long, val mime: String, val mark: String)
 
@@ -33,11 +33,13 @@ class Sync(private val ctx: Context) {
         }
     }
 
-    /** Leads, follow-ups, outcomes, and calls requested from the web. Returns the numbers to dial. */
+    /** Leads, follow-ups, outcomes, notifications, and calls requested from the web. Returns the numbers to dial. */
     fun down(): JSONArray = authed { t ->
         val j = Api.json(store.server, "/mobile/v1/sync", "GET", t)
         store.saveSync(j)
         store.lastSync = System.currentTimeMillis()
+        Notices.show(ctx, j)
+        Push.register(ctx, j)
         j.optJSONArray("dial") ?: JSONArray()
     }
 
@@ -199,10 +201,16 @@ class Sync(private val ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).notify(1, n)
     }
 
-    fun notifyDial(number: String, name: String) {
+    /** Calls asked for on the website while the app is not on screen: Android lets only a tap start them. */
+    fun notifyDials(dial: JSONArray) {
+        val d = dial.optJSONObject(0) ?: return
+        notifyDial(d.getString("number"), Meta(store.loadSync()).lead(d.str("leadId"))?.str("name") ?: "a customer")
+    }
+
+    private fun notifyDial(number: String, name: String) {
         if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) return
         channel()
-        val i = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).putExtra("dial", number), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val i = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).putExtra("dial", number).putExtra("key", store.installId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = android.app.Notification.Builder(ctx, "calls").setSmallIcon(R.drawable.ic_launcher).setContentTitle("Call $name").setContentText("Requested from UBOS. Tap to call.").setContentIntent(i).setAutoCancel(true).build()
         ctx.getSystemService(NotificationManager::class.java).notify(2, n)
     }

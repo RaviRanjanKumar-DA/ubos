@@ -29,7 +29,7 @@ export const PAGES: Record<PageId, Page> = {
   selfhost: { label: 'Self-hosted', icon: 'integrations', title: 'Self-hosted', note: "Licences for customers who run UBOS on their own server, and this server's own licence and version." },
   settings: {
     label: 'Settings', icon: 'settings', title: 'Settings', note: 'Each part of your setup has its own tab and its own Save button.',
-    tabs: [['company', 'Company profile'], ['invoicing', 'Invoices & bank'], ['payment', 'Online payment'], ['calling', 'UBOS Calling'], ['signup', 'Signup & trials'], ['reminders', 'Reminders'], ['encryption', 'Encryption key']],
+    tabs: [['company', 'Company profile'], ['invoicing', 'Invoices & bank'], ['payment', 'Online payment'], ['calling', 'UBOS Calling'], ['push', 'Phone notifications'], ['signup', 'Signup & trials'], ['reminders', 'Reminders'], ['encryption', 'Encryption key']],
   },
   profile: {
     label: 'My profile', icon: 'hr', title: 'My profile', note: 'Your own sign-in to this console.',

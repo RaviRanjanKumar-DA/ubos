@@ -52,7 +52,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val due = i.getLongExtra("due", System.currentTimeMillis())
         val text = "Due " + Ist.time(due) + (i.getStringExtra("note")?.let { " · $it" } ?: "")
         val n = android.app.Notification.Builder(c, "followups").setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Follow-up: " + (i.getStringExtra("name") ?: "a lead")).setContentText(text).setContentIntent(open).setAutoCancel(true).build()
+            .setContentTitle("Follow-up: " + (i.getStringExtra("name") ?: "a lead")).setContentText(text).setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build()
         c.getSystemService(NotificationManager::class.java).notify(leadId.hashCode(), n)
     }
 }
