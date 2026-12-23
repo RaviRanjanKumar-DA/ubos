@@ -5,7 +5,7 @@
  * Re-running wipes and recreates all data (development databases only).
  */
 import bcrypt from 'bcryptjs';
-import { FEATURES, PERMISSIONS, normalizeMobile } from '@ubos/shared';
+import { FEATURES, PERMISSIONS, normalizeMobile, withServices } from '@ubos/shared';
 import { appendAudit, createPrismaClient, provisionTenant } from '../src';
 
 // SEED_PASSWORD overrides the dev password (hosted installs set a random one so the public dev password never works there).
@@ -45,7 +45,7 @@ async function main() {
         code: p.code, name: p.name, pricePerUserPaise: p.price, billingPeriods: ['monthly', 'annual'],
         maxWorkspaces: p.maxWorkspaces, storageGbPerUser: p.storage, aiCreditsPerUser: p.ai, recordingRetentionDays: (p as { recordings?: number }).recordings ?? 365,
         isPublic: p.code !== 'enterprise',
-        features: { create: p.features.map((featureKey) => ({ featureKey })) },
+        features: { create: withServices(p.features).map((featureKey) => ({ featureKey })) },
       },
     });
   }

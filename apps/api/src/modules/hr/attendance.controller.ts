@@ -507,7 +507,7 @@ export class AttendanceController {
 }
 
 /** Routes of AttendanceController (Express). */
-export const AttendanceRoutes = controller({ prefix: 'api/v1/hr', feature: 'module.hrms', create: (get) => new AttendanceController(get(DbService)) }, (r, c) => {
+export const AttendanceRoutes = controller({ prefix: 'api/v1/hr', feature: 'svc.hr_attendance', create: (get) => new AttendanceController(get(DbService)) }, (r, c) => {
   r.get('me', {}, (req) => c.mine(query(req, 'month')));
   r.post('me/check-in', { status: 200 }, (req) => c.checkIn(req.body));
   r.post('me/check-out', { status: 200 }, (req) => c.checkOut(req.body));

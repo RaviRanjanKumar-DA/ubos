@@ -252,7 +252,7 @@ export class InvoicesController {
 }
 
 /** Routes of InvoicesController (Express). */
-export const InvoicesRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new InvoicesController(get(DbService)) }, (r, c) => {
+export const InvoicesRoutes = controller({ prefix: 'api/v1', feature: 'svc.invoices', create: (get) => new InvoicesController(get(DbService)) }, (r, c) => {
   r.get('billing-profile', { perm: VIEW }, () => c.getProfile());
   r.put('billing-profile', { perm: SETUP }, (req) => c.saveProfile(req.body));
   r.post('invoices', { perm: WORK }, (req) => c.create(req.body));

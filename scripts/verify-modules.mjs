@@ -107,6 +107,26 @@ check('checkout charges the combo price', q4.status === 200 && q4.body.lines[0].
 const two = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: ['hr'] });
 check('two modules get no combo discount', two.body.monthlyPaise === 30_000 && two.body.comboDiscountPct === 0, two.body);
 
+// ── Services inside a module ──
+await plat('/module-prices', 'PUT', { prices: {}, tiers: [] });
+const badSvc = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: ['hr'], servicesOff: ['svc.root'] });
+check('an unknown service key is refused', badSvc.status === 400, badSvc.body);
+const svcSet = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: ['hr', 'finance'], servicesOff: ['svc.hr_payroll', 'svc.hr_assets', 'svc.expenses'] });
+check('the owner keeps HR on but switches payroll and assets off', svcSet.status === 200 && svcSet.body.modules.includes('hr')
+  && ['svc.hr_payroll', 'svc.hr_assets', 'svc.expenses'].every((k) => svcSet.body.servicesOff.includes(k)), svcSet.body);
+const me2 = (await abc('/api/v1/auth/me')).body;
+check('the customer has attendance but not payroll', me2.features.includes('svc.hr_attendance') && !me2.features.includes('svc.hr_payroll') && !me2.permissions['payroll.view'], me2.features);
+check('attendance API works', (await abc('/api/v1/hr/me')).status === 200);
+check('employees API works', (await abc('/api/v1/hr/employees')).status === 200);
+const pay = await abc('/api/v1/payroll/runs');
+check('payroll API is refused', pay.status === 403, pay.body);
+check('own payslips are refused too', (await abc('/api/v1/me/payslips')).status === 403);
+check('invoices work, expenses are refused', (await abc('/api/v1/invoices')).status === 200 && (await abc('/api/v1/expenses')).status === 403);
+const planSvc = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: null, servicesOff: ['module.whatsapp'] });
+check('services can be switched off while keeping the plan modules, at the full price', planSvc.status === 200 && planSvc.body.servicesOff.includes('module.whatsapp')
+  && JSON.stringify(planSvc.body.modules) === JSON.stringify(planSvc.body.planModules) && planSvc.body.monthlyPaise === planSvc.body.fullMonthlyPaise, planSvc.body);
+check('WhatsApp is refused while calls still work', (await abc('/api/v1/calls')).status === 200 && (await abc('/api/v1/conversations')).status === 403);
+
 // ── Reset to the plan ──
 const reset = await plat(`/tenants/${abcId}/modules`, 'PUT', { modules: null });
 check('reset goes back to the plan', reset.status === 200 && reset.body.custom === false && reset.body.modules.includes('followups') && !reset.body.modules.includes('hr'), reset.body);

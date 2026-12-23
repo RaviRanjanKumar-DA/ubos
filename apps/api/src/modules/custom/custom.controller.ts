@@ -185,7 +185,7 @@ export class CustomObjectsController {
 }
 
 /** Routes of CustomObjectsController (Express). */
-export const CustomObjectsRoutes = controller({ prefix: 'api/v1/custom-objects', feature: 'module.crm', create: (get) => new CustomObjectsController(get(DbService), get(CustomService)) }, (r, c) => {
+export const CustomObjectsRoutes = controller({ prefix: 'api/v1/custom-objects', feature: 'svc.custom_modules', create: (get) => new CustomObjectsController(get(DbService), get(CustomService)) }, (r, c) => {
   r.get('', {}, (req) => c.list(query(req, 'all')));
   r.get('archived', { perm: ADMIN, minScope: 'ORGANIZATION' }, () => c.archived());
   r.post('', { perm: ADMIN, minScope: 'ORGANIZATION' }, (req) => c.create(req.body));
@@ -339,7 +339,7 @@ export class CustomRecordsController {
 }
 
 /** Routes of CustomRecordsController (Express). */
-export const CustomRecordsRoutes = controller({ prefix: 'api/v1/records', feature: 'module.crm', create: (get) => new CustomRecordsController(get(DbService), get(CustomService)) }, (r, c) => {
+export const CustomRecordsRoutes = controller({ prefix: 'api/v1/records', feature: 'svc.custom_modules', create: (get) => new CustomRecordsController(get(DbService), get(CustomService)) }, (r, c) => {
   r.get(':key', { perm: 'custom.record.view' }, (req) => c.list(param(req, 'key'), query(req)));
   r.get(':key/export', { perm: 'custom.record.view', headers: { 'Content-Type': 'text/csv; charset=utf-8' } }, (req) => c.export(param(req, 'key')));
   r.get(':key/report', { perm: 'custom.record.view' }, (req) => c.report(param(req, 'key'), query(req)));
@@ -375,6 +375,6 @@ export class RelatedRecordsController {
 }
 
 /** Routes of RelatedRecordsController (Express). */
-export const RelatedRecordsRoutes = controller({ prefix: 'api/v1/related', feature: 'module.crm', create: (get) => new RelatedRecordsController(get(DbService), get(CustomService)) }, (r, c) => {
+export const RelatedRecordsRoutes = controller({ prefix: 'api/v1/related', feature: 'svc.custom_modules', create: (get) => new RelatedRecordsController(get(DbService), get(CustomService)) }, (r, c) => {
   r.get(':kind/:id', { perm: 'custom.record.view' }, (req) => c.related(param(req, 'kind'), param(req, 'id')));
 });

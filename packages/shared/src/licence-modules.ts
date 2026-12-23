@@ -5,28 +5,40 @@ import { FEATURES, type FeatureKey } from './permissions';
  * group of plan features; the server blocks every API of a feature that is off, and the customer's menu hides it.
  * "Leads & Sales" is the base of every licence and cannot be switched off.
  */
+/** A service inside a module. `optIn`: off until the owner ticks it (e.g. something UBOS pays for per use). */
+export interface LicenceService { key: FeatureKey; label: string; optIn?: boolean }
+
 export interface LicenceModule {
   key: string;
   label: string;
   description: string;
+  /** The module's own features: the module is on when all of these are on. */
   features: FeatureKey[];
+  /** Services inside the module the owner can switch off one by one (each is a plan feature too). */
+  services?: LicenceService[];
   required?: boolean;
 }
+const svc = (key: FeatureKey) => ({ key, label: FEATURES[key] as string });
 
 export const LICENCE_MODULES: LicenceModule[] = [
   { key: 'sales', label: 'Leads & Sales', required: true, features: ['module.crm'],
+    services: [svc('svc.orders'), svc('svc.contracts'), svc('svc.processes'), svc('svc.incentives'), svc('svc.access'), svc('svc.custom_modules')],
     description: 'Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, incentives, follow-up tasks' },
-  { key: 'followups', label: 'Follow-ups & Calling', features: ['module.followups', 'module.telephony', 'module.sim_calling', 'module.whatsapp'],
+  { key: 'followups', label: 'Follow-ups & Calling', features: ['module.followups'],
+    services: [{ key: 'module.telephony', label: 'Cloud calling & IVR' }, { key: 'module.sim_calling', label: 'SIM calling (phone app)' }, { key: 'module.whatsapp', label: 'WhatsApp inbox & chatbot' }],
     description: 'Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot' },
   { key: 'marketing', label: 'Marketing', features: ['module.marketing'],
     description: 'Email campaigns, landing pages, website visitors, source ROI' },
   { key: 'support', label: 'Help desk', features: ['module.support'],
     description: 'Tickets, knowledge base, public help centre' },
-  { key: 'finance', label: 'Accounts & Finance', features: ['module.finance', 'module.inventory'],
+  { key: 'finance', label: 'Accounts & Finance', features: ['module.finance'],
+    services: [svc('svc.invoices'), svc('svc.expenses'), svc('svc.pnl'), svc('svc.accounting'), { key: 'module.inventory', label: 'Inventory' }],
     description: 'Invoices, collections, expenses, profit & loss, accounting sync, inventory' },
   { key: 'hr', label: 'HR & Payroll', features: ['module.hrms'],
+    services: [svc('svc.hr_employees'), svc('svc.hr_attendance'), svc('svc.hr_payroll'), svc('svc.hr_assets')],
     description: 'Employees, attendance, leave, assets, payroll, payslips' },
   { key: 'projects', label: 'Projects & Timesheet', features: ['module.projects'],
+    services: [svc('svc.timesheets')],
     description: 'Projects, tasks, milestones, timesheets' },
   { key: 'field', label: 'Field sales', features: ['module.field'],
     description: 'Field visits, beat plans, check-in at customers' },
@@ -34,19 +46,30 @@ export const LICENCE_MODULES: LicenceModule[] = [
     description: 'Workshops and events, registrations, class videos' },
   { key: 'partners', label: 'Partners & dealers', features: ['module.partners'],
     description: 'Partners, dealer portal, commissions' },
-  { key: 'automation', label: 'Automation & Apps', features: ['module.workflows', 'module.integrations'],
+  { key: 'automation', label: 'Automation & Apps', features: ['module.workflows'],
+    services: [{ key: 'module.integrations', label: 'Apps, webhooks & API' }],
     description: 'Workflows, rules & sequences, webhooks & API, apps and marketplace' },
   { key: 'ai', label: 'AI', features: ['module.ai'],
+    services: [svc('svc.ai_assistant'), svc('svc.ai_agents')],
     description: 'AI assistant and AI agents' },
 ];
 export const LICENCE_MODULE_KEYS = LICENCE_MODULES.map((m) => m.key);
-/** Every feature that belongs to a sellable module (the rest, e.g. extra business lines, stay with the plan). */
-export const MODULE_FEATURES = new Set<FeatureKey>(LICENCE_MODULES.flatMap((m) => m.features));
+/** Every feature that belongs to a sellable module or one of its services (the rest, e.g. extra business lines, stay with the plan). */
+export const MODULE_FEATURES = new Set<FeatureKey>(LICENCE_MODULES.flatMap((m) => [...m.features, ...(m.services ?? []).map((x) => x.key)]));
+/** Every service key, and the module each belongs to. */
+export const SERVICE_MODULE = new Map<string, string>(LICENCE_MODULES.flatMap((m) => (m.services ?? []).map((x) => [x.key, m.key] as [string, string])));
 
-/** Modules that are on: a module counts as on when every one of its features is on. */
+/** Modules that are on: a module counts as on when every one of its own features is on. */
 export function modulesOn(features: Iterable<string>): string[] {
   const set = new Set(features);
   return LICENCE_MODULES.filter((m) => m.features.every((f) => set.has(f))).map((m) => m.key);
+}
+
+/** Services that are off although their module is on. */
+export function servicesOff(features: Iterable<string>): string[] {
+  const set = new Set(features);
+  const on = new Set(modulesOn(set));
+  return LICENCE_MODULES.filter((m) => on.has(m.key)).flatMap((m) => (m.services ?? []).filter((x) => !set.has(x.key)).map((x) => x.key));
 }
 
 /** Cleans a module choice from the owner: known keys only, base module always included, in catalogue order. */
@@ -55,12 +78,31 @@ export function normaliseModules(keys: string[]): string[] {
   return LICENCE_MODULES.filter((m) => m.required || set.has(m.key)).map((m) => m.key);
 }
 
-/** The entitlement rows that make a tenant have exactly these modules: every module feature, on or off. */
-export function moduleEntitlements(keys: string[]): { featureKey: FeatureKey; enabled: boolean }[] {
+/**
+ * The entitlement rows that make a tenant have exactly these modules: every module feature and service, on or off.
+ * A service is on when its module is on and the owner did not switch it off; an opt-in service only when the owner
+ * switched it on.
+ */
+export function moduleEntitlements(keys: string[], offServices: string[] = [], onServices: string[] = []): { featureKey: FeatureKey; enabled: boolean }[] {
   const on = new Set(normaliseModules(keys));
+  const off = new Set(offServices);
+  const optedIn = new Set(onServices);
   const out = new Map<FeatureKey, boolean>();
-  for (const m of LICENCE_MODULES) for (const f of m.features) out.set(f, (out.get(f) ?? false) || on.has(m.key));
+  for (const m of LICENCE_MODULES) {
+    for (const f of m.features) out.set(f, (out.get(f) ?? false) || on.has(m.key));
+    for (const x of m.services ?? []) out.set(x.key, (out.get(x.key) ?? false) || (on.has(m.key) && (x.optIn ? optedIn.has(x.key) && !off.has(x.key) : !off.has(x.key))));
+  }
   return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
+}
+
+/**
+ * A plan's features with the service features (svc.*) of every module it includes: those used to come with the module.
+ * Older plan features that are also services (cloud calling, WhatsApp, inventory …) are never added: a plan keeps its own.
+ */
+export function withServices(features: string[]): string[] {
+  const out = new Set(features);
+  for (const m of LICENCE_MODULES) if (m.features.every((f) => out.has(f))) for (const x of m.services ?? []) if (x.key.startsWith('svc.') && !x.optIn) out.add(x.key);
+  return [...out];
 }
 
 /** Owner's per-module price list: paise per user per month, by module key. */

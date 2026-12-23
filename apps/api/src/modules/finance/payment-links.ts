@@ -195,7 +195,7 @@ export class PaymentLinksController {
 }
 
 /** Routes of PaymentLinksController (Express). */
-export const PaymentLinksRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new PaymentLinksController(get(DbService)) }, (r, c) => {
+export const PaymentLinksRoutes = controller({ prefix: 'api/v1', feature: 'svc.invoices', create: (get) => new PaymentLinksController(get(DbService)) }, (r, c) => {
   r.get('invoices/:id/payment-links', { perm: VIEW }, (req) => c.list(param(req, 'id')));
   r.post('invoices/:id/payment-link', { perm: WORK }, (req) => c.create(param(req, 'id'), req.body));
   r.post('payment-links/:id/cancel', { perm: WORK, status: 200 }, (req) => c.cancel(param(req, 'id')));

@@ -199,7 +199,7 @@ export class ExpensesController {
 }
 
 /** Routes of ExpensesController (Express). */
-export const ExpensesRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new ExpensesController(get(DbService)) }, (r, c) => {
+export const ExpensesRoutes = controller({ prefix: 'api/v1', feature: 'svc.expenses', create: (get) => new ExpensesController(get(DbService)) }, (r, c) => {
   r.get('expense-categories', { perm: WORK }, () => c.listCategories());
   r.post('expense-categories', { perm: WORK }, (req) => c.addCategory(req.body));
   r.patch('expense-categories/:id', { perm: WORK }, (req) => c.archiveCategory(param(req, 'id'), req.body));

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURES, PERMISSION_FEATURE } from './permissions';
 import {
-  cleanModulePrices, cleanModuleTiers, isFeatureKey, moduleQuote, LICENCE_MODULES, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise, modulesLabel, modulesOn, normaliseModules,
+  cleanModulePrices, cleanModuleTiers, isFeatureKey, moduleQuote, LICENCE_MODULES, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise, modulesLabel, modulesOn, normaliseModules, SERVICE_MODULE, servicesOff, withServices,
 } from './licence-modules';
 
 describe('licence modules', () => {
   it('only uses known features, each in one module', () => {
-    const all = LICENCE_MODULES.flatMap((m) => m.features);
+    const all = LICENCE_MODULES.flatMap((m) => [...m.features, ...(m.services ?? []).map((x) => x.key)]);
     expect(all.every(isFeatureKey)).toBe(true);
     expect(new Set(all).size).toBe(all.length);
   });
@@ -28,11 +28,34 @@ describe('licence modules', () => {
     expect(rows.find((r) => r.featureKey === 'module.crm')?.enabled).toBe(true);
     expect(rows.find((r) => r.featureKey === 'module.followups')?.enabled).toBe(false);
     expect(rows.find((r) => r.featureKey === 'module.whatsapp')?.enabled).toBe(false);
+    expect(rows.find((r) => r.featureKey === 'svc.hr_payroll')?.enabled).toBe(true);
+    expect(rows.find((r) => r.featureKey === 'svc.invoices')?.enabled).toBe(false);
+  });
+
+  it('switches services off inside a module that stays on', () => {
+    const rows = moduleEntitlements(['hr'], ['svc.hr_payroll', 'svc.hr_assets', 'svc.invoices']);
+    const on = new Set(rows.filter((r) => r.enabled).map((r) => r.featureKey));
+    expect(on.has('module.hrms') && on.has('svc.hr_attendance') && on.has('svc.hr_employees')).toBe(true);
+    expect(on.has('svc.hr_payroll') || on.has('svc.hr_assets')).toBe(false);
+    expect(modulesOn(on)).toEqual(['sales', 'hr']);
+    expect(servicesOff(on)).toEqual(expect.arrayContaining(['svc.hr_payroll', 'svc.hr_assets']));
+    expect(servicesOff(on)).not.toContain('svc.invoices'); // its module is off, not the service
+  });
+
+  it('adds the new services to plans that have their module, never older features', () => {
+    const f = withServices(['module.crm', 'module.hrms', 'module.followups']);
+    expect(f).toEqual(expect.arrayContaining(['svc.hr_payroll', 'svc.orders']));
+    expect(f).not.toContain('module.telephony');
+    expect(f).not.toContain('svc.invoices');
+  });
+
+  it('every permission tied to a service belongs to a module', () => {
+    for (const f of Object.values(PERMISSION_FEATURE)) if (f?.startsWith('svc.')) expect(SERVICE_MODULE.has(f)).toBe(true);
   });
 
   it('a module is on only when all of its features are on', () => {
-    expect(modulesOn(['module.crm', 'module.followups'])).toEqual(['sales']);
-    expect(modulesOn(['module.crm', 'module.followups', 'module.telephony', 'module.sim_calling', 'module.whatsapp'])).toEqual(['sales', 'followups']);
+    expect(modulesOn(['module.crm'])).toEqual(['sales']);
+    expect(modulesOn(['module.crm', 'module.followups'])).toEqual(['sales', 'followups']);
   });
 
   it('prices the chosen modules, capped at the full price', () => {

@@ -398,7 +398,7 @@ export class PayrollController {
 }
 
 /** Routes of PayrollController (Express). */
-export const PayrollRoutes = controller({ prefix: 'api/v1/payroll', feature: 'module.hrms', create: (get) => new PayrollController(get(DbService)) }, (r, c) => {
+export const PayrollRoutes = controller({ prefix: 'api/v1/payroll', feature: 'svc.hr_payroll', create: (get) => new PayrollController(get(DbService)) }, (r, c) => {
   r.get('settings', { perm: VIEW }, () => c.settings());
   r.put('settings', { perm: MANAGE }, (req) => c.saveSettings(req.body));
   r.get('employees', { perm: MANAGE }, (req) => c.employees(query(req, 'month')));
@@ -447,7 +447,7 @@ export class MyPayslipsController {
 }
 
 /** Routes of MyPayslipsController (Express). */
-export const MyPayslipsRoutes = controller({ prefix: 'api/v1/me/payslips', feature: 'module.hrms', create: (get) => new MyPayslipsController(get(DbService)) }, (r, c) => {
+export const MyPayslipsRoutes = controller({ prefix: 'api/v1/me/payslips', feature: 'svc.hr_payroll', create: (get) => new MyPayslipsController(get(DbService)) }, (r, c) => {
   r.get('', {}, () => c.list());
   r.get(':id', {}, (req) => c.one(param(req, 'id')));
 });

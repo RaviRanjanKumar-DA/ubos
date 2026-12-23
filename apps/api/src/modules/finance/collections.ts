@@ -175,7 +175,7 @@ export class CollectionsController {
 }
 
 /** Routes of CollectionsController (Express). */
-export const CollectionsRoutes = controller({ prefix: 'api/v1', feature: 'module.finance', create: (get) => new CollectionsController(get(DbService), get(Mailer)) }, (r, c) => {
+export const CollectionsRoutes = controller({ prefix: 'api/v1', feature: 'svc.invoices', create: (get) => new CollectionsController(get(DbService), get(Mailer)) }, (r, c) => {
   r.get('collections', { perm: VIEW }, () => c.collections());
   r.get('collections.csv', { perm: VIEW, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="money-due.csv"' } }, () => c.csv());
   r.get('invoices/:id/instalments', { perm: VIEW }, (req) => c.plan(param(req, 'id')));
