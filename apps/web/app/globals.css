@@ -12,5 +12,8 @@
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import '@ubos/ui/styles/theme.css';
 
-/* Tailwind scans this app by itself; the shared components live in the UI package. */
+/* Tailwind scans this app by itself; the shared components live in the UI package. The Platform Console screens
+   (apps/console) are also shown inside the website under /console, so their classes must be generated here too. */
 @source '../../../packages/ui/src';
+@source '../../console/components';
+@source '../../console/screens';
