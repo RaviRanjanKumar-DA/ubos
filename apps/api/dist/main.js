@@ -3467,7 +3467,7 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       callerdesk: {
-        steps: ["In CallerDesk, open Settings \u2192 API and copy the auth code.", "Paste it below with your CallerDesk number.", "Copy the webhook URL into CallerDesk \u2192 Webhook so calls, missed calls and recordings land on leads."],
+        steps: ["No CallerDesk account? Ask UBOS about UBOS Calling: calls work without one. Otherwise, in CallerDesk open Settings \u2192 API and copy the auth code.", "Paste it below with your CallerDesk number.", "Copy the webhook URL into CallerDesk \u2192 Webhook so calls, missed calls and recordings land on leads."],
         fields: [key("CallerDesk auth code"), { key: "callerId", label: "CallerDesk number", type: "text", required: true }, { key: "apiBase", label: "API address", type: "url", placeholder: "https://app.callerdesk.io/api", help: "Leave empty for CallerDesk\u2019s usual address." }, { ...workspaceField, label: "Business line for calls from unknown numbers", required: false }, { key: "voicemailDropUrl", label: "Voicemail drop address (optional)", type: "url", help: "Your provider\u2019s API address for playing a recorded message to a number, with {to}, {audio}, {callerid} and {key} where the values go." }, { key: "voicemailAudio", label: "Recorded message link (optional)", type: "url", help: "An MP3 your provider can play, e.g. \u201CSorry we missed you, we will call back\u201D." }, ...exports2.DIAL_FIELDS],
         webhook: true
       },
@@ -9245,6 +9245,37 @@ var require_site_stats = __commonJS({
   }
 });
 
+// packages/shared/dist/managed-calling.js
+var require_managed_calling = __commonJS({
+  "packages/shared/dist/managed-calling.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.minutesUsedUp = exports2.callMinutes = exports2.MAX_MANAGED_NUMBERS = exports2.MANAGED_CALLING_NAME = exports2.MANAGED_CALLING = void 0;
+    exports2.numberKey = numberKey;
+    exports2.istMonthStart = istMonthStart;
+    exports2.MANAGED_CALLING = "ubos_calling";
+    exports2.MANAGED_CALLING_NAME = "UBOS Calling";
+    exports2.MAX_MANAGED_NUMBERS = 20;
+    function numberKey(input) {
+      let d = (input ?? "").replace(/\D/g, "");
+      if (d.startsWith("0091"))
+        d = d.slice(4);
+      else if (d.startsWith("91") && d.length >= 12)
+        d = d.slice(2);
+      d = d.replace(/^0+/, "");
+      return d.length >= 8 && d.length <= 13 ? d : null;
+    }
+    function istMonthStart(now = /* @__PURE__ */ new Date()) {
+      const ist = new Date(now.getTime() + 198e5);
+      return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - 198e5);
+    }
+    var callMinutes = (talkSec) => talkSec > 0 ? Math.ceil(talkSec / 60) : 0;
+    exports2.callMinutes = callMinutes;
+    var minutesUsedUp = (used, limit) => limit !== null && used >= limit;
+    exports2.minutesUsedUp = minutesUsedUp;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -9329,6 +9360,7 @@ var require_dist = __commonJS({
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_licence_modules(), exports2);
     __exportStar(require_site_stats(), exports2);
+    __exportStar(require_managed_calling(), exports2);
   }
 });
 
@@ -136445,9 +136477,11 @@ var require_call_pipeline = __commonJS({
   "apps/api/dist/modules/calling/call-pipeline.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isLiveNotice = void 0;
     exports2.ingestCall = ingestCall;
     exports2.createManualCall = createManualCall;
     exports2.attachToLead = attachToLead;
+    exports2.providerTime = providerTime;
     exports2.normalizeCloudCall = normalizeCloudCall;
     var shared_1 = require_dist();
     var lead_ops_1 = require_lead_ops();
@@ -136659,17 +136693,30 @@ var require_call_pipeline = __commonJS({
       const n = Number(v);
       return Number.isFinite(n) ? Math.round(n) : 0;
     };
+    function providerTime(v) {
+      if (!v)
+        return /* @__PURE__ */ new Date();
+      const naive = v.trim().match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?$/);
+      const d = /^\d{10}$/.test(v) ? new Date(Number(v) * 1e3) : new Date(naive ? `${naive[1]}T${naive[2]}+05:30` : v);
+      return Number.isNaN(d.getTime()) ? /* @__PURE__ */ new Date() : d;
+    }
+    var isLiveNotice = (r) => "CallSid" in r && "SourceNumber" in r && !["CallDuration", "TalkDuration", "EndTime"].some((k) => k in r);
+    exports2.isLiveNotice = isLiveNotice;
     function normalizeCloudCall(provider, r) {
       const id = pick(r, ["call_id", "callid", "CallSid", "unique_id", "uniqueid", "call_uuid", "uuid", "id"]);
-      const customer = pick(r, ["customer_number", "caller_number", "SourceNumber", "CallFrom", "From", "caller_id", "caller", "customer", "calling_party_b", "mobile"]);
-      const agent = pick(r, ["agent_number", "DialWhomNumber", "DestinationNumber", "To", "agent_phone", "receiver", "calling_party_a", "member_number"]);
+      let customer = pick(r, ["customer_number", "caller_number", "SourceNumber", "CallFrom", "From", "caller_id", "caller", "customer", "calling_party_b", "mobile"]);
+      let agent = pick(r, ["agent_number", "DialWhomNumber", "DestinationNumber", "To", "agent_phone", "receiver", "calling_party_a", "member_number"]);
       const dir = (pick(r, ["direction", "call_type", "Direction", "type"]) ?? "").toLowerCase();
       const start = pick(r, ["start_time", "StartTime", "call_start_time", "CallStartTime", "call_date", "date", "timestamp"]);
-      const talk = seconds(pick(r, ["talk_duration", "DialCallDuration", "CallDuration", "billsec", "duration", "call_duration", "talk_time"]));
+      const talk = seconds(pick(r, ["talk_duration", "TalkDuration", "DialCallDuration", "CallDuration", "billsec", "duration", "call_duration", "talk_time"]));
       const ring = seconds(pick(r, ["ring_duration", "RingDuration", "ring_time"]));
       const status = (pick(r, ["call_status", "Status", "status", "DialCallStatus"]) ?? "").toLowerCase();
-      const recording = pick(r, ["recording_url", "RecordingUrl", "recording", "call_recording", "recording_link"]);
-      const startedAt = start ? new Date(/^\d{10}$/.test(start) ? Number(start) * 1e3 : start.replace(" ", "T")) : /* @__PURE__ */ new Date();
+      const recording = pick(r, ["recording_url", "RecordingUrl", "CallRecordingUrl", "recording", "call_recording", "recording_link"]);
+      const outbound = /out|obd/.test(dir);
+      if (outbound && pick(r, ["SourceNumber"]) && !pick(r, ["customer_number", "calling_party_b"])) {
+        agent = pick(r, ["SourceNumber"]);
+        customer = pick(r, ["DialWhomNumber", "DestinationNumber"]);
+      }
       const vmFlag = (pick(r, ["is_voicemail", "voicemail", "IsVoicemail"]) ?? "").toLowerCase();
       const kind = (pick(r, ["call_type", "CallType", "type"]) ?? "").toLowerCase();
       const isVoicemail = ["1", "true", "yes"].includes(vmFlag) || /voice.?mail/.test(status) || /voice.?mail/.test(kind);
@@ -136679,14 +136726,17 @@ var require_call_pipeline = __commonJS({
         externalId: id ? `${provider}:${id}` : null,
         phone: customer,
         agent,
-        direction: /out/.test(dir) ? "outbound" : "inbound",
-        startedAt: Number.isNaN(startedAt.getTime()) ? /* @__PURE__ */ new Date() : startedAt,
+        direction: outbound ? "outbound" : "inbound",
+        startedAt: providerTime(start),
         talkSec: talk,
         ringSec: ring,
         answered,
         recordingUrl: recording,
         isVoicemail,
-        transcript
+        transcript,
+        // The click-to-call request this call came from, and every number in the report (to find that request without an id).
+        ref: pick(r, ["campid", "campaign_id"]),
+        numbers: ["SourceNumber", "DialWhomNumber", "DestinationNumber", "customer_number", "agent_number", "deskphone", "did"].map((k) => pick(r, [k])).filter((x) => !!x)
       };
     }
   }
@@ -136901,6 +136951,40 @@ var require_storage = __commonJS({
   }
 });
 
+// apps/api/dist/modules/calling/cloud-dials.js
+var require_cloud_dials = __commonJS({
+  "apps/api/dist/modules/calling/cloud-dials.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.forgetCloudDials = void 0;
+    exports2.rememberCloudDial = rememberCloudDial;
+    exports2.findCloudDial = findCloudDial;
+    var shared_1 = require_dist();
+    var MATCH_HOURS = 3;
+    var KEEP_DAYS = 30;
+    function rememberCloudDial(tx, d) {
+      const { agent, ...row } = d;
+      return tx.cloudDial.create({ data: { ...row, agentKey: (0, shared_1.numberKey)(agent) ?? agent, customerKey: (0, shared_1.numberKey)(d.customer) ?? d.customer } });
+    }
+    async function findCloudDial(p, provider, n) {
+      if (n.ref) {
+        const hits = await p.cloudDial.findMany({ where: { provider, ref: n.ref }, orderBy: { createdAt: "desc" }, take: 5 });
+        if (hits.length)
+          return oneOrganization(hits);
+      }
+      const keys = [...new Set(n.numbers.map(shared_1.numberKey).filter((k) => !!k))];
+      if (keys.length < 2)
+        return null;
+      const since = new Date(Date.now() - MATCH_HOURS * 36e5);
+      const where = { provider, createdAt: { gte: since }, customerKey: { in: keys }, agentKey: { in: keys }, ...n.ref ? { ref: null } : {} };
+      return oneOrganization(await p.cloudDial.findMany({ where, orderBy: { createdAt: "desc" }, take: 50 }));
+    }
+    var oneOrganization = (hits) => hits.length && hits.every((h) => h.tenantId === hits[0].tenantId) ? hits[0] : null;
+    var forgetCloudDials = (tx) => tx.cloudDial.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_DAYS * 864e5) } } });
+    exports2.forgetCloudDials = forgetCloudDials;
+  }
+});
+
 // apps/api/dist/modules/calling/calling.service.js
 var require_calling_service = __commonJS({
   "apps/api/dist/modules/calling/calling.service.js"(exports2) {
@@ -136918,6 +137002,7 @@ var require_calling_service = __commonJS({
     var crypto_12 = require_crypto();
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
+    var cloud_dials_1 = require_cloud_dials();
     var MAX_RECORDING = 50 * 1024 * 1024;
     exports2.CALL_PROVIDERS = /* @__PURE__ */ new Set(["callerdesk", "exotel", "knowlarity", "twilio"]);
     var registerCallProviders = (keys) => keys.forEach((k) => exports2.CALL_PROVIDERS.add(k));
@@ -136932,19 +137017,24 @@ var require_calling_service = __commonJS({
       }
       /** One webhook record from a cloud-calling provider → the call pipeline. */
       async ingestCloud(tenantId, provider, cfg, record) {
+        if ((0, call_pipeline_1.isLiveNotice)(record))
+          return { status: "ignored" };
         const n = (0, call_pipeline_1.normalizeCloudCall)(provider, record);
+        const dial = n.direction === "outbound" ? await this.db.tenant((tx) => (0, cloud_dials_1.findCloudDial)(tx, provider, n)) : null;
+        if (dial)
+          n.phone = dial.customer;
         if (!n.externalId || !n.phone)
           return { status: "rejected", error: "The call id or the customer number is missing" };
         const settings = await this.db.tenant((tx) => tx.organizationSetting.findFirst());
         const agent = n.agent ? (0, shared_1.normalizeMobile)(n.agent) : null;
-        const user = agent ? await this.db.tenant((tx) => tx.user.findFirst({ where: { mobile: agent, isActive: true } })) : null;
+        const user = dial ? { id: dial.userId } : agent ? await this.db.tenant((tx) => tx.user.findFirst({ where: { mobile: agent, isActive: true } })) : null;
         const r = await this.db.tenant((tx) => (0, call_pipeline_1.ingestCall)(tx, {
           tenantId,
           userId: user?.id ?? null,
           channel: "cloud",
           provider,
           unknownWorkspaceId: cfg.values.businessLine || settings?.unknownCallerWorkspaceId || null
-        }, { externalId: n.externalId, direction: n.direction, phone: n.phone, startedAt: n.startedAt, ringSec: n.ringSec, talkSec: n.talkSec, answered: n.answered }));
+        }, { externalId: n.externalId, direction: n.direction, phone: n.phone, startedAt: n.startedAt, ringSec: n.ringSec, talkSec: n.talkSec, answered: n.answered, leadId: dial?.leadId ?? null }));
         r.live.forEach((e) => live_1.live.publish(tenantId, e));
         if (n.recordingUrl && r.status !== "duplicate")
           await this.keepRecording(tenantId, r.callId, n.recordingUrl, settings?.recordingMode ?? "ubos");
@@ -137031,6 +137121,7 @@ var require_calling_service = __commonJS({
         let removed = 0;
         for (const t of tenants) {
           await context_1.contextStore.run({ traceId: `purge-${Date.now()}`, ip: null, tenant: { id: t.id, slug: t.slug, name: t.name, status: t.status } }, async () => {
+            await this.db.tenant((tx) => (0, cloud_dials_1.forgetCloudDials)(tx));
             const { plan } = await this.db.tenant((tx) => (0, auth_for_1.tenantFeatures)(tx));
             const org = await this.db.tenant((tx) => tx.organizationSetting.findFirst());
             const days = Math.min(plan?.recordingRetentionDays ?? 90, org?.recordingRetentionDays ?? Number.MAX_SAFE_INTEGER);
@@ -137057,7 +137148,8 @@ var require_dialers = __commonJS({
   "apps/api/dist/modules/calling/dialers.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.DIALERS = exports2.templateDialer = void 0;
+    exports2.DIALERS = exports2.templateDialer = exports2.callerdesk = void 0;
+    exports2.callerdeskRef = callerdeskRef;
     exports2.dialerFor = dialerFor;
     var exceptions_12 = require_exceptions();
     var integration_runtime_1 = require_integration_runtime();
@@ -137075,14 +137167,19 @@ var require_dialers = __commonJS({
       const text = await res.text();
       if (!res.ok || refused.test(text))
         throw new exceptions_12.HttpException({ code: "PROVIDER_REFUSED", message: `${name} refused the call: ${text.slice(0, 200) || `HTTP ${res.status}`}` }, 502);
+      return text;
     }
-    var callerdesk = {
+    function callerdeskRef(text) {
+      const id = text.match(/"camp(?:aign)?_?id"\s*:\s*"?([A-Za-z0-9_.-]{1,60})/i)?.[1];
+      return id && !/^(0|null)$/i.test(id) ? id : null;
+    }
+    exports2.callerdesk = {
       name: "CallerDesk",
       missing: (cfg) => need(cfg, [["apiKey", "the auth code"], ["callerId", "the CallerDesk number"]]),
       async dial(cfg, { agent, customer }) {
         const base = (cfg.values.apiBase || "https://app.callerdesk.io/api").replace(/\/$/, "");
         const q = new URLSearchParams({ calling_party_a: local10(agent), calling_party_b: local10(customer), deskphone: cfg.values.callerId, authcode: cfg.values.apiKey, call_from_did: "1" });
-        await send("CallerDesk", `${base}/click_to_call_v2?${q}`, {}, /"type"\s*:\s*"error"|invalid|fail/i);
+        return callerdeskRef(await send("CallerDesk", `${base}/click_to_call_v2?${q}`, {}, /"type"\s*:\s*"error"|invalid|fail/i));
       }
     };
     var exotel = {
@@ -137167,11 +137264,145 @@ var require_dialers = __commonJS({
         await send(cfg.values.providerName || "The calling provider", url, { method, headers, body: method === "POST" ? body : void 0 });
       }
     };
-    exports2.DIALERS = { callerdesk, exotel, knowlarity, twilio };
+    exports2.DIALERS = { callerdesk: exports2.callerdesk, exotel, knowlarity, twilio };
     function dialerFor(key, cfg) {
       if (cfg.values.dialUrl?.trim())
         return exports2.templateDialer;
       return exports2.DIALERS[key] ?? null;
+    }
+  }
+});
+
+// apps/api/dist/modules/calling/managed-calling.js
+var require_managed_calling2 = __commonJS({
+  "apps/api/dist/modules/calling/managed-calling.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ManagedCallWebhookRoutes = exports2.ManagedCallWebhook = void 0;
+    exports2.managedMinutes = managedMinutes;
+    exports2.managedLine = managedLine;
+    exports2.managedDial = managedDial;
+    exports2.managedStatus = managedStatus;
+    var node_crypto_1 = require("node:crypto");
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var logger_12 = require_logger();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var auth_for_1 = require_auth_for();
+    var env_12 = require_env();
+    var rate_limit_1 = require_rate_limit();
+    var crypto_12 = require_crypto();
+    var integration_runtime_1 = require_integration_runtime();
+    var calling_service_1 = require_calling_service();
+    var cloud_dials_1 = require_cloud_dials();
+    var call_pipeline_1 = require_call_pipeline();
+    var dialers_1 = require_dialers();
+    var log = new logger_12.Logger("ManagedCalling");
+    var DIALS_PER_MINUTE = 10;
+    async function managedMinutes(p, tenantIds) {
+      if (!tenantIds.length)
+        return /* @__PURE__ */ new Map();
+      const rows = await p.$queryRaw`
+    SELECT "tenantId", COALESCE(SUM(CEIL("talkSec" / 60.0)), 0)::int AS minutes FROM "Call"
+    WHERE "tenantId" = ANY(${tenantIds}) AND "provider" = ${shared_1.MANAGED_CALLING} AND "answered" AND "startedAt" >= ${(0, shared_1.istMonthStart)()} GROUP BY "tenantId"`;
+      return new Map(rows.map((r) => [r.tenantId, r.minutes]));
+    }
+    async function managedLine(p, tenantId) {
+      const [account, line, numbers] = await Promise.all([
+        p.platformCallingAccount.findUnique({ where: { id: "default" } }),
+        p.managedCalling.findUnique({ where: { tenantId } }),
+        p.managedCallNumber.findMany({ where: { tenantId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] })
+      ]);
+      if (!account?.isActive || !line?.isEnabled || !numbers.length)
+        return null;
+      const usedMinutes = (await managedMinutes(p, [tenantId])).get(tenantId) ?? 0;
+      return { account, numbers: numbers.map((n) => n.number), monthlyMinutes: line.monthlyMinutes, usedMinutes };
+    }
+    async function managedDial(p, line, who) {
+      if ((0, shared_1.minutesUsedUp)(line.usedMinutes, line.monthlyMinutes)) {
+        throw new exceptions_12.BadRequestException({ code: "MINUTES_USED_UP", message: `Your ${shared_1.MANAGED_CALLING_NAME} minutes for this month are used up (${line.usedMinutes} of ${line.monthlyMinutes}). Ask UBOS for more, or connect your own calling account in Automation & Apps \u2192 Integrations.` });
+      }
+      (0, rate_limit_1.rateLimit)(`managed-dial:${who.tenantId}:${who.userId}`, DIALS_PER_MINUTE);
+      const a = line.account;
+      const cfg = { values: { apiKey: (0, crypto_12.decrypt)(a.authCodeEnc), callerId: line.numbers[0], ...a.apiBase && (0, env_12.isDevMode)() ? { apiBase: a.apiBase } : {} } };
+      try {
+        return await dialers_1.callerdesk.dial(cfg, { agent: who.agent, customer: who.customer, webhookUrl: null }) ?? null;
+      } catch (e) {
+        const res = e instanceof exceptions_12.HttpException ? e.getResponse() : null;
+        const why = String(res?.message ?? (e instanceof Error ? e.message : e)).replaceAll(cfg.values.apiKey, "\u2022\u2022\u2022\u2022").slice(0, 300);
+        log.warn(`Call refused for organization ${who.tenantId}: ${why}`);
+        await p.platformCallingAccount.update({ where: { id: "default" }, data: { lastError: why, lastErrorAt: /* @__PURE__ */ new Date() } });
+        throw new exceptions_12.HttpException({ code: "CALL_NOT_PLACED", message: `${shared_1.MANAGED_CALLING_NAME} could not place this call. Try again in a minute; if it keeps failing, tell UBOS support.` }, 502);
+      }
+    }
+    var same = (a, b) => (0, node_crypto_1.timingSafeEqual)(Buffer.from((0, crypto_12.sha256)(a)), Buffer.from((0, crypto_12.sha256)(b)));
+    var ManagedCallWebhook = class {
+      db;
+      intake;
+      calling;
+      constructor(db, intake, calling) {
+        this.db = db;
+        this.intake = intake;
+        this.calling = calling;
+      }
+      async receive(token, body) {
+        const p = this.db.platform;
+        const account = await p.platformCallingAccount.findUnique({ where: { id: "default" } });
+        if (!account || !same((0, crypto_12.decrypt)(account.webhookTokenEnc), token))
+          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        (0, rate_limit_1.rateLimit)("managed-call-hook", 1200);
+        const records = this.intake.records(body);
+        if (!records.length || records.length > 100)
+          throw new exceptions_12.BadRequestException({ code: "BAD_BODY", message: "Send 1 to 100 call records" });
+        let stored = 0;
+        for (const r of records)
+          if (!(0, call_pipeline_1.isLiveNotice)(r) && await this.one(r))
+            stored++;
+        await p.platformCallingAccount.update({ where: { id: "default" }, data: { lastEventAt: /* @__PURE__ */ new Date() } });
+        return { ok: true, received: records.length, stored };
+      }
+      async one(record) {
+        const p = this.db.platform;
+        const n = (0, call_pipeline_1.normalizeCloudCall)(shared_1.MANAGED_CALLING, record);
+        const tenantId = await this.organizationOf(n, record);
+        const t = tenantId ? await p.tenant.findUnique({ where: { id: tenantId } }) : null;
+        if (!t || !shared_1.LIVE_TENANT_STATUSES.includes(t.status)) {
+          const did = String(record.DestinationNumber ?? n.numbers[0] ?? "").slice(0, 20) || null;
+          await p.platformCallingAccount.update({ where: { id: "default" }, data: { unroutedCount: { increment: 1 }, lastUnroutedNumber: did, lastUnroutedAt: /* @__PURE__ */ new Date() } });
+          return false;
+        }
+        const tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+        const out = await context_1.contextStore.run({ traceId: `managed-call-${Date.now()}`, ip: null, tenant }, () => this.calling.ingestCloud(t.id, shared_1.MANAGED_CALLING, { values: {} }, record));
+        return out.status !== "rejected";
+      }
+      /** Only our own records decide this: the click-to-call request, or the number given to the customer. */
+      async organizationOf(n, record) {
+        const p = this.db.platform;
+        if (n.direction === "outbound") {
+          const dial = await (0, cloud_dials_1.findCloudDial)(p, shared_1.MANAGED_CALLING, n);
+          if (dial)
+            return dial.tenantId;
+        }
+        const keys = ["DestinationNumber", "deskphone", "did"].map((k) => (0, shared_1.numberKey)(String(record[k] ?? ""))).filter((k) => !!k);
+        const owners = [...new Set((await p.managedCallNumber.findMany({ where: { numberKey: { in: keys } }, select: { tenantId: true } })).map((x) => x.tenantId))];
+        if (owners.length !== 1)
+          return null;
+        const line = await p.managedCalling.findUnique({ where: { tenantId: owners[0] } });
+        return line?.isEnabled ? owners[0] : null;
+      }
+    };
+    exports2.ManagedCallWebhook = ManagedCallWebhook;
+    exports2.ManagedCallWebhookRoutes = (0, router_12.controller)({ prefix: "public/v1", create: (get) => new ManagedCallWebhook(get(db_service_12.DbService), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService)) }, (r, c) => {
+      const url = "calling/webhook/:token";
+      r.post(url, { status: 200 }, (req) => c.receive((0, router_12.param)(req, "token"), req.body));
+      r.get(url, {}, (req) => c.receive((0, router_12.param)(req, "token"), { ...req.query }));
+    });
+    async function managedStatus(db, tenantId) {
+      const { features } = await db.tenant((tx) => (0, auth_for_1.tenantFeatures)(tx));
+      const line = features.has("module.telephony") ? await managedLine(db.platform, tenantId) : null;
+      return line ? { on: true, numbers: line.numbers, usedMinutes: line.usedMinutes, monthlyMinutes: line.monthlyMinutes } : { on: false };
     }
   }
 });
@@ -137197,7 +137428,9 @@ var require_calls_controller = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
     var calling_service_1 = require_calling_service();
+    var cloud_dials_1 = require_cloud_dials();
     var dialers_1 = require_dialers();
+    var managed_calling_1 = require_managed_calling2();
     var router_12 = require_router2();
     var ListQuery = zod_1.z.object({
       from: zod_1.z.coerce.date().optional(),
@@ -137387,10 +137620,12 @@ var require_calls_controller = __commonJS({
           return { lead: lead2, device: device2, clouds: clouds2, me: me2 };
         });
         const ready = clouds.filter((c) => !c.dialer.missing(c.cfg));
-        const cloud = input.provider ? clouds.find((c) => c.key === input.provider) ?? null : ready.find((c) => c.cfg.values.dialDefault === "yes") ?? ready.find((c) => c.cfg.values.businessLine === lead.workspaceId) ?? ready[0] ?? clouds[0] ?? null;
-        if (input.provider && !cloud)
+        const wantsManaged = input.provider === shared_1.MANAGED_CALLING || !input.provider && !ready.length;
+        const managed = wantsManaged && a.features.has("module.telephony") ? await (0, managed_calling_1.managedLine)(this.db.platform, (0, context_1.tenantId)()) : null;
+        const cloud = managed ? null : input.provider ? clouds.find((c) => c.key === input.provider) ?? null : ready.find((c) => c.cfg.values.dialDefault === "yes") ?? ready.find((c) => c.cfg.values.businessLine === lead.workspaceId) ?? ready[0] ?? clouds[0] ?? null;
+        if (input.provider && !cloud && !managed)
           throw new exceptions_12.BadRequestException({ code: "NO_CLOUD", message: `${input.provider} is not connected for calling (Automation & Apps \u2192 Integrations)` });
-        const via = input.provider ? "cloud" : input.via ?? (device ? "phone" : cloud ? "cloud" : null);
+        const via = input.provider ? "cloud" : input.via ?? (device ? "phone" : cloud || managed ? "cloud" : null);
         if (via === "phone") {
           if (!device)
             throw new exceptions_12.BadRequestException({ code: "NO_PHONE", message: "Pair your phone first (My Security \u2192 My phone)" });
@@ -137400,6 +137635,15 @@ var require_calls_controller = __commonJS({
           });
           live_1.live.publish((0, context_1.tenantId)(), { type: "dial.requested", leadId: lead.id, userId: a.userId });
           return { via: "phone", requestId: r.id, message: `Your phone (${device.name}) will dial ${lead.customer.name}` };
+        }
+        if (via === "cloud" && managed) {
+          const agent = (0, shared_1.normalizeMobile)(me.mobile);
+          if (!agent)
+            throw new exceptions_12.BadRequestException({ code: "NO_AGENT_NUMBER", message: `Add your mobile number to your user profile \u2014 ${shared_1.MANAGED_CALLING_NAME} rings it first` });
+          const customer = (0, shared_1.normalizeMobile)(lead.customer.mobile);
+          const ref = await (0, managed_calling_1.managedDial)(this.db.platform, managed, { tenantId: (0, context_1.tenantId)(), userId: a.userId, agent, customer });
+          await this.placed(lead, shared_1.MANAGED_CALLING, ref, agent, customer);
+          return { via: "cloud", provider: shared_1.MANAGED_CALLING, message: `${shared_1.MANAGED_CALLING_NAME} is ringing your phone; ${lead.customer.name} is connected when you answer` };
         }
         if (via === "cloud") {
           if (!cloud)
@@ -137412,11 +137656,22 @@ var require_calls_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "NO_AGENT_NUMBER", message: `Add your mobile number to your user profile \u2014 ${cloud.dialer.name} rings it first` });
           const customer = (0, shared_1.normalizeMobile)(lead.customer.mobile);
           const webhookUrl = cloud.cfg.webhookToken ? `${(process.env.API_PUBLIC_URL ?? "http://localhost:4000").replace(/\/$/, "")}/hooks/${(0, context_1.ctx)().tenant.slug}/${cloud.key}/${cloud.cfg.webhookToken}` : null;
-          await cloud.dialer.dial(cloud.cfg, { agent, customer, webhookUrl });
-          await this.db.tenant((tx) => this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "lead", entityId: lead.id, action: "call.click_to_call", newValue: { provider: cloud.key } }));
+          const ref = await cloud.dialer.dial(cloud.cfg, { agent, customer, webhookUrl });
+          await this.placed(lead, cloud.key, ref || null, agent, customer);
           return { via: "cloud", provider: cloud.key, message: `${cloud.dialer.name} is ringing your phone; ${lead.customer.name} is connected when you answer` };
         }
         throw new exceptions_12.BadRequestException({ code: "NO_CALLING", message: "Pair your phone (My Security \u2192 My phone) or connect a calling provider (Automation & Apps \u2192 Integrations) to call from UBOS" });
+      }
+      /** After the provider took a click-to-call: remembered for its call report, and audited. */
+      placed(lead, provider, ref, agent, customer) {
+        return this.db.tenant(async (tx) => {
+          await (0, cloud_dials_1.rememberCloudDial)(tx, { tenantId: (0, context_1.tenantId)(), provider, ref, agent, customer, userId: (0, context_1.auth)().userId, leadId: lead.id });
+          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "lead", entityId: lead.id, action: "call.click_to_call", newValue: { provider } });
+        });
+      }
+      /** UBOS Calling for this organization: numbers and this month's minutes, when the owner switched it on. */
+      managed() {
+        return (0, managed_calling_1.managedStatus)(this.db, (0, context_1.tenantId)());
       }
       // ── Phones ──
       /** A 6-digit code (10 minutes) to pair the phone app with this person. */
@@ -137479,6 +137734,7 @@ var require_calls_controller = __commonJS({
     exports2.CallsController = CallsController;
     exports2.CallsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.followups", create: (get) => new CallsController(get(db_service_12.DbService), get(calling_service_1.CallingService)) }, (r, c) => {
       r.get("calls", { perm: "crm.lead.view" }, (req) => c.list((0, router_12.query)(req)));
+      r.get("calls/managed", { perm: "crm.lead.view" }, () => c.managed());
       r.get("calls/:id/recording", { perm: "crm.call.recording", manual: true }, (req, res) => c.recording((0, router_12.param)(req, "id"), res, (0, router_12.query)(req, "as")));
       r.get("calls/:id/comments", { perm: "crm.call.recording" }, (req) => c.comments((0, router_12.param)(req, "id")));
       r.post("calls/:id/comments", { perm: "crm.call.recording" }, (req) => c.addComment((0, router_12.param)(req, "id"), req.body));
@@ -153088,7 +153344,7 @@ var require_public_controller = __commonJS({
     };
     exports2.HooksController = HooksController;
     exports2.HooksRoutes = (0, router_12.controller)({ prefix: "hooks", create: (get) => new HooksController(get(db_service_12.DbService), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(whatsapp_service_1.WhatsAppService), get(messaging_service_1.MessagingService), get(payment_links_1.RazorpayWebhooks)) }, (r, c) => {
-      r.get(":slug/:key/:token", {}, (req) => c.verify((0, router_12.param)(req, "slug"), (0, router_12.param)(req, "key"), (0, router_12.param)(req, "token"), (0, router_12.query)(req, "hub.verify_token"), (0, router_12.query)(req, "hub.challenge")));
+      r.get(":slug/:key/:token", {}, (req) => calling_service_1.CALL_PROVIDERS.has((0, router_12.param)(req, "key")) ? c.receive((0, router_12.param)(req, "slug"), (0, router_12.param)(req, "key"), (0, router_12.param)(req, "token"), { ...req.query }, (0, router_12.header)(req), req) : c.verify((0, router_12.param)(req, "slug"), (0, router_12.param)(req, "key"), (0, router_12.param)(req, "token"), (0, router_12.query)(req, "hub.verify_token"), (0, router_12.query)(req, "hub.challenge")));
       r.post(":slug/:key/:token", { status: 200 }, (req) => c.receive((0, router_12.param)(req, "slug"), (0, router_12.param)(req, "key"), (0, router_12.param)(req, "token"), req.body, (0, router_12.header)(req), req));
     });
     var PublicFormsController = class {
@@ -166706,6 +166962,150 @@ var require_tenant_lines_controller = __commonJS({
   }
 });
 
+// apps/api/dist/platform/managed-calling.controller.js
+var require_managed_calling_controller = __commonJS({
+  "apps/api/dist/platform/managed-calling.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ManagedCallingRoutes = exports2.ManagedCallingController = void 0;
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var env_12 = require_env();
+    var crypto_12 = require_crypto();
+    var providers_1 = require_providers();
+    var managed_calling_1 = require_managed_calling2();
+    var platform_controller_1 = require_platform_controller();
+    var Id = zod_1.z.string().uuid();
+    var AccountBody = zod_1.z.object({
+      authCode: zod_1.z.string().trim().min(6).max(300).optional(),
+      isActive: zod_1.z.boolean(),
+      apiBase: zod_1.z.string().trim().url().max(200).optional()
+      // local test stand-in: development only
+    });
+    var CustomerBody = zod_1.z.object({
+      isEnabled: zod_1.z.boolean(),
+      monthlyMinutes: zod_1.z.number().int().min(0).max(1e6).nullable(),
+      numbers: zod_1.z.array(zod_1.z.string().trim().min(8).max(20)).max(shared_1.MAX_MANAGED_NUMBERS)
+    });
+    var newToken = () => (0, crypto_12.encrypt)((0, crypto_12.randomToken)(32).replace(/[^A-Za-z0-9]/g, "").slice(0, 40));
+    var ManagedCallingController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      audit(tx, tenantId, entityId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(tx, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: tenantId ? "tenant" : "platform_calling", entityId, action, oldValue, newValue });
+      }
+      /** The account (its auth code is never returned) and every customer that was given calling, with this month's minutes. */
+      async account() {
+        const p = this.db.platform;
+        const [a, lines] = await Promise.all([
+          p.platformCallingAccount.findUnique({ where: { id: "default" } }),
+          p.managedCalling.findMany({ include: { tenant: { select: { name: true, callNumbers: { orderBy: { position: "asc" } } } } }, orderBy: { tenant: { name: "asc" } } })
+        ]);
+        const used = await (0, managed_calling_1.managedMinutes)(p, lines.map((l) => l.tenantId));
+        return {
+          configured: !!a,
+          isActive: a?.isActive ?? false,
+          webhookUrl: a ? `${(0, providers_1.apiBase)()}/public/v1/calling/webhook/${(0, crypto_12.decrypt)(a.webhookTokenEnc)}` : null,
+          lastEventAt: a?.lastEventAt ?? null,
+          lastError: a?.lastError ?? null,
+          lastErrorAt: a?.lastErrorAt ?? null,
+          unroutedCount: a?.unroutedCount ?? 0,
+          lastUnroutedNumber: a?.lastUnroutedNumber ?? null,
+          lastUnroutedAt: a?.lastUnroutedAt ?? null,
+          customers: lines.map((l) => ({ tenantId: l.tenantId, name: l.tenant.name, isEnabled: l.isEnabled, monthlyMinutes: l.monthlyMinutes, usedMinutes: used.get(l.tenantId) ?? 0, numbers: l.tenant.callNumbers.map((n) => n.number) }))
+        };
+      }
+      async saveAccount(body) {
+        const input = (0, errors_12.parse)(AccountBody, body);
+        if (input.apiBase && !(0, env_12.isDevMode)())
+          throw new exceptions_12.BadRequestException({ code: "API_BASE_DEV_ONLY", message: "A custom CallerDesk address is only for local testing" });
+        await this.db.platform.$transaction(async (tx) => {
+          const old = await tx.platformCallingAccount.findUnique({ where: { id: "default" } });
+          if (!old && !input.authCode)
+            throw new exceptions_12.BadRequestException({ code: "AUTH_CODE_NEEDED", message: "Enter the CallerDesk auth code" });
+          const data = { isActive: input.isActive, apiBase: input.apiBase ?? null, updatedAt: /* @__PURE__ */ new Date(), ...input.authCode ? { authCodeEnc: (0, crypto_12.encrypt)(input.authCode), lastError: null, lastErrorAt: null } : {} };
+          if (old)
+            await tx.platformCallingAccount.update({ where: { id: "default" }, data });
+          else
+            await tx.platformCallingAccount.create({ data: { ...data, authCodeEnc: data.authCodeEnc, webhookTokenEnc: newToken() } });
+          await this.audit(tx, null, "default", "platform.calling_account_saved", old ? { isActive: old.isActive } : null, { isActive: input.isActive, authCodeChanged: !!input.authCode });
+        });
+        return this.account();
+      }
+      /** A new webhook address (the old one stops at once), for when it was seen by someone it should not have been. */
+      async newWebhook() {
+        await this.db.platform.$transaction(async (tx) => {
+          const r = await tx.platformCallingAccount.updateMany({ where: { id: "default" }, data: { webhookTokenEnc: newToken(), updatedAt: /* @__PURE__ */ new Date() } });
+          if (!r.count)
+            throw new exceptions_12.BadRequestException({ code: "ACCOUNT_NOT_SET", message: "Save the CallerDesk auth code first" });
+          await this.audit(tx, null, "default", "platform.calling_webhook_changed", null, null);
+        });
+        return this.account();
+      }
+      async customer(tenantId) {
+        const id = (0, errors_12.parse)(Id, tenantId);
+        const p = this.db.platform;
+        const t = await p.tenant.findUnique({ where: { id }, include: { managedCalling: true, callNumbers: { orderBy: { position: "asc" } } } });
+        if (!t)
+          throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+        const a = await p.platformCallingAccount.findUnique({ where: { id: "default" }, select: { isActive: true } });
+        return {
+          account: a ? a.isActive ? "on" : "off" : "not_set",
+          isEnabled: t.managedCalling?.isEnabled ?? false,
+          monthlyMinutes: t.managedCalling?.monthlyMinutes ?? null,
+          usedMinutes: (await (0, managed_calling_1.managedMinutes)(p, [id])).get(id) ?? 0,
+          numbers: t.callNumbers.map((n) => n.number)
+        };
+      }
+      async saveCustomer(tenantId, body) {
+        const id = (0, errors_12.parse)(Id, tenantId);
+        const input = (0, errors_12.parse)(CustomerBody, body);
+        const numbers = /* @__PURE__ */ new Map();
+        for (const n of input.numbers) {
+          const key = (0, shared_1.numberKey)(n);
+          if (!key || !/^[+\d\s()-]+$/.test(n))
+            throw new exceptions_12.BadRequestException({ code: "BAD_NUMBER", message: `"${n}" is not a phone number` });
+          numbers.set(key, n.replace(/[^\d+]/g, ""));
+        }
+        if (input.isEnabled && !numbers.size)
+          throw new exceptions_12.BadRequestException({ code: "NUMBER_NEEDED", message: "Add the CallerDesk number this customer will use" });
+        await this.db.platform.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id }, include: { managedCalling: true, callNumbers: true } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          if (t.sandboxOfId && input.isEnabled)
+            throw new exceptions_12.BadRequestException({ code: "SANDBOX", message: "A sandbox cannot make real calls" });
+          const taken = await tx.managedCallNumber.findFirst({ where: { numberKey: { in: [...numbers.keys()] }, tenantId: { not: id } }, include: { tenant: { select: { name: true } } } });
+          if (taken)
+            throw new exceptions_12.ConflictException({ code: "NUMBER_TAKEN", message: `${taken.number} is already given to ${taken.tenant.name}` });
+          const data = { isEnabled: input.isEnabled, monthlyMinutes: input.monthlyMinutes, updatedAt: /* @__PURE__ */ new Date() };
+          await tx.managedCalling.upsert({ where: { tenantId: id }, create: { tenantId: id, ...data }, update: data });
+          await tx.managedCallNumber.deleteMany({ where: { tenantId: id } });
+          await tx.managedCallNumber.createMany({ data: [...numbers].map(([key, number], position) => ({ numberKey: key, number, tenantId: id, position })) });
+          await this.audit(tx, id, id, "platform.tenant_calling_updated", { isEnabled: t.managedCalling?.isEnabled ?? false, monthlyMinutes: t.managedCalling?.monthlyMinutes ?? null, numbers: t.callNumbers.map((n) => n.number) }, { isEnabled: input.isEnabled, monthlyMinutes: input.monthlyMinutes, numbers: [...numbers.values()] });
+        });
+        return this.customer(id);
+      }
+    };
+    exports2.ManagedCallingController = ManagedCallingController;
+    exports2.ManagedCallingRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new ManagedCallingController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("calling", {}, () => c.account());
+      r.put("calling", {}, (req) => c.saveAccount(req.body));
+      r.post("calling/new-webhook", { status: 200 }, () => c.newWebhook());
+      r.get("tenants/:id/calling", {}, (req) => c.customer((0, router_12.param)(req, "id")));
+      r.put("tenants/:id/calling", {}, (req) => c.saveCustomer((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
 // apps/api/dist/platform/selfhost.controller.js
 var require_selfhost_controller = __commonJS({
   "apps/api/dist/platform/selfhost.controller.js"(exports2) {
@@ -167792,6 +168192,8 @@ var require_routes = __commonJS({
     var owner_controller_1 = require_owner_controller();
     var platform_controller_1 = require_platform_controller();
     var tenant_lines_controller_1 = require_tenant_lines_controller();
+    var managed_calling_1 = require_managed_calling2();
+    var managed_calling_controller_1 = require_managed_calling_controller();
     var tenant_modules_controller_1 = require_tenant_modules_controller();
     var selfhost_controller_1 = require_selfhost_controller();
     var signup_controller_1 = require_signup_controller();
@@ -167814,6 +168216,8 @@ var require_routes = __commonJS({
       owner_controller_1.OwnerProfileRoutes,
       tenant_lines_controller_1.TenantLinesRoutes,
       tenant_modules_controller_1.TenantModulesRoutes,
+      managed_calling_controller_1.ManagedCallingRoutes,
+      managed_calling_1.ManagedCallWebhookRoutes,
       payments_controller_1.GatewayWebhookRoutes,
       payments_controller_1.CheckoutRoutes,
       payments_controller_1.PaymentsAdminRoutes,

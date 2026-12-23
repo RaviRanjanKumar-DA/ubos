@@ -3031,7 +3031,7 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       callerdesk: {
-        steps: ["In CallerDesk, open Settings \u2192 API and copy the auth code.", "Paste it below with your CallerDesk number.", "Copy the webhook URL into CallerDesk \u2192 Webhook so calls, missed calls and recordings land on leads."],
+        steps: ["No CallerDesk account? Ask UBOS about UBOS Calling: calls work without one. Otherwise, in CallerDesk open Settings \u2192 API and copy the auth code.", "Paste it below with your CallerDesk number.", "Copy the webhook URL into CallerDesk \u2192 Webhook so calls, missed calls and recordings land on leads."],
         fields: [key("CallerDesk auth code"), { key: "callerId", label: "CallerDesk number", type: "text", required: true }, { key: "apiBase", label: "API address", type: "url", placeholder: "https://app.callerdesk.io/api", help: "Leave empty for CallerDesk\u2019s usual address." }, { ...workspaceField, label: "Business line for calls from unknown numbers", required: false }, { key: "voicemailDropUrl", label: "Voicemail drop address (optional)", type: "url", help: "Your provider\u2019s API address for playing a recorded message to a number, with {to}, {audio}, {callerid} and {key} where the values go." }, { key: "voicemailAudio", label: "Recorded message link (optional)", type: "url", help: "An MP3 your provider can play, e.g. \u201CSorry we missed you, we will call back\u201D." }, ...exports2.DIAL_FIELDS],
         webhook: true
       },
@@ -8809,6 +8809,37 @@ var require_site_stats = __commonJS({
   }
 });
 
+// packages/shared/dist/managed-calling.js
+var require_managed_calling = __commonJS({
+  "packages/shared/dist/managed-calling.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.minutesUsedUp = exports2.callMinutes = exports2.MAX_MANAGED_NUMBERS = exports2.MANAGED_CALLING_NAME = exports2.MANAGED_CALLING = void 0;
+    exports2.numberKey = numberKey;
+    exports2.istMonthStart = istMonthStart;
+    exports2.MANAGED_CALLING = "ubos_calling";
+    exports2.MANAGED_CALLING_NAME = "UBOS Calling";
+    exports2.MAX_MANAGED_NUMBERS = 20;
+    function numberKey(input) {
+      let d = (input ?? "").replace(/\D/g, "");
+      if (d.startsWith("0091"))
+        d = d.slice(4);
+      else if (d.startsWith("91") && d.length >= 12)
+        d = d.slice(2);
+      d = d.replace(/^0+/, "");
+      return d.length >= 8 && d.length <= 13 ? d : null;
+    }
+    function istMonthStart(now = /* @__PURE__ */ new Date()) {
+      const ist = new Date(now.getTime() + 198e5);
+      return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - 198e5);
+    }
+    var callMinutes = (talkSec) => talkSec > 0 ? Math.ceil(talkSec / 60) : 0;
+    exports2.callMinutes = callMinutes;
+    var minutesUsedUp = (used, limit) => limit !== null && used >= limit;
+    exports2.minutesUsedUp = minutesUsedUp;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -8893,6 +8924,7 @@ var require_dist = __commonJS({
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_licence_modules(), exports2);
     __exportStar(require_site_stats(), exports2);
+    __exportStar(require_managed_calling(), exports2);
   }
 });
 
