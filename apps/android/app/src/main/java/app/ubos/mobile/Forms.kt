@@ -121,6 +121,9 @@ class Sheet(private val a: Activity, title: String, text: String? = null) : Dial
         val w = window
         if (w != null) {
             w.setLayout(-1, -1)
+            // The app stays visible behind the status bar; without this Android paints that strip black.
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            @Suppress("DEPRECATION") run { w.statusBarColor = Color.TRANSPARENT; w.navigationBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else Color.BLACK }
             if (Build.VERSION.SDK_INT >= 30) {
                 @Suppress("DEPRECATION") w.setDecorFitsSystemWindows(false)
                 root.setOnApplyWindowInsetsListener { v, i ->
