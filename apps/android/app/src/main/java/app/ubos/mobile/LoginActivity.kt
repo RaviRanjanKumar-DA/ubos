@@ -3,7 +3,6 @@ package app.ubos.mobile
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -14,22 +13,24 @@ import android.text.InputType
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import app.ubos.mobile.Ui.dp
+import app.ubos.mobile.Ui.divider
 import app.ubos.mobile.Ui.gap
-import app.ubos.mobile.Ui.input
+import app.ubos.mobile.Ui.icon
 import app.ubos.mobile.Ui.label
 import app.ubos.mobile.Ui.outline
+import app.ubos.mobile.Ui.pressable
 import app.ubos.mobile.Ui.primary
+import app.ubos.mobile.Ui.quiet
 import app.ubos.mobile.Ui.round
 import app.ubos.mobile.Ui.row
+import app.ubos.mobile.Ui.scroll
 import app.ubos.mobile.Ui.show
 import app.ubos.mobile.Ui.toast
+import app.ubos.mobile.Ui.vertical
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -49,103 +50,100 @@ class LoginActivity : Activity() {
     private var server = ""
     private val handler = Handler(Looper.getMainLooper())
 
-    private val waGreen = Color.parseColor("#25D366")
-
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         store = Store(this)
         if (store.token != null && !store.expired()) { open(); return }
         org = store.org
         server = store.server.ifEmpty { Api.LIVE }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        // Brand area on top, the sign-in sheet below (like the reference design).
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0A3A30"), Ui.brand))
-            setPadding(dp(24), dp(48), dp(24), dp(56))
+        // Brand area on top, the sign-in sheet below.
+        val hero = vertical().apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Ui.brandDeep, Ui.brand))
+            setPadding(dp(24), dp(28), dp(24), dp(52))
         }
-        hero.addView(label("U", 30f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = round(Color.parseColor("#33FFFFFF"), 18) }, LinearLayout.LayoutParams(dp(64), dp(64)))
-        hero.addView(gap(label("UBOS", 28f, Color.WHITE, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.08f }, 12))
-        hero.addView(gap(label("Leads, calls and follow-ups in one place", 14f, Color.parseColor("#D5E8E1")).apply { gravity = Gravity.CENTER }, 4))
-        root.addView(hero)
-        sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadii = floatArrayOf(dp(24).toFloat(), dp(24).toFloat(), dp(24).toFloat(), dp(24).toFloat(), 0f, 0f, 0f, 0f) }
-            setPadding(dp(22), dp(10), dp(22), dp(24))
+        hero.addView(icon(R.drawable.ic_mark, null).apply { background = round(0x1FFFFFFF, 20); setPadding(dp(12), dp(14), dp(12), dp(10)) }, LinearLayout.LayoutParams(dp(72), dp(72)))
+        hero.addView(gap(label("UBOS", 28f, Color.WHITE, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.06f }, 12))
+        hero.addView(gap(label("Leads, calls and follow-ups in one place", 15f, Color.parseColor("#D5E8E1")).apply { gravity = Gravity.CENTER }, 4))
+        sheet = vertical().apply {
+            background = GradientDrawable().apply { setColor(Color.WHITE); val r = dp(24).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+            setPadding(dp(20), dp(24), dp(20), dp(24))
         }
-        root.addView(sheet, LinearLayout.LayoutParams(-1, -2).apply { topMargin = -dp(24) })
-        err = label("", 14f, Ui.bad).apply { gravity = Gravity.CENTER }
-        show(ScrollView(this).apply { isFillViewport = true; addView(root); setBackgroundColor(Color.WHITE) })
+        val root = vertical().apply { setBackgroundColor(Color.WHITE); addView(hero); addView(sheet, LinearLayout.LayoutParams(-1, -2).apply { topMargin = -dp(24) }) }
+        err = label("", 14f, Ui.bad).apply { background = round(Ui.badBg, 12); setPadding(dp(14), dp(12), dp(14), dp(12)); visibility = View.GONE }
+        show(row().apply { setBackgroundColor(Ui.brandDeep) }, scroll(root).apply { setBackgroundColor(Color.WHITE) }, darkTop = true)
         if (!handleReturn(intent)) start()
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); handleReturn(i) }
 
-    private fun handle() = View(this).apply { background = round(Ui.line, 3) }
-
-    private fun reset(title: String) {
+    /** A new step: its title, what to do, and a place for what went wrong. */
+    private fun reset(title: String, text: String? = null) {
+        handler.removeCallbacksAndMessages(null)
         sheet.removeAllViews()
-        sheet.addView(handle(), LinearLayout.LayoutParams(dp(48), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(14) })
-        sheet.addView(label(title, 22f, Ui.ink, true).apply { gravity = Gravity.CENTER })
-        err.text = ""
+        sheet.addView(label(title, 24f, Ui.ink, true))
+        if (text != null) sheet.addView(gap(label(text, 15f, Ui.muted).apply { setLineSpacing(0f, 1.15f) }, 4))
+        say("")
+        sheet.addView(gap(err, 14))
     }
 
-    private fun big(text: String, fill: Int, click: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; textSize = 16f
-        background = round(fill, 28); stateListAnimator = null; minHeight = dp(54); setOnClickListener { click() }
-    }
+    private fun say(s: String) { err.text = s; err.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE }
 
-    private fun circle(text: String, color: Int, desc: String, click: () -> Unit) = label(text, 22f, color, true).apply {
-        gravity = Gravity.CENTER; background = round(Color.WHITE, 30, Ui.line); contentDescription = desc; setOnClickListener { click() }
+    private fun codeField() = Field(this, "6-digit code", InputType.TYPE_CLASS_NUMBER, "••••••").apply {
+        edit.textSize = 24f; edit.letterSpacing = 0.35f; edit.filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        edit.postDelayed({ focus() }, 250)
     }
 
     // ── Step 1: organization, number, buttons ──
 
     private fun start() {
-        reset("Log in")
+        reset("Log in", "Use the mobile number or email your admin added in UBOS.")
         // Organization (and server) first; remembered after the first sign-in.
-        val orgBox = input("Organization code", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply { setText(org) }
-        val serverBox = input("Server address", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI).apply { setText(server) }
-        val serverRow = gap(serverBox, 8).apply { visibility = if (server.length < 10) View.VISIBLE else View.GONE }
+        val orgBox = Field(this, "Organization code", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, "For example: mycompany", text = org)
+        val serverBox = Field(this, "Server address", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, text = server).apply { visibility = if (server.length < 10) View.VISIBLE else View.GONE }
         sheet.addView(gap(orgBox, 18))
-        sheet.addView(serverRow)
-        if (serverRow.visibility == View.GONE) sheet.addView(label("Server: " + server.removePrefix("https://").removePrefix("http://") + "  ·  change", 12f, Ui.muted).apply { setPadding(dp(4), dp(6), 0, 0); setOnClickListener { serverRow.visibility = View.VISIBLE; visibility = View.GONE } })
-        orgBox.setOnFocusChangeListener { _, has -> if (!has) loadMethods(orgBox.text.toString(), serverBox.text.toString()) }
-
-        // +91 and the mobile number
-        val phoneRow = row().apply { background = round(Color.WHITE, 28, Ui.line); setPadding(dp(18), 0, dp(12), 0) }
-        phoneRow.addView(label("+91", 17f, Ui.ink, true).apply { setPadding(0, 0, dp(12), 0) })
-        val phone = EditText(this).apply { hint = "Enter phone number"; inputType = InputType.TYPE_CLASS_PHONE; background = null; textSize = 17f; setTextColor(Ui.ink); setHintTextColor(Ui.muted); setText(store.phone) }
-        phoneRow.addView(phone, LinearLayout.LayoutParams(0, dp(56), 1f))
-        sheet.addView(gap(phoneRow, 14))
-        val remember = CheckBox(this).apply { text = "Remember my login for faster sign-in"; isChecked = store.remember; setTextColor(Ui.muted) }
-        sheet.addView(gap(remember, 8).apply { (layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL })
+        sheet.addView(gap(serverBox, 14))
+        orgBox.left = { loadMethods(orgBox.value, serverBox.value) }
+        val phone = Field(this, "Mobile number", InputType.TYPE_CLASS_PHONE, "10-digit number", prefix = "+91", text = store.phone)
+        sheet.addView(gap(phone, 14))
+        val remember = CheckBox(this).apply { text = "Keep me logged in on this phone"; textSize = 15f; isChecked = store.remember; setTextColor(Ui.ink); minHeight = dp(48); setPadding(dp(6), 0, 0, 0) }
+        sheet.addView(gap(remember, 6))
 
         fun ready(): Boolean {
-            org = orgBox.text.toString().trim().lowercase(); server = serverBox.text.toString().trim()
+            org = orgBox.value.lowercase(); server = serverBox.value
             store.remember = remember.isChecked
-            if (server.length < 10) { err.text = "Enter the server address."; serverRow.visibility = View.VISIBLE; return false }
-            if (org.length < 2) { err.text = "Enter your organization code."; return false }
+            if (server.length < 10) { serverBox.visibility = View.VISIBLE; serverBox.error("Enter the server address."); return false }
+            if (org.length < 2) { orgBox.error("Enter your organization code. Your admin can tell you."); orgBox.focus(); return false }
             return true
         }
-        fun sendCode(channel: String) {
+        fun sendCode(b: Btn, channel: String) {
             if (!ready()) return
-            val digits = phone.text.toString().filter { it.isDigit() }.let { if (it.length == 12 && it.startsWith("91")) it.drop(2) else it.trimStart('0') }
-            if (digits.length != 10) { err.text = "Enter your 10-digit mobile number."; return }
-            if (methods != null && "${channel}_code" !in methods!!) { err.text = "${if (channel == "whatsapp") "WhatsApp" else "SMS"} codes are not switched on for your organization. Try another way."; return }
+            val digits = phone.value.filter { it.isDigit() }.let { if (it.length == 12 && it.startsWith("91")) it.drop(2) else it.trimStart('0') }
+            if (digits.length != 10) { phone.error("Enter your 10-digit mobile number."); phone.focus(); return }
+            if (methods != null && "${channel}_code" !in methods!!) { say("${if (channel == "whatsapp") "WhatsApp" else "SMS"} codes are not switched on for your organization. Try another way."); return }
             store.phone = digits
-            busy { Api.web(server, org, "/api/v1/auth/$channel-code/request", "POST", null, JSONObject().put("mobile", "+91$digits")) }.then { codeStep("+91$digits", channel) }
+            busy(b) { Api.web(server, org, "/api/v1/auth/$channel-code/request", "POST", null, JSONObject().put("mobile", "+91$digits")) }.then { codeStep("+91$digits", channel) }
         }
-        sheet.addView(gap(big("Login via WhatsApp", waGreen) { sendCode("whatsapp") }, 18))
-        sheet.addView(gap(big("Login via SMS", Ui.brand) { sendCode("sms") }, 12))
+        lateinit var wa: Btn
+        wa = Btn(this, "Get code on WhatsApp", R.drawable.ic_chat, Color.WHITE, Ui.wa, null) { sendCode(wa, "whatsapp") }
+        sheet.addView(gap(wa, 8))
+        lateinit var sms: Btn
+        sms = outline("Get code by SMS", R.drawable.ic_sms) { sendCode(sms, "sms") }
+        sheet.addView(gap(sms, 10))
 
-        val icons = row().apply { gravity = Gravity.CENTER }
-        icons.addView(circle("G", Color.parseColor("#4285F4"), "Continue with Google") { if (ready()) google() }, LinearLayout.LayoutParams(dp(60), dp(60)))
-        icons.addView(circle("✉", Ui.ink, "Log in with email") { if (ready()) emailStep() }, LinearLayout.LayoutParams(dp(60), dp(60)).apply { leftMargin = dp(20) })
-        sheet.addView(gap(icons, 20))
-        sheet.addView(gap(err, 12))
-        sheet.addView(gap(label("Have a pairing code from the website?", 13f, Ui.brand, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)); setOnClickListener { startActivity(Intent(this@LoginActivity, PairActivity::class.java)) } }, 8))
-        sheet.addView(gap(label("Your admin adds you to UBOS. Use the mobile number or email saved on your UBOS profile.", 12f, Ui.muted).apply { gravity = Gravity.CENTER }, 4))
+        val or = row()
+        or.addView(divider(), LinearLayout.LayoutParams(0, dp(1), 1f)); or.addView(label("or", 14f, Ui.muted).apply { setPadding(dp(12), 0, dp(12), 0) }); or.addView(divider(), LinearLayout.LayoutParams(0, dp(1), 1f))
+        sheet.addView(gap(or, 18))
+        val more = row()
+        fun way(icon: Int, tint: Int?, name: String, desc: String, click: () -> Unit) = row().apply {
+            gravity = Gravity.CENTER; minimumHeight = dp(50); background = pressable(Color.WHITE, 12, Ui.fieldLine); contentDescription = desc; setOnClickListener { click() }
+            addView(icon(icon, tint), LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(10) }); addView(label(name, 15f, Ui.ink, true))
+        }
+        more.addView(way(R.drawable.ic_google, null, "Google", "Continue with Google") { if (ready()) google() }, LinearLayout.LayoutParams(0, -2, 1f))
+        more.addView(way(R.drawable.ic_mail, Ui.ink, "Email", "Log in with email") { if (ready()) emailStep() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
+        sheet.addView(gap(more, 18))
+        sheet.addView(gap(quiet("Have a pairing code from the website?") { startActivity(Intent(this, PairActivity::class.java)) }, 12))
+        if (serverBox.visibility == View.GONE) sheet.addView(label("Server: " + server.removePrefix("https://").removePrefix("http://") + " · Change", 13f, Ui.muted).apply { gravity = Gravity.CENTER; minHeight = dp(40); setOnClickListener { serverBox.visibility = View.VISIBLE; visibility = View.GONE; serverBox.focus() } })
         if (org.isNotEmpty() && server.length >= 10) loadMethods(org, server)
     }
 
@@ -162,73 +160,76 @@ class LoginActivity : Activity() {
     // ── Step 2: the code ──
 
     private fun codeStep(mobile: String, channel: String) {
-        reset("Enter the code")
-        sheet.addView(gap(label("We sent a 6-digit code to $mobile on ${if (channel == "whatsapp") "WhatsApp" else "SMS"}.", 14f, Ui.muted).apply { gravity = Gravity.CENTER }, 6))
-        val code = input("6-digit code", InputType.TYPE_CLASS_NUMBER).apply { textSize = 22f; gravity = Gravity.CENTER; letterSpacing = 0.3f }
-        sheet.addView(gap(code, 18))
-        sheet.addView(gap(big("Verify and log in", if (channel == "whatsapp") waGreen else Ui.brand) {
-            val c = code.text.toString().trim()
-            if (c.length != 6) { err.text = "Enter the 6 digits."; return@big }
-            busy { Api.web(server, org, "/api/v1/auth/$channel-code/verify", "POST", null, JSONObject().put("mobile", mobile).put("code", c)) }.then { signedIn(it) }
-        }, 14))
-        val resend = label("", 14f, Ui.brand, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(4)) }
+        reset("Enter the code", "We sent a 6-digit code to $mobile ${if (channel == "whatsapp") "on WhatsApp" else "by SMS"}.")
+        lateinit var resend: Btn
+        verify("Verify and log in", { c -> Api.web(server, org, "/api/v1/auth/$channel-code/verify", "POST", null, JSONObject().put("mobile", mobile).put("code", c)) })
         var left = 30
-        val tick = object : Runnable { override fun run() { if (left > 0) { resend.text = "Resend code in ${left}s"; resend.setTextColor(Ui.muted); left--; handler.postDelayed(this, 1000) } else { resend.text = "Resend code"; resend.setTextColor(Ui.brand) } } }
-        resend.setOnClickListener { if (left <= 0) busy { Api.web(server, org, "/api/v1/auth/$channel-code/request", "POST", null, JSONObject().put("mobile", mobile)) }.then { left = 30; handler.post(tick); toast("Code sent again") } }
+        val tick = object : Runnable { override fun run() { resend.isEnabled = left <= 0; if (left > 0) { resend.text = "Resend code in ${left}s"; left--; handler.postDelayed(this, 1000) } else resend.text = "Resend code" } }
+        resend = quiet("Resend code") { busy(resend) { Api.web(server, org, "/api/v1/auth/$channel-code/request", "POST", null, JSONObject().put("mobile", mobile)) }.then { left = 30; handler.post(tick); toast("Code sent again") } }
         handler.post(tick)
-        sheet.addView(resend)
-        sheet.addView(label("Change number", 14f, Ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)); setOnClickListener { handler.removeCallbacksAndMessages(null); start() } })
-        sheet.addView(gap(err, 8))
-        code.requestFocus()
+        sheet.addView(gap(resend, 8))
+        sheet.addView(quiet("Change number", fg = Ui.muted) { start() })
+    }
+
+    /** The box for a code. It sends itself when the sixth digit is typed. */
+    private fun verify(name: String, check: (String) -> JSONObject) {
+        val code = codeField()
+        sheet.addView(gap(code, 18))
+        lateinit var go: Btn
+        go = primary(name) {
+            val c = code.value
+            if (c.length != 6) { code.error("Enter the 6 digits."); return@primary }
+            busy(go) { check(c) }.then { signedIn(it) }
+        }
+        sheet.addView(gap(go, 16))
+        code.edit.changed { if (it.length == 6 && !go.busy) go.performClick() }
     }
 
     // ── Email: a code by email, or a password ──
 
     private fun emailStep() {
         reset("Log in with email")
-        val email = input("Email, username or mobile", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS).apply { setText(store.email) }
-        val password = input("Password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.addView(gap(email, 18)); sheet.addView(gap(password, 10))
-        sheet.addView(gap(big("Log in", Ui.brand) {
-            val id = email.text.toString().trim(); val pw = password.text.toString()
-            if (id.isEmpty() || pw.isEmpty()) { err.text = "Enter your email and password, or get a code by email."; return@big }
+        val email = Field(this, "Email, username or mobile", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, text = store.email)
+        val hidden = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val password = Field(this, "Password", hidden)
+        password.trailing(quiet("Show", fg = Ui.muted) {}.apply { setOnClickListener { val show = text == "Show"; text = if (show) "Hide" else "Show"; password.edit.inputType = if (show) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else hidden; password.edit.setSelection(password.edit.text.length) } }, 72)
+        sheet.addView(gap(email, 18)); sheet.addView(gap(password, 14))
+        lateinit var go: Btn
+        go = primary("Log in") {
+            val id = email.value; val pw = password.edit.text.toString()
+            if (id.isEmpty()) { email.error("Enter your email, username or mobile number."); return@primary }
+            if (pw.isEmpty()) { password.error("Enter your password, or get a code by email."); return@primary }
             store.email = id
-            busy { Api.web(server, org, "/api/v1/auth/login", "POST", null, JSONObject().put("identifier", id).put("password", pw)) }.then { signedIn(it) }
-        }, 16))
-        sheet.addView(gap(outline("Email me a code instead") {
-            val id = email.text.toString().trim()
-            if (!id.contains("@")) { err.text = "Enter your email address to get a code."; return@outline }
+            busy(go) { Api.web(server, org, "/api/v1/auth/login", "POST", null, JSONObject().put("identifier", id).put("password", pw)) }.then { signedIn(it) }
+        }
+        sheet.addView(gap(go, 18))
+        lateinit var mail: Btn
+        mail = outline("Email me a code instead", R.drawable.ic_mail) {
+            val id = email.value
+            if (!id.contains("@")) { email.error("Enter your email address to get a code."); return@outline }
             store.email = id
-            busy { Api.web(server, org, "/api/v1/auth/email-code/request", "POST", null, JSONObject().put("email", id)) }.then { emailCodeStep(id) }
-        }, 10))
-        sheet.addView(label("Back", 14f, Ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(8)); setOnClickListener { start() } })
-        sheet.addView(gap(err, 8))
+            busy(mail) { Api.web(server, org, "/api/v1/auth/email-code/request", "POST", null, JSONObject().put("email", id)) }.then { emailCodeStep(id) }
+        }
+        sheet.addView(gap(mail, 10))
+        sheet.addView(gap(quiet("Back", fg = Ui.muted) { start() }, 8))
     }
 
     private fun emailCodeStep(email: String) {
-        reset("Check your email")
-        sheet.addView(gap(label("We sent a 6-digit code to $email.", 14f, Ui.muted).apply { gravity = Gravity.CENTER }, 6))
-        val code = input("6-digit code", InputType.TYPE_CLASS_NUMBER).apply { textSize = 22f; gravity = Gravity.CENTER; letterSpacing = 0.3f }
-        sheet.addView(gap(code, 18))
-        sheet.addView(gap(big("Verify and log in", Ui.brand) {
-            val c = code.text.toString().trim()
-            if (c.length != 6) { err.text = "Enter the 6 digits."; return@big }
-            busy { Api.web(server, org, "/api/v1/auth/email-code/verify", "POST", null, JSONObject().put("email", email).put("code", c)) }.then { signedIn(it) }
-        }, 14))
-        sheet.addView(label("Back", 14f, Ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(8)); setOnClickListener { emailStep() } })
-        sheet.addView(gap(err, 8))
+        reset("Check your email", "We sent a 6-digit code to $email.")
+        verify("Verify and log in", { c -> Api.web(server, org, "/api/v1/auth/email-code/verify", "POST", null, JSONObject().put("email", email).put("code", c)) })
+        sheet.addView(gap(quiet("Back", fg = Ui.muted) { emailStep() }, 8))
     }
 
     // ── Google: in the browser, back to the app with a one-time token only this app can redeem ──
 
     private fun google() {
-        if (methods != null && "google" !in methods!!) { err.text = "Google sign-in is not switched on for your organization."; return }
+        if (methods != null && "google" !in methods!!) { say("Google sign-in is not switched on for your organization."); return }
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val verifier = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
         val challenge = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
         store.oauthVerifier = verifier; store.server = server; store.org = org
         val url = server.trimEnd('/') + "/oauth/google/start?tenant=" + Uri.encode(org) + "&app=" + challenge
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { err.text = "No browser found on this phone." }
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { say("No browser found on this phone.") }
     }
 
     /** ubos://login#token=…  |  #mfa=…  |  #error=… */
@@ -242,11 +243,11 @@ class LoginActivity : Activity() {
         store.oauthVerifier = ""
         when {
             f.getQueryParameter("token") != null && verifier.isNotEmpty() -> {
-                start(); err.text = ""
+                start()
                 busy { Api.json(server, "/mobile/v1/pair/app", "POST", null, deviceBody().put("token", f.getQueryParameter("token")).put("verifier", verifier)) }.then { saveDevice(it) }
             }
             f.getQueryParameter("mfa") != null -> mfaStep(f.getQueryParameter("mfa")!!)
-            else -> { start(); err.text = googleError(f.getQueryParameter("error")) }
+            else -> { start(); say(googleError(f.getQueryParameter("error"))) }
         }
         return true
     }
@@ -269,14 +270,9 @@ class LoginActivity : Activity() {
     }
 
     private fun mfaStep(mfaToken: String) {
-        reset("Two-step verification")
-        sheet.addView(gap(label("Enter the 6-digit code from your authenticator app.", 14f, Ui.muted).apply { gravity = Gravity.CENTER }, 6))
-        val code = input("6-digit code", InputType.TYPE_CLASS_NUMBER).apply { textSize = 22f; gravity = Gravity.CENTER; letterSpacing = 0.3f }
-        sheet.addView(gap(code, 18))
-        sheet.addView(gap(big("Verify", Ui.brand) {
-            busy { Api.web(server, org, "/api/v1/auth/2fa/verify", "POST", null, JSONObject().put("mfaToken", mfaToken).put("code", code.text.toString().trim())) }.then { signedIn(it) }
-        }, 14))
-        sheet.addView(gap(err, 8))
+        reset("Two-step verification", "Enter the 6-digit code from your authenticator app.")
+        verify("Verify", { c -> Api.web(server, org, "/api/v1/auth/2fa/verify", "POST", null, JSONObject().put("mfaToken", mfaToken).put("code", c)) })
+        sheet.addView(gap(quiet("Back", fg = Ui.muted) { start() }, 8))
     }
 
     /** Signed in on the website's API: get a pairing code, pair this phone, then end that web session. */
@@ -307,21 +303,23 @@ class LoginActivity : Activity() {
 
     // ── Small async helper with friendly errors ──
 
-    inner class Pending<T>(private val job: () -> T) {
+    inner class Pending<T>(private val button: Btn?, private val job: () -> T) {
         fun then(ok: (T) -> Unit) {
-            err.text = ""
+            say("")
+            button?.busy = true
             setEnabled(sheet, false)
             thread {
                 val r = try { Result.success(job()) } catch (e: Exception) { Result.failure(e) }
                 runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     setEnabled(sheet, true)
-                    r.fold(ok) { e -> err.text = friendly(e) }
+                    button?.busy = false
+                    r.fold(ok) { e -> say(friendly(e)) }
                 }
             }
         }
     }
-    private fun <T> busy(job: () -> T) = Pending(job)
+    private fun <T> busy(button: Btn? = null, job: () -> T) = Pending(button, job)
 
     private fun setEnabled(v: View, on: Boolean) { v.isEnabled = on; if (v is android.view.ViewGroup) for (i in 0 until v.childCount) setEnabled(v.getChildAt(i), on) }
 

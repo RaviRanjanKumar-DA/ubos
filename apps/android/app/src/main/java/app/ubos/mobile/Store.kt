@@ -102,8 +102,30 @@ class Store(private val ctx: Context) {
         }
 
     private val cache get() = File(ctx.filesDir, "sync.json")
-    fun saveSync(j: JSONObject) { cache.writeText(j.toString()) }
-    fun loadSync(): JSONObject? = try { if (cache.exists()) JSONObject(cache.readText()) else null } catch (_: Exception) { null }
+    /** Written beside the old copy and then swapped, so a phone that dies half way never leaves a broken file. */
+    @Synchronized
+    fun saveSync(j: JSONObject) {
+        val text = j.toString()
+        val part = File(ctx.filesDir, "sync.json.part")
+        part.writeText(text)
+        if (!part.renameTo(cache)) cache.writeText(text)
+        latest = j; stamp = text.replace(j.optString("serverTime", "-"), "").hashCode()
+    }
+    /** What the last sync brought. Kept in memory: screens ask for it often, and reading it from the file takes time. */
+    fun loadSync(): JSONObject? = latest ?: try { if (cache.exists()) JSONObject(cache.readText()).also { latest = it } else null } catch (_: Exception) { null }
 
-    fun unpair() { signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").apply(); cache.delete() }
+    /** The last answer of a screen (my numbers, my calls), shown at once and when there is no connection. */
+    fun keep(name: String, json: String) { runCatching { File(ctx.filesDir, "last-$name.json").writeText(json) } }
+    fun kept(name: String): String? = File(ctx.filesDir, "last-$name.json").let { f -> runCatching { if (f.exists()) f.readText() else null }.getOrNull() }
+
+    fun unpair() {
+        signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").apply(); cache.delete(); latest = null; stamp = 0
+        ctx.filesDir.listFiles()?.filter { it.name.startsWith("last-") }?.forEach { it.delete() } }
+
+    companion object {
+        @Volatile private var latest: JSONObject? = null
+        /** Changes when a sync brought something new, so a screen is redrawn only then. */
+        @Volatile var stamp = 0
+            private set
+    }
 }

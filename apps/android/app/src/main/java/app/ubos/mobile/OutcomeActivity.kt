@@ -2,27 +2,31 @@ package app.ubos.mobile
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
-import android.widget.Button
+import android.view.Gravity
+import android.widget.LinearLayout
 import android.window.OnBackInvokedDispatcher
-import android.widget.GridLayout
-import android.widget.ScrollView
+import app.ubos.mobile.Ask.pick
+import app.ubos.mobile.Ask.pickDateTime
+import app.ubos.mobile.Ui.bottomBar
+import app.ubos.mobile.Ui.card
+import app.ubos.mobile.Ui.chip
 import app.ubos.mobile.Ui.column
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.gap
-import app.ubos.mobile.Ui.input
 import app.ubos.mobile.Ui.label
+import app.ubos.mobile.Ui.oneLine
 import app.ubos.mobile.Ui.outline
-import app.ubos.mobile.Ui.pick
+import app.ubos.mobile.Ui.pressable
 import app.ubos.mobile.Ui.primary
-import app.ubos.mobile.Ui.round
 import app.ubos.mobile.Ui.row
+import app.ubos.mobile.Ui.scroll
+import app.ubos.mobile.Ui.section
 import app.ubos.mobile.Ui.show
+import app.ubos.mobile.Ui.vertical
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
@@ -41,64 +45,79 @@ class OutcomeActivity : Activity() {
         val call = intent.getStringExtra("id")?.let { queue.get(it) }
         if (call == null) { finish(); return }
         val sync = store.loadSync()
-        val leadList = sync?.optJSONArray("leads")
-        val lead: JSONObject? = leadList?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == call.leadId } }
+        val lead = Meta(sync).lead(call.leadId)
         required = sync?.optBoolean("dispositionRequired", false) ?: false
-        val box = column(20)
-        box.addView(label(lead?.optString("name") ?: call.number, 22f, Ui.ink, true))
-        val mins = call.talkSec / 60; val secs = call.talkSec % 60
-        box.addView(gap(label((if (call.direction == "outbound") "Outgoing" else "Incoming") + " · " + (if (call.answered) "${mins}m ${secs}s" else "Not answered") + " · " + Ist.dateTime(call.startedAt), 14f, Ui.muted), 2))
-        sync?.optJSONArray("scripts")?.let { a ->
-            (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("workspaceId") == lead?.optString("workspaceId") }?.let { s ->
-                box.addView(gap(label(s.optString("body"), 14f, Ui.ink).apply { background = round(Ui.soft, 10); setPadding(dp(12), dp(10), dp(12), dp(10)) }, 12))
-            }
-        }
-        box.addView(gap(label("What happened?", 15f, Ui.ink, true), 16))
-        val grid = GridLayout(this).apply { columnCount = 2 }
-        val chips = ArrayList<Pair<Button, String>>()
-        fun paint() = chips.forEach { (v, value) -> val on = value == picked; v.background = round(if (on) Ui.brand else Color.WHITE, 10, if (on) null else Ui.line); v.setTextColor(if (on) Color.WHITE else Ui.ink) }
-        val options = sync?.optJSONArray("dispositions")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("workspaceId") == lead?.optString("workspaceId") } } ?: emptyList()
-        for (o in options) {
-            val value = o.optString("value")
-            val chip = Button(this).apply { text = o.optString("label"); isAllCaps = false; stateListAnimator = null; minHeight = dp(46); setOnClickListener { picked = value; paint() } }
-            chips += chip to value
-            grid.addView(chip, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply { width = 0; setMargins(dp(3), dp(3), dp(3), dp(3)) })
-            if (!call.answered && o.optBoolean("isDefault") && !o.optBoolean("connected")) picked = value
-        }
-        paint()
-        box.addView(gap(grid, 6))
-        val remark = input("Remark (optional)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
-        box.addView(gap(remark, 12))
-        // Move the lead along the pipeline in the same step (optional).
+        val now = System.currentTimeMillis()
         val meta = Meta(sync)
+        val box = column(16)
+        val who = card().apply {
+            val r = row()
+            r.addView(callIcon(call.direction, call.answered))
+            val t = vertical().apply { setPadding(dp(12), 0, 0, 0) }
+            t.addView(label(lead?.optString("name") ?: call.number, 18f, Ui.ink, true).oneLine())
+            t.addView(label((if (call.answered) "Talked for " + Words.duration(call.talkSec) else "Not answered") + " · " + Ist.near(call.startedAt, now), 14f, Ui.muted))
+            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(r)
+        }
+        box.addView(who)
+        val options = if (lead == null) emptyList() else meta.dispositions(lead.optString("workspaceId"))
+        if (!call.answered) picked = options.firstOrNull { it.optBoolean("isDefault") && !it.optBoolean("connected") }?.optString("value")
+        val err = label("", 14f, Ui.bad, true).apply { visibility = android.view.View.GONE; setPadding(dp(2), 0, 0, dp(8)) }
+        if (options.isNotEmpty()) {
+            box.addView(section("What happened?"))
+            box.addView(err)
+            val grid = vertical()
+            fun paint() {
+                grid.removeAllViews()
+                options.chunked(2).forEach { pair ->
+                    val r = row()
+                    pair.forEachIndexed { i, o ->
+                        val value = o.optString("value")
+                        r.addView(option(o.optString("label"), value == picked) { picked = value; err.visibility = android.view.View.GONE; paint() }, LinearLayout.LayoutParams(0, if (pair.size == 1) -2 else -1, 1f).apply { if (i > 0) leftMargin = dp(8) })
+                    }
+                    if (pair.size == 1) r.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(8) })
+                    grid.addView(r, Ui.lp().apply { bottomMargin = dp(8) })
+                }
+            }
+            paint()
+            box.addView(grid)
+        }
+
+        box.addView(section("Next follow-up"))
+        val choices = Ask.soon(now)
+        val times = Flow(this, 8)
+        fun paintTimes() {
+            times.removeAllViews()
+            times.addView(chip("None", followUp == null) { followUp = null; paintTimes() })
+            for ((name, at) in choices) times.addView(chip(name, followUp == at) { followUp = at; paintTimes() })
+            val own = followUp?.takeIf { f -> choices.none { it.second == f } }
+            times.addView(chip(own?.let { Ist.near(it, now) } ?: "Pick a time", own != null, R.drawable.ic_event) { pickDateTime { followUp = it; paintTimes() } })
+        }
+        paintTimes()
+        box.addView(times)
+
+        box.addView(section("Notes"))
+        val more = card()
+        val remark = Field(this, "Remark", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "What did the customer say?")
+        more.addView(remark)
+        // Move the lead along the pipeline in the same step (optional).
         val stages = meta.stages(lead?.str("pipelineId"))
         if (lead != null && stages.isNotEmpty() && meta.me.optJSONArray("canUpdateIn").strings().contains(lead.optString("workspaceId"))) {
-            box.addView(gap(label("Stage", 15f, Ui.ink, true), 14))
-            lateinit var stageBtn: Button
-            stageBtn = outline((lead?.str("stage") ?: "Choose") + " ▾") {
+            lateinit var stageBox: Select
+            stageBox = Select(this, "Stage", lead.str("stage")) {
                 val open = stages.filter { !it.optBoolean("isLost") }
-                pick("Move to stage", open.map { it.optString("name") }) { i -> newStage = open[i]; stageBtn.text = open[i].optString("name") + " ▾" }
+                pick("Move to stage", open.map { it.optString("name") }, open.indexOfFirst { it.optString("id") == (newStage ?: lead).let { s -> if (newStage != null) s.optString("id") else s.str("stageId") } }) { i -> newStage = open[i]; stageBox.set(open[i].optString("name")) }
             }
-            box.addView(gap(stageBtn, 6))
+            more.addView(gap(stageBox, 16))
         }
-        box.addView(gap(label("Next follow-up", 15f, Ui.ink, true), 14))
-        val shown = label("None", 14f, Ui.muted)
-        fun setFollow(v: Long?) { followUp = v; shown.text = if (v == null) "None" else Ist.dateTime(v) + " IST" }
-        val quick = row()
-        val now = System.currentTimeMillis()
-        quick.addView(outline("Tomorrow") { setFollow(Ist.daysAhead(now, 1, 11)) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-        quick.addView(outline("In 3 days") { setFollow(Ist.daysAhead(now, 3, 11)) }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
-        quick.addView(outline("Pick") {
-            val c = java.util.Calendar.getInstance(Ist.zone)
-            DatePickerDialog(this, { _, y, m, d -> TimePickerDialog(this, { _, h, min -> setFollow(Ist.at(y, m, d, h, min)) }, 11, 0, false).show() }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = now - 1000 }.show()
-        }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
-        box.addView(gap(quick, 6))
-        box.addView(gap(shown, 6))
-        val err = label("", 14f, Ui.bad)
-        box.addView(gap(err, 8))
-        box.addView(gap(primary("Save") {
-            if (required && picked == null) { err.text = "Choose what happened."; return@primary }
-            queue.saveOutcome(call.externalId, picked, remark.text.toString().trim().ifEmpty { null }, followUp, System.currentTimeMillis())
+        box.addView(more)
+        sync?.optJSONArray("scripts").objects().firstOrNull { it.optString("workspaceId") == lead?.optString("workspaceId") }?.str("body")?.let { s ->
+            box.addView(section("Script")); box.addView(card().apply { addView(label(s, 14f, Ui.ink)) })
+        }
+
+        val save = primary("Save") {
+            if (required && picked == null && options.isNotEmpty()) { err.text = "Choose what happened."; err.visibility = android.view.View.VISIBLE; return@primary }
+            queue.saveOutcome(call.externalId, picked, remark.value.ifEmpty { null }, followUp, System.currentTimeMillis())
             saved = true
             val st = newStage
             val leadId = call.leadId
@@ -108,10 +127,16 @@ class OutcomeActivity : Activity() {
             }
             thread { try { Sync(this).flush() } catch (_: Exception) { SyncJob.soon(this) } }
             finish()
-        }, 6))
-        if (!required) box.addView(gap(outline("Skip") { queue.skipOutcome(call.externalId); saved = true; finish() }, 8))
-        show(ScrollView(this).apply { addView(box) })
+        }
+        val skip = outline("Skip") { queue.skipOutcome(call.externalId); saved = true; finish() }
+        val title = row().apply { setBackgroundColor(Color.WHITE); setPadding(dp(20), dp(14), dp(20), dp(14)); addView(label("How did the call go?", 19f, Ui.ink, true)) }
+        show(title, scroll(box), if (required) bottomBar(save) else bottomBar(skip, save))
         holdBack()
+    }
+
+    private fun option(name: String, on: Boolean, click: () -> Unit) = label(name, 15f, if (on) Color.WHITE else Ui.ink, true).apply {
+        gravity = Gravity.CENTER; minHeight = dp(50); setPadding(dp(10), dp(8), dp(10), dp(8)); isSelected = on
+        background = if (on) pressable(Ui.brand, 12) else pressable(Color.WHITE, 12, Ui.fieldLine); setOnClickListener { click() }
     }
 
     /** Android 13 and later use this for the back gesture; it stays registered until the outcome is saved. */

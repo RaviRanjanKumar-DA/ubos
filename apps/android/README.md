@@ -2,19 +2,29 @@
 
 Kotlin; the only library is Firebase messaging (push). Design: `docs/design/SIM-CALLING.md`.
 
+## How it looks
+
+`Ui.kt` holds the colours, text, cards, tags, buttons and the layout of a screen; `Forms.kt` the text boxes, lists to choose
+from and the panels that slide up from the bottom. Screens use these and set no colours of their own. The main screen has
+one file per tab (`HomeTab.kt`, `LeadsTab.kt`, `FollowTab.kt`, `CallsTab.kt`, `MoreTab.kt`). The pictures `ic_*.xml` are
+Google's Material icons (Apache 2.0).
+
 ## What it does
 
 | Tab / screen | Features |
 |---|---|
 | Home | My calls, connected calls, talk time, leads called, follow-ups due and overdue, leads added and won (today, 7 or 30 days), calls by day, my leads by stage; start the auto-dialer |
-| Leads | Due today, overdue, not called yet, all mine, or search every lead I may see in UBOS; filter by stage; one-tap call; "Dial these" sends the list to the auto-dialer |
+| Leads | Due today, overdue, not called yet, all mine, or search every lead I may see in UBOS; filter by stage; one-tap call; "Call all" sends the list to the auto-dialer |
 | Lead | Call, WhatsApp and SMS with templates (filled with the lead's name, city, owner, custom fields), change stage (with lost reason) and status, remarks, follow-ups, details and custom fields, calls with recording status, the full journey |
 | Add lead | Business line, contact details, source, status, custom fields (required ones enforced), first remark and follow-up; an existing customer is linked, not duplicated |
 | Auto-dialer | Calls a list one after another: outcome sheet after each call, then the next lead after a pause (3–30 s), with skip, pause and stop; shows the call script |
 | Outcome sheet | After every call with a customer: outcome, remark, optional stage change, next follow-up |
-| Follow-ups | Overdue, today and tomorrow, with tasks; call, mark done, or dial all that are due |
+| Follow-ups | Overdue, today and tomorrow, with tasks; call, mark done (and plan the next one), or dial all that are due |
 | Calls | My calls of the last 7 days from every channel, and calls still waiting to sync |
-| More | Message templates, auto-dialer pause, sync now, permissions, notification settings, disconnect |
+| More | Message templates, auto-dialer pause, sync now, permissions, notification settings, log out |
+
+Without a connection the app shows what the last sync brought, says so on top, and still calls; calls and outcomes wait on
+the phone until they can be sent.
 
 Follow-up reminders ring 10 minutes before each follow-up.
 
