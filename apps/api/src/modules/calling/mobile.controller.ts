@@ -15,6 +15,7 @@ import { randomToken, sha256 } from '../../auth/crypto';
 import { rateLimit } from '../integration-runtime';
 import { ingestCall } from './call-pipeline';
 import { mobileMeta } from './mobile-crm';
+import { phoneNotices, pushClientConfig } from './push';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { controller, header, param, query } from '../../http/router';
 
@@ -37,6 +38,8 @@ const CallIn = z.object({
 });
 const Batch = z.object({ calls: z.array(CallIn).min(1).max(100), pending: z.number().int().min(0).max(100_000).optional() });
 const Reconcile = z.object({ since: z.coerce.date(), externalIds: z.array(z.string().max(120)).max(5000) });
+const PushToken = z.object({ token: z.string().trim().min(20).max(4096).nullable() });
+const NoticesRead = z.object({ ids: z.array(z.string().uuid()).min(1).max(100) });
 const MAX_RECORDING = 50 * 1024 * 1024;
 
 /**
@@ -90,7 +93,7 @@ export class MobileController {
   /** Sign out on the phone: the device token stops working at once (same as revoking it on the web). */
   unpair(authz: string) {
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
-      await tx.device.update({ where: { id: d.id }, data: { revokedAt: new Date() } });
+      await tx.device.update({ where: { id: d.id }, data: { revokedAt: new Date(), pushToken: null } });
       await this.db.audit(tx, { actorType: 'tenant_user', actorId: d.userId, entity: 'device', entityId: d.id, action: 'device.revoked', newValue: { by: 'phone' } });
       return { ok: true };
     }));
@@ -98,7 +101,7 @@ export class MobileController {
 
   /** One active phone per person: a new phone retires the old one. */
   private async issueDevice(tx: Parameters<Parameters<DbService['tenant']>[0]>[0], t: { id: string; name: string }, user: { id: string; name: string }, input: { deviceName: string; platform: string; appVersion?: string }, via: string) {
-    await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date(), pushToken: null } });
     const token = `dev_${randomToken(32).replace(/[^A-Za-z0-9]/g, '')}`;
     const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: sha256(token), lastSeenAt: new Date() } });
     await this.db.audit(tx, { actorType: 'tenant_user', actorId: user.id, entity: 'device', entityId: d.id, action: 'device.paired', newValue: { name: d.name, platform: d.platform, via } });
@@ -107,52 +110,74 @@ export class MobileController {
 
   /** My leads (open), today's follow-ups and tasks, call outcomes and scripts, and phone calls requested from the web. */
   sync(authz: string, since?: string) {
-    return this.withDevice(authz, async (d) => this.db.tenant(async (tx) => {
-      const now = new Date();
-      const covering = (await tx.userCover.findMany({ where: { coverUserId: d.userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })).map((c) => c.userId);
-      const openStages = (await tx.leadStage.findMany({ where: { isWon: false, isLost: false }, select: { id: true } })).map((s) => s.id);
-      const changedSince = since ? new Date(since) : null;
-      const leads = await tx.lead.findMany({
-        where: {
-          stageId: { in: openStages }, OR: [{ ownerId: { in: [d.userId, ...covering] } }, { teamMembers: { some: { userId: d.userId, removedAt: null } } }],
-          ...(changedSince && !Number.isNaN(changedSince.getTime()) ? { updatedAt: { gt: changedSince } } : {}),
-        },
-        include: { customer: true }, orderBy: [{ nextFollowUpAt: { sort: 'asc', nulls: 'last' } }, { updatedAt: 'desc' }], take: 1000,
+    return this.withDevice(authz, async (d) => {
+      const pushConfig = await pushClientConfig(this.db.platform);
+      return this.db.tenant(async (tx) => {
+        const now = new Date();
+        const covering = (await tx.userCover.findMany({ where: { coverUserId: d.userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })).map((c) => c.userId);
+        const openStages = (await tx.leadStage.findMany({ where: { isWon: false, isLost: false }, select: { id: true } })).map((s) => s.id);
+        const changedSince = since ? new Date(since) : null;
+        const leads = await tx.lead.findMany({
+          where: {
+            stageId: { in: openStages }, OR: [{ ownerId: { in: [d.userId, ...covering] } }, { teamMembers: { some: { userId: d.userId, removedAt: null } } }],
+            ...(changedSince && !Number.isNaN(changedSince.getTime()) ? { updatedAt: { gt: changedSince } } : {}),
+          },
+          include: { customer: true }, orderBy: [{ nextFollowUpAt: { sort: 'asc', nulls: 'last' } }, { updatedAt: 'desc' }], take: 1000,
+        });
+        const fa = await fieldAccess(tx);
+        const wsIds = [...new Set(leads.map((l) => l.workspaceId))];
+        const [dispositions, scripts, followUps, tasks, dials, settings, stages] = await Promise.all([
+          tx.workspaceOption.findMany({ where: { kind: 'call_disposition', isArchived: false, workspaceId: { in: wsIds } }, orderBy: { position: 'asc' } }),
+          tx.callScript.findMany({ where: { isArchived: false, workspaceId: { in: wsIds } } }),
+          tx.followUp.findMany({ where: { userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 86_400_000) } }, orderBy: { dueAt: 'asc' }, take: 300 }),
+          tx.task.findMany({ where: { assigneeId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 86_400_000) } }, orderBy: { dueAt: 'asc' }, take: 300 }),
+          tx.dialRequest.findMany({ where: { userId: d.userId, status: 'pending', createdAt: { gt: new Date(now.getTime() - 10 * 60_000) } }, orderBy: { createdAt: 'asc' } }),
+          tx.organizationSetting.findFirst(),
+          tx.leadStage.findMany({ where: { id: { in: [...new Set(leads.map((l) => l.stageId))] } }, select: { id: true, name: true } }),
+        ]);
+        await tx.dialRequest.updateMany({ where: { id: { in: dials.map((x) => x.id) } }, data: { status: 'picked', pickedAt: now } });
+        const device = await tx.device.update({ where: { id: d.id }, data: { lastSyncAt: now, lastSeenAt: now } });
+        const chat = await chatUnread(tx);
+        return {
+          serverTime: now, push: pushConfig, pushReady: !!device.pushToken, notices: await phoneNotices(tx, d.userId), chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? '').replace(/\/+$/, '')}/app/chat` }, dispositionRequired: !!settings?.dispositionRequired,
+          // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
+          captureUnknown: !!settings?.unknownCallerWorkspaceId,
+          leads: leads.map((l) => ({
+            id: l.id, workspaceId: l.workspaceId, name: l.customer.name, customerCode: l.customer.code,
+            // The number the phone dials; the app shows only phoneDisplay (masked when the person's role hides numbers).
+            dialNumber: l.customer.mobile, phoneDisplay: contact(fa, 'mobile', l.customer.mobile), stage: stages.find((s) => s.id === l.stageId)?.name ?? null,
+            status: l.status, nextFollowUpAt: l.nextFollowUpAt, lastDisposition: l.lastDisposition, updatedAt: l.updatedAt,
+            stageId: l.stageId, pipelineId: l.pipelineId, city: l.customer.city, source: l.source, createdAt: l.createdAt, lastActivityAt: l.lastActivityAt, score: l.score,
+          })),
+          // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
+          ...(await mobileMeta(tx)),
+          followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
+          tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
+          dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
+          scripts: scripts.map((s) => ({ workspaceId: s.workspaceId, stageId: s.stageId, title: s.title, body: s.body })),
+          dial: dials.map((x) => ({ id: x.id, leadId: x.leadId, number: x.phone, requestedAt: x.createdAt })),
+        };
       });
-      const fa = await fieldAccess(tx);
-      const wsIds = [...new Set(leads.map((l) => l.workspaceId))];
-      const [dispositions, scripts, followUps, tasks, dials, settings, stages] = await Promise.all([
-        tx.workspaceOption.findMany({ where: { kind: 'call_disposition', isArchived: false, workspaceId: { in: wsIds } }, orderBy: { position: 'asc' } }),
-        tx.callScript.findMany({ where: { isArchived: false, workspaceId: { in: wsIds } } }),
-        tx.followUp.findMany({ where: { userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 86_400_000) } }, orderBy: { dueAt: 'asc' }, take: 300 }),
-        tx.task.findMany({ where: { assigneeId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 86_400_000) } }, orderBy: { dueAt: 'asc' }, take: 300 }),
-        tx.dialRequest.findMany({ where: { userId: d.userId, status: 'pending', createdAt: { gt: new Date(now.getTime() - 10 * 60_000) } }, orderBy: { createdAt: 'asc' } }),
-        tx.organizationSetting.findFirst(),
-        tx.leadStage.findMany({ where: { id: { in: [...new Set(leads.map((l) => l.stageId))] } }, select: { id: true, name: true } }),
-      ]);
-      await tx.dialRequest.updateMany({ where: { id: { in: dials.map((x) => x.id) } }, data: { status: 'picked', pickedAt: now } });
-      await tx.device.update({ where: { id: d.id }, data: { lastSyncAt: now, lastSeenAt: now } });
-      const chat = await chatUnread(tx);
-      return {
-        serverTime: now, chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? '').replace(/\/+$/, '')}/app/chat` }, dispositionRequired: !!settings?.dispositionRequired,
-        // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
-        captureUnknown: !!settings?.unknownCallerWorkspaceId,
-        leads: leads.map((l) => ({
-          id: l.id, workspaceId: l.workspaceId, name: l.customer.name, customerCode: l.customer.code,
-          // The number the phone dials; the app shows only phoneDisplay (masked when the person's role hides numbers).
-          dialNumber: l.customer.mobile, phoneDisplay: contact(fa, 'mobile', l.customer.mobile), stage: stages.find((s) => s.id === l.stageId)?.name ?? null,
-          status: l.status, nextFollowUpAt: l.nextFollowUpAt, lastDisposition: l.lastDisposition, updatedAt: l.updatedAt,
-          stageId: l.stageId, pipelineId: l.pipelineId, city: l.customer.city, source: l.source, createdAt: l.createdAt, lastActivityAt: l.lastActivityAt, score: l.score,
-        })),
-        // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
-        ...(await mobileMeta(tx)),
-        followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
-        tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
-        dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
-        scripts: scripts.map((s) => ({ workspaceId: s.workspaceId, stageId: s.stageId, title: s.title, body: s.body })),
-        dial: dials.map((x) => ({ id: x.id, leadId: x.leadId, number: x.phone, requestedAt: x.createdAt })),
-      };
-    }));
+    });
+  }
+
+  /** The phone's Firebase address, so UBOS can wake it at once. null: stop waking this phone. */
+  pushToken(authz: string, body: unknown) {
+    const { token } = parse(PushToken, body);
+    return this.withDevice(authz, async (d) => {
+      // The address belongs to the app on one phone: whoever was signed in on it before is no longer woken there.
+      if (token) await this.db.platform.device.updateMany({ where: { pushToken: token, id: { not: d.id } }, data: { pushToken: null } });
+      await this.db.tenant((tx) => tx.device.update({ where: { id: d.id }, data: { pushToken: token } }));
+      return { ok: true };
+    });
+  }
+
+  /** Notifications opened on the phone are read on the website too. */
+  noticesRead(authz: string, body: unknown) {
+    const { ids } = parse(NoticesRead, body);
+    return this.withDevice(authz, (d) => this.db.tenant(async (tx) => ({
+      read: (await tx.notification.updateMany({ where: { id: { in: ids }, userId: d.userId, readAt: null }, data: { readAt: new Date() } })).count,
+    })));
   }
 
   calls(authz: string, body: unknown) {
@@ -249,6 +274,8 @@ export const MobileRoutes = controller({ prefix: 'mobile/v1', create: (get) => n
   r.post('pair/app', { status: 200 }, (req) => c.pairApp(req.body, req.ip as string));
   r.post('unpair', { status: 200 }, (req) => c.unpair(header(req, 'authorization')));
   r.get('sync', {}, (req) => c.sync(header(req, 'authorization'), query(req, 'since')));
+  r.post('push-token', { status: 200 }, (req) => c.pushToken(header(req, 'authorization'), req.body));
+  r.post('notices/read', { status: 200 }, (req) => c.noticesRead(header(req, 'authorization'), req.body));
   r.post('calls', { status: 200 }, (req) => c.calls(header(req, 'authorization'), req.body));
   r.post('calls/reconcile', { status: 200 }, (req) => c.reconcile(header(req, 'authorization'), req.body));
   r.get('calls/:externalId/recording', {}, (req) => c.recordingStatus(header(req, 'authorization'), param(req, 'externalId')));

@@ -10,8 +10,20 @@ android {
         applicationId = "app.ubos.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
+    }
+
+    // The release key is never in the repository: the build reads it from the environment (GitHub secrets).
+    val keystore = System.getenv("UBOS_KEYSTORE_FILE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("UBOS_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("UBOS_KEY_ALIAS")
+            keyPassword = System.getenv("UBOS_KEYSTORE_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
     compileOptions {
@@ -21,5 +33,7 @@ android {
 }
 
 dependencies {
+    // The only library: Google allows no other way to wake a phone at once.
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     testImplementation("junit:junit:4.13.2")
 }

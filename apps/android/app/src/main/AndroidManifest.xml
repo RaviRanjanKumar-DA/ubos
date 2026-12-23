@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <application
+        android:name=".UbosApp"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="UBOS"
@@ -43,6 +44,13 @@
         <activity android:name=".AddLeadActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".DialerActivity" android:exported="false" android:launchMode="singleTop" />
 
+        <activity android:name=".NoticeActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
+
+        <service android:name=".PushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name=".CallReceiver" android:exported="true">

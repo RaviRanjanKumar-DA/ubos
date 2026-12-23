@@ -12,6 +12,7 @@ import { AutomationService } from './modules/automation/automation.service';
 import { ReportScheduleRunner } from './modules/automation/automations.controller';
 import { CallingService } from './modules/calling/calling.service';
 import { DialerService } from './modules/calling/dialer';
+import { PushSender } from './modules/calling/push';
 import { ChatDispatcher } from './modules/chat-apps/chat-dispatcher';
 import { ChatbotService } from './modules/chatbot/chatbot.service';
 import { CalendarService } from './modules/connected/calendar.service';
@@ -57,6 +58,7 @@ export function registerServices(c: Container): void {
   c.provide(VoiceDialer, (get) => new VoiceDialer(get(DbService)));
   c.provide(AutomationService, (get) => new AutomationService(get(DbService), get(MessagingService), get(WhatsAppService)));
   c.provide(ReportScheduleRunner, (get) => new ReportScheduleRunner(get(DbService), get(Mailer)));
+  c.provide(PushSender, (get) => new PushSender(get(DbService)));
   c.provide(CallingService, (get) => new CallingService(get(DbService)));
   c.provide(DialerService, (get) => new DialerService(get(DbService)));
   c.provide(ChatDispatcher, (get) => new ChatDispatcher(get(DbService)));

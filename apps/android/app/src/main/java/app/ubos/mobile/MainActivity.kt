@@ -101,11 +101,14 @@ class MainActivity : Activity() {
         root.addView(nav)
         show(root)
         askPermissions()
-        intent.getStringExtra("dial")?.let { placeCall(it, "") }
+        dialFrom(intent)
         render()
     }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); i.getStringExtra("dial")?.let { placeCall(it, "") } }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); dialFrom(i) }
+
+    /** Only our own notification may start a call: other apps can open this screen too, but do not know the key. */
+    private fun dialFrom(i: Intent) { if (i.getStringExtra("key") == store.installId) i.getStringExtra("dial")?.let { placeCall(it, "") } }
 
     private val needed: Array<String> get() = buildList {
         add(Manifest.permission.CALL_PHONE); add(Manifest.permission.READ_CALL_LOG); add(Manifest.permission.READ_PHONE_STATE)
@@ -116,12 +119,12 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) { updateBanner(); refresh() }
 
     override fun onResume() {
-        super.onResume(); front = true; opening = false
+        super.onResume(); front = true; shown = this; opening = false
         if (store.token == null || store.expired()) { signOut(); return }
         updateBanner(); header(); render(); handler.post(tick)
         if (tab == "home") loadStats()
     }
-    override fun onPause() { super.onPause(); front = false; handler.removeCallbacks(tick) }
+    override fun onPause() { super.onPause(); front = false; shown = null; handler.removeCallbacks(tick) }
 
     private fun refresh() {
         thread {
@@ -444,6 +447,9 @@ class MainActivity : Activity() {
         box.addView(label("Only calls with numbers that belong to a customer or lead in UBOS are synced, with their recordings. Personal calls stay on this phone.", 13f, Ui.muted))
         box.addView(gap(outline("Sync now") { toast("Syncing…"); refresh() }, 8))
         box.addView(gap(outline("Allow calling, call log and recordings") { askPermissions() }, 8))
+        box.addView(section("NOTIFICATIONS"))
+        box.addView(label(if (store.pushReady) "New leads, messages and calls to dial arrive at once." else "New leads and messages arrive at the next background sync, about every 15 minutes.", 13f, Ui.muted))
+        box.addView(gap(outline("Notification settings") { startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)) }, 8))
         box.addView(section("PHONE"))
         box.addView(label(if (store.signedInUntil > 0) "Signed in until " + Ist.dateTime(store.signedInUntil) + " (remember my login was off)" else "Stays signed in on this phone", 13f, Ui.muted))
         box.addView(gap(outline("Log out") {
@@ -460,6 +466,12 @@ class MainActivity : Activity() {
     private fun signOut() {
         Sync(applicationContext).signOut()
         startActivity(Intent(this, LoginActivity::class.java)); finish()
+    }
+
+    companion object {
+        @Volatile private var shown: MainActivity? = null
+        /** A push arrived: if this screen is open it syncs at once. */
+        fun wake(): Boolean { val a = shown ?: return false; a.runOnUiThread { a.refresh() }; return true }
     }
 
     private fun openLead(id: String) = startActivity(Intent(this, LeadActivity::class.java).putExtra("id", id))

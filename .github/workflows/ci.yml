@@ -45,6 +45,7 @@ jobs:
       DIALER_TICK_MS: 1000 # verify:dialer: lines are placed within a second
       DIALER_ANY_HOUR: 'true' # verify:dialer: dial at any hour; ignored outside development
       SECURITY_ALERT_POLL_MS: 1000 # verify:alerts: security alert emails go out within a second (default 15 s)
+      PUSH_TICK_MS: 1000 # verify:push: phones are woken within a second (default 3 s)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -107,6 +108,8 @@ jobs:
           yarn verify:managedcalling
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:mobilecrm
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:push
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:phonelogin
           yarn tsx packages/database/prisma/seed.ts

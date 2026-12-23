@@ -20,11 +20,7 @@ class SyncJob : JobService() {
                 val sync = Sync(this)
                 val dial = sync.all()
                 Queue(this).nextOutcome()?.let { sync.notifyOutcome(it) }
-                if (dial.length() > 0) {
-                    val d = dial.getJSONObject(0)
-                    val lead = Store(this).loadSync()?.optJSONArray("leads")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == d.optString("leadId") } }
-                    sync.notifyDial(d.getString("number"), lead?.optString("name") ?: "a customer")
-                }
+                sync.notifyDials(dial)
             } catch (e: ApiError) { again = e.status >= 500 } catch (_: Exception) { again = true }
             jobFinished(params, again)
         }

@@ -23,6 +23,7 @@ class Crm(ctx: Context) {
     fun note(id: String, remark: String) = post("/mobile/v1/leads/$id/notes", JSONObject().put("remark", remark))
     fun followUp(id: String, dueAt: Long, note: String?) = post("/mobile/v1/leads/$id/follow-ups", JSONObject().put("dueAt", Ist.iso(dueAt)).apply { if (!note.isNullOrBlank()) put("note", note) })
     fun followUpDone(id: String, outcome: String?) = post("/mobile/v1/follow-ups/$id/done", JSONObject().apply { if (!outcome.isNullOrBlank()) put("outcome", outcome) })
+    fun noticeRead(id: String) = post("/mobile/v1/notices/read", JSONObject().put("ids", JSONArray(listOf(id))))
     fun taskDone(id: String) = post("/mobile/v1/tasks/$id/done", JSONObject())
     fun message(id: String, channel: String, text: String, template: String?) = post("/mobile/v1/leads/$id/messages", JSONObject().put("channel", channel).put("text", text).apply { if (template != null) put("template", template) })
     fun calls(days: Int) = Api.array(store.server, "/mobile/v1/calls?days=$days", token()).objects()

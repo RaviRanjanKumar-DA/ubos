@@ -1384,6 +1384,7 @@ model Notification {
   body      String?
   link      String?
   readAt    DateTime?
+  pushedAt  DateTime? // the person's phone was woken for it
   createdAt DateTime  @default(now())
 
   @@index([tenantId, userId, readAt])
@@ -1555,6 +1556,7 @@ model Device {
   lastSeenAt   DateTime?
   lastSyncAt   DateTime?
   pendingCalls Int       @default(0) // reported by the app: calls waiting to sync
+  pushToken    String? // Firebase address of this phone, to wake it at once
   revokedAt    DateTime?
   revokedById  String?
   createdAt    DateTime  @default(now())
@@ -1585,6 +1587,7 @@ model DialRequest {
   status    String    @default("pending") // pending | picked | expired
   createdAt DateTime  @default(now())
   pickedAt  DateTime?
+  pushedAt  DateTime?
 
   @@index([tenantId, userId, status])
 }
@@ -5037,6 +5040,22 @@ model SelfHostLicence {
   issuedById  String
 
   @@index([expiresAt])
+}
+
+/// The owner's Firebase project: wakes the UBOS phone app at once. The first four are public app settings.
+model PlatformPushAccount {
+  id                String    @id @default("default")
+  projectId         String
+  senderId          String
+  appId             String
+  apiKey            String
+  serviceAccountEnc String // { client_email, private_key } of the Firebase service account
+  apiBase           String? // test stand-in only
+  isActive          Boolean   @default(false)
+  lastSentAt        DateTime?
+  lastError         String? // Google's last refusal, shown to the owner only
+  lastErrorAt       DateTime?
+  updatedAt         DateTime  @default(now())
 }
 
 /// UBOS Calling: the owner's CallerDesk (partner) account that customers call through. Owner only.

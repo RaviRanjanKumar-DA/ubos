@@ -6,6 +6,7 @@ import { ApiError, platformApi } from '@ubos/ui/api';
 import { Message } from '@ubos/ui/kit';
 import { CallingAccount } from './CallingAccount';
 import { PaymentGateways } from './PaymentGateways';
+import { PushAccount } from './PushAccount';
 
 interface Settings {
   sellerName: string | null; sellerTradeName: string | null; sellerGstin: string | null; sellerStateCode: string | null; sellerAddress: string | null; sellerEmail: string | null;
@@ -29,7 +30,7 @@ export function CompanySettings() {
   useEffect(() => { load(); }, []);
   if (error) return <Message kind="error">{error}</Message>;
   if (!s) return null;
-  return <><CompanyForm s={s} onSaved={setS} /><PaymentGateways /><CallingAccount /><RemindersForm s={s} onSaved={setS} /></>;
+  return <><CompanyForm s={s} onSaved={setS} /><PaymentGateways /><CallingAccount /><PushAccount /><RemindersForm s={s} onSaved={setS} /></>;
 }
 
 function CompanyForm({ s, onSaved }: { s: Settings; onSaved: (s: Settings) => void }) {
