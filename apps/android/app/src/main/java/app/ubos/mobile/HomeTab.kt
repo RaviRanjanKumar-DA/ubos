@@ -11,6 +11,7 @@ import app.ubos.mobile.Ui.divider
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.gap
 import app.ubos.mobile.Ui.label
+import app.ubos.mobile.Ui.listCard
 import app.ubos.mobile.Ui.loading
 import app.ubos.mobile.Ui.oneLine
 import app.ubos.mobile.Ui.pressable
@@ -24,14 +25,15 @@ import app.ubos.mobile.Ui.vertical
 import app.ubos.mobile.Ui.work
 import org.json.JSONObject
 
-/** Home: who to call now, the next follow-ups, my numbers and my leads by stage. */
+/** Home: who to call now, the features used most, the next follow-ups, my numbers and my leads by stage. */
 class HomeTab(a: MainActivity) : Tab(a) {
     private val ranges = listOf("today" to "Today", "week" to "7 days", "month" to "30 days")
     private var range = "today"
     private val stats = HashMap<String, JSONObject>()
     private var failed = false
-    private val box = a.vertical().apply { setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(24)) }
-    override val view: View = a.scroll(box)
+    private val head = a.vertical()
+    private val box = a.vertical().apply { setPadding(a.dp(16), 0, a.dp(16), a.dp(36)) }
+    override val view: View = a.scroll(a.vertical().apply { addView(head); addView(box) })
 
     override fun opened() { draw(); load() }
 
@@ -46,10 +48,12 @@ class HomeTab(a: MainActivity) : Tab(a) {
 
     override fun draw() {
         val m = a.meta()
+        head.removeAllViews()
         box.removeAllViews()
-        if (a.store.loadSync() == null) { box.addView(a.nothingYet()); return }
         val now = System.currentTimeMillis()
-        box.addView(hero(m, now))
+        head.addView(hero(m, now))
+        if (a.store.loadSync() == null) { box.addView(a.gap(a.nothingYet(), 16)); return }
+        box.addView(a.gap(shortcuts(), 16))
         val left = a.store.dialerIds.size - a.store.dialerPos
         if (a.store.dialerIds.isNotEmpty() && left > 0) box.addView(a.gap(a.card(14) { a.continueDialer() }.apply {
             val r = a.row()
@@ -64,7 +68,7 @@ class HomeTab(a: MainActivity) : Tab(a) {
             head.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
             head.addView(a.label("See all", 14f, Ui.brand, true).apply { gravity = Gravity.CENTER; background = a.pressable(Color.TRANSPARENT, 8); minHeight = a.dp(36); setPadding(a.dp(10), 0, a.dp(4), 0); setOnClickListener { a.open("follow") } })
             box.addView(head)
-            box.addView(a.card(0).apply { clipToOutline = true; next.forEachIndexed { i, f -> if (i > 0) addView(rowLine()); addView(FollowRow.make(a, f, m, now)) } })
+            box.addView(a.listCard(next.map { FollowRow.make(a, it, m, now) }, 72))
         }
 
         box.addView(a.section("My work"))
@@ -79,7 +83,7 @@ class HomeTab(a: MainActivity) : Tab(a) {
         val pipe = s?.optJSONArray("pipeline").objects()
         if (pipe.isNotEmpty()) {
             box.addView(a.section("My leads by stage"))
-            val c = a.card(0).apply { clipToOutline = true; setPadding(a.dp(1), a.dp(8), a.dp(1), a.dp(8)) }
+            val c = a.listCard(emptyList()).apply { setPadding(0, a.dp(8), 0, a.dp(8)) }
             val max = pipe.maxOf { it.optInt("count") }.coerceAtLeast(1)
             val open = m.allOpenStages().map { it.first }.toSet()
             for (p in pipe) c.addView(stage(p, max, p.optString("stageId") in open))
@@ -87,45 +91,66 @@ class HomeTab(a: MainActivity) : Tab(a) {
         }
     }
 
-    private fun rowLine() = a.divider().apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = a.dp(72) }
+    /** The features this person put on Home (or uses most), and the way to all the others. */
+    private fun shortcuts(): View {
+        val menu = a.menu
+        val tiles = arrayListOf(Look.tile(a, "Add lead", R.drawable.ic_person_add, Ui.ok) { a.addLead() })
+        menu?.home(a.store.pins, MenuTab.HOME).orEmpty().forEach { p -> tiles += Look.tile(a, p.label, Look.icon(p), Look.colour(p.group), if (p.href == "/app/chat") a.chatUnread() else 0) { WebActivity.open(a, p.href, p.label) } }
+        tiles += Look.tile(a, "All features", R.drawable.ic_grid_view, Ui.brand) { a.open("menu") }
+        return Look.grid(a, tiles)
+    }
 
-    /** The one thing to do now: call everybody who is due. */
+    /** The one thing to do now: call everybody who is due. It continues the green bar on top. */
     private fun hero(m: Meta, now: Long): View {
         val end = Ist.endOfToday(now)
         val due = m.leads.mapNotNull { l -> Ist.parse(l.str("nextFollowUpAt"))?.takeIf { it <= end }?.let { l to it } }.sortedBy { it.second }
         val late = due.count { it.second < now }
         val c = a.vertical().apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.brand, Ui.brandDeep)).apply { cornerRadius = a.dp(20).toFloat() }
-            setPadding(a.dp(20), a.dp(18), a.dp(20), a.dp(20))
+            val r = a.dp(26).toFloat()
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.brand, Ui.brandDeep)).apply { cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
+            setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(20))
         }
-        val pale = Color.parseColor("#CFE6DD")
+        val hour = java.util.Calendar.getInstance(Ist.zone).get(java.util.Calendar.HOUR_OF_DAY)
+        val first = a.store.userName.substringBefore(' ')
+        c.addView(a.label((if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening") + (if (first.isEmpty()) "" else ", $first"), 22f, Color.WHITE, true).oneLine())
+        c.addView(a.gap(a.label(listOf(Ist.weekday(now) + ", " + Ist.date(now), a.store.organization).filter { it.isNotEmpty() }.joinToString(" · "), 14f, Ui.pale).oneLine(), 2))
+        if (a.store.loadSync() == null) return c
+
+        val panel = a.vertical().apply { background = a.round(0x1FFFFFFF, 18, 0x33FFFFFF); setPadding(a.dp(16), a.dp(14), a.dp(16), a.dp(16)) }
         val ids: List<String>
         if (due.isEmpty()) {
             ids = m.leads.map { it.getString("id") }
-            c.addView(a.label("You are all caught up", 22f, Color.WHITE, true))
-            c.addView(a.gap(a.label(if (ids.isEmpty()) "New leads will appear here." else "No follow-ups are due today. Call your other leads?", 14f, pale), 4))
+            panel.addView(a.label("You are all caught up", 19f, Color.WHITE, true))
+            panel.addView(a.gap(a.label(if (ids.isEmpty()) "New leads will appear here." else "No follow-ups are due today. Call your other leads?", 14f, Ui.pale), 4))
         } else {
             ids = due.map { it.first.getString("id") }
             val r = a.row()
             r.addView(a.label("${due.size}", 40f, Color.WHITE, true).apply { includeFontPadding = false })
             val t = a.vertical().apply { setPadding(a.dp(14), 0, 0, 0) }
-            t.addView(a.label(if (due.size == 1) "lead to call today" else "leads to call today", 18f, Color.WHITE, true))
-            t.addView(a.label(listOfNotNull(if (late > 0) "$late overdue" else null, if (due.size > late) "${due.size - late} due later today" else null).joinToString(" · "), 14f, pale))
-            r.addView(t)
-            c.addView(r)
+            t.addView(a.label(if (due.size == 1) "lead to call today" else "leads to call today", 17f, Color.WHITE, true))
+            t.addView(a.label(listOfNotNull(if (late > 0) "$late overdue" else null, if (due.size > late) "${due.size - late} due later today" else null).joinToString(" · "), 14f, Ui.pale))
+            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            panel.addView(r)
         }
-        if (ids.isNotEmpty()) c.addView(a.gap(Btn(a, if (due.isEmpty()) "Call my ${ids.size} leads" else "Start calling", R.drawable.ic_call, Ui.brand, Color.WHITE, null) { a.startDialer(ids) }, 16))
+        if (ids.isNotEmpty()) panel.addView(a.gap(Btn(a, if (due.isEmpty()) "Call my ${ids.size} leads" else "Start calling", R.drawable.ic_call, Ui.brandDeep, Color.WHITE, null) { a.startDialer(ids) }, 14))
+        c.addView(a.gap(panel, 16))
         return c
     }
 
+    /** How many calls were answered as a ring, and the other numbers around it. */
     private fun numbers(s: JSONObject): View {
-        val c = a.card(0).apply { setPadding(a.dp(4), a.dp(8), a.dp(4), a.dp(8)) }
-        val calls = s.optInt("calls"); val connected = s.optInt("connected")
-        fun line(vararg cells: Triple<String, String, Int>) = a.row().apply { cells.forEach { (v, n, color) -> addView(a.vertical().apply { setPadding(a.dp(12), a.dp(10), a.dp(4), a.dp(10)); addView(a.label(v, 22f, color, true).oneLine()); addView(a.label(n, 13f, Ui.muted).oneLine()) }, LinearLayout.LayoutParams(0, -2, 1f)) } }
-        c.addView(line(Triple("$calls", "Calls", Ui.ink), Triple("$connected", "Connected", if (connected > 0) Ui.ok else Ui.ink), Triple(Words.duration(s.optInt("talkSec")), "Talk time", Ui.ink)))
-        c.addView(a.divider().apply { (layoutParams as LinearLayout.LayoutParams).apply { leftMargin = a.dp(12); rightMargin = a.dp(12) } })
-        val won = s.optInt("leadsWon")
-        c.addView(line(Triple("${s.optInt("uniqueLeads")}", "Leads called", Ui.ink), Triple("${s.optInt("leadsAdded")}", "Leads added", Ui.ink), Triple("$won", "Won", if (won > 0) Ui.ok else Ui.ink)))
+        val calls = s.optInt("calls"); val connected = s.optInt("connected"); val won = s.optInt("leadsWon")
+        fun cell(v: String, n: String, color: Int = Ui.ink) = a.vertical().apply { addView(a.label(v, 20f, color, true).oneLine()); addView(a.label(n, 13f, Ui.muted).oneLine()) }
+        val c = a.card()
+        val r = a.row()
+        r.addView(Ring(a, connected, calls, Ui.brand, Ui.grey, Ui.ink), LinearLayout.LayoutParams(a.dp(96), a.dp(96)))
+        val t = a.vertical().apply { setPadding(a.dp(18), 0, 0, 0) }
+        t.addView(a.label("$connected of $calls calls answered", 15f, Ui.ink, true))
+        t.addView(a.gap(a.row().apply { addView(cell("$calls", "Calls"), LinearLayout.LayoutParams(0, -2, 1f)); addView(cell(Words.duration(s.optInt("talkSec")), "Talk time"), LinearLayout.LayoutParams(0, -2, 1.3f)) }, 10))
+        r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(r)
+        c.addView(a.divider().apply { (layoutParams as LinearLayout.LayoutParams).apply { topMargin = a.dp(14); bottomMargin = a.dp(12) } })
+        c.addView(a.row().apply { listOf(cell("${s.optInt("uniqueLeads")}", "Leads called"), cell("${s.optInt("leadsAdded")}", "Leads added"), cell("$won", "Won", if (won > 0) Ui.ok else Ui.ink)).forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) } })
         return c
     }
 

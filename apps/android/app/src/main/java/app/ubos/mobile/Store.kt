@@ -75,6 +75,10 @@ class Store(private val ctx: Context) {
     var pushChanged: Boolean get() = p.getBoolean("pushChanged", false); set(v) = p.edit().putBoolean("pushChanged", v).apply()
     var pushTried: Long get() = p.getLong("pushTried", 0); set(v) = p.edit().putLong("pushTried", v).apply()
 
+    /** The business line chosen in the menu (null = all), and the pages the person put on Home (null = the usual ones). */
+    var workspaceId: String? get() = p.getString("workspaceId", null); set(v) = p.edit().putString("workspaceId", v).apply()
+    var pins: List<String>? get() = p.getString("pins", null)?.split("\n")?.filter { it.isNotEmpty() }; set(v) = p.edit().putString("pins", v?.joinToString("\n")).apply()
+
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -119,8 +123,10 @@ class Store(private val ctx: Context) {
     fun kept(name: String): String? = File(ctx.filesDir, "last-$name.json").let { f -> runCatching { if (f.exists()) f.readText() else null }.getOrNull() }
 
     fun unpair() {
-        signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").apply(); cache.delete(); latest = null; stamp = 0
-        ctx.filesDir.listFiles()?.filter { it.name.startsWith("last-") }?.forEach { it.delete() } }
+        signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").remove("workspaceId").remove("pins").apply(); cache.delete(); latest = null; stamp = 0
+        ctx.filesDir.listFiles()?.filter { it.name.startsWith("last-") }?.forEach { it.delete() }
+        Web.forget()
+    }
 
     companion object {
         @Volatile private var latest: JSONObject? = null

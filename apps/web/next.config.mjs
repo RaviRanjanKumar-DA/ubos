@@ -19,7 +19,7 @@ const baseline = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-DNS-Prefetch-Control', value: 'off' },
-  { key: 'Permissions-Policy', value: 'geolocation=(self), microphone=(), camera=(), payment=(), browsing-topics=()' },
+  { key: 'Permissions-Policy', value: 'geolocation=(self), microphone=(self), camera=(self), payment=(), browsing-topics=()' },
   ...(prod ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
   // Public forms, booking, event and chat pages can be embedded on any website, so any site may frame them.
   ...(prod && process.env.CSP !== 'off' ? [{ key: 'Content-Security-Policy', value: csp('*') }] : []),

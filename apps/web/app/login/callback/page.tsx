@@ -4,7 +4,13 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError, session } from '@/lib/api';
 
-/** Landing page after "Continue with Google / Microsoft". The API has already set the session cookie. */
+/** The page to open after signing in: only pages of the app itself. */
+const appPage = (to: string | null) => (to && /^\/(app|print)\/[^\\]*$/.test(to) ? to : '/app/dashboard');
+
+/**
+ * Landing page after "Continue with Google / Microsoft", and where the phone app opens the website's pages
+ * (`to`: the page, `ws`: the business line). The session cookie is already set.
+ */
 function Callback() {
   const router = useRouter();
   const params = useSearchParams();
@@ -12,6 +18,8 @@ function Callback() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const org = params.get('org') ?? '';
+  const to = params.get('to');
+  const ws = params.get('ws') || null;
 
   useEffect(() => {
     const fragment = new URLSearchParams(window.location.hash.slice(1));
@@ -19,10 +27,10 @@ function Callback() {
     history.replaceState(null, '', window.location.pathname + window.location.search); // drop the token from the address bar
     if (token) setMfaToken(token);
     else {
-      session.set({ tenant: org, workspaceId: null });
-      router.replace('/app/dashboard');
+      session.set({ tenant: org, workspaceId: ws });
+      router.replace(appPage(to));
     }
-  }, [org, router]);
+  }, [org, to, ws, router]);
 
   async function verify(e: React.FormEvent) {
     e.preventDefault();

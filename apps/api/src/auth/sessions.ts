@@ -32,6 +32,16 @@ export interface AccessClaims {
   tid?: string;
 }
 
+/** Marks the website session that belongs to a paired phone (Session.deviceHash). */
+const phoneHash = (deviceId: string) => sha256(`phone:${deviceId}`);
+/** Ends of a session that a person chose: a paired phone must not quietly open a new one after these. */
+const SIGNED_OUT = ['revoked_by_user', 'password_changed', 'admin_password_reset'];
+
+/** A phone was unpaired or replaced: its website session ends with it. */
+export async function endPhoneSessions(tx: Tx, deviceIds: string[]) {
+  if (deviceIds.length) await tx.session.updateMany({ where: { deviceHash: { in: deviceIds.map(phoneHash) }, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'phone_unpaired' } });
+}
+
 /**
  * Cookie-based sessions with short-lived access tokens (15 min) and rotating refresh tokens.
  * - Refresh tokens are stored hashed; each refresh issues a new one.
@@ -67,6 +77,26 @@ export class SessionService {
     const access = await this.sign(aud, subject.userId, session.id, subject.tenantId);
     this.setCookies(res, aud, access, refresh);
     return { accessToken: access, sessionId: session.id, newDevice, device };
+  }
+
+  /**
+   * The website session of a paired phone: one per phone, opened the first time and renewed with new tokens after that.
+   * Null when the person ended it on purpose (signed the phone out, or the password changed): the app must sign in again.
+   */
+  async forPhone(tx: Tx, who: { userId: string; tenantId: string; deviceId: string }, req: Request, res: Response) {
+    const deviceHash = phoneHash(who.deviceId);
+    const last = await tx.session.findFirst({ where: { userId: who.userId, deviceHash }, orderBy: { createdAt: 'desc' } });
+    if (last?.revokedAt && SIGNED_OUT.includes(last.revokedReason ?? '')) return null;
+    const refresh = randomToken();
+    const now = new Date();
+    const seen = { userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300), ip: normalizeIp(req.ip), lastUsedAt: now, expiresAt: new Date(now.getTime() + ABSOLUTE_TTL_MS) };
+    const live = last && !last.revokedAt ? last : null;
+    const session = live
+      ? await tx.session.update({ where: { id: live.id }, data: { ...seen, refreshHash: sha256(refresh), prevRefreshHash: live.refreshHash } })
+      : await tx.session.create({ data: { ...seen, deviceHash, tenantId: who.tenantId, userId: who.userId, refreshHash: sha256(refresh) } });
+    const accessToken = await this.sign('tenant', who.userId, session.id, who.tenantId);
+    this.setCookies(res, 'tenant', accessToken, refresh);
+    return { accessToken, expiresInSec: ACCESS_TTL_SECONDS, sessionId: session.id, opened: !live };
   }
 
   /** Reads (or gives out) the browser's device id and checks it against this person's earlier sessions. */

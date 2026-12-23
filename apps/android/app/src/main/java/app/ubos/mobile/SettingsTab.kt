@@ -9,10 +9,10 @@ import app.ubos.mobile.Ask.confirm
 import app.ubos.mobile.Ask.pick
 import app.ubos.mobile.Ui.avatar
 import app.ubos.mobile.Ui.card
-import app.ubos.mobile.Ui.divider
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.icon
 import app.ubos.mobile.Ui.label
+import app.ubos.mobile.Ui.listCard
 import app.ubos.mobile.Ui.oneLine
 import app.ubos.mobile.Ui.pressable
 import app.ubos.mobile.Ui.row
@@ -21,8 +21,8 @@ import app.ubos.mobile.Ui.section
 import app.ubos.mobile.Ui.toast
 import app.ubos.mobile.Ui.vertical
 
-/** Who is signed in, the settings of this phone, and log out. */
-class MoreTab(a: MainActivity) : Tab(a) {
+/** Settings of this phone and log out; opened from the menu. */
+class SettingsTab(a: MainActivity) : Tab(a) {
     private val box = a.vertical().apply { setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(24)) }
     override val view: View = a.scroll(box)
 
@@ -57,7 +57,6 @@ class MoreTab(a: MainActivity) : Tab(a) {
             if (templates.isEmpty()) a.toast("Add templates in UBOS on the web.")
             else a.pick("Message templates", templates.map { (if (it.optString("channel") == "sms") "SMS: " else "WhatsApp: ") + it.optString("name") }, subs = templates.map { it.optString("body") }) { i -> Sheet(a, templates[i].optString("name"), templates[i].optString("body")).padded().open() }
         })
-        if (a.chatUrl() != null) { val n = s.loadSync()?.optJSONObject("chat")?.optInt("unread") ?: 0; lines += line(R.drawable.ic_chat, "Team chat", if (n > 0) "$n unread" else "Opens in the browser") { a.openChat() } }
         lines += line(R.drawable.ic_notifications, "Notifications", if (s.pushReady) "New leads and messages arrive at once" else "New leads and messages arrive about every 15 minutes") { a.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)) }
         group("Messages", *lines.toTypedArray())
 
@@ -71,7 +70,7 @@ class MoreTab(a: MainActivity) : Tab(a) {
 
     private fun group(title: String, vararg lines: View) {
         box.addView(a.section(title))
-        box.addView(a.card(0).apply { clipToOutline = true; lines.forEachIndexed { i, v -> if (i > 0) addView(a.divider().apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = a.dp(56) }); addView(v) } })
+        box.addView(a.listCard(lines.toList(), 56))
     }
 
     private fun line(icon: Int, title: String, sub: String, subColor: Int? = null, danger: Boolean = false, click: () -> Unit): View {

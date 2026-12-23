@@ -20,6 +20,7 @@ import { CampaignsRoutes } from './modules/calling/campaigns.controller';
 import { DialerEventsRoutes, DialerRoutes } from './modules/calling/dialer';
 import { IvrRoutes, IvrRoutingRoutes } from './modules/calling/ivr.controller';
 import { MobileCrmRoutes } from './modules/calling/mobile-crm';
+import { MobileWebRoutes } from './modules/calling/mobile-web';
 import { MobileRoutes } from './modules/calling/mobile.controller';
 import { ChatAppsRoutes, MyChatLinksRoutes, PublicChatCommandRoutes } from './modules/chat-apps/chat-apps.controller';
 import { ChatRoutes } from './modules/chat/chat.controller';
@@ -254,6 +255,7 @@ export const expressRoutes = [
   KbRoutes,
   MobileRoutes,
   MobileCrmRoutes,
+  MobileWebRoutes,
   WhatsAppRoutes,
   MessagingRoutes,
   UnsubscribeRoutes,

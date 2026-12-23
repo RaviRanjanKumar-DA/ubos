@@ -24,12 +24,14 @@ import app.ubos.mobile.Ui.empty
 import app.ubos.mobile.Ui.gap
 import app.ubos.mobile.Ui.icon
 import app.ubos.mobile.Ui.label
+import app.ubos.mobile.Ui.listCard
 import app.ubos.mobile.Ui.loading
 import app.ubos.mobile.Ui.notice
 import app.ubos.mobile.Ui.oneLine
 import app.ubos.mobile.Ui.pressable
 import app.ubos.mobile.Ui.primary
 import app.ubos.mobile.Ui.round
+import app.ubos.mobile.Ui.quiet
 import app.ubos.mobile.Ui.row
 import app.ubos.mobile.Ui.scroll
 import app.ubos.mobile.Ui.section
@@ -57,7 +59,8 @@ class LeadActivity : Activity() {
         super.onCreate(b)
         id = intent.getStringExtra("id") ?: run { finish(); return }
         box = vertical().apply { setPadding(dp(16), dp(16), dp(16), dp(24)) }
-        show(topBar("Lead"), scroll(box))
+        // Quotes, invoices, tickets, documents: everything the website shows for this lead.
+        show(topBar("Lead", quiet("Full page", R.drawable.ic_open_in_new) { WebActivity.open(this, "/app/leads/$id", null) }), scroll(box))
         render()
     }
 
@@ -145,7 +148,7 @@ class LeadActivity : Activity() {
 
         box.addView(section("Follow-ups"))
         val open = l.optJSONArray("followUps").objects().filter { it.str("doneAt") == null }
-        val c = card(0).apply { clipToOutline = true }
+        val c = listCard(emptyList())
         val now = System.currentTimeMillis()
         if (open.isEmpty()) c.addView(label("No follow-up planned.", 14f, Ui.muted).apply { setPadding(dp(16), dp(14), dp(16), dp(if (canUpdate) 4 else 14)) })
         for (f in open) {

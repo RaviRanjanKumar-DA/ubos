@@ -26,6 +26,7 @@ import android.widget.TextView
 object Ui {
     val brand = Color.parseColor("#0F5C4C")
     val brandDeep = Color.parseColor("#0A4337")
+    val pale = Color.parseColor("#CFE6DD")
     val soft = Color.parseColor("#E4F1EC")
     val ink = Color.parseColor("#14211D")
     val muted = Color.parseColor("#5B6964")
@@ -46,7 +47,10 @@ object Ui {
     val waBg = Color.parseColor("#DDF6E6")
     val saffron = Color.parseColor("#F6B04A")
 
-    private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    /** The app brings its own typeface (Inter, as on the website), so a decorative system font does not change it. */
+    private var regular: Typeface? = null
+    private var strong: Typeface? = null
+    private fun Context.face(bold: Boolean): Typeface = (if (bold) strong else regular) ?: resources.getFont(if (bold) R.font.inter_semibold else R.font.inter_regular).also { if (bold) strong = it else regular = it }
 
     fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -65,7 +69,7 @@ object Ui {
     // ── Text and pictures ──
 
     fun Context.label(s: CharSequence, size: Float = 15f, color: Int = ink, bold: Boolean = false) = TextView(this).apply {
-        text = s; setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(color); if (bold) typeface = medium
+        text = s; setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(color); typeface = face(bold)
     }
 
     /** The short name under a picture button. Its size does not follow the phone's text size, or it would not fit. */
@@ -115,6 +119,15 @@ object Ui {
         // Never less than the border, so rows inside do not paint over it.
         dp(pad).coerceAtLeast(dp(1)).let { setPadding(it, it, it, it) }; if (click != null) setOnClickListener { click() }
     }
+
+    /** Rows in one card with lines between them. The border is drawn over the rows, so the corners stay clean. */
+    fun Context.listCard(rows: List<View>, indent: Int = 16) = vertical().apply {
+        background = round(Color.WHITE, 16); foreground = round(Color.TRANSPARENT, 16, line); clipToOutline = true
+        rows.forEachIndexed { i, v -> if (i > 0) addView(divider().apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = dp(indent) }); addView(v) }
+    }
+
+    /** A small red number on a picture: what is waiting. */
+    fun Context.badge() = label("", 11f, Color.WHITE, true).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f); gravity = Gravity.CENTER; minWidth = dp(18); background = round(bad, 9); setPadding(dp(5), 0, dp(5), 0) }
 
     fun Context.tag(s: String, fg: Int = brand, fill: Int = soft) = label(s, 12f, fg, true).apply { oneLine(); background = round(fill, 6); setPadding(dp(8), dp(3), dp(8), dp(3)) }
 
@@ -220,7 +233,7 @@ object Ui {
      * keyboard. `hideWhenTyping`: the bottom bar goes away while the keyboard is open (the tabs of the main screen).
      */
     fun Activity.show(top: View, content: View, bottom: View? = null, darkTop: Boolean = false, hideWhenTyping: Boolean = false) {
-        val root = vertical().apply { setBackgroundColor(bg); isFocusableInTouchMode = true }
+        val root = vertical().apply { clipChildren = false; setBackgroundColor(bg); isFocusableInTouchMode = true }
         root.addView(top)
         if (!darkTop) root.addView(divider())
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -305,4 +318,21 @@ class Flow(ctx: Context, private val space: Int = 6) : ViewGroup(ctx) {
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { walk(r - l - paddingLeft - paddingRight, true) }
+}
+
+/** A ring that is filled as far as `part` of `whole`, with the share in the middle. */
+class Ring(ctx: Context, private val part: Int, private val whole: Int, private val color: Int, private val track: Int, private val text: Int) : View(ctx) {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    init { contentDescription = "${share()} percent" }
+    private fun share() = if (whole > 0) Math.round(part * 100f / whole) else 0
+
+    override fun onDraw(c: android.graphics.Canvas) {
+        val w = width * 0.11f
+        val r = android.graphics.RectF(w, w, width - w, height - w)
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = w; p.strokeCap = android.graphics.Paint.Cap.ROUND
+        p.color = track; c.drawArc(r, 0f, 360f, false, p)
+        if (part > 0 && whole > 0) { p.color = color; c.drawArc(r, -90f, 360f * minOf(part, whole) / whole, false, p) }
+        p.style = android.graphics.Paint.Style.FILL; p.color = text; p.textAlign = android.graphics.Paint.Align.CENTER; p.textSize = width * 0.24f; p.typeface = resources.getFont(R.font.inter_semibold)
+        c.drawText("${share()}%", width / 2f, height / 2f - (p.ascent() + p.descent()) / 2, p)
+    }
 }

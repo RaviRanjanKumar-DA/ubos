@@ -62,6 +62,7 @@ class LeadsTab(a: MainActivity) : Tab(a) {
     init {
         search.leading(R.drawable.ic_search)
         search.trailing(clear)
+        search.trailing(a.iconButton(R.drawable.ic_person_add, "Add a lead", Ui.brand) { a.addLead() })
         clear.visibility = View.INVISIBLE
         search.edit.imeOptions = EditorInfo.IME_ACTION_SEARCH
         search.edit.changed { t ->

@@ -13,6 +13,7 @@ import app.ubos.mobile.Ui.empty
 import app.ubos.mobile.Ui.icon
 import app.ubos.mobile.Ui.iconButton
 import app.ubos.mobile.Ui.label
+import app.ubos.mobile.Ui.listCard
 import app.ubos.mobile.Ui.oneLine
 import app.ubos.mobile.Ui.pressable
 import app.ubos.mobile.Ui.primary
@@ -45,7 +46,7 @@ class FollowTab(a: MainActivity) : Tab(a) {
         fun group(title: String, list: List<JSONObject>, draw: (JSONObject) -> View) {
             if (list.isEmpty()) return
             box.addView(a.section(title, list.size))
-            box.addView(a.card(0).apply { clipToOutline = true; list.forEachIndexed { i, f -> if (i > 0) addView(a.divider().apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = a.dp(72) }); addView(draw(f)) } })
+            box.addView(a.listCard(list.map(draw), 72))
         }
         group("Overdue", late) { FollowRow.make(a, it, m, now) }
         group("Today", today) { FollowRow.make(a, it, m, now) }
