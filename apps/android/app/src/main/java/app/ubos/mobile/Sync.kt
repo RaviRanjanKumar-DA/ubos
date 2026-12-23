@@ -14,7 +14,7 @@ import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val APP_VERSION = "0.4.0"
+const val APP_VERSION = "0.4.2"
 
 private data class Recording(val uri: android.net.Uri, val size: Long, val mime: String, val mark: String)
 

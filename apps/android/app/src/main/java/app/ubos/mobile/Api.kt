@@ -9,6 +9,9 @@ import java.net.URL
 class ApiError(val status: Int, val code: String, message: String) : Exception(message)
 
 object Api {
+    /** The hosted UBOS. Self-hosted organizations and test servers change it on the sign-in screen. */
+    const val LIVE = "https://api.ubos.in"
+
     private fun text(c: HttpURLConnection): String {
         val status = c.responseCode
         val stream = if (status < 400) c.inputStream else c.errorStream

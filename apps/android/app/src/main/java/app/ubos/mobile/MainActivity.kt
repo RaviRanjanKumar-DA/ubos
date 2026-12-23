@@ -83,7 +83,7 @@ class MainActivity : Activity() {
         top.addView(label(store.organization.ifEmpty { "UBOS" }, 18f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(label("+ Lead", 14f, Color.WHITE, true).apply { setPadding(dp(10), dp(4), dp(4), dp(4)); setOnClickListener { addLead() } })
         head.addView(top)
-        status = label("", 13f, Color.parseColor("#E4DEFA"))
+        status = label("", 13f, Color.parseColor("#D5E8E1"))
         head.addView(gap(status, 2))
         chat = label("", 13f, Color.WHITE, true).apply { visibility = View.GONE; setPadding(0, dp(6), 0, 0) }
         head.addView(chat)
@@ -129,6 +129,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         thread {
             var problem: String? = null
+            val first = store.lastSync == 0L
             var dial: org.json.JSONArray? = null
             try { dial = Sync(this).all() }
             catch (e: ApiError) { problem = e.message; if (e.code == "DEVICE_REVOKED") { runOnUiThread { signOut() }; return@thread } }
@@ -136,7 +137,8 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (!front) return@runOnUiThread // a pass that finished after another screen opened
                 header(problem)
-                if (tab == "leads" || tab == "follow") render()
+                // Home is drawn before the first sync has brought the leads, so it is drawn again then (not every time: it would jump).
+                if (tab == "leads" || tab == "follow" || (first && tab == "home")) render()
                 val next = queue.nextOutcome()
                 if (next != null && !opening) { opening = true; startActivity(Intent(this, OutcomeActivity::class.java).putExtra("id", next.externalId)) }
                 else if (dial != null && dial!!.length() > 0) { val d = dial!!.getJSONObject(0); placeCall(d.getString("number"), d.optString("leadId")) }
