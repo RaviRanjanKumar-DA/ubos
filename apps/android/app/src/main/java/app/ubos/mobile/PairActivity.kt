@@ -29,7 +29,7 @@ class PairActivity : Activity() {
         box.addView(brand, Ui.lp(dp(56), dp(56)))
         box.addView(gap(label("Connect this phone", 22f, Ui.ink, true).apply { gravity = Gravity.CENTER }, 14))
         box.addView(gap(label("In UBOS on your computer, open Calls, then My phone, and create a pairing code.", 14f, Ui.muted).apply { gravity = Gravity.CENTER }, 6))
-        val server = input("Server address", InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT).apply { setText(store.server.ifEmpty { if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) "http://10.0.2.2:4100" else "https://" }) }
+        val server = input("Server address", InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT).apply { setText(store.server.ifEmpty { Api.LIVE }) }
         val org = input("Organization code").apply { setText(store.org); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
         val code = input("6-digit pairing code", InputType.TYPE_CLASS_NUMBER)
         val err = label("", 14f, Ui.bad).apply { gravity = Gravity.CENTER }

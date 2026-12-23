@@ -59,3 +59,71 @@ jobs:
           name: ${{ steps.release.outputs.name }}
           path: apps/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+  # Runs the app on a virtual phone against UBOS with sample data, and keeps a picture of every screen.
+  # Started by hand: Actions → Android app → Run workflow.
+  screens:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_USER: ubos
+          POSTGRES_PASSWORD: ubos
+          POSTGRES_DB: ubos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ubos" --health-interval 3s --health-retries 20
+    env:
+      APP_ENV: development
+      DATABASE_URL: postgresql://ubos:ubos@localhost:5432/ubos
+      APP_DATABASE_URL: postgresql://ubos_app:ubos_app_ci@localhost:5432/ubos
+      PLATFORM_DATABASE_URL: postgresql://ubos_platform:ubos_platform_ci@localhost:5432/ubos
+      JWT_ACCESS_SECRET: ci-access-secret-not-for-production
+      JWT_PLATFORM_SECRET: ci-platform-secret-not-for-production
+      API_PORT: 4000
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      WEB_ORIGIN: http://localhost:3030
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: UBOS with sample data
+        run: |
+          PGPASSWORD=ubos psql -h localhost -U ubos -d ubos -c "CREATE ROLE ubos_app LOGIN PASSWORD 'ubos_app_ci'; CREATE ROLE ubos_platform LOGIN PASSWORD 'ubos_platform_ci' BYPASSRLS;"
+          touch .env
+          yarn prisma generate --schema packages/database/prisma/schema.prisma
+          yarn prisma migrate deploy --schema packages/database/prisma/schema.prisma
+          yarn workspace @ubos/shared run build && yarn workspace @ubos/database run build && yarn workspace @ubos/api run build
+          yarn db:demo
+          nohup node apps/api/dist/main.js > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4000/health && break; sleep 1; done
+      - uses: actions/download-artifact@v4
+        with:
+          name: ubos-phone-app-debug
+          path: apk
+      - name: Allow hardware acceleration for the virtual phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 scripts/android-screens.py apk/app-debug.apk screens
+      - if: always()
+        run: tail -20 /tmp/api.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubos-phone-app-screens
+          path: screens

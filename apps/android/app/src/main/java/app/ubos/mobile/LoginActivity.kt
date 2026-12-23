@@ -56,7 +56,7 @@ class LoginActivity : Activity() {
         store = Store(this)
         if (store.token != null && !store.expired()) { open(); return }
         org = store.org
-        server = store.server.ifEmpty { if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) "http://10.0.2.2:4100" else "https://" }
+        server = store.server.ifEmpty { Api.LIVE }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Brand area on top, the sign-in sheet below (like the reference design).
         val hero = LinearLayout(this).apply {
