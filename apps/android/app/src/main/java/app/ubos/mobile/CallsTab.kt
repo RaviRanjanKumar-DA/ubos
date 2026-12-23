@@ -11,6 +11,7 @@ import app.ubos.mobile.Ui.empty
 import app.ubos.mobile.Ui.icon
 import app.ubos.mobile.Ui.iconButton
 import app.ubos.mobile.Ui.label
+import app.ubos.mobile.Ui.listCard
 import app.ubos.mobile.Ui.loading
 import app.ubos.mobile.Ui.oneLine
 import app.ubos.mobile.Ui.pressable
@@ -70,7 +71,7 @@ class CallsTab(a: MainActivity) : Tab(a) {
     private fun group(title: String, lines: List<View>) {
         if (lines.isEmpty()) return
         box.addView(a.section(title, lines.size))
-        box.addView(a.card(0).apply { clipToOutline = true; lines.forEachIndexed { i, v -> if (i > 0) addView(a.divider().apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = a.dp(68) }); addView(v) } })
+        box.addView(a.listCard(lines, 68))
     }
 
     private fun line(m: Meta, leadId: String?, name: String, direction: String, at: String, talk: Int, answered: Boolean, disposition: String?, recording: String?): View {

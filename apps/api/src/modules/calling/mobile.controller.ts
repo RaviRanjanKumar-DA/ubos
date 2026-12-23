@@ -12,6 +12,7 @@ import { contact, fieldAccess } from '../../common/field-access';
 import { live } from '../../common/live';
 import { storage } from '../../common/storage';
 import { randomToken, sha256 } from '../../auth/crypto';
+import { endPhoneSessions } from '../../auth/sessions';
 import { rateLimit } from '../integration-runtime';
 import { ingestCall } from './call-pipeline';
 import { mobileMeta } from './mobile-crm';
@@ -94,6 +95,7 @@ export class MobileController {
   unpair(authz: string) {
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
       await tx.device.update({ where: { id: d.id }, data: { revokedAt: new Date(), pushToken: null } });
+      await endPhoneSessions(tx, [d.id]);
       await this.db.audit(tx, { actorType: 'tenant_user', actorId: d.userId, entity: 'device', entityId: d.id, action: 'device.revoked', newValue: { by: 'phone' } });
       return { ok: true };
     }));
@@ -101,6 +103,8 @@ export class MobileController {
 
   /** One active phone per person: a new phone retires the old one. */
   private async issueDevice(tx: Parameters<Parameters<DbService['tenant']>[0]>[0], t: { id: string; name: string }, user: { id: string; name: string }, input: { deviceName: string; platform: string; appVersion?: string }, via: string) {
+    const old = await tx.device.findMany({ where: { userId: user.id, revokedAt: null }, select: { id: true } });
+    await endPhoneSessions(tx, old.map((o) => o.id));
     await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date(), pushToken: null } });
     const token = `dev_${randomToken(32).replace(/[^A-Za-z0-9]/g, '')}`;
     const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: sha256(token), lastSeenAt: new Date() } });
@@ -139,7 +143,7 @@ export class MobileController {
         const device = await tx.device.update({ where: { id: d.id }, data: { lastSyncAt: now, lastSeenAt: now } });
         const chat = await chatUnread(tx);
         return {
-          serverTime: now, push: pushConfig, pushReady: !!device.pushToken, notices: await phoneNotices(tx, d.userId), chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? '').replace(/\/+$/, '')}/app/chat` }, dispositionRequired: !!settings?.dispositionRequired,
+          serverTime: now, push: pushConfig, pushReady: !!device.pushToken, notices: await phoneNotices(tx, d.userId), chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? '').split(',')[0].trim().replace(/\/+$/, '')}/app/chat` }, dispositionRequired: !!settings?.dispositionRequired,
           // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
           captureUnknown: !!settings?.unknownCallerWorkspaceId,
           leads: leads.map((l) => ({

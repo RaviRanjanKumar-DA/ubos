@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,7 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import app.ubos.mobile.Ui.avatar
+import app.ubos.mobile.Ui.badge
 import app.ubos.mobile.Ui.caption
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.empty
@@ -35,6 +37,7 @@ import app.ubos.mobile.Ui.row
 import app.ubos.mobile.Ui.show
 import app.ubos.mobile.Ui.toast
 import app.ubos.mobile.Ui.vertical
+import app.ubos.mobile.Ui.work
 import org.json.JSONArray
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -49,7 +52,7 @@ abstract class Tab(protected val a: MainActivity) {
 }
 
 /**
- * The app's home, with five tabs like a telecalling CRM: Home (my numbers), Leads, Follow-ups, Calls and More.
+ * The app's home, with five tabs around Home: Leads, Follow-ups, Calls and Menu (every feature of the website).
  * Syncs every 10 seconds while open; calls made from here are captured, matched to the lead and asked for an outcome.
  */
 class MainActivity : Activity() {
@@ -59,12 +62,21 @@ class MainActivity : Activity() {
         private set
     private class Item(val key: String, val name: String, val icon: Int, val tab: Tab) { lateinit var pill: FrameLayout; lateinit var image: ImageView; lateinit var text: TextView; lateinit var badge: TextView }
     private lateinit var items: List<Item>
+    /** Opened from the menu; it has no place of its own in the bar. */
+    private lateinit var settings: Item
     private lateinit var leads: LeadsTab
+    /** The website's features for this person, as last read, and why they could not be read. */
+    var menu: SiteMenu? = null
+        private set
+    var menuProblem: String? = null
+        private set
+    private var menuAt = 0L
     private lateinit var title: TextView
     private lateinit var status: TextView
     private lateinit var dot: View
     private lateinit var chat: FrameLayout
     private lateinit var chatBadge: TextView
+    private lateinit var bellBadge: TextView
     private lateinit var strips: LinearLayout
     private lateinit var body: FrameLayout
     private var tab = "home"
@@ -85,16 +97,18 @@ class MainActivity : Activity() {
         if (store.token == null || store.expired()) { signOut(); return }
         leads = LeadsTab(this)
         items = listOf(
-            Item("home", "Home", R.drawable.ic_home, HomeTab(this)), Item("leads", "Leads", R.drawable.ic_people, leads),
-            Item("follow", "Follow-ups", R.drawable.ic_event_available, FollowTab(this)), Item("calls", "Calls", R.drawable.ic_history, CallsTab(this)),
-            Item("more", "More", R.drawable.ic_more_horiz, MoreTab(this)),
+            Item("leads", "Leads", R.drawable.ic_people, leads), Item("follow", "Follow-ups", R.drawable.ic_event_available, FollowTab(this)),
+            Item("home", "Home", R.drawable.ic_home, HomeTab(this)),
+            Item("calls", "Calls", R.drawable.ic_history, CallsTab(this)), Item("menu", "Menu", R.drawable.ic_grid_view, MenuTab(this)),
         )
-        val top = vertical().apply { setBackgroundColor(android.graphics.Color.WHITE) }
+        settings = Item("settings", "Settings", R.drawable.ic_settings, SettingsTab(this))
+        menu = Web(this).keptMenu()
+        val top = vertical().apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.brand, Ui.brandDeep)) }
         top.addView(header())
         strips = vertical().apply { setPadding(dp(16), 0, dp(16), 0) }
         top.addView(strips)
         body = FrameLayout(this)
-        show(top, body, tabs(), hideWhenTyping = true)
+        show(top, body, tabs(), darkTop = true, hideWhenTyping = true)
         askPermissions()
         dialFrom(intent)
         open(b?.getString("tab") ?: "home")
@@ -105,41 +119,54 @@ class MainActivity : Activity() {
 
     // ── The bar on top and the tabs at the bottom ──
 
+    /** The UBOS logo and name on every tab, with search, team chat and notifications. */
     private fun header(): View {
-        val r = row().apply { setPadding(dp(16), dp(8), dp(8), dp(8)) }
-        r.addView(avatar(store.userName, 40).apply { setOnClickListener { open("more") } })
-        val t = vertical().apply { setPadding(dp(12), 0, dp(8), 0) }
-        title = label("", 18f, Ui.ink, true).oneLine()
+        val white = Color.WHITE
+        val r = row().apply { setPadding(dp(16), dp(8), dp(6), dp(8)) }
+        r.addView(icon(R.drawable.ic_mark, null), LinearLayout.LayoutParams(dp(36), dp(36)))
+        val t = vertical().apply { setPadding(dp(10), 0, dp(8), 0) }
+        title = label("", 19f, white, true).oneLine()
         t.addView(title)
         val s = row().apply { contentDescription = "Sync now"; setOnClickListener { status.text = "Syncing…"; refresh() } }
         dot = View(this)
         s.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(6) })
-        status = label("", 13f, Ui.muted).oneLine()
+        status = label("", 13f, Ui.pale).oneLine()
         s.addView(status)
         t.addView(s)
         r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        // Team chat: unread messages from colleagues; a tap opens the chat in the browser.
+        fun button(res: Int, desc: String, click: () -> Unit) = iconButton(res, desc, white, click = click)
+        r.addView(button(R.drawable.ic_search, "Search") { search() }, LinearLayout.LayoutParams(dp(46), dp(48)))
+        // Team chat: shown while colleagues' messages are waiting; it is always in the menu.
         chat = FrameLayout(this).apply { visibility = View.GONE }
-        chat.addView(iconButton(R.drawable.ic_chat, "Team chat") { openChat() }, FrameLayout.LayoutParams(dp(48), dp(48)))
+        chat.addView(button(R.drawable.ic_chat, "Team chat") { openChat() }, FrameLayout.LayoutParams(dp(46), dp(48)))
         chatBadge = badge()
-        chat.addView(chatBadge, FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP or Gravity.END).apply { topMargin = dp(5); rightMargin = dp(3) })
+        fun corner() = FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP or Gravity.END).apply { topMargin = dp(4); rightMargin = dp(2) }
+        chat.addView(chatBadge, corner())
         r.addView(chat)
-        r.addView(iconButton(R.drawable.ic_person_add, "Add a lead", Ui.brand, Ui.soft) { addLead() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(4); rightMargin = dp(4) })
+        val bell = FrameLayout(this)
+        bell.addView(button(R.drawable.ic_notifications, "Notifications") { startActivity(Intent(this, BellActivity::class.java)) }, FrameLayout.LayoutParams(dp(46), dp(48)))
+        bellBadge = badge()
+        bell.addView(bellBadge, corner())
+        r.addView(bell)
         return r
     }
 
-    private fun badge() = label("", 11f, android.graphics.Color.WHITE, true).apply { gravity = Gravity.CENTER; minWidth = dp(18); background = round(Ui.bad, 9); setPadding(dp(5), 0, dp(5), 0) }
-
+    /** The bar at the bottom, with Home as a raised button in the middle. */
     private fun tabs(): View {
-        val nav = row().apply { setBackgroundColor(android.graphics.Color.WHITE); setPadding(dp(4), dp(6), dp(4), dp(6)) }
+        val nav = row().apply { setBackgroundColor(Color.WHITE); setPadding(dp(4), dp(6), dp(4), dp(6)); gravity = Gravity.BOTTOM; clipChildren = false; clipToPadding = false }
         for (i in items) {
-            val v = vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; background = pressable(android.graphics.Color.TRANSPARENT, 12); setPadding(0, dp(4), 0, dp(4)); contentDescription = i.name; setOnClickListener { open(i.key) } }
+            val home = i.key == "home"
+            val v = vertical().apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM; if (!home) background = pressable(Color.TRANSPARENT, 12); setPadding(0, dp(4), 0, dp(4)); contentDescription = i.name; setOnClickListener { open(i.key) }; clipChildren = false; clipToPadding = false }
             i.pill = FrameLayout(this)
-            i.image = icon(i.icon, Ui.muted)
-            i.pill.addView(i.image, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            i.image = icon(i.icon, if (home) Color.WHITE else Ui.muted)
+            i.pill.addView(i.image, FrameLayout.LayoutParams(dp(if (home) 28 else 24), dp(if (home) 28 else 24), Gravity.CENTER))
             i.badge = badge().apply { visibility = View.GONE }
-            i.pill.addView(i.badge, FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = dp(18) })
-            v.addView(i.pill, LinearLayout.LayoutParams(dp(56), dp(30)))
+            if (!home) i.pill.addView(i.badge, FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = dp(18) })
+            if (home) {
+                i.pill.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.brand, Ui.brandDeep)).apply { shape = GradientDrawable.OVAL; setStroke(dp(4), Color.WHITE) }
+                i.pill.elevation = dp(4).toFloat()
+                v.addView(i.pill, LinearLayout.LayoutParams(dp(62), dp(62)).apply { topMargin = -dp(32) })
+            } else v.addView(i.pill, LinearLayout.LayoutParams(dp(56), dp(30)))
             i.text = caption(i.name, 12f, Ui.muted).apply { setPadding(0, dp(3), 0, 0) }
             v.addView(i.text)
             nav.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
@@ -147,16 +174,20 @@ class MainActivity : Activity() {
         return nav
     }
 
+    private fun item(key: String) = if (key == "settings") settings else items.first { it.key == key }
+
     fun open(key: String) {
         tab = key
         for (i in items) {
-            val on = i.key == key
-            i.pill.background = if (on) round(Ui.soft, 15) else null
-            i.image.imageTintList = android.content.res.ColorStateList.valueOf(if (on) Ui.brand else Ui.muted)
+            val on = i.key == key || (key == "settings" && i.key == "menu")
+            if (i.key != "home") {
+                i.pill.background = if (on) round(Ui.soft, 15) else null
+                i.image.imageTintList = android.content.res.ColorStateList.valueOf(if (on) Ui.brand else Ui.muted)
+            }
             i.text.setTextColor(if (on) Ui.brand else Ui.muted)
             (i.pill.parent as View).isSelected = on
         }
-        val t = items.first { it.key == key }
+        val t = item(key)
         body.removeAllViews()
         body.addView(t.tab.view)
         currentFocus?.clearFocus()
@@ -174,19 +205,19 @@ class MainActivity : Activity() {
     private fun holdBack(on: Boolean) {
         if (Build.VERSION.SDK_INT < 33) return
         val now = backHome as OnBackInvokedCallback?
-        if (on && now == null) { val c = OnBackInvokedCallback { open("home") }; onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, c); backHome = c }
+        if (on && now == null) { val c = OnBackInvokedCallback { back() }; onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, c); backHome = c }
         if (!on && now != null) { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(now); backHome = null }
     }
 
+    private fun back() = open(if (tab == "settings") "menu" else "home")
+
     @SuppressLint("GestureBackNavigation")
     @Deprecated("Used on Android 12 and older")
-    override fun onBackPressed() { if (tab != "home") open("home") else @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onBackPressed() { if (tab != "home") back() else @Suppress("DEPRECATION") super.onBackPressed() }
 
     /** Title, sync status, chat, badges and the strips for a missing connection or permission. */
     private fun bar() {
-        val first = store.userName.substringBefore(' ')
-        val hour = java.util.Calendar.getInstance(Ist.zone).get(java.util.Calendar.HOUR_OF_DAY)
-        title.text = if (tab == "home") (if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening") + (if (first.isEmpty()) "" else ", $first") else items.first { it.key == tab }.name
+        title.text = if (tab == "home") "UBOS" else item(tab).name
         val waiting = queue.waitingCount()
         status.text = when {
             offline -> "Offline" + (if (waiting > 0) " · $waiting ${calls(waiting)} saved" else "")
@@ -195,11 +226,13 @@ class MainActivity : Activity() {
             store.lastSync > 0 -> "Synced " + Ist.time(store.lastSync)
             else -> "Syncing…"
         }
-        dot.background = round(if (offline || problem != null) Ui.bad else if (waiting > 0 || store.lastSync == 0L) Ui.saffron else Ui.ok, 4)
-        val c = store.loadSync()?.optJSONObject("chat")
-        val unread = c?.optInt("unread", 0) ?: 0
+        dot.background = round(if (offline || problem != null) Color.parseColor("#FF8A7A") else if (waiting > 0 || store.lastSync == 0L) Ui.saffron else Color.parseColor("#5FE0A6"), 4)
+        val unread = chatUnread()
         chat.visibility = if (unread > 0) View.VISIBLE else View.GONE
         chatBadge.text = if (unread > 99) "99+" else "$unread"
+        val news = store.loadSync()?.optJSONArray("notices")?.length() ?: 0
+        bellBadge.visibility = if (news > 0) View.VISIBLE else View.GONE
+        bellBadge.text = if (news > 99) "99+" else "$news"
         val due = dueNow()
         items.first { it.key == "follow" }.badge.apply { visibility = if (due > 0) View.VISIBLE else View.GONE; text = if (due > 99) "99+" else "$due" }
         strips.removeAllViews()
@@ -241,7 +274,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume(); front = true; shown = this; opening = false
         if (store.token == null || store.expired()) { signOut(); return }
-        bar(); items.first { it.key == tab }.tab.opened(); drawn = key(); handler.post(tick)
+        bar(); item(tab).tab.opened(); drawn = key(); handler.post(tick); loadMenu()
     }
     override fun onPause() { super.onPause(); front = false; shown = null; handler.removeCallbacks(tick) }
 
@@ -277,7 +310,7 @@ class MainActivity : Activity() {
     fun nothingYet(): View = if (offline) empty(R.drawable.ic_cloud_off, "Your leads are not here yet", "They load by themselves as soon as you are online.") else loading(5)
 
     /** Draws the open tab again, after something was changed on this phone. */
-    fun redraw() { items.first { it.key == tab }.tab.draw() }
+    fun redraw() { item(tab).tab.draw() }
 
     private fun drawIfNew() { if (key() != drawn) { redraw(); drawn = key() } }
 
@@ -293,12 +326,27 @@ class MainActivity : Activity() {
 
     companion object {
         @Volatile private var shown: MainActivity? = null
-        /** A push arrived: if this screen is open it syncs at once. */
-        fun wake(): Boolean { val a = shown ?: return false; a.runOnUiThread { a.refresh() }; return true }
+        /** A push arrived: if this screen, or a page of the website, is open it syncs at once. */
+        fun wake(): Boolean { val a = shown ?: return WebActivity.wake(); a.runOnUiThread { a.refresh() }; return true }
     }
 
-    fun chatUrl() = store.loadSync()?.optJSONObject("chat")?.optString("url", "")?.takeIf { it.startsWith("http") }
-    fun openChat() { chatUrl()?.let { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } } }
+    fun chatUnread() = store.loadSync()?.optJSONObject("chat")?.optInt("unread", 0) ?: 0
+    fun openChat() = WebActivity.open(this, "/app/chat", "Team chat")
+    fun search() = startActivity(Intent(this, SearchActivity::class.java))
+
+    /** Reads which features this person has: at most every 10 minutes, or at once when asked for. */
+    fun loadMenu(now: Boolean = false) {
+        if (!now && System.currentTimeMillis() - menuAt < 600_000) return
+        menuAt = System.currentTimeMillis()
+        val line = store.workspaceId
+        work({ Web(this).menu() }, { menuAt = 0; menuProblem = it; if (tab == "menu") redraw() }) {
+            if (line != store.workspaceId) return@work // another business line was chosen meanwhile
+            val news = menuProblem != null || menu?.pages != it.pages || menu?.workspaceId != it.workspaceId || menu?.workspaces?.size != it.workspaces.size
+            menuProblem = null; menu = it
+            if (news && (tab == "menu" || tab == "home")) redraw()
+        }
+    }
+
     fun openLead(id: String) = startActivity(Intent(this, LeadActivity::class.java).putExtra("id", id))
     fun addLead() {
         if (store.loadSync() == null) { toast("Your leads are still loading. Try again in a moment."); return }
@@ -314,7 +362,6 @@ class MainActivity : Activity() {
 
     fun placeCall(number: String, leadId: String) {
         if (!allowed(Manifest.permission.CALL_PHONE)) { allowCalling(); return }
-        store.dialNumber = Phones.key(number); store.dialLead = leadId
-        try { startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:$number"))) } catch (_: Exception) { toast("This phone cannot make calls.") }
+        Calls.place(this, number, leadId)
     }
 }

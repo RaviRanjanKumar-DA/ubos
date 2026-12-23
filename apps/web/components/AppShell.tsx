@@ -12,7 +12,7 @@ import { Search, PageLink } from './Search';
 import { moduleIcon } from './custom/RecordField';
 import { setLanguage, t, language as currentLanguage } from '@/lib/i18n';
 import { signInTo } from '@/lib/sandbox';
-import { screenLanguage, sandboxTimeLeft, LANGUAGES, SCREEN_LANGUAGES } from '@ubos/shared';
+import { NAV, isNavLink as isLink, navFor, screenLanguage, sandboxTimeLeft, LANGUAGES, SCREEN_LANGUAGES, type NavGroup } from '@ubos/shared';
 import { LogoMark } from '@/components/Logo';
 
 export interface Me {
@@ -40,122 +40,8 @@ export const useShell = () => {
   return c;
 };
 
-type NavLink = { href: string; label: string; icon: string; perm: string; feature?: string };
-type NavSoon = { label: string; icon: string; phase: number };
-// `feature`: the licence module the group belongs to. When the organization's licence does not include it, the whole
-// group is hidden (the API refuses it too). An item's own `feature` replaces the group's.
-type NavGroup = { id: string; title?: string; startClosed?: boolean; feature?: string; items: (NavLink | NavSoon)[] };
-
-// One group per licence module (Platform Console → customer → Modules), in the order people work.
-const NAV: NavGroup[] = [
-  { id: 'work', items: [
-    { href: '/app/dashboard', label: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
-    { href: '/app/reports', label: 'Reports', icon: 'trend', perm: 'dashboard.view' },
-    { href: '/app/forecast', label: 'Forecast', icon: 'flag', perm: 'crm.lead.view', feature: 'module.crm' },
-    { href: '/app/journeys', label: 'Journeys', icon: 'trend', perm: 'dashboard.view' },
-    { href: '/app/goals', label: 'Goals', icon: 'flag', perm: 'dashboard.view' },
-    { href: '/app/chat', label: 'Team chat', icon: 'forum', perm: '' },
-    { href: '/app/calendar', label: 'Calendar & Tasks', icon: 'calendar', perm: 'crm.lead.view', feature: 'module.crm' },
-  ] },
-  { id: 'sales', title: 'Leads & Sales', feature: 'module.crm', items: [
-    { href: '/app/leads', label: 'Leads', icon: 'funnel', perm: 'crm.lead.view' },
-    { href: '/app/lists', label: 'Lead lists', icon: 'list', perm: 'crm.lead.view' },
-    { href: '/app/grid', label: 'Spreadsheet view', icon: 'board', perm: 'crm.lead.view' },
-    { href: '/app/customers', label: 'Customers', icon: 'hr', perm: 'crm.customer.view' },
-    { href: '/app/bulk', label: 'Bulk tools', icon: 'upload', perm: 'crm.lead.view' },
-    { href: '/app/lead-rules', label: 'Lead rules', icon: 'funnel', perm: 'crm.routing.manage' },
-    { href: '/app/forms', label: 'Salesform', icon: 'form', perm: 'crm.lead.view' },
-    { href: '/app/products', label: 'Products & prices', icon: 'tag', perm: 'crm.lead.view' },
-    { href: '/app/gallery', label: 'Gallery', icon: 'share', perm: 'crm.lead.view' },
-    { href: '/app/booking', label: 'Booking links', icon: 'clock', perm: 'crm.booking.manage' },
-    { href: '/app/contracts', label: 'Contracts', icon: 'form', perm: 'crm.lead.view' },
-    { href: '/app/processes', label: 'Processes', icon: 'tree', perm: 'crm.lead.view' },
-    { href: '/app/approvals', label: 'Approvals', icon: 'check', perm: 'crm.lead.view' },
-    { href: '/app/access', label: 'Access & renewals', icon: 'unlock', perm: 'crm.access.view' },
-    { href: '/app/orders', label: 'Sales orders', icon: 'receipt', perm: 'crm.order.view' },
-    { href: '/app/my-incentives', label: 'My incentives', icon: 'star', perm: 'incentive.view' },
-    { href: '/app/incentives', label: 'Sales incentives', icon: 'trend', perm: 'incentive.manage' },
-  ] },
-  { id: 'comm', title: 'Follow-ups & Calling', feature: 'module.followups', items: [
-    { href: '/app/calls', label: 'Calls', icon: 'calls', perm: 'crm.lead.view' },
-    { href: '/app/ivr', label: 'IVR & routing', icon: 'tree', perm: 'crm.routing.manage', feature: 'module.telephony' },
-    { href: '/app/campaigns', label: 'Call campaigns', icon: 'checklist', perm: 'crm.lead.update' },
-    { href: '/app/outreach', label: 'SMS & Email', icon: 'mail', perm: 'crm.message.send' },
-    { href: '/app/inbox', label: 'Inbox', icon: 'forum', perm: 'crm.whatsapp.chat', feature: 'module.whatsapp' },
-    { href: '/app/chatbot', label: 'Chatbot & web chat', icon: 'ai', perm: 'crm.chatbot.manage', feature: 'module.whatsapp' },
-  ] },
-  { id: 'marketing', title: 'Marketing', feature: 'module.marketing', items: [
-    { href: '/app/email-campaigns', label: 'Email campaigns', icon: 'megaphone', perm: 'marketing.manage' },
-    { href: '/app/landing-pages', label: 'Landing pages', icon: 'form', perm: 'marketing.manage' },
-    { href: '/app/tracking', label: 'Website visitors', icon: 'trend', perm: 'marketing.manage' },
-    { href: '/app/roi', label: 'Source ROI', icon: 'finance', perm: 'marketing.manage' },
-  ] },
-  { id: 'support', title: 'Help desk', feature: 'module.support', items: [
-    { href: '/app/tickets', label: 'Tickets', icon: 'chat', perm: 'support.ticket.view' },
-    { href: '/app/knowledge', label: 'Knowledge base', icon: 'form', perm: 'support.ticket.view' },
-    { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage', feature: 'module.crm' },
-  ] },
-  { id: 'finance', title: 'Accounts & Finance', feature: 'module.finance', items: [
-    { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
-    { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
-    { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },
-    { href: '/app/pnl', label: 'Profit & loss', icon: 'trend', perm: 'finance.pnl.view' },
-    { href: '/app/accounting', label: 'Accounting sync', icon: 'refresh', perm: 'finance.accounting' },
-    { href: '/app/inventory', label: 'Inventory', icon: 'integrations', perm: 'inventory.view', feature: 'module.inventory' },
-  ] },
-  { id: 'people', title: 'HR & Payroll', feature: 'module.hrms', items: [
-    { href: '/app/me/attendance', label: 'My attendance', icon: 'clock', perm: '', feature: 'svc.hr_attendance' },
-    { href: '/app/my-payslips', label: 'My payslips', icon: 'receipt', perm: '', feature: 'svc.hr_payroll' },
-    { href: '/app/hr', label: 'Employees', icon: 'hr', perm: 'hr.employee.view' },
-    { href: '/app/hr/attendance', label: 'Attendance', icon: 'calendar', perm: 'hr.attendance.view' },
-    { href: '/app/hr/leave', label: 'Leave', icon: 'checklist', perm: 'hr.leave.approve' },
-    { href: '/app/hr/assets', label: 'Assets', icon: 'tag', perm: 'hr.asset.manage' },
-    { href: '/app/payroll', label: 'Payroll', icon: 'finance', perm: 'payroll.view' },
-  ] },
-  { id: 'projects', title: 'Projects', feature: 'module.projects', items: [
-    { href: '/app/projects', label: 'Projects', icon: 'checklist', perm: 'project.view' },
-    { href: '/app/timesheet', label: 'Timesheet', icon: 'calendar', perm: 'project.time.log' },
-  ] },
-  { id: 'field', title: 'Field, events & partners', items: [
-    { href: '/app/field', label: 'Field visits', icon: 'pin', perm: 'field.work', feature: 'module.field' },
-    { href: '/app/events', label: 'Events & workshops', icon: 'calendar', perm: 'events.checkin', feature: 'module.events' },
-    { href: '/app/videos', label: 'Class videos', icon: 'play', perm: 'events.manage', feature: 'module.events' },
-    { href: '/app/partners', label: 'Partners & dealers', icon: 'share', perm: 'partner.view', feature: 'module.partners' },
-  ] },
-  { id: 'automations', title: 'Automation & Apps', startClosed: true, items: [
-    { href: '/app/automation/flows', label: 'Workflows', icon: 'tree', perm: 'crm.automation.manage', feature: 'module.workflows' },
-    { href: '/app/automation', label: 'Rules & sequences', icon: 'bolt', perm: 'crm.automation.manage', feature: 'module.workflows' },
-    { href: '/app/automation/schedules', label: 'Schedules', icon: 'calendar', perm: 'dashboard.view' },
-    { href: '/app/automation/api-templates', label: 'API templates', icon: 'code', perm: 'crm.automation.manage', feature: 'module.workflows' },
-    { href: '/app/developer', label: 'Webhooks & API', icon: 'share', perm: 'integrations.developer', feature: 'module.integrations' },
-    { href: '/app/marketplace', label: 'App marketplace', icon: 'board', perm: 'org.apps.manage' },
-    { href: '/app/integrations', label: 'Apps', icon: 'integrations', perm: 'integrations.view', feature: 'module.integrations' },
-    { href: '/app/chat-apps', label: 'Slack & Teams', icon: 'chat', perm: 'integrations.manage', feature: 'module.integrations' },
-    { href: '/app/connected', label: 'Connected accounts', icon: 'share', perm: 'crm.message.send' },
-    { href: '/app/ai-connections', label: 'AI assistants', icon: 'share', perm: 'crm.lead.view' },
-    { href: '/app/extension', label: 'Browser extension', icon: 'integrations', perm: 'crm.lead.view' },
-  ] },
-  { id: 'ai', title: 'AI', feature: 'module.ai', items: [
-    { href: '/app/ai', label: 'AI assistant', icon: 'star', perm: 'ai.manage' },
-    { href: '/app/ai-agents', label: 'AI agents', icon: 'star', perm: 'ai.agent.use' },
-  ] },
-  { id: 'org', title: 'Settings', startClosed: true, items: [
-    { href: '/app/setup', label: 'Setup Guide', icon: 'checklist', perm: 'org.workspace.manage' },
-    { href: '/app/workspaces', label: 'Business lines', icon: 'workspaces', perm: 'org.workspace.view' },
-    { href: '/app/users', label: 'Users', icon: 'leads', perm: 'org.user.view' },
-    { href: '/app/roles', label: 'Roles & Permissions', icon: 'audit', perm: 'org.user.view' },
-    { href: '/app/org', label: 'Org Structure', icon: 'tenants', perm: 'org.user.view' },
-    { href: '/app/custom-objects', label: 'Custom modules', icon: 'board', perm: 'custom.object.manage' },
-    { href: '/app/privacy', label: 'Privacy & data requests', icon: 'lock', perm: 'privacy.manage' },
-    { href: '/app/audit', label: 'Audit Log', icon: 'history', perm: 'audit.view' },
-    { href: '/app/settings/security', label: 'Security Policy', icon: 'lock', perm: 'org.security.manage' },
-    { href: '/app/security-centre', label: 'Security centre', icon: 'lock', perm: 'org.security.manage' },
-    { href: '/app/compliance', label: 'Compliance (ISO 27001)', icon: 'checklist', perm: 'compliance.view' },
-    { href: '/app/sandbox', label: 'Sandbox', icon: 'board', perm: 'org.sandbox.manage' },
-    { href: '/app/billing', label: 'Billing & Licences', icon: 'receipt', perm: 'org.billing.manage' },
-  ] },
-];
-const isLink = (i: NavLink | NavSoon): i is NavLink => 'href' in i;
+/** Opened inside the phone app, which has its own menu, search, notifications and business line switch around the page. */
+const inPhoneApp = () => /\bUBOS-Android\//.test(navigator.userAgent);
 
 const NAV_KEY = 'ubos.nav';
 function readNav(): Record<string, boolean> {
@@ -320,8 +206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const hasOrgRole = me.roles.some((r) => r.workspaceId === null);
 
   const nav: NavGroup[] = modules.length ? [NAV[0], { id: 'custom', title: 'My modules', items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: moduleIcon(m.icon), perm: 'custom.record.view' })) }, ...NAV.slice(1)] : NAV;
-  const hasModule = (f: string | undefined) => !f || me.features.includes(f);
-  const groups = nav.map((g) => ({ ...g, items: g.items.filter((i) => !isLink(i) || (hasModule(i.feature ?? g.feature) && (!i.perm || can(i.perm)))) })).filter((g) => g.items.length);
+  const groups = navFor(nav, me.features, can);
   // The closest matching link is the active one, so /app/hr/assets does not also light up /app/hr.
   const activeHref = groups.flatMap((g) => g.items).filter(isLink).map((i) => i.href).filter((h) => pathname === h || pathname.startsWith(`${h}/`)).sort((x, y) => y.length - x.length)[0];
   const pages: PageLink[] = groups.flatMap((g) => g.items.filter(isLink).map((i) => (g.id === 'custom' ? i : { ...i, label: t(i.label) })));
@@ -329,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <Ctx.Provider value={{ me, can, version, switchWorkspace }}>
-      <div className={`shell ${navHidden ? 'nav-hidden' : ''}`}>
+      <div className={`shell ${navHidden ? 'nav-hidden' : ''} ${inPhoneApp() ? 'in-app' : ''}`}>
         <aside className={`sidebar ${open ? 'open' : ''}`}>
           <div className="brand"><LogoMark tone="dark" size={32} className="logo" /> <span className="ubos-word">UBOS</span></div>
           {groups.map((g) => {

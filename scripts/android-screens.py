@@ -1,7 +1,8 @@
 """Signs the Android app in on a virtual phone, walks through its screens and saves a picture of each.
 
 Usage: python3 scripts/android-screens.py <app-debug.apk> <folder for the pictures>
-Needs a running emulator (adb) and the API on port 4000 with sample data (yarn db:demo).
+Needs a running emulator (adb), the API on port 4000 with sample data (yarn db:demo) and the website on port 3030, both
+set up for the address the emulator reaches this computer at (http://10.0.2.2).
 """
 import json, os, re, subprocess, sys, time, urllib.request
 import xml.etree.ElementTree as ET
@@ -89,8 +90,14 @@ tap('Leads'); shot('03-leads')
 tap('All mine', exact=False); shot('04-leads-all')
 tap('Follow-ups'); shot('05-follow-ups')
 tap('Calls'); time.sleep(3); shot('06-calls')
-tap('More'); shot('07-more')
-tap('Add a lead'); shot('08-add-lead')
+tap('Menu'); time.sleep(3); shot('07-menu')
+tap('Customers', scroll=True); time.sleep(9); shot('07b-customers-page')
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+tap('Home'); tap('Calendar & Tasks', scroll=True); time.sleep(8); shot('07c-calendar-page')
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+tap('Search'); adb('shell', 'input', 'text', lead['name'].split()[0]); time.sleep(4); shot('07d-search')
+adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE'); time.sleep(1); tap('Back')
+tap('Leads'); tap('Add a lead'); shot('08-add-lead')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
 
 # A notification from UBOS while the app is on screen (its own sync brings it: no Firebase here).

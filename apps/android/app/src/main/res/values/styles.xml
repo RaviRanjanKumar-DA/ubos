@@ -2,6 +2,7 @@
 <resources>
     <style name="Ubos" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/ubos_green</item>
+        <item name="android:fontFamily">@font/inter</item>
         <item name="android:colorAccent">@color/ubos_green</item>
         <item name="android:statusBarColor">@android:color/white</item>
         <item name="android:navigationBarColor">@android:color/white</item>
@@ -10,6 +11,7 @@
     </style>
     <!-- A panel that slides up from the bottom (Sheet in Ui.kt); the app behind it is dimmed. -->
     <style name="Sheet" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:fontFamily">@font/inter</item>
         <item name="android:colorAccent">@color/ubos_green</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.45</item>

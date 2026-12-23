@@ -69,9 +69,11 @@ class NoticeActivity : Activity() {
         val url = intent.getStringExtra("url")
         val signedIn = store.token != null && !store.expired()
         intent.getStringExtra("id")?.let { id -> if (signedIn) { val crm = Crm(applicationContext); thread { runCatching { crm.noticeRead(id) } } } }
+        val page = SiteMenu.path(url, Web(this).keptMenu()?.web ?: "")
         val to = when {
             !signedIn -> Intent(this, MainActivity::class.java)
             leadId != null -> Intent(this, LeadActivity::class.java).putExtra("id", leadId)
+            page != null -> Intent(this, WebActivity::class.java).putExtra("path", page)
             url != null && url.startsWith("http") -> Intent(Intent.ACTION_VIEW, Uri.parse(url))
             else -> Intent(this, MainActivity::class.java)
         }

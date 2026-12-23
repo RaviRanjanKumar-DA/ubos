@@ -6,7 +6,8 @@ Kotlin; the only library is Firebase messaging (push). Design: `docs/design/SIM-
 
 `Ui.kt` holds the colours, text, cards, tags, buttons and the layout of a screen; `Forms.kt` the text boxes, lists to choose
 from and the panels that slide up from the bottom. Screens use these and set no colours of their own. The main screen has
-one file per tab (`HomeTab.kt`, `LeadsTab.kt`, `FollowTab.kt`, `CallsTab.kt`, `MoreTab.kt`). The pictures `ic_*.xml` are
+one file per tab (`LeadsTab.kt`, `FollowTab.kt`, `HomeTab.kt`, `CallsTab.kt`, `MenuTab.kt`), and `SettingsTab.kt` opened from the
+menu. The typeface is Inter, as on the website (`res/font`, licence in `licences/`), whatever font the phone uses. The pictures `ic_*.xml` are
 Google's Material icons (Apache 2.0).
 
 ## What it does
@@ -21,7 +22,18 @@ Google's Material icons (Apache 2.0).
 | Outcome sheet | After every call with a customer: outcome, remark, optional stage change, next follow-up |
 | Follow-ups | Overdue, today and tomorrow, with tasks; call, mark done (and plan the next one), or dial all that are due |
 | Calls | My calls of the last 7 days from every channel, and calls still waiting to sync |
-| More | Message templates, auto-dialer pause, sync now, permissions, notification settings, log out |
+| Menu | Every page of the website this person's role and licence open, by group; business line switch; search. Press and hold a feature to put it on Home |
+| Settings (from the menu) | Message templates, auto-dialer pause, sync now, permissions, notification settings, log out |
+| Search, Notifications | One search over leads, customers and features; the same list as the bell on the website |
+
+## The website's features in the app
+
+The menu comes from UBOS (`GET /mobile/v1/menu`, the same list as the website's side menu: `packages/shared/src/nav.ts`), so a
+page added to the website shows up in the app without a new version. A tapped feature opens in `WebActivity`, signed in:
+`POST /mobile/v1/web-session` gives the paired phone one website session (`docs/SECURITY.md`), and the page opens through
+`/login/callback?to=…`. The website sees `UBOS-Android/` in the browser's name and leaves out its own menu and top bar.
+Files are saved to Downloads, *Print* opens Android's print screen (also "Save as PDF"), camera, microphone and place are asked for
+only when a page needs them, and links to other sites open in the browser.
 
 Without a connection the app shows what the last sync brought, says so on top, and still calls; calls and outcomes wait on
 the phone until they can be sent.
@@ -41,7 +53,7 @@ come from UBOS with the sync, so there is no `google-services.json` in this fold
 Mobile number (+91) with a code on **WhatsApp** or **SMS**, **Google**, or **email** (password or a code by email), with
 "Remember my login" (off: the phone signs itself out 12 hours later). Every way ends with the phone getting its own
 device token, so calls keep syncing in the background. *Have a pairing code?* still opens the old pairing screen.
-Set-up for WhatsApp / SMS codes: `docs/LOGIN_SETUP.md`. *Log out* (More tab) revokes the phone's token on the server.
+Set-up for WhatsApp / SMS codes: `docs/LOGIN_SETUP.md`. *Log out* (Menu, Settings) revokes the phone's token on the server.
 
 ## Call and recording sync
 

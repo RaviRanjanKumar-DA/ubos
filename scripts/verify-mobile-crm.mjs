@@ -123,5 +123,41 @@ check('my performance counts calls, connected calls and talk time', stats.status
 const week = await call('/mobile/v1/stats?range=week', { device: T });
 check('weekly stats work', week.status === 200 && week.body.calls >= stats.body.calls, week.body);
 
+// ── The website's features in the app: the same menu, and one website session per phone ──
+const menuA = await call('/mobile/v1/menu', { device: A });
+const pagesOf = (m) => (m.body.groups ?? []).flatMap((g) => g.items.map((i) => i.href));
+check('an admin’s phone gets the whole menu of the website', menuA.status === 200 && ['/app/dashboard', '/app/leads', '/app/users', '/app/reports'].every((h) => pagesOf(menuA).includes(h)) && menuA.body.organizationView === true, menuA.body);
+const menuT = await call('/mobile/v1/menu', { device: T, workspace: VASTU });
+check('a rep’s menu has only the pages of the role', menuT.status === 200 && menuT.body.workspaceId === VASTU && pagesOf(menuT).includes('/app/leads') && !pagesOf(menuT).includes('/app/users') && !pagesOf(menuT).includes('/app/billing'), menuT.body);
+const menuX = await call('/mobile/v1/menu', { device: T, workspace: '00000000-0000-4000-8000-000000000000' });
+check('a business line the person does not have is ignored', menuX.status === 200 && menuX.body.workspaceId !== '00000000-0000-4000-8000-000000000000', menuX.body.workspaceId);
+
+const openWeb = (device) => fetch(`${API}/mobile/v1/web-session`, { method: 'POST', headers: { Authorization: `Device ${device}`, 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) UBOS-Android/0.6.0' } });
+const w1 = await openWeb(T);
+const cookies = w1.headers.getSetCookie();
+const web1 = await w1.json();
+check('the phone is signed in to the website without a second login', w1.status === 200 && web1.org === 'mycompany' && cookies.some((c) => c.startsWith('ubos_at=')) && cookies.some((c) => c.startsWith('ubos_rt=')) && cookies.every((c) => /HttpOnly/i.test(c)), [w1.status, web1]);
+const asMe = await call('/api/v1/auth/me', { token: web1.accessToken });
+check('that session is the phone’s owner, with their own role', asMe.status === 200 && asMe.body.user.id === ARJUN, asMe.body);
+const denied = await call('/api/v1/audit-logs', { token: web1.accessToken });
+check('it opens nothing the role does not', denied.status === 403, denied.status);
+const web2 = await (await openWeb(T)).json();
+const mine = (await call('/api/v1/auth/sessions', { token: web2.accessToken })).body;
+const phones = mine.filter((x) => /UBOS-Android/.test(x.userAgent));
+check('opening pages again renews the one session of the phone', phones.length === 1 && phones[0].current, phones);
+const noDevice = await fetch(`${API}/mobile/v1/web-session`, { method: 'POST' });
+check('without a paired phone there is no session', noDevice.status === 401, noDevice.status);
+
+await call(`/api/v1/auth/sessions/${phones[0].id}`, { token: rm, method: 'DELETE' });
+const gone = await call('/api/v1/auth/me', { token: web2.accessToken });
+const again = await openWeb(T);
+check('signing the phone out in My Security holds: it must log in again', gone.status === 401 && again.status === 401 && (await again.json()).code === 'PHONE_SIGN_IN_AGAIN', [gone.status, again.status]);
+const T2 = await pairPhone(rm, 'Arjun phone 2');
+const web3 = await (await openWeb(T2)).json();
+check('after logging in again the pages open', !!web3.accessToken, web3);
+await call('/mobile/v1/unpair', { device: T2, method: 'POST' });
+const ended = await call('/api/v1/auth/me', { token: web3.accessToken });
+check('logging out of the app ends its website session at once', ended.status === 401, ended.status);
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll phone CRM checks passed');
 process.exit(failures ? 1 : 0);

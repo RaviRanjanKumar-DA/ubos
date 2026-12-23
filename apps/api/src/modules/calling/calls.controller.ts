@@ -12,6 +12,7 @@ import { contact, fieldAccess } from '../../common/field-access';
 import { live } from '../../common/live';
 import { notify } from '../../common/notify';
 import { randomCode, sha256 } from '../../auth/crypto';
+import { endPhoneSessions } from '../../auth/sessions';
 import { readConfig } from '../integration-runtime';
 import { attachToLead } from './call-pipeline';
 import { CALL_PROVIDERS, CallingService } from './calling.service';
@@ -256,6 +257,7 @@ export class CallsController {
       if (!d) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND', message: 'Phone not found' });
       if (d.userId !== auth().userId && !auth().permissions['org.user.manage']) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'You can unpair only your own phone' });
       if (!d.revokedAt) await tx.device.update({ where: { id }, data: { revokedAt: new Date(), revokedById: auth().userId } });
+      await endPhoneSessions(tx, [id]);
       await this.db.audit(tx, { entity: 'device', entityId: id, action: 'device.revoked', oldValue: { name: d.name, userId: d.userId } });
       return { ok: true };
     });

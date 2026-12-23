@@ -86,7 +86,9 @@ jobs:
       JWT_PLATFORM_SECRET: ci-platform-secret-not-for-production
       API_PORT: 4000
       ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
-      WEB_ORIGIN: http://localhost:3030
+      # The address at which the virtual phone reaches this computer.
+      WEB_ORIGIN: http://10.0.2.2:3030
+      NEXT_PUBLIC_API_URL: http://10.0.2.2:4000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -100,10 +102,11 @@ jobs:
           touch .env
           yarn prisma generate --schema packages/database/prisma/schema.prisma
           yarn prisma migrate deploy --schema packages/database/prisma/schema.prisma
-          yarn workspace @ubos/shared run build && yarn workspace @ubos/database run build && yarn workspace @ubos/api run build
+          yarn workspace @ubos/shared run build && yarn workspace @ubos/database run build && (yarn workspace @ubos/api run build & yarn workspace @ubos/web run build & wait)
           yarn db:demo
           nohup node apps/api/dist/main.js > /tmp/api.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://localhost:4000/health && break; sleep 1; done
+          (cd apps/web && nohup yarn next start -p 3030 > /tmp/web.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://localhost:4000/health && curl -sf -o /dev/null http://localhost:3030/login && break; sleep 1; done
       - uses: actions/download-artifact@v4
         with:
           name: ubos-phone-app-debug
