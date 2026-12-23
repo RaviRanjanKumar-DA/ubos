@@ -2434,7 +2434,25 @@ var require_permissions = __commonJS({
       "module.projects": "Projects & timesheets",
       "module.field": "Field sales: visits, beat plans",
       "module.events": "Events, workshops and class videos",
-      "module.partners": "Partners & dealers"
+      "module.partners": "Partners & dealers",
+      // Services inside a module: the owner can switch one off for a customer while the module stays on.
+      "svc.orders": "Sales orders & dispatch",
+      "svc.contracts": "Contracts & e-signature",
+      "svc.processes": "After-sale processes & approvals",
+      "svc.incentives": "Sales incentives",
+      "svc.access": "Course & software access, renewals",
+      "svc.custom_modules": "Custom modules",
+      "svc.invoices": "Invoices, payment links & collections",
+      "svc.expenses": "Expenses",
+      "svc.pnl": "Profit & loss",
+      "svc.accounting": "Accounting sync (Tally, Zoho Books)",
+      "svc.hr_employees": "Employee records",
+      "svc.hr_assets": "Office assets",
+      "svc.hr_attendance": "Attendance & leave",
+      "svc.hr_payroll": "Payroll & payslips",
+      "svc.timesheets": "Timesheets & billing hours",
+      "svc.ai_assistant": "AI assistant",
+      "svc.ai_agents": "AI agents & voice agents"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2444,9 +2462,9 @@ var require_permissions = __commonJS({
       "crm.lead.export": "module.crm",
       "privacy.manage": "module.crm",
       "portal.manage": "module.crm",
-      "ai.manage": "module.ai",
-      "ai.agent.manage": "module.ai",
-      "ai.agent.use": "module.ai",
+      "ai.manage": "svc.ai_assistant",
+      "ai.agent.manage": "svc.ai_agents",
+      "ai.agent.use": "svc.ai_agents",
       "events.manage": "module.events",
       "events.checkin": "module.events",
       "field.work": "module.field",
@@ -2458,48 +2476,48 @@ var require_permissions = __commonJS({
       "crm.customer.merge": "module.crm",
       "crm.product.manage": "module.crm",
       "crm.quote.manage": "module.crm",
-      "crm.order.view": "module.crm",
-      "crm.order.manage": "module.crm",
-      "crm.order.dispatch": "module.crm",
+      "crm.order.view": "svc.orders",
+      "crm.order.manage": "svc.orders",
+      "crm.order.dispatch": "svc.orders",
       "inventory.view": "module.inventory",
       "inventory.manage": "module.inventory",
       "project.view": "module.projects",
       "project.manage": "module.projects",
-      "project.time.log": "module.projects",
-      "project.time.approve": "module.projects",
+      "project.time.log": "svc.timesheets",
+      "project.time.approve": "svc.timesheets",
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.followups",
       "crm.automation.manage": "module.workflows",
       "crm.campaign.manage": "module.followups",
       "crm.list.manage": "module.crm",
-      "crm.contract.manage": "module.crm",
+      "crm.contract.manage": "svc.contracts",
       "marketing.manage": "module.marketing",
       "crm.booking.manage": "module.crm",
-      "crm.access.view": "module.crm",
-      "crm.access.manage": "module.crm",
-      "hr.employee.view": "module.hrms",
-      "hr.employee.manage": "module.hrms",
-      "hr.sensitive.view": "module.hrms",
-      "hr.asset.manage": "module.hrms",
-      "hr.attendance.view": "module.hrms",
-      "hr.attendance.manage": "module.hrms",
-      "hr.leave.approve": "module.hrms",
-      "hr.leave.manage": "module.hrms",
-      "payroll.view": "module.hrms",
-      "payroll.manage": "module.hrms",
-      "payroll.approve": "module.hrms",
-      "incentive.view": "module.crm",
-      "incentive.manage": "module.crm",
-      "incentive.approve": "module.crm",
+      "crm.access.view": "svc.access",
+      "crm.access.manage": "svc.access",
+      "hr.employee.view": "svc.hr_employees",
+      "hr.employee.manage": "svc.hr_employees",
+      "hr.sensitive.view": "svc.hr_employees",
+      "hr.asset.manage": "svc.hr_assets",
+      "hr.attendance.view": "svc.hr_attendance",
+      "hr.attendance.manage": "svc.hr_attendance",
+      "hr.leave.approve": "svc.hr_attendance",
+      "hr.leave.manage": "svc.hr_attendance",
+      "payroll.view": "svc.hr_payroll",
+      "payroll.manage": "svc.hr_payroll",
+      "payroll.approve": "svc.hr_payroll",
+      "incentive.view": "svc.incentives",
+      "incentive.manage": "svc.incentives",
+      "incentive.approve": "svc.incentives",
       "crm.routing.manage": "module.crm",
       "crm.chatbot.manage": "module.whatsapp",
-      "finance.invoice.view": "module.finance",
-      "finance.invoice.manage": "module.finance",
-      "finance.invoice.issue": "module.finance",
-      "finance.settings": "module.finance",
-      "finance.expense.manage": "module.finance",
-      "finance.pnl.view": "module.finance",
-      "finance.accounting": "module.finance",
+      "finance.invoice.view": "svc.invoices",
+      "finance.invoice.manage": "svc.invoices",
+      "finance.invoice.issue": "svc.invoices",
+      "finance.settings": "svc.invoices",
+      "finance.expense.manage": "svc.expenses",
+      "finance.pnl.view": "svc.pnl",
+      "finance.accounting": "svc.accounting",
       "crm.lead.transfer": "module.crm",
       "support.ticket.view": "module.support",
       "support.ticket.work": "module.support",
@@ -2510,17 +2528,17 @@ var require_permissions = __commonJS({
       "crm.whatsapp.chat": "module.whatsapp",
       "crm.whatsapp.broadcast": "module.whatsapp",
       "integrations.developer": "module.integrations",
-      "process.manage": "module.crm",
-      "process.work": "module.crm",
-      "process.unlock": "module.crm",
-      "process.approve": "module.crm",
-      "process.payment": "module.crm",
+      "process.manage": "svc.processes",
+      "process.work": "svc.processes",
+      "process.unlock": "svc.processes",
+      "process.approve": "svc.processes",
+      "process.payment": "svc.processes",
       "integrations.view": "module.integrations",
       "integrations.manage": "module.integrations",
-      "custom.object.manage": "module.crm",
-      "custom.record.view": "module.crm",
-      "custom.record.edit": "module.crm",
-      "custom.record.delete": "module.crm",
+      "custom.object.manage": "svc.custom_modules",
+      "custom.record.view": "svc.custom_modules",
+      "custom.record.edit": "svc.custom_modules",
+      "custom.record.delete": "svc.custom_modules",
       "partner.view": "module.partners",
       "partner.manage": "module.partners"
     };
@@ -8923,10 +8941,12 @@ var require_licence_modules = __commonJS({
   "packages/shared/dist/licence-modules.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
+    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.SERVICE_MODULE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
     exports2.modulesOn = modulesOn;
+    exports2.servicesOff = servicesOff;
     exports2.normaliseModules = normaliseModules;
     exports2.moduleEntitlements = moduleEntitlements;
+    exports2.withServices = withServices;
     exports2.cleanModulePrices = cleanModulePrices;
     exports2.cleanModuleTiers = cleanModuleTiers;
     exports2.moduleTierPct = moduleTierPct;
@@ -8934,18 +8954,21 @@ var require_licence_modules = __commonJS({
     exports2.moduleMonthlyPaise = moduleMonthlyPaise;
     exports2.modulesLabel = modulesLabel;
     var permissions_1 = require_permissions();
+    var svc = (key) => ({ key, label: permissions_1.FEATURES[key] });
     exports2.LICENCE_MODULES = [
       {
         key: "sales",
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
+        services: [svc("svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
         description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, incentives, follow-up tasks"
       },
       {
         key: "followups",
         label: "Follow-ups & Calling",
-        features: ["module.followups", "module.telephony", "module.sim_calling", "module.whatsapp"],
+        features: ["module.followups"],
+        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }],
         description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot"
       },
       {
@@ -8963,19 +8986,22 @@ var require_licence_modules = __commonJS({
       {
         key: "finance",
         label: "Accounts & Finance",
-        features: ["module.finance", "module.inventory"],
+        features: ["module.finance"],
+        services: [svc("svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
         description: "Invoices, collections, expenses, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
         label: "HR & Payroll",
         features: ["module.hrms"],
+        services: [svc("svc.hr_employees"), svc("svc.hr_attendance"), svc("svc.hr_payroll"), svc("svc.hr_assets")],
         description: "Employees, attendance, leave, assets, payroll, payslips"
       },
       {
         key: "projects",
         label: "Projects & Timesheet",
         features: ["module.projects"],
+        services: [svc("svc.timesheets")],
         description: "Projects, tasks, milestones, timesheets"
       },
       {
@@ -8999,33 +9025,56 @@ var require_licence_modules = __commonJS({
       {
         key: "automation",
         label: "Automation & Apps",
-        features: ["module.workflows", "module.integrations"],
+        features: ["module.workflows"],
+        services: [{ key: "module.integrations", label: "Apps, webhooks & API" }],
         description: "Workflows, rules & sequences, webhooks & API, apps and marketplace"
       },
       {
         key: "ai",
         label: "AI",
         features: ["module.ai"],
+        services: [svc("svc.ai_assistant"), svc("svc.ai_agents")],
         description: "AI assistant and AI agents"
       }
     ];
     exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES.map((m) => m.key);
-    exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => m.features));
+    exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => [...m.features, ...(m.services ?? []).map((x) => x.key)]));
+    exports2.SERVICE_MODULE = new Map(exports2.LICENCE_MODULES.flatMap((m) => (m.services ?? []).map((x) => [x.key, m.key])));
     function modulesOn(features) {
       const set = new Set(features);
       return exports2.LICENCE_MODULES.filter((m) => m.features.every((f) => set.has(f))).map((m) => m.key);
+    }
+    function servicesOff(features) {
+      const set = new Set(features);
+      const on = new Set(modulesOn(set));
+      return exports2.LICENCE_MODULES.filter((m) => on.has(m.key)).flatMap((m) => (m.services ?? []).filter((x) => !set.has(x.key)).map((x) => x.key));
     }
     function normaliseModules(keys) {
       const set = new Set(keys);
       return exports2.LICENCE_MODULES.filter((m) => m.required || set.has(m.key)).map((m) => m.key);
     }
-    function moduleEntitlements(keys) {
+    function moduleEntitlements(keys, offServices = [], onServices = []) {
       const on = new Set(normaliseModules(keys));
+      const off = new Set(offServices);
+      const optedIn = new Set(onServices);
       const out = /* @__PURE__ */ new Map();
-      for (const m of exports2.LICENCE_MODULES)
+      for (const m of exports2.LICENCE_MODULES) {
         for (const f of m.features)
           out.set(f, (out.get(f) ?? false) || on.has(m.key));
+        for (const x of m.services ?? [])
+          out.set(x.key, (out.get(x.key) ?? false) || on.has(m.key) && (x.optIn ? optedIn.has(x.key) && !off.has(x.key) : !off.has(x.key)));
+      }
       return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
+    }
+    function withServices(features) {
+      const out = new Set(features);
+      for (const m of exports2.LICENCE_MODULES)
+        if (m.features.every((f) => out.has(f))) {
+          for (const x of m.services ?? [])
+            if (x.key.startsWith("svc.") && !x.optIn)
+              out.add(x.key);
+        }
+      return [...out];
     }
     exports2.MAX_MODULE_PRICE_PAISE = 1e7;
     function cleanModulePrices(raw) {
@@ -66908,7 +66957,7 @@ var require_agents_controller = __commonJS({
       }
     };
     exports2.AiAgentsController = AiAgentsController;
-    exports2.AiAgentsRoutes = (0, router_12.controller)({ prefix: "api/v1/ai-agents", feature: "module.ai", create: (get) => new AiAgentsController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.AiAgentsRoutes = (0, router_12.controller)({ prefix: "api/v1/ai-agents", feature: "svc.ai_agents", create: (get) => new AiAgentsController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", { perm: "ai.agent.use" }, () => c.list());
       r.get("people", { perm: "ai.agent.manage" }, (req) => c.people((0, router_12.uuid)((0, router_12.query)(req, "workspaceId"))));
       r.post("", { perm: "ai.agent.manage" }, (req) => c.create(req.body));
@@ -135054,6 +135103,10 @@ var require_platform_controller = __commonJS({
     var setup_guide_1 = require_setup_guide();
     var billing_orders_1 = require_billing_orders();
     var router_12 = require_router2();
+    function planFeatures(features) {
+      const unique = [...new Set(features)];
+      return unique.some((f) => f.startsWith("svc.")) ? unique : (0, shared_1.withServices)(unique);
+    }
     var PlatformGuard = class {
       sessions;
       db;
@@ -135333,7 +135386,7 @@ var require_platform_controller = __commonJS({
               recordingRetentionDays: input.recordingRetentionDays,
               isPublic: input.isPublic,
               billingPeriods: ["quarterly", "annual"],
-              features: { create: [...new Set(input.features)].map((featureKey) => ({ featureKey })) }
+              features: { create: planFeatures(input.features).map((featureKey) => ({ featureKey })) }
             }
           });
           if (input.sellAsLicence) {
@@ -135364,7 +135417,7 @@ var require_platform_controller = __commonJS({
           const plan = await tx.plan.update({ where: { code }, data });
           if (features) {
             await tx.planFeature.deleteMany({ where: { planId: old.id } });
-            await tx.planFeature.createMany({ data: [...new Set(features)].map((featureKey) => ({ planId: old.id, featureKey })) });
+            await tx.planFeature.createMany({ data: planFeatures(features).map((featureKey) => ({ planId: old.id, featureKey })) });
           }
           await this.platformAudit(tx, "plan", old.id, "platform.plan_updated", { name: old.name, pricePerUserPaise: old.pricePerUserPaise, maxWorkspaces: old.maxWorkspaces, isPublic: old.isPublic, features: old.features.map((f) => f.featureKey) }, input);
           return plan;
@@ -135512,7 +135565,13 @@ var require_tenant_modules_controller = __commonJS({
       prices: zod_1.z.partialRecord(ModuleKey, zod_1.z.number().int().min(0).max(shared_1.MAX_MODULE_PRICE_PAISE)),
       tiers: zod_1.z.array(Tier).max(shared_1.LICENCE_MODULE_KEYS.length).optional()
     });
-    var ModulesBody = zod_1.z.object({ modules: zod_1.z.array(ModuleKey).max(shared_1.LICENCE_MODULE_KEYS.length).nullable() });
+    var ServiceKey = zod_1.z.enum([...shared_1.SERVICE_MODULE.keys()]);
+    var ModulesBody = zod_1.z.object({
+      modules: zod_1.z.array(ModuleKey).max(shared_1.LICENCE_MODULE_KEYS.length).nullable(),
+      servicesOff: zod_1.z.array(ServiceKey).max(shared_1.SERVICE_MODULE.size).optional(),
+      servicesOn: zod_1.z.array(ServiceKey).max(shared_1.SERVICE_MODULE.size).optional()
+      // opt-in services switched on
+    });
     async function modulePriceList(p) {
       const s = await p.platformSetting.findUnique({ where: { id: "default" }, select: { modulePrices: true, moduleTiers: true } });
       return { prices: (0, shared_1.cleanModulePrices)(s?.modulePrices), tiers: (0, shared_1.cleanModuleTiers)(s?.moduleTiers) };
@@ -135533,13 +135592,16 @@ var require_tenant_modules_controller = __commonJS({
           features.delete(o.featureKey);
       }
       const custom = overrides.some((o) => shared_1.MODULE_FEATURES.has(o.featureKey));
-      return { plan: sub?.plan ?? null, planModules: (0, shared_1.modulesOn)(planFeatures), modules: (0, shared_1.modulesOn)(features), custom };
+      const planModules = (0, shared_1.modulesOn)(planFeatures);
+      const modules = (0, shared_1.modulesOn)(features);
+      const priced = custom && modules.join() !== planModules.join();
+      return { plan: sub?.plan ?? null, planModules, modules, servicesOff: (0, shared_1.servicesOff)(features), planServicesOff: (0, shared_1.servicesOff)(planFeatures), custom, priced };
     }
     async function tenantMonthlyPaise(p, tenantId, fullMonthlyPaise) {
       if (!tenantId)
         return { monthlyPaise: fullMonthlyPaise, modules: null };
       const m = await tenantModules(p, tenantId);
-      if (!m.custom)
+      if (!m.priced)
         return { monthlyPaise: fullMonthlyPaise, modules: null };
       const { prices, tiers } = await modulePriceList(p);
       return { monthlyPaise: (0, shared_1.moduleQuote)(fullMonthlyPaise, m.modules, prices, tiers).monthlyPaise, modules: m.modules };
@@ -135586,9 +135648,11 @@ var require_tenant_modules_controller = __commonJS({
           custom: m.custom,
           modules: m.modules,
           planModules: m.planModules,
+          servicesOff: m.servicesOff,
+          planServicesOff: m.planServicesOff,
           fullMonthlyPaise,
-          monthlyPaise: m.custom ? q.monthlyPaise : fullMonthlyPaise,
-          comboDiscountPct: m.custom ? q.discountPct : 0,
+          monthlyPaise: m.priced ? q.monthlyPaise : fullMonthlyPaise,
+          comboDiscountPct: m.priced ? q.discountPct : 0,
           prices,
           tiers
         };
@@ -135602,10 +135666,13 @@ var require_tenant_modules_controller = __commonJS({
             throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
           const before = await tenantModules(tx, id);
           await tx.tenantEntitlement.deleteMany({ where: { tenantId: id, featureKey: { in: [...shared_1.MODULE_FEATURES] } } });
-          if (input.modules)
-            await tx.tenantEntitlement.createMany({ data: (0, shared_1.moduleEntitlements)(input.modules).map((e) => ({ tenantId: id, ...e })) });
+          const off = [...new Set(input.servicesOff ?? [])];
+          const optedIn = [...new Set(input.servicesOn ?? [])];
+          const modules = input.modules ?? (off.length || optedIn.length ? before.planModules : null);
+          if (modules)
+            await tx.tenantEntitlement.createMany({ data: (0, shared_1.moduleEntitlements)(modules, off, optedIn).map((e) => ({ tenantId: id, ...e })) });
           const after = await tenantModules(tx, id);
-          await this.audit(tx, id, "tenant", id, "platform.tenant_modules_updated", { modules: before.modules, custom: before.custom }, { modules: input.modules ? (0, shared_1.normaliseModules)(input.modules) : null, custom: after.custom });
+          await this.audit(tx, id, "tenant", id, "platform.tenant_modules_updated", { modules: before.modules, servicesOff: before.servicesOff, custom: before.custom }, { modules: modules ? (0, shared_1.normaliseModules)(modules) : null, servicesOff: after.servicesOff, custom: after.custom });
           return { modules: after.modules, custom: after.custom };
         }).then(() => this.get(id));
       }
@@ -143636,7 +143703,7 @@ var require_collections2 = __commonJS({
       }
     };
     exports2.CollectionsController = CollectionsController;
-    exports2.CollectionsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.finance", create: (get) => new CollectionsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+    exports2.CollectionsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new CollectionsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
       r.get("collections", { perm: VIEW }, () => c.collections());
       r.get("collections.csv", { perm: VIEW, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="money-due.csv"' } }, () => c.csv());
       r.get("invoices/:id/instalments", { perm: VIEW }, (req) => c.plan((0, router_12.param)(req, "id")));
@@ -146191,7 +146258,7 @@ var require_custom_controller = __commonJS({
       }
     };
     exports2.CustomObjectsController = CustomObjectsController;
-    exports2.CustomObjectsRoutes = (0, router_12.controller)({ prefix: "api/v1/custom-objects", feature: "module.crm", create: (get) => new CustomObjectsController(get(db_service_12.DbService), get(custom_service_1.CustomService)) }, (r, c) => {
+    exports2.CustomObjectsRoutes = (0, router_12.controller)({ prefix: "api/v1/custom-objects", feature: "svc.custom_modules", create: (get) => new CustomObjectsController(get(db_service_12.DbService), get(custom_service_1.CustomService)) }, (r, c) => {
       r.get("", {}, (req) => c.list((0, router_12.query)(req, "all")));
       r.get("archived", { perm: ADMIN, minScope: "ORGANIZATION" }, () => c.archived());
       r.post("", { perm: ADMIN, minScope: "ORGANIZATION" }, (req) => c.create(req.body));
@@ -146365,7 +146432,7 @@ var require_custom_controller = __commonJS({
       }
     };
     exports2.CustomRecordsController = CustomRecordsController;
-    exports2.CustomRecordsRoutes = (0, router_12.controller)({ prefix: "api/v1/records", feature: "module.crm", create: (get) => new CustomRecordsController(get(db_service_12.DbService), get(custom_service_1.CustomService)) }, (r, c) => {
+    exports2.CustomRecordsRoutes = (0, router_12.controller)({ prefix: "api/v1/records", feature: "svc.custom_modules", create: (get) => new CustomRecordsController(get(db_service_12.DbService), get(custom_service_1.CustomService)) }, (r, c) => {
       r.get(":key", { perm: "custom.record.view" }, (req) => c.list((0, router_12.param)(req, "key"), (0, router_12.query)(req)));
       r.get(":key/export", { perm: "custom.record.view", headers: { "Content-Type": "text/csv; charset=utf-8" } }, (req) => c.export((0, router_12.param)(req, "key")));
       r.get(":key/report", { perm: "custom.record.view" }, (req) => c.report((0, router_12.param)(req, "key"), (0, router_12.query)(req)));
@@ -146401,7 +146468,7 @@ var require_custom_controller = __commonJS({
       }
     };
     exports2.RelatedRecordsController = RelatedRecordsController;
-    exports2.RelatedRecordsRoutes = (0, router_12.controller)({ prefix: "api/v1/related", feature: "module.crm", create: (get) => new RelatedRecordsController(get(db_service_12.DbService), get(custom_service_1.CustomService)) }, (r, c) => {
+    exports2.RelatedRecordsRoutes = (0, router_12.controller)({ prefix: "api/v1/related", feature: "svc.custom_modules", create: (get) => new RelatedRecordsController(get(db_service_12.DbService), get(custom_service_1.CustomService)) }, (r, c) => {
       r.get(":kind/:id", { perm: "custom.record.view" }, (req) => c.related((0, router_12.param)(req, "kind"), (0, router_12.param)(req, "id")));
     });
   }
@@ -148398,7 +148465,7 @@ var require_payment_links = __commonJS({
       }
     };
     exports2.PaymentLinksController = PaymentLinksController;
-    exports2.PaymentLinksRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.finance", create: (get) => new PaymentLinksController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.PaymentLinksRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new PaymentLinksController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("invoices/:id/payment-links", { perm: VIEW }, (req) => c.list((0, router_12.param)(req, "id")));
       r.post("invoices/:id/payment-link", { perm: WORK }, (req) => c.create((0, router_12.param)(req, "id"), req.body));
       r.post("payment-links/:id/cancel", { perm: WORK, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id")));
@@ -150148,7 +150215,7 @@ var require_accounting_controller = __commonJS({
       }
     };
     exports2.AccountingController = AccountingController;
-    exports2.AccountingRoutes = (0, router_12.controller)({ prefix: "api/v1/accounting", feature: "module.finance", create: (get) => new AccountingController(get(db_service_12.DbService), get(accounting_service_1.AccountingService), get(jwt_1.JwtService)) }, (r, c) => {
+    exports2.AccountingRoutes = (0, router_12.controller)({ prefix: "api/v1/accounting", feature: "svc.accounting", create: (get) => new AccountingController(get(db_service_12.DbService), get(accounting_service_1.AccountingService), get(jwt_1.JwtService)) }, (r, c) => {
       r.get("", { perm: PERM, minScope: "ORGANIZATION" }, () => c.overview());
       r.put("tally", { perm: PERM, minScope: "ORGANIZATION" }, (req) => c.saveTally(req.body));
       r.post("tally/test", { perm: PERM, minScope: "ORGANIZATION", status: 200 }, () => c.testTally());
@@ -150523,7 +150590,7 @@ var require_expenses_controller = __commonJS({
       }
     };
     exports2.ExpensesController = ExpensesController;
-    exports2.ExpensesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.finance", create: (get) => new ExpensesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.ExpensesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.expenses", create: (get) => new ExpensesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("expense-categories", { perm: WORK }, () => c.listCategories());
       r.post("expense-categories", { perm: WORK }, (req) => c.addCategory(req.body));
       r.patch("expense-categories/:id", { perm: WORK }, (req) => c.archiveCategory((0, router_12.param)(req, "id"), req.body));
@@ -150832,7 +150899,7 @@ var require_invoices_controller = __commonJS({
       }
     };
     exports2.InvoicesController = InvoicesController;
-    exports2.InvoicesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.finance", create: (get) => new InvoicesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.InvoicesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new InvoicesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("billing-profile", { perm: VIEW }, () => c.getProfile());
       r.put("billing-profile", { perm: SETUP }, (req) => c.saveProfile(req.body));
       r.post("invoices", { perm: WORK }, (req) => c.create(req.body));
@@ -152298,7 +152365,7 @@ var require_attendance_controller = __commonJS({
       }
     };
     exports2.AttendanceController = AttendanceController;
-    exports2.AttendanceRoutes = (0, router_12.controller)({ prefix: "api/v1/hr", feature: "module.hrms", create: (get) => new AttendanceController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.AttendanceRoutes = (0, router_12.controller)({ prefix: "api/v1/hr", feature: "svc.hr_attendance", create: (get) => new AttendanceController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("me", {}, (req) => c.mine((0, router_12.query)(req, "month")));
       r.post("me/check-in", { status: 200 }, (req) => c.checkIn(req.body));
       r.post("me/check-out", { status: 200 }, (req) => c.checkOut(req.body));
@@ -152748,7 +152815,7 @@ var require_payroll_controller = __commonJS({
       }
     };
     exports2.PayrollController = PayrollController;
-    exports2.PayrollRoutes = (0, router_12.controller)({ prefix: "api/v1/payroll", feature: "module.hrms", create: (get) => new PayrollController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.PayrollRoutes = (0, router_12.controller)({ prefix: "api/v1/payroll", feature: "svc.hr_payroll", create: (get) => new PayrollController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("settings", { perm: VIEW }, () => c.settings());
       r.put("settings", { perm: MANAGE }, (req) => c.saveSettings(req.body));
       r.get("employees", { perm: MANAGE }, (req) => c.employees((0, router_12.query)(req, "month")));
@@ -152794,7 +152861,7 @@ var require_payroll_controller = __commonJS({
       }
     };
     exports2.MyPayslipsController = MyPayslipsController;
-    exports2.MyPayslipsRoutes = (0, router_12.controller)({ prefix: "api/v1/me/payslips", feature: "module.hrms", create: (get) => new MyPayslipsController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.MyPayslipsRoutes = (0, router_12.controller)({ prefix: "api/v1/me/payslips", feature: "svc.hr_payroll", create: (get) => new MyPayslipsController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", {}, () => c.list());
       r.get(":id", {}, (req) => c.one((0, router_12.param)(req, "id")));
     });
@@ -159305,7 +159372,7 @@ var require_orders_controller = __commonJS({
       }
     };
     exports2.OrdersController = OrdersController;
-    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new OrdersController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.orders", create: (get) => new OrdersController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
       r.get("leads/:id/orders", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
       r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
@@ -159742,7 +159809,7 @@ var require_access2 = __commonJS({
       }
     };
     exports2.AccessController = AccessController;
-    exports2.AccessRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new AccessController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.AccessRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.access", create: (get) => new AccessController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("access", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
       r.get("access.csv", { perm: VIEW, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="access.csv"' } }, (req) => c.csv((0, router_12.query)(req)));
       r.post("access", { perm: WORK }, (req) => c.grant(req.body));
@@ -163791,7 +163858,7 @@ var require_incentives_controller = __commonJS({
       }
     };
     exports2.IncentivesController = IncentivesController;
-    exports2.IncentivesRoutes = (0, router_12.controller)({ prefix: "api/v1/incentives", feature: "module.crm", create: (get) => new IncentivesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.IncentivesRoutes = (0, router_12.controller)({ prefix: "api/v1/incentives", feature: "svc.incentives", create: (get) => new IncentivesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("plans", { perm: MANAGE }, (req) => c.plans((0, router_12.query)(req, "archived")));
       r.get("options", { perm: MANAGE }, () => c.options());
       r.post("plans", { perm: MANAGE }, (req) => c.createPlan(req.body));

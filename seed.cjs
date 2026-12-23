@@ -1998,7 +1998,25 @@ var require_permissions = __commonJS({
       "module.projects": "Projects & timesheets",
       "module.field": "Field sales: visits, beat plans",
       "module.events": "Events, workshops and class videos",
-      "module.partners": "Partners & dealers"
+      "module.partners": "Partners & dealers",
+      // Services inside a module: the owner can switch one off for a customer while the module stays on.
+      "svc.orders": "Sales orders & dispatch",
+      "svc.contracts": "Contracts & e-signature",
+      "svc.processes": "After-sale processes & approvals",
+      "svc.incentives": "Sales incentives",
+      "svc.access": "Course & software access, renewals",
+      "svc.custom_modules": "Custom modules",
+      "svc.invoices": "Invoices, payment links & collections",
+      "svc.expenses": "Expenses",
+      "svc.pnl": "Profit & loss",
+      "svc.accounting": "Accounting sync (Tally, Zoho Books)",
+      "svc.hr_employees": "Employee records",
+      "svc.hr_assets": "Office assets",
+      "svc.hr_attendance": "Attendance & leave",
+      "svc.hr_payroll": "Payroll & payslips",
+      "svc.timesheets": "Timesheets & billing hours",
+      "svc.ai_assistant": "AI assistant",
+      "svc.ai_agents": "AI agents & voice agents"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2008,9 +2026,9 @@ var require_permissions = __commonJS({
       "crm.lead.export": "module.crm",
       "privacy.manage": "module.crm",
       "portal.manage": "module.crm",
-      "ai.manage": "module.ai",
-      "ai.agent.manage": "module.ai",
-      "ai.agent.use": "module.ai",
+      "ai.manage": "svc.ai_assistant",
+      "ai.agent.manage": "svc.ai_agents",
+      "ai.agent.use": "svc.ai_agents",
       "events.manage": "module.events",
       "events.checkin": "module.events",
       "field.work": "module.field",
@@ -2022,48 +2040,48 @@ var require_permissions = __commonJS({
       "crm.customer.merge": "module.crm",
       "crm.product.manage": "module.crm",
       "crm.quote.manage": "module.crm",
-      "crm.order.view": "module.crm",
-      "crm.order.manage": "module.crm",
-      "crm.order.dispatch": "module.crm",
+      "crm.order.view": "svc.orders",
+      "crm.order.manage": "svc.orders",
+      "crm.order.dispatch": "svc.orders",
       "inventory.view": "module.inventory",
       "inventory.manage": "module.inventory",
       "project.view": "module.projects",
       "project.manage": "module.projects",
-      "project.time.log": "module.projects",
-      "project.time.approve": "module.projects",
+      "project.time.log": "svc.timesheets",
+      "project.time.approve": "svc.timesheets",
       "crm.form.manage": "module.crm",
       "crm.call.recording": "module.followups",
       "crm.automation.manage": "module.workflows",
       "crm.campaign.manage": "module.followups",
       "crm.list.manage": "module.crm",
-      "crm.contract.manage": "module.crm",
+      "crm.contract.manage": "svc.contracts",
       "marketing.manage": "module.marketing",
       "crm.booking.manage": "module.crm",
-      "crm.access.view": "module.crm",
-      "crm.access.manage": "module.crm",
-      "hr.employee.view": "module.hrms",
-      "hr.employee.manage": "module.hrms",
-      "hr.sensitive.view": "module.hrms",
-      "hr.asset.manage": "module.hrms",
-      "hr.attendance.view": "module.hrms",
-      "hr.attendance.manage": "module.hrms",
-      "hr.leave.approve": "module.hrms",
-      "hr.leave.manage": "module.hrms",
-      "payroll.view": "module.hrms",
-      "payroll.manage": "module.hrms",
-      "payroll.approve": "module.hrms",
-      "incentive.view": "module.crm",
-      "incentive.manage": "module.crm",
-      "incentive.approve": "module.crm",
+      "crm.access.view": "svc.access",
+      "crm.access.manage": "svc.access",
+      "hr.employee.view": "svc.hr_employees",
+      "hr.employee.manage": "svc.hr_employees",
+      "hr.sensitive.view": "svc.hr_employees",
+      "hr.asset.manage": "svc.hr_assets",
+      "hr.attendance.view": "svc.hr_attendance",
+      "hr.attendance.manage": "svc.hr_attendance",
+      "hr.leave.approve": "svc.hr_attendance",
+      "hr.leave.manage": "svc.hr_attendance",
+      "payroll.view": "svc.hr_payroll",
+      "payroll.manage": "svc.hr_payroll",
+      "payroll.approve": "svc.hr_payroll",
+      "incentive.view": "svc.incentives",
+      "incentive.manage": "svc.incentives",
+      "incentive.approve": "svc.incentives",
       "crm.routing.manage": "module.crm",
       "crm.chatbot.manage": "module.whatsapp",
-      "finance.invoice.view": "module.finance",
-      "finance.invoice.manage": "module.finance",
-      "finance.invoice.issue": "module.finance",
-      "finance.settings": "module.finance",
-      "finance.expense.manage": "module.finance",
-      "finance.pnl.view": "module.finance",
-      "finance.accounting": "module.finance",
+      "finance.invoice.view": "svc.invoices",
+      "finance.invoice.manage": "svc.invoices",
+      "finance.invoice.issue": "svc.invoices",
+      "finance.settings": "svc.invoices",
+      "finance.expense.manage": "svc.expenses",
+      "finance.pnl.view": "svc.pnl",
+      "finance.accounting": "svc.accounting",
       "crm.lead.transfer": "module.crm",
       "support.ticket.view": "module.support",
       "support.ticket.work": "module.support",
@@ -2074,17 +2092,17 @@ var require_permissions = __commonJS({
       "crm.whatsapp.chat": "module.whatsapp",
       "crm.whatsapp.broadcast": "module.whatsapp",
       "integrations.developer": "module.integrations",
-      "process.manage": "module.crm",
-      "process.work": "module.crm",
-      "process.unlock": "module.crm",
-      "process.approve": "module.crm",
-      "process.payment": "module.crm",
+      "process.manage": "svc.processes",
+      "process.work": "svc.processes",
+      "process.unlock": "svc.processes",
+      "process.approve": "svc.processes",
+      "process.payment": "svc.processes",
       "integrations.view": "module.integrations",
       "integrations.manage": "module.integrations",
-      "custom.object.manage": "module.crm",
-      "custom.record.view": "module.crm",
-      "custom.record.edit": "module.crm",
-      "custom.record.delete": "module.crm",
+      "custom.object.manage": "svc.custom_modules",
+      "custom.record.view": "svc.custom_modules",
+      "custom.record.edit": "svc.custom_modules",
+      "custom.record.delete": "svc.custom_modules",
       "partner.view": "module.partners",
       "partner.manage": "module.partners"
     };
@@ -8487,10 +8505,12 @@ var require_licence_modules = __commonJS({
   "packages/shared/dist/licence-modules.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
+    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.SERVICE_MODULE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
     exports2.modulesOn = modulesOn;
+    exports2.servicesOff = servicesOff;
     exports2.normaliseModules = normaliseModules;
     exports2.moduleEntitlements = moduleEntitlements;
+    exports2.withServices = withServices2;
     exports2.cleanModulePrices = cleanModulePrices;
     exports2.cleanModuleTiers = cleanModuleTiers;
     exports2.moduleTierPct = moduleTierPct;
@@ -8498,18 +8518,21 @@ var require_licence_modules = __commonJS({
     exports2.moduleMonthlyPaise = moduleMonthlyPaise;
     exports2.modulesLabel = modulesLabel;
     var permissions_1 = require_permissions();
+    var svc = (key) => ({ key, label: permissions_1.FEATURES[key] });
     exports2.LICENCE_MODULES = [
       {
         key: "sales",
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
+        services: [svc("svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
         description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, incentives, follow-up tasks"
       },
       {
         key: "followups",
         label: "Follow-ups & Calling",
-        features: ["module.followups", "module.telephony", "module.sim_calling", "module.whatsapp"],
+        features: ["module.followups"],
+        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }],
         description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot"
       },
       {
@@ -8527,19 +8550,22 @@ var require_licence_modules = __commonJS({
       {
         key: "finance",
         label: "Accounts & Finance",
-        features: ["module.finance", "module.inventory"],
+        features: ["module.finance"],
+        services: [svc("svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
         description: "Invoices, collections, expenses, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
         label: "HR & Payroll",
         features: ["module.hrms"],
+        services: [svc("svc.hr_employees"), svc("svc.hr_attendance"), svc("svc.hr_payroll"), svc("svc.hr_assets")],
         description: "Employees, attendance, leave, assets, payroll, payslips"
       },
       {
         key: "projects",
         label: "Projects & Timesheet",
         features: ["module.projects"],
+        services: [svc("svc.timesheets")],
         description: "Projects, tasks, milestones, timesheets"
       },
       {
@@ -8563,33 +8589,56 @@ var require_licence_modules = __commonJS({
       {
         key: "automation",
         label: "Automation & Apps",
-        features: ["module.workflows", "module.integrations"],
+        features: ["module.workflows"],
+        services: [{ key: "module.integrations", label: "Apps, webhooks & API" }],
         description: "Workflows, rules & sequences, webhooks & API, apps and marketplace"
       },
       {
         key: "ai",
         label: "AI",
         features: ["module.ai"],
+        services: [svc("svc.ai_assistant"), svc("svc.ai_agents")],
         description: "AI assistant and AI agents"
       }
     ];
     exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES.map((m) => m.key);
-    exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => m.features));
+    exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => [...m.features, ...(m.services ?? []).map((x) => x.key)]));
+    exports2.SERVICE_MODULE = new Map(exports2.LICENCE_MODULES.flatMap((m) => (m.services ?? []).map((x) => [x.key, m.key])));
     function modulesOn(features) {
       const set = new Set(features);
       return exports2.LICENCE_MODULES.filter((m) => m.features.every((f) => set.has(f))).map((m) => m.key);
+    }
+    function servicesOff(features) {
+      const set = new Set(features);
+      const on = new Set(modulesOn(set));
+      return exports2.LICENCE_MODULES.filter((m) => on.has(m.key)).flatMap((m) => (m.services ?? []).filter((x) => !set.has(x.key)).map((x) => x.key));
     }
     function normaliseModules(keys) {
       const set = new Set(keys);
       return exports2.LICENCE_MODULES.filter((m) => m.required || set.has(m.key)).map((m) => m.key);
     }
-    function moduleEntitlements(keys) {
+    function moduleEntitlements(keys, offServices = [], onServices = []) {
       const on = new Set(normaliseModules(keys));
+      const off = new Set(offServices);
+      const optedIn = new Set(onServices);
       const out = /* @__PURE__ */ new Map();
-      for (const m of exports2.LICENCE_MODULES)
+      for (const m of exports2.LICENCE_MODULES) {
         for (const f of m.features)
           out.set(f, (out.get(f) ?? false) || on.has(m.key));
+        for (const x of m.services ?? [])
+          out.set(x.key, (out.get(x.key) ?? false) || on.has(m.key) && (x.optIn ? optedIn.has(x.key) && !off.has(x.key) : !off.has(x.key)));
+      }
       return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
+    }
+    function withServices2(features) {
+      const out = new Set(features);
+      for (const m of exports2.LICENCE_MODULES)
+        if (m.features.every((f) => out.has(f))) {
+          for (const x of m.services ?? [])
+            if (x.key.startsWith("svc.") && !x.optIn)
+              out.add(x.key);
+        }
+      return [...out];
     }
     exports2.MAX_MODULE_PRICE_PAISE = 1e7;
     function cleanModulePrices(raw) {
@@ -9170,7 +9219,7 @@ async function main() {
         aiCreditsPerUser: p.ai,
         recordingRetentionDays: p.recordings ?? 365,
         isPublic: p.code !== "enterprise",
-        features: { create: p.features.map((featureKey) => ({ featureKey })) }
+        features: { create: (0, import_shared2.withServices)(p.features).map((featureKey) => ({ featureKey })) }
       }
     });
   }
