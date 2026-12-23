@@ -15,8 +15,8 @@ export function TenantLines({ tenantId, onChanged }: { tenantId: string; onChang
   useEffect(() => { load(); }, [tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
   const after = async (p: Promise<unknown>) => { await p; await load(); onChanged?.(); };
   return (
-    <div className="mt-4">
-      <h3 className="mb-1 text-base">Business lines</h3>
+    <div className="card m-0">
+      <h2 className="mb-1">Business lines</h2>
       <p className="small muted mt-0">The names this company sees in its business line switcher, e.g. Course or Software. The company&apos;s admins can also change them from their own panel.</p>
       {err && <p className="error">{err}</p>}
       {d && (

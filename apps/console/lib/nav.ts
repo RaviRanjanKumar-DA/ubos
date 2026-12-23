@@ -1,0 +1,85 @@
+/**
+ * Where things are in the Platform Console: the side menu, each page's tabs, and the address of every page.
+ * Pages live after the # (…/console#/settings/payment), so refresh, back, bookmarks and links work the same on the
+ * console's own address and inside the website, without a server route per page.
+ */
+export type PageId =
+  | 'dashboard' | 'visitors' | 'leads' | 'orders' | 'invoices' | 'offers' | 'organizations' | 'licences'
+  | 'pricing' | 'apps' | 'selfhost' | 'settings' | 'profile';
+export type Tab = readonly [key: string, label: string];
+export interface Page { label: string; icon: string; title: string; note: string; tabs?: readonly Tab[] }
+
+export const PAGES: Record<PageId, Page> = {
+  dashboard: { label: 'Dashboard', icon: 'dashboard', title: 'Dashboard', note: 'What needs you today, licence sales and customers.' },
+  visitors: { label: 'Website visitors', icon: 'trend', title: 'Website visitors', note: 'Who visits your website, where they come from and how many become customers.' },
+  leads: {
+    label: 'Sales leads', icon: 'funnel', title: 'Sales leads', note: 'Everyone who started a sign-up on your website. Call the unpaid ones and note what they said.',
+    tabs: [['people', 'Sign-ups'], ['crm', 'Send to your CRM']],
+  },
+  orders: { label: 'Orders & payments', icon: 'finance', title: 'Orders & payments', note: 'Licence and service orders from every organization. Confirm a payment to apply it.' },
+  invoices: { label: 'Invoices', icon: 'receipt', title: 'Invoices', note: 'Tax invoices UBOS issued to customers.' },
+  offers: { label: 'Offers', icon: 'tag', title: 'Offers & special prices', note: 'Discount codes for the website and Billing, and special prices for one customer.' },
+  organizations: { label: 'Organizations', icon: 'tenants', title: 'Organizations', note: 'Every company using UBOS, including your own. Open one to manage it.' },
+  licences: { label: 'Licences & renewals', icon: 'calendar', title: 'Licences & renewals', note: 'Every customer licence with its end date. Follow up on renewals before they lapse.' },
+  pricing: {
+    label: 'Plans & prices', icon: 'list', title: 'Plans & prices', note: 'Create packages, change prices and choose what organizations can buy.',
+    tabs: [['plans', 'Plans'], ['products', 'Products on sale'], ['modules', 'Module prices']],
+  },
+  apps: { label: 'App marketplace', icon: 'board', title: 'App marketplace', note: 'Apps that partners and customers want to list for everyone. Check what they ask for before approving.' },
+  selfhost: { label: 'Self-hosted', icon: 'integrations', title: 'Self-hosted', note: "Licences for customers who run UBOS on their own server, and this server's own licence and version." },
+  settings: {
+    label: 'Settings', icon: 'settings', title: 'Settings', note: 'Each part of your setup has its own tab and its own Save button.',
+    tabs: [['company', 'Company profile'], ['invoicing', 'Invoices & bank'], ['payment', 'Online payment'], ['calling', 'UBOS Calling'], ['signup', 'Signup & trials'], ['reminders', 'Reminders'], ['encryption', 'Encryption key']],
+  },
+  profile: {
+    label: 'My profile', icon: 'hr', title: 'My profile', note: 'Your own sign-in to this console.',
+    tabs: [['account', 'Account'], ['security', 'Password & 2FA'], ['devices', 'Devices']],
+  },
+};
+
+/** The side menu, one group per kind of work. My profile opens from the name button instead. */
+export const GROUPS: { title: string; pages: PageId[] }[] = [
+  { title: 'Overview', pages: ['dashboard', 'visitors'] },
+  { title: 'Customers', pages: ['organizations', 'licences'] },
+  { title: 'Sales & billing', pages: ['leads', 'orders', 'invoices', 'offers'] },
+  { title: 'Product', pages: ['pricing', 'apps', 'selfhost'] },
+  { title: 'System', pages: ['settings'] },
+];
+
+/** Tabs of one organization's page (#/organizations/<id>/<tab>). */
+export const CUSTOMER_TABS: readonly Tab[] = [
+  ['overview', 'Overview'], ['details', 'Company & contact'], ['modules', 'Modules'], ['calling', 'Calling'], ['lines', 'Business lines'], ['billing', 'Orders & invoices'],
+];
+
+export interface Route { page: PageId; id: string | null; tab: string | null }
+
+const known = (tabs: readonly Tab[] | undefined, tab: string | undefined) => (tabs ? (tabs.find(([k]) => k === tab) ?? tabs[0])[0] : null);
+const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return ''; } };
+
+/** "#/settings/payment" → that page and tab; anything unknown falls back to the Dashboard or the page's first tab. */
+export function parseRoute(hash: string): Route {
+  const [page, a, b] = hash.replace(/^#?\/?/, '').split('/').map(decode);
+  if (!Object.hasOwn(PAGES, page)) return { page: 'dashboard', id: null, tab: null };
+  const p = page as PageId;
+  if (p === 'organizations') return a ? { page: p, id: a, tab: known(CUSTOMER_TABS, b) } : { page: p, id: null, tab: null };
+  return { page: p, id: null, tab: known(PAGES[p].tabs, a) };
+}
+
+export const pageHref = (page: PageId, tab?: string) => `#/${page}${tab ? `/${tab}` : ''}`;
+export const customerHref = (id: string, tab?: string) => `#/organizations/${encodeURIComponent(id)}${tab ? `/${tab}` : ''}`;
+
+export interface JumpHit { href: string; label: string; icon: string; group: string; note?: string }
+/** Quick search (Ctrl+K): organizations first, then pages and their tabs. Every word typed must match. */
+export function jumpHits(text: string, orgs: { id: string; name: string; slug: string }[], max = 8): JumpHit[] {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const match = (s: string) => words.every((w) => s.toLowerCase().includes(w));
+  const pages = (Object.keys(PAGES) as PageId[]).flatMap((k): JumpHit[] => {
+    const p = PAGES[k];
+    return [
+      { href: pageHref(k), label: p.label, icon: p.icon, group: 'Pages' },
+      ...(words.length ? (p.tabs ?? []).map(([t, l]) => ({ href: pageHref(k, t), label: l, icon: p.icon, group: 'Pages', note: p.label })) : []),
+    ];
+  }).filter((h) => match(`${h.label} ${h.note ?? ''}`));
+  const found = words.length ? orgs.filter((o) => match(`${o.name} ${o.slug}`)).map((o) => ({ href: customerHref(o.id), label: o.name, icon: 'tenants', group: 'Organizations', note: o.slug })) : [];
+  return [...found.slice(0, max), ...pages.slice(0, words.length ? max : pages.length)];
+}

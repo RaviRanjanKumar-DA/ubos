@@ -14,7 +14,7 @@ interface Inbox {
  * Run UBOS's own sales in UBOS: pick your company's organization and business line, and every website sign-up also
  * becomes a lead in that CRM (calls, WhatsApp, follow-ups, pipeline, reports), with a button for the older ones.
  */
-export function SalesInbox({ onSynced }: { onSynced: () => void }) {
+export function SalesInbox() {
   const [d, setD] = useState<Inbox | null>(null);
   const [f, setF] = useState({ tenantId: '', workspaceId: '' });
   const [busy, setBusy] = useState(false);
@@ -37,15 +37,14 @@ export function SalesInbox({ onSynced }: { onSynced: () => void }) {
       const r = await platformApi<Inbox & { tried: number; added: number }>('/platform/v1/sales-inbox/sync', { method: 'POST' });
       show(r);
       setMsg({ kind: r.added === r.tried ? 'notice' : 'error', text: `${r.added} of ${r.tried} sign-ups added to your CRM.${r.added < r.tried ? ' The rest have no mobile number while your CRM uses mobile as the Lead ID (see the note below).' : ''}` });
-      onSynced();
     } catch (x) { fail(x); } finally { setBusy(false); }
   };
 
   const org = d?.tenants.find((t) => t.id === f.tenantId);
   const saved = d?.tenants.find((t) => t.id === d.tenantId);
   return (
-    <Card title="Your own CRM for these leads" className="mb-3">
-      <p className="small muted mt-0">Run UBOS sales in UBOS: choose your company&apos;s organization and the business line for UBOS sales. Everyone who asks for a sign-up code or starts a trial on the website then also becomes a lead there, with assignment, calls, WhatsApp, follow-ups and reports. No organization yet? Use <b>Onboard company</b> on the Organizations tab first (for example &quot;UBOS&quot; with a business line &quot;UBOS Sales&quot;).</p>
+    <Card title="Your own CRM for these leads">
+      <p className="small muted mt-0">Run UBOS sales in UBOS: choose your company&apos;s organization and the business line for UBOS sales. Everyone who asks for a sign-up code or starts a trial on the website then also becomes a lead there, with assignment, calls, WhatsApp, follow-ups and reports. No organization yet? Use <b>Onboard company</b> on the Organizations page first (for example &quot;UBOS&quot; with a business line &quot;UBOS Sales&quot;).</p>
       <Message kind={msg?.kind}>{msg?.text}</Message>
       {d && (
         <form className="flex flex-wrap items-end gap-3" onSubmit={save}>

@@ -36,7 +36,7 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
   const toggle = (m: LicenceModule) => { if (!m.required) setPick((p) => (p.includes(m.key) ? p.filter((k) => k !== m.key) : [...p, m.key])); };
   const toggleService = (key: string) => setOff((o) => (o.includes(key) ? o.filter((k) => k !== key) : [...o, key]));
 
-  if (!d) return <div className="mt-4"><h3 className="mb-1 text-base">Modules</h3><Message kind={msg?.kind}>{msg?.text}</Message></div>;
+  if (!d) return <div className="card m-0"><h2 className="mb-1">Modules</h2><Message kind={msg?.kind}>{msg?.text}</Message></div>;
   const chosen = normaliseModules(pick);
   // Services count only inside modules that are ticked.
   const offNow = LICENCE_MODULES.filter((m) => chosen.includes(m.key)).flatMap((m) => (m.services ?? []).map((x) => x.key)).filter((k) => off.includes(k)).sort();
@@ -46,8 +46,8 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
   const price = q.monthlyPaise;
   const noPrices = !Object.keys(d.prices).length;
   return (
-    <div className="mt-4">
-      <h3 className="mb-1 text-base">Modules {d.custom ? <Badge tone="warn">Custom</Badge> : <Badge tone="grey">As per plan</Badge>}</h3>
+    <div className="card m-0">
+      <h2 className="mb-1">Modules {d.custom ? <Badge tone="warn">Custom</Badge> : <Badge tone="grey">As per plan</Badge>}</h2>
       <p className="small muted mt-0">Tick what this company bought, and inside each module the services they get. Anything unticked disappears from their menu and is blocked on the server. Leads &amp; Sales is always on.</p>
       <div className="grid gap-2 md:grid-cols-2">
         {LICENCE_MODULES.map((m) => (

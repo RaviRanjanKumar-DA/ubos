@@ -26,8 +26,8 @@ export function TenantCalling({ tenantId }: { tenantId: string }) {
     setBusy(false);
   };
   return (
-    <form className="mt-4" onSubmit={save}>
-      <h3 className="mb-1 text-base">UBOS Calling {d && <Badge tone={d.isEnabled ? 'ok' : 'grey'}>{d.isEnabled ? 'On' : 'Off'}</Badge>}</h3>
+    <form className="card m-0" onSubmit={save}>
+      <h2 className="mb-1">UBOS Calling {d && <Badge tone={d.isEnabled ? 'ok' : 'grey'}>{d.isEnabled ? 'On' : 'Off'}</Badge>}</h2>
       <p className="small muted mt-0">Let this company call through your CallerDesk account. If they connect their own calling account, that one is used instead. Needs cloud calling in their licence.</p>
       {d && d.account !== 'on' && <Message kind="error">{d.account === 'off' ? 'Your CallerDesk account is switched off in Settings → UBOS Calling.' : 'First save your CallerDesk auth code in Settings → UBOS Calling.'}</Message>}
       {d && <>

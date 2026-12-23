@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Message } from '@ubos/ui/kit';
+import { customerHref } from '../lib/nav';
 import { istDate } from '../lib/owner';
 import { invoiceUrl } from '../lib/paths';
 
@@ -33,7 +34,7 @@ export function Invoices() {
                 <tr key={r.id}>
                   <td><b>{r.number}</b></td>
                   <td>{istDate(r.issuedAt)}</td>
-                  <td>{r.tenant?.name ?? '—'}</td>
+                  <td>{r.tenant ? <a href={customerHref(r.tenant.id)}>{r.tenant.name}</a> : '—'}</td>
                   <td className="text-right tabular-nums">{rupees(r.gstPaise)}</td>
                   <td className="text-right tabular-nums">{rupees(r.totalPaise)}</td>
                   <td><Badge tone={r.status === 'paid' ? 'ok' : r.status === 'void' ? 'grey' : 'warn'}>{r.status}</Badge></td>

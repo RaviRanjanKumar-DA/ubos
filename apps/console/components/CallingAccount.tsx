@@ -28,7 +28,7 @@ export function CallingAccount() {
   const copy = () => navigator.clipboard?.writeText(a!.webhookUrl!).then(() => setMsg({ kind: 'notice', text: 'Webhook address copied.' }));
 
   return (
-    <div className="card mt-4 max-w-[760px]">
+    <div className="card">
       <h2>UBOS Calling (your CallerDesk account) {a?.configured && <Badge tone={a.isActive ? 'ok' : 'grey'}>{a.isActive ? 'On' : 'Off'}</Badge>}</h2>
       <p className="small muted -mt-1">Customers you choose call through your CallerDesk partner account, without an account of their own. Switch it on per customer in their profile. They never see your auth code. CallerDesk charges these calls to you.</p>
       {a && (

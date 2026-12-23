@@ -5,7 +5,7 @@ import {
   Grid2x2, GripVertical, History, IdCard, LayoutDashboard, LayoutGrid, Link2, List,
   ListChecks, Lock, LockOpen, LogOut, Mail, MapPin, Megaphone, Menu,
   MessageSquare, MessagesSquare, Network, Pencil, Phone, Play, Plus, Receipt,
-  RefreshCw, Search, ShieldCheck, Smartphone, Sparkles, Star, Sun, Tag,
+  RefreshCw, Search, Settings, ShieldCheck, Smartphone, Sparkles, Star, Sun, Tag,
   Trash2, TrendingUp, Upload, Users, Wallet, X, Zap,
 } from 'lucide-react';
 
@@ -69,6 +69,7 @@ const ICONS = {
   code: Code,
   history: History,
   receipt: Receipt,
+  settings: Settings,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
