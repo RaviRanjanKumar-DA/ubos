@@ -61,12 +61,12 @@ class LoginActivity : Activity() {
         // Brand area on top, the sign-in sheet below (like the reference design).
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#2A1775"), Ui.brand))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0A3A30"), Ui.brand))
             setPadding(dp(24), dp(48), dp(24), dp(56))
         }
         hero.addView(label("U", 30f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = round(Color.parseColor("#33FFFFFF"), 18) }, LinearLayout.LayoutParams(dp(64), dp(64)))
         hero.addView(gap(label("UBOS", 28f, Color.WHITE, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.08f }, 12))
-        hero.addView(gap(label("Leads, calls and follow-ups in one place", 14f, Color.parseColor("#DDD5FF")).apply { gravity = Gravity.CENTER }, 4))
+        hero.addView(gap(label("Leads, calls and follow-ups in one place", 14f, Color.parseColor("#D5E8E1")).apply { gravity = Gravity.CENTER }, 4))
         root.addView(hero)
         sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -113,7 +113,7 @@ class LoginActivity : Activity() {
         orgBox.setOnFocusChangeListener { _, has -> if (!has) loadMethods(orgBox.text.toString(), serverBox.text.toString()) }
 
         // +91 and the mobile number
-        val phoneRow = row().apply { background = round(Color.WHITE, 28, Color.parseColor("#D6D2E4")); setPadding(dp(18), 0, dp(12), 0) }
+        val phoneRow = row().apply { background = round(Color.WHITE, 28, Ui.line); setPadding(dp(18), 0, dp(12), 0) }
         phoneRow.addView(label("+91", 17f, Ui.ink, true).apply { setPadding(0, 0, dp(12), 0) })
         val phone = EditText(this).apply { hint = "Enter phone number"; inputType = InputType.TYPE_CLASS_PHONE; background = null; textSize = 17f; setTextColor(Ui.ink); setHintTextColor(Ui.muted); setText(store.phone) }
         phoneRow.addView(phone, LinearLayout.LayoutParams(0, dp(56), 1f))

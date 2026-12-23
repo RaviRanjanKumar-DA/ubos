@@ -50,6 +50,11 @@ Open this folder in Android Studio, or build from a terminal:
 GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every pull request that touches this folder
 and attaches it to the run as `ubos-phone-app-debug`.
 
+### Pictures of the app
+
+Actions → Android app → *Run workflow* also signs the app in on a virtual phone with sample data, opens every screen and
+keeps a picture of each (`ubos-phone-app-screens`). It fails if the app crashes. Script: `scripts/android-screens.py`.
+
 ### Release APK
 
 Every push that touches this folder also builds the release app. With these two GitHub repository secrets it is signed
