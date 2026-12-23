@@ -1,1 +1,1 @@
-Built from 5bad326085a72280d12bd1c440f0f5ea98f6b7cd — do not edit; see docs/DEPLOY_CPANEL.md on main.
+Built from 39537808da56db6de6ae606a8197c839407dd9dd — do not edit; see docs/DEPLOY_CPANEL.md on main.
