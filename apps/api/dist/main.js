@@ -140354,6 +140354,190 @@ var require_chat_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/calling/push.js
+var require_push = __commonJS({
+  "apps/api/dist/modules/calling/push.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PushSender = exports2.PushError = void 0;
+    exports2.pushClientConfig = pushClientConfig;
+    exports2.phoneNotices = phoneNotices;
+    exports2.googleToken = googleToken;
+    var jsonwebtoken_1 = __importDefault(require_jsonwebtoken());
+    var env_12 = require_env();
+    var logger_12 = require_logger();
+    var crypto_12 = require_crypto();
+    var SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
+    var TOKEN_URL = "https://oauth2.googleapis.com/token";
+    var NOTICE_WINDOW_MS = 10 * 6e4;
+    var DIAL_WINDOW_MS = 2 * 6e4;
+    var PAUSE_MS = 6e4;
+    var AT_ONCE = 20;
+    var DEAD_ADDRESS = ["UNREGISTERED", "SENDER_ID_MISMATCH", "INVALID_ARGUMENT"];
+    async function pushClientConfig(p) {
+      const a = await p.platformPushAccount.findUnique({ where: { id: "default" } });
+      return a?.isActive ? { projectId: a.projectId, senderId: a.senderId, appId: a.appId, apiKey: a.apiKey } : null;
+    }
+    async function phoneNotices(tx, userId) {
+      const web = (process.env.WEB_ORIGIN ?? "").split(",")[0].replace(/\/+$/, "");
+      const rows = await tx.notification.findMany({ where: { userId, readAt: null, createdAt: { gt: new Date(Date.now() - 864e5) } }, orderBy: { createdAt: "desc" }, take: 30 });
+      return rows.reverse().map((n) => ({
+        id: n.id,
+        type: n.type,
+        title: n.title,
+        body: n.body?.slice(0, 500) ?? null,
+        createdAt: n.createdAt,
+        leadId: n.link?.match(/^\/app\/leads\/([0-9a-f-]{36})(?:[?#]|$)/)?.[1] ?? null,
+        url: web && n.link?.startsWith("/") ? web + n.link : null
+      }));
+    }
+    var PushError = class extends Error {
+      status;
+      code;
+      constructor(status, code, message) {
+        super(message);
+        this.status = status;
+        this.code = code;
+      }
+    };
+    exports2.PushError = PushError;
+    async function answer(res) {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        return {};
+      }
+    }
+    async function googleToken(sa, apiBase) {
+      let assertion;
+      try {
+        assertion = jsonwebtoken_1.default.sign({ scope: SCOPE }, sa.private_key, { algorithm: "RS256", issuer: sa.client_email, audience: TOKEN_URL, expiresIn: 3600 });
+      } catch {
+        throw new PushError(400, "BAD_KEY", "The private key in the service account file is not valid");
+      }
+      const res = await fetch(apiBase && (0, env_12.isDevMode)() ? `${apiBase}/token` : TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        signal: AbortSignal.timeout(1e4),
+        body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
+      });
+      const j = await answer(res);
+      if (!res.ok || typeof j.access_token !== "string")
+        throw new PushError(res.status, "SIGN_IN_REFUSED", `Google did not accept the service account (${String(j.error_description ?? j.error ?? res.status).slice(0, 200)})`);
+      return { token: j.access_token, expiresAt: Date.now() + (Number(j.expires_in) || 3600) * 1e3 };
+    }
+    async function wake(a, access, pushToken, kind) {
+      const base = a.apiBase && (0, env_12.isDevMode)() ? a.apiBase : "https://fcm.googleapis.com";
+      const res = await fetch(`${base}/v1/projects/${encodeURIComponent(a.projectId)}/messages:send`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(1e4),
+        body: JSON.stringify({ message: { token: pushToken, data: { kind }, android: { priority: "HIGH", ttl: kind === "dial" ? "120s" : "3600s", collapse_key: kind } } })
+      });
+      if (res.ok)
+        return;
+      const e = (await answer(res)).error ?? {};
+      throw new PushError(res.status, e.details?.find((x) => x.errorCode)?.errorCode ?? e.status ?? "FAILED", String(e.message ?? `Google answered ${res.status}`).slice(0, 300));
+    }
+    var PushSender = class {
+      db;
+      log = new logger_12.Logger("Push");
+      timer = null;
+      busy = false;
+      pausedUntil = 0;
+      session = null;
+      constructor(db) {
+        this.db = db;
+      }
+      onModuleInit() {
+        this.timer = setInterval(() => void this.tick(), Number(process.env.PUSH_TICK_MS ?? 3e3));
+      }
+      onModuleDestroy() {
+        if (this.timer)
+          clearInterval(this.timer);
+      }
+      async tick() {
+        if (this.busy)
+          return;
+        this.busy = true;
+        try {
+          const a = await this.db.platform.platformPushAccount.findUnique({ where: { id: "default" } });
+          if (!a?.isActive)
+            return;
+          const key = `${a.projectId}:${a.updatedAt.getTime()}`;
+          if (this.session?.key !== key) {
+            this.session = null;
+            this.pausedUntil = 0;
+          }
+          if (Date.now() < this.pausedUntil)
+            return;
+          const waiting = await this.waiting();
+          if (!waiting.length)
+            return;
+          try {
+            if (!this.session || this.session.expiresAt < Date.now() + 6e4)
+              this.session = { key, ...await googleToken(JSON.parse((0, crypto_12.decrypt)(a.serviceAccountEnc)), a.apiBase) };
+            const access = this.session.token;
+            for (let i = 0; i < waiting.length; i += AT_ONCE) {
+              const done = await Promise.allSettled(waiting.slice(i, i + AT_ONCE).map((w) => this.one(a, access, w)));
+              const bad = done.find((r) => r.status === "rejected");
+              if (bad)
+                throw bad.reason;
+            }
+            await this.db.platform.platformPushAccount.updateMany({ where: { id: "default" }, data: { lastSentAt: /* @__PURE__ */ new Date(), lastError: null, lastErrorAt: null } });
+          } catch (e) {
+            this.pausedUntil = Date.now() + PAUSE_MS;
+            this.session = null;
+            const why = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+            this.log.warn(`Not sent: ${why}`);
+            await this.db.platform.platformPushAccount.updateMany({ where: { id: "default" }, data: { lastError: why, lastErrorAt: /* @__PURE__ */ new Date() } });
+          }
+        } catch (e) {
+          this.log.error(e instanceof Error ? e.message : e);
+        } finally {
+          this.busy = false;
+        }
+      }
+      async one(a, access, w) {
+        try {
+          await wake(a, access, w.pushToken, w.kind);
+        } catch (e) {
+          if (!(e instanceof PushError) || !DEAD_ADDRESS.includes(e.code))
+            throw e;
+          await this.db.platform.device.updateMany({ where: { id: w.deviceId, pushToken: w.pushToken }, data: { pushToken: null } });
+        }
+        const data = { pushedAt: /* @__PURE__ */ new Date() };
+        if (w.kind === "dial")
+          await this.db.platform.dialRequest.updateMany({ where: { id: { in: w.ids } }, data });
+        else
+          await this.db.platform.notification.updateMany({ where: { id: { in: w.ids } }, data });
+      }
+      /** One entry per phone and kind, calls to dial first. */
+      async waiting() {
+        const p = this.db.platform;
+        const [dials, notices] = await Promise.all([
+          p.$queryRaw`
+        SELECT d."id" AS "deviceId", d."pushToken", array_agg(r."id") AS ids FROM "DialRequest" r
+        JOIN "Device" d ON d."tenantId" = r."tenantId" AND d."userId" = r."userId" AND d."revokedAt" IS NULL AND d."pushToken" IS NOT NULL
+        WHERE r."pushedAt" IS NULL AND r."status" = 'pending' AND r."createdAt" > ${new Date(Date.now() - DIAL_WINDOW_MS)}
+        GROUP BY d."id", d."pushToken"`,
+          p.$queryRaw`
+        SELECT d."id" AS "deviceId", d."pushToken", array_agg(n."id") AS ids FROM "Notification" n
+        JOIN "Device" d ON d."tenantId" = n."tenantId" AND d."userId" = n."userId" AND d."revokedAt" IS NULL AND d."pushToken" IS NOT NULL
+        WHERE n."pushedAt" IS NULL AND n."readAt" IS NULL AND n."createdAt" > ${new Date(Date.now() - NOTICE_WINDOW_MS)}
+        GROUP BY d."id", d."pushToken"`
+        ]);
+        return [...dials.map((w) => ({ ...w, kind: "dial" })), ...notices.map((w) => ({ ...w, kind: "notice" }))];
+      }
+    };
+    exports2.PushSender = PushSender;
+  }
+});
+
 // apps/api/dist/modules/calling/mobile.controller.js
 var require_mobile_controller = __commonJS({
   "apps/api/dist/modules/calling/mobile.controller.js"(exports2) {
@@ -140377,6 +140561,7 @@ var require_mobile_controller = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
     var mobile_crm_1 = require_mobile_crm();
+    var push_1 = require_push();
     var shared_1 = require_dist();
     var router_12 = require_router2();
     var Pair = zod_1.z.object({ org: zod_1.z.string().trim().min(2).max(60), code: zod_1.z.string().regex(/^\d{6}$/), deviceName: zod_1.z.string().trim().min(1).max(60), platform: zod_1.z.enum(["android", "ios"]).default("android"), appVersion: zod_1.z.string().max(20).optional() });
@@ -140408,6 +140593,8 @@ var require_mobile_controller = __commonJS({
     });
     var Batch = zod_1.z.object({ calls: zod_1.z.array(CallIn).min(1).max(100), pending: zod_1.z.number().int().min(0).max(1e5).optional() });
     var Reconcile = zod_1.z.object({ since: zod_1.z.coerce.date(), externalIds: zod_1.z.array(zod_1.z.string().max(120)).max(5e3) });
+    var PushToken = zod_1.z.object({ token: zod_1.z.string().trim().min(20).max(4096).nullable() });
+    var NoticesRead = zod_1.z.object({ ids: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(100) });
     var MAX_RECORDING = 50 * 1024 * 1024;
     var MobileController = class {
       db;
@@ -140467,14 +140654,14 @@ var require_mobile_controller = __commonJS({
       /** Sign out on the phone: the device token stops working at once (same as revoking it on the web). */
       unpair(authz) {
         return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
-          await tx.device.update({ where: { id: d.id }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+          await tx.device.update({ where: { id: d.id }, data: { revokedAt: /* @__PURE__ */ new Date(), pushToken: null } });
           await this.db.audit(tx, { actorType: "tenant_user", actorId: d.userId, entity: "device", entityId: d.id, action: "device.revoked", newValue: { by: "phone" } });
           return { ok: true };
         }));
       }
       /** One active phone per person: a new phone retires the old one. */
       async issueDevice(tx, t, user, input, via) {
-        await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+        await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), pushToken: null } });
         const token = `dev_${(0, crypto_2.randomToken)(32).replace(/[^A-Za-z0-9]/g, "")}`;
         const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: (0, crypto_2.sha256)(token), lastSeenAt: /* @__PURE__ */ new Date() } });
         await this.db.audit(tx, { actorType: "tenant_user", actorId: user.id, entity: "device", entityId: d.id, action: "device.paired", newValue: { name: d.name, platform: d.platform, via } });
@@ -140482,71 +140669,94 @@ var require_mobile_controller = __commonJS({
       }
       /** My leads (open), today's follow-ups and tasks, call outcomes and scripts, and phone calls requested from the web. */
       sync(authz, since) {
-        return this.withDevice(authz, async (d) => this.db.tenant(async (tx) => {
-          const now = /* @__PURE__ */ new Date();
-          const covering = (await tx.userCover.findMany({ where: { coverUserId: d.userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })).map((c) => c.userId);
-          const openStages = (await tx.leadStage.findMany({ where: { isWon: false, isLost: false }, select: { id: true } })).map((s) => s.id);
-          const changedSince = since ? new Date(since) : null;
-          const leads = await tx.lead.findMany({
-            where: {
-              stageId: { in: openStages },
-              OR: [{ ownerId: { in: [d.userId, ...covering] } }, { teamMembers: { some: { userId: d.userId, removedAt: null } } }],
-              ...changedSince && !Number.isNaN(changedSince.getTime()) ? { updatedAt: { gt: changedSince } } : {}
-            },
-            include: { customer: true },
-            orderBy: [{ nextFollowUpAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
-            take: 1e3
+        return this.withDevice(authz, async (d) => {
+          const pushConfig = await (0, push_1.pushClientConfig)(this.db.platform);
+          return this.db.tenant(async (tx) => {
+            const now = /* @__PURE__ */ new Date();
+            const covering = (await tx.userCover.findMany({ where: { coverUserId: d.userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })).map((c) => c.userId);
+            const openStages = (await tx.leadStage.findMany({ where: { isWon: false, isLost: false }, select: { id: true } })).map((s) => s.id);
+            const changedSince = since ? new Date(since) : null;
+            const leads = await tx.lead.findMany({
+              where: {
+                stageId: { in: openStages },
+                OR: [{ ownerId: { in: [d.userId, ...covering] } }, { teamMembers: { some: { userId: d.userId, removedAt: null } } }],
+                ...changedSince && !Number.isNaN(changedSince.getTime()) ? { updatedAt: { gt: changedSince } } : {}
+              },
+              include: { customer: true },
+              orderBy: [{ nextFollowUpAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
+              take: 1e3
+            });
+            const fa = await (0, field_access_1.fieldAccess)(tx);
+            const wsIds = [...new Set(leads.map((l) => l.workspaceId))];
+            const [dispositions, scripts, followUps, tasks, dials, settings, stages] = await Promise.all([
+              tx.workspaceOption.findMany({ where: { kind: "call_disposition", isArchived: false, workspaceId: { in: wsIds } }, orderBy: { position: "asc" } }),
+              tx.callScript.findMany({ where: { isArchived: false, workspaceId: { in: wsIds } } }),
+              tx.followUp.findMany({ where: { userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 864e5) } }, orderBy: { dueAt: "asc" }, take: 300 }),
+              tx.task.findMany({ where: { assigneeId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 864e5) } }, orderBy: { dueAt: "asc" }, take: 300 }),
+              tx.dialRequest.findMany({ where: { userId: d.userId, status: "pending", createdAt: { gt: new Date(now.getTime() - 10 * 6e4) } }, orderBy: { createdAt: "asc" } }),
+              tx.organizationSetting.findFirst(),
+              tx.leadStage.findMany({ where: { id: { in: [...new Set(leads.map((l) => l.stageId))] } }, select: { id: true, name: true } })
+            ]);
+            await tx.dialRequest.updateMany({ where: { id: { in: dials.map((x) => x.id) } }, data: { status: "picked", pickedAt: now } });
+            const device = await tx.device.update({ where: { id: d.id }, data: { lastSyncAt: now, lastSeenAt: now } });
+            const chat = await (0, chat_controller_1.chatUnread)(tx);
+            return {
+              serverTime: now,
+              push: pushConfig,
+              pushReady: !!device.pushToken,
+              notices: await (0, push_1.phoneNotices)(tx, d.userId),
+              chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? "").replace(/\/+$/, "")}/app/chat` },
+              dispositionRequired: !!settings?.dispositionRequired,
+              // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
+              captureUnknown: !!settings?.unknownCallerWorkspaceId,
+              leads: leads.map((l) => ({
+                id: l.id,
+                workspaceId: l.workspaceId,
+                name: l.customer.name,
+                customerCode: l.customer.code,
+                // The number the phone dials; the app shows only phoneDisplay (masked when the person's role hides numbers).
+                dialNumber: l.customer.mobile,
+                phoneDisplay: (0, field_access_1.contact)(fa, "mobile", l.customer.mobile),
+                stage: stages.find((s) => s.id === l.stageId)?.name ?? null,
+                status: l.status,
+                nextFollowUpAt: l.nextFollowUpAt,
+                lastDisposition: l.lastDisposition,
+                updatedAt: l.updatedAt,
+                stageId: l.stageId,
+                pipelineId: l.pipelineId,
+                city: l.customer.city,
+                source: l.source,
+                createdAt: l.createdAt,
+                lastActivityAt: l.lastActivityAt,
+                score: l.score
+              })),
+              // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
+              ...await (0, mobile_crm_1.mobileMeta)(tx),
+              followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
+              tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
+              dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
+              scripts: scripts.map((s) => ({ workspaceId: s.workspaceId, stageId: s.stageId, title: s.title, body: s.body })),
+              dial: dials.map((x) => ({ id: x.id, leadId: x.leadId, number: x.phone, requestedAt: x.createdAt }))
+            };
           });
-          const fa = await (0, field_access_1.fieldAccess)(tx);
-          const wsIds = [...new Set(leads.map((l) => l.workspaceId))];
-          const [dispositions, scripts, followUps, tasks, dials, settings, stages] = await Promise.all([
-            tx.workspaceOption.findMany({ where: { kind: "call_disposition", isArchived: false, workspaceId: { in: wsIds } }, orderBy: { position: "asc" } }),
-            tx.callScript.findMany({ where: { isArchived: false, workspaceId: { in: wsIds } } }),
-            tx.followUp.findMany({ where: { userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 864e5) } }, orderBy: { dueAt: "asc" }, take: 300 }),
-            tx.task.findMany({ where: { assigneeId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 864e5) } }, orderBy: { dueAt: "asc" }, take: 300 }),
-            tx.dialRequest.findMany({ where: { userId: d.userId, status: "pending", createdAt: { gt: new Date(now.getTime() - 10 * 6e4) } }, orderBy: { createdAt: "asc" } }),
-            tx.organizationSetting.findFirst(),
-            tx.leadStage.findMany({ where: { id: { in: [...new Set(leads.map((l) => l.stageId))] } }, select: { id: true, name: true } })
-          ]);
-          await tx.dialRequest.updateMany({ where: { id: { in: dials.map((x) => x.id) } }, data: { status: "picked", pickedAt: now } });
-          await tx.device.update({ where: { id: d.id }, data: { lastSyncAt: now, lastSeenAt: now } });
-          const chat = await (0, chat_controller_1.chatUnread)(tx);
-          return {
-            serverTime: now,
-            chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? "").replace(/\/+$/, "")}/app/chat` },
-            dispositionRequired: !!settings?.dispositionRequired,
-            // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
-            captureUnknown: !!settings?.unknownCallerWorkspaceId,
-            leads: leads.map((l) => ({
-              id: l.id,
-              workspaceId: l.workspaceId,
-              name: l.customer.name,
-              customerCode: l.customer.code,
-              // The number the phone dials; the app shows only phoneDisplay (masked when the person's role hides numbers).
-              dialNumber: l.customer.mobile,
-              phoneDisplay: (0, field_access_1.contact)(fa, "mobile", l.customer.mobile),
-              stage: stages.find((s) => s.id === l.stageId)?.name ?? null,
-              status: l.status,
-              nextFollowUpAt: l.nextFollowUpAt,
-              lastDisposition: l.lastDisposition,
-              updatedAt: l.updatedAt,
-              stageId: l.stageId,
-              pipelineId: l.pipelineId,
-              city: l.customer.city,
-              source: l.source,
-              createdAt: l.createdAt,
-              lastActivityAt: l.lastActivityAt,
-              score: l.score
-            })),
-            // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
-            ...await (0, mobile_crm_1.mobileMeta)(tx),
-            followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
-            tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
-            dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
-            scripts: scripts.map((s) => ({ workspaceId: s.workspaceId, stageId: s.stageId, title: s.title, body: s.body })),
-            dial: dials.map((x) => ({ id: x.id, leadId: x.leadId, number: x.phone, requestedAt: x.createdAt }))
-          };
-        }));
+        });
+      }
+      /** The phone's Firebase address, so UBOS can wake it at once. null: stop waking this phone. */
+      pushToken(authz, body) {
+        const { token } = (0, errors_12.parse)(PushToken, body);
+        return this.withDevice(authz, async (d) => {
+          if (token)
+            await this.db.platform.device.updateMany({ where: { pushToken: token, id: { not: d.id } }, data: { pushToken: null } });
+          await this.db.tenant((tx) => tx.device.update({ where: { id: d.id }, data: { pushToken: token } }));
+          return { ok: true };
+        });
+      }
+      /** Notifications opened on the phone are read on the website too. */
+      noticesRead(authz, body) {
+        const { ids } = (0, errors_12.parse)(NoticesRead, body);
+        return this.withDevice(authz, (d) => this.db.tenant(async (tx) => ({
+          read: (await tx.notification.updateMany({ where: { id: { in: ids }, userId: d.userId, readAt: null }, data: { readAt: /* @__PURE__ */ new Date() } })).count
+        })));
       }
       calls(authz, body) {
         const input = (0, errors_12.parse)(Batch, body);
@@ -140657,6 +140867,8 @@ var require_mobile_controller = __commonJS({
       r.post("pair/app", { status: 200 }, (req) => c.pairApp(req.body, req.ip));
       r.post("unpair", { status: 200 }, (req) => c.unpair((0, router_12.header)(req, "authorization")));
       r.get("sync", {}, (req) => c.sync((0, router_12.header)(req, "authorization"), (0, router_12.query)(req, "since")));
+      r.post("push-token", { status: 200 }, (req) => c.pushToken((0, router_12.header)(req, "authorization"), req.body));
+      r.post("notices/read", { status: 200 }, (req) => c.noticesRead((0, router_12.header)(req, "authorization"), req.body));
       r.post("calls", { status: 200 }, (req) => c.calls((0, router_12.header)(req, "authorization"), req.body));
       r.post("calls/reconcile", { status: 200 }, (req) => c.reconcile((0, router_12.header)(req, "authorization"), req.body));
       r.get("calls/:externalId/recording", {}, (req) => c.recordingStatus((0, router_12.header)(req, "authorization"), (0, router_12.param)(req, "externalId")));
@@ -167106,6 +167318,124 @@ var require_managed_calling_controller = __commonJS({
   }
 });
 
+// apps/api/dist/platform/push-account.controller.js
+var require_push_account_controller = __commonJS({
+  "apps/api/dist/platform/push-account.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PushAccountRoutes = exports2.PushAccountController = void 0;
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var env_12 = require_env();
+    var crypto_12 = require_crypto();
+    var push_1 = require_push();
+    var platform_controller_1 = require_platform_controller();
+    var APP_PACKAGE = "app.ubos.mobile";
+    var Body = zod_1.z.object({
+      appConfig: zod_1.z.string().trim().max(2e4).optional(),
+      // google-services.json
+      serviceAccount: zod_1.z.string().trim().max(2e4).optional(),
+      // service account key (JSON)
+      isActive: zod_1.z.boolean(),
+      apiBase: zod_1.z.string().trim().url().max(200).optional()
+      // local test stand-in: development only
+    });
+    var AppConfig = zod_1.z.object({
+      project_info: zod_1.z.object({ project_id: zod_1.z.string().min(1).max(100), project_number: zod_1.z.string().regex(/^\d{1,30}$/) }),
+      client: zod_1.z.array(zod_1.z.object({
+        client_info: zod_1.z.object({ mobilesdk_app_id: zod_1.z.string().min(1).max(200), android_client_info: zod_1.z.object({ package_name: zod_1.z.string() }).optional() }),
+        api_key: zod_1.z.array(zod_1.z.object({ current_key: zod_1.z.string().min(1).max(200) })).min(1)
+      }))
+    });
+    var Key = zod_1.z.object({ type: zod_1.z.literal("service_account"), project_id: zod_1.z.string(), client_email: zod_1.z.string().email(), private_key: zod_1.z.string().includes("PRIVATE KEY") });
+    function readFile(schema, text, name) {
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = null;
+      }
+      const r = schema.safeParse(json);
+      if (!r.success)
+        throw new exceptions_12.BadRequestException({ code: "WRONG_FILE", message: `This is not ${name}. Open the file from Firebase and paste all of its text.` });
+      return r.data;
+    }
+    var PushAccountController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      /** The account (its private key is never returned) and how many phones it reaches. */
+      async account() {
+        const p = this.db.platform;
+        const [a, phones, ready] = await Promise.all([
+          p.platformPushAccount.findUnique({ where: { id: "default" } }),
+          p.device.count({ where: { revokedAt: null, platform: "android" } }),
+          p.device.count({ where: { revokedAt: null, platform: "android", pushToken: { not: null } } })
+        ]);
+        return { configured: !!a, isActive: a?.isActive ?? false, projectId: a?.projectId ?? null, lastSentAt: a?.lastSentAt ?? null, lastError: a?.lastError ?? null, lastErrorAt: a?.lastErrorAt ?? null, phones, phonesReady: ready };
+      }
+      async save(body) {
+        const input = (0, errors_12.parse)(Body, body);
+        if (input.apiBase && !(0, env_12.isDevMode)())
+          throw new exceptions_12.BadRequestException({ code: "API_BASE_DEV_ONLY", message: "A custom Firebase address is only for local testing" });
+        const old = await this.db.platform.platformPushAccount.findUnique({ where: { id: "default" } });
+        if (!old && (!input.appConfig || !input.serviceAccount))
+          throw new exceptions_12.BadRequestException({ code: "FILES_NEEDED", message: "Paste both files: google-services.json and the service account key" });
+        let app = null;
+        if (input.appConfig) {
+          const f = readFile(AppConfig, input.appConfig, "google-services.json");
+          const client = f.client.find((c) => c.client_info.android_client_info?.package_name === APP_PACKAGE);
+          if (!client)
+            throw new exceptions_12.BadRequestException({ code: "WRONG_APP", message: `Add an Android app with the package name ${APP_PACKAGE} in Firebase, then paste its google-services.json` });
+          app = { projectId: f.project_info.project_id, senderId: f.project_info.project_number, appId: client.client_info.mobilesdk_app_id, apiKey: client.api_key[0].current_key };
+        }
+        const key = input.serviceAccount ? readFile(Key, input.serviceAccount, "a service account key") : null;
+        const projectId = app?.projectId ?? old.projectId;
+        if (key ? key.project_id !== projectId : projectId !== old.projectId)
+          throw new exceptions_12.BadRequestException({ code: "DIFFERENT_PROJECTS", message: "The two files are from different Firebase projects. Take both from the same project." });
+        const sa = key ? { client_email: key.client_email, private_key: key.private_key } : JSON.parse((0, crypto_12.decrypt)(old.serviceAccountEnc));
+        if (input.isActive) {
+          await (0, push_1.googleToken)(sa, input.apiBase ?? null).catch((e) => {
+            throw new exceptions_12.BadRequestException({ code: "GOOGLE_REFUSED", message: e instanceof Error && e.name === "Error" ? e.message : "Could not reach Google to check the key. Try again in a minute." });
+          });
+        }
+        const data = { ...app ?? {}, ...key ? { serviceAccountEnc: (0, crypto_12.encrypt)(JSON.stringify(sa)) } : {}, isActive: input.isActive, apiBase: input.apiBase ?? null, lastError: null, lastErrorAt: null, updatedAt: /* @__PURE__ */ new Date() };
+        await this.db.platform.$transaction(async (tx) => {
+          if (old)
+            await tx.platformPushAccount.update({ where: { id: "default" }, data });
+          else
+            await tx.platformPushAccount.create({ data: { ...data, ...app, serviceAccountEnc: data.serviceAccountEnc } });
+          if (old && old.projectId !== projectId)
+            await tx.device.updateMany({ where: { pushToken: { not: null } }, data: { pushToken: null } });
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_1.ctx)().platformUserId,
+            ip: (0, context_1.ctx)().ip,
+            entity: "platform_push",
+            entityId: "default",
+            action: "platform.push_account_saved",
+            oldValue: old ? { isActive: old.isActive, projectId: old.projectId } : null,
+            newValue: { isActive: input.isActive, projectId, keyChanged: !!key }
+          });
+        });
+        return this.account();
+      }
+    };
+    exports2.PushAccountController = PushAccountController;
+    exports2.PushAccountRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PushAccountController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("push", {}, () => c.account());
+      r.put("push", {}, (req) => c.save(req.body));
+    });
+  }
+});
+
 // apps/api/dist/platform/selfhost.controller.js
 var require_selfhost_controller = __commonJS({
   "apps/api/dist/platform/selfhost.controller.js"(exports2) {
@@ -168194,6 +168524,7 @@ var require_routes = __commonJS({
     var tenant_lines_controller_1 = require_tenant_lines_controller();
     var managed_calling_1 = require_managed_calling2();
     var managed_calling_controller_1 = require_managed_calling_controller();
+    var push_account_controller_1 = require_push_account_controller();
     var tenant_modules_controller_1 = require_tenant_modules_controller();
     var selfhost_controller_1 = require_selfhost_controller();
     var signup_controller_1 = require_signup_controller();
@@ -168217,6 +168548,7 @@ var require_routes = __commonJS({
       tenant_lines_controller_1.TenantLinesRoutes,
       tenant_modules_controller_1.TenantModulesRoutes,
       managed_calling_controller_1.ManagedCallingRoutes,
+      push_account_controller_1.PushAccountRoutes,
       managed_calling_1.ManagedCallWebhookRoutes,
       payments_controller_1.GatewayWebhookRoutes,
       payments_controller_1.CheckoutRoutes,
@@ -168824,6 +169156,7 @@ var require_services2 = __commonJS({
     var automations_controller_1 = require_automations_controller();
     var calling_service_1 = require_calling_service();
     var dialer_1 = require_dialer2();
+    var push_1 = require_push();
     var chat_dispatcher_1 = require_chat_dispatcher();
     var chatbot_service_1 = require_chatbot_service();
     var calendar_service_1 = require_calendar_service();
@@ -168864,6 +169197,7 @@ var require_services2 = __commonJS({
       c.provide(voice_agent_1.VoiceDialer, (get) => new voice_agent_1.VoiceDialer(get(db_service_12.DbService)));
       c.provide(automation_service_1.AutomationService, (get) => new automation_service_1.AutomationService(get(db_service_12.DbService), get(messaging_service_1.MessagingService), get(whatsapp_service_1.WhatsAppService)));
       c.provide(automations_controller_1.ReportScheduleRunner, (get) => new automations_controller_1.ReportScheduleRunner(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(push_1.PushSender, (get) => new push_1.PushSender(get(db_service_12.DbService)));
       c.provide(calling_service_1.CallingService, (get) => new calling_service_1.CallingService(get(db_service_12.DbService)));
       c.provide(dialer_1.DialerService, (get) => new dialer_1.DialerService(get(db_service_12.DbService)));
       c.provide(chat_dispatcher_1.ChatDispatcher, (get) => new chat_dispatcher_1.ChatDispatcher(get(db_service_12.DbService)));
