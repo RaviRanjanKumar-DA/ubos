@@ -19,6 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle # downloads are kept between runs: Maven Central refuses shared runners that ask too often (429)
       # The Ubuntu runner ships the Android SDK; the Android Gradle plugin downloads a missing platform by itself.
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: chmod +x gradlew
