@@ -18,9 +18,10 @@ const toRupees = (p: number | null | undefined) => (p === null || p === undefine
 
 /**
  * Plans & prices for the Platform Owner.
- * Plans (packages) decide modules and limits; products are what organizations buy on their Billing page.
+ * Plans (packages) decide modules and limits; products are what organizations buy on their Billing page; module prices are
+ * for companies that take only some modules. One tab each.
  */
-export function Pricing({ onChanged }: { onChanged: () => void }) {
+export function Pricing({ tab, onChanged }: { tab: string; onChanged: () => void }) {
   const [plans, setPlans] = useState<PlanRow[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [editPlan, setEditPlan] = useState<PlanRow | 'new' | null>(null);
@@ -49,11 +50,12 @@ export function Pricing({ onChanged }: { onChanged: () => void }) {
       </div>
       {msg && <div className={msg.type}>{msg.text}</div>}
 
+      {tab === 'plans' && <>
       <div className="page-head" style={{ marginBottom: 8 }}>
         <div><h2 style={{ margin: 0 }}>Plans (packages)</h2><div className="small muted">What an organization gets: modules, limits and the list price per user.</div></div>
         <button className="btn" onClick={() => setEditPlan('new')}>+ New plan</button>
       </div>
-      <div className="grid cols-4" style={{ marginBottom: 22, alignItems: 'stretch' }}>
+      <div className="grid cols-4" style={{ alignItems: 'stretch' }}>
         {plans?.map((p) => (
           <div key={p.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 14 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -76,7 +78,9 @@ export function Pricing({ onChanged }: { onChanged: () => void }) {
           </div>
         ))}
       </div>
+      </>}
 
+      {tab === 'products' && <>
       <div className="page-head" style={{ marginBottom: 8 }}>
         <div><h2 style={{ margin: 0 }}>Products on sale</h2><div className="small muted">What organizations can buy on their Billing page. Prices before GST.</div></div>
         <div className="row">
@@ -107,8 +111,9 @@ export function Pricing({ onChanged }: { onChanged: () => void }) {
           </tbody>
         </table>
       </div>
+      </>}
 
-      <ModulePrices />
+      {tab === 'modules' && <ModulePrices />}
 
       {editPlan && <PlanDialog plan={editPlan === 'new' ? null : editPlan} onClose={() => setEditPlan(null)}
         onSave={async (body) => {

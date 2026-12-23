@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Message } from '@ubos/ui/kit';
+import { customerHref } from '../lib/nav';
 import { BUCKETS, istDate } from '../lib/owner';
 
 export interface LicenceRow {
@@ -12,7 +13,7 @@ export interface LicenceRow {
 type Filter = 'attention' | 'due30' | 'trial' | 'all';
 
 /** Every customer's licence with its end date; follow up on renewals and send a reminder with one click. */
-export function Licences({ open }: { open: (tenantId: string) => void }) {
+export function Licences() {
   const [rows, setRows] = useState<LicenceRow[] | null>(null);
   const [filter, setFilter] = useState<Filter>('attention');
   const [msg, setMsg] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null);
@@ -47,7 +48,7 @@ export function Licences({ open }: { open: (tenantId: string) => void }) {
             <tbody>
               {shown?.map((r) => (
                 <tr key={r.tenantId}>
-                  <td><button className="link-btn" onClick={() => open(r.tenantId)}>{r.name}</button><div className="small muted">{r.slug}</div></td>
+                  <td><a className="font-semibold" href={customerHref(r.tenantId)}>{r.name}</a><div className="small muted">{r.slug}</div></td>
                   <td>{r.plan}<div className="small muted">{r.subscriptionStatus === 'trialing' ? 'free trial' : r.period}</div></td>
                   <td className="text-right tabular-nums">{r.usedUsers} / {r.licences}</td>
                   <td>{istDate(r.endsAt)}<div className="small muted">{r.phase === 'trial' || r.phase === 'active' ? `${r.daysLeft} ${r.daysLeft === 1 ? 'day' : 'days'} left` : r.phase === 'grace' ? `${r.daysLeft} grace ${r.daysLeft === 1 ? 'day' : 'days'} left` : 'not renewed'}</div></td>

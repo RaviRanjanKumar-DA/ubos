@@ -1,8 +1,8 @@
 # Website visitors and UBOS sales in UBOS
 
-## Website visitors (owner Dashboard)
+## Website visitors (owner panel)
 
-Platform Console → Dashboard → **Website visitors** shows, for 7 / 30 / 90 / 365 days: visitors and page views per
+Platform Console → Overview → **Website visitors** shows, for 7 / 30 / 90 / 365 days: visitors and page views per
 day, people on the site right now, where visits came from (Google Ads, Search, Social media, other websites, Direct,
 campaign names), devices, the most viewed pages and the funnel visitors → started sign-up → trial → paid.
 
@@ -19,7 +19,7 @@ campaign names), devices, the most viewed pages and the funnel visitors → star
    "UBOS Sales", admin = you. (Skip if your company's organization already exists.)
 2. Sign in to that organization once (`/login`, organization `ubos`) and, in Business lines → UBOS Sales → Fields,
    set **Lead ID** to email (website sign-ups do not always give a mobile number).
-3. Platform Console → **Sales leads** → "Your own CRM for these leads": choose the organization and business line,
+3. Platform Console → **Sales leads** → **Send to your CRM**: choose the organization and business line,
    Save, then press **Add older sign-ups to the CRM** once.
 
 From then on everyone who asks for a sign-up code or starts a trial becomes a lead (source "website", with the

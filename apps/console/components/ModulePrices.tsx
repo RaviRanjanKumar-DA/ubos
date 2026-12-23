@@ -38,7 +38,7 @@ export function ModulePrices() {
   const total = mods.reduce((n, m) => n + toPaise(f[m.key] ?? ''), 0);
 
   return (
-    <div className="mt-6">
+    <div>
       <div className="page-head mb-2">
         <div><h2 className="m-0">Module prices</h2><div className="small muted">For companies you give only some modules (customer → Modules). Per user per month, before GST. Leave all empty to always charge the full price.</div></div>
       </div>

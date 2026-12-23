@@ -37,7 +37,7 @@ export function PaymentGateways() {
   const active = s.gateways.find((g) => g.provider === s.active);
 
   return (
-    <div className="card" style={{ maxWidth: 760, marginTop: 16 }}>
+    <div className="card">
       <h2>Online payment</h2>
       <p className="small muted" style={{ marginTop: -6 }}>
         Customers pay for licences on the gateway's own secure page (card, UPI, net banking). Paid orders start licences and issue the tax invoice on their own.
@@ -88,7 +88,7 @@ function GatewayForm({ g, active, onSaved }: { g: Gateway; active: boolean; onSa
             {g.needsWebhookSecret && <div className="field"><label htmlFor={`${g.provider}-w`}>Webhook secret</label><input id={`${g.provider}-w`} className="input" type="password" autoComplete="new-password" maxLength={300} placeholder={g.hasWebhookSecret ? 'Saved; type only to replace' : 'Any long random text; type the same in the gateway'} value={f.webhookSecret} onChange={(e) => setF({ ...f, webhookSecret: e.target.value })} /></div>}
           </div>
           <div className="small" style={{ margin: '4px 0 10px' }}>
-            <div>Webhook address to paste in {g.name}: <code>{g.webhookUrl}</code> <button type="button" className="btn sm ghost" onClick={copy}>Copy</button></div>
+            <div>Webhook address to paste in {g.name}: <code className="break-all">{g.webhookUrl}</code> <button type="button" className="btn sm ghost" onClick={copy}>Copy</button></div>
             <div className="muted">Events to turn on: {g.events.join(', ')}.{g.needsWebhookSecret ? ' Use the same webhook secret as above.' : ` ${g.name} signs webhooks with the secret key, so no separate secret is needed.`}</div>
           </div>
           <Message kind={msg?.kind}>{msg?.text}</Message>
