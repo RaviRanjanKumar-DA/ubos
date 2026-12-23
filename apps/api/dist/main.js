@@ -9276,6 +9276,134 @@ var require_managed_calling = __commonJS({
   }
 });
 
+// packages/shared/dist/nav.js
+var require_nav = __commonJS({
+  "packages/shared/dist/nav.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isNavLink = exports2.NAV = void 0;
+    exports2.navFor = navFor;
+    exports2.NAV = [
+      { id: "work", items: [
+        { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
+        { href: "/app/reports", label: "Reports", icon: "trend", perm: "dashboard.view" },
+        { href: "/app/forecast", label: "Forecast", icon: "flag", perm: "crm.lead.view", feature: "module.crm" },
+        { href: "/app/journeys", label: "Journeys", icon: "trend", perm: "dashboard.view" },
+        { href: "/app/goals", label: "Goals", icon: "flag", perm: "dashboard.view" },
+        { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" },
+        { href: "/app/calendar", label: "Calendar & Tasks", icon: "calendar", perm: "crm.lead.view", feature: "module.crm" }
+      ] },
+      { id: "sales", title: "Leads & Sales", feature: "module.crm", items: [
+        { href: "/app/leads", label: "Leads", icon: "funnel", perm: "crm.lead.view" },
+        { href: "/app/lists", label: "Lead lists", icon: "list", perm: "crm.lead.view" },
+        { href: "/app/grid", label: "Spreadsheet view", icon: "board", perm: "crm.lead.view" },
+        { href: "/app/customers", label: "Customers", icon: "hr", perm: "crm.customer.view" },
+        { href: "/app/bulk", label: "Bulk tools", icon: "upload", perm: "crm.lead.view" },
+        { href: "/app/lead-rules", label: "Lead rules", icon: "funnel", perm: "crm.routing.manage" },
+        { href: "/app/forms", label: "Salesform", icon: "form", perm: "crm.lead.view" },
+        { href: "/app/products", label: "Products & prices", icon: "tag", perm: "crm.lead.view" },
+        { href: "/app/gallery", label: "Gallery", icon: "share", perm: "crm.lead.view" },
+        { href: "/app/booking", label: "Booking links", icon: "clock", perm: "crm.booking.manage" },
+        { href: "/app/contracts", label: "Contracts", icon: "form", perm: "crm.lead.view" },
+        { href: "/app/processes", label: "Processes", icon: "tree", perm: "crm.lead.view" },
+        { href: "/app/approvals", label: "Approvals", icon: "check", perm: "crm.lead.view" },
+        { href: "/app/access", label: "Access & renewals", icon: "unlock", perm: "crm.access.view" },
+        { href: "/app/orders", label: "Sales orders", icon: "receipt", perm: "crm.order.view" },
+        { href: "/app/my-incentives", label: "My incentives", icon: "star", perm: "incentive.view" },
+        { href: "/app/incentives", label: "Sales incentives", icon: "trend", perm: "incentive.manage" }
+      ] },
+      { id: "comm", title: "Follow-ups & Calling", feature: "module.followups", items: [
+        { href: "/app/calls", label: "Calls", icon: "calls", perm: "crm.lead.view" },
+        { href: "/app/ivr", label: "IVR & routing", icon: "tree", perm: "crm.routing.manage", feature: "module.telephony" },
+        { href: "/app/campaigns", label: "Call campaigns", icon: "checklist", perm: "crm.lead.update" },
+        { href: "/app/outreach", label: "SMS & Email", icon: "mail", perm: "crm.message.send" },
+        { href: "/app/inbox", label: "Inbox", icon: "forum", perm: "crm.whatsapp.chat", feature: "module.whatsapp" },
+        { href: "/app/chatbot", label: "Chatbot & web chat", icon: "ai", perm: "crm.chatbot.manage", feature: "module.whatsapp" }
+      ] },
+      { id: "marketing", title: "Marketing", feature: "module.marketing", items: [
+        { href: "/app/email-campaigns", label: "Email campaigns", icon: "megaphone", perm: "marketing.manage" },
+        { href: "/app/landing-pages", label: "Landing pages", icon: "form", perm: "marketing.manage" },
+        { href: "/app/tracking", label: "Website visitors", icon: "trend", perm: "marketing.manage" },
+        { href: "/app/roi", label: "Source ROI", icon: "finance", perm: "marketing.manage" }
+      ] },
+      { id: "support", title: "Help desk", feature: "module.support", items: [
+        { href: "/app/tickets", label: "Tickets", icon: "chat", perm: "support.ticket.view" },
+        { href: "/app/knowledge", label: "Knowledge base", icon: "form", perm: "support.ticket.view" },
+        { href: "/app/portal", label: "Customer portal", icon: "share", perm: "portal.manage", feature: "module.crm" }
+      ] },
+      { id: "finance", title: "Accounts & Finance", feature: "module.finance", items: [
+        { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
+        { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" },
+        { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
+        { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
+        { href: "/app/accounting", label: "Accounting sync", icon: "refresh", perm: "finance.accounting" },
+        { href: "/app/inventory", label: "Inventory", icon: "integrations", perm: "inventory.view", feature: "module.inventory" }
+      ] },
+      { id: "people", title: "HR & Payroll", feature: "module.hrms", items: [
+        { href: "/app/me/attendance", label: "My attendance", icon: "clock", perm: "", feature: "svc.hr_attendance" },
+        { href: "/app/my-payslips", label: "My payslips", icon: "receipt", perm: "", feature: "svc.hr_payroll" },
+        { href: "/app/hr", label: "Employees", icon: "hr", perm: "hr.employee.view" },
+        { href: "/app/hr/attendance", label: "Attendance", icon: "calendar", perm: "hr.attendance.view" },
+        { href: "/app/hr/leave", label: "Leave", icon: "checklist", perm: "hr.leave.approve" },
+        { href: "/app/hr/assets", label: "Assets", icon: "tag", perm: "hr.asset.manage" },
+        { href: "/app/payroll", label: "Payroll", icon: "finance", perm: "payroll.view" }
+      ] },
+      { id: "projects", title: "Projects", feature: "module.projects", items: [
+        { href: "/app/projects", label: "Projects", icon: "checklist", perm: "project.view" },
+        { href: "/app/timesheet", label: "Timesheet", icon: "calendar", perm: "project.time.log" }
+      ] },
+      { id: "field", title: "Field, events & partners", items: [
+        { href: "/app/field", label: "Field visits", icon: "pin", perm: "field.work", feature: "module.field" },
+        { href: "/app/events", label: "Events & workshops", icon: "calendar", perm: "events.checkin", feature: "module.events" },
+        { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage", feature: "module.events" },
+        { href: "/app/partners", label: "Partners & dealers", icon: "share", perm: "partner.view", feature: "module.partners" }
+      ] },
+      { id: "automations", title: "Automation & Apps", startClosed: true, items: [
+        { href: "/app/automation/flows", label: "Workflows", icon: "tree", perm: "crm.automation.manage", feature: "module.workflows" },
+        { href: "/app/automation", label: "Rules & sequences", icon: "bolt", perm: "crm.automation.manage", feature: "module.workflows" },
+        { href: "/app/automation/schedules", label: "Schedules", icon: "calendar", perm: "dashboard.view" },
+        { href: "/app/automation/api-templates", label: "API templates", icon: "code", perm: "crm.automation.manage", feature: "module.workflows" },
+        { href: "/app/developer", label: "Webhooks & API", icon: "share", perm: "integrations.developer", feature: "module.integrations" },
+        { href: "/app/marketplace", label: "App marketplace", icon: "board", perm: "org.apps.manage" },
+        { href: "/app/integrations", label: "Apps", icon: "integrations", perm: "integrations.view", feature: "module.integrations" },
+        { href: "/app/chat-apps", label: "Slack & Teams", icon: "chat", perm: "integrations.manage", feature: "module.integrations" },
+        { href: "/app/connected", label: "Connected accounts", icon: "share", perm: "crm.message.send" },
+        { href: "/app/ai-connections", label: "AI assistants", icon: "share", perm: "crm.lead.view" },
+        { href: "/app/extension", label: "Browser extension", icon: "integrations", perm: "crm.lead.view" }
+      ] },
+      { id: "ai", title: "AI", feature: "module.ai", items: [
+        { href: "/app/ai", label: "AI assistant", icon: "star", perm: "ai.manage" },
+        { href: "/app/ai-agents", label: "AI agents", icon: "star", perm: "ai.agent.use" }
+      ] },
+      { id: "org", title: "Settings", startClosed: true, items: [
+        { href: "/app/setup", label: "Setup Guide", icon: "checklist", perm: "org.workspace.manage" },
+        { href: "/app/workspaces", label: "Business lines", icon: "workspaces", perm: "org.workspace.view" },
+        { href: "/app/users", label: "Users", icon: "leads", perm: "org.user.view" },
+        { href: "/app/roles", label: "Roles & Permissions", icon: "audit", perm: "org.user.view" },
+        { href: "/app/org", label: "Org Structure", icon: "tenants", perm: "org.user.view" },
+        { href: "/app/custom-objects", label: "Custom modules", icon: "board", perm: "custom.object.manage" },
+        { href: "/app/privacy", label: "Privacy & data requests", icon: "lock", perm: "privacy.manage" },
+        { href: "/app/audit", label: "Audit Log", icon: "history", perm: "audit.view" },
+        { href: "/app/settings/security", label: "Security Policy", icon: "lock", perm: "org.security.manage" },
+        { href: "/app/security-centre", label: "Security centre", icon: "lock", perm: "org.security.manage" },
+        { href: "/app/compliance", label: "Compliance (ISO 27001)", icon: "checklist", perm: "compliance.view" },
+        { href: "/app/sandbox", label: "Sandbox", icon: "board", perm: "org.sandbox.manage" },
+        { href: "/app/billing", label: "Billing & Licences", icon: "receipt", perm: "org.billing.manage" }
+      ] }
+    ];
+    var isNavLink = (i) => "href" in i;
+    exports2.isNavLink = isNavLink;
+    function navFor(nav, features, can) {
+      const on = new Set(features);
+      const open = (i, g) => {
+        const f = i.feature ?? g.feature;
+        return (!f || on.has(f)) && (!i.perm || can(i.perm));
+      };
+      return nav.map((g) => ({ ...g, items: g.items.filter((i) => !(0, exports2.isNavLink)(i) || open(i, g)) })).filter((g) => g.items.length);
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -9361,6 +9489,7 @@ var require_dist = __commonJS({
     __exportStar(require_licence_modules(), exports2);
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);
+    __exportStar(require_nav(), exports2);
   }
 });
 
@@ -10255,6 +10384,7 @@ var require_sessions = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.SessionService = exports2.COOKIES = exports2.ACCESS_TTL_SECONDS = void 0;
+    exports2.endPhoneSessions = endPhoneSessions;
     var exceptions_12 = require_exceptions();
     var database_12 = require_dist2();
     var crypto_12 = require_crypto();
@@ -10271,6 +10401,12 @@ var require_sessions = __commonJS({
       platform: { access: "ubos_pat", refresh: "ubos_prt", refreshPath: "/platform/v1/auth" }
     };
     var secret = (aud) => aud === "tenant" ? process.env.JWT_ACCESS_SECRET : process.env.JWT_PLATFORM_SECRET;
+    var phoneHash = (deviceId) => (0, crypto_12.sha256)(`phone:${deviceId}`);
+    var SIGNED_OUT = ["revoked_by_user", "password_changed", "admin_password_reset"];
+    async function endPhoneSessions(tx, deviceIds) {
+      if (deviceIds.length)
+        await tx.session.updateMany({ where: { deviceHash: { in: deviceIds.map(phoneHash) }, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "phone_unpaired" } });
+    }
     var SessionService = class {
       jwt;
       constructor(jwt) {
@@ -10301,6 +10437,24 @@ var require_sessions = __commonJS({
         const access = await this.sign(aud, subject.userId, session.id, subject.tenantId);
         this.setCookies(res, aud, access, refresh);
         return { accessToken: access, sessionId: session.id, newDevice, device };
+      }
+      /**
+       * The website session of a paired phone: one per phone, opened the first time and renewed with new tokens after that.
+       * Null when the person ended it on purpose (signed the phone out, or the password changed): the app must sign in again.
+       */
+      async forPhone(tx, who, req, res) {
+        const deviceHash = phoneHash(who.deviceId);
+        const last = await tx.session.findFirst({ where: { userId: who.userId, deviceHash }, orderBy: { createdAt: "desc" } });
+        if (last?.revokedAt && SIGNED_OUT.includes(last.revokedReason ?? ""))
+          return null;
+        const refresh = (0, crypto_12.randomToken)();
+        const now = /* @__PURE__ */ new Date();
+        const seen = { userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300), ip: (0, ip_1.normalizeIp)(req.ip), lastUsedAt: now, expiresAt: new Date(now.getTime() + ABSOLUTE_TTL_MS) };
+        const live = last && !last.revokedAt ? last : null;
+        const session = live ? await tx.session.update({ where: { id: live.id }, data: { ...seen, refreshHash: (0, crypto_12.sha256)(refresh), prevRefreshHash: live.refreshHash } }) : await tx.session.create({ data: { ...seen, deviceHash, tenantId: who.tenantId, userId: who.userId, refreshHash: (0, crypto_12.sha256)(refresh) } });
+        const accessToken = await this.sign("tenant", who.userId, session.id, who.tenantId);
+        this.setCookies(res, "tenant", accessToken, refresh);
+        return { accessToken, expiresInSec: exports2.ACCESS_TTL_SECONDS, sessionId: session.id, opened: !live };
       }
       /** Reads (or gives out) the browser's device id and checks it against this person's earlier sessions. */
       async device(tx, aud, userId, req, res) {
@@ -137425,6 +137579,7 @@ var require_calls_controller = __commonJS({
     var live_1 = require_live();
     var notify_1 = require_notify();
     var crypto_12 = require_crypto();
+    var sessions_12 = require_sessions();
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
     var calling_service_1 = require_calling_service();
@@ -137701,6 +137856,7 @@ var require_calls_controller = __commonJS({
             throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You can unpair only your own phone" });
           if (!d.revokedAt)
             await tx.device.update({ where: { id }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedById: (0, context_1.auth)().userId } });
+          await (0, sessions_12.endPhoneSessions)(tx, [id]);
           await this.db.audit(tx, { entity: "device", entityId: id, action: "device.revoked", oldValue: { name: d.name, userId: d.userId } });
           return { ok: true };
         });
@@ -140558,6 +140714,7 @@ var require_mobile_controller = __commonJS({
     var live_1 = require_live();
     var storage_1 = require_storage();
     var crypto_2 = require_crypto();
+    var sessions_12 = require_sessions();
     var integration_runtime_1 = require_integration_runtime();
     var call_pipeline_1 = require_call_pipeline();
     var mobile_crm_1 = require_mobile_crm();
@@ -140655,12 +140812,15 @@ var require_mobile_controller = __commonJS({
       unpair(authz) {
         return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
           await tx.device.update({ where: { id: d.id }, data: { revokedAt: /* @__PURE__ */ new Date(), pushToken: null } });
+          await (0, sessions_12.endPhoneSessions)(tx, [d.id]);
           await this.db.audit(tx, { actorType: "tenant_user", actorId: d.userId, entity: "device", entityId: d.id, action: "device.revoked", newValue: { by: "phone" } });
           return { ok: true };
         }));
       }
       /** One active phone per person: a new phone retires the old one. */
       async issueDevice(tx, t, user, input, via) {
+        const old = await tx.device.findMany({ where: { userId: user.id, revokedAt: null }, select: { id: true } });
+        await (0, sessions_12.endPhoneSessions)(tx, old.map((o) => o.id));
         await tx.device.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), pushToken: null } });
         const token = `dev_${(0, crypto_2.randomToken)(32).replace(/[^A-Za-z0-9]/g, "")}`;
         const d = await tx.device.create({ data: { tenantId: t.id, userId: user.id, name: input.deviceName, platform: input.platform, appVersion: input.appVersion ?? null, tokenHash: (0, crypto_2.sha256)(token), lastSeenAt: /* @__PURE__ */ new Date() } });
@@ -140705,7 +140865,7 @@ var require_mobile_controller = __commonJS({
               push: pushConfig,
               pushReady: !!device.pushToken,
               notices: await (0, push_1.phoneNotices)(tx, d.userId),
-              chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? "").replace(/\/+$/, "")}/app/chat` },
+              chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? "").split(",")[0].trim().replace(/\/+$/, "")}/app/chat` },
               dispositionRequired: !!settings?.dispositionRequired,
               // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
               captureUnknown: !!settings?.unknownCallerWorkspaceId,
@@ -141292,6 +141452,246 @@ var require_mobile_crm = __commonJS({
     function istDay(d) {
       return new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
     }
+  }
+});
+
+// apps/api/dist/modules/custom/custom.service.js
+var require_custom_service = __commonJS({
+  "apps/api/dist/modules/custom/custom.service.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CustomService = exports2.defs = void 0;
+    var exceptions_12 = require_exceptions();
+    var logger_12 = require_logger();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var scope_1 = require_scope();
+    var notify_1 = require_notify();
+    var defs = (o) => [...o.fields].sort((a, b) => a.position - b.position).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options, required: f.required, targetObjectId: f.targetObjectId, isArchived: f.isArchived }));
+    exports2.defs = defs;
+    var fill = (text, title, data) => text.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/g, (_, k) => k === "title" ? title : data[k] == null ? "" : String(data[k])).slice(0, 300);
+    var CustomService = class {
+      db;
+      log = new logger_12.Logger("CustomModules");
+      constructor(db) {
+        this.db = db;
+      }
+      /** Objects this person may use here: in this business line and open to one of their roles. Designers see all. */
+      async visibleObjects(tx, opts = {}) {
+        const a = (0, context_1.auth)();
+        const rows = await tx.customObject.findMany({ where: { isArchived: false }, include: { fields: { orderBy: { position: "asc" } } }, orderBy: { name: "asc" } });
+        if (opts.all && a.permissions["custom.object.manage"])
+          return rows;
+        if (!a.permissions["custom.record.view"])
+          return [];
+        const names = a.assignments.filter((x) => x.workspaceId === null || !a.workspaceId || x.workspaceId === a.workspaceId).map((x) => x.roleName);
+        const myRoles = new Set((await tx.role.findMany({ where: { name: { in: names } }, select: { id: true } })).map((r) => r.id));
+        const wsOk = (ids) => !ids.length || (a.workspaceId ? ids.includes(a.workspaceId) : ids.some((w) => a.accessibleWorkspaceIds.includes(w)));
+        return rows.filter((o) => wsOk(o.workspaceIds) && (!o.roleIds.length || o.roleIds.some((r) => myRoles.has(r))));
+      }
+      /** Field rows in display order, for screens (id, list column, position…). */
+      fieldRows(o) {
+        return [...o.fields].sort((a, b) => a.position - b.position);
+      }
+      async objectByKey(tx, key) {
+        const o = (await this.visibleObjects(tx)).find((x) => x.key === key);
+        if (!o)
+          throw new exceptions_12.NotFoundException({ code: "OBJECT_NOT_FOUND", message: "This module was not found" });
+        return o;
+      }
+      /** Records within the person's scope for a permission (view / edit / delete). */
+      async scope(tx, perm, objectId) {
+        const a = (0, context_1.auth)();
+        const s = a.permissions[perm];
+        if (!s)
+          return { id: "__none__" };
+        const base = { deletedAt: null, ...objectId ? { objectId } : {}, ...a.workspaceId ? { workspaceId: a.workspaceId } : { workspaceId: { in: a.accessibleWorkspaceIds } } };
+        const people = await (0, scope_1.scopedPeople)(tx, s);
+        return people === null ? base : { ...base, ownerId: { in: people } };
+      }
+      /** A link that is new or changed must point at something this person can see. */
+      async checkLinks(tx, fields, links, data, before) {
+        for (const l of links) {
+          if (before[l.fieldKey] === l.targetId)
+            continue;
+          const f = fields.find((x) => x.key === l.fieldKey);
+          const ok = l.kind === "lead" ? !!(0, context_1.auth)().permissions["crm.lead.view"] && !!await tx.lead.findFirst({ where: { AND: [{ id: l.targetId }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true } }) : l.kind === "customer" ? !!(0, context_1.auth)().permissions["crm.customer.view"] && !!await tx.customer.findFirst({ where: { id: l.targetId, mergedIntoId: null, ...(0, context_1.auth)().permissions["crm.customer.view"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId ? {} : { leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } } }, select: { id: true } }) : !!f.targetObjectId && !!await tx.customRecord.findFirst({ where: { AND: [{ id: l.targetId, objectId: f.targetObjectId }, await this.scope(tx, "custom.record.view")] }, select: { id: true } });
+          if (!ok)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_LINK", message: `${f.label}: pick something you can see`, details: { field: f.key } });
+        }
+        for (const f of fields.filter((x) => x.type === "user" && !x.isArchived)) {
+          const v = data[f.key];
+          if (typeof v === "string" && v !== before[f.key] && !await tx.user.findFirst({ where: { id: v, isActive: true }, select: { id: true } })) {
+            throw new exceptions_12.BadRequestException({ code: "INVALID_USER", message: `${f.label}: pick an active person`, details: { field: f.key } });
+          }
+        }
+      }
+      async syncLinks(tx, tenantId, recordId, links) {
+        await tx.customRecordLink.deleteMany({ where: { recordId } });
+        if (links.length)
+          await tx.customRecordLink.createMany({ data: links.map((l) => ({ tenantId, recordId, ...l })) });
+      }
+      /** Who may own a record: anyone in the person's edit scope (everyone in the business line for wide scopes). */
+      async checkOwner(tx, ownerId, workspaceId) {
+        if (ownerId === (0, context_1.auth)().userId)
+          return;
+        const people = await (0, scope_1.scopedPeople)(tx, (0, context_1.auth)().permissions["custom.record.edit"]);
+        const u = await tx.user.findFirst({ where: { id: ownerId, isActive: true }, select: { id: true, roles: { select: { workspaceId: true } } } });
+        const inLine = !!u && u.roles.some((r) => r.workspaceId === null || r.workspaceId === workspaceId);
+        if (!u || !inLine || people !== null && !people.includes(ownerId))
+          throw new exceptions_12.ForbiddenException({ code: "OWNER_NOT_ALLOWED", message: "You cannot give records to this person" });
+      }
+      /** Display names for link values: leads and customers the person cannot see show as hidden. */
+      async labels(tx, fields, rows) {
+        const ids = (type) => [...new Set(rows.flatMap((r) => fields.filter((f) => f.type === type).map((f) => r.data[f.key]).filter((v) => typeof v === "string")))];
+        const out = {};
+        const leadIds = ids("lead"), custIds = ids("customer"), recIds = ids("record"), userIds = ids("user");
+        if (leadIds.length) {
+          const seen = (0, context_1.auth)().permissions["crm.lead.view"] ? await tx.lead.findMany({ where: { AND: [{ id: { in: leadIds } }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true, customer: { select: { name: true } } } }) : [];
+          for (const id of leadIds)
+            out[id] = seen.find((l) => l.id === id)?.customer.name ?? "Lead (hidden)";
+        }
+        if (custIds.length) {
+          const seen = await tx.customer.findMany({ where: { id: { in: custIds } }, select: { id: true, name: true } });
+          for (const id of custIds)
+            out[id] = (0, context_1.auth)().permissions["crm.customer.view"] ? seen.find((c) => c.id === id)?.name ?? "Customer (removed)" : "Customer (hidden)";
+        }
+        if (recIds.length) {
+          const seen = await tx.customRecord.findMany({ where: { AND: [{ id: { in: recIds } }, await this.scope(tx, "custom.record.view")] }, select: { id: true, title: true } });
+          for (const id of recIds)
+            out[id] = seen.find((r) => r.id === id)?.title ?? "Record (hidden)";
+        }
+        if (userIds.length)
+          for (const u of await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }))
+            out[u.id] = u.name;
+        return out;
+      }
+      /**
+       * Rules of the object after a record is saved. They run in their own transaction, so a broken rule never undoes the
+       * save; the error is kept on the rule. A rule's own field change does not set off rules again.
+       */
+      async runRules(objectId, recordId, trigger, changed) {
+        const rules = await this.db.tenant((tx) => tx.customRule.findMany({ where: { objectId, isActive: true, trigger }, orderBy: { createdAt: "asc" } }));
+        for (const rule of rules) {
+          if (trigger === "updated" && rule.watchField && !changed.includes(rule.watchField))
+            continue;
+          try {
+            await this.db.tenant(async (tx) => {
+              const [o, r] = await Promise.all([tx.customObject.findUniqueOrThrow({ where: { id: objectId }, include: { fields: true } }), tx.customRecord.findUnique({ where: { id: recordId } })]);
+              if (!r || r.deletedAt)
+                return;
+              const data = r.data ?? {};
+              if (!(0, shared_1.matchesConditions)(rule.conditions ?? [], { ...data, owner: r.ownerId }))
+                return;
+              const link = `/app/records/${o.key}/${r.id}`;
+              for (const act of rule.actions ?? []) {
+                if (act.type === "set_field" && act.fieldKey) {
+                  const fields = (0, exports2.defs)(o);
+                  const f = fields.find((x) => x.key === act.fieldKey && !x.isArchived);
+                  if (!f)
+                    throw new Error(`Field ${act.fieldKey} no longer exists`);
+                  const c = (0, shared_1.cleanRecordData)([f], { [f.key]: act.value });
+                  if (Object.keys(c.errors).length)
+                    throw new Error(Object.values(c.errors)[0]);
+                  const next = { ...data, [f.key]: c.data[f.key] ?? null };
+                  if (c.data[f.key] === void 0)
+                    delete next[f.key];
+                  await tx.customRecord.update({ where: { id: r.id }, data: { data: next, title: (0, shared_1.recordTitle)(fields, next, o.titleFieldKey, `${o.name} #${r.number}`) } });
+                  Object.assign(data, next);
+                } else if (act.type === "notify_owner" || act.type === "notify_user") {
+                  const to = act.type === "notify_owner" ? r.ownerId : act.userId;
+                  if (to)
+                    await (0, notify_1.notify)(tx, [to], { type: "reminder", title: fill(act.text || `${o.name}: ${r.title}`, r.title, data), link });
+                } else if (act.type === "create_task") {
+                  const lead = await tx.customRecordLink.findFirst({ where: { recordId: r.id, kind: "lead" }, select: { targetId: true } });
+                  await tx.task.create({ data: { tenantId: r.tenantId, workspaceId: r.workspaceId, leadId: lead?.targetId ?? null, type: "task", title: fill(act.title || `Follow up ${r.title}`, r.title, data), notes: `From ${o.name} ${r.title}: ${link}`, dueAt: new Date(Date.now() + (act.dueHours ?? 24) * 36e5), assigneeId: r.ownerId, createdById: rule.createdById } });
+                }
+              }
+              await tx.customRule.update({ where: { id: rule.id }, data: { runs: { increment: 1 }, lastRunAt: /* @__PURE__ */ new Date(), lastError: null } });
+            });
+          } catch (e) {
+            const message = (e instanceof Error ? e.message : "Failed").slice(0, 300);
+            this.log.warn(`Rule ${rule.id}: ${message}`);
+            await this.db.tenant((tx) => tx.customRule.update({ where: { id: rule.id }, data: { lastRunAt: /* @__PURE__ */ new Date(), lastError: message } })).catch(() => void 0);
+          }
+        }
+      }
+    };
+    exports2.CustomService = CustomService;
+  }
+});
+
+// apps/api/dist/modules/calling/mobile-web.js
+var require_mobile_web = __commonJS({
+  "apps/api/dist/modules/calling/mobile-web.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MobileWebRoutes = exports2.MobileWebController = void 0;
+    var exceptions_12 = require_exceptions();
+    var shared_1 = require_dist();
+    var sessions_12 = require_sessions();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var custom_service_1 = require_custom_service();
+    var mobile_controller_1 = require_mobile_controller();
+    var router_12 = require_router2();
+    var web = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].trim().replace(/\/+$/, "");
+    var MobileWebController = class {
+      db;
+      sessions;
+      custom;
+      constructor(db, sessions, custom) {
+        this.db = db;
+        this.sessions = sessions;
+        this.custom = custom;
+      }
+      /** The website's side menu for this person, in one business line (X-Workspace) or across the organization. */
+      menu(authz, workspace) {
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          const a = (0, context_1.auth)();
+          const organizationView = a.assignments.some((r) => r.workspaceId === null);
+          const workspaces = await this.db.tenant((tx) => tx.workspace.findMany({ where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: "asc" }, select: { id: true, name: true } }));
+          const workspaceId = workspaces.find((w) => w.id === workspace)?.id ?? (organizationView ? null : workspaces[0]?.id ?? null);
+          const permissions = (0, shared_1.resolvePermissions)(a.assignments, { workspaceId, features: a.features });
+          (0, context_1.ctx)().auth = { ...a, workspaceId, permissions };
+          const modules = permissions["custom.record.view"] && a.features.has("svc.custom_modules") ? await this.db.tenant((tx) => this.custom.visibleObjects(tx)) : [];
+          const own = modules.length ? [{ id: "custom", title: "My modules", items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: "custom.record.view" })) }] : [];
+          const groups = (0, shared_1.navFor)([shared_1.NAV[0], ...own, ...shared_1.NAV.slice(1)], a.features, (p) => !!permissions[p]);
+          return {
+            web: web(),
+            workspaceId,
+            organizationView,
+            workspaces,
+            groups: groups.map((g) => ({ id: g.id, title: g.title ?? null, items: g.items.filter(shared_1.isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon })) })).filter((g) => g.items.length),
+            canCustomers: a.features.has("module.crm") && !!permissions["crm.customer.view"]
+          };
+        });
+      }
+      /**
+       * Signs this phone in to the website: sets the usual session cookies and answers with the access token. One session
+       * per phone, renewed on every call; it ends when the phone is unpaired. Signing the phone out from "My Security",
+       * or a new password, asks for a fresh sign-in in the app. The website's own checks (allowed networks, password
+       * change, two-factor set-up, licence, role) apply to every request made with it.
+       */
+      session(authz, req, res) {
+        return (0, mobile_controller_1.withDevice)(this.db, authz, (d) => this.db.tenant(async (tx) => {
+          const r = await this.sessions.forPhone(tx, { userId: d.userId, tenantId: d.tenantId, deviceId: d.id }, req, res);
+          if (!r)
+            throw new exceptions_12.UnauthorizedException({ code: "PHONE_SIGN_IN_AGAIN", message: "You were signed out. Log in to the app again." });
+          if (r.opened)
+            await this.db.audit(tx, { actorType: "tenant_user", actorId: d.userId, entity: "session", entityId: r.sessionId, action: "auth.phone_session", newValue: { deviceId: d.id } });
+          const org = (0, context_1.ctx)().tenant?.slug;
+          if (!org)
+            throw new exceptions_12.ForbiddenException({ code: "TENANT_REQUIRED", message: "Organization not found" });
+          return { org, web: web(), accessToken: r.accessToken, expiresInSec: r.expiresInSec };
+        }));
+      }
+    };
+    exports2.MobileWebController = MobileWebController;
+    exports2.MobileWebRoutes = (0, router_12.controller)({ prefix: "mobile/v1", create: (get) => new MobileWebController(get(db_service_12.DbService), get(sessions_12.SessionService), get(custom_service_1.CustomService)) }, (r, c) => {
+      r.get("menu", {}, (req) => c.menu((0, router_12.header)(req, "authorization"), (0, router_12.header)(req, "x-workspace") || void 0));
+      r.post("web-session", { status: 200 }, (req, res) => c.session((0, router_12.header)(req, "authorization"), req, res));
+    });
   }
 });
 
@@ -146328,172 +146728,6 @@ var require_custom_actions_controller = __commonJS({
       r.post("custom-actions/:id/duplicate", { perm: "org.workspace.view" }, (req) => c.duplicate((0, router_12.param)(req, "id")));
       r.post("leads/:leadId/actions/:id", { perm: "crm.lead.update", status: 201 }, (req) => c.run((0, router_12.param)(req, "leadId"), (0, router_12.param)(req, "id"), req.body));
     });
-  }
-});
-
-// apps/api/dist/modules/custom/custom.service.js
-var require_custom_service = __commonJS({
-  "apps/api/dist/modules/custom/custom.service.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.CustomService = exports2.defs = void 0;
-    var exceptions_12 = require_exceptions();
-    var logger_12 = require_logger();
-    var shared_1 = require_dist();
-    var context_1 = require_context();
-    var scope_1 = require_scope();
-    var notify_1 = require_notify();
-    var defs = (o) => [...o.fields].sort((a, b) => a.position - b.position).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options, required: f.required, targetObjectId: f.targetObjectId, isArchived: f.isArchived }));
-    exports2.defs = defs;
-    var fill = (text, title, data) => text.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/g, (_, k) => k === "title" ? title : data[k] == null ? "" : String(data[k])).slice(0, 300);
-    var CustomService = class {
-      db;
-      log = new logger_12.Logger("CustomModules");
-      constructor(db) {
-        this.db = db;
-      }
-      /** Objects this person may use here: in this business line and open to one of their roles. Designers see all. */
-      async visibleObjects(tx, opts = {}) {
-        const a = (0, context_1.auth)();
-        const rows = await tx.customObject.findMany({ where: { isArchived: false }, include: { fields: { orderBy: { position: "asc" } } }, orderBy: { name: "asc" } });
-        if (opts.all && a.permissions["custom.object.manage"])
-          return rows;
-        if (!a.permissions["custom.record.view"])
-          return [];
-        const names = a.assignments.filter((x) => x.workspaceId === null || !a.workspaceId || x.workspaceId === a.workspaceId).map((x) => x.roleName);
-        const myRoles = new Set((await tx.role.findMany({ where: { name: { in: names } }, select: { id: true } })).map((r) => r.id));
-        const wsOk = (ids) => !ids.length || (a.workspaceId ? ids.includes(a.workspaceId) : ids.some((w) => a.accessibleWorkspaceIds.includes(w)));
-        return rows.filter((o) => wsOk(o.workspaceIds) && (!o.roleIds.length || o.roleIds.some((r) => myRoles.has(r))));
-      }
-      /** Field rows in display order, for screens (id, list column, position…). */
-      fieldRows(o) {
-        return [...o.fields].sort((a, b) => a.position - b.position);
-      }
-      async objectByKey(tx, key) {
-        const o = (await this.visibleObjects(tx)).find((x) => x.key === key);
-        if (!o)
-          throw new exceptions_12.NotFoundException({ code: "OBJECT_NOT_FOUND", message: "This module was not found" });
-        return o;
-      }
-      /** Records within the person's scope for a permission (view / edit / delete). */
-      async scope(tx, perm, objectId) {
-        const a = (0, context_1.auth)();
-        const s = a.permissions[perm];
-        if (!s)
-          return { id: "__none__" };
-        const base = { deletedAt: null, ...objectId ? { objectId } : {}, ...a.workspaceId ? { workspaceId: a.workspaceId } : { workspaceId: { in: a.accessibleWorkspaceIds } } };
-        const people = await (0, scope_1.scopedPeople)(tx, s);
-        return people === null ? base : { ...base, ownerId: { in: people } };
-      }
-      /** A link that is new or changed must point at something this person can see. */
-      async checkLinks(tx, fields, links, data, before) {
-        for (const l of links) {
-          if (before[l.fieldKey] === l.targetId)
-            continue;
-          const f = fields.find((x) => x.key === l.fieldKey);
-          const ok = l.kind === "lead" ? !!(0, context_1.auth)().permissions["crm.lead.view"] && !!await tx.lead.findFirst({ where: { AND: [{ id: l.targetId }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true } }) : l.kind === "customer" ? !!(0, context_1.auth)().permissions["crm.customer.view"] && !!await tx.customer.findFirst({ where: { id: l.targetId, mergedIntoId: null, ...(0, context_1.auth)().permissions["crm.customer.view"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId ? {} : { leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } } }, select: { id: true } }) : !!f.targetObjectId && !!await tx.customRecord.findFirst({ where: { AND: [{ id: l.targetId, objectId: f.targetObjectId }, await this.scope(tx, "custom.record.view")] }, select: { id: true } });
-          if (!ok)
-            throw new exceptions_12.BadRequestException({ code: "INVALID_LINK", message: `${f.label}: pick something you can see`, details: { field: f.key } });
-        }
-        for (const f of fields.filter((x) => x.type === "user" && !x.isArchived)) {
-          const v = data[f.key];
-          if (typeof v === "string" && v !== before[f.key] && !await tx.user.findFirst({ where: { id: v, isActive: true }, select: { id: true } })) {
-            throw new exceptions_12.BadRequestException({ code: "INVALID_USER", message: `${f.label}: pick an active person`, details: { field: f.key } });
-          }
-        }
-      }
-      async syncLinks(tx, tenantId, recordId, links) {
-        await tx.customRecordLink.deleteMany({ where: { recordId } });
-        if (links.length)
-          await tx.customRecordLink.createMany({ data: links.map((l) => ({ tenantId, recordId, ...l })) });
-      }
-      /** Who may own a record: anyone in the person's edit scope (everyone in the business line for wide scopes). */
-      async checkOwner(tx, ownerId, workspaceId) {
-        if (ownerId === (0, context_1.auth)().userId)
-          return;
-        const people = await (0, scope_1.scopedPeople)(tx, (0, context_1.auth)().permissions["custom.record.edit"]);
-        const u = await tx.user.findFirst({ where: { id: ownerId, isActive: true }, select: { id: true, roles: { select: { workspaceId: true } } } });
-        const inLine = !!u && u.roles.some((r) => r.workspaceId === null || r.workspaceId === workspaceId);
-        if (!u || !inLine || people !== null && !people.includes(ownerId))
-          throw new exceptions_12.ForbiddenException({ code: "OWNER_NOT_ALLOWED", message: "You cannot give records to this person" });
-      }
-      /** Display names for link values: leads and customers the person cannot see show as hidden. */
-      async labels(tx, fields, rows) {
-        const ids = (type) => [...new Set(rows.flatMap((r) => fields.filter((f) => f.type === type).map((f) => r.data[f.key]).filter((v) => typeof v === "string")))];
-        const out = {};
-        const leadIds = ids("lead"), custIds = ids("customer"), recIds = ids("record"), userIds = ids("user");
-        if (leadIds.length) {
-          const seen = (0, context_1.auth)().permissions["crm.lead.view"] ? await tx.lead.findMany({ where: { AND: [{ id: { in: leadIds } }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true, customer: { select: { name: true } } } }) : [];
-          for (const id of leadIds)
-            out[id] = seen.find((l) => l.id === id)?.customer.name ?? "Lead (hidden)";
-        }
-        if (custIds.length) {
-          const seen = await tx.customer.findMany({ where: { id: { in: custIds } }, select: { id: true, name: true } });
-          for (const id of custIds)
-            out[id] = (0, context_1.auth)().permissions["crm.customer.view"] ? seen.find((c) => c.id === id)?.name ?? "Customer (removed)" : "Customer (hidden)";
-        }
-        if (recIds.length) {
-          const seen = await tx.customRecord.findMany({ where: { AND: [{ id: { in: recIds } }, await this.scope(tx, "custom.record.view")] }, select: { id: true, title: true } });
-          for (const id of recIds)
-            out[id] = seen.find((r) => r.id === id)?.title ?? "Record (hidden)";
-        }
-        if (userIds.length)
-          for (const u of await tx.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }))
-            out[u.id] = u.name;
-        return out;
-      }
-      /**
-       * Rules of the object after a record is saved. They run in their own transaction, so a broken rule never undoes the
-       * save; the error is kept on the rule. A rule's own field change does not set off rules again.
-       */
-      async runRules(objectId, recordId, trigger, changed) {
-        const rules = await this.db.tenant((tx) => tx.customRule.findMany({ where: { objectId, isActive: true, trigger }, orderBy: { createdAt: "asc" } }));
-        for (const rule of rules) {
-          if (trigger === "updated" && rule.watchField && !changed.includes(rule.watchField))
-            continue;
-          try {
-            await this.db.tenant(async (tx) => {
-              const [o, r] = await Promise.all([tx.customObject.findUniqueOrThrow({ where: { id: objectId }, include: { fields: true } }), tx.customRecord.findUnique({ where: { id: recordId } })]);
-              if (!r || r.deletedAt)
-                return;
-              const data = r.data ?? {};
-              if (!(0, shared_1.matchesConditions)(rule.conditions ?? [], { ...data, owner: r.ownerId }))
-                return;
-              const link = `/app/records/${o.key}/${r.id}`;
-              for (const act of rule.actions ?? []) {
-                if (act.type === "set_field" && act.fieldKey) {
-                  const fields = (0, exports2.defs)(o);
-                  const f = fields.find((x) => x.key === act.fieldKey && !x.isArchived);
-                  if (!f)
-                    throw new Error(`Field ${act.fieldKey} no longer exists`);
-                  const c = (0, shared_1.cleanRecordData)([f], { [f.key]: act.value });
-                  if (Object.keys(c.errors).length)
-                    throw new Error(Object.values(c.errors)[0]);
-                  const next = { ...data, [f.key]: c.data[f.key] ?? null };
-                  if (c.data[f.key] === void 0)
-                    delete next[f.key];
-                  await tx.customRecord.update({ where: { id: r.id }, data: { data: next, title: (0, shared_1.recordTitle)(fields, next, o.titleFieldKey, `${o.name} #${r.number}`) } });
-                  Object.assign(data, next);
-                } else if (act.type === "notify_owner" || act.type === "notify_user") {
-                  const to = act.type === "notify_owner" ? r.ownerId : act.userId;
-                  if (to)
-                    await (0, notify_1.notify)(tx, [to], { type: "reminder", title: fill(act.text || `${o.name}: ${r.title}`, r.title, data), link });
-                } else if (act.type === "create_task") {
-                  const lead = await tx.customRecordLink.findFirst({ where: { recordId: r.id, kind: "lead" }, select: { targetId: true } });
-                  await tx.task.create({ data: { tenantId: r.tenantId, workspaceId: r.workspaceId, leadId: lead?.targetId ?? null, type: "task", title: fill(act.title || `Follow up ${r.title}`, r.title, data), notes: `From ${o.name} ${r.title}: ${link}`, dueAt: new Date(Date.now() + (act.dueHours ?? 24) * 36e5), assigneeId: r.ownerId, createdById: rule.createdById } });
-                }
-              }
-              await tx.customRule.update({ where: { id: rule.id }, data: { runs: { increment: 1 }, lastRunAt: /* @__PURE__ */ new Date(), lastError: null } });
-            });
-          } catch (e) {
-            const message = (e instanceof Error ? e.message : "Failed").slice(0, 300);
-            this.log.warn(`Rule ${rule.id}: ${message}`);
-            await this.db.tenant((tx) => tx.customRule.update({ where: { id: rule.id }, data: { lastRunAt: /* @__PURE__ */ new Date(), lastError: message } })).catch(() => void 0);
-          }
-        }
-      }
-    };
-    exports2.CustomService = CustomService;
   }
 });
 
@@ -168439,6 +168673,7 @@ var require_routes = __commonJS({
     var dialer_1 = require_dialer2();
     var ivr_controller_1 = require_ivr_controller();
     var mobile_crm_1 = require_mobile_crm();
+    var mobile_web_1 = require_mobile_web();
     var mobile_controller_1 = require_mobile_controller();
     var chat_apps_controller_1 = require_chat_apps_controller();
     var chat_controller_1 = require_chat_controller();
@@ -168668,6 +168903,7 @@ var require_routes = __commonJS({
       kb_controller_1.KbRoutes,
       mobile_controller_1.MobileRoutes,
       mobile_crm_1.MobileCrmRoutes,
+      mobile_web_1.MobileWebRoutes,
       whatsapp_controller_1.WhatsAppRoutes,
       messaging_controller_1.MessagingRoutes,
       messaging_controller_1.UnsubscribeRoutes,
