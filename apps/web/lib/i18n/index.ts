@@ -11,10 +11,7 @@ import { hiReadySetup } from './hi-ready-setup';
  * translation simply shows English. The language is set once before the app renders (AppShell, login page); changing
  * it reloads the page. Names, data and messages from the server stay as they are.
  */
-const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiServices } };
-const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiBrand } };
-const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiWebsite } };
-const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiReadySetup } };
+const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiServices, ...hiBrand, ...hiWebsite, ...hiReadySetup } };
 const KEY = 'ubos.lang';
 let current = 'en';
 

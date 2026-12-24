@@ -5,8 +5,6 @@
  */
 export type PageId =
   | 'dashboard' | 'visitors' | 'leads' | 'orders' | 'invoices' | 'offers' | 'partners' | 'organizations' | 'licences'
-  | 'pricing' | 'apps' | 'selfhost' | 'settings' | 'profile';
-  | 'dashboard' | 'visitors' | 'leads' | 'orders' | 'invoices' | 'offers' | 'organizations' | 'licences'
   | 'pricing' | 'apps' | 'domains' | 'selfhost' | 'settings' | 'profile';
 export type Tab = readonly [key: string, label: string];
 export interface Page { label: string; icon: string; title: string; note: string; tabs?: readonly Tab[] }
@@ -48,7 +46,7 @@ export const PAGES: Record<PageId, Page> = {
 export const GROUPS: { title: string; pages: PageId[] }[] = [
   { title: 'Overview', pages: ['dashboard', 'visitors'] },
   { title: 'Customers', pages: ['organizations', 'licences'] },
-  { title: 'Sales & billing', pages: ['leads', 'orders', 'invoices', 'offers', 'partners', 'offers'] },
+  { title: 'Sales & billing', pages: ['leads', 'orders', 'invoices', 'offers', 'partners'] },
   { title: 'Product', pages: ['pricing', 'apps', 'domains', 'selfhost'] },
   { title: 'System', pages: ['settings'] },
 ];
