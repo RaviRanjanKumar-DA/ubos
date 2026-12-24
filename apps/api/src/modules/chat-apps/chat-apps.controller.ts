@@ -13,7 +13,7 @@ import { authFor } from '../../common/auth-for';
 import { scopeFilter, ticketScope } from '../../common/scope';
 import { shape } from '../../common/chat-alerts';
 import { decrypt, encrypt, sha256 } from '../../auth/crypto';
-import { asTenant, rateLimit } from '../integration-runtime';
+import { asTenantWith, rateLimit } from '../integration-runtime';
 import { apiBase, webBase } from '../connected/providers';
 import { ChatDispatcher, chatStandin, PAUSE_AFTER } from './chat-dispatcher';
 import { controller, header, param } from '../../http/router';
@@ -250,7 +250,7 @@ export class PublicChatCommandController {
 
   async command(org: string, key: string, req: Request & { rawBody?: Buffer }, headers: Record<string, string | undefined>, body: Record<string, unknown>) {
     if (!/^[A-Za-z0-9_-]{20,40}$/.test(key)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.integrations', this.db, org, async (t) => {
       const ip = ctx().ip ?? 'unknown';
       rateLimit(`chat-cmd-ip:${ip}`, 120);
       const app = await this.db.tenant((tx) => tx.chatApp.findUnique({ where: { commandKey: key } }));
@@ -299,6 +299,7 @@ export class PublicChatCommandController {
     // From here on the request acts as the linked person, with exactly their permissions and data scope.
     ctx().auth = await authFor(this.db, t, link.userId, 'chat-app');
     const a = ctx().auth!;
+    if (a.mustChangePassword || a.mfaSetupRequired) return { text: `Finish your sign-in set-up (new password or two-factor) in UBOS first: ${webBase()}` };
     return this.db.tenant(async (tx) => {
       await tx.chatUserLink.update({ where: { id: link.id }, data: { lastUsedAt: new Date() } });
       if (cmd.kind === 'lead') {

@@ -3,7 +3,7 @@ import { Logger } from '../common/logger';
 import { createHash, createHmac } from 'crypto';
 import { DUPLICATE_MODES, parseCsv, type DuplicateMode, type FeatureKey, LIVE_TENANT_STATUSES, attributionFrom } from '@ubos/shared';
 import { DbService } from '../common/db.service';
-import { tenantFeatures } from '../common/auth-for';
+import { licensed, tenantFeatures } from '../common/auth-for';
 import { contextStore, ctx, TenantInfo } from '../common/context';
 import { decrypt, encrypt } from '../auth/crypto';
 import { applyMapping, intakeLead, type IntakeInput, type IntakeResult } from '../common/lead-intake';
@@ -200,6 +200,14 @@ export class WebhookDispatcher {
     if (!d) return;
     const sub = await p.webhookSubscription.findUnique({ where: { id: d.subscriptionId } });
     if (!sub || !sub.isActive) { await p.webhookDelivery.update({ where: { id }, data: { status: 'failed', error: 'Webhook is paused or removed' } }); return; }
+    // A marketplace app's webhooks belong to the app; an organization's own ones to its Integrations module.
+    if (!sub.appInstallId) {
+      const t = await p.tenant.findUnique({ where: { id: d.tenantId }, select: { id: true, slug: true, name: true, status: true } });
+      if (!t || !(await contextStore.run({ traceId: `webhook-${id}`, ip: null, tenant: t }, () => licensed(this.db, 'module.integrations')))) {
+        await p.webhookDelivery.update({ where: { id }, data: { status: 'failed', error: 'Webhooks are not part of the licence' } });
+        return;
+      }
+    }
     const body = JSON.stringify({ id: d.id, ...(d.payload as object) });
     const t = Math.floor(Date.now() / 1000);
     const sig = createHmac('sha256', decrypt(sub.secretEncrypted)).update(`${t}.${body}`).digest('hex');

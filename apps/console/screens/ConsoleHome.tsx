@@ -24,10 +24,12 @@ import { OwnerProfile } from '../components/OwnerProfile';
 import { Pricing } from '../components/Pricing';
 import { SalesInbox } from '../components/SalesInbox';
 import { SalesLeads } from '../components/SalesLeads';
+import { Security } from '../components/Security';
 import { SelfHosted } from '../components/SelfHosted';
 import { SettingsPage } from '../components/SettingsPage';
 import { SubscriptionDialog } from '../components/SubscriptionDialog';
 import { Usage } from '../components/Usage';
+import { WebsiteFeatures } from '../components/WebsiteFeatures';
 import { WebsiteStats } from '../components/WebsiteStats';
 import { DASHBOARD_PATH, followUps, type Dash } from '../lib/dashboard';
 import { PAGES, pageHref } from '../lib/nav';
@@ -103,8 +105,10 @@ export default function ConsolePage() {
       {page === 'usage' && <Usage onChanged={refresh} />}
       {page === 'pricing' && <Pricing tab={tab} onChanged={refresh} />}
       {page === 'apps' && <AppReviews />}
+      {page === 'features' && <WebsiteFeatures />}
       {page === 'domains' && <CustomerDomains />}
       {page === 'selfhost' && <SelfHosted />}
+      {page === 'security' && <Security tab={tab} />}
       {page === 'settings' && <SettingsPage tab={tab} plans={plans} />}
       {page === 'profile' && <OwnerProfile tab={tab} onName={setName} />}
       {page === 'organizations' && !id && <Organizations tenants={tenants} metrics={metrics} failed={!!error} onEdit={setEditing} />}
