@@ -10,7 +10,7 @@ import * as tests from '../assessments/assessment-core';
 import { studentBatches } from '../batches/batch-core';
 import { customerMemberships } from '../memberships/memberships.controller';
 import { endMembership } from '../memberships/membership-core';
-import { markVideoDevice, videoDevice } from '../events/video-files';
+import { alwaysSays, markVideoDevice, videoDevice } from '../events/video-files';
 import { customerMark, protectionOf, seatLost, takeSeat } from '../events/video-protection';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
@@ -406,7 +406,7 @@ export class PortalController {
       this.need(me, 'access');
       const v = await customerVideo(tx, me.customerId, id);
       const device = markVideoDevice(req, res, v.tenantId), guard = await protectionOf(tx, v.workspaceId);
-      const how = playable(v, org.toLowerCase(), { viewer: me.customerId, device });
+      const how = playable(v, org.toLowerCase(), { viewer: me.customerId, device, strict: alwaysSays(req) });
       if (guard.oneScreen) await takeSeat(tx, v.tenantId, me.customerId, device);
       const now = new Date();
       const seen = await tx.videoView.upsert({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } }, create: { tenantId: v.tenantId, videoId: id, customerId: me.customerId, opens: 1 }, update: { opens: { increment: 1 }, lastAt: now } });

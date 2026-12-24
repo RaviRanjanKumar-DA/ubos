@@ -4,7 +4,7 @@ import { ForbiddenException } from '../../http/exceptions';
 
 /** How a business line guards its videos. */
 export async function protectionOf(tx: Tx, workspaceId: string): Promise<VideoProtection> {
-  return (await tx.videoProtection.findUnique({ where: { workspaceId }, select: { watermark: true, oneScreen: true } })) ?? VIDEO_PROTECTION;
+  return (await tx.videoProtection.findUnique({ where: { workspaceId }, select: { watermark: true, oneScreen: true, ownOnly: true } })) ?? VIDEO_PROTECTION;
 }
 
 /** The text over a customer's video, or null when the business line does not want one. */

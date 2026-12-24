@@ -5,6 +5,7 @@ CREATE TABLE "VideoProtection" (
     "workspaceId" TEXT NOT NULL,
     "watermark" BOOLEAN NOT NULL DEFAULT true,
     "oneScreen" BOOLEAN NOT NULL DEFAULT false,
+    "ownOnly" BOOLEAN NOT NULL DEFAULT false,
     "updatedById" TEXT,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

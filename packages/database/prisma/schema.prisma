@@ -3649,6 +3649,7 @@ model VideoProtection {
   workspaceId String   @unique
   watermark   Boolean  @default(true)
   oneScreen   Boolean  @default(false)
+  ownOnly     Boolean  @default(false)
   updatedById String?
   updatedAt   DateTime @default(now()) @updatedAt
 
