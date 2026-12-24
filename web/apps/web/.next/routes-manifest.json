@@ -33,12 +33,40 @@
           "value": "geolocation=(self), microphone=(self), camera=(self), payment=(), browsing-topics=()"
         },
         {
-          "key": "Strict-Transport-Security",
-          "value": "max-age=31536000; includeSubDomains"
-        },
-        {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://api.ubos.in https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.ubos.in https://challenges.cloudflare.com; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors *; upgrade-insecure-requests; report-uri https://api.ubos.in/public/csp-report"
+        }
+      ],
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?:.*\\.)?ubos\\.in"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
+        }
+      ],
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
+    },
+    {
+      "source": "/:path*",
+      "missing": [
+        {
+          "type": "host",
+          "value": "(?:.*\\.)?ubos\\.in"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
         }
       ],
       "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
@@ -311,6 +339,14 @@
       "namedRegex": "^/app/automation/flows/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/batches/[id]",
+      "regex": "^/app/batches/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/batches/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/campaigns/[id]",
       "regex": "^/app/campaigns/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -333,6 +369,14 @@
         "nxtPid": "nxtPid"
       },
       "namedRegex": "^/app/contracts/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/courses/[id]",
+      "regex": "^/app/courses/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/courses/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
       "page": "/app/customers/[id]",
@@ -423,6 +467,14 @@
       "namedRegex": "^/app/leads/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/memberships/[id]",
+      "regex": "^/app/memberships/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/memberships/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/my-payslips/[id]",
       "regex": "^/app/my\\-payslips/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -494,6 +546,14 @@
         "nxtPid": "nxtPid"
       },
       "namedRegex": "^/app/surveys/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/tests/[id]",
+      "regex": "^/app/tests/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/tests/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
       "page": "/app/tickets/[id]",
@@ -617,6 +677,15 @@
       "namedRegex": "^/industries/(?<nxtPslug>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/join/[org]/[slug]",
+      "regex": "^/join/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPslug": "nxtPslug"
+      },
+      "namedRegex": "^/join/(?<nxtPorg>[^/]+?)/(?<nxtPslug>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/legal/[doc]",
       "regex": "^/legal/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -640,6 +709,24 @@
         "nxtPorg": "nxtPorg"
       },
       "namedRegex": "^/partner/(?<nxtPorg>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/pay/[org]/o/[token]",
+      "regex": "^/pay/([^/]+?)/o/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPtoken": "nxtPtoken"
+      },
+      "namedRegex": "^/pay/(?<nxtPorg>[^/]+?)/o/(?<nxtPtoken>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/pay/[org]/[slug]",
+      "regex": "^/pay/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPslug": "nxtPslug"
+      },
+      "namedRegex": "^/pay/(?<nxtPorg>[^/]+?)/(?<nxtPslug>[^/]+?)(?:/)?$"
     },
     {
       "page": "/portal/[org]",
@@ -707,6 +794,31 @@
       "namedRegex": "^/sign/(?<nxtPorg>[^/]+?)/(?<nxtPtoken>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/site-files/[host]/robots",
+      "regex": "^/site\\-files/([^/]+?)/robots(?:/)?$",
+      "routeKeys": {
+        "nxtPhost": "nxtPhost"
+      },
+      "namedRegex": "^/site\\-files/(?<nxtPhost>[^/]+?)/robots(?:/)?$"
+    },
+    {
+      "page": "/site-files/[host]/sitemap",
+      "regex": "^/site\\-files/([^/]+?)/sitemap(?:/)?$",
+      "routeKeys": {
+        "nxtPhost": "nxtPhost"
+      },
+      "namedRegex": "^/site\\-files/(?<nxtPhost>[^/]+?)/sitemap(?:/)?$"
+    },
+    {
+      "page": "/site-host/[host]/[[...path]]",
+      "regex": "^/site\\-host/([^/]+?)(?:/(.+?))?(?:/)?$",
+      "routeKeys": {
+        "nxtPhost": "nxtPhost",
+        "nxtPpath": "nxtPpath"
+      },
+      "namedRegex": "^/site\\-host/(?<nxtPhost>[^/]+?)(?:/(?<nxtPpath>.+?))?(?:/)?$"
+    },
+    {
       "page": "/survey/[org]/[key]",
       "regex": "^/survey/([^/]+?)/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -714,6 +826,16 @@
         "nxtPkey": "nxtPkey"
       },
       "namedRegex": "^/survey/(?<nxtPorg>[^/]+?)/(?<nxtPkey>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/w/[org]/[site]/[[...path]]",
+      "regex": "^/w/([^/]+?)/([^/]+?)(?:/(.+?))?(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPsite": "nxtPsite",
+        "nxtPpath": "nxtPpath"
+      },
+      "namedRegex": "^/w/(?<nxtPorg>[^/]+?)/(?<nxtPsite>[^/]+?)(?:/(?<nxtPpath>.+?))?(?:/)?$"
     }
   ],
   "staticRoutes": [
@@ -796,6 +918,12 @@
       "namedRegex": "^/app/automation/schedules(?:/)?$"
     },
     {
+      "page": "/app/batches",
+      "regex": "^/app/batches(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/batches(?:/)?$"
+    },
+    {
       "page": "/app/billing",
       "regex": "^/app/billing(?:/)?$",
       "routeKeys": {},
@@ -806,6 +934,12 @@
       "regex": "^/app/booking(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/booking(?:/)?$"
+    },
+    {
+      "page": "/app/brand-kit",
+      "regex": "^/app/brand\\-kit(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/brand\\-kit(?:/)?$"
     },
     {
       "page": "/app/bulk",
@@ -868,6 +1002,12 @@
       "namedRegex": "^/app/chatbot(?:/)?$"
     },
     {
+      "page": "/app/checkout",
+      "regex": "^/app/checkout(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/checkout(?:/)?$"
+    },
+    {
       "page": "/app/collections",
       "regex": "^/app/collections(?:/)?$",
       "routeKeys": {},
@@ -890,6 +1030,12 @@
       "regex": "^/app/contracts(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/contracts(?:/)?$"
+    },
+    {
+      "page": "/app/courses",
+      "regex": "^/app/courses(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/courses(?:/)?$"
     },
     {
       "page": "/app/custom-objects",
@@ -1108,6 +1254,12 @@
       "namedRegex": "^/app/me/attendance(?:/)?$"
     },
     {
+      "page": "/app/memberships",
+      "regex": "^/app/memberships(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/memberships(?:/)?$"
+    },
+    {
       "page": "/app/my-incentives",
       "regex": "^/app/my\\-incentives(?:/)?$",
       "routeKeys": {},
@@ -1240,6 +1392,12 @@
       "namedRegex": "^/app/surveys(?:/)?$"
     },
     {
+      "page": "/app/tests",
+      "regex": "^/app/tests(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/tests(?:/)?$"
+    },
+    {
       "page": "/app/tickets",
       "regex": "^/app/tickets(?:/)?$",
       "routeKeys": {},
@@ -1268,6 +1426,12 @@
       "regex": "^/app/videos(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/videos(?:/)?$"
+    },
+    {
+      "page": "/app/website",
+      "regex": "^/app/website(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/website(?:/)?$"
     },
     {
       "page": "/app/workspaces",
@@ -1358,6 +1522,18 @@
       "regex": "^/pricing(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/pricing(?:/)?$"
+    },
+    {
+      "page": "/print/letterhead",
+      "regex": "^/print/letterhead(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/print/letterhead(?:/)?$"
+    },
+    {
+      "page": "/print/visiting-card",
+      "regex": "^/print/visiting\\-card(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/print/visiting\\-card(?:/)?$"
     },
     {
       "page": "/robots.txt",

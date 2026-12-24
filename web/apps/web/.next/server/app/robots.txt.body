@@ -13,6 +13,7 @@ Disallow: /service-partner
 Disallow: /chat/
 Disallow: /b/*/cancel/
 Disallow: /e/*/t/
+Disallow: /pay/*/o/
 
 Host: https://ubos.in
 Sitemap: https://ubos.in/sitemap.xml

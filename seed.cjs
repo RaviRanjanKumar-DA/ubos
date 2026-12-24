@@ -2424,7 +2424,7 @@ var require_fields = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.FIELD_TYPE_KEYS = exports2.FIELD_TYPES = void 0;
-    exports2.fieldKey = fieldKey;
+    exports2.fieldKey = fieldKey2;
     exports2.validateCustomFields = validateCustomFields;
     exports2.FIELD_TYPES = {
       text: "Short text",
@@ -2440,7 +2440,7 @@ var require_fields = __commonJS({
       url: "Website link"
     };
     exports2.FIELD_TYPE_KEYS = Object.keys(exports2.FIELD_TYPES);
-    function fieldKey(label, taken = []) {
+    function fieldKey2(label, taken = []) {
       const base = label.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "field";
       let key = /^[a-z]/.test(base) ? base : `f_${base}`;
       for (let i = 2; taken.includes(key); i++)
@@ -2925,12 +2925,14 @@ var require_catalog = __commonJS({
       { name: "Business Consulting", template: "consulting", group: "Consulting & advisory" },
       { name: "Logo Designing", template: "design_services", group: "Creative & digital" },
       { name: "Graphic & Brand Design", template: "design_services", group: "Creative & digital" },
+      { name: "Agency", template: "design_services", group: "Creative & digital" },
       { name: "Digital Marketing", template: "design_services", group: "Creative & digital" },
       { name: "Website Development", template: "software", group: "Creative & digital" },
       { name: "Software / SaaS", template: "software", group: "Creative & digital" },
       { name: "Real Estate", template: "real_estate", group: "Sales & services" },
       { name: "Insurance", template: "insurance", group: "Sales & services" },
       { name: "Healthcare / Clinic", template: "healthcare", group: "Sales & services" },
+      { name: "Shop / Retail", template: "retail", group: "Sales & services" },
       { name: "Sales", template: "other", group: "Sales & services" },
       { name: "Customer Support", template: "other", group: "Sales & services" }
     ];
@@ -3110,7 +3112,7 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       razorpay: {
-        steps: ["In Razorpay Dashboard \u2192 Settings \u2192 API keys, generate keys (start in TEST mode).", "Paste the key ID and secret below, and make up a long webhook secret.", "In Settings \u2192 Webhooks add the webhook URL below with that secret, for payment_link.paid, payment_link.cancelled and payment_link.expired."],
+        steps: ["In Razorpay Dashboard \u2192 Settings \u2192 API keys, generate keys (start in TEST mode).", "Paste the key ID and secret below, and make up a long webhook secret.", "In Settings \u2192 Webhooks add the webhook URL below with that secret, for payment_link.paid, payment_link.cancelled and payment_link.expired.", "For memberships that collect by themselves, ask Razorpay to switch on Subscriptions, and also tick every subscription event for that webhook."],
         fields: [{ key: "keyId", label: "Key ID", type: "text", required: true, placeholder: "rzp_test_\u2026" }, secret("Key secret"), { key: "webhookSecret", label: "Webhook secret", type: "secret", required: true }, { key: "mode", label: "Mode", type: "select", options: ["test", "live"], required: true }, { key: "apiBase", label: "API address", type: "url", placeholder: "https://api.razorpay.com", help: "Leave empty for Razorpay itself." }],
         webhook: true
       },
@@ -6189,7 +6191,7 @@ var require_affiliates = __commonJS({
       const c = typeof raw === "string" ? raw.trim().toLowerCase() : "";
       return c.length === exports2.AFFILIATE.codeLength && [...c].every((x) => LETTERS.includes(x)) ? c : null;
     }
-    var PAGES = ["e", "lp", "f", "g", "b", "chat"];
+    var PAGES = ["e", "lp", "f", "g", "b", "chat", "pay"];
     function affiliateOrg(path) {
       const [, kind, org, page, more] = path.split("/");
       return PAGES.includes(kind) && org && page && !more ? org : null;
@@ -8815,7 +8817,7 @@ var require_licence_modules = __commonJS({
         key: "marketing",
         label: "Marketing",
         features: ["module.marketing"],
-        description: "Email campaigns, landing pages, website visitors, source ROI"
+        description: "Email campaigns, website, landing pages, website visitors, source ROI"
       },
       {
         key: "support",
@@ -9121,10 +9123,12 @@ var require_nav = __commonJS({
   "packages/shared/dist/nav.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.isNavLink = exports2.NAV = void 0;
+    exports2.cleanHidden = exports2.MENU_ALWAYS = exports2.BUSINESS_PAGES = exports2.isNavLink = exports2.NAV = void 0;
     exports2.navFor = navFor;
     exports2.navPageOf = navPageOf;
     exports2.navClosed = navClosed;
+    exports2.hiddenFor = hiddenFor;
+    exports2.shorterNav = shorterNav;
     exports2.NAV = [
       { id: "work", items: [
         { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
@@ -9134,6 +9138,7 @@ var require_nav = __commonJS({
         { href: "/app/goals", label: "Goals", icon: "flag", perm: "dashboard.view" },
         { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" },
         { href: "/app/business-setup", label: "Start a business", icon: "flag", perm: "business.view" },
+        { href: "/app/brand-kit", label: "Brand kit", icon: "star", perm: "business.view" },
         { href: "/app/calendar", label: "Calendar & Tasks", icon: "calendar", perm: "crm.lead.view", feature: "module.crm" }
       ] },
       { id: "sales", title: "Leads & Sales", feature: "module.crm", items: [
@@ -9165,6 +9170,7 @@ var require_nav = __commonJS({
       ] },
       { id: "marketing", title: "Marketing", feature: "module.marketing", items: [
         { href: "/app/email-campaigns", label: "Email campaigns", icon: "megaphone", perm: "marketing.manage" },
+        { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage" },
         { href: "/app/landing-pages", label: "Landing pages", icon: "form", perm: "marketing.manage" },
         { href: "/app/tracking", label: "Website visitors", icon: "trend", perm: "marketing.manage" },
         { href: "/app/roi", label: "Source ROI", icon: "finance", perm: "marketing.manage" }
@@ -9178,6 +9184,8 @@ var require_nav = __commonJS({
       { id: "finance", title: "Accounts & Finance", feature: "module.finance", items: [
         { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
         { href: "/app/loyalty", label: "Loyalty points", icon: "star", perm: "finance.invoice.view" },
+        { href: "/app/memberships", label: "Memberships", icon: "star", perm: "finance.invoice.view", feature: "svc.invoices" },
+        { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.invoices" },
         { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" },
         { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
         { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
@@ -9200,7 +9208,10 @@ var require_nav = __commonJS({
       { id: "field", title: "Field, events & partners", items: [
         { href: "/app/field", label: "Field visits", icon: "pin", perm: "field.work", feature: "module.field" },
         { href: "/app/events", label: "Events & workshops", icon: "calendar", perm: "events.checkin", feature: "module.events" },
+        { href: "/app/courses", label: "Courses", icon: "list", perm: "events.manage", feature: "module.events" },
         { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage", feature: "module.events" },
+        { href: "/app/tests", label: "Tests & assignments", icon: "check", perm: "events.manage", feature: "module.events" },
+        { href: "/app/batches", label: "Batches & attendance", icon: "checklist", perm: "events.checkin", feature: "module.events" },
         { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage", feature: "module.events" },
         { href: "/app/partners", label: "Partners & dealers", icon: "share", perm: "partner.view", feature: "module.partners" }
       ] },
@@ -9255,6 +9266,45 @@ var require_nav = __commonJS({
     function navClosed(features, can) {
       const open = new Set(navFor(exports2.NAV, features, can).flatMap((g) => g.items.filter(exports2.isNavLink).map((i) => i.href)));
       return PAGES.filter((h) => !open.has(h));
+    }
+    exports2.BUSINESS_PAGES = [
+      "/app/journeys",
+      "/app/grid",
+      "/app/gallery",
+      "/app/booking",
+      "/app/contracts",
+      "/app/access",
+      "/app/orders",
+      "/app/incentives",
+      "/app/my-incentives",
+      "/app/ivr",
+      "/app/campaigns",
+      "/app/inventory",
+      "/app/projects",
+      "/app/timesheet",
+      "/app/field",
+      "/app/events",
+      "/app/videos",
+      "/app/courses",
+      "/app/tests",
+      "/app/batches",
+      "/app/certificates",
+      "/app/partners",
+      "/app/automation/api-templates",
+      "/app/developer",
+      "/app/extension",
+      "/app/ai-connections"
+    ];
+    exports2.MENU_ALWAYS = ["/app/dashboard", "/app/leads", "/app/setup", "/app/workspaces", "/app/billing", "/app/users", "/app/roles"];
+    var cleanHidden = (hrefs) => [...new Set(hrefs)].filter((h) => PAGES.includes(h) && !exports2.MENU_ALWAYS.includes(h));
+    exports2.cleanHidden = cleanHidden;
+    function hiddenFor(lines, current) {
+      const now = current ? lines.filter((l) => l.id === current) : lines;
+      return now.length ? (now[0].menuHidden ?? []).filter((h) => now.every((l) => l.menuHidden?.includes(h))) : [];
+    }
+    function shorterNav(nav, hidden, active) {
+      const away = (i) => (0, exports2.isNavLink)(i) && i.href !== active && hidden.includes(i.href);
+      return { nav: nav.map((g) => ({ ...g, items: g.items.filter((i) => !away(i)) })).filter((g) => g.items.length), left: nav.reduce((n, g) => n + g.items.filter(away).length, 0) };
     }
   }
 });
@@ -9616,6 +9666,1244 @@ var require_setup_partners = __commonJS({
   }
 });
 
+// packages/shared/dist/logo-icons.js
+var require_logo_icons = __commonJS({
+  "packages/shared/dist/logo-icons.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.LOGO_ICONS = void 0;
+    exports2.LOGO_ICONS = {
+      store: '<path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/>',
+      cart: '<path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18"/><path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25"/><circle cx="18" cy="20" r="2"/><circle cx="8" cy="20" r="2"/>',
+      bag: '<path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/>',
+      home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+      building: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M16 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M16 14h.01"/>',
+      music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+      tools: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>',
+      hammer: '<path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
+      food: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7"/>',
+      coffee: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+      leaf: '<path d="M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20"/><path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13"/>',
+      tree: '<path d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7z"/><path d="M12 22v-3"/>',
+      flower: '<path d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1"/><circle cx="12" cy="8" r="2"/><path d="M12 10v12"/><path d="M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5"/><path d="M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>',
+      spark: '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>',
+      heart: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>',
+      health: '<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+      care: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+      book: '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/>',
+      study: '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+      idea: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+      camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
+      beauty: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+      fashion: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23"/>',
+      fitness: '<path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/>',
+      truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+      car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+      plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2"/>',
+      compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
+      globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+      code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+      chart: '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
+      money: '<path d="m14 20-8-8h4c5.333 0 5.333-8 0-8"/><path d="M6 4h12"/><path d="M6 8h12"/>',
+      shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+      law: '<path d="M12 3v18"/><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"/><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"/><path d="M7 21h10"/>',
+      gem: '<path d="M10.5 3 8 9l4 13 4-13-2.5-6"/><path d="M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z"/><path d="M2 9h20"/>',
+      crown: '<path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/>',
+      factory: '<path d="M12 16h.01"/><path d="M16 16h.01"/><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M8 16h.01"/>',
+      plug: '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>',
+      water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7"/>',
+      fire: '<path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/>',
+      paw: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z"/>',
+      hand: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+      farm: '<path d="M2 22 16 8"/><path d="M3.47 12.53 5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94"/><path d="M7.47 8.53 9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94"/><path d="M11.47 4.53 13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94"/><path d="M20 2h2v2a4 4 0 0 1-4 4h-2V6a4 4 0 0 1 4-4"/><path d="M11.47 17.47 13 19l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L5 19l1.53-1.53a3.5 3.5 0 0 1 4.94 0"/><path d="M15.47 13.47 17 15l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L9 15l1.53-1.53a3.5 3.5 0 0 1 4.94 0"/><path d="M19.47 9.47 21 11l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L13 11l1.53-1.53a3.5 3.5 0 0 1 4.94 0"/>',
+      gift: '<path d="M12 7v14"/><path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5"/><rect x="3" y="7" width="18" height="4" rx="1"/>'
+    };
+  }
+});
+
+// packages/shared/dist/brand-kit.js
+var require_brand_kit = __commonJS({
+  "packages/shared/dist/brand-kit.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.letterheadNote = exports2.regNoLabel = exports2.EMPTY_CONTACT = exports2.LETTER_STYLES = exports2.CARD_STYLES = exports2.LOGO_IDEAS_SCHEMA = exports2.NAME_IDEAS_SCHEMA = exports2.BRAND = exports2.LOGO_ICON_KEYS = exports2.LOGO_PALETTES = exports2.LOGO_SHAPES = exports2.LOGO_LAYOUTS = exports2.LOGO_FONTS = void 0;
+    exports2.initials = initials;
+    exports2.logoSvg = logoSvg;
+    exports2.iconsFor = iconsFor;
+    exports2.quickLogos = quickLogos;
+    exports2.quickNames = quickNames;
+    exports2.readNameIdeas = readNameIdeas;
+    exports2.readLogoIdeas = readLogoIdeas;
+    exports2.letterheadMissing = letterheadMissing;
+    exports2.cardVcard = cardVcard;
+    var logo_icons_1 = require_logo_icons();
+    exports2.LOGO_FONTS = {
+      poppins: { label: "Modern", weight: 700 },
+      "baloo-2": { label: "Friendly", weight: 700 },
+      mukta: { label: "Simple", weight: 600 },
+      "tiro-devanagari-hindi": { label: "Classic", weight: 400 },
+      "yatra-one": { label: "Handmade", weight: 400 },
+      "rozha-one": { label: "Bold and rich", weight: 400 }
+    };
+    exports2.LOGO_LAYOUTS = { side: "Picture beside the name", stacked: "Picture above the name", text: "Name only" };
+    exports2.LOGO_SHAPES = { none: "No shape", circle: "Circle", rounded: "Square", shield: "Shield", hexagon: "Hexagon" };
+    exports2.LOGO_PALETTES = {
+      green: ["#0f5c4a", "#e08a1e"],
+      blue: ["#1d4ed8", "#f59e0b"],
+      navy: ["#14274e", "#c8102e"],
+      maroon: ["#7a1f2b", "#c79a3b"],
+      red: ["#c62828", "#263238"],
+      orange: ["#c2410c", "#14532d"],
+      purple: ["#5b21b6", "#db2777"],
+      pink: ["#be185d", "#6d28d9"],
+      teal: ["#0f766e", "#1e3a5f"],
+      brown: ["#6b3e1d", "#a16207"],
+      black: ["#1f2937", "#b45309"],
+      sky: ["#0369a1", "#15803d"]
+    };
+    exports2.LOGO_ICON_KEYS = Object.keys(logo_icons_1.LOGO_ICONS);
+    exports2.BRAND = { nameMax: 40, taglineMax: 60, logoBytes: 2 * 1024 * 1024 };
+    var esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    function initials(name) {
+      const words = name.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).slice(0, 2);
+      const seg = new Intl.Segmenter("hi", { granularity: "grapheme" });
+      return words.map((w) => [...seg.segment(w.replace(/^[^\p{L}\p{N}]+/u, ""))][0]?.segment ?? "").join("").toUpperCase();
+    }
+    var SHAPE = {
+      circle: '<circle cx="50" cy="50" r="50"/>',
+      rounded: '<rect width="100" height="100" rx="22"/>',
+      shield: '<path d="M50 0 94 14v34c0 27-18 43-44 52C24 91 6 75 6 48V14Z"/>',
+      hexagon: '<path d="M50 0 93.3 25v50L50 100 6.7 75V25Z"/>'
+    };
+    function mark(s, main2, on, measure, family) {
+      const bare = s.shape === "none";
+      const ink = bare ? main2 : on;
+      const inner = s.icon === "letters" ? (() => {
+        const t = initials(s.name);
+        const size = Math.min(bare ? 84 : 52, (bare ? 100 : 62) / Math.max(1, measure(t, 100)) * 100);
+        return `<text x="50" y="${(50 + size * 0.35).toFixed(1)}" font-size="${size.toFixed(1)}" text-anchor="middle" fill="${ink}" font-family="${family}">${esc(t)}</text>`;
+      })() : `<g transform="translate(${bare ? "2 2) scale(4)" : "22 22) scale(2.333)"}" fill="none" stroke="${ink}" stroke-width="${bare ? 1.9 : 2}" stroke-linecap="round" stroke-linejoin="round">${logo_icons_1.LOGO_ICONS[s.icon]}</g>`;
+      return `${bare ? "" : `<g fill="${main2}">${SHAPE[s.shape]}</g>`}${inner}`;
+    }
+    function logoSvg(s, measure, opts = {}) {
+      const ink = opts.ink ?? "color";
+      const main2 = ink === "black" ? "#111111" : ink === "white" ? "#ffffff" : s.color;
+      const second = ink === "color" ? s.accent : main2;
+      const on = ink === "white" ? "#111111" : "#ffffff";
+      const family = `brand-${s.font}`;
+      const name = s.name.trim() || "Name", tag = s.tagline.trim();
+      const SIZE = 72, PAD = 24, GAP = 28;
+      const nameW = measure(name, SIZE);
+      const tagSize = tag ? Math.min(26, Math.max(13, 26 * Math.max(nameW, 260) / Math.max(1, measure(tag, 26)))) : 0;
+      const tagW = tag ? measure(tag, tagSize) : 0;
+      const textW = Math.max(nameW, tagW);
+      const textH = SIZE * 1.15 + (tag ? tagSize * 1.6 : 0);
+      const text = (x, top, anchor) => `<text x="${x.toFixed(1)}" y="${(top + SIZE * 0.88).toFixed(1)}" font-size="${SIZE}" text-anchor="${anchor}" fill="${main2}">${esc(name)}</text>` + (tag ? `<text x="${x.toFixed(1)}" y="${(top + SIZE * 1.15 + tagSize * 1.1).toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="${anchor}" fill="${second}">${esc(tag)}</text>` : "");
+      let body, width, height;
+      if (s.layout === "side") {
+        const m = 118;
+        height = Math.max(m, textH) + PAD * 2;
+        width = PAD * 2 + m + GAP + textW;
+        body = `<g transform="translate(${PAD} ${((height - m) / 2).toFixed(1)}) scale(${m / 100})">${mark(s, main2, on, measure, family)}</g>${text(PAD + m + GAP, (height - textH) / 2, "start")}`;
+      } else if (s.layout === "stacked") {
+        const m = 150;
+        width = Math.max(m, textW) + PAD * 2;
+        height = PAD * 2 + m + 18 + textH;
+        body = `<g transform="translate(${((width - m) / 2).toFixed(1)} ${PAD}) scale(${m / 100})">${mark(s, main2, on, measure, family)}</g>${text(width / 2, PAD + m + 18, "middle")}`;
+      } else {
+        width = textW + PAD * 2;
+        height = textH + PAD * 2 + 16;
+        body = `${text(width / 2, PAD, "middle")}<rect x="${(width / 2 - 36).toFixed(1)}" y="${(PAD + textH + 8).toFixed(1)}" width="72" height="7" rx="3.5" fill="${second}"/>`;
+      }
+      const w = Math.ceil(width), h = Math.ceil(height);
+      const css = opts.fontCss ? `<style>${opts.fontCss.replace(/</g, "")}</style>` : "";
+      return { width: w, height: h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${family}" font-weight="${exports2.LOGO_FONTS[s.font].weight}">${css}${body}</svg>` };
+    }
+    var WORDS = [
+      [/vastu|astro|jyotish|numerolog|वास्तु|ज्योतिष/i, ["compass", "sun", "star", "home"]],
+      [/coach|teach|school|class|tuition|course|train|कोचिंग|स्कूल|क्लास/i, ["study", "book", "idea"]],
+      [/clinic|doctor|health|hospital|medic|dent|क्लिनिक|डॉक्टर|दवा/i, ["health", "care", "heart"]],
+      [/food|restaurant|hotel|kitchen|tiffin|sweet|bakery|खाना|मिठाई|टिफिन/i, ["food", "coffee", "fire"]],
+      [/cloth|fashion|tailor|boutique|saree|कपड़|बुटीक/i, ["fashion", "bag", "gem"]],
+      [/salon|beauty|parlou?r|makeup|सैलून|पार्लर/i, ["beauty", "flower", "spark"]],
+      [/jewel|gold|ज्वेल|सोना/i, ["gem", "crown", "star"]],
+      [/real estate|property|builder|construct|interior|प्रॉपर्टी|मकान/i, ["building", "home", "hammer"]],
+      [/repair|service|plumb|electric|मरम्मत|बिजली/i, ["tools", "plug", "hammer"]],
+      [/transport|courier|logistic|travel|taxi|ट्रांसपोर्ट|यात्रा/i, ["truck", "car", "plane"]],
+      [/software|website|app\b|tech|digital|computer|सॉफ्टवेयर|कंप्यूटर/i, ["code", "globe", "idea"]],
+      [/farm|agri|organic|dairy|seed|खेती|जैविक|डेयरी/i, ["farm", "leaf", "tree"]],
+      [/gym|fitness|yoga|जिम|योग/i, ["fitness", "leaf", "heart"]],
+      [/finance|loan|insur|tax|account|लोन|बीमा|हिसाब/i, ["chart", "money", "shield"]],
+      [/law|legal|वकील|कानून/i, ["law", "shield"]],
+      [/photo|video|studio|फोटो|स्टूडियो/i, ["camera", "star"]],
+      [/gift|event|wedding|party|गिफ्ट|शादी/i, ["gift", "spark", "heart"]],
+      [/pet|animal|पशु/i, ["paw", "heart"]],
+      [/factory|manufactur|machine|फैक्ट्री|कारखाना/i, ["factory", "tools"]],
+      [/water|पानी/i, ["water", "leaf"]],
+      [/shop|store|kirana|grocery|mart|trad|दुकान|किराना/i, ["store", "cart", "bag"]]
+    ];
+    function iconsFor(about) {
+      const hit = WORDS.filter(([re]) => re.test(about)).flatMap(([, i]) => i);
+      return [.../* @__PURE__ */ new Set([...hit, ...["star", "spark", "leaf", "globe"]])];
+    }
+    function quickLogos(name, tagline, about, round = 0) {
+      const icons = iconsFor(`${about} ${name}`);
+      const fonts = Object.keys(exports2.LOGO_FONTS), palettes = Object.values(exports2.LOGO_PALETTES);
+      const shapes = ["circle", "none", "rounded", "hexagon", "none", "shield", "circle", "none"];
+      const layouts = ["side", "stacked", "side", "stacked", "side", "stacked", "side", "text"];
+      return layouts.map((layout, i) => {
+        const n = round * 8 + i;
+        const [color, accent] = palettes[(n * 5 + round) % palettes.length];
+        return { name, tagline, layout, shape: shapes[(i + round * 3) % shapes.length], icon: i % 4 === 2 ? "letters" : icons[(n - Math.floor(n / 4)) % icons.length], font: fonts[(n + round) % fonts.length], color, accent };
+      });
+    }
+    var BEFORE = ["Shree", "Apna", "Nav", "Smart", "Pratham", "Sahaj", "Bharat", "Urban"];
+    var AFTER = ["Seva", "Hub", "Point", "Studio", "World", "Kendra", "Plus", "Co."];
+    function quickNames(word, round = 0) {
+      const w = word.trim().replace(/\s+/g, " ").slice(0, 24).replace(new RegExp("^\\p{L}", "u"), (c) => c.toUpperCase());
+      if (!w)
+        return [];
+      return Array.from({ length: 8 }, (_, i) => {
+        const n = (i + round * 3) % 8;
+        return { name: i % 2 ? `${w} ${AFTER[n]}` : `${BEFORE[n]} ${w}`, meaning: "", tagline: "" };
+      });
+    }
+    var str = { type: "string" };
+    exports2.NAME_IDEAS_SCHEMA = {
+      type: "object",
+      additionalProperties: false,
+      required: ["ideas"],
+      properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "meaning", "tagline"], properties: { name: str, meaning: str, tagline: str } } } }
+    };
+    exports2.LOGO_IDEAS_SCHEMA = {
+      type: "object",
+      additionalProperties: false,
+      required: ["ideas"],
+      properties: {
+        ideas: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["icon", "shape", "font", "layout", "palette", "why"],
+            properties: { icon: { type: "string", enum: ["letters", ...exports2.LOGO_ICON_KEYS] }, shape: { type: "string", enum: Object.keys(exports2.LOGO_SHAPES) }, font: { type: "string", enum: Object.keys(exports2.LOGO_FONTS) }, layout: { type: "string", enum: Object.keys(exports2.LOGO_LAYOUTS) }, palette: { type: "string", enum: Object.keys(exports2.LOGO_PALETTES) }, why: str }
+          }
+        }
+      }
+    };
+    var clean = (v, max) => String(v ?? "").replace(/[\p{C}<>]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
+    function readNameIdeas(r) {
+      const seen = /* @__PURE__ */ new Set();
+      return (Array.isArray(r?.ideas) ? r.ideas : []).map((i) => ({ name: clean(i?.name, exports2.BRAND.nameMax), meaning: clean(i?.meaning, 160), tagline: clean(i?.tagline, exports2.BRAND.taglineMax) })).filter((i) => i.name.length > 1 && !seen.has(i.name.toLowerCase()) && !!seen.add(i.name.toLowerCase())).slice(0, 12);
+    }
+    function readLogoIdeas(r, name, tagline) {
+      const has = (o, k) => typeof k === "string" && Object.hasOwn(o, k);
+      return (Array.isArray(r?.ideas) ? r.ideas : []).filter((i) => i && (i.icon === "letters" || has(logo_icons_1.LOGO_ICONS, i.icon)) && has(exports2.LOGO_SHAPES, i.shape) && has(exports2.LOGO_FONTS, i.font) && has(exports2.LOGO_LAYOUTS, i.layout) && has(exports2.LOGO_PALETTES, i.palette)).slice(0, 8).map((i) => {
+        const [color, accent] = exports2.LOGO_PALETTES[i.palette];
+        return { name, tagline, icon: i.icon, shape: i.shape, font: i.font, layout: i.layout, color, accent, why: clean(i.why, 160) };
+      });
+    }
+    exports2.CARD_STYLES = { clean: "Clean", band: "Colour band", dark: "Full colour" };
+    exports2.LETTER_STYLES = { line: "Line", band: "Colour band", side: "Side strip" };
+    exports2.EMPTY_CONTACT = { legalName: "", address: "", phone: "", email: "", website: "", gstin: "", regNo: "" };
+    function letterheadMissing(entity, c) {
+      const need = entity === "private_limited" || entity === "opc" ? ["legalName", "address", "regNo", "phone", "email"] : entity === "llp" ? ["legalName", "address", "regNo"] : [];
+      return need.filter((k) => !c[k].trim());
+    }
+    var regNoLabel = (entity) => entity === "llp" ? "LLPIN" : entity === "private_limited" || entity === "opc" ? "CIN" : "Registration no.";
+    exports2.regNoLabel = regNoLabel;
+    var letterheadNote = (entity) => entity === "llp" ? "Registered with limited liability" : "";
+    exports2.letterheadNote = letterheadNote;
+    var vEsc = (s) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
+    function cardVcard(p, org, c) {
+      const web = c.website.trim();
+      return [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        `N:;${vEsc(p.name)};;;`,
+        `FN:${vEsc(p.name)}`,
+        `ORG:${vEsc(org)}`,
+        p.title && `TITLE:${vEsc(p.title)}`,
+        p.phone && `TEL:${p.phone.replace(/[^\d+]/g, "")}`,
+        p.email && `EMAIL:${vEsc(p.email)}`,
+        web && `URL:${vEsc(/^https?:\/\//i.test(web) ? web : `https://${web}`)}`,
+        "END:VCARD"
+      ].filter(Boolean).join("\n");
+    }
+  }
+});
+
+// packages/shared/dist/website.js
+var require_website = __commonJS({
+  "packages/shared/dist/website.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.domainTxt = exports2.DOMAIN_TXT = exports2.DOMAIN_STATUS = exports2.SITE_WORDS_SCHEMA = exports2.EMPTY_SITE_INFO = exports2.SITE_SOCIALS = exports2.picturesIn = exports2.pictureId = exports2.pictureSrc = exports2.sitePicture = exports2.siteBlockDef = exports2.SITE_BLOCKS = exports2.SITE_LIMITS = void 0;
+    exports2.siteLink = siteLink;
+    exports2.videoEmbed = videoEmbed;
+    exports2.validateSiteBlocks = validateSiteBlocks;
+    exports2.whatsappLink = whatsappLink;
+    exports2.inkOn = inkOn;
+    exports2.siteMeta = siteMeta;
+    exports2.readSiteWords = readSiteWords;
+    exports2.starterPages = starterPages;
+    exports2.pageSlug = pageSlug;
+    exports2.apexOf = apexOf;
+    exports2.cleanHost = cleanHost;
+    exports2.isOwnHost = isOwnHost;
+    exports2.dnsRecords = dnsRecords;
+    var campaigns_1 = require_campaigns();
+    exports2.SITE_LIMITS = { pages: 20, blocks: 40, images: 200, imageBytes: 2 * 1024 * 1024, domains: 5, nameMax: 80 };
+    var line = (key, label, max, required = false) => ({ key, label, kind: "line", max, required });
+    var long = (key, label, max, required = false) => ({ key, label, kind: "long", max, required });
+    var picture = (key, label, required = false) => ({ key, label, kind: "picture", max: 2e3, required });
+    var link = (key, label, required = false) => ({ key, label, kind: "link", max: 2e3, required });
+    var TITLE = line("title", "Heading", 160);
+    exports2.SITE_BLOCKS = {
+      hero: { label: "Big headline", fields: [line("headline", "Headline", 160, true), long("sub", "Line under it", 400), picture("image", "Background picture"), line("button", "Button", 60), link("link", "Button opens")] },
+      text: { label: "Text", fields: [TITLE, long("text", "Text", 5e3, true), picture("image", "Picture")] },
+      cards: { label: "Services", fields: [TITLE], list: { label: "Service", max: 24, fields: [line("title", "Name", 120, true), long("text", "Details", 600), line("price", "Price", 40), picture("image", "Picture"), link("link", "Opens")] } },
+      bullets: { label: "Points", fields: [TITLE], list: { label: "Point", max: 12, fields: [line("text", "Point", 200, true)] } },
+      gallery: { label: "Photos", fields: [TITLE], list: { label: "Photo", max: 24, fields: [picture("image", "Picture", true), line("alt", "What is in the photo", 200)] } },
+      quotes: { label: "What customers say", fields: [TITLE], list: { label: "Customer", max: 12, fields: [long("quote", "Their words", 600, true), line("author", "Name, city", 100, true)] } },
+      faq: { label: "Questions and answers", fields: [TITLE], list: { label: "Question", max: 20, fields: [line("q", "Question", 200, true), long("a", "Answer", 1500, true)] } },
+      video: { label: "Video", fields: [TITLE, { key: "url", label: "YouTube or Vimeo link", kind: "video", max: 300, required: true }] },
+      form: { label: "Enquiry form", fields: [TITLE, { key: "formSlug", label: "Web form", kind: "form", max: 60, required: true }] },
+      contact: { label: "Contact details", fields: [TITLE, long("text", "Text", 600)] },
+      button: { label: "Button", fields: [line("label", "Button", 60, true), link("link", "Opens", true)] }
+    };
+    var siteBlockDef = (type) => Object.hasOwn(exports2.SITE_BLOCKS, type) ? exports2.SITE_BLOCKS[type] : null;
+    exports2.siteBlockDef = siteBlockDef;
+    var UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    var FILE = new RegExp(`^file:(${UUID})$`);
+    var https = (v) => {
+      try {
+        const u = new URL(v);
+        return u.protocol === "https:" && !u.username && !u.password ? u.toString() : null;
+      } catch {
+        return null;
+      }
+    };
+    function siteLink(v) {
+      const s = v.trim();
+      if (/^\/(?:[a-z0-9-]{1,60})?$/.test(s))
+        return s;
+      const tel = /^tel:(\+?[\d\s()-]{5,20})$/i.exec(s);
+      if (tel)
+        return `tel:${tel[1].replace(/[^\d+]/g, "")}`;
+      if (/^mailto:[^\s?&<>"']+@[^\s?&<>"']+$/i.test(s))
+        return s;
+      return https(s);
+    }
+    var sitePicture = (v) => FILE.test(v) ? v : https(v);
+    exports2.sitePicture = sitePicture;
+    var pictureSrc = (v, api) => {
+      const m = FILE.exec(v ?? "");
+      return m ? `${api}/public/site-images/${m[1]}` : v ?? "";
+    };
+    exports2.pictureSrc = pictureSrc;
+    var pictureId = (v) => FILE.exec(v)?.[1] ?? null;
+    exports2.pictureId = pictureId;
+    function videoEmbed(v) {
+      let u;
+      try {
+        u = new URL(v);
+      } catch {
+        return null;
+      }
+      const host = u.hostname.replace(/^(www|m)\./, "");
+      const id = host === "youtu.be" ? u.pathname.slice(1) : host === "youtube.com" ? u.searchParams.get("v") ?? /^\/(?:embed|shorts|live)\/([\w-]+)/.exec(u.pathname)?.[1] ?? "" : "";
+      if (/^[\w-]{6,20}$/.test(id))
+        return `https://www.youtube-nocookie.com/embed/${id}`;
+      const vimeo = host === "vimeo.com" ? /^\/(\d{5,12})/.exec(u.pathname)?.[1] : null;
+      return vimeo ? `https://player.vimeo.com/video/${vimeo}?dnt=1` : null;
+    }
+    var WRONG = { line: "", long: "", link: "must start with https://, tel:, mailto: or be a page like /about", picture: "must be an uploaded picture or start with https://", video: "must be a YouTube or Vimeo link", form: "must be one of your web forms" };
+    function readFields(raw, fields) {
+      const r = raw && typeof raw === "object" ? raw : {};
+      const out = {};
+      for (const f of fields) {
+        const text2 = typeof r[f.key] === "string" ? r[f.key].slice(0, f.max).trim() : "";
+        if (!text2) {
+          if (f.required)
+            return { error: `\u201C${f.label}\u201D is empty` };
+          continue;
+        }
+        const v = f.kind === "link" ? siteLink(text2) : f.kind === "picture" ? (0, exports2.sitePicture)(text2) : f.kind === "video" ? videoEmbed(text2) ? text2 : null : f.kind === "form" ? /^[a-z0-9-]{2,60}$/.test(text2) ? text2 : null : text2;
+        if (v === null)
+          return { error: `\u201C${f.label}\u201D ${WRONG[f.kind]}` };
+        out[f.key] = v;
+      }
+      return { out };
+    }
+    function validateSiteBlocks(input) {
+      if (!Array.isArray(input))
+        return { blocks: [], error: "Send a list of blocks" };
+      if (input.length > exports2.SITE_LIMITS.blocks)
+        return { blocks: [], error: `At most ${exports2.SITE_LIMITS.blocks} blocks on a page` };
+      const blocks = [];
+      for (const [i, raw] of input.entries()) {
+        const type = String(raw?.type ?? "");
+        const def = (0, exports2.siteBlockDef)(type);
+        if (!def)
+          return { blocks: [], error: `Block ${i + 1}: unknown type` };
+        const bad = (text2) => ({ blocks: [], error: `Block ${i + 1} (${def.label}): ${text2}` });
+        const own = readFields(raw, def.fields);
+        if ("error" in own)
+          return bad(own.error);
+        const b = { type, ...own.out };
+        if (def.list) {
+          const list = raw.items;
+          if (!Array.isArray(list) || !list.length)
+            return bad("add at least one");
+          if (list.length > def.list.max)
+            return bad(`at most ${def.list.max}`);
+          b.items = [];
+          for (const [j, x] of list.entries()) {
+            const it = readFields(x, def.list.fields);
+            if ("error" in it)
+              return bad(`${def.list.label} ${j + 1}: ${it.error}`);
+            b.items.push(it.out);
+          }
+        }
+        blocks.push(b);
+      }
+      if (blocks.filter((b) => b.type === "form").length > 1)
+        return { blocks: [], error: "A page can have one enquiry form" };
+      return { blocks };
+    }
+    var picturesIn = (v) => [...new Set([...JSON.stringify(v ?? null).matchAll(new RegExp(`"file:(${UUID})"`, "g"))].map((m) => m[1]))];
+    exports2.picturesIn = picturesIn;
+    exports2.SITE_SOCIALS = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", linkedin: "LinkedIn", x: "X" };
+    exports2.EMPTY_SITE_INFO = { tagline: "", logo: "", phone: "", whatsapp: "", email: "", address: "", hours: "", mapUrl: "", footer: "", socials: {} };
+    function whatsappLink(n) {
+      const d = n.replace(/\D/g, "").replace(/^0+/, "");
+      return d.length < 8 || d.length > 15 ? null : `https://wa.me/${d.length === 10 ? `91${d}` : d}`;
+    }
+    function inkOn(hex) {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#111111" : "#ffffff";
+    }
+    function siteMeta(site, page) {
+      const first = page.blocks.map((b) => b.type === "hero" ? b.sub : b.type === "text" ? b.text : "").find((x) => typeof x === "string" && !!x);
+      const d = (page.seoDescription || first || site.info.tagline || site.name).replace(/\s+/g, " ");
+      return { title: page.seoTitle || (page.slug ? `${page.title} | ${site.name}` : site.info.tagline ? `${site.name} | ${site.info.tagline}` : site.name), description: d.length > 160 ? `${d.slice(0, 157).trimEnd()}\u2026` : d };
+    }
+    var text = { type: "string" };
+    var listOf = (properties) => ({ type: "array", items: { type: "object", additionalProperties: false, required: Object.keys(properties), properties } });
+    exports2.SITE_WORDS_SCHEMA = {
+      type: "object",
+      additionalProperties: false,
+      required: ["headline", "sub", "about", "services", "points", "faq"],
+      properties: { headline: text, sub: text, about: text, services: listOf({ title: text, text }), points: { type: "array", items: text }, faq: listOf({ q: text, a: text }) }
+    };
+    var tidy = (v, max) => typeof v === "string" ? v.replace(/[<>]/g, " ").trim().slice(0, max) : "";
+    function readSiteWords(r) {
+      const o = r && typeof r === "object" ? r : {};
+      const pairs = (v, a, b, am, bm, max) => (Array.isArray(v) ? v : []).map((x) => [tidy(x?.[a], am), tidy(x?.[b], bm)]).filter(([x, y]) => x && y).slice(0, max);
+      return {
+        headline: tidy(o.headline, 160),
+        sub: tidy(o.sub, 400),
+        about: tidy(o.about, 3e3),
+        points: (Array.isArray(o.points) ? o.points : []).map((x) => tidy(x, 200)).filter(Boolean).slice(0, 6),
+        services: pairs(o.services, "title", "text", 120, 600, 9).map(([title, t]) => ({ title, text: t })),
+        faq: pairs(o.faq, "q", "a", 200, 1500, 8).map(([q, a]) => ({ q, a }))
+      };
+    }
+    var START = {
+      en: {
+        home: "Home",
+        about: "About us",
+        services: "Services",
+        contact: "Contact",
+        call: "Contact us",
+        ask: "Send an enquiry",
+        why: "Why choose us",
+        faq: "Questions and answers",
+        see: "See all services",
+        sub: "Write in one line what you do and for whom.",
+        aboutText: "Tell visitors who you are, when you started and what you are proud of.",
+        points: ["First reason to choose you", "Second reason", "Third reason"],
+        service: "Your service",
+        serviceText: "What the customer gets, in one or two lines."
+      },
+      hi: {
+        home: "\u0939\u094B\u092E",
+        about: "\u0939\u092E\u093E\u0930\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902",
+        services: "\u0938\u0947\u0935\u093E\u090F\u0901",
+        contact: "\u0938\u0902\u092A\u0930\u094D\u0915",
+        call: "\u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902",
+        ask: "\u092A\u0942\u091B\u0924\u093E\u091B \u092D\u0947\u091C\u0947\u0902",
+        why: "\u0939\u092E\u0947\u0902 \u0915\u094D\u092F\u094B\u0902 \u091A\u0941\u0928\u0947\u0902",
+        faq: "\u0938\u0935\u093E\u0932 \u0914\u0930 \u091C\u0935\u093E\u092C",
+        see: "\u0938\u092D\u0940 \u0938\u0947\u0935\u093E\u090F\u0901 \u0926\u0947\u0916\u0947\u0902",
+        sub: "\u090F\u0915 \u0932\u093E\u0907\u0928 \u092E\u0947\u0902 \u0932\u093F\u0916\u0947\u0902 \u0915\u093F \u0906\u092A \u0915\u094D\u092F\u093E \u0915\u0930\u0924\u0947 \u0939\u0948\u0902 \u0914\u0930 \u0915\u093F\u0938\u0915\u0947 \u0932\u093F\u090F\u0964",
+        aboutText: "\u092C\u0924\u093E\u090F\u0901 \u0915\u093F \u0906\u092A \u0915\u094C\u0928 \u0939\u0948\u0902, \u0915\u092C \u0938\u0947 \u0915\u093E\u092E \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 \u0906\u092A\u0915\u0940 \u0916\u093C\u093E\u0938 \u092C\u093E\u0924 \u0915\u094D\u092F\u093E \u0939\u0948\u0964",
+        points: ["\u0906\u092A\u0915\u094B \u091A\u0941\u0928\u0928\u0947 \u0915\u093E \u092A\u0939\u0932\u093E \u0915\u093E\u0930\u0923", "\u0926\u0942\u0938\u0930\u093E \u0915\u093E\u0930\u0923", "\u0924\u0940\u0938\u0930\u093E \u0915\u093E\u0930\u0923"],
+        service: "\u0906\u092A\u0915\u0940 \u0938\u0947\u0935\u093E",
+        serviceText: "\u0917\u094D\u0930\u093E\u0939\u0915 \u0915\u094B \u0915\u094D\u092F\u093E \u092E\u093F\u0932\u0947\u0917\u093E, \u090F\u0915-\u0926\u094B \u0932\u093E\u0907\u0928 \u092E\u0947\u0902\u0964"
+      }
+    };
+    function starterPages(name, language, formSlug, words) {
+      const w = START[language];
+      const services = words?.services.length ? words.services : [1, 2, 3].map((n) => ({ title: `${w.service} ${n}`, text: w.serviceText }));
+      const about = words?.about || w.aboutText;
+      const page = (slug, title, blocks) => ({ slug, title, inMenu: true, seoTitle: "", seoDescription: "", blocks });
+      return [
+        page("", w.home, [
+          { type: "hero", headline: words?.headline || name, sub: words?.sub || w.sub, button: w.call, link: "/contact" },
+          { type: "cards", title: w.services, items: services.slice(0, 3).map((s) => ({ ...s })) },
+          { type: "button", label: w.see, link: "/services" },
+          { type: "bullets", title: w.why, items: (words?.points.length ? words.points : w.points).map((x) => ({ text: x })) },
+          ...words?.faq.length ? [{ type: "faq", title: w.faq, items: words.faq.map((x) => ({ ...x })) }] : [],
+          { type: "contact", title: w.contact }
+        ]),
+        page("about", w.about, [{ type: "text", title: w.about, text: about }, { type: "button", label: w.call, link: "/contact" }]),
+        page("services", w.services, [{ type: "cards", title: w.services, items: services.map((s) => ({ ...s })) }, { type: "button", label: w.call, link: "/contact" }]),
+        page("contact", w.contact, [{ type: "contact", title: w.contact }, ...formSlug ? [{ type: "form", title: w.ask, formSlug }] : []])
+      ];
+    }
+    function pageSlug(title, taken) {
+      const base = (0, campaigns_1.slugify)(title);
+      for (let i = 1; ; i++) {
+        const s = i === 1 ? base : `${base.slice(0, 55)}-${i}`;
+        if (!taken.includes(s))
+          return s;
+      }
+    }
+    var TWO_PART = /\.(?:(?:co|net|org|gen|firm|ind|ac|edu|res|gov|nic)\.in|(?:co|org|me|ltd|plc)\.uk|(?:com|net|org)\.(?:au|sg|my|np|bd|pk|lk)|co\.(?:nz|za|jp|ke))$/;
+    function apexOf(host) {
+      return host.split(".").slice(TWO_PART.test(host) ? -3 : -2).join(".");
+    }
+    function cleanHost(input) {
+      const s = input.trim().replace(/^[a-z]+:\/\//i, "").split(/[/?#\s]/)[0];
+      if (!s || s.includes("@") || s.includes(":"))
+        return null;
+      let h;
+      try {
+        h = new URL(`https://${s}`).hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+      } catch {
+        return null;
+      }
+      if (h.length > 200 || !/^(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+(?!-)(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(h))
+        return null;
+      return /\.(?:localhost|local|internal|test|invalid|arpa|onion)$/.test(h) ? null : h;
+    }
+    function isOwnHost(host, siteUrl) {
+      const h = host.toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+      if (!h || !h.includes(".") || h.endsWith(".localhost") || h.startsWith("[") || /^[\d.]+$/.test(h))
+        return true;
+      let own;
+      try {
+        own = new URL(siteUrl).hostname.toLowerCase();
+      } catch {
+        return true;
+      }
+      if (!own.includes(".") || /^[\d.]+$/.test(own))
+        return true;
+      const root = own.replace(/^www\./, "");
+      return h === root || h.endsWith(`.${root}`) || h.endsWith(`.${apexOf(root)}`) || h === apexOf(root);
+    }
+    exports2.DOMAIN_STATUS = { dns: "Waiting for DNS", waiting: "Being switched on", live: "Live", off: "Removed" };
+    exports2.DOMAIN_TXT = "_ubos";
+    var domainTxt = (token) => `ubos-verify=${token}`;
+    exports2.domainTxt = domainTxt;
+    function dnsRecords(host, ip, token) {
+      const apex = apexOf(host), sub = host === apex ? "" : host.slice(0, -apex.length - 1);
+      return [
+        { type: "A", name: sub || "@", value: ip },
+        ...sub ? [] : [{ type: "CNAME", name: "www", value: host }],
+        { type: "TXT", name: sub ? `${exports2.DOMAIN_TXT}.${sub}` : exports2.DOMAIN_TXT, value: (0, exports2.domainTxt)(token) }
+      ];
+    }
+  }
+});
+
+// packages/shared/dist/business-packs.js
+var require_business_packs = __commonJS({
+  "packages/shared/dist/business-packs.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.missingOf = exports2.stageKinds = exports2.PACK_PART_KEYS = exports2.PACK_PARTS = exports2.inLanguage = exports2.packByKey = exports2.BUSINESS_PACKS = exports2.packHidden = exports2.STAGE_COLORS = void 0;
+    var nav_1 = require_nav();
+    exports2.STAGE_COLORS = ["#e4e2ec", "#d6e6fb", "#f9e7c5", "#f7d3dc", "#e3d9f7", "#d5efe9", "#fbe0cf", "#dfe8d2"];
+    var packHidden2 = (p) => (0, nav_1.cleanHidden)(nav_1.BUSINESS_PAGES.filter((h) => !p.pages.includes(h)));
+    exports2.packHidden = packHidden2;
+    var WON = { name: "Won" };
+    var LOST = { name: "Lost" };
+    var NOT_REACHABLE = ["Not reachable", "Wrong number", "Duplicate enquiry"];
+    exports2.BUSINESS_PACKS = [
+      {
+        key: "education",
+        label: "Coaching / Classes",
+        example: "Tuition, competitive exams, skill classes, institutes",
+        pipeline: "Admissions",
+        stages: [{ name: "New enquiry", win: 10 }, { name: "Called", win: 20, followUp: 2 }, { name: "Demo class booked", win: 40, followUp: 1 }, { name: "Demo attended", win: 60, followUp: 1, sla: 5 }, { name: "Fee discussed", win: 75, followUp: 2, sla: 7 }, { name: "Admission done" }, LOST],
+        fields: [
+          { label: "Class or course", type: "text" },
+          { label: "Board or exam", type: "dropdown", options: ["CBSE", "ICSE", "State board", "JEE", "NEET", "Government exam", "Other"] },
+          { label: "Student name", type: "text" },
+          { label: "Parent mobile", type: "phone" },
+          { label: "Preferred batch", type: "dropdown", options: ["Morning", "Afternoon", "Evening", "Weekend", "Online"] },
+          { label: "Fee quoted", type: "currency", dealValue: true }
+        ],
+        sources: ["School visit", "Pamphlet", "Old student"],
+        lostReasons: ["Fee too high", "Joined another institute", "Batch time does not suit", "Too far", ...NOT_REACHABLE],
+        labels: ["Scholarship", "Sibling"],
+        script: {
+          title: ["First call to a new enquiry", "\u0928\u0908 \u092A\u0942\u091B\u0924\u093E\u091B \u092A\u0930 \u092A\u0939\u0932\u0940 \u0915\u0949\u0932"],
+          body: ["1. Say who you are and which institute.\n2. Ask the class or exam, and the marks last time.\n3. Ask which subject is difficult.\n4. Tell them about the batch that fits, in two lines.\n5. Invite the student and a parent for a free demo class. Fix the day and time.\n6. Send the address on WhatsApp.", "1. \u0905\u092A\u0928\u093E \u0914\u0930 \u0938\u0902\u0938\u094D\u0925\u093E\u0928 \u0915\u093E \u0928\u093E\u092E \u092C\u0924\u093E\u090F\u0901\u0964\n2. \u0915\u094D\u0932\u093E\u0938 \u092F\u093E \u092A\u0930\u0940\u0915\u094D\u0937\u093E \u0914\u0930 \u092A\u093F\u091B\u0932\u0947 \u0928\u0902\u092C\u0930 \u092A\u0942\u091B\u0947\u0902\u0964\n3. \u092A\u0942\u091B\u0947\u0902 \u0915\u093F \u0915\u094C\u0928 \u0938\u093E \u0935\u093F\u0937\u092F \u092E\u0941\u0936\u094D\u0915\u093F\u0932 \u0932\u0917\u0924\u093E \u0939\u0948\u0964\n4. \u091C\u094B \u092C\u0948\u091A \u0920\u0940\u0915 \u092C\u0948\u0920\u0947, \u0909\u0938\u0915\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902 \u0926\u094B \u0932\u093E\u0907\u0928 \u092E\u0947\u0902 \u092C\u0924\u093E\u090F\u0901\u0964\n5. \u091B\u093E\u0924\u094D\u0930 \u0914\u0930 \u092E\u093E\u0924\u093E-\u092A\u093F\u0924\u093E \u0915\u094B \u092E\u0941\u092B\u093C\u094D\u0924 demo class \u092E\u0947\u0902 \u092C\u0941\u0932\u093E\u090F\u0901\u0964 \u0926\u093F\u0928 \u0914\u0930 \u0938\u092E\u092F \u0924\u092F \u0915\u0930\u0947\u0902\u0964\n6. \u092A\u0924\u093E WhatsApp \u092A\u0930 \u092D\u0947\u091C\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["Demo class invite", "Demo class \u0915\u093E \u092C\u0941\u0932\u093E\u0935\u093E"], body: ["Hello {name}, your free demo class is fixed. Please come 10 minutes early with a notebook. Reply here if you need another time.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u0940 \u092E\u0941\u092B\u093C\u094D\u0924 demo class \u0924\u092F \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E notebook \u0932\u0947\u0915\u0930 10 \u092E\u093F\u0928\u091F \u092A\u0939\u0932\u0947 \u0906\u090F\u0901\u0964 \u0926\u0942\u0938\u0930\u093E \u0938\u092E\u092F \u091A\u093E\u0939\u093F\u090F \u0924\u094B \u092F\u0939\u0940\u0902 \u092C\u0924\u093E \u0926\u0947\u0902\u0964"] },
+          { title: ["After the demo", "Demo \u0915\u0947 \u092C\u093E\u0926"], body: ["Hello {name}, how did you like the demo class? Seats in this batch are limited. Shall I keep one for you?", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, demo class \u0915\u0948\u0938\u0940 \u0932\u0917\u0940? \u0907\u0938 \u092C\u0948\u091A \u092E\u0947\u0902 \u0938\u0940\u091F\u0947\u0902 \u0938\u0940\u092E\u093F\u0924 \u0939\u0948\u0902\u0964 \u0915\u094D\u092F\u093E \u0906\u092A\u0915\u0947 \u0932\u093F\u090F \u090F\u0915 \u0938\u0940\u091F \u0930\u0916 \u0926\u0942\u0901?"] },
+          { title: ["Fee reminder", "\u092B\u093C\u0940\u0938 \u0915\u0940 \u092F\u093E\u0926"], body: ["Hello {name}, a small reminder that the fee is due. You can pay by UPI and send the screenshot here. Thank you.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u092F\u093E\u0926 \u0926\u093F\u0932\u093E \u0926\u0947\u0902 \u0915\u093F \u092B\u093C\u0940\u0938 \u092C\u093E\u0915\u0940 \u0939\u0948\u0964 \u0906\u092A UPI \u0938\u0947 \u0926\u0947\u0915\u0930 screenshot \u092F\u0939\u0940\u0902 \u092D\u0947\u091C \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964 \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964"] }
+        ],
+        email: { name: "admission_details", subject: ["Admission details", "Admission \u0915\u0940 \u091C\u093E\u0928\u0915\u093E\u0930\u0940"], body: ["Hello {{1}},\n\nThank you for your interest. To complete the admission please bring:\n- Two passport photos\n- Last marksheet\n- ID proof of the student\n\nWrite back if you have any question.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0940 \u0930\u0941\u091A\u093F \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 Admission \u092A\u0942\u0930\u093E \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E \u092F\u0947 \u0932\u093E\u090F\u0901:\n- \u0926\u094B passport photo\n- \u092A\u093F\u091B\u0932\u0940 marksheet\n- \u091B\u093E\u0924\u094D\u0930 \u0915\u093E ID proof\n\n\u0915\u094B\u0908 \u0938\u0935\u093E\u0932 \u0939\u094B \u0924\u094B \u091C\u0935\u093E\u092C \u0932\u093F\u0916\u0947\u0902\u0964"] },
+        process: { name: "New admission", steps: [{ name: "Collect form, photos and marksheet", days: 1 }, { name: "Take the first instalment", days: 1 }, { name: "Add to batch and group", days: 2 }, { name: "Give books and timetable", days: 3 }, { name: "Call the parent after one week", days: 7, how: "Ask how the classes are going and note any problem." }] },
+        pages: ["/app/booking", "/app/access", "/app/campaigns", "/app/events", "/app/videos", "/app/courses", "/app/tests", "/app/batches", "/app/certificates", "/app/gallery"]
+      },
+      {
+        key: "healthcare",
+        label: "Clinic / Healthcare",
+        example: "Doctor, dentist, physiotherapy, diagnostics, wellness",
+        pipeline: "Appointments",
+        stages: [{ name: "New enquiry", win: 20 }, { name: "Appointment booked", win: 50, followUp: 1 }, { name: "Visited", win: 65, followUp: 2 }, { name: "Treatment plan given", win: 80, followUp: 3, sla: 10 }, { name: "Treatment started" }, { name: "Did not go ahead" }],
+        fields: [
+          { label: "Reason for visit", type: "text" },
+          { label: "Age", type: "number" },
+          { label: "Gender", type: "dropdown", options: ["Female", "Male", "Other"] },
+          { label: "Doctor", type: "text" },
+          { label: "First visit or follow-up", type: "dropdown", options: ["First visit", "Follow-up"] },
+          { label: "Estimate given", type: "currency", dealValue: true }
+        ],
+        sources: ["Doctor referral", "Google Maps", "Health camp", "Old patient"],
+        lostReasons: ["Cost", "Went to another doctor", "Did not come", "Feeling better", ...NOT_REACHABLE],
+        labels: ["Senior citizen", "Insurance"],
+        script: {
+          title: ["Booking an appointment", "Appointment \u0932\u0947\u0928\u093E"],
+          body: ["1. Greet and give the clinic name.\n2. Ask the reason for the visit in a few words. If it is an emergency, ask them to come at once or call 112.\n3. Offer two times.\n4. Take the name, age and mobile.\n5. Tell the consultation fee.\n6. Ask them to bring old reports. Send the location on WhatsApp.", "1. \u0928\u092E\u0938\u094D\u0924\u0947 \u0915\u0939\u0947\u0902 \u0914\u0930 clinic \u0915\u093E \u0928\u093E\u092E \u092C\u0924\u093E\u090F\u0901\u0964\n2. \u0906\u0928\u0947 \u0915\u093E \u0915\u093E\u0930\u0923 \u0925\u094B\u0921\u093C\u0947 \u0936\u092C\u094D\u0926\u094B\u0902 \u092E\u0947\u0902 \u092A\u0942\u091B\u0947\u0902\u0964 Emergency \u0939\u094B \u0924\u094B \u0924\u0941\u0930\u0902\u0924 \u0906\u0928\u0947 \u092F\u093E 112 \u092A\u0930 \u0915\u0949\u0932 \u0915\u0930\u0928\u0947 \u0915\u094B \u0915\u0939\u0947\u0902\u0964\n3. \u0926\u094B \u0938\u092E\u092F \u092C\u0924\u093E\u090F\u0901\u0964\n4. \u0928\u093E\u092E, \u0909\u092E\u094D\u0930 \u0914\u0930 \u092E\u094B\u092C\u093E\u0907\u0932 \u0932\u0947\u0902\u0964\n5. Consultation fee \u092C\u0924\u093E\u090F\u0901\u0964\n6. \u092A\u0941\u0930\u093E\u0928\u0940 reports \u0938\u093E\u0925 \u0932\u093E\u0928\u0947 \u0915\u094B \u0915\u0939\u0947\u0902\u0964 Location WhatsApp \u092A\u0930 \u092D\u0947\u091C\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["Appointment confirmed", "Appointment \u092A\u0915\u094D\u0915\u0940"], body: ["Hello {name}, your appointment is confirmed. Please bring your old reports and come 10 minutes early. Reply here to change the time.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u0940 appointment \u092A\u0915\u094D\u0915\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u0941\u0930\u093E\u0928\u0940 reports \u0932\u093E\u090F\u0901 \u0914\u0930 10 \u092E\u093F\u0928\u091F \u092A\u0939\u0932\u0947 \u0906\u090F\u0901\u0964 \u0938\u092E\u092F \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u092F\u0939\u0940\u0902 \u0932\u093F\u0916\u0947\u0902\u0964"] },
+          { title: ["Missed visit", "\u0906 \u0928\u0939\u0940\u0902 \u092A\u093E\u090F"], body: ["Hello {name}, we missed you today. Shall we fix another time for you?", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u091C \u0906\u092A \u0928\u0939\u0940\u0902 \u0906 \u092A\u093E\u090F\u0964 \u0915\u094D\u092F\u093E \u0906\u092A\u0915\u0947 \u0932\u093F\u090F \u0926\u0942\u0938\u0930\u093E \u0938\u092E\u092F \u0930\u0916 \u0926\u0947\u0902?"] },
+          { title: ["After the visit", "\u092E\u093F\u0932\u0928\u0947 \u0915\u0947 \u092C\u093E\u0926"], body: ["Hello {name}, hope you are feeling better. Please take the medicines as told, and message us here if you have any trouble.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u0936\u093E \u0939\u0948 \u0906\u092A \u092A\u0939\u0932\u0947 \u0938\u0947 \u0920\u0940\u0915 \u0939\u0948\u0902\u0964 \u0926\u0935\u093E\u0907\u092F\u093E\u0901 \u092C\u0924\u093E\u090F \u0905\u0928\u0941\u0938\u093E\u0930 \u0932\u0947\u0902, \u0914\u0930 \u0915\u094B\u0908 \u092A\u0930\u0947\u0936\u093E\u0928\u0940 \u0939\u094B \u0924\u094B \u092F\u0939\u0940\u0902 \u0932\u093F\u0916\u0947\u0902\u0964"] }
+        ],
+        email: { name: "visit_details", subject: ["Your visit", "\u0906\u092A\u0915\u0940 visit"], body: ["Hello {{1}},\n\nThank you for choosing us. Please bring your old reports and the list of medicines you take now.\n\nReply to this email to change the time.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0939\u092E\u0947\u0902 \u091A\u0941\u0928\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u0941\u0930\u093E\u0928\u0940 reports \u0914\u0930 \u0905\u092D\u0940 \u091A\u0932 \u0930\u0939\u0940 \u0926\u0935\u093E\u0907\u092F\u094B\u0902 \u0915\u0940 \u0938\u0942\u091A\u0940 \u0938\u093E\u0925 \u0932\u093E\u090F\u0901\u0964\n\n\u0938\u092E\u092F \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
+        process: { name: "Treatment", steps: [{ name: "Explain the plan and take consent", days: 0 }, { name: "Take the payment", days: 1 }, { name: "Book the next visits", days: 1 }, { name: "Call after three days", days: 3, how: "Ask how the patient is feeling. Tell the doctor if anything is wrong." }, { name: "Ask for a review", days: 10 }] },
+        pages: ["/app/booking", "/app/inventory", "/app/gallery", "/app/access"]
+      },
+      {
+        key: "retail",
+        label: "Shop / Retail",
+        example: "Clothing, electronics, furniture, grocery, wholesale",
+        pipeline: "Sales",
+        stages: [{ name: "New enquiry", win: 20 }, { name: "Price shared", win: 40, followUp: 1 }, { name: "Visited the shop", win: 60, followUp: 1 }, { name: "Order confirmed", win: 90, followUp: 1, sla: 3 }, { name: "Sold" }, LOST],
+        fields: [{ label: "Product wanted", type: "text" }, { label: "Quantity", type: "number" }, { label: "Size or colour", type: "text" }, { label: "Buying for", type: "dropdown", options: ["Own use", "Resale", "Gift"] }, { label: "Delivery", type: "dropdown", options: ["Pick up from shop", "Home delivery", "Courier"] }, { label: "Order value", type: "currency", dealValue: true }],
+        sources: ["Shop visit", "Instagram shop", "Google Maps", "Old customer"],
+        lostReasons: ["Price too high", "Not in stock", "Bought elsewhere", "Delivery too slow", ...NOT_REACHABLE],
+        labels: ["Wholesale", "Regular customer"],
+        script: {
+          title: ["Customer asks for a price", "\u0917\u094D\u0930\u093E\u0939\u0915 \u0926\u093E\u092E \u092A\u0942\u091B\u0947"],
+          body: ["1. Ask which product, size and how many.\n2. Tell the price with GST and what is included.\n3. Say if it is in stock.\n4. Offer one better and one cheaper choice.\n5. Ask: pick up or delivery?\n6. Take the order and an advance, or fix a time to visit.", "1. \u092A\u0942\u091B\u0947\u0902 \u0915\u094C\u0928 \u0938\u093E \u0938\u093E\u092E\u093E\u0928, \u0915\u094C\u0928 \u0938\u093E size \u0914\u0930 \u0915\u093F\u0924\u0928\u0947\u0964\n2. GST \u0938\u0939\u093F\u0924 \u0926\u093E\u092E \u0914\u0930 \u0938\u093E\u0925 \u092E\u0947\u0902 \u0915\u094D\u092F\u093E \u092E\u093F\u0932\u0947\u0917\u093E \u092C\u0924\u093E\u090F\u0901\u0964\n3. \u092C\u0924\u093E\u090F\u0901 \u0915\u093F stock \u092E\u0947\u0902 \u0939\u0948 \u092F\u093E \u0928\u0939\u0940\u0902\u0964\n4. \u090F\u0915 \u092C\u0947\u0939\u0924\u0930 \u0914\u0930 \u090F\u0915 \u0938\u0938\u094D\u0924\u093E \u0935\u093F\u0915\u0932\u094D\u092A \u0926\u0947\u0902\u0964\n5. \u092A\u0942\u091B\u0947\u0902: \u0926\u0941\u0915\u093E\u0928 \u0938\u0947 \u0932\u0947\u0902\u0917\u0947 \u092F\u093E delivery?\n6. Order \u0914\u0930 advance \u0932\u0947\u0902, \u092F\u093E \u0906\u0928\u0947 \u0915\u093E \u0938\u092E\u092F \u0924\u092F \u0915\u0930\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["In stock", "Stock \u092E\u0947\u0902 \u0939\u0948"], body: ["Hello {name}, yes, it is in stock. Shall I keep one for you, or would you like home delivery?", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u091C\u0940 \u0939\u093E\u0901, \u092F\u0939 stock \u092E\u0947\u0902 \u0939\u0948\u0964 \u0906\u092A\u0915\u0947 \u0932\u093F\u090F \u0930\u0916 \u0926\u0942\u0901 \u092F\u093E \u0918\u0930 \u092A\u0930 delivery \u091A\u093E\u0939\u093F\u090F?"] },
+          { title: ["Order packed", "Order \u0924\u0948\u092F\u093E\u0930"], body: ["Hello {name}, your order is packed. Please send your full address with PIN code, or tell us when you will pick it up.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u093E order \u0924\u0948\u092F\u093E\u0930 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E PIN code \u0938\u0939\u093F\u0924 \u092A\u0942\u0930\u093E \u092A\u0924\u093E \u092D\u0947\u091C\u0947\u0902, \u092F\u093E \u092C\u0924\u093E\u090F\u0901 \u0915\u093F \u0915\u092C \u0932\u0947\u0928\u0947 \u0906\u090F\u0901\u0917\u0947\u0964"] },
+          { title: ["Thank you", "\u0927\u0928\u094D\u092F\u0935\u093E\u0926"], body: ["Thank you for shopping with us, {name}. If anything is not right, message us here and we will help.", "\u0939\u092E\u0938\u0947 \u0916\u093C\u0930\u0940\u0926\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926, {name}\u0964 \u0915\u0941\u091B \u0920\u0940\u0915 \u0928 \u0932\u0917\u0947 \u0924\u094B \u092F\u0939\u0940\u0902 \u0932\u093F\u0916\u0947\u0902, \u0939\u092E \u092E\u0926\u0926 \u0915\u0930\u0947\u0902\u0917\u0947\u0964"] }
+        ],
+        email: { name: "order_received", subject: ["We have your order", "\u0906\u092A\u0915\u093E order \u092E\u093F\u0932 \u0917\u092F\u093E"], body: ["Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0947 order \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0939\u092E \u0907\u0938\u0947 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 \u092D\u0947\u091C\u0924\u0947 \u0939\u0940 \u092C\u0924\u093E \u0926\u0947\u0902\u0917\u0947\u0964\n\n\u0915\u0941\u091B \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
+        process: { name: "Order delivery", steps: [{ name: "Check stock and pack", days: 1 }, { name: "Make the bill", days: 1 }, { name: "Take the full payment", days: 1 }, { name: "Hand over or send", days: 2 }, { name: "Ask if everything is fine", days: 5 }] },
+        pages: ["/app/orders", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
+      },
+      {
+        key: "design_services",
+        label: "Agency",
+        example: "Marketing, design, branding, photography, video",
+        pipeline: "New clients",
+        stages: [{ name: "New enquiry", win: 10 }, { name: "Brief taken", win: 30, followUp: 2 }, { name: "Proposal sent", win: 50, followUp: 2, sla: 7 }, { name: "Negotiation", win: 70, followUp: 2, sla: 7 }, { name: "Contract sent", win: 90, followUp: 1 }, WON, LOST],
+        fields: [{ label: "Company name", type: "text" }, { label: "Service needed", type: "multiselect", options: ["Social media", "Ads", "SEO", "Logo and branding", "Website", "Video", "Print"] }, { label: "Website or page now", type: "url" }, { label: "One time or monthly", type: "dropdown", options: ["One time", "Monthly"] }, { label: "Wants to start by", type: "date" }, { label: "Budget", type: "currency", dealValue: true }],
+        sources: ["LinkedIn", "Portfolio website", "Old client"],
+        lostReasons: ["Budget too low", "Chose another agency", "Doing it in-house", "Project put off", ...NOT_REACHABLE],
+        labels: ["Monthly client", "Urgent"],
+        script: {
+          title: ["Taking the brief", "Brief \u0932\u0947\u0928\u093E"],
+          body: ["1. Ask what the business sells and to whom.\n2. Ask what they have tried and what did not work.\n3. Ask for one result they want in three months.\n4. Ask the budget range and who decides.\n5. Tell when the proposal will reach them.\n6. Book the next call now.", "1. \u092A\u0942\u091B\u0947\u0902 \u0915\u093F \u092C\u093F\u091C\u093C\u0928\u0947\u0938 \u0915\u094D\u092F\u093E \u092C\u0947\u091A\u0924\u093E \u0939\u0948 \u0914\u0930 \u0915\u093F\u0938\u0915\u094B\u0964\n2. \u092A\u0942\u091B\u0947\u0902 \u0915\u093F \u0905\u092C \u0924\u0915 \u0915\u094D\u092F\u093E \u0915\u093F\u092F\u093E \u0914\u0930 \u0915\u094D\u092F\u093E \u0915\u093E\u092E \u0928\u0939\u0940\u0902 \u0906\u092F\u093E\u0964\n3. \u0924\u0940\u0928 \u092E\u0939\u0940\u0928\u0947 \u092E\u0947\u0902 \u0915\u094C\u0928 \u0938\u093E \u090F\u0915 \u0928\u0924\u0940\u091C\u093E \u091A\u093E\u0939\u093F\u090F, \u092F\u0939 \u092A\u0942\u091B\u0947\u0902\u0964\n4. Budget \u0914\u0930 \u092B\u093C\u0948\u0938\u0932\u093E \u0915\u094C\u0928 \u0915\u0930\u0947\u0917\u093E, \u092F\u0939 \u092A\u0942\u091B\u0947\u0902\u0964\n5. \u092C\u0924\u093E\u090F\u0901 \u0915\u093F proposal \u0915\u092C \u092E\u093F\u0932\u0947\u0917\u093E\u0964\n6. \u0905\u0917\u0932\u0940 \u0915\u0949\u0932 \u0905\u092D\u0940 \u0924\u092F \u0915\u0930\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["Proposal sent", "Proposal \u092D\u0947\u091C \u0926\u093F\u092F\u093E"], body: ["Hello {name}, I have sent the proposal. When can we talk for ten minutes to go through it?", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u092E\u0948\u0902\u0928\u0947 proposal \u092D\u0947\u091C \u0926\u093F\u092F\u093E \u0939\u0948\u0964 \u0909\u0938 \u092A\u0930 \u0926\u0938 \u092E\u093F\u0928\u091F \u0915\u092C \u092C\u093E\u0924 \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902?"] },
+          { title: ["Need from you", "\u0906\u092A\u0938\u0947 \u091A\u093E\u0939\u093F\u090F"], body: ["Hello {name}, to start we need your logo file, brand colours, photos and page access. Please send what you have.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0915\u093E\u092E \u0936\u0941\u0930\u0942 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F logo file, brand colours, photos \u0914\u0930 page access \u091A\u093E\u0939\u093F\u090F\u0964 \u091C\u094B \u092D\u0940 \u0939\u094B, \u092D\u0947\u091C \u0926\u0947\u0902\u0964"] },
+          { title: ["Please approve", "\u092E\u0902\u091C\u093C\u0942\u0930\u0940 \u091A\u093E\u0939\u093F\u090F"], body: ["Hello {name}, the first draft is ready. Please send all changes in one message so we can finish it quickly.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u092A\u0939\u0932\u093E draft \u0924\u0948\u092F\u093E\u0930 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0938\u093E\u0930\u0947 \u092C\u0926\u0932\u093E\u0935 \u090F\u0915 \u0939\u0940 \u0938\u0902\u0926\u0947\u0936 \u092E\u0947\u0902 \u092D\u0947\u091C\u0947\u0902 \u0924\u093E\u0915\u093F \u0939\u092E \u091C\u0932\u094D\u0926\u0940 \u092A\u0942\u0930\u093E \u0915\u0930 \u0938\u0915\u0947\u0902\u0964"] }
+        ],
+        email: { name: "project_start", subject: ["Starting your project", "\u0906\u092A\u0915\u093E project \u0936\u0941\u0930\u0942"], body: ["Hello {{1}},\n\nHappy to start working with you. Please send your logo, brand colours, photos and page access.\n\nYou will get the first draft after that, and one person from our team stays your contact.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0947 \u0938\u093E\u0925 \u0915\u093E\u092E \u0936\u0941\u0930\u0942 \u0915\u0930\u0915\u0947 \u0916\u093C\u0941\u0936\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E logo, brand colours, photos \u0914\u0930 page access \u092D\u0947\u091C\u0947\u0902\u0964\n\n\u0909\u0938\u0915\u0947 \u092C\u093E\u0926 \u092A\u0939\u0932\u093E draft \u092E\u093F\u0932\u0947\u0917\u093E, \u0914\u0930 \u0939\u092E\u093E\u0930\u0940 \u091F\u0940\u092E \u0938\u0947 \u090F\u0915 \u0939\u0940 \u0935\u094D\u092F\u0915\u094D\u0924\u093F \u0906\u092A\u0938\u0947 \u092C\u093E\u0924 \u0915\u0930\u0947\u0917\u093E\u0964"] },
+        process: { name: "New client", steps: [{ name: "Contract signed and advance taken", days: 2 }, { name: "Collect logo, photos and access", days: 3 }, { name: "First draft", days: 7 }, { name: "Changes and approval", days: 10 }, { name: "Deliver and take the balance", days: 14 }, { name: "Ask for a review and a referral", days: 21 }] },
+        pages: ["/app/booking", "/app/contracts", "/app/projects", "/app/timesheet", "/app/gallery", "/app/partners", "/app/access"]
+      },
+      {
+        key: "real_estate",
+        label: "Real Estate",
+        example: "Property dealer, builder, rentals",
+        pipeline: "Buyers",
+        stages: [{ name: "New enquiry", win: 5 }, { name: "Need understood", win: 15, followUp: 2 }, { name: "Site visit planned", win: 30, followUp: 1 }, { name: "Site visit done", win: 45, followUp: 1, sla: 7 }, { name: "Negotiation", win: 65, followUp: 2, sla: 10 }, { name: "Token taken", win: 90, followUp: 3 }, { name: "Deal closed" }, LOST],
+        fields: [{ label: "Buy or rent", type: "dropdown", options: ["Buy", "Rent", "Sell", "Lease"] }, { label: "Property type", type: "dropdown", options: ["1 BHK", "2 BHK", "3 BHK", "4 BHK or more", "Plot", "Shop", "Office", "Villa"] }, { label: "Area wanted", type: "text" }, { label: "Budget", type: "currency", dealValue: true }, { label: "Home loan needed", type: "checkbox" }, { label: "Wants to move by", type: "date" }],
+        sources: ["99acres", "MagicBricks", "Housing.com", "Hoarding", "Channel partner"],
+        lostReasons: ["Budget does not match", "Location does not suit", "Loan not approved", "Bought elsewhere", ...NOT_REACHABLE],
+        labels: ["Investor", "NRI"],
+        script: {
+          title: ["First call to a buyer", "\u0916\u093C\u0930\u0940\u0926\u093E\u0930 \u0915\u094B \u092A\u0939\u0932\u0940 \u0915\u0949\u0932"],
+          body: ["1. Ask: buy or rent, and for own use or investment?\n2. Ask area, size and budget.\n3. Ask by when they want to move, and if they need a loan.\n4. Suggest only two or three properties that fit.\n5. Fix a site visit with day and time.\n6. Send photos and the location on WhatsApp.", "1. \u092A\u0942\u091B\u0947\u0902: \u0916\u093C\u0930\u0940\u0926\u0928\u093E \u0939\u0948 \u092F\u093E \u0915\u093F\u0930\u093E\u090F \u092A\u0930, \u0930\u0939\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u092F\u093E investment?\n2. \u0907\u0932\u093E\u0915\u093E, size \u0914\u0930 budget \u092A\u0942\u091B\u0947\u0902\u0964\n3. \u0915\u092C \u0924\u0915 \u091A\u093E\u0939\u093F\u090F \u0914\u0930 loan \u091A\u093E\u0939\u093F\u090F \u092F\u093E \u0928\u0939\u0940\u0902, \u092F\u0939 \u092A\u0942\u091B\u0947\u0902\u0964\n4. \u0938\u093F\u0930\u094D\u092B\u093C \u0926\u094B-\u0924\u0940\u0928 \u0920\u0940\u0915 \u092C\u0948\u0920\u0928\u0947 \u0935\u093E\u0932\u0940 property \u092C\u0924\u093E\u090F\u0901\u0964\n5. Site visit \u0915\u093E \u0926\u093F\u0928 \u0914\u0930 \u0938\u092E\u092F \u0924\u092F \u0915\u0930\u0947\u0902\u0964\n6. Photos \u0914\u0930 location WhatsApp \u092A\u0930 \u092D\u0947\u091C\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["Site visit fixed", "Site visit \u0924\u092F"], body: ["Hello {name}, your site visit is fixed. I will meet you there. Reply here if you need another time.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u0940 site visit \u0924\u092F \u0939\u0948\u0964 \u092E\u0948\u0902 \u0935\u0939\u0940\u0902 \u092E\u093F\u0932\u0942\u0901\u0917\u093E/\u092E\u093F\u0932\u0942\u0901\u0917\u0940\u0964 \u0926\u0942\u0938\u0930\u093E \u0938\u092E\u092F \u091A\u093E\u0939\u093F\u090F \u0924\u094B \u092F\u0939\u0940\u0902 \u0932\u093F\u0916\u0947\u0902\u0964"] },
+          { title: ["After the visit", "Visit \u0915\u0947 \u092C\u093E\u0926"], body: ["Hello {name}, how did you like the property? Tell me what did not suit, and I will look for a better match.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, property \u0915\u0948\u0938\u0940 \u0932\u0917\u0940? \u091C\u094B \u0920\u0940\u0915 \u0928 \u0932\u0917\u093E \u0939\u094B \u092C\u0924\u093E\u090F\u0901, \u092E\u0948\u0902 \u0909\u0938\u0938\u0947 \u092C\u0947\u0939\u0924\u0930 \u0922\u0942\u0901\u0922\u0924\u093E/\u0922\u0942\u0901\u0922\u0924\u0940 \u0939\u0942\u0901\u0964"] },
+          { title: ["Papers needed", "\u0915\u093E\u0917\u091C\u093C \u091A\u093E\u0939\u093F\u090F"], body: ["Hello {name}, to go ahead please keep your PAN, Aadhaar and last six months of bank statements ready for the loan.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u0917\u0947 \u092C\u0922\u093C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F loan \u0939\u0947\u0924\u0941 PAN, Aadhaar \u0914\u0930 \u092A\u093F\u091B\u0932\u0947 \u091B\u0939 \u092E\u0939\u0940\u0928\u0947 \u0915\u093E bank statement \u0924\u0948\u092F\u093E\u0930 \u0930\u0916\u0947\u0902\u0964"] }
+        ],
+        email: { name: "property_details", subject: ["Properties for you", "\u0906\u092A\u0915\u0947 \u0932\u093F\u090F property"], body: ["Hello {{1}},\n\nThank you for talking to us. We are picking the properties that match your need and will send photos, price and location.\n\nReply with a day that suits you for a site visit.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0939\u092E\u0938\u0947 \u092C\u093E\u0924 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0939\u092E \u0906\u092A\u0915\u0940 \u091C\u093C\u0930\u0942\u0930\u0924 \u0915\u0947 \u0939\u093F\u0938\u093E\u092C \u0938\u0947 property \u091A\u0941\u0928 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 photos, \u0926\u093E\u092E \u0914\u0930 location \u092D\u0947\u091C\u0947\u0902\u0917\u0947\u0964\n\nSite visit \u0915\u0947 \u0932\u093F\u090F \u091C\u094B \u0926\u093F\u0928 \u0920\u0940\u0915 \u0939\u094B, \u091C\u0935\u093E\u092C \u092E\u0947\u0902 \u0932\u093F\u0916\u0947\u0902\u0964"] },
+        process: { name: "Sale closing", steps: [{ name: "Token receipt", days: 1 }, { name: "Check the title and papers", days: 7 }, { name: "Agreement", days: 15 }, { name: "Loan papers", days: 30 }, { name: "Registration", days: 45 }, { name: "Handover", days: 60 }] },
+        pages: ["/app/gallery", "/app/booking", "/app/contracts", "/app/campaigns", "/app/field", "/app/partners", "/app/ivr", "/app/incentives", "/app/my-incentives"]
+      },
+      {
+        key: "consulting",
+        label: "Consultant",
+        example: "Vastu, astrology, business, finance, HR advice",
+        pipeline: "Consultations",
+        stages: [{ name: "New enquiry", win: 15 }, { name: "Need understood", win: 30, followUp: 2 }, { name: "Consultation booked", win: 60, followUp: 1 }, { name: "Consultation done", win: 75, followUp: 2, sla: 7 }, { name: "Package offered", win: 85, followUp: 2, sla: 7 }, WON, LOST],
+        fields: [{ label: "Topic", type: "text" }, { label: "What they want solved", type: "textarea" }, { label: "How to meet", type: "dropdown", options: ["Phone", "Video call", "At our office", "At their place"] }, { label: "Preferred date", type: "date" }, { label: "Fee", type: "currency", dealValue: true }],
+        sources: ["YouTube", "Seminar", "Old client"],
+        lostReasons: ["Fee too high", "Took advice elsewhere", "Not needed now", ...NOT_REACHABLE],
+        labels: ["Repeat client"],
+        script: {
+          title: ["Understanding the need", "\u091C\u093C\u0930\u0942\u0930\u0924 \u0938\u092E\u091D\u0928\u093E"],
+          body: ["1. Ask what is troubling them, and let them speak.\n2. Repeat it in your own words.\n3. Tell how you work and how long it takes. Do not promise a result.\n4. Tell the fee clearly.\n5. Fix the date and take the booking amount.", "1. \u092A\u0942\u091B\u0947\u0902 \u0915\u093F \u092A\u0930\u0947\u0936\u093E\u0928\u0940 \u0915\u094D\u092F\u093E \u0939\u0948, \u0914\u0930 \u0909\u0928\u094D\u0939\u0947\u0902 \u092C\u094B\u0932\u0928\u0947 \u0926\u0947\u0902\u0964\n2. \u0935\u0939\u0940 \u092C\u093E\u0924 \u0905\u092A\u0928\u0947 \u0936\u092C\u094D\u0926\u094B\u0902 \u092E\u0947\u0902 \u0926\u094B\u0939\u0930\u093E\u090F\u0901\u0964\n3. \u092C\u0924\u093E\u090F\u0901 \u0915\u093F \u0906\u092A \u0915\u0948\u0938\u0947 \u0915\u093E\u092E \u0915\u0930\u0924\u0947 \u0939\u0948\u0902 \u0914\u0930 \u0915\u093F\u0924\u0928\u093E \u0938\u092E\u092F \u0932\u0917\u0924\u093E \u0939\u0948\u0964 \u0928\u0924\u0940\u091C\u0947 \u0915\u093E \u0935\u093E\u0926\u093E \u0928 \u0915\u0930\u0947\u0902\u0964\n4. Fee \u0938\u093E\u092B\u093C \u092C\u0924\u093E\u090F\u0901\u0964\n5. \u0924\u093E\u0930\u0940\u0916\u093C \u0924\u092F \u0915\u0930\u0947\u0902 \u0914\u0930 booking amount \u0932\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["Consultation confirmed", "Consultation \u092A\u0915\u094D\u0915\u0940"], body: ["Hello {name}, your consultation is confirmed. Please keep your questions and papers ready.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u0940 consultation \u092A\u0915\u094D\u0915\u0940 \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E \u0905\u092A\u0928\u0947 \u0938\u0935\u093E\u0932 \u0914\u0930 \u0915\u093E\u0917\u091C\u093C \u0924\u0948\u092F\u093E\u0930 \u0930\u0916\u0947\u0902\u0964"] },
+          { title: ["After the consultation", "Consultation \u0915\u0947 \u092C\u093E\u0926"], body: ["Hello {name}, thank you for your time. I will send the notes soon. Write here if you have a question.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0938\u092E\u092F \u0926\u0947\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u092E\u0948\u0902 notes \u091C\u0932\u094D\u0926\u0940 \u092D\u0947\u091C\u0942\u0901\u0917\u093E/\u092D\u0947\u091C\u0942\u0901\u0917\u0940\u0964 \u0915\u094B\u0908 \u0938\u0935\u093E\u0932 \u0939\u094B \u0924\u094B \u092F\u0939\u0940\u0902 \u0932\u093F\u0916\u0947\u0902\u0964"] },
+          { title: ["Booking amount", "Booking amount"], body: ["Hello {name}, to keep your time please pay the booking amount and send the screenshot here.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u093E \u0938\u092E\u092F \u092A\u0915\u094D\u0915\u093E \u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0915\u0943\u092A\u092F\u093E booking amount \u0926\u0947\u0915\u0930 screenshot \u092F\u0939\u0940\u0902 \u092D\u0947\u091C\u0947\u0902\u0964"] }
+        ],
+        email: { name: "consultation_details", subject: ["Your consultation", "\u0906\u092A\u0915\u0940 consultation"], body: ["Hello {{1}},\n\nThank you for booking. Before we meet, please reply with your main question and any papers we should read.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\nBooking \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u092E\u093F\u0932\u0928\u0947 \u0938\u0947 \u092A\u0939\u0932\u0947 \u0915\u0943\u092A\u092F\u093E \u0905\u092A\u0928\u093E \u092E\u0941\u0916\u094D\u092F \u0938\u0935\u093E\u0932 \u0914\u0930 \u091C\u094B \u0915\u093E\u0917\u091C\u093C \u0939\u092E\u0947\u0902 \u092A\u0922\u093C\u0928\u0947 \u091A\u093E\u0939\u093F\u090F, \u091C\u0935\u093E\u092C \u092E\u0947\u0902 \u092D\u0947\u091C \u0926\u0947\u0902\u0964"] },
+        process: { name: "Consultation", steps: [{ name: "Take the fee", days: 1 }, { name: "Study the papers", days: 3 }, { name: "Consultation", days: 5 }, { name: "Send the report", days: 8 }, { name: "Call after one month", days: 30 }] },
+        pages: ["/app/booking", "/app/contracts", "/app/access", "/app/events", "/app/gallery", "/app/projects"]
+      },
+      {
+        key: "insurance",
+        label: "Insurance / Finance",
+        example: "Insurance agent, loans, mutual funds, tax",
+        pipeline: "Policies and loans",
+        stages: [{ name: "New enquiry", win: 10 }, { name: "Need understood", win: 25, followUp: 2 }, { name: "Quote shared", win: 45, followUp: 2, sla: 7 }, { name: "Papers collected", win: 70, followUp: 2, sla: 7 }, { name: "Sent to company", win: 85, followUp: 3, sla: 10 }, { name: "Issued" }, LOST],
+        fields: [{ label: "Product", type: "dropdown", options: ["Life", "Health", "Car", "Two wheeler", "Home loan", "Personal loan", "Business loan", "Mutual fund", "Other"] }, { label: "Date of birth", type: "date" }, { label: "Yearly income", type: "currency" }, { label: "Current policy ends on", type: "date" }, { label: "Premium or loan amount", type: "currency", dealValue: true }],
+        sources: ["Renewal list", "Bank partner", "Old client"],
+        lostReasons: ["Premium or rate too high", "Took it elsewhere", "Not approved", "Papers not given", ...NOT_REACHABLE],
+        labels: ["Renewal", "Family"],
+        script: {
+          title: ["Understanding the need", "\u091C\u093C\u0930\u0942\u0930\u0924 \u0938\u092E\u091D\u0928\u093E"],
+          body: ["1. Ask what they want to protect or pay for.\n2. Ask about family, income and what they already have.\n3. Compare two or three choices. Tell what is not covered too.\n4. Do not promise returns or approval.\n5. Tell which papers are needed and fix a day.", "1. \u092A\u0942\u091B\u0947\u0902 \u0915\u093F \u0915\u093F\u0938 \u091A\u0940\u091C\u093C \u0915\u0940 \u0938\u0941\u0930\u0915\u094D\u0937\u093E \u092F\u093E \u091C\u093C\u0930\u0942\u0930\u0924 \u0939\u0948\u0964\n2. \u092A\u0930\u093F\u0935\u093E\u0930, income \u0914\u0930 \u092A\u0939\u0932\u0947 \u0938\u0947 \u0915\u094D\u092F\u093E \u0939\u0948, \u092F\u0939 \u092A\u0942\u091B\u0947\u0902\u0964\n3. \u0926\u094B-\u0924\u0940\u0928 \u0935\u093F\u0915\u0932\u094D\u092A \u092E\u093F\u0932\u093E\u0915\u0930 \u0926\u093F\u0916\u093E\u090F\u0901\u0964 \u0915\u094D\u092F\u093E cover \u0928\u0939\u0940\u0902 \u0939\u0948, \u092F\u0939 \u092D\u0940 \u092C\u0924\u093E\u090F\u0901\u0964\n4. Return \u092F\u093E approval \u0915\u093E \u0935\u093E\u0926\u093E \u0928 \u0915\u0930\u0947\u0902\u0964\n5. \u0915\u094C\u0928 \u0938\u0947 \u0915\u093E\u0917\u091C\u093C \u091A\u093E\u0939\u093F\u090F \u092C\u0924\u093E\u090F\u0901 \u0914\u0930 \u0926\u093F\u0928 \u0924\u092F \u0915\u0930\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["Papers needed", "\u0915\u093E\u0917\u091C\u093C \u091A\u093E\u0939\u093F\u090F"], body: ["Hello {name}, please keep your PAN, Aadhaar, a photo and bank details ready. Do not send an OTP or password to anyone, not even to us.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0915\u0943\u092A\u092F\u093E PAN, Aadhaar, photo \u0914\u0930 bank details \u0924\u0948\u092F\u093E\u0930 \u0930\u0916\u0947\u0902\u0964 OTP \u092F\u093E password \u0915\u093F\u0938\u0940 \u0915\u094B \u0928 \u092D\u0947\u091C\u0947\u0902, \u0939\u092E\u0947\u0902 \u092D\u0940 \u0928\u0939\u0940\u0902\u0964"] },
+          { title: ["Renewal reminder", "Renewal \u0915\u0940 \u092F\u093E\u0926"], body: ["Hello {name}, your policy ends soon. Shall I send the renewal amount and other choices?", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u0940 policy \u091C\u0932\u094D\u0926\u0940 \u0916\u093C\u0924\u094D\u092E \u0939\u094B \u0930\u0939\u0940 \u0939\u0948\u0964 Renewal \u0915\u0940 \u0930\u0915\u092E \u0914\u0930 \u0926\u0942\u0938\u0930\u0947 \u0935\u093F\u0915\u0932\u094D\u092A \u092D\u0947\u091C \u0926\u0942\u0901?"] },
+          { title: ["Sent for approval", "\u092E\u0902\u091C\u093C\u0942\u0930\u0940 \u0915\u0947 \u0932\u093F\u090F \u092D\u0947\u091C\u093E"], body: ["Hello {name}, your papers have been sent to the company. I will tell you as soon as they answer.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u0947 \u0915\u093E\u0917\u091C\u093C \u0915\u0902\u092A\u0928\u0940 \u0915\u094B \u092D\u0947\u091C \u0926\u093F\u090F \u0939\u0948\u0902\u0964 \u091C\u0935\u093E\u092C \u0906\u0924\u0947 \u0939\u0940 \u092C\u0924\u093E \u0926\u0942\u0901\u0917\u093E/\u0926\u0942\u0901\u0917\u0940\u0964"] }
+        ],
+        email: { name: "papers_needed", subject: ["Papers needed", "\u091C\u093C\u0930\u0942\u0930\u0940 \u0915\u093E\u0917\u091C\u093C"], body: ["Hello {{1}},\n\nTo go ahead we need PAN, Aadhaar, one photo and bank details. We never ask for an OTP or a password.\n\nReply if you have any question.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u0917\u0947 \u092C\u0922\u093C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F PAN, Aadhaar, \u090F\u0915 photo \u0914\u0930 bank details \u091A\u093E\u0939\u093F\u090F\u0964 \u0939\u092E OTP \u092F\u093E password \u0915\u092D\u0940 \u0928\u0939\u0940\u0902 \u092E\u093E\u0901\u0917\u0924\u0947\u0964\n\n\u0915\u094B\u0908 \u0938\u0935\u093E\u0932 \u0939\u094B \u0924\u094B \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
+        process: { name: "After issue", steps: [{ name: "Check the document for mistakes", days: 1 }, { name: "Send it to the customer", days: 2 }, { name: "Explain the main points on a call", days: 4 }, { name: "Note the renewal date", days: 5 }, { name: "Ask for a referral", days: 15 }] },
+        pages: ["/app/access", "/app/booking", "/app/campaigns", "/app/ivr", "/app/field", "/app/partners", "/app/incentives", "/app/my-incentives"]
+      },
+      {
+        key: "software",
+        label: "Software / Website",
+        example: "SaaS, website and app development, IT services",
+        pipeline: "Sales",
+        stages: [{ name: "New enquiry", win: 10 }, { name: "Need understood", win: 20, followUp: 2 }, { name: "Demo given", win: 40, followUp: 2, sla: 7 }, { name: "Trial running", win: 60, followUp: 3, sla: 14 }, { name: "Quote sent", win: 75, followUp: 2, sla: 7 }, WON, LOST],
+        fields: [{ label: "Company name", type: "text" }, { label: "Team size", type: "dropdown", options: ["1 to 5", "6 to 20", "21 to 100", "More than 100"] }, { label: "Uses now", type: "text" }, { label: "Must have features", type: "textarea" }, { label: "Wants to start by", type: "date" }, { label: "Deal value", type: "currency", dealValue: true }],
+        sources: ["LinkedIn", "Free trial", "Partner"],
+        lostReasons: ["Price too high", "Feature missing", "Chose another product", "Project put off", ...NOT_REACHABLE],
+        labels: ["Trial", "Yearly plan"],
+        script: {
+          title: ["Before the demo", "Demo \u0938\u0947 \u092A\u0939\u0932\u0947"],
+          body: ["1. Ask what they use now and what goes wrong with it.\n2. Ask how many people will use it.\n3. Ask who decides and by when.\n4. Show only the three things they need.\n5. Agree on the next step before you end the call.", "1. \u092A\u0942\u091B\u0947\u0902 \u0915\u093F \u0905\u092D\u0940 \u0915\u094D\u092F\u093E \u0907\u0938\u094D\u0924\u0947\u092E\u093E\u0932 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902 \u0914\u0930 \u0909\u0938\u092E\u0947\u0902 \u0915\u094D\u092F\u093E \u0926\u093F\u0915\u094D\u0915\u0924 \u0939\u0948\u0964\n2. \u0915\u093F\u0924\u0928\u0947 \u0932\u094B\u0917 \u0907\u0938\u094D\u0924\u0947\u092E\u093E\u0932 \u0915\u0930\u0947\u0902\u0917\u0947, \u092F\u0939 \u092A\u0942\u091B\u0947\u0902\u0964\n3. \u092B\u093C\u0948\u0938\u0932\u093E \u0915\u094C\u0928 \u0914\u0930 \u0915\u092C \u0924\u0915 \u0915\u0930\u0947\u0917\u093E, \u092F\u0939 \u092A\u0942\u091B\u0947\u0902\u0964\n4. \u0938\u093F\u0930\u094D\u092B\u093C \u0935\u0939\u0940 \u0924\u0940\u0928 \u091A\u0940\u091C\u093C\u0947\u0902 \u0926\u093F\u0916\u093E\u090F\u0901 \u091C\u094B \u0909\u0928\u094D\u0939\u0947\u0902 \u091A\u093E\u0939\u093F\u090F\u0964\n5. \u0915\u0949\u0932 \u0916\u093C\u0924\u094D\u092E \u0915\u0930\u0928\u0947 \u0938\u0947 \u092A\u0939\u0932\u0947 \u0905\u0917\u0932\u093E \u0915\u0926\u092E \u0924\u092F \u0915\u0930\u0947\u0902\u0964"]
+        },
+        replies: [
+          { title: ["Demo confirmed", "Demo \u092A\u0915\u094D\u0915\u093E"], body: ["Hello {name}, your demo is confirmed. Please join from a laptop, and bring the person who will use it every day.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u0906\u092A\u0915\u093E demo \u092A\u0915\u094D\u0915\u093E \u0939\u0948\u0964 \u0915\u0943\u092A\u092F\u093E laptop \u0938\u0947 \u091C\u0941\u0921\u093C\u0947\u0902, \u0914\u0930 \u091C\u094B \u0930\u094B\u091C\u093C \u0907\u0938\u094D\u0924\u0947\u092E\u093E\u0932 \u0915\u0930\u0947\u0917\u093E \u0909\u0938\u0947 \u092D\u0940 \u0938\u093E\u0925 \u0932\u093E\u090F\u0901\u0964"] },
+          { title: ["Trial check", "Trial \u0915\u0948\u0938\u093E \u091A\u0932 \u0930\u0939\u093E \u0939\u0948"], body: ["Hello {name}, how is the trial going? Tell me where you are stuck and I will help you today.", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, trial \u0915\u0948\u0938\u093E \u091A\u0932 \u0930\u0939\u093E \u0939\u0948? \u091C\u0939\u093E\u0901 \u0905\u091F\u0915\u0947 \u0939\u094B\u0902 \u092C\u0924\u093E\u090F\u0901, \u092E\u0948\u0902 \u0906\u091C \u0939\u0940 \u092E\u0926\u0926 \u0915\u0930\u0942\u0901\u0917\u093E/\u0915\u0930\u0942\u0901\u0917\u0940\u0964"] },
+          { title: ["Quote sent", "Quote \u092D\u0947\u091C \u0926\u093F\u092F\u093E"], body: ["Hello {name}, I have sent the quote. Shall we go through it together on a short call?", "\u0928\u092E\u0938\u094D\u0924\u0947 {name}, \u092E\u0948\u0902\u0928\u0947 quote \u092D\u0947\u091C \u0926\u093F\u092F\u093E \u0939\u0948\u0964 \u0915\u094D\u092F\u093E \u090F\u0915 \u091B\u094B\u091F\u0940 \u0915\u0949\u0932 \u092A\u0930 \u0938\u093E\u0925 \u0926\u0947\u0916 \u0932\u0947\u0902?"] }
+        ],
+        email: { name: "demo_follow_up", subject: ["Thank you for the demo call", "Demo \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926"], body: ["Hello {{1}},\n\nThank you for your time. Reply with your questions and we will answer them the same day.\n\nTell us when you want to start and how many people will use it.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0938\u092E\u092F \u0926\u0947\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0905\u092A\u0928\u0947 \u0938\u0935\u093E\u0932 \u091C\u0935\u093E\u092C \u092E\u0947\u0902 \u0932\u093F\u0916\u0947\u0902, \u0939\u092E \u0909\u0938\u0940 \u0926\u093F\u0928 \u0909\u0924\u094D\u0924\u0930 \u0926\u0947\u0902\u0917\u0947\u0964\n\n\u092C\u0924\u093E\u090F\u0901 \u0915\u093F \u0915\u092C \u0936\u0941\u0930\u0942 \u0915\u0930\u0928\u093E \u0939\u0948 \u0914\u0930 \u0915\u093F\u0924\u0928\u0947 \u0932\u094B\u0917 \u0907\u0938\u094D\u0924\u0947\u092E\u093E\u0932 \u0915\u0930\u0947\u0902\u0917\u0947\u0964"] },
+        process: { name: "New customer", steps: [{ name: "Take the payment and make the bill", days: 1 }, { name: "Create the account", days: 1 }, { name: "Bring in their data", days: 5 }, { name: "Train the team", days: 7 }, { name: "Check after two weeks", days: 14 }] },
+        pages: ["/app/booking", "/app/contracts", "/app/access", "/app/projects", "/app/timesheet", "/app/partners", "/app/videos", "/app/courses", "/app/developer", "/app/automation/api-templates"]
+      }
+    ];
+    var packByKey2 = (key) => exports2.BUSINESS_PACKS.find((p) => p.key === key) ?? null;
+    exports2.packByKey = packByKey2;
+    var inLanguage2 = (b, lang) => b[lang === "hi" ? 1 : 0];
+    exports2.inLanguage = inLanguage2;
+    exports2.PACK_PARTS = { stages: "Stages", fields: "Lead fields", lists: "Lead sources, lost reasons and labels", messages: "Call script, quick replies and an email", process: "Steps after a sale", menu: "Shorter menu" };
+    exports2.PACK_PART_KEYS = Object.keys(exports2.PACK_PARTS);
+    var stageKinds2 = (p) => p.stages.map((s, i) => ({ ...s, isWon: i === p.stages.length - 2, isLost: i === p.stages.length - 1 }));
+    exports2.stageKinds = stageKinds2;
+    var same = (a) => a.trim().toLowerCase();
+    var missingOf2 = (want, have) => {
+      const h = new Set(have.map(same));
+      return want.filter((w) => !h.has(same(w)));
+    };
+    exports2.missingOf = missingOf2;
+  }
+});
+
+// packages/shared/dist/courses.js
+var require_courses = __commonJS({
+  "packages/shared/dist/courses.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.courseDays = exports2.daysSince = exports2.opensAt = exports2.COURSE_PACES = exports2.LESSON_KINDS = exports2.COURSE_LIMITS = void 0;
+    exports2.lessonDay = lessonDay;
+    exports2.lessonStates = lessonStates;
+    exports2.courseDone = courseDone;
+    exports2.textPieces = textPieces;
+    exports2.COURSE_LIMITS = { chapters: 60, lessons: 400, textMax: 3e4, fileBytes: 20 * 1024 * 1024 };
+    exports2.LESSON_KINDS = { video: "Video", text: "Text", file: "PDF or picture" };
+    exports2.COURSE_PACES = { all: "Everything at once", steady: "A few lessons at a time", days: "On the day I set for each lesson" };
+    function lessonDay(r, l, index) {
+      if (r.pace === "steady")
+        return Math.floor(index / Math.max(1, r.paceCount)) * Math.max(1, r.paceEvery);
+      return r.pace === "days" ? Math.max(0, l.openDay ?? 0) : 0;
+    }
+    var DAY = 864e5;
+    var IST = 5.5 * 36e5;
+    var opensAt = (start, day) => day <= 0 ? start : new Date(Math.floor((start.getTime() + IST) / DAY + day) * DAY - IST);
+    exports2.opensAt = opensAt;
+    var daysSince = (start, now) => Math.floor((now.getTime() + IST) / DAY) - Math.floor((start.getTime() + IST) / DAY);
+    exports2.daysSince = daysSince;
+    function lessonStates(r, lessons, done, seen, start, now) {
+      const out = /* @__PURE__ */ new Map();
+      let waiting = null;
+      lessons.forEach((l, i) => {
+        const at = (0, exports2.opensAt)(start, lessonDay(r, l, i));
+        if (done.has(l.id))
+          out.set(l.id, { open: true, done: true });
+        else if (seen.has(l.id))
+          out.set(l.id, { open: true, done: false });
+        else if (at > now)
+          out.set(l.id, { open: false, done: false, opensAt: at, needs: null });
+        else if (r.inOrder && waiting)
+          out.set(l.id, { open: false, done: false, opensAt: null, needs: waiting });
+        else
+          out.set(l.id, { open: true, done: false });
+        if (!done.has(l.id))
+          waiting ??= l.id;
+      });
+      return out;
+    }
+    function courseDone(lessonIds, done) {
+      const n = lessonIds.filter((id) => done.has(id)).length;
+      return { done: n, of: lessonIds.length, percent: lessonIds.length ? Math.round(n / lessonIds.length * 100) : 0, finished: lessonIds.length > 0 && n === lessonIds.length };
+    }
+    var courseDays = (r, lessons) => lessons.reduce((m, l, i) => Math.max(m, lessonDay(r, l, i)), 0);
+    exports2.courseDays = courseDays;
+    function textPieces(text) {
+      return text.split(/(https:\/\/[^\s<>"']+[^\s<>"'.,!?;:)\]।])/g).filter(Boolean).map((p) => /^https:\/\//.test(p) ? { text: p, href: p } : { text: p });
+    }
+  }
+});
+
+// packages/shared/dist/assessments.js
+var require_assessments = __commonJS({
+  "packages/shared/dist/assessments.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ANSWER_MARKS_SCHEMA = exports2.forStudent = exports2.isBlank = exports2.byPerson = exports2.NEGATIVE_MARKS = exports2.SHOW_ANSWERS = exports2.TEST_QUESTION_TYPES = exports2.ASSESSMENT_KINDS = exports2.ASSESSMENT_LIMITS = void 0;
+    exports2.answerNumber = answerNumber;
+    exports2.checkAnswer = checkAnswer;
+    exports2.totalOf = totalOf;
+    exports2.checkAll = checkAll;
+    exports2.questionProblem = questionProblem;
+    exports2.dueOf = dueOf;
+    exports2.readQuestions = readQuestions;
+    exports2.ASSESSMENT_LIMITS = { questions: 200, options: 10, answerMax: 2e4, fileBytes: 20 * 1024 * 1024, filesPerQuestion: 5, paste: 6e4 };
+    exports2.ASSESSMENT_KINDS = { test: "Test or quiz", assignment: "Assignment" };
+    exports2.TEST_QUESTION_TYPES = { single: "One right answer", multi: "Several right answers", number: "A number", short: "Short answer", long: "Long answer", file: "Upload a file" };
+    exports2.SHOW_ANSWERS = { never: "Only the marks", after: "Marks and right answers", closed: "Right answers after the closing time" };
+    exports2.NEGATIVE_MARKS = { 0: "None", 25: "One fourth", 33: "One third", 50: "Half", 100: "Full marks" };
+    var byPerson = (q) => q.type === "long" || q.type === "file";
+    exports2.byPerson = byPerson;
+    var round = (n) => Math.round(n * 100) / 100;
+    var plain = (s) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().replace(/[.।]+$/, "").trim();
+    var DIGITS = Object.fromEntries([..."\u0966\u0967\u0968\u0969\u096A\u096B\u096C\u096D\u096E\u096F"].map((d, i) => [d, String(i)]));
+    function answerNumber(s) {
+      const v = s.replace(/[०-९]/g, (d) => DIGITS[d]).replace(/[,\s]/g, "");
+      return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(v) ? Number(v) : null;
+    }
+    var isBlank = (a) => !a || !a.choice?.length && !a.text?.trim();
+    exports2.isBlank = isBlank;
+    function checkAnswer(q, a, negativePct = 0) {
+      if ((0, exports2.byPerson)(q))
+        return { marks: null, right: null };
+      if ((0, exports2.isBlank)(a))
+        return { marks: 0, right: false };
+      const is = (right, lose = 0) => ({ marks: right ? q.marks : lose ? -round(lose === 33 ? q.marks / 3 : q.marks * lose / 100) : 0, right });
+      if (q.type === "single" || q.type === "multi") {
+        const want = new Set(q.correct ?? []), got = new Set(a.choice ?? []);
+        return is(want.size > 0 && want.size === got.size && [...want].every((x) => got.has(x)), negativePct);
+      }
+      if (q.type === "number") {
+        const n = answerNumber(a.text ?? "");
+        return is(n !== null && Math.abs(n - (q.value ?? NaN)) <= (q.tolerance ?? 0) + 1e-9);
+      }
+      return is((q.accept ?? []).some((x) => plain(x) === plain(a.text ?? "")));
+    }
+    function totalOf(questions, marks, passPct) {
+      const max = round(questions.reduce((n, q) => n + q.marks, 0));
+      const score = Math.max(0, round(questions.reduce((n, q) => n + (marks[q.id]?.marks ?? 0), 0)));
+      const waiting = questions.filter((q) => (marks[q.id]?.marks ?? null) === null).length;
+      const percent = max ? round(score / max * 100) : 0;
+      return { score, max, percent, waiting, passed: waiting ? null : percent >= passPct };
+    }
+    function checkAll(questions, answers, negativePct, hasFile) {
+      return Object.fromEntries(questions.map((q) => [q.id, (0, exports2.byPerson)(q) && (0, exports2.isBlank)(answers[q.id]) && !hasFile(q.id) ? { marks: 0, right: false } : checkAnswer(q, answers[q.id], negativePct)]));
+    }
+    var forStudent = ({ id, type, text, marks, options }) => ({ id, type, text, marks, ...options ? { options: options.map((o) => ({ id: o.id, text: o.text })) } : {} });
+    exports2.forStudent = forStudent;
+    function questionProblem(q) {
+      if (q.type === "single" || q.type === "multi") {
+        const ids = (q.options ?? []).map((o) => o.id);
+        if (ids.length < 2)
+          return "Give at least two choices";
+        if (new Set(ids).size !== ids.length || new Set(q.options.map((o) => plain(o.text))).size !== ids.length)
+          return "Two choices are the same";
+        const right = new Set(q.correct ?? []);
+        if (!right.size || ![...right].every((x) => ids.includes(x)))
+          return "Mark the right answer";
+        if (q.type === "single" && right.size > 1)
+          return "Only one answer can be right here";
+      }
+      if (q.type === "number" && !Number.isFinite(q.value))
+        return "Give the right number";
+      if (q.type === "short" && !(q.accept ?? []).some((x) => plain(x)))
+        return "Give at least one right answer";
+      return null;
+    }
+    function dueOf(start, minutes, closesAt) {
+      const ends = [minutes ? start.getTime() + minutes * 6e4 : null, closesAt?.getTime() ?? null].filter((x) => x !== null);
+      return ends.length ? new Date(Math.min(...ends)) : null;
+    }
+    function readQuestions(input) {
+      const drafts = [];
+      let d = null, gap = true;
+      input.slice(0, exports2.ASSESSMENT_LIMITS.paste).split(/\r?\n/).forEach((raw, i) => {
+        const line = raw.trim();
+        if (!line) {
+          gap = true;
+          return;
+        }
+        const option = line.match(/^\(?([a-jA-J])[).]\s*(.+)$/);
+        const answer = line.match(/^(?:answer|ans|उत्तर)\s*[:.\-]\s*(.+)$/i);
+        const marks = line.match(/^(?:marks?|अंक)\s*[:.\-]\s*(\d{1,3})$/i);
+        const why = line.match(/^(?:why|explanation|solution|हल)\s*[:.\-]\s*(.+)$/i);
+        const start = line.match(/^(?:q(?:uestion)?\s*\.?\s*)?\d{1,3}\s*[).:]\s*(.+)$/i);
+        if (d && option && !start)
+          d.options.push(option[2].trim());
+        else if (d && answer)
+          d.answer = answer[1].trim();
+        else if (d && marks)
+          d.marks = Number(marks[1]);
+        else if (d && why)
+          d.explain = why[1].trim();
+        else if (start || !d || gap && (d.answer || d.options.length))
+          drafts.push(d = { line: i + 1, text: [start ? start[1] : line], options: [], answer: "", marks: 1, explain: "" });
+        else if (!d.options.length && !d.answer)
+          d.text.push(line);
+        else if (d.options.length && !d.answer)
+          d.options[d.options.length - 1] += ` ${line}`;
+        gap = false;
+      });
+      const questions = [], problems = [];
+      for (const x of drafts) {
+        const base = { text: x.text.join("\n").slice(0, 4e3), marks: Math.min(100, Math.max(1, x.marks)), ...x.explain ? { explain: x.explain.slice(0, 2e3) } : {} };
+        let q;
+        if (x.options.length) {
+          const options = x.options.map((text, i) => ({ id: String.fromCharCode(97 + i), text: text.slice(0, 1e3) }));
+          const letters = x.answer.toLowerCase().replace(/\band\b/g, ",").split(/[\s,&/]+/).map((s) => s.replace(/[().]/g, "")).filter(Boolean);
+          const same = options.filter((o) => plain(o.text) === plain(x.answer)).map((o) => o.id);
+          const correct = letters.every((l) => /^[a-j]$/.test(l)) ? [...new Set(letters)] : same;
+          q = { ...base, type: correct.length > 1 ? "multi" : "single", options, correct };
+        } else if (!x.answer)
+          q = { ...base, type: "long" };
+        else {
+          const n = answerNumber(x.answer);
+          q = n === null ? { ...base, type: "short", accept: x.answer.split("|").map((s) => s.trim()).filter(Boolean).slice(0, 20) } : { ...base, type: "number", value: n, tolerance: 0 };
+        }
+        const why = questionProblem(q);
+        if (why)
+          problems.push({ line: x.line, text: base.text.slice(0, 80), why });
+        else
+          questions.push(q);
+      }
+      return { questions, problems };
+    }
+    exports2.ANSWER_MARKS_SCHEMA = {
+      type: "object",
+      properties: { answers: { type: "array", items: { type: "object", properties: { n: { type: "integer" }, marks: { type: "number" }, reason: { type: "string", description: "One or two short sentences for the student." } }, required: ["n", "marks", "reason"], additionalProperties: false } } },
+      required: ["answers"],
+      additionalProperties: false
+    };
+  }
+});
+
+// packages/shared/dist/batches.js
+var require_batches = __commonJS({
+  "packages/shared/dist/batches.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.fillParentBlanks = exports2.OCCASION_FIELDS = exports2.PARENT_OCCASIONS = exports2.PARENT_FIELDS = exports2.monthName = exports2.feeDueOn = exports2.feePeriod = exports2.inBatchOn = exports2.isClassDay = exports2.isMonth = exports2.daysInMonth = exports2.monthOf = exports2.BATCH_LIMITS = exports2.FEE_KINDS = exports2.STUDENT_MARKS = void 0;
+    exports2.nextClass = nextClass;
+    exports2.countMarks = countMarks;
+    exports2.feeApplies = feeApplies;
+    exports2.feeReminderStage = feeReminderStage;
+    exports2.parentEmail = parentEmail;
+    var attendance_1 = require_attendance();
+    exports2.STUDENT_MARKS = { present: "Present", late: "Late", absent: "Absent", leave: "On leave" };
+    exports2.FEE_KINDS = { none: "No fee", monthly: "Every month", once: "One time" };
+    exports2.BATCH_LIMITS = { batches: 500, students: 500, teacherDays: 7, correctionMinutes: 10 };
+    var utc = (day) => /* @__PURE__ */ new Date(`${day}T00:00:00Z`);
+    var monthOf = (day) => day.slice(0, 7);
+    exports2.monthOf = monthOf;
+    var daysInMonth = (month) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+    exports2.daysInMonth = daysInMonth;
+    var isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+    exports2.isMonth = isMonth;
+    var isClassDay = (b, day) => day >= b.startsOn && (!b.endsOn || day <= b.endsOn) && b.days.includes(utc(day).getUTCDay());
+    exports2.isClassDay = isClassDay;
+    function nextClass(b, from) {
+      const first = from > b.startsOn ? from : b.startsOn;
+      for (let i = 0; i < 7; i++) {
+        const d = (0, attendance_1.addDays)(first, i);
+        if ((0, exports2.isClassDay)(b, d))
+          return d;
+      }
+      return null;
+    }
+    var inBatchOn = (s, day) => s.joinedOn <= day && (!s.leftOn || day < s.leftOn);
+    exports2.inBatchOn = inBatchOn;
+    function countMarks(marks) {
+      const c = { present: 0, late: 0, absent: 0, leave: 0 };
+      for (const m of marks)
+        c[m]++;
+      const of = c.present + c.late + c.absent;
+      return { ...c, percent: of ? Math.round((c.present + c.late) * 100 / of) : null };
+    }
+    var feePeriod = (kind, month) => kind === "once" ? "once" : month;
+    exports2.feePeriod = feePeriod;
+    function feeApplies(b, s, month) {
+      const from = [b.startsOn, s.joinedOn].sort()[1];
+      if ((0, exports2.monthOf)(from) > month || b.endsOn && (0, exports2.monthOf)(b.endsOn) < month)
+        return false;
+      return !s.leftOn || s.leftOn > `${month}-01`;
+    }
+    var feeDueOn = (month, feeDay, today) => {
+      const d = `${month}-${String(feeDay).padStart(2, "0")}`;
+      return d > today ? d : today;
+    };
+    exports2.feeDueOn = feeDueOn;
+    var monthName = (month) => (/* @__PURE__ */ new Date(`${month}-01T00:00:00Z`)).toLocaleDateString("en-IN", { timeZone: "UTC", month: "long", year: "numeric" });
+    exports2.monthName = monthName;
+    function feeReminderStage(dueOn, today) {
+      if (today >= (0, attendance_1.addDays)(dueOn, -3) && today <= dueOn)
+        return "soon";
+      return today >= (0, attendance_1.addDays)(dueOn, 3) && today <= (0, attendance_1.addDays)(dueOn, 30) ? "late" : null;
+    }
+    exports2.PARENT_FIELDS = { student: "Student's name", parent: "Parent's name", batch: "Batch", date: "Class date", amount: "Amount due", due: "Due date", message: "Your message", organization: "Your organization" };
+    exports2.PARENT_OCCASIONS = { absent: "Student was absent", fee: "Fee is due", notice: "A notice you write" };
+    exports2.OCCASION_FIELDS = {
+      absent: ["student", "parent", "batch", "date", "organization"],
+      fee: ["student", "parent", "batch", "amount", "due", "organization"],
+      notice: ["student", "parent", "batch", "message", "organization"]
+    };
+    var fillParentBlanks = (fields, v) => fields.map((f) => (v[f] ?? "").replace(/\s+/g, " ").trim() || "-");
+    exports2.fillParentBlanks = fillParentBlanks;
+    function parentEmail(o, v, subject) {
+      const what = {
+        absent: [`${v.student} was absent on ${v.date}`, [`${v.student} was absent from ${v.batch} on ${v.date}.`, "If you already told us, or this is a mistake, please let us know."]],
+        fee: [`Fee for ${v.student}: ${v.amount} due ${v.due}`, [`${v.amount} is due for ${v.student} (${v.batch}). Please pay by ${v.due}.`, ...v.link ? [`Pay here: ${v.link}`] : [], "If you have already paid, thank you. Please ignore this message."]],
+        notice: [subject || `About ${v.student}`, [v.message ?? ""]]
+      };
+      const [title, lines] = what[o];
+      return { subject: title.replace(/\s+/g, " ").trim(), body: [`Hello ${v.parent},`, ...lines, `${v.organization}
+To stop these messages, tell us and we will switch them off.`].join("\n\n") };
+    }
+  }
+});
+
+// packages/shared/dist/memberships.js
+var require_memberships = __commonJS({
+  "packages/shared/dist/memberships.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.perMonth = exports2.paymentCount = exports2.needsApprovalEachTime = exports2.AUTOPAY_LIMIT_PAISE = exports2.MEMBERSHIP_LIMITS = exports2.isMembershipStatus = exports2.membershipEnded = exports2.MEMBERSHIP_LIVE = exports2.MEMBERSHIP_STATUSES = exports2.MEMBERSHIP_EVERIES = exports2.MEMBERSHIP_EVERY = void 0;
+    exports2.beforeGst = beforeGst;
+    exports2.nextMembershipStatus = nextMembershipStatus;
+    exports2.membershipTerms = membershipTerms;
+    exports2.MEMBERSHIP_EVERY = {
+      weekly: { label: "Every week", per: "week", period: "weekly", interval: 1, perYear: 52 },
+      monthly: { label: "Every month", per: "month", period: "monthly", interval: 1, perYear: 12 },
+      quarterly: { label: "Every 3 months", per: "3 months", period: "monthly", interval: 3, perYear: 4 },
+      half_yearly: { label: "Every 6 months", per: "6 months", period: "monthly", interval: 6, perYear: 2 },
+      yearly: { label: "Every year", per: "year", period: "yearly", interval: 1, perYear: 1 }
+    };
+    exports2.MEMBERSHIP_EVERIES = Object.keys(exports2.MEMBERSHIP_EVERY);
+    exports2.MEMBERSHIP_STATUSES = {
+      new: { label: "Waiting for approval", tone: "grey" },
+      created: { label: "Waiting for approval", tone: "grey" },
+      authenticated: { label: "Approved, first payment to come", tone: "brand" },
+      active: { label: "Active", tone: "ok" },
+      pending: { label: "Payment failed, trying again", tone: "warn" },
+      halted: { label: "Payment stopped", tone: "bad" },
+      paused: { label: "Paused", tone: "warn" },
+      cancelled: { label: "Cancelled", tone: "grey" },
+      completed: { label: "All payments done", tone: "grey" },
+      expired: { label: "Not approved in time", tone: "grey" }
+    };
+    exports2.MEMBERSHIP_LIVE = ["authenticated", "active", "pending", "halted", "paused"];
+    var ENDED = ["cancelled", "completed", "expired"];
+    var membershipEnded = (s) => ENDED.includes(s);
+    exports2.membershipEnded = membershipEnded;
+    var isMembershipStatus = (s) => typeof s === "string" && s in exports2.MEMBERSHIP_STATUSES;
+    exports2.isMembershipStatus = isMembershipStatus;
+    exports2.MEMBERSHIP_LIMITS = { minPaise: 100, maxPaise: 1e8, maxTrialDays: 90, maxGraceDays: 30, plans: 100, linkDays: 7 };
+    exports2.AUTOPAY_LIMIT_PAISE = 15e5;
+    var needsApprovalEachTime = (paise) => paise > exports2.AUTOPAY_LIMIT_PAISE;
+    exports2.needsApprovalEachTime = needsApprovalEachTime;
+    var paymentCount = (every, cycles) => cycles ?? exports2.MEMBERSHIP_EVERY[every].perYear * 10;
+    exports2.paymentCount = paymentCount;
+    function beforeGst(totalPaise, gstBp, registered) {
+      return registered ? Math.round(totalPaise * 1e4 / (1e4 + gstBp)) : totalPaise;
+    }
+    var perMonth = (paise, every) => Math.round(paise * exports2.MEMBERSHIP_EVERY[every].perYear / 12);
+    exports2.perMonth = perMonth;
+    function nextMembershipStatus(now, news) {
+      if (!(0, exports2.isMembershipStatus)(news.status) || (0, exports2.membershipEnded)(now.status) || news.status === now.status)
+        return null;
+      if (now.lastEventAt && news.at < now.lastEventAt)
+        return null;
+      return news.status;
+    }
+    function membershipTerms(p) {
+      const e = exports2.MEMBERSHIP_EVERY[p.every];
+      const start = p.trialDays ? `The first ${p.trialDays} days are free. After that, ${p.price}` : p.price;
+      return `${start} is taken by itself every ${e.per}, ${p.cycles ? `${p.cycles} times` : "until you cancel"}. You can cancel at any time.`;
+    }
+  }
+});
+
+// packages/shared/dist/checkout-pages.js
+var require_checkout_pages = __commonJS({
+  "packages/shared/dist/checkout-pages.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.partDates = exports2.canSplit = exports2.priceBeforeGst = exports2.COUPON_CODE = exports2.couponCode = exports2.COUPON_KINDS = exports2.CHECKOUT_STATUSES = exports2.CHECKOUT_LIMITS = void 0;
+    exports2.checkoutStatus = checkoutStatus;
+    exports2.couponProblem = couponProblem;
+    exports2.applyCoupon = applyCoupon;
+    exports2.checkoutTotals = checkoutTotals;
+    exports2.splitParts = splitParts;
+    exports2.planDue = planDue;
+    exports2.heldUntil = heldUntil;
+    exports2.CHECKOUT_LIMITS = { minPaise: 100, maxPaise: 1e9, minParts: 2, maxParts: 12, minGapDays: 7, maxGapDays: 90, maxGraceDays: 30, pages: 200, coupons: 500, holdMinutes: 30 };
+    var DAY = 864e5;
+    var RUPEE = 100;
+    exports2.CHECKOUT_STATUSES = {
+      pending: { label: "Not paid yet", tone: "grey" },
+      left: { label: "Left without paying", tone: "grey" },
+      parts: { label: "Paying in parts", tone: "warn" },
+      paid: { label: "Paid", tone: "ok" }
+    };
+    function checkoutStatus(o, now) {
+      if (o.status === "paid")
+        return o.settledAt ? "paid" : "parts";
+      return o.status === "pending" && o.payExpiresAt && o.payExpiresAt > now ? "pending" : "left";
+    }
+    exports2.COUPON_KINDS = ["percent", "flat"];
+    var couponCode = (raw) => raw.trim().toUpperCase().replace(/\s+/g, "");
+    exports2.couponCode = couponCode;
+    exports2.COUPON_CODE = /^[A-Z0-9][A-Z0-9_-]{2,29}$/;
+    var counts = (c, i) => !c.packageIds.length || c.packageIds.includes(i.packageId);
+    var sum = (items) => items.reduce((n, i) => n + i.pricePaise, 0);
+    function couponProblem(c, items, used, now) {
+      if (!c.isActive || c.startsAt && c.startsAt > now)
+        return "This coupon is not valid";
+      if (c.endsAt && c.endsAt < now)
+        return "This coupon has expired";
+      if (c.maxUses !== null && used.all >= c.maxUses)
+        return "This coupon has been used up";
+      if (c.perCustomer !== null && used.mine >= c.perCustomer)
+        return "You have already used this coupon";
+      if (!items.some((i) => counts(c, i)))
+        return "This coupon is not for this product";
+      if (sum(items) < c.minOrderPaise)
+        return `This coupon needs an order of at least \u20B9${(c.minOrderPaise / RUPEE).toLocaleString("en-IN")}`;
+      return null;
+    }
+    function applyCoupon(items, c) {
+      const out = items.map((i) => ({ ...i, offPaise: 0 }));
+      if (!c)
+        return out;
+      const mine = out.filter((i) => counts(c, i)), base = sum(mine);
+      if (!base)
+        return out;
+      const wanted = c.kind === "percent" ? Math.round(base * c.value / 100 / RUPEE) * RUPEE : c.value;
+      let left = Math.min(wanted, c.maxOffPaise ?? wanted, base);
+      const off = left;
+      for (const i of mine) {
+        i.offPaise = Math.floor(off * i.pricePaise / base / RUPEE) * RUPEE;
+        left -= i.offPaise;
+      }
+      for (const i of mine) {
+        const more = Math.min(left, i.pricePaise - i.offPaise);
+        i.offPaise += more;
+        left -= more;
+      }
+      return out;
+    }
+    function checkoutTotals(items) {
+      const offPaise = items.reduce((n, i) => n + i.offPaise, 0);
+      return { subtotalPaise: sum(items), offPaise, totalPaise: sum(items) - offPaise };
+    }
+    var priceBeforeGst = (paise, gstBp, registered) => registered ? Math.round(paise * 1e4 / (1e4 + gstBp)) : paise;
+    exports2.priceBeforeGst = priceBeforeGst;
+    function splitParts(totalPaise, parts) {
+      const each = Math.floor(totalPaise / parts / RUPEE) * RUPEE;
+      return Array.from({ length: parts }, (_, i) => i ? each : totalPaise - each * (parts - 1));
+    }
+    var canSplit = (totalPaise, parts) => !!parts && parts >= exports2.CHECKOUT_LIMITS.minParts && totalPaise >= parts * exports2.CHECKOUT_LIMITS.minPaise;
+    exports2.canSplit = canSplit;
+    var partDates = (from, parts, gapDays) => Array.from({ length: parts }, (_, i) => new Date(from.getTime() + i * gapDays * DAY));
+    exports2.partDates = partDates;
+    function planDue(plan, paidPaise, now) {
+      let covered = 0, dueAt = null, upTo = 0;
+      for (const p of [...plan].sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime())) {
+        covered += p.amountPaise;
+        if (covered <= paidPaise)
+          continue;
+        if (dueAt && p.dueAt > now)
+          break;
+        dueAt ??= p.dueAt;
+        upTo = covered;
+      }
+      return dueAt && { dueAt, amountPaise: upTo - paidPaise };
+    }
+    function heldUntil(a, nextDueAt, graceDays) {
+      const until = a.until ? new Date(a.until) : null;
+      if (!nextDueAt)
+        return until;
+      const hold = Math.max(nextDueAt.getTime() + graceDays * DAY, a.floor ? new Date(a.floor).getTime() : 0);
+      return until && until.getTime() < hold ? until : new Date(hold);
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -9709,12 +10997,21 @@ var require_dist = __commonJS({
     __exportStar(require_surveys(), exports2);
     __exportStar(require_business_setup(), exports2);
     __exportStar(require_setup_partners(), exports2);
+    __exportStar(require_brand_kit(), exports2);
+    __exportStar(require_logo_icons(), exports2);
+    __exportStar(require_website(), exports2);
+    __exportStar(require_business_packs(), exports2);
+    __exportStar(require_courses(), exports2);
+    __exportStar(require_assessments(), exports2);
+    __exportStar(require_batches(), exports2);
+    __exportStar(require_memberships(), exports2);
+    __exportStar(require_checkout_pages(), exports2);
   }
 });
 
 // packages/database/prisma/seed.ts
 var import_bcryptjs2 = __toESM(require_bcryptjs());
-var import_shared2 = __toESM(require_dist());
+var import_shared3 = __toESM(require_dist());
 
 // packages/database/src/index.ts
 var import_client4 = require("@prisma/client");
@@ -9792,9 +11089,118 @@ async function appendAudit(tx, e) {
 
 // packages/database/src/provision.ts
 var import_bcryptjs = __toESM(require_bcryptjs());
+var import_shared2 = __toESM(require_dist());
+
+// packages/database/src/ready-setup.ts
 var import_shared = __toESM(require_dist());
-var STAGE_COLORS = ["#e4e2ec", "#d6e6fb", "#f9e7c5", "#f7d3dc", "#e3d9f7", "#d5efe9", "#fbe0cf", "#dfe8d2"];
 var DEFAULT_STAGES = ["New", "Contacted", "Interested", "Follow-up", "Demo", "Negotiation", "Won", "Lost"];
+async function untouchedPipeline(tx, { workspaceId }) {
+  const pipelines = await tx.pipeline.findMany({ where: { workspaceId }, include: { stages: { orderBy: { position: "asc" } } } });
+  if (pipelines.length !== 1) return null;
+  const s = pipelines[0].stages;
+  if (s.map((x) => x.name).join("|") !== DEFAULT_STAGES.join("|") || s.some((x) => x.slaDays || x.setStatus || x.followUpDays !== null || x.winProbability !== null || x.requiredFieldKeys.length)) return null;
+  const used = await Promise.all([
+    tx.lead.count({ where: { workspaceId } }),
+    tx.callScript.count({ where: { workspaceId, stageId: { not: null } } }),
+    tx.automationRule.count({ where: { workspaceId } }),
+    tx.automationFlow.count({ where: { workspaceId } }),
+    tx.aiAgent.count({ where: { workspaceId } }),
+    tx.sequence.count({ where: { workspaceId } })
+  ]);
+  return used.some((n) => n > 0) ? null : pipelines[0];
+}
+async function planSetup(tx, line, p, lang) {
+  const { tenantId, workspaceId } = line, where = { workspaceId };
+  const [fresh, pipeline, fields, options, labels, scripts, replies, email, processes, ws] = await Promise.all([
+    untouchedPipeline(tx, line),
+    tx.pipeline.findFirst({ where: { workspaceId, name: { equals: p.pipeline, mode: "insensitive" } } }),
+    tx.leadField.findMany({ where, select: { label: true } }),
+    tx.workspaceOption.findMany({ where: { workspaceId, kind: { in: ["lead_source", "lost_reason"] } }, select: { kind: true, label: true } }),
+    tx.label.findMany({ where: { tenantId, OR: [{ workspaceId }, { workspaceId: null }] }, select: { name: true } }),
+    tx.callScript.findMany({ where, select: { title: true } }),
+    tx.quickReply.findMany({ where, select: { title: true } }),
+    tx.messageTemplate.findFirst({ where: { tenantId, channel: "email", name: p.email.name, language: lang } }),
+    tx.processTemplate.findMany({ where: { workspaceId, isArchived: false }, select: { name: true, trigger: true } }),
+    tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { menuHidden: true } })
+  ]);
+  const of = (kind) => options.filter((o) => o.kind === kind).map((o) => o.label);
+  const script = (0, import_shared.inLanguage)(p.script.title, lang);
+  return {
+    stages: { mode: fresh ? "replace" : pipeline ? "skip" : "add", pipeline: p.pipeline, names: p.stages.map((s) => s.name) },
+    fields: (0, import_shared.missingOf)(p.fields.map((f) => f.label), fields.map((f) => f.label)),
+    lists: { sources: (0, import_shared.missingOf)(p.sources, of("lead_source")), lostReasons: (0, import_shared.missingOf)(p.lostReasons, of("lost_reason")), labels: (0, import_shared.missingOf)(p.labels, labels.map((l) => l.name)) },
+    messages: { script: (0, import_shared.missingOf)([script], scripts.map((s) => s.title))[0] ?? null, replies: (0, import_shared.missingOf)(p.replies.map((r) => (0, import_shared.inLanguage)(r.title, lang)), replies.map((r) => r.title)), email: email ? null : p.email.name },
+    process: { name: p.process.name, steps: p.process.steps.map((s) => s.name), mode: (0, import_shared.missingOf)([p.process.name], processes.map((x) => x.name)).length ? processes.some((x) => x.trigger === "won") ? "manual" : "auto" : "skip" },
+    menu: (0, import_shared.missingOf)((0, import_shared.packHidden)(p), ws.menuHidden)
+  };
+}
+async function applySetup(tx, line, p, lang, parts) {
+  const { tenantId, workspaceId, userId } = line, plan = await planSetup(tx, line, p, lang), on = new Set(parts);
+  if (on.has("stages") && plan.stages.mode !== "skip") {
+    const stages = (0, import_shared.stageKinds)(p).map((s, position) => ({
+      tenantId,
+      name: s.name,
+      position,
+      isWon: s.isWon,
+      isLost: s.isLost,
+      slaDays: s.sla ?? null,
+      followUpDays: s.followUp ?? null,
+      winProbability: s.isWon || s.isLost ? null : s.win ?? null,
+      color: s.isWon ? "#cdeed8" : s.isLost ? "#f6d0cb" : import_shared.STAGE_COLORS[position % import_shared.STAGE_COLORS.length]
+    }));
+    const old = plan.stages.mode === "replace" ? await untouchedPipeline(tx, line) : null;
+    if (old) {
+      await tx.leadStage.deleteMany({ where: { pipelineId: old.id } });
+      await tx.pipeline.update({ where: { id: old.id }, data: { name: p.pipeline, stages: { create: stages } } });
+    } else await tx.pipeline.create({ data: { tenantId, workspaceId, name: p.pipeline, position: await tx.pipeline.count({ where: { workspaceId } }), stages: { create: stages } } });
+  }
+  if (on.has("fields") && plan.fields.length) {
+    const keys = (await tx.leadField.findMany({ where: { workspaceId }, select: { key: true } })).map((f) => f.key), start = keys.length;
+    const ws2 = await tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { valueFieldKey: true } });
+    for (const [i, f] of p.fields.filter((x) => plan.fields.includes(x.label)).entries()) {
+      const key = (0, import_shared.fieldKey)(f.label, keys);
+      keys.push(key);
+      await tx.leadField.create({ data: { tenantId, workspaceId, key, label: f.label, type: f.type, options: f.options ?? [], position: start + i } });
+      if (f.dealValue && !ws2.valueFieldKey) await tx.workspace.update({ where: { id: workspaceId }, data: { valueFieldKey: key } });
+    }
+  }
+  if (on.has("lists")) {
+    const have = await tx.workspaceOption.findMany({ where: { workspaceId, kind: { in: ["lead_source", "lost_reason"] } }, select: { kind: true, value: true } });
+    const add = async (kind, names, value) => {
+      const taken = have.filter((o) => o.kind === kind).map((o) => o.value);
+      for (const label of names) {
+        const v = value(label, taken);
+        taken.push(v);
+        await tx.workspaceOption.create({ data: { tenantId, workspaceId, kind, value: v, label, position: taken.length } });
+      }
+    };
+    await add("lead_source", plan.lists.sources, import_shared.fieldKey);
+    await add("lost_reason", plan.lists.lostReasons, (l) => l);
+    await tx.label.createMany({ data: plan.lists.labels.map((name) => ({ tenantId, workspaceId, name })) });
+  }
+  if (on.has("messages")) {
+    if (plan.messages.script) await tx.callScript.create({ data: { tenantId, workspaceId, title: plan.messages.script, body: (0, import_shared.inLanguage)(p.script.body, lang) } });
+    await tx.quickReply.createMany({ data: p.replies.filter((r) => plan.messages.replies.includes((0, import_shared.inLanguage)(r.title, lang))).map((r) => ({ tenantId, workspaceId, title: (0, import_shared.inLanguage)(r.title, lang), body: (0, import_shared.inLanguage)(r.body, lang), createdById: userId })) });
+    if (plan.messages.email) await tx.messageTemplate.create({ data: { tenantId, channel: "email", name: p.email.name, language: lang, category: "utility", subject: (0, import_shared.inLanguage)(p.email.subject, lang), body: (0, import_shared.inLanguage)(p.email.body, lang), variables: ["name"], createdById: userId } });
+  }
+  if (on.has("process") && plan.process.mode !== "skip") {
+    await tx.processTemplate.create({
+      data: {
+        tenantId,
+        workspaceId,
+        name: p.process.name,
+        trigger: plan.process.mode === "auto" ? "won" : "manual",
+        createdById: userId,
+        steps: { create: p.process.steps.map((s, position) => ({ tenantId, position, name: s.name, instructions: s.how ?? null, dueDays: s.days })) }
+      }
+    });
+  }
+  const ws = on.has("menu") && plan.menu.length ? await tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { menuHidden: true } }) : null;
+  await tx.workspace.update({ where: { id: workspaceId }, data: { template: p.key, ...ws ? { menuHidden: [...ws.menuHidden, ...plan.menu] } : {} } });
+  return plan;
+}
+
+// packages/database/src/provision.ts
 var INTEGRATION_CATALOGUE = [
   "callerdesk",
   "whatsapp",
@@ -9844,7 +11250,7 @@ async function freeWorkspaceSlug(tx, tenantId, name) {
     if (!taken.has(s)) return s;
   }
 }
-async function createWorkspace(tx, tenantId, w) {
+async function createWorkspace(tx, tenantId, w, ready) {
   const workspace = await tx.workspace.create({
     data: { tenantId, name: w.name.trim(), slug: await freeWorkspaceSlug(tx, tenantId, w.name), template: w.template }
   });
@@ -9870,12 +11276,14 @@ async function createWorkspace(tx, tenantId, w) {
             position: position2,
             isWon: name === "Won",
             isLost: name === "Lost",
-            color: name === "Won" ? "#cdeed8" : name === "Lost" ? "#f6d0cb" : STAGE_COLORS[position2 % STAGE_COLORS.length]
+            color: name === "Won" ? "#cdeed8" : name === "Lost" ? "#f6d0cb" : import_shared2.STAGE_COLORS[position2 % import_shared2.STAGE_COLORS.length]
           }))
         }
       }
     });
   }
+  const pack = ready && !w.pipelines ? (0, import_shared2.packByKey)(w.template) : null;
+  if (pack) await applySetup(tx, { tenantId, workspaceId: workspace.id, userId: ready.userId }, pack, ready.language, import_shared2.PACK_PART_KEYS);
   return workspace;
 }
 async function provisionTenant(tx, input) {
@@ -9910,7 +11318,7 @@ async function provisionTenant(tx, input) {
   const permissions = await tx.permission.findMany();
   const permId = new Map(permissions.map((p) => [p.key, p.id]));
   const roles = {};
-  for (const t of import_shared.ROLE_TEMPLATES) {
+  for (const t of import_shared2.ROLE_TEMPLATES) {
     const role = await tx.role.create({
       data: {
         tenantId: tenant.id,
@@ -9935,7 +11343,7 @@ async function provisionTenant(tx, input) {
     data: { tenantId: tenant.id, userId: admin.id, roleId: roles["Organization Admin"], isPrimary: true }
   });
   const workspaces = [];
-  for (const w of input.workspaces) workspaces.push(await createWorkspace(tx, tenant.id, w));
+  for (const w of input.workspaces) workspaces.push(await createWorkspace(tx, tenant.id, w, input.readySetup ? { userId: admin.id, language: "en" } : void 0));
   await tx.integrationConnection.createMany({
     data: INTEGRATION_CATALOGUE.map((key) => ({ tenantId: tenant.id, key, status: "inactive" }))
   });
@@ -10009,7 +11417,7 @@ var PLANS = [
     maxWorkspaces: null,
     storage: 50,
     ai: 500,
-    features: Object.keys(import_shared2.FEATURES)
+    features: Object.keys(import_shared3.FEATURES)
   }
 ];
 async function reset() {
@@ -10022,7 +11430,7 @@ async function reset() {
 }
 async function main() {
   await reset();
-  await prisma.permission.createMany({ data: Object.keys(import_shared2.PERMISSIONS).map((key) => ({ key })) });
+  await prisma.permission.createMany({ data: Object.keys(import_shared3.PERMISSIONS).map((key) => ({ key })) });
   for (const p of PLANS) {
     await prisma.plan.create({
       data: {
@@ -10035,7 +11443,7 @@ async function main() {
         aiCreditsPerUser: p.ai,
         recordingRetentionDays: p.recordings ?? 365,
         isPublic: p.code !== "enterprise",
-        features: { create: (0, import_shared2.withServices)(p.features).map((featureKey) => ({ featureKey })) }
+        features: { create: (0, import_shared3.withServices)(p.features).map((featureKey) => ({ featureKey })) }
       }
     });
   }
@@ -10164,7 +11572,7 @@ async function main() {
 async function seedLeads(tenantId, workspaceId, rows) {
   const pipeline = await prisma.pipeline.findFirstOrThrow({ where: { workspaceId }, include: { stages: { orderBy: { position: "asc" } } } });
   for (const [i, [name, phone, source, ownerId]] of rows.entries()) {
-    const mobile = (0, import_shared2.normalizeMobile)(phone);
+    const mobile = (0, import_shared3.normalizeMobile)(phone);
     const customer = await prisma.customer.findFirst({ where: { tenantId, mobile } }) ?? await prisma.customer.create({
       data: { tenantId, name, mobile, code: `C${String(await prisma.customer.count({ where: { tenantId } }) + 1).padStart(5, "0")}` }
     });

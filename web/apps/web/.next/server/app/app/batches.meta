@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/batches/layout,_N_T_/app/batches/page,_N_T_/app/batches"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/c9369d1032e3e2ea83392ac86f68f5de5b43948fda0467ce48bc24b862052c63/$/app/batches",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/batches/page"
+    },
+    "isFallback": false
+  }
+}

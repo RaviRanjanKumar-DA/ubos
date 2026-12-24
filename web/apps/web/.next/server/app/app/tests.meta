@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/tests/layout,_N_T_/app/tests/page,_N_T_/app/tests"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/9ae3122254e0180be5773581651b7941ca8c3d100b414585bb4afb73885ee85c/$/app/tests",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/tests/page"
+    },
+    "isFallback": false
+  }
+}

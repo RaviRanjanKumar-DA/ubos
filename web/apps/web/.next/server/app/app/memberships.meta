@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/memberships/layout,_N_T_/app/memberships/page,_N_T_/app/memberships"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/4d8eadea7c02abe61561bec236d131d292e14b3c161df6e349defb2409d17ec2/$/app/memberships",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/memberships/page"
+    },
+    "isFallback": false
+  }
+}
