@@ -7,6 +7,8 @@ import { askConfirm } from '@/components/Dialogs';
 import { PickWorkspace } from '@/components/PickWorkspace';
 import { t } from '@/lib/i18n';
 import { istWhen } from '@/lib/ist';
+import { Protection } from '@/components/video/Protection';
+import { SafeVideo } from '@/components/video/SafeVideo';
 import { Recordings } from '@/components/recordings/Recordings';
 import { Tabs } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -22,13 +24,13 @@ const mins = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).
 export default function VideosPage() {
   const { me, version } = useShell();
   const [opts, setOpts] = useState<Options | null>(null);
-  const [tab, setTab] = useState<'videos' | 'recordings'>('videos');
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'recordings') setTab('recordings'); }, []);
+  const [tab, setTab] = useState<'videos' | 'recordings' | 'protection'>('videos');
+  useEffect(() => { const x = new URLSearchParams(window.location.search).get('tab'); if (x === 'recordings' || x === 'protection') setTab(x); }, []);
   const [course, setCourse] = useState('');
   const [rows, setRows] = useState<Video[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [viewers, setViewers] = useState<Video | null>(null);
-  const [playing, setPlaying] = useState<{ title: string; kind: string; src: string } | null>(null);
+  const [playing, setPlaying] = useState<{ title: string; kind: string; src: string; mark: string | null } | null>(null);
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
   const load = useCallback(() => api<Video[]>(`/api/v1/videos${course ? `?packageId=${course}` : ''}`).then(setRows).catch((e) => { setRows([]); setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }), [course]);
   useEffect(() => { if (me.currentWorkspaceId) api<Options>('/api/v1/videos/options').then(setOpts).catch(() => undefined); }, [me.currentWorkspaceId, version]);
@@ -36,7 +38,7 @@ export default function VideosPage() {
   if (!me.currentWorkspaceId) return <><div className="page-head"><h1>Class videos</h1></div><PickWorkspace text="Class videos belong to a business line." /></>;
   const courseName = (id: string) => opts?.courses.find((c) => c.value === id)?.label ?? 'Course';
   const preview = async (v: Video) => {
-    try { const p = await api<{ kind: string; src: string }>(`/api/v1/videos/${v.id}/preview`, { method: 'POST' }); if (p.kind === 'link') window.open(p.src, '_blank', 'noopener'); else setPlaying({ title: v.title, ...p }); }
+    try { const p = await api<{ kind: string; src: string; mark: string | null }>(`/api/v1/videos/${v.id}/preview`, { method: 'POST' }); if (p.kind === 'link') window.open(p.src, '_blank', 'noopener'); else setPlaying({ title: v.title, ...p }); }
     catch (x) { setMsg({ type: 'error', text: x instanceof ApiError ? x.message : 'Failed' }); }
   };
   const move = async (v: Video, by: number) => { await api(`/api/v1/videos/${v.id}`, { method: 'PATCH', body: { position: Math.max(0, v.position + by) } }).catch(() => undefined); load(); };
@@ -46,8 +48,8 @@ export default function VideosPage() {
         <div><h1>Class videos</h1><p className="muted small page-note">Recordings and lessons for each course. Customers see them in the customer portal only while their access to that course is active (Access & renewals), and you see who watched how much.</p></div>
         {tab === 'videos' && !!opts?.courses.length && <button className="btn" onClick={() => setAdding(true)}>+ Add video</button>}
       </div>
-      <Tabs value={tab} onChange={setTab} items={[['videos', t('Videos')], ['recordings', t('Zoom recordings')]]} />
-      {tab === 'recordings' ? <Recordings /> : <>
+      <Tabs value={tab} onChange={setTab} items={[['videos', t('Videos')], ['recordings', t('Zoom recordings')], ['protection', t('Protection')]]} />
+      {tab === 'recordings' ? <Recordings /> : tab === 'protection' ? <Protection /> : <>
       {msg && <div className={msg.type}>{msg.text}</div>}
       {opts && !opts.courses.length && <div className="card empty">No courses yet. In <Link href="/app/products">Products & prices</Link>, set a package’s access type to Course, then add its videos here.</div>}
       {!!opts?.courses.length && (
@@ -90,7 +92,7 @@ export default function VideosPage() {
         <div className="modal-bg" onClick={() => setPlaying(null)}>
           <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
             <h2>{playing.title}</h2>
-            {playing.kind === 'file' ? <video className="ev-player" src={playing.src} controls autoPlay /> : <iframe className="ev-player" src={playing.src} title={playing.title} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />}
+            <SafeVideo {...playing} />
             <div className="row end"><button className="btn ghost" onClick={() => setPlaying(null)}>Close</button></div>
           </div>
         </div>

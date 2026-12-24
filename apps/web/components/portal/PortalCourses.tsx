@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { textPieces } from '@ubos/shared';
 import { portalApi } from '@/lib/portal';
-import { Player, type Play } from './PortalVideos';
+import { Player, type Play, openVideo } from './PortalVideos';
 
 interface LessonRow { id: string; title: string; kind: string; durationSec: number | null; seen: boolean; open: boolean; done: boolean; opensAt?: string | null; needs?: string | null }
 export interface StudentCourse { id: string; name: string; about: string; accessUntil: string | null; done: number; of: number; percent: number; finished: boolean; chapters: { id: string; title: string; lessons: LessonRow[] }[] }
@@ -21,7 +21,7 @@ export function PortalCourses({ org, courses, reload }: { org: string; courses: 
     setErr(''); setBusy(id);
     try {
       const lesson = await portalApi<Lesson>(org, `/courses/${course}/lessons/${id}`);
-      const play = lesson.videoId ? { ...(await portalApi<Play>(org, `/videos/${lesson.videoId}/play`, { method: 'POST' })), id: lesson.videoId, title: lesson.title, description: null } : null;
+      const play = lesson.videoId ? { ...(await openVideo(org, lesson.videoId)), id: lesson.videoId, title: lesson.title, description: null } : null;
       if (play?.kind === 'link') window.open(play.src, '_blank', 'noopener');
       setOpen({ course, lesson, play });
     } catch (e) { setErr(fail(e)); }
