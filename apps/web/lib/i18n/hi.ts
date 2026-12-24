@@ -1,5 +1,6 @@
 import { hiAffiliates } from './hi-affiliates';
 import { hiCertificates } from './hi-certificates';
+import { hiCourses } from './hi-courses';
 
 /**
  * Hindi screen texts (6.2), looked up by the English text. Simple everyday Hindi, keeping common business words
@@ -7,6 +8,7 @@ import { hiCertificates } from './hi-certificates';
  */
 export const hi: Record<string, string> = {
   ...hiCertificates,
+  ...hiCourses,
   // Menu groups
   'Communication': 'बातचीत',
   'Help desk': 'हेल्प डेस्क',

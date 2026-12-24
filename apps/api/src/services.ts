@@ -28,6 +28,7 @@ import { IntakeService, WebhookDispatcher } from './modules/integration-runtime'
 import { CampaignSender } from './modules/marketing/campaign-sender';
 import { MessagingService } from './modules/messaging/messaging.service';
 import { AccessReminders } from './modules/packages/access';
+import { CourseReminders } from './modules/courses/course-reminders';
 import { SandboxSweeper } from './modules/sandbox.controller';
 import { SchedulerService } from './modules/scheduler.service';
 import { SocialInboxService } from './modules/whatsapp/social.service';
@@ -49,7 +50,7 @@ export function registerServices(c: Container): void {
   c.provide(IntakeService, (get) => new IntakeService(get(DbService)));
   c.provide(WebhookDispatcher, (get) => new WebhookDispatcher(get(DbService)));
   c.provide(SandboxSweeper, (get) => new SandboxSweeper(get(DbService)));
-  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders)));
+  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders), get(CourseReminders)));
   c.provide(BillingLifecycle, (get) => new BillingLifecycle(get(DbService), get(Mailer)));
   c.provide(PlatformGuard, (get) => new PlatformGuard(get(SessionService), get(DbService)));
   c.provide(UpdateChecker, () => new UpdateChecker());
@@ -74,6 +75,7 @@ export function registerServices(c: Container): void {
   c.provide(BusinessReminders, (get) => new BusinessReminders(get(DbService)));
   c.provide(CampaignSender, (get) => new CampaignSender(get(DbService), get(Mailer)));
   c.provide(MessagingService, (get) => new MessagingService(get(DbService), get(Mailer)));
+  c.provide(CourseReminders, (get) => new CourseReminders(get(DbService), get(Mailer)));
   c.provide(AccessReminders, (get) => new AccessReminders(get(DbService), get(Mailer)));
   c.provide(SocialInboxService, (get) => new SocialInboxService(get(DbService)));
   c.provide(WhatsAppService, (get) => new WhatsAppService(get(DbService)));

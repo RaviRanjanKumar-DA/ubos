@@ -10,6 +10,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '../..
 import { controller, param, query } from '../../http/router';
 import { StreamableFile } from '../../http/streamable';
 import { asTenantWith, rateLimit } from '../integration-runtime';
+import { COURSE_INCLUDE, lessonsOf, stepsOf } from '../courses/course-core';
 import { certificateSheet, certificateUrl, newCode } from './certificate-core';
 
 const MANAGE = 'events.manage';
@@ -163,12 +164,15 @@ export class CertificatesController {
     return { title: e.title, people: regs.map((r) => ({ id: r.id, name: r.name, email: r.email, customerId: r.leadId ? customer.get(r.leadId) ?? null : null, ready: !!r.checkedInAt, note: r.checkedInAt ? 'Came' : 'Not checked in', certificate: has.get(r.id) ?? null })) };
   }
 
-  /** Everyone who has or had access to the course. Ready = every class video watched to the end. */
+  /** Everyone who has or had access to the course. Ready = every lesson finished (a published course) or every class video watched to the end. */
   private async ofCourse(tx: Tx, packageId: string): Promise<{ title: string; people: Person[] }> {
     const p = await tx.package.findFirst({ where: { id: packageId, workspaceId: this.ws() }, select: { name: true } });
     if (!p) throw new NotFoundException({ code: 'COURSE_NOT_FOUND', message: 'Course not found' });
     const access = await tx.customerAccess.findMany({ where: { packageId, status: 'active', customer: { erasedAt: null } }, distinct: ['customerId'], take: 5000, select: { customer: { select: { id: true, name: true, email: true } } } });
     const videos = (await tx.classVideo.findMany({ where: { packageId, isArchived: false, OR: [{ source: { not: 'upload' } }, { uploadStatus: 'ready' }] }, select: { id: true } })).map((v) => v.id);
+    const built = await tx.course.findFirst({ where: { packageId, isPublished: true }, include: COURSE_INCLUDE });
+    const lessons = built ? lessonsOf(built) : [];
+    const steps = built ? await stepsOf(tx, lessons, access.map((a) => a.customer.id)) : null;
     const [views, given] = await Promise.all([
       tx.videoView.findMany({ where: { videoId: { in: videos }, completedAt: { not: null } }, select: { videoId: true, customerId: true } }),
       tx.certificate.findMany({ where: { packageId, status: 'valid' }, select: { customerId: true, seq: true } }),
@@ -179,8 +183,8 @@ export class CertificatesController {
     return {
       title: p.name,
       people: access.map(({ customer: c }) => {
-        const pr = courseProgress(videos, watched.get(c.id) ?? []);
-        return { id: c.id, name: c.name, email: c.email, customerId: c.id, ready: pr.finished, note: pr.of ? 'Watched {done} of {of} videos' : 'No videos in this course', done: pr.done, of: pr.of, certificate: has.get(c.id) ?? null };
+        const pr = steps ? courseProgress(lessons.map((l) => l.id), [...steps(c.id).done]) : courseProgress(videos, watched.get(c.id) ?? []);
+        return { id: c.id, name: c.name, email: c.email, customerId: c.id, ready: pr.finished, note: steps ? 'Finished {done} of {of} lessons' : pr.of ? 'Watched {done} of {of} videos' : 'No videos in this course', done: pr.done, of: pr.of, certificate: has.get(c.id) ?? null };
       }).sort((a, b) => a.name.localeCompare(b.name)),
     };
   }
