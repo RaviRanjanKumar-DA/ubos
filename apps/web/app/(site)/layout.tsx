@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import './site.css';
 import { Icon } from '@/components/Icon';
-import { FEATURE_GROUPS, INDUSTRIES } from '@/lib/site-content';
+import { INDUSTRIES } from '@/lib/site-content';
+import { siteGroups } from '@/lib/site-features';
 import { DEMO_URL } from '@/lib/site';
 import { JsonLd } from '@/components/JsonLd';
 import { orgSchema, websiteSchema } from '@/lib/seo';
@@ -10,8 +11,8 @@ import { SiteVisit } from '@/components/SiteVisit';
 import { GoogleTag } from '@/components/GoogleTag';
 
 /** The public website: header with Features and Industries menus, and the footer. Sign-in lives on the app address. */
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
-  const top = FEATURE_GROUPS.flatMap((g) => g.features).slice(0, 10);
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const groups = await siteGroups();
   return (
     <div className="s-root">
       <GoogleTag />
@@ -26,7 +27,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             <div className="s-drop">
               <button type="button" className="s-nav-link">Features <span aria-hidden="true">▾</span></button>
               <div className="s-menu">
-                {top.map((f) => <Link key={f.id} href={`/features#${f.id}`}>{f.title}</Link>)}
+                {groups.map((g) => <Link key={g.id} href={`/features#group-${g.id}`}>{g.title}</Link>)}
                 <Link href="/features" className="s-menu-all">See all features</Link>
               </div>
             </div>
@@ -54,8 +55,8 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       </section>
       <footer className="s-foot">
         <div className="s-wrap s-foot-grid">
-          <div><h3>UBOS</h3><p>One system for leads, calls, WhatsApp, sales, field teams, HR and reports.</p><a href={DEMO_URL} className="s-btn">Request a demo</a></div>
-          <div><h3>Features</h3>{top.slice(0, 8).map((f) => <Link key={f.id} href={`/features#${f.id}`}>{f.title}</Link>)}</div>
+          <div><h3>UBOS</h3><p>One system to start and run your business: leads, calls, WhatsApp, sales, courses, HR and reports.</p><a href={DEMO_URL} className="s-btn">Request a demo</a></div>
+          <div><h3>Features</h3>{groups.map((g) => <Link key={g.id} href={`/features#group-${g.id}`}>{g.title}</Link>)}</div>
           <div><h3>Industries</h3>{INDUSTRIES.filter((i) => !i.more).map((i) => <Link key={i.slug} href={`/industries/${i.slug}`}>{i.name}</Link>)}<Link href="/industries">All industries →</Link></div>
           <div><h3>Resources</h3><Link href="/pricing">Pricing</Link><Link href="/features">All features</Link><a href="/signup">Start a free trial</a><a href="/login">Login</a></div>
           <div><h3>Legal</h3><Link href="/legal/terms">Terms of Service</Link><Link href="/legal/privacy">Privacy Policy</Link><Link href="/legal/disclaimer">Disclaimer</Link><Link href="/legal/refunds">Refund and Cancellation</Link></div>

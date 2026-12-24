@@ -84,6 +84,11 @@ a.s-card:hover { box-shadow: 0 14px 32px rgba(18,38,31,.1); transform: translate
 .s-card h3 { margin: 0 0 8px; font-size: 21px; color: var(--s-ink); }
 .s-card p { margin: 0 0 12px; color: var(--s-ink2); font-size: 15px; }
 .s-more { margin-top: auto; color: var(--s-green); font-weight: 600; font-size: 14.5px; }
+/* Home: the features of a group that have no card of their own, and the New mark */
+.s-rest { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+.s-new { align-self: flex-start; margin-bottom: 10px; }
+.s-fitem .s-badge { vertical-align: 3px; margin-left: 4px; }
+.s-anchor { scroll-margin-top: 68px; }
 .s-center { text-align: center; margin-top: 28px; }
 .s-center a { color: var(--s-green); font-weight: 600; }
 

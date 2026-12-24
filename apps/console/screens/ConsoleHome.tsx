@@ -28,6 +28,7 @@ import { Security } from '../components/Security';
 import { SelfHosted } from '../components/SelfHosted';
 import { SettingsPage } from '../components/SettingsPage';
 import { SubscriptionDialog } from '../components/SubscriptionDialog';
+import { WebsiteFeatures } from '../components/WebsiteFeatures';
 import { WebsiteStats } from '../components/WebsiteStats';
 import { DASHBOARD_PATH, followUps, type Dash } from '../lib/dashboard';
 import { PAGES, pageHref } from '../lib/nav';
@@ -102,6 +103,7 @@ export default function ConsolePage() {
       {page === 'licences' && <Licences />}
       {page === 'pricing' && <Pricing tab={tab} onChanged={refresh} />}
       {page === 'apps' && <AppReviews />}
+      {page === 'features' && <WebsiteFeatures />}
       {page === 'domains' && <CustomerDomains />}
       {page === 'selfhost' && <SelfHosted />}
       {page === 'security' && <Security tab={tab} />}

@@ -61,7 +61,7 @@ export class CallsController {
       const canListen = !!a.permissions['crm.call.recording'];
       return rows.map((r) => ({
         id: r.id, channel: r.channel, provider: r.provider, direction: r.direction, phone: contact(fa, 'mobile', r.phone), startedAt: r.startedAt, ringSec: r.ringSec, talkSec: r.talkSec,
-        answered: r.answered, disposition: r.disposition, dispositionLabel: opts.find((o) => o.workspaceId === r.workspaceId && o.value === r.disposition)?.label ?? r.disposition,
+        answered: r.answered, withSupport: !!r.ticketId || r.support === true, disposition: r.disposition, dispositionLabel: opts.find((o) => o.workspaceId === r.workspaceId && o.value === r.disposition)?.label ?? r.disposition,
         remark: r.remark, leadId: r.leadId, customerName: leadRows.find((l) => l.id === r.leadId)?.customer.name ?? null, userId: r.userId,
         userName: users.find((u) => u.id === r.userId)?.name ?? null, isVoicemail: r.isVoicemail, voicemailDroppedAt: r.voicemailDroppedAt, hasTranscript: !!r.transcript, aiSummary: r.aiSummary, aiSentiment: r.aiSentiment, aiNextSteps: r.aiNextSteps, recording: r.recordingStatus, canListen: canListen && ['ready', 'link'].includes(r.recordingStatus), canComment: canListen, comments: notes.find((n) => n.callId === r.id)?._count ?? 0,
       }));
