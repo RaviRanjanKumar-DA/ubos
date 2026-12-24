@@ -183,6 +183,7 @@ export class PrivacyController {
       await tx.checkoutOrder.updateMany({ where: { customerId: c.id }, data: { name: ERASED, mobile: null, email: null, gstin: null, address: null } });
       await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
       await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: 'queued' }, data: { status: 'skipped', problem: 'Customer data erased' } });
+      await tx.reviewRequest.deleteMany({ where: { customerId: c.id } });
       // Marks stay for the averages; what the student wrote and handed in goes.
       const papers = (await tx.assessmentAttempt.findMany({ where: { customerId: c.id }, select: { id: true } })).map((x) => x.id);
       const handedIn = await tx.assessmentFile.findMany({ where: { attemptId: { in: papers } }, select: { key: true } });

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { checkAnswers, normalizeMobile, starsText, type SurveyQuestion } from '@ubos/shared';
 import { sha256 } from '../../auth/crypto';
+import { tenantFeatures } from '../../common/auth-for';
 import { checkHuman, withoutBotFields } from '../../common/bot-guard';
 import { DbService } from '../../common/db.service';
 import { parse } from '../../common/errors';
@@ -33,7 +34,7 @@ export class PublicSurveyController {
       return this.db.tenant(async (tx) => {
         const { survey: s, invite } = await this.find(tx, key);
         const state = invite ? (invite.status === 'answered' ? 'answered' : this.live(invite) ? 'open' : 'expired') : 'open';
-        const head = { organization: t.name, state, thanks: s.thanks };
+        const head = { organization: t.name, state, thanks: s.thanks, reviewUrl: state === 'answered' ? await this.reviewUrl(tx, s.workspaceId) : null };
         return state === 'open' ? { ...head, open: !invite, question: s.question, intro: s.intro, questions: s.questions as unknown as SurveyQuestion[] } : head;
       });
     });
@@ -66,7 +67,7 @@ export class PublicSurveyController {
         await this.db.audit(tx, { workspaceId: s.workspaceId, entity: 'survey_response', entityId: id, action: 'survey.answered', newValue: { surveyId: s.id, rating: input.rating, open: !invite }, actorType: 'customer', actorId: invite?.customerId ?? undefined });
         await emitEvent(tx, t.id, s.workspaceId, 'survey.answered', { surveyId: s.id, surveyName: s.name, responseId: id, rating: input.rating, customerId: invite?.customerId ?? null, leadId: invite?.leadId ?? null, ticketId: invite?.ticketId ?? null });
         if (data.isLow) await this.alert(tx, s, invite, input);
-        return { ok: true, thanks: s.thanks };
+        return { ok: true, thanks: s.thanks, reviewUrl: await this.reviewUrl(tx, s.workspaceId) };
       });
     });
   }
@@ -80,6 +81,12 @@ export class PublicSurveyController {
       if (survey) return { survey, invite: null };
     }
     throw new NotFoundException({ code: 'SURVEY_NOT_FOUND', message: 'This survey is not open' });
+  }
+
+  /** The Google review link (8.27) is offered to everyone who answered, whatever the stars: Google forbids choosing. */
+  private async reviewUrl(tx: Tx, workspaceId: string) {
+    const r = await tx.reviewSetup.findFirst({ where: { workspaceId, onSurvey: true }, select: { reviewUrl: true } });
+    return r?.reviewUrl && (await tenantFeatures(tx)).features.has('svc.reviews') ? r.reviewUrl : null;
   }
 
   private live(r: SurveyResponse) {

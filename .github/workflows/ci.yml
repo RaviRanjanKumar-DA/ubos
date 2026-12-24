@@ -54,6 +54,8 @@ jobs:
       CONNECT_STANDIN_URL: http://localhost:4597 # verify:social: Facebook, Instagram and LinkedIn stand-ins (development mode only)
       META_APP_ID: ci-meta-id
       META_APP_SECRET: ci-meta-secret
+      GOOGLE_CLIENT_ID: ci-google-id # verify:reviews: Google stand-in
+      GOOGLE_CLIENT_SECRET: ci-google-secret
       LINKEDIN_CLIENT_ID: ci-linkedin-id
       LINKEDIN_CLIENT_SECRET: ci-linkedin-secret
       RECORDING_TICK_MS: 1000 # verify:recordings: copies start within a second (default 15 s)
@@ -134,6 +136,8 @@ jobs:
           yarn verify:washop
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:social
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:reviews
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:productivity
           yarn tsx packages/database/prisma/seed.ts
