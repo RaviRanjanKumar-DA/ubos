@@ -2455,7 +2455,18 @@ var require_permissions = __commonJS({
       "svc.hr_payroll": "Payroll & payslips",
       "svc.timesheets": "Timesheets & billing hours",
       "svc.ai_assistant": "AI assistant",
-      "svc.ai_agents": "AI agents & voice agents"
+      "svc.ai_agents": "AI agents & voice agents",
+      "svc.website": "Website builder",
+      "svc.surveys": "Surveys & ratings",
+      "svc.memberships": "Memberships (auto-pay)",
+      "svc.checkout": "Checkout pages & coupons",
+      "svc.loyalty": "Loyalty points",
+      "svc.courses": "Course builder",
+      "svc.class_videos": "Class videos & Zoom recordings",
+      "svc.tests": "Tests & assignments",
+      "svc.batches": "Batches & attendance",
+      "svc.certificates": "Certificates",
+      "svc.affiliates": "Affiliate program"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -9227,7 +9238,7 @@ var require_licence_modules = __commonJS({
   "packages/shared/dist/licence-modules.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.SERVICE_MODULE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
+    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.withoutOrphans = exports2.NEEDS = exports2.SERVICE_MODULE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
     exports2.modulesOn = modulesOn;
     exports2.servicesOff = servicesOff;
     exports2.normaliseModules = normaliseModules;
@@ -9240,7 +9251,7 @@ var require_licence_modules = __commonJS({
     exports2.moduleMonthlyPaise = moduleMonthlyPaise;
     exports2.modulesLabel = modulesLabel;
     var permissions_1 = require_permissions();
-    var svc = (key) => ({ key, label: permissions_1.FEATURES[key] });
+    var svc = (key, needs) => ({ key, label: permissions_1.FEATURES[key], ...needs ? { needs } : {} });
     exports2.LICENCE_MODULES = [
       {
         key: "sales",
@@ -9261,20 +9272,22 @@ var require_licence_modules = __commonJS({
         key: "marketing",
         label: "Marketing",
         features: ["module.marketing"],
+        services: [svc("svc.website")],
         description: "Email campaigns, website, landing pages, website visitors, source ROI"
       },
       {
         key: "support",
         label: "Help desk",
         features: ["module.support"],
+        services: [svc("svc.surveys")],
         description: "Tickets, support calls (with Follow-ups & Calling), knowledge base, public help centre, surveys and ratings"
       },
       {
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, collections, expenses, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
@@ -9300,13 +9313,15 @@ var require_licence_modules = __commonJS({
         key: "events",
         label: "Events & courses",
         features: ["module.events"],
-        description: "Workshops and events, registrations, class videos"
+        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates")],
+        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates"
       },
       {
         key: "partners",
         label: "Partners & dealers",
         features: ["module.partners"],
-        description: "Partners, dealer portal, commissions"
+        services: [svc("svc.affiliates")],
+        description: "Partners, dealer portal, commissions, affiliate links"
       },
       {
         key: "automation",
@@ -9326,6 +9341,12 @@ var require_licence_modules = __commonJS({
     exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES.map((m) => m.key);
     exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => [...m.features, ...(m.services ?? []).map((x) => x.key)]));
     exports2.SERVICE_MODULE = new Map(exports2.LICENCE_MODULES.flatMap((m) => (m.services ?? []).map((x) => [x.key, m.key])));
+    exports2.NEEDS = new Map(exports2.LICENCE_MODULES.flatMap((m) => (m.services ?? []).flatMap((x) => x.needs ? [[x.key, x.needs]] : [])));
+    var withoutOrphans = (features) => features.filter((f) => {
+      const need = exports2.NEEDS.get(f);
+      return !need || features.includes(need);
+    });
+    exports2.withoutOrphans = withoutOrphans;
     function modulesOn(features) {
       const set = new Set(features);
       return exports2.LICENCE_MODULES.filter((m) => m.features.every((f) => set.has(f))).map((m) => m.key);
@@ -9350,6 +9371,9 @@ var require_licence_modules = __commonJS({
         for (const x of m.services ?? [])
           out.set(x.key, (out.get(x.key) ?? false) || on.has(m.key) && (x.optIn ? optedIn.has(x.key) && !off.has(x.key) : !off.has(x.key)));
       }
+      for (const [k, need] of exports2.NEEDS)
+        if (!out.get(need))
+          out.set(k, false);
       return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
     }
     function withServices(features) {
@@ -9639,7 +9663,7 @@ var require_nav = __commonJS({
       { id: "marketing", title: "Marketing", icon: "megaphone", feature: "module.marketing", items: [
         ...section("Campaigns & pages", [
           { href: "/app/email-campaigns", label: "Email campaigns", icon: "megaphone", perm: "marketing.manage" },
-          { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage" },
+          { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage", feature: "svc.website" },
           { href: "/app/landing-pages", label: "Landing pages", icon: "form", perm: "marketing.manage" }
         ]),
         ...section("Results", [
@@ -9654,18 +9678,18 @@ var require_nav = __commonJS({
         ]),
         ...section("Answers & feedback", [
           { href: "/app/knowledge", label: "Knowledge base", icon: "form", perm: "support.ticket.view" },
-          { href: "/app/surveys", label: "Surveys & ratings", icon: "star", perm: "support.ticket.view" }
+          { href: "/app/surveys", label: "Surveys & ratings", icon: "star", perm: "support.ticket.view", feature: "svc.surveys" }
         ])
       ] },
       { id: "finance", title: "Accounts & Finance", icon: "finance", feature: "module.finance", items: [
         ...section("Billing & payments", [
           { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
-          { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.invoices" },
+          { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.checkout" },
           { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" }
         ]),
         ...section("Repeat customers", [
-          { href: "/app/memberships", label: "Memberships", icon: "star", perm: "finance.invoice.view", feature: "svc.invoices" },
-          { href: "/app/loyalty", label: "Loyalty points", icon: "star", perm: "finance.invoice.view" }
+          { href: "/app/memberships", label: "Memberships", icon: "star", perm: "finance.invoice.view", feature: "svc.memberships" },
+          { href: "/app/loyalty", label: "Loyalty points", icon: "star", perm: "finance.invoice.view", feature: "svc.loyalty" }
         ]),
         ...section("Expenses & books", [
           { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
@@ -9703,13 +9727,13 @@ var require_nav = __commonJS({
           { href: "/app/events", label: "Events & workshops", icon: "calendar", perm: "events.checkin" }
         ]),
         ...section("Classes", [
-          { href: "/app/courses", label: "Courses", icon: "list", perm: "events.manage" },
-          { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage" },
-          { href: "/app/batches", label: "Batches & attendance", icon: "checklist", perm: "events.checkin" }
+          { href: "/app/courses", label: "Courses", icon: "list", perm: "events.manage", feature: "svc.courses" },
+          { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage", feature: "svc.class_videos" },
+          { href: "/app/batches", label: "Batches & attendance", icon: "checklist", perm: "events.checkin", feature: "svc.batches" }
         ]),
         ...section("Tests & certificates", [
-          { href: "/app/tests", label: "Tests & assignments", icon: "check", perm: "events.manage" },
-          { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage" }
+          { href: "/app/tests", label: "Tests & assignments", icon: "check", perm: "events.manage", feature: "svc.tests" },
+          { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage", feature: "svc.certificates" }
         ])
       ] },
       { id: "partners", title: "Partners & dealers", icon: "share", feature: "module.partners", items: [
@@ -11757,6 +11781,33 @@ var require_direct_bills = __commonJS({
   }
 });
 
+// packages/shared/dist/video-space.js
+var require_video_space = __commonJS({
+  "packages/shared/dist/video-space.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.fits = exports2.NEARLY_FULL_PCT = exports2.usedPct = exports2.limitGb = exports2.MAX_LIMIT_GB = exports2.GB = void 0;
+    exports2.sizeText = sizeText;
+    exports2.GB = 1024 * 1024 * 1024;
+    exports2.MAX_LIMIT_GB = 1e5;
+    var limitGb = (own, standard) => own === 0 ? null : own ?? standard ?? null;
+    exports2.limitGb = limitGb;
+    var usedPct = (bytes, gb) => gb === null ? null : Math.min(999, Math.round(bytes / (gb * exports2.GB) * 100));
+    exports2.usedPct = usedPct;
+    exports2.NEARLY_FULL_PCT = 90;
+    var fits = (used, extra, gb) => gb === null || used + extra <= gb * exports2.GB;
+    exports2.fits = fits;
+    function sizeText(bytes) {
+      if (bytes >= exports2.GB) {
+        const g = bytes / exports2.GB;
+        return `${g >= 100 ? Math.round(g) : Math.round(g * 10) / 10} GB`;
+      }
+      const mb = bytes / 1024 / 1024;
+      return `${bytes > 0 && mb < 1 ? 1 : Math.round(mb)} MB`;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11864,6 +11915,7 @@ var require_dist = __commonJS({
     __exportStar(require_site_features(), exports2);
     __exportStar(require_video_protection(), exports2);
     __exportStar(require_direct_bills(), exports2);
+    __exportStar(require_video_space(), exports2);
   }
 });
 
@@ -86957,7 +87009,7 @@ var require_affiliates2 = __commonJS({
       if (!ref)
         return null;
       const s = await tx.affiliateSetting.findFirst({ select: { isEnabled: true } });
-      if (!s?.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.partners"))
+      if (!s?.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.affiliates"))
         return null;
       const p = await tx.partner.findFirst({ where: { refCode: ref, status: "active" } });
       if (!p || p.workspaceIds.length && !p.workspaceIds.includes(workspaceId))
@@ -156535,6 +156587,44 @@ var require_setup_guide = __commonJS({
   }
 });
 
+// apps/api/dist/common/video-space.js
+var require_video_space2 = __commonJS({
+  "apps/api/dist/common/video-space.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.noRoomText = void 0;
+    exports2.videoSpace = videoSpace;
+    exports2.needVideoSpace = needVideoSpace;
+    exports2.nearlyFull = nearlyFull;
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    async function videoSpace(p, tenantId, except) {
+      const [t, s, sum] = await Promise.all([
+        p.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { videoLimitGb: true } }),
+        p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true } }),
+        p.classVideo.aggregate({ where: { tenantId, isArchived: false, ...except ? { id: { not: except } } : {} }, _sum: { fileBytes: true } })
+      ]);
+      return { usedBytes: Number(sum._sum.fileBytes ?? 0), limitGb: (0, shared_1.limitGb)(t.videoLimitGb, s?.videoLimitGb) };
+    }
+    var noRoomText = (gb) => `No room for this video: your licence includes ${(0, shared_1.sizeText)(gb * 1024 ** 3)} for class videos. Archive old videos or ask UBOS for more space.`;
+    exports2.noRoomText = noRoomText;
+    async function needVideoSpace(p, tenantId, bytes, except) {
+      const s = await videoSpace(p, tenantId, except);
+      if (!(0, shared_1.fits)(s.usedBytes, bytes, s.limitGb))
+        throw new exceptions_12.BadRequestException({ code: "VIDEO_SPACE_FULL", message: (0, exports2.noRoomText)(s.limitGb) });
+    }
+    async function nearlyFull(p) {
+      const [tenants, s, sums] = await Promise.all([
+        p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, videoLimitGb: true } }),
+        p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true } }),
+        p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: false }, _sum: { fileBytes: true } })
+      ]);
+      const own = new Map(tenants.map((t) => [t.id, t.videoLimitGb]));
+      return sums.filter((v) => own.has(v.tenantId) && ((0, shared_1.usedPct)(Number(v._sum.fileBytes ?? 0), (0, shared_1.limitGb)(own.get(v.tenantId), s?.videoLimitGb)) ?? 0) >= shared_1.NEARLY_FULL_PCT).length;
+    }
+  }
+});
+
 // apps/api/dist/platform/owner-data.js
 var require_owner_data = __commonJS({
   "apps/api/dist/platform/owner-data.js"(exports2) {
@@ -156544,6 +156634,7 @@ var require_owner_data = __commonJS({
     exports2.dashboardData = dashboardData;
     exports2.salesLeadRows = salesLeadRows;
     var shared_1 = require_dist();
+    var video_space_1 = require_video_space2();
     var billing_lifecycle_1 = require_billing_lifecycle();
     async function licenceRows(p, now = /* @__PURE__ */ new Date()) {
       const s = await (0, billing_lifecycle_1.platformSettings)(p);
@@ -156584,10 +156675,11 @@ var require_owner_data = __commonJS({
     }
     async function dashboardData(p, now = /* @__PURE__ */ new Date()) {
       const s = await (0, billing_lifecycle_1.platformSettings)(p);
-      const [invoices, tenants, pendingOrders] = await Promise.all([
+      const [invoices, tenants, pendingOrders, videoFull] = await Promise.all([
         p.platformInvoice.findMany({ where: { status: { not: "void" } }, select: { tenantId: true, issuedAt: true, taxablePaise: true, gstPaise: true, totalPaise: true, items: true } }),
         p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, name: true, createdAt: true, isInternal: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 } } }),
-        p.tenantOrder.findMany({ where: { status: "pending" }, select: { totalPaise: true } })
+        p.tenantOrder.findMany({ where: { status: "pending" }, select: { totalPaise: true } }),
+        (0, video_space_1.nearlyFull)(p)
       ]);
       const subs = tenants.flatMap((t) => t.subscriptions.map((x) => ({
         tenantId: t.id,
@@ -156601,7 +156693,7 @@ var require_owner_data = __commonJS({
         trialEndsAt: x.trialEndsAt,
         currentPeriodEnd: x.currentPeriodEnd
       })));
-      return { asOf: now, today: (0, shared_1.istClock)(now).day, ...(0, shared_1.ownerDashboard)({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
+      return { asOf: now, today: (0, shared_1.istClock)(now).day, videoFull, ...(0, shared_1.ownerDashboard)({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
     }
     async function linkOlderSignups(p) {
       const missing = await p.tenant.findMany({ where: { signedUpVia: "self_serve", isInternal: false, sandboxOfId: null, salesLead: null }, select: { id: true, name: true, createdAt: true }, take: 200 });
@@ -157013,7 +157105,7 @@ var require_platform_controller = __commonJS({
     var router_12 = require_router2();
     function planFeatures(features) {
       const unique = [...new Set(features)];
-      return unique.some((f) => f.startsWith("svc.")) ? unique : (0, shared_1.withServices)(unique);
+      return (0, shared_1.withoutOrphans)(unique.some((f) => f.startsWith("svc.")) ? unique : (0, shared_1.withServices)(unique));
     }
     var CONSOLE_ROLES = ["owner", "admin"];
     var PlatformGuard = class {
@@ -163686,6 +163778,7 @@ var require_loyalty2 = __commonJS({
     exports2.givePointsBack = givePointsBack;
     exports2.pointsOf = pointsOf;
     var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
     var context_1 = require_context();
     var ist_1 = require_ist();
     var userId = () => context_1.contextStore.getStore()?.auth?.userId ?? null;
@@ -163721,6 +163814,8 @@ var require_loyalty2 = __commonJS({
     async function earnPoints(tx, p) {
       const rules = await tx.loyaltySetting.findUnique({ where: { tenantId: p.tenantId } });
       if (!rules?.enabled || !rules.startedAt || (0, ist_1.istDate)(p.receivedAt) < (0, ist_1.istDate)(rules.startedAt))
+        return;
+      if (!(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.loyalty"))
         return;
       const points = Math.min(shared_1.LOYALTY.maxPoints, (0, shared_1.pointsFor)(p.amountPaise, rules.earnPer100));
       if (!points)
@@ -172788,7 +172883,7 @@ var require_certificates_controller = __commonJS({
       }
     };
     exports2.CertificatesController = CertificatesController;
-    exports2.CertificatesRoutes = (0, router_12.controller)({ prefix: "api/v1/certificates", feature: "module.events", create: (get) => new CertificatesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.CertificatesRoutes = (0, router_12.controller)({ prefix: "api/v1/certificates", feature: "svc.certificates", create: (get) => new CertificatesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("options", { perm: MANAGE }, () => c.options());
       r.post("designs", { perm: MANAGE }, (req) => c.createDesign(req.body));
       r.put("designs/:id", { perm: MANAGE }, (req) => c.saveDesign((0, router_12.param)(req, "id"), req.body));
@@ -173005,7 +173100,7 @@ var require_batch_core = __commonJS({
         if (force || hour >= 9 && hour < 21 && Date.now() - (this.looked.get(org.id) ?? 0) > 36e5) {
           this.looked.set(org.id, Date.now());
           const { features } = await this.db.tenant((tx) => (0, auth_for_1.tenantFeatures)(tx));
-          if (features.has("module.events") && features.has("svc.invoices")) {
+          if (features.has("svc.batches") && features.has("svc.invoices")) {
             await this.autoBill(org);
             await this.feeReminders();
           }
@@ -173546,7 +173641,7 @@ var require_batches_controller = __commonJS({
     };
     exports2.BatchesController = BatchesController;
     var CSV = { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="attendance.csv"' };
-    exports2.BatchesRoutes = (0, router_12.controller)({ prefix: "api/v1/batches", feature: "module.events", create: (get) => new BatchesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.BatchesRoutes = (0, router_12.controller)({ prefix: "api/v1/batches", feature: "svc.batches", create: (get) => new BatchesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", { perm: TEACH }, () => c.list());
       r.post("", { perm: MANAGE }, (req) => c.create(req.body));
       r.get("parent-messages", { perm: MANAGE }, () => c.settings());
@@ -174708,7 +174803,7 @@ var require_memberships_controller = __commonJS({
       }
     };
     exports2.MembershipsController = MembershipsController;
-    exports2.MembershipsRoutes = (0, router_12.controller)({ prefix: "api/v1/memberships", feature: "svc.invoices", create: (get) => new MembershipsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+    exports2.MembershipsRoutes = (0, router_12.controller)({ prefix: "api/v1/memberships", feature: "svc.memberships", create: (get) => new MembershipsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
       r.get("plans", { perm: VIEW }, () => c.plans());
       r.post("plans", { perm: ISSUE }, (req) => c.createPlan(req.body));
       r.patch("plans/:id", { perm: ISSUE }, (req) => c.updatePlan((0, router_12.param)(req, "id"), req.body));
@@ -174736,14 +174831,14 @@ var require_memberships_controller = __commonJS({
         return p;
       }
       page(org, slug) {
-        return (0, integration_runtime_1.asTenantWith)("svc.invoices", this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.memberships", this.db, org, (t) => this.db.tenant(async (tx) => {
           const p = await this.open(tx, slug);
           return { organization: t.name, name: p.name, description: p.description, pricePaise: p.pricePaise, every: p.every, cycles: p.cycles, trialDays: p.trialDays };
         }));
       }
       join(org, slug, body, ip) {
         const input = (0, errors_12.parse)(Join, body);
-        return (0, integration_runtime_1.asTenantWith)("svc.invoices", this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.memberships", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`join:${t.id}:${ip}`, 10);
           if (input.website || await (0, bot_guard_1.checkHuman)(body, ip, `join:${t.id}`) === "bot")
             return { ok: true, message: "Thank you" };
@@ -175052,7 +175147,7 @@ var require_checkout_controller = __commonJS({
       }
     };
     exports2.CheckoutController = CheckoutController;
-    exports2.CheckoutPagesRoutes = (0, router_12.controller)({ prefix: "api/v1/checkout", feature: "svc.invoices", create: (get) => new CheckoutController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.CheckoutPagesRoutes = (0, router_12.controller)({ prefix: "api/v1/checkout", feature: "svc.checkout", create: (get) => new CheckoutController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", { perm: VIEW }, () => c.list());
       r.post("pages", { perm: ISSUE }, (req) => c.createPage(req.body));
       r.patch("pages/:id", { perm: ISSUE }, (req) => c.updatePage((0, router_12.param)(req, "id"), req.body));
@@ -175077,14 +175172,14 @@ var require_checkout_controller = __commonJS({
         return p;
       }
       page(org, slug) {
-        return (0, integration_runtime_1.asTenantWith)("svc.invoices", this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.checkout", this.db, org, (t) => this.db.tenant(async (tx) => {
           const p = await this.open(tx, slug), offer = (0, checkout_core_1.offerOf)(p);
           return { organization: t.name, title: p.title, description: p.description, product: p.package.name, pricePaise: p.pricePaise, wasPaise: p.wasPaise, takesCoupons: p.takesCoupons, parts: p.parts, gapDays: p.gapDays, holdsAccess: p.holdAccess && p.package.accessKind !== "none", offer: offer && { name: offer.package.name, text: p.offerText, pricePaise: offer.pricePaise } };
         }));
       }
       price(org, slug, body, ip) {
         const pick = (0, errors_12.parse)(Pick, body);
-        return (0, integration_runtime_1.asTenantWith)("svc.invoices", this.db, org, (t) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.checkout", this.db, org, (t) => {
           (0, integration_runtime_1.rateLimit)(`checkout-price:${t.id}:${ip}`, 20);
           return this.db.tenant(async (tx) => {
             const q = await (0, checkout_core_1.quote)(tx, await this.open(tx, slug), pick);
@@ -175094,7 +175189,7 @@ var require_checkout_controller = __commonJS({
       }
       order(org, slug, body, ip) {
         const input = (0, errors_12.parse)(Order, body);
-        return (0, integration_runtime_1.asTenantWith)("svc.invoices", this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.checkout", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`checkout:${t.id}:${ip}`, 10);
           if (input.website || await (0, bot_guard_1.checkHuman)(body, ip, `checkout:${t.id}`) === "bot")
             return { ok: true, message: "Thank you" };
@@ -175125,7 +175220,7 @@ var require_checkout_controller = __commonJS({
       }
       /** What the holder of the link sees: the purchase and its payments. Never the name, contact or tax details typed in. */
       status(org, token) {
-        return (0, integration_runtime_1.asTenantWith)("svc.invoices", this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.checkout", this.db, org, (t) => this.db.tenant(async (tx) => {
           const { o, inv, settled, due } = await this.mine(tx, token);
           let covered = 0;
           return {
@@ -175149,7 +175244,7 @@ var require_checkout_controller = __commonJS({
         }));
       }
       payPart(org, token, ip) {
-        return (0, integration_runtime_1.asTenantWith)("svc.invoices", this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.checkout", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`checkout-pay:${t.id}:${ip}`, 5);
           const { inv, due } = await this.db.tenant((tx) => this.mine(tx, token));
           if (!inv || !due)
@@ -176187,7 +176282,7 @@ var require_recordings_controller = __commonJS({
       }
     };
     exports2.RecordingsController = RecordingsController;
-    exports2.RecordingsRoutes = (0, router_12.controller)({ prefix: "api/v1/recordings", feature: "module.events", create: (get) => new RecordingsController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.RecordingsRoutes = (0, router_12.controller)({ prefix: "api/v1/recordings", feature: "svc.class_videos", create: (get) => new RecordingsController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", { perm: MANAGE }, () => c.list());
       r.post("sync", { perm: MANAGE, status: 200 }, () => c.sync());
       r.post("rooms", { perm: MANAGE }, (req) => c.addRoom(req.body));
@@ -176499,7 +176594,7 @@ var require_courses_controller = __commonJS({
       }
     };
     exports2.CoursesController = CoursesController;
-    exports2.CoursesRoutes = (0, router_12.controller)({ prefix: "api/v1/courses", feature: "module.events", create: (get) => new CoursesController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.CoursesRoutes = (0, router_12.controller)({ prefix: "api/v1/courses", feature: "svc.courses", create: (get) => new CoursesController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", { perm: MANAGE }, () => c.list());
       r.post("", { perm: MANAGE }, (req) => c.create(req.body));
       r.get(":id", { perm: MANAGE }, (req) => c.get((0, router_12.param)(req, "id")));
@@ -177041,7 +177136,7 @@ ${answers[q.id].text.slice(0, 6e3).replace(/<\/?(answer|question)/gi, "[")}
       }
     };
     exports2.AssessmentsController = AssessmentsController;
-    exports2.AssessmentsRoutes = (0, router_12.controller)({ prefix: "api/v1/assessments", feature: "module.events", create: (get) => new AssessmentsController(get(db_service_12.DbService), get(ai_service_1.AiService), get(mailer_1.Mailer)) }, (r, c) => {
+    exports2.AssessmentsRoutes = (0, router_12.controller)({ prefix: "api/v1/assessments", feature: "svc.tests", create: (get) => new AssessmentsController(get(db_service_12.DbService), get(ai_service_1.AiService), get(mailer_1.Mailer)) }, (r, c) => {
       r.get("", { perm: MANAGE }, () => c.list());
       r.post("", { perm: MANAGE }, (req) => c.create(req.body));
       r.get(":id", { perm: MANAGE }, (req) => c.get((0, router_12.param)(req, "id")));
@@ -177243,6 +177338,7 @@ var require_videos_controller = __commonJS({
     var db_service_12 = require_db_service();
     var context_1 = require_context();
     var errors_12 = require_errors4();
+    var video_space_1 = require_video_space2();
     var storage_1 = require_storage();
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
@@ -177353,9 +177449,10 @@ var require_videos_controller = __commonJS({
       view(v, stats) {
         return { id: v.id, packageId: v.packageId, eventId: v.eventId, title: v.title, description: v.description, source: v.source, url: v.url, uploadStatus: v.uploadStatus, fileBytes: n(v.fileBytes), fileTotal: n(v.fileTotal), durationSec: v.durationSec, position: v.position, createdAt: v.createdAt, ...stats ?? { viewers: 0, completed: 0, avgPercent: 0 } };
       }
-      options() {
-        const ws = this.ws();
+      async options() {
+        const ws = this.ws(), space = await (0, video_space_1.videoSpace)(this.db.platform, (0, context_1.tenantId)());
         return this.db.tenant(async (tx) => ({
+          space,
           courses: (await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: "none" } }, orderBy: { name: "asc" }, select: { id: true, name: true, accessKind: true } })).map((p) => ({ value: p.id, label: p.name, kind: p.accessKind })),
           sources: Object.entries(shared_1.VIDEO_SOURCES).map(([value, label]) => ({ value, label })),
           maxBytes: shared_1.MAX_VIDEO_BYTES,
@@ -177428,6 +177525,8 @@ var require_videos_controller = __commonJS({
           throw new exceptions_12.BadRequestException({ code: "NOT_UPLOAD", message: "This video plays from a link" });
         if (v.uploadStatus === "ready" || v.uploadStatus === "review")
           return { status: "ready", received: n(v.fileBytes) };
+        if (start === 0 || n(v.fileTotal) !== total)
+          await (0, video_space_1.needVideoSpace)(this.db.platform, v.tenantId, total, v.id);
         const chunk = await readBody(req, end - start + 1);
         if (chunk.length !== end - start + 1)
           throw new exceptions_12.BadRequestException({ code: "SIZE_MISMATCH", message: "The piece size does not match Content-Range" });
@@ -177485,7 +177584,7 @@ var require_videos_controller = __commonJS({
       }
     };
     exports2.VideosController = VideosController;
-    exports2.VideosRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.events", create: (get) => new VideosController(get(db_service_12.DbService)) }, (r, c) => {
+    exports2.VideosRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.class_videos", create: (get) => new VideosController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("videos/options", { perm: MANAGE }, () => c.options());
       r.get("videos/protection", { perm: MANAGE }, () => c.protection());
       r.patch("videos/protection", { perm: MANAGE }, (req) => c.setProtection(req.body));
@@ -179147,7 +179246,7 @@ var require_loyalty_controller = __commonJS({
       }
     };
     exports2.LoyaltyController = LoyaltyController;
-    exports2.LoyaltyRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new LoyaltyController(get(db_service_12.DbService), new credit_notes_controller_1.CreditNotesController(get(db_service_12.DbService))) }, (r, c) => {
+    exports2.LoyaltyRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.loyalty", create: (get) => new LoyaltyController(get(db_service_12.DbService), new credit_notes_controller_1.CreditNotesController(get(db_service_12.DbService))) }, (r, c) => {
       r.get("loyalty", { perm: VIEW }, (req) => c.overview((0, router_12.query)(req)));
       r.put("loyalty", { perm: "finance.settings", minScope: "ORGANIZATION" }, (req) => c.save(req.body));
       r.get("customers/:id/loyalty", { perm: VIEW }, (req) => c.ofCustomer((0, router_12.param)(req, "id")));
@@ -186579,7 +186678,7 @@ ${org.name}`;
         const rows = await tx.surveyResponse.findMany({ where: { status: "queued", sendAt: { lte: /* @__PURE__ */ new Date() } }, orderBy: { sendAt: "asc" }, take: PER_RUN, include: { survey: true, customer: true, ticket: { select: { status: true } } } });
         if (!rows.length)
           return [];
-        const on = (await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.support");
+        const on = (await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.surveys");
         const out = [];
         for (const r of rows) {
           const c = r.customer;
@@ -188703,7 +188802,7 @@ ${t.name}`, void 0, { fromName: t.name }).catch(() => void 0);
       /** Counts a visit through a link and says how long the browser should remember it. Unknown codes get the same kind of answer. */
       visit(org, body, ip) {
         const input = (0, errors_12.parse)(Visit, body);
-        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, (t) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.affiliates", this.db, org, (t) => {
           (0, integration_runtime_1.rateLimit)(`affiliate-visit:${t.id}:${ip}`, 30);
           return this.db.tenant(async (tx) => {
             const s = await (0, affiliate_core_1.program)(tx);
@@ -188724,7 +188823,7 @@ ${t.name}`, void 0, { fromName: t.name }).catch(() => void 0);
       }
     };
     exports2.AffiliatesController = AffiliatesController;
-    exports2.AffiliatesRoutes = (0, router_12.controller)({ prefix: "api/v1/affiliates", feature: "module.partners", create: (get) => new AffiliatesController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+    exports2.AffiliatesRoutes = (0, router_12.controller)({ prefix: "api/v1/affiliates", feature: "svc.affiliates", create: (get) => new AffiliatesController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
       r.get("settings", { perm: "partner.view" }, () => c.settings());
       r.put("settings", { perm: "partner.manage", minScope: "ORGANIZATION" }, (req) => c.save(req.body));
       r.post("requests/:id", { perm: "partner.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.answer((0, router_12.param)(req, "id"), req.body));
@@ -189696,7 +189795,7 @@ ${t.name}`);
       }
       async affiliateOf(tx, me) {
         const s = await (0, affiliate_core_1.program)(tx);
-        if (!s.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.partners"))
+        if (!s.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.affiliates"))
           return { s: null, p: null };
         return { s, p: await tx.partner.findFirst({ where: { customerId: me.customerId }, orderBy: { createdAt: "asc" } }) };
       }
@@ -192974,8 +193073,9 @@ About the business: ${about}`));
       }
     };
     exports2.WebsiteController = WebsiteController;
-    exports2.WebsiteRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.marketing", create: (get) => new WebsiteController(get(db_service_12.DbService), get(ai_service_1.AiService), get(site_domains_1.SiteDomains)) }, (r, c) => {
+    exports2.WebsiteRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.website", create: (get) => new WebsiteController(get(db_service_12.DbService), get(ai_service_1.AiService), get(site_domains_1.SiteDomains)) }, (r, c) => {
       const M = { perm: "marketing.manage" }, OK = { ...M, status: 200 };
+      const D = { ...M, feature: "module.marketing" };
       r.get("website", M, () => c.get());
       r.post("website", M, (req) => c.create(req.body));
       r.patch("website", M, (req) => c.update(req.body));
@@ -192984,10 +193084,10 @@ About the business: ${about}`));
       r.patch("website/pages/:id", M, (req) => c.savePage((0, router_12.param)(req, "id"), req.body));
       r.delete("website/pages/:id", M, (req) => c.removePage((0, router_12.param)(req, "id")));
       r.post("website/images", M, (req) => c.upload(req));
-      r.get("site-domains", M, (req) => c.listDomains((0, router_12.query)(req)));
-      r.post("site-domains", M, (req) => c.addDomain(req.body));
-      r.post("site-domains/:id/check", OK, (req) => c.checkDomain((0, router_12.param)(req, "id")));
-      r.delete("site-domains/:id", M, (req) => c.removeDomain((0, router_12.param)(req, "id")));
+      r.get("site-domains", D, (req) => c.listDomains((0, router_12.query)(req)));
+      r.post("site-domains", D, (req) => c.addDomain(req.body));
+      r.post("site-domains/:id/check", { ...D, status: 200 }, (req) => c.checkDomain((0, router_12.param)(req, "id")));
+      r.delete("site-domains/:id", D, (req) => c.removeDomain((0, router_12.param)(req, "id")));
     });
     var PublicSiteController = class {
       db;
@@ -193023,7 +193123,7 @@ About the business: ${about}`));
         });
       }
       website(org, where) {
-        return (0, integration_runtime_1.asTenantWith)("module.marketing", this.db, org, (t) => this.db.tenant(async (tx) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.website", this.db, org, (t) => this.db.tenant(async (tx) => {
           const s = await tx.website.findFirst({ where: { ...where, isPublished: true } });
           if (!s)
             return null;
@@ -193060,6 +193160,110 @@ About the business: ${about}`));
       r.get("sites/host/:host", {}, (req) => c.byHost((0, router_12.param)(req, "host")));
       r.get("sites/:org/:slug", {}, (req) => c.bySlug((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug")));
       r.get("site-images/:id", {}, (req, res) => c.image((0, router_12.param)(req, "id"), res));
+    });
+  }
+});
+
+// apps/api/dist/platform/usage.controller.js
+var require_usage_controller = __commonJS({
+  "apps/api/dist/platform/usage.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PlatformUsageRoutes = exports2.PlatformUsageController = void 0;
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var platform_controller_1 = require_platform_controller();
+    var Limit = zod_1.z.object({ videoLimitGb: zod_1.z.number().int().min(0).max(shared_1.MAX_LIMIT_GB).nullable() }).strict();
+    var PlatformUsageController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async list() {
+        const p = this.db.platform, now = /* @__PURE__ */ new Date(), by = { by: ["tenantId"], _count: { _all: true } };
+        const live = { status: { in: shared_1.MEMBERSHIP_LIVE } };
+        const [tenants, setting, videos, archived, students, ...counts] = await Promise.all([
+          p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: "asc" }, select: { id: true, name: true, isInternal: true, status: true, videoLimitGb: true } }),
+          p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true } }),
+          p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: false }, _count: { _all: true }, _sum: { fileBytes: true } }),
+          p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: true }, _sum: { fileBytes: true } }),
+          p.$queryRaw`SELECT "tenantId", count(DISTINCT "customerId")::int AS n FROM "CustomerAccess" WHERE status = 'active' AND ("expiresAt" IS NULL OR "expiresAt" > ${now}) GROUP BY 1`,
+          p.course.groupBy({ ...by, where: { isPublished: true } }),
+          p.assessment.groupBy({ ...by, where: { isArchived: false } }),
+          p.batch.groupBy({ ...by, where: { isArchived: false } }),
+          p.certificate.groupBy({ ...by, where: { status: "valid" } }),
+          p.membership.groupBy({ ...by, where: live }),
+          p.checkoutOrder.groupBy({ ...by, where: { status: "paid" } }),
+          p.surveyResponse.groupBy({ ...by, where: { status: "answered" } }),
+          p.loyaltySetting.groupBy({ ...by, where: { enabled: true } }),
+          p.partner.groupBy({ ...by, where: { refCode: { not: null }, status: "active" } }),
+          p.website.groupBy({ ...by, where: { isPublished: true } }),
+          p.invoice.groupBy({ ...by, where: { leadId: null, status: "issued" } }),
+          p.classRecording.groupBy({ ...by, where: { status: "failed" } })
+        ]);
+        const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, failed] = counts.map(map);
+        const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
+        const standard = setting?.videoLimitGb ?? null;
+        return {
+          standardGb: standard,
+          freeBytes: await storage_1.storage.freeBytes(),
+          rows: tenants.map((t) => {
+            const v = size.get(t.id), bytes = Number(v?._sum.fileBytes ?? 0), gb = (0, shared_1.limitGb)(t.videoLimitGb, standard), of = (m) => m.get(t.id) ?? 0;
+            return {
+              tenantId: t.id,
+              name: t.name,
+              isInternal: t.isInternal,
+              status: t.status,
+              videoBytes: bytes,
+              archivedBytes: old.get(t.id) ?? 0,
+              ownGb: t.videoLimitGb,
+              limitGb: gb,
+              usedPct: (0, shared_1.usedPct)(bytes, gb),
+              failedRecordings: of(failed),
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+            };
+          })
+        };
+      }
+      audit(tx, tenantId, oldValue, newValue) {
+        return (0, database_12.appendAudit)(tx, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: tenantId ? "tenant" : "platform_setting", entityId: tenantId ?? "default", action: "platform.video_limit_changed", oldValue: { gb: oldValue }, newValue: { gb: newValue } });
+      }
+      /** The limit of everybody without their own. */
+      setStandard(body) {
+        const { videoLimitGb } = (0, errors_12.parse)(Limit, body);
+        const gb = videoLimitGb || null;
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await tx.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true } });
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", videoLimitGb: gb }, update: { videoLimitGb: gb } });
+          await this.audit(tx, null, old?.videoLimitGb ?? null, gb);
+          return { standardGb: gb };
+        });
+      }
+      setLimit(id, body) {
+        const { videoLimitGb } = (0, errors_12.parse)(Limit, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id: (0, errors_12.parse)(zod_1.z.string().uuid(), id) }, select: { videoLimitGb: true } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          await tx.tenant.update({ where: { id }, data: { videoLimitGb } });
+          await this.audit(tx, id, t.videoLimitGb, videoLimitGb);
+          return { ownGb: videoLimitGb };
+        });
+      }
+    };
+    exports2.PlatformUsageController = PlatformUsageController;
+    exports2.PlatformUsageRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PlatformUsageController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("usage", {}, () => c.list());
+      r.put("usage/video-limit", {}, (req) => c.setStandard(req.body));
+      r.put("tenants/:id/video-limit", {}, (req) => c.setLimit((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -194917,7 +195121,7 @@ var require_public_survey_controller = __commonJS({
         this.db = db;
       }
       view(org, key, ip) {
-        return (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, (t) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.surveys", this.db, org, (t) => {
           (0, integration_runtime_1.rateLimit)(`survey-view:${t.id}:${ip}`, 60);
           return this.db.tenant(async (tx) => {
             const { survey: s, invite } = await this.find(tx, key);
@@ -194928,7 +195132,7 @@ var require_public_survey_controller = __commonJS({
         });
       }
       async answer(org, key, raw, ip) {
-        return (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, async (t) => {
+        return (0, integration_runtime_1.asTenantWith)("svc.surveys", this.db, org, async (t) => {
           (0, integration_runtime_1.rateLimit)(`survey-answer:${t.id}:${ip}`, 30);
           if (await (0, bot_guard_1.checkHuman)(raw, ip, "survey") === "bot")
             return { ok: true };
@@ -195289,7 +195493,7 @@ var require_surveys_controller = __commonJS({
       }
     };
     exports2.SurveysController = SurveysController;
-    exports2.SurveysRoutes = (0, router_12.controller)({ prefix: "api/v1/surveys", feature: "module.support", create: (get) => new SurveysController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+    exports2.SurveysRoutes = (0, router_12.controller)({ prefix: "api/v1/surveys", feature: "svc.surveys", create: (get) => new SurveysController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
       r.get("", { perm: "support.ticket.view" }, () => c.list());
       r.post("", { perm: "support.manage" }, (req) => c.create(req.body));
       r.get("customers/:id", { perm: "support.ticket.view" }, (req) => c.forCustomer((0, router_12.param)(req, "id")));
@@ -199077,6 +199281,7 @@ var require_routes = __commonJS({
     var sandbox_controller_1 = require_sandbox_controller();
     var security_controller_1 = require_security_controller();
     var website_controller_1 = require_website_controller();
+    var usage_controller_1 = require_usage_controller();
     var site_domains_controller_1 = require_site_domains_controller();
     var business_controller_1 = require_business_controller();
     var services_controller_1 = require_services_controller();
@@ -199247,6 +199452,7 @@ var require_routes = __commonJS({
       website_controller_1.WebsiteRoutes,
       website_controller_1.PublicSiteRoutes,
       site_domains_controller_1.PlatformSiteDomainsRoutes,
+      usage_controller_1.PlatformUsageRoutes,
       compliance_controller_1.ComplianceRoutes,
       compliance_controller_1.MyComplianceRoutes,
       security_centre_controller_1.SecurityCentreRoutes,
@@ -199760,6 +199966,7 @@ var require_recording_copier = __commonJS({
     var crypto_12 = require("crypto");
     var shared_1 = require_dist();
     var logger_12 = require_logger();
+    var video_space_1 = require_video_space2();
     var auth_for_1 = require_auth_for();
     var context_1 = require_context();
     var notify_1 = require_notify();
@@ -199823,7 +200030,7 @@ var require_recording_copier = __commonJS({
         }
       }
       async copy(id) {
-        const { row, cfg, on } = await this.db.tenant(async (tx) => ({ row: await tx.classRecording.findUniqueOrThrow({ where: { id } }), cfg: await (0, recording_core_1.zoomConfig)(tx), on: (await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.events") }));
+        const { row, cfg, on } = await this.db.tenant(async (tx) => ({ row: await tx.classRecording.findUniqueOrThrow({ where: { id } }), cfg: await (0, recording_core_1.zoomConfig)(tx), on: (await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.class_videos") }));
         const key = (0, recording_core_1.videoKey)(row.tenantId, row.videoId);
         try {
           if (!on)
@@ -199861,6 +200068,9 @@ var require_recording_copier = __commonJS({
         const tooBig = () => new Final("The recording is larger than 2 GB. Download it from Zoom, make it smaller and add it by hand.");
         if (Number(row.fileBytes) > shared_1.MAX_VIDEO_BYTES)
           throw tooBig();
+        await (0, video_space_1.needVideoSpace)(this.db.platform, row.tenantId, Number(row.fileBytes), row.videoId ?? void 0).catch((e) => {
+          throw new Final(e instanceof Error ? e.message : String(e));
+        });
         const free = await storage_1.storage.freeBytes();
         if (free !== null && free < Number(row.fileBytes) * 2 + SPARE_BYTES)
           throw new Error("The server has no space left for this video");

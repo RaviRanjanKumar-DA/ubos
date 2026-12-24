@@ -2019,7 +2019,18 @@ var require_permissions = __commonJS({
       "svc.hr_payroll": "Payroll & payslips",
       "svc.timesheets": "Timesheets & billing hours",
       "svc.ai_assistant": "AI assistant",
-      "svc.ai_agents": "AI agents & voice agents"
+      "svc.ai_agents": "AI agents & voice agents",
+      "svc.website": "Website builder",
+      "svc.surveys": "Surveys & ratings",
+      "svc.memberships": "Memberships (auto-pay)",
+      "svc.checkout": "Checkout pages & coupons",
+      "svc.loyalty": "Loyalty points",
+      "svc.courses": "Course builder",
+      "svc.class_videos": "Class videos & Zoom recordings",
+      "svc.tests": "Tests & assignments",
+      "svc.batches": "Batches & attendance",
+      "svc.certificates": "Certificates",
+      "svc.affiliates": "Affiliate program"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -8791,7 +8802,7 @@ var require_licence_modules = __commonJS({
   "packages/shared/dist/licence-modules.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.SERVICE_MODULE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
+    exports2.isFeatureKey = exports2.MAX_MODULE_TIER_PCT = exports2.MAX_MODULE_PRICE_PAISE = exports2.withoutOrphans = exports2.NEEDS = exports2.SERVICE_MODULE = exports2.MODULE_FEATURES = exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES = void 0;
     exports2.modulesOn = modulesOn;
     exports2.servicesOff = servicesOff;
     exports2.normaliseModules = normaliseModules;
@@ -8804,7 +8815,7 @@ var require_licence_modules = __commonJS({
     exports2.moduleMonthlyPaise = moduleMonthlyPaise;
     exports2.modulesLabel = modulesLabel;
     var permissions_1 = require_permissions();
-    var svc = (key) => ({ key, label: permissions_1.FEATURES[key] });
+    var svc = (key, needs) => ({ key, label: permissions_1.FEATURES[key], ...needs ? { needs } : {} });
     exports2.LICENCE_MODULES = [
       {
         key: "sales",
@@ -8825,20 +8836,22 @@ var require_licence_modules = __commonJS({
         key: "marketing",
         label: "Marketing",
         features: ["module.marketing"],
+        services: [svc("svc.website")],
         description: "Email campaigns, website, landing pages, website visitors, source ROI"
       },
       {
         key: "support",
         label: "Help desk",
         features: ["module.support"],
+        services: [svc("svc.surveys")],
         description: "Tickets, support calls (with Follow-ups & Calling), knowledge base, public help centre, surveys and ratings"
       },
       {
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, collections, expenses, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
@@ -8864,13 +8877,15 @@ var require_licence_modules = __commonJS({
         key: "events",
         label: "Events & courses",
         features: ["module.events"],
-        description: "Workshops and events, registrations, class videos"
+        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates")],
+        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates"
       },
       {
         key: "partners",
         label: "Partners & dealers",
         features: ["module.partners"],
-        description: "Partners, dealer portal, commissions"
+        services: [svc("svc.affiliates")],
+        description: "Partners, dealer portal, commissions, affiliate links"
       },
       {
         key: "automation",
@@ -8890,6 +8905,12 @@ var require_licence_modules = __commonJS({
     exports2.LICENCE_MODULE_KEYS = exports2.LICENCE_MODULES.map((m) => m.key);
     exports2.MODULE_FEATURES = new Set(exports2.LICENCE_MODULES.flatMap((m) => [...m.features, ...(m.services ?? []).map((x) => x.key)]));
     exports2.SERVICE_MODULE = new Map(exports2.LICENCE_MODULES.flatMap((m) => (m.services ?? []).map((x) => [x.key, m.key])));
+    exports2.NEEDS = new Map(exports2.LICENCE_MODULES.flatMap((m) => (m.services ?? []).flatMap((x) => x.needs ? [[x.key, x.needs]] : [])));
+    var withoutOrphans = (features) => features.filter((f) => {
+      const need = exports2.NEEDS.get(f);
+      return !need || features.includes(need);
+    });
+    exports2.withoutOrphans = withoutOrphans;
     function modulesOn(features) {
       const set = new Set(features);
       return exports2.LICENCE_MODULES.filter((m) => m.features.every((f) => set.has(f))).map((m) => m.key);
@@ -8914,6 +8935,9 @@ var require_licence_modules = __commonJS({
         for (const x of m.services ?? [])
           out.set(x.key, (out.get(x.key) ?? false) || on.has(m.key) && (x.optIn ? optedIn.has(x.key) && !off.has(x.key) : !off.has(x.key)));
       }
+      for (const [k, need] of exports2.NEEDS)
+        if (!out.get(need))
+          out.set(k, false);
       return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
     }
     function withServices2(features) {
@@ -9203,7 +9227,7 @@ var require_nav = __commonJS({
       { id: "marketing", title: "Marketing", icon: "megaphone", feature: "module.marketing", items: [
         ...section("Campaigns & pages", [
           { href: "/app/email-campaigns", label: "Email campaigns", icon: "megaphone", perm: "marketing.manage" },
-          { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage" },
+          { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage", feature: "svc.website" },
           { href: "/app/landing-pages", label: "Landing pages", icon: "form", perm: "marketing.manage" }
         ]),
         ...section("Results", [
@@ -9218,18 +9242,18 @@ var require_nav = __commonJS({
         ]),
         ...section("Answers & feedback", [
           { href: "/app/knowledge", label: "Knowledge base", icon: "form", perm: "support.ticket.view" },
-          { href: "/app/surveys", label: "Surveys & ratings", icon: "star", perm: "support.ticket.view" }
+          { href: "/app/surveys", label: "Surveys & ratings", icon: "star", perm: "support.ticket.view", feature: "svc.surveys" }
         ])
       ] },
       { id: "finance", title: "Accounts & Finance", icon: "finance", feature: "module.finance", items: [
         ...section("Billing & payments", [
           { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
-          { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.invoices" },
+          { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.checkout" },
           { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" }
         ]),
         ...section("Repeat customers", [
-          { href: "/app/memberships", label: "Memberships", icon: "star", perm: "finance.invoice.view", feature: "svc.invoices" },
-          { href: "/app/loyalty", label: "Loyalty points", icon: "star", perm: "finance.invoice.view" }
+          { href: "/app/memberships", label: "Memberships", icon: "star", perm: "finance.invoice.view", feature: "svc.memberships" },
+          { href: "/app/loyalty", label: "Loyalty points", icon: "star", perm: "finance.invoice.view", feature: "svc.loyalty" }
         ]),
         ...section("Expenses & books", [
           { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
@@ -9267,13 +9291,13 @@ var require_nav = __commonJS({
           { href: "/app/events", label: "Events & workshops", icon: "calendar", perm: "events.checkin" }
         ]),
         ...section("Classes", [
-          { href: "/app/courses", label: "Courses", icon: "list", perm: "events.manage" },
-          { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage" },
-          { href: "/app/batches", label: "Batches & attendance", icon: "checklist", perm: "events.checkin" }
+          { href: "/app/courses", label: "Courses", icon: "list", perm: "events.manage", feature: "svc.courses" },
+          { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage", feature: "svc.class_videos" },
+          { href: "/app/batches", label: "Batches & attendance", icon: "checklist", perm: "events.checkin", feature: "svc.batches" }
         ]),
         ...section("Tests & certificates", [
-          { href: "/app/tests", label: "Tests & assignments", icon: "check", perm: "events.manage" },
-          { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage" }
+          { href: "/app/tests", label: "Tests & assignments", icon: "check", perm: "events.manage", feature: "svc.tests" },
+          { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage", feature: "svc.certificates" }
         ])
       ] },
       { id: "partners", title: "Partners & dealers", icon: "share", feature: "module.partners", items: [
@@ -11321,6 +11345,33 @@ var require_direct_bills = __commonJS({
   }
 });
 
+// packages/shared/dist/video-space.js
+var require_video_space = __commonJS({
+  "packages/shared/dist/video-space.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.fits = exports2.NEARLY_FULL_PCT = exports2.usedPct = exports2.limitGb = exports2.MAX_LIMIT_GB = exports2.GB = void 0;
+    exports2.sizeText = sizeText;
+    exports2.GB = 1024 * 1024 * 1024;
+    exports2.MAX_LIMIT_GB = 1e5;
+    var limitGb = (own, standard) => own === 0 ? null : own ?? standard ?? null;
+    exports2.limitGb = limitGb;
+    var usedPct = (bytes, gb) => gb === null ? null : Math.min(999, Math.round(bytes / (gb * exports2.GB) * 100));
+    exports2.usedPct = usedPct;
+    exports2.NEARLY_FULL_PCT = 90;
+    var fits = (used, extra, gb) => gb === null || used + extra <= gb * exports2.GB;
+    exports2.fits = fits;
+    function sizeText(bytes) {
+      if (bytes >= exports2.GB) {
+        const g = bytes / exports2.GB;
+        return `${g >= 100 ? Math.round(g) : Math.round(g * 10) / 10} GB`;
+      }
+      const mb = bytes / 1024 / 1024;
+      return `${bytes > 0 && mb < 1 ? 1 : Math.round(mb)} MB`;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11428,6 +11479,7 @@ var require_dist = __commonJS({
     __exportStar(require_site_features(), exports2);
     __exportStar(require_video_protection(), exports2);
     __exportStar(require_direct_bills(), exports2);
+    __exportStar(require_video_space(), exports2);
   }
 });
 
