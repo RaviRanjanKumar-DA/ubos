@@ -28,7 +28,7 @@ export const LICENCE_MODULES: LicenceModule[] = [
     services: [{ key: 'module.telephony', label: 'Cloud calling & IVR' }, { key: 'module.sim_calling', label: 'SIM calling (phone app)' }, { key: 'module.whatsapp', label: 'WhatsApp inbox & chatbot' }],
     description: 'Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot' },
   { key: 'marketing', label: 'Marketing', features: ['module.marketing'],
-    description: 'Email campaigns, landing pages, website visitors, source ROI' },
+    description: 'Email campaigns, website, landing pages, website visitors, source ROI' },
   { key: 'support', label: 'Help desk', features: ['module.support'],
     description: 'Tickets, knowledge base, public help centre, surveys and ratings' },
   { key: 'finance', label: 'Accounts & Finance', features: ['module.finance'],

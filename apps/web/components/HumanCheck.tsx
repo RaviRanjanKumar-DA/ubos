@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isOwnHost } from '@ubos/shared';
 import { affiliateRef, noteAffiliateLink } from '@/lib/affiliate';
 
 /**
@@ -13,7 +14,10 @@ import { affiliateRef, noteAffiliateLink } from '@/lib/affiliate';
  *   <HumanCheck check={human} />                 inside the <form>, above the send button
  */
 
-const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
+// Turnstile keys work only on the names they were made for, so it stays off on customers' own domains (8.9). The API then
+// goes by the hidden box and the timer, as for lead forms of outside websites.
+const OURS = typeof window === 'undefined' || isOwnHost(window.location.host, process.env.NEXT_PUBLIC_SITE_URL || '');
+const SITE_KEY = OURS ? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '' : '';
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
 interface Turnstile {

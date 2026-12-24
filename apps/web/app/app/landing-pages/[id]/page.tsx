@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { askConfirm } from '@/components/Dialogs';
 import { BlockList } from '@/components/marketing/BlockList';
+import { DomainCard } from '@/components/website/DomainCard';
 import { api, ApiError } from '@/lib/api';
 
 type Opt = { value: string; label: string };
@@ -93,11 +94,7 @@ export default function LandingEditor() {
             <div className="field"><label htmlFor="lp-st">Title shown in Google</label><input id="lp-st" className="input" value={p.seoTitle ?? ''} onChange={(e) => setP({ ...p, seoTitle: e.target.value })} maxLength={120} /></div>
             <div className="field"><label htmlFor="lp-sd">Description shown in Google</label><textarea id="lp-sd" className="input" rows={2} value={p.seoDescription ?? ''} onChange={(e) => setP({ ...p, seoDescription: e.target.value })} maxLength={300} /></div>
           </div>
-          <div className="card">
-            <h2>Your own domain</h2>
-            <div className="field"><label htmlFor="lp-dom">Domain (optional)</label><input id="lp-dom" className="input" placeholder="offers.yourcompany.in" value={p.customDomain ?? ''} onChange={(e) => setP({ ...p, customDomain: e.target.value })} maxLength={200} /></div>
-            <p className="small muted">In your domain’s DNS, add a CNAME record for this name pointing to the UBOS address. It starts working once UBOS is hosted online; until then use the address above.</p>
-          </div>
+          <DomainCard kind="landing" targetId={p.id} suggest={p.customDomain ?? ''} />
           <button className="btn ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await askConfirm('Archive this page? It goes offline; enquiries already received stay as leads.')) { await api(`/api/v1/landing-pages/${id}/archive`, { method: 'POST' }); router.push('/app/landing-pages'); } }}>Archive page</button>
         </div>
       </div>

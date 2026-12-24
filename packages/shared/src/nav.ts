@@ -49,6 +49,7 @@ export const NAV: NavGroup[] = [
   ] },
   { id: 'marketing', title: 'Marketing', feature: 'module.marketing', items: [
     { href: '/app/email-campaigns', label: 'Email campaigns', icon: 'megaphone', perm: 'marketing.manage' },
+    { href: '/app/website', label: 'Website', icon: 'dashboard', perm: 'marketing.manage' },
     { href: '/app/landing-pages', label: 'Landing pages', icon: 'form', perm: 'marketing.manage' },
     { href: '/app/tracking', label: 'Website visitors', icon: 'trend', perm: 'marketing.manage' },
     { href: '/app/roi', label: 'Source ROI', icon: 'finance', perm: 'marketing.manage' },
