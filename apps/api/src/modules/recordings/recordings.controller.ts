@@ -169,7 +169,7 @@ export class RecordingsController {
 }
 
 /** Routes of RecordingsController (Express). */
-export const RecordingsRoutes = controller({ prefix: 'api/v1/recordings', feature: 'module.events', create: (get) => new RecordingsController(get(DbService)) }, (r, c) => {
+export const RecordingsRoutes = controller({ prefix: 'api/v1/recordings', feature: 'svc.class_videos', create: (get) => new RecordingsController(get(DbService)) }, (r, c) => {
   r.get('', { perm: MANAGE }, () => c.list());
   r.post('sync', { perm: MANAGE, status: 200 }, () => c.sync());
   r.post('rooms', { perm: MANAGE }, (req) => c.addRoom(req.body));

@@ -82,6 +82,8 @@
     "verify:edits": "node scripts/verify-edits.mjs",
     "verify:events": "node scripts/verify-events.mjs",
     "verify:recordings": "node scripts/verify-recordings.mjs",
+    "verify:ownerfeatures": "node scripts/verify-ownerfeatures.mjs",
+    "verify:directbills": "node scripts/verify-directbills.mjs",
     "verify:videoguard": "node scripts/verify-videoguard.mjs",
     "verify:field": "node scripts/verify-field.mjs",
     "verify:automations": "node scripts/verify-automations.mjs",

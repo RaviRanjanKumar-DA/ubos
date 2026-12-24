@@ -12,6 +12,7 @@ import { invoiceUrl } from '../lib/paths';
 import { FormPart, LinkTabs, TabPanels } from './layout';
 import { TenantCalling } from './TenantCalling';
 import { TenantLines } from './TenantLines';
+import { TenantUsage } from './Usage';
 import { TenantModules } from './TenantModules';
 
 interface Detail {
@@ -119,6 +120,7 @@ export function CustomerProfile({ id, tab, tenant, onSaved, onSubscription, onSt
           </form>
         ),
         modules: () => <TenantModules tenantId={d.id} onChanged={onSaved} />,
+        usage: () => <TenantUsage tenantId={d.id} onChanged={onSaved} />,
         calling: () => <div className="max-w-4xl"><TenantCalling tenantId={d.id} /></div>,
         lines: () => <div className="max-w-4xl"><TenantLines tenantId={d.id} onChanged={() => { load(true); onSaved(); }} /></div>,
         billing: () => (

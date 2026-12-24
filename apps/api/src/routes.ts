@@ -56,6 +56,7 @@ import { ExpensesRoutes } from './modules/finance/expenses.controller';
 import { CreditNotesRoutes } from './modules/finance/credit-notes.controller';
 import { LoyaltyRoutes } from './modules/finance/loyalty.controller';
 import { InvoicesRoutes } from './modules/finance/invoices.controller';
+import { DirectBillsRoutes } from './modules/finance/direct-bills.controller';
 import { PaymentLinksRoutes } from './modules/finance/payment-links';
 import { GridRoutes } from './modules/grid.controller';
 import { AttendanceRoutes } from './modules/hr/attendance.controller';
@@ -102,6 +103,7 @@ import { IncentivesRoutes } from './modules/sales/incentives.controller';
 import { SandboxRoutes } from './modules/sandbox.controller';
 import { SecurityRoutes } from './modules/security.controller';
 import { PublicSiteRoutes, WebsiteRoutes } from './modules/website/website.controller';
+import { PlatformUsageRoutes } from './platform/usage.controller';
 import { PlatformSiteDomainsRoutes } from './platform/site-domains.controller';
 import { BusinessRoutes } from './modules/business/business.controller';
 import { ServicesRoutes } from './modules/business/services.controller';
@@ -172,6 +174,7 @@ export const expressRoutes = [
   CollectionsRoutes,
   PaymentLinksRoutes,
   InvoicesRoutes,
+  DirectBillsRoutes,
   CreditNotesRoutes, LoyaltyRoutes,
   ChatbotRoutes,
   PublicChatRoutes,
@@ -275,6 +278,7 @@ export const expressRoutes = [
   WebsiteRoutes,
   PublicSiteRoutes,
   PlatformSiteDomainsRoutes,
+  PlatformUsageRoutes,
   ComplianceRoutes,
   MyComplianceRoutes,
   SecurityCentreRoutes,

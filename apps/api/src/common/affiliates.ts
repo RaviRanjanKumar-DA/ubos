@@ -15,7 +15,7 @@ export async function linkPartner(tx: Tx, workspaceId: string, person: { custome
   const ref = cleanRef(ctx().affiliateRef);
   if (!ref) return null;
   const s = await tx.affiliateSetting.findFirst({ select: { isEnabled: true } });
-  if (!s?.isEnabled || !(await tenantFeatures(tx)).features.has('module.partners')) return null;
+  if (!s?.isEnabled || !(await tenantFeatures(tx)).features.has('svc.affiliates')) return null;
   const p = await tx.partner.findFirst({ where: { refCode: ref, status: 'active' } });
   if (!p || (p.workspaceIds.length && !p.workspaceIds.includes(workspaceId))) return null;
   // Nobody earns on their own purchase.

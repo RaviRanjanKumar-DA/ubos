@@ -180,6 +180,17 @@ export const FEATURES = {
   'svc.timesheets': 'Timesheets & billing hours',
   'svc.ai_assistant': 'AI assistant',
   'svc.ai_agents': 'AI agents & voice agents',
+  'svc.website': 'Website builder',
+  'svc.surveys': 'Surveys & ratings',
+  'svc.memberships': 'Memberships (auto-pay)',
+  'svc.checkout': 'Checkout pages & coupons',
+  'svc.loyalty': 'Loyalty points',
+  'svc.courses': 'Course builder',
+  'svc.class_videos': 'Class videos & Zoom recordings',
+  'svc.tests': 'Tests & assignments',
+  'svc.batches': 'Batches & attendance',
+  'svc.certificates': 'Certificates',
+  'svc.affiliates': 'Affiliate program',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 

@@ -8,7 +8,7 @@ import { assertCurrency } from '../common/currency';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
-import { scopeFilter } from '../common/scope';
+import { customerScope, scopeFilter } from '../common/scope';
 import { maskPan, PAN_PATTERN } from '../common/customers';
 import { encrypt, keyedHash } from '../auth/crypto';
 import { contact, contacts, fieldAccess } from '../common/field-access';
@@ -58,7 +58,7 @@ export class CustomersController {
         : {};
       const leadScope = await scopeFilter(tx, 'crm.customer.view');
       const customers = await tx.customer.findMany({
-        where: { AND: [where, search] },
+        where: { AND: [where, search, { isWalkIn: false }] },
         orderBy: { updatedAt: 'desc' },
         take: 200,
         include: {
@@ -226,6 +226,7 @@ export class CustomersController {
     const input = parse(UpdateCustomer, body);
     return this.db.tenant(async (tx) => {
       const c = await this.visibleCustomer(tx, id);
+      if (c.isWalkIn) throw new BadRequestException({ code: 'WALK_IN', message: 'The walk-in record stands for many people, so it has no details of its own' });
       const data: Prisma.CustomerUpdateInput = {};
       const changes: Record<string, unknown> = {};
       const old: Record<string, unknown> = {};
@@ -306,6 +307,7 @@ export class CustomersController {
     return this.db.tenant(async (tx) => {
       const [p, d] = await Promise.all([tx.customer.findUnique({ where: { id: primaryId } }), tx.customer.findUnique({ where: { id: duplicateId } })]);
       if (!p || !d) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
+      if (p.isWalkIn || d.isWalkIn) throw new BadRequestException({ code: 'WALK_IN', message: 'The walk-in record stands for many people, so it cannot be merged' });
       if (p.mergedIntoId || d.mergedIntoId) throw new ConflictException({ code: 'ALREADY_MERGED', message: 'One of these customers was already merged' });
 
       const leads = await tx.lead.findMany({ where: { customerId: d.id }, select: { id: true } });
@@ -398,7 +400,7 @@ export class CustomersController {
   private async visibleWhere(tx: Tx): Promise<Prisma.CustomerWhereInput> {
     const base = { mergedIntoId: null };
     if (auth().permissions['crm.customer.view'] === 'ORGANIZATION' && !auth().workspaceId) return base;
-    return { ...base, leads: { some: await scopeFilter(tx, 'crm.customer.view') } };
+    return { ...base, ...(await customerScope(tx, 'crm.customer.view')) };
   }
 
   private async visibleCustomer(tx: Tx, id: string) {

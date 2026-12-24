@@ -5,7 +5,7 @@
  */
 export type PageId =
   | 'dashboard' | 'visitors' | 'leads' | 'orders' | 'invoices' | 'offers' | 'partners' | 'organizations' | 'licences'
-  | 'pricing' | 'apps' | 'domains' | 'selfhost' | 'features' | 'security' | 'settings' | 'profile';
+  | 'usage' | 'pricing' | 'apps' | 'domains' | 'selfhost' | 'features' | 'security' | 'settings' | 'profile';
 export type Tab = readonly [key: string, label: string];
 export interface Page { label: string; icon: string; title: string; note: string; tabs?: readonly Tab[] }
 
@@ -25,6 +25,7 @@ export const PAGES: Record<PageId, Page> = {
   },
   organizations: { label: 'Organizations', icon: 'tenants', title: 'Organizations', note: 'Every company using UBOS, including your own. Open one to manage it.' },
   licences: { label: 'Licences & renewals', icon: 'calendar', title: 'Licences & renewals', note: 'Every customer licence with its end date. Follow up on renewals before they lapse.' },
+  usage: { label: 'Usage & space', icon: 'trend', title: 'Usage & space', note: 'Which organizations use courses, memberships, websites and the other newer features, and how much room their videos take.' },
   pricing: {
     label: 'Plans & prices', icon: 'list', title: 'Plans & prices', note: 'Create packages, change prices and choose what organizations can buy.',
     tabs: [['plans', 'Plans'], ['products', 'Products on sale'], ['modules', 'Module prices']],
@@ -50,7 +51,7 @@ export const PAGES: Record<PageId, Page> = {
 /** The side menu, one group per kind of work. My profile opens from the name button instead. */
 export const GROUPS: { title: string; pages: PageId[] }[] = [
   { title: 'Overview', pages: ['dashboard', 'visitors'] },
-  { title: 'Customers', pages: ['organizations', 'licences'] },
+  { title: 'Customers', pages: ['organizations', 'licences', 'usage'] },
   { title: 'Sales & billing', pages: ['leads', 'orders', 'invoices', 'offers', 'partners'] },
   { title: 'Product', pages: ['pricing', 'features', 'apps', 'domains', 'selfhost'] },
   { title: 'System', pages: ['security', 'settings'] },
@@ -58,7 +59,7 @@ export const GROUPS: { title: string; pages: PageId[] }[] = [
 
 /** Tabs of one organization's page (#/organizations/<id>/<tab>). */
 export const CUSTOMER_TABS: readonly Tab[] = [
-  ['overview', 'Overview'], ['details', 'Company & contact'], ['modules', 'Modules'], ['calling', 'Calling'], ['lines', 'Business lines'], ['billing', 'Orders & invoices'],
+  ['overview', 'Overview'], ['details', 'Company & contact'], ['modules', 'Modules'], ['usage', 'Usage & space'], ['calling', 'Calling'], ['lines', 'Business lines'], ['billing', 'Orders & invoices'],
 ];
 
 export interface Route { page: PageId; id: string | null; tab: string | null }

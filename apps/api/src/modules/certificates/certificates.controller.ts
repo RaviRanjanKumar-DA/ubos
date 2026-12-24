@@ -210,7 +210,7 @@ export class CertificatesController {
 }
 
 /** Routes of CertificatesController (Express). */
-export const CertificatesRoutes = controller({ prefix: 'api/v1/certificates', feature: 'module.events', create: (get) => new CertificatesController(get(DbService)) }, (r, c) => {
+export const CertificatesRoutes = controller({ prefix: 'api/v1/certificates', feature: 'svc.certificates', create: (get) => new CertificatesController(get(DbService)) }, (r, c) => {
   r.get('options', { perm: MANAGE }, () => c.options());
   r.post('designs', { perm: MANAGE }, (req) => c.createDesign(req.body));
   r.put('designs/:id', { perm: MANAGE }, (req) => c.saveDesign(param(req, 'id'), req.body));

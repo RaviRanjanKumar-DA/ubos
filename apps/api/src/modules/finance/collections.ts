@@ -6,10 +6,10 @@ import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate, istText } from '../../common/ist';
-import { activity } from '../../common/lead-ops';
+import { activity, noteOnLead } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
 import { holdOrderAccess, orderLinkFor } from '../checkout/order-access';
-import { scopeFilter } from '../../common/scope';
+import { invoiceScope, scopeFilter } from '../../common/scope';
 import { Mailer } from '../../auth/mailer';
 import { controller, param } from '../../http/router';
 
@@ -62,7 +62,7 @@ export class CollectionsReminders {
         // Claimed first, so two runs can never remind twice.
         const claimed = await tx.invoice.updateMany({ where: { id: inv.id, reminderStage: inv.reminderStage }, data: { reminderStage: stage, lastReminderAt: now } });
         if (!claimed.count) return null;
-        const lead = await tx.lead.findUnique({ where: { id: inv.leadId } });
+        const lead = await (inv.leadId ? tx.lead.findUnique({ where: { id: inv.leadId } }) : null);
         const ids = [...new Set([lead?.ownerId, inv.createdById].filter(Boolean) as string[])];
         const due = inv.duePaise;
         await notify(tx, ids, { type: 'reminder', title: days > 0 ? `Invoice ${inv.number} is ${days} ${days === 1 ? 'day' : 'days'} overdue` : days === 0 ? `Invoice ${inv.number} is due today` : `Invoice ${inv.number} is due in ${-days} days`, body: `${inv.customerName}: ${money(due)} due`, link: `/app/invoices/${inv.id}` });
@@ -85,13 +85,13 @@ export class CollectionsController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
   private async invoice(tx: Tx, id: string, perm: string) {
-    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await scopeFilter(tx, perm as never) }] }, include: { instalments: { orderBy: { dueAt: 'asc' } } } });
+    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await invoiceScope(tx, perm as never)] }, include: { instalments: { orderBy: { dueAt: 'asc' } } } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return inv;
   }
 
   private async open(tx: Tx) {
-    return tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: 'issued', duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: 'asc' }], take: 5000, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, duePaise: true, lastReminderAt: true } });
+    return tx.invoice.findMany({ where: { AND: [await invoiceScope(tx, VIEW as never), { status: 'issued', duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: 'asc' }], take: 5000, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, duePaise: true, lastReminderAt: true } });
   }
 
   collections() {
@@ -148,27 +148,28 @@ export class CollectionsController {
       const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { legalName: true } });
       const m = await reminderEmail(tx, inv, profile?.legalName ?? ctx().tenant!.name);
       await tx.invoice.update({ where: { id }, data: { lastReminderAt: new Date() } });
-      const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-      await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'message', remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: id, channel: 'email' } }) });
+      await noteOnLead(tx, inv.leadId, auth().userId, { type: 'message', remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: id, channel: 'email' } });
       return m!;
     });
     await this.mailer.send(mail.to, mail.subject, mail.text);
     return { ok: true, at: istText(new Date()) };
   }
 
-  /** Every invoice and payment for one customer, oldest first, with a running balance. Limited to leads the person can see. */
+  /** Every invoice and payment for one customer, oldest first, with a running balance. Limited to the leads and direct bills the person can see. */
   ledger(id: string) {
     return this.db.tenant(async (tx) => {
       const scope = await scopeFilter(tx, VIEW as never);
       const c = await tx.customer.findUnique({ where: { id }, select: { id: true, name: true, code: true, mergedIntoId: true } });
       const merged = (await tx.customer.findMany({ where: { mergedIntoId: id }, select: { id: true } })).map((x) => x.id);
       const leads = c ? await tx.lead.findMany({ where: { AND: [scope, { customerId: { in: [id, ...merged] } }] }, select: { id: true } }) : [];
-      if (!c || !leads.length) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
+      const direct = c ? (await tx.invoice.findMany({ where: { AND: [await invoiceScope(tx, VIEW as never), { leadId: null, customerId: { in: [id, ...merged] } }] }, select: { id: true } })).map((i) => i.id) : [];
+      if (!c || !(leads.length || direct.length)) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
       const leadIds = leads.map((l) => l.id);
+      const bills = { OR: [{ leadId: { in: leadIds } }, { id: { in: direct } }] };
       const [invoices, payments, notes] = await Promise.all([
-        tx.invoice.findMany({ where: { leadId: { in: leadIds }, status: 'issued' }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
-        tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } }),
-        tx.creditNote.findMany({ where: { invoice: { leadId: { in: leadIds } }, status: 'issued' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } }),
+        tx.invoice.findMany({ where: { ...bills, status: 'issued' }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
+        tx.payment.findMany({ where: { OR: [{ leadId: { in: leadIds } }, { invoiceId: { in: direct } }], isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } }),
+        tx.creditNote.findMany({ where: { invoice: bills, status: 'issued' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } }),
       ]);
       const entries = [
         ...invoices.map((i) => ({ at: i.issuedAt!, kind: 'invoice', ref: i.number, id: i.id, debitPaise: i.totalPaise, creditPaise: 0, note: 'Invoice' })),

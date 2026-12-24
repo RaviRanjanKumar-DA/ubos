@@ -383,7 +383,7 @@ export class PortalController {
 
   private async affiliateOf(tx: Tx, me: Me) {
     const s = await program(tx);
-    if (!s.isEnabled || !(await tenantFeatures(tx)).features.has('module.partners')) return { s: null, p: null };
+    if (!s.isEnabled || !(await tenantFeatures(tx)).features.has('svc.affiliates')) return { s: null, p: null };
     return { s, p: await tx.partner.findFirst({ where: { customerId: me.customerId }, orderBy: { createdAt: 'asc' } }) };
   }
 

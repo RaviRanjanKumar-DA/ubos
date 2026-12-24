@@ -125,10 +125,10 @@ check('nor on their list', !(await get('/api/v1/loyalty', rm)).body.customers.so
 const other = (p, method, body) => call(p, { token: abc, tenant: 'abc', method, body });
 // Their plan has no invoices; switched on here so the answer comes from the data, not the plan.
 const abcId = (await prisma.tenant.findUniqueOrThrow({ where: { slug: 'abc' } })).id;
-for (const featureKey of ['module.finance', 'svc.invoices']) await prisma.tenantEntitlement.upsert({ where: { tenantId_featureKey: { tenantId: abcId, featureKey } }, create: { tenantId: abcId, featureKey, enabled: true }, update: { enabled: true } });
+for (const featureKey of ['module.finance', 'svc.invoices', 'svc.loyalty']) await prisma.tenantEntitlement.upsert({ where: { tenantId_featureKey: { tenantId: abcId, featureKey } }, create: { tenantId: abcId, featureKey, enabled: true }, update: { enabled: true } });
 const [oc, oi, ol] = await Promise.all([other(`/api/v1/customers/${a.customer}/loyalty`), other(`/api/v1/invoices/${inv.id}/loyalty`, 'POST', { points: 50 }), other('/api/v1/loyalty')]);
 check('another organization sees nothing', oc.status === 404 && oi.status === 404 && ol.body.settings?.enabled === false && ol.body.customers.length === 0, [oc, oi, ol]);
-await prisma.tenantEntitlement.deleteMany({ where: { tenantId: abcId, featureKey: { in: ['module.finance', 'svc.invoices'] } } });
+await prisma.tenantEntitlement.deleteMany({ where: { tenantId: abcId, featureKey: { in: ['module.finance', 'svc.invoices', 'svc.loyalty'] } } });
 const list = (await org(`/api/v1/loyalty?q=${encodeURIComponent(`Points ${stamp} 3`)}`)).body;
 check('the list finds a customer and adds up', list.customers.length === 1 && list.customers[0].points === 100 && list.stats.balance === 104 && list.stats.worthPaise === 10_400, list);
 

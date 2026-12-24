@@ -10,12 +10,13 @@ import { istWhen } from '@/lib/ist';
 import { Protection } from '@/components/video/Protection';
 import { SafeVideo } from '@/components/video/SafeVideo';
 import { Recordings } from '@/components/recordings/Recordings';
-import { Tabs } from '@/components/ui';
+import { NEARLY_FULL_PCT, sizeText, usedPct } from '@ubos/shared';
+import { Message, Tabs } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { uploadVideo } from '@/lib/video-upload';
 
 interface Opt { value: string; label: string }
-interface Options { courses: (Opt & { kind: string })[]; sources: Opt[]; maxBytes: number; events: Opt[] }
+interface Options { courses: (Opt & { kind: string })[]; sources: Opt[]; maxBytes: number; events: Opt[]; space: { usedBytes: number; limitGb: number | null } }
 interface Video { id: string; packageId: string; title: string; description: string | null; source: string; url: string | null; uploadStatus: string; fileBytes: number; fileTotal: number; durationSec: number | null; position: number; viewers: number; completed: number; avgPercent: number }
 interface Viewer { customer: { id: string; code: string; name: string; mobile: string | null } | null; opens: number; percent: number; secondsWatched: number; completedAt: string | null; lastAt: string }
 const mins = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
@@ -50,6 +51,7 @@ export default function VideosPage() {
       </div>
       <Tabs value={tab} onChange={setTab} items={[['videos', t('Videos')], ['recordings', t('Zoom recordings')], ['protection', t('Protection')]]} />
       {tab === 'recordings' ? <Recordings /> : tab === 'protection' ? <Protection /> : <>
+        {opts?.space.limitGb != null && <Message kind={(usedPct(opts.space.usedBytes, opts.space.limitGb) ?? 0) >= NEARLY_FULL_PCT ? 'error' : 'notice'}>{t('Space for videos: {used} of {all} GB used.', { used: sizeText(opts.space.usedBytes), all: opts.space.limitGb })}</Message>}
       {msg && <div className={msg.type}>{msg.text}</div>}
       {opts && !opts.courses.length && <div className="card empty">No courses yet. In <Link href="/app/products">Products & prices</Link>, set a package’s access type to Course, then add its videos here.</div>}
       {!!opts?.courses.length && (

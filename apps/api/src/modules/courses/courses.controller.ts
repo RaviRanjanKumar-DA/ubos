@@ -253,7 +253,7 @@ export class CoursesController {
 }
 
 /** Routes of CoursesController (Express). */
-export const CoursesRoutes = controller({ prefix: 'api/v1/courses', feature: 'module.events', create: (get) => new CoursesController(get(DbService)) }, (r, c) => {
+export const CoursesRoutes = controller({ prefix: 'api/v1/courses', feature: 'svc.courses', create: (get) => new CoursesController(get(DbService)) }, (r, c) => {
   r.get('', { perm: MANAGE }, () => c.list());
   r.post('', { perm: MANAGE }, (req) => c.create(req.body));
   r.get(':id', { perm: MANAGE }, (req) => c.get(param(req, 'id')));

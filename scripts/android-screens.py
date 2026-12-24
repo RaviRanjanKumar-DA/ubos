@@ -35,7 +35,9 @@ def nodes():
 
 
 def find(text, exact=True):
-    return next((n for n in nodes() if (n.get('text') == text or n.get('content-desc') == text if exact else text in n.get('text', ''))), None)
+    hits = [n for n in nodes() if (n.get('text') == text or n.get('content-desc') == text if exact else text in n.get('text', ''))]
+    # A heading can have the same words as a button ("Customers" in the menu): the button is meant.
+    return next((n for n in hits if n.get('clickable') == 'true'), hits[0] if hits else None)
 
 
 def box(text):

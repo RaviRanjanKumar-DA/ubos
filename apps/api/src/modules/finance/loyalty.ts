@@ -1,5 +1,6 @@
 import { LOYALTY, pointsBalance, pointsExpiry, pointsFor, takeFromLots, type LoyaltyKind } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
+import { tenantFeatures } from '../../common/auth-for';
 import { contextStore } from '../../common/context';
 import { istDate } from '../../common/ist';
 
@@ -44,10 +45,11 @@ export async function take(tx: Tx, s: Source, first?: { id: string }) {
 export async function earnPoints(tx: Tx, p: { id: string; tenantId: string; customerId: string; invoiceId: string | null; amountPaise: number; receivedAt: Date }) {
   const rules = await tx.loyaltySetting.findUnique({ where: { tenantId: p.tenantId } });
   if (!rules?.enabled || !rules.startedAt || istDate(p.receivedAt) < istDate(rules.startedAt)) return;
+  if (!(await tenantFeatures(tx)).features.has('svc.loyalty')) return;
   const points = Math.min(LOYALTY.maxPoints, pointsFor(p.amountPaise, rules.earnPer100));
   if (!points) return;
-  const c = await tx.customer.findUnique({ where: { id: p.customerId }, select: { erasedAt: true } });
-  if (!c || c.erasedAt) return;
+  const c = await tx.customer.findUnique({ where: { id: p.customerId }, select: { erasedAt: true, isWalkIn: true } });
+  if (!c || c.erasedAt || c.isWalkIn) return; // the walk-in record is many people
   await give(tx, { tenantId: p.tenantId, customerId: p.customerId, kind: 'earn', points, sourceId: p.id, invoiceId: p.invoiceId });
 }
 

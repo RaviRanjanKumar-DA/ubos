@@ -62,7 +62,7 @@ export class AffiliatesController {
   /** Counts a visit through a link and says how long the browser should remember it. Unknown codes get the same kind of answer. */
   visit(org: string, body: unknown, ip: string) {
     const input = parse(Visit, body);
-    return asTenantWith('module.partners', this.db, org, (t) => {
+    return asTenantWith('svc.affiliates', this.db, org, (t) => {
       rateLimit(`affiliate-visit:${t.id}:${ip}`, 30);
       return this.db.tenant(async (tx) => {
         const s = await program(tx);
@@ -82,7 +82,7 @@ export class AffiliatesController {
 }
 
 /** Staff routes of AffiliatesController (Express). */
-export const AffiliatesRoutes = controller({ prefix: 'api/v1/affiliates', feature: 'module.partners', create: (get) => new AffiliatesController(get(DbService), get(Mailer)) }, (r, c) => {
+export const AffiliatesRoutes = controller({ prefix: 'api/v1/affiliates', feature: 'svc.affiliates', create: (get) => new AffiliatesController(get(DbService), get(Mailer)) }, (r, c) => {
   r.get('settings', { perm: 'partner.view' }, () => c.settings());
   r.put('settings', { perm: 'partner.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
   r.post('requests/:id', { perm: 'partner.manage', minScope: 'ORGANIZATION', status: 200 }, (req) => c.answer(param(req, 'id'), req.body));

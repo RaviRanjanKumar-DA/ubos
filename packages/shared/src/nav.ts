@@ -77,7 +77,7 @@ export const NAV: NavGroup[] = [
   { id: 'marketing', title: 'Marketing', icon: 'megaphone', feature: 'module.marketing', items: [
     ...section('Campaigns & pages', [
       { href: '/app/email-campaigns', label: 'Email campaigns', icon: 'megaphone', perm: 'marketing.manage' },
-      { href: '/app/website', label: 'Website', icon: 'dashboard', perm: 'marketing.manage' },
+      { href: '/app/website', label: 'Website', icon: 'dashboard', perm: 'marketing.manage', feature: 'svc.website' },
       { href: '/app/landing-pages', label: 'Landing pages', icon: 'form', perm: 'marketing.manage' },
     ]),
     ...section('Results', [
@@ -92,18 +92,18 @@ export const NAV: NavGroup[] = [
     ]),
     ...section('Answers & feedback', [
       { href: '/app/knowledge', label: 'Knowledge base', icon: 'form', perm: 'support.ticket.view' },
-      { href: '/app/surveys', label: 'Surveys & ratings', icon: 'star', perm: 'support.ticket.view' },
+      { href: '/app/surveys', label: 'Surveys & ratings', icon: 'star', perm: 'support.ticket.view', feature: 'svc.surveys' },
     ]),
   ] },
   { id: 'finance', title: 'Accounts & Finance', icon: 'finance', feature: 'module.finance', items: [
     ...section('Billing & payments', [
       { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
-      { href: '/app/checkout', label: 'Checkout & coupons', icon: 'tag', perm: 'finance.invoice.view', feature: 'svc.invoices' },
+      { href: '/app/checkout', label: 'Checkout & coupons', icon: 'tag', perm: 'finance.invoice.view', feature: 'svc.checkout' },
       { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
     ]),
     ...section('Repeat customers', [
-      { href: '/app/memberships', label: 'Memberships', icon: 'star', perm: 'finance.invoice.view', feature: 'svc.invoices' },
-      { href: '/app/loyalty', label: 'Loyalty points', icon: 'star', perm: 'finance.invoice.view' },
+      { href: '/app/memberships', label: 'Memberships', icon: 'star', perm: 'finance.invoice.view', feature: 'svc.memberships' },
+      { href: '/app/loyalty', label: 'Loyalty points', icon: 'star', perm: 'finance.invoice.view', feature: 'svc.loyalty' },
     ]),
     ...section('Expenses & books', [
       { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },
@@ -141,13 +141,13 @@ export const NAV: NavGroup[] = [
       { href: '/app/events', label: 'Events & workshops', icon: 'calendar', perm: 'events.checkin' },
     ]),
     ...section('Classes', [
-      { href: '/app/courses', label: 'Courses', icon: 'list', perm: 'events.manage' },
-      { href: '/app/videos', label: 'Class videos', icon: 'play', perm: 'events.manage' },
-      { href: '/app/batches', label: 'Batches & attendance', icon: 'checklist', perm: 'events.checkin' },
+      { href: '/app/courses', label: 'Courses', icon: 'list', perm: 'events.manage', feature: 'svc.courses' },
+      { href: '/app/videos', label: 'Class videos', icon: 'play', perm: 'events.manage', feature: 'svc.class_videos' },
+      { href: '/app/batches', label: 'Batches & attendance', icon: 'checklist', perm: 'events.checkin', feature: 'svc.batches' },
     ]),
     ...section('Tests & certificates', [
-      { href: '/app/tests', label: 'Tests & assignments', icon: 'check', perm: 'events.manage' },
-      { href: '/app/certificates', label: 'Certificates', icon: 'star', perm: 'events.manage' },
+      { href: '/app/tests', label: 'Tests & assignments', icon: 'check', perm: 'events.manage', feature: 'svc.tests' },
+      { href: '/app/certificates', label: 'Certificates', icon: 'star', perm: 'events.manage', feature: 'svc.certificates' },
     ]),
   ] },
   { id: 'partners', title: 'Partners & dealers', icon: 'share', feature: 'module.partners', items: [
