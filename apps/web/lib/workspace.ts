@@ -12,6 +12,7 @@ export interface WorkspaceSettings {
   id: string;
   name: string;
   template: string | null;
+  menuHidden: string[];
   isArchived: boolean;
   canManage: boolean;
   pipelines: Pipeline[];

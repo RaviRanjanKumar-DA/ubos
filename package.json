@@ -90,6 +90,7 @@
     "verify:partners": "node scripts/verify-partners.mjs",
     "verify:tracking": "node scripts/verify-tracking.mjs",
     "verify:currency": "node scripts/verify-currency.mjs",
+    "verify:readysetup": "node scripts/verify-readysetup.mjs",
     "verify:surveys": "node scripts/verify-surveys.mjs",
     "verify:helpcentre": "node scripts/verify-helpcentre.mjs",
     "verify:certificates": "node scripts/verify-certificates.mjs",
