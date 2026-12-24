@@ -184,6 +184,8 @@ jobs:
           yarn verify:selfhost
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:surveys
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:readysetup
       - name: Website speed (Lighthouse, every public page must score 90+)
         run: |
           curl -sf http://localhost:4000/health || { node apps/api/dist/main.js & for i in $(seq 1 30); do curl -sf http://localhost:4000/health && break; sleep 1; done; }

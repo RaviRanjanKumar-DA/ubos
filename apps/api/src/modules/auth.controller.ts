@@ -281,7 +281,7 @@ export class AuthController {
     const { workspaces, sub, language } = await this.db.tenant(async (tx) => ({
       language: (await tx.user.findUnique({ where: { id: a.userId }, select: { language: true } }))?.language ?? null,
       workspaces: await tx.workspace.findMany({
-        where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true },
+        where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true, menuHidden: true },
       }),
       sub: await tx.subscription.findFirst({ include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } }),
     }));

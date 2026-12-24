@@ -145,3 +145,25 @@ export function navClosed(features: Iterable<string>, can: (perm: string) => boo
   const open = new Set(navFor(NAV, features, can).flatMap((g) => g.items.filter(isNavLink).map((i) => i.href)));
   return PAGES.filter((h) => !open.has(h));
 }
+
+// ── A shorter menu per business line (8.10). Only the menu: rights and links stay as they are. ──
+/** Pages that fit some businesses and not others. Everything else always stays in the menu. */
+export const BUSINESS_PAGES = [
+  '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/incentives', '/app/my-incentives',
+  '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/certificates', '/app/partners',
+  '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
+];
+/** Pages that can never be put away: without them a person could not find the way back. */
+export const MENU_ALWAYS = ['/app/dashboard', '/app/leads', '/app/setup', '/app/workspaces', '/app/billing', '/app/users', '/app/roles'];
+/** Keeps only real menu pages that may be put away. */
+export const cleanHidden = (hrefs: string[]) => [...new Set(hrefs)].filter((h) => PAGES.includes(h) && !MENU_ALWAYS.includes(h));
+/** With "All business lines" open, a page is put away only when every line puts it away. */
+export function hiddenFor(lines: { id: string; menuHidden?: string[] }[], current: string | null): string[] {
+  const now = current ? lines.filter((l) => l.id === current) : lines;
+  return now.length ? (now[0].menuHidden ?? []).filter((h) => now.every((l) => l.menuHidden?.includes(h))) : [];
+}
+/** The menu without the pages put away (the open page always stays), and how many were left out. */
+export function shorterNav(nav: NavGroup[], hidden: string[], active?: string): { nav: NavGroup[]; left: number } {
+  const away = (i: NavLink | NavSoon) => isNavLink(i) && i.href !== active && hidden.includes(i.href);
+  return { nav: nav.map((g) => ({ ...g, items: g.items.filter((i) => !away(i)) })).filter((g) => g.items.length), left: nav.reduce((n, g) => n + g.items.filter(away).length, 0) };
+}

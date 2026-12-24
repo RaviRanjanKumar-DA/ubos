@@ -11,14 +11,17 @@ import { FieldsSettings } from '@/components/FieldsSettings';
 import { OptionList } from '@/components/OptionList';
 import { CustomActions } from '@/components/CustomActions';
 import { AssignmentEditor } from '@/components/AssignmentEditor';
+import { ReadySetup } from '@/components/workspace/ReadySetup';
+import { MenuPages } from '@/components/workspace/MenuPages';
+import { t } from '@/lib/i18n';
 import { CallScripts, LabelsSettings } from '@/components/LabelsScripts';
 import type { WorkspaceSettings } from '@/lib/workspace';
 
-type Tab = 'stages' | 'fields' | 'feedback' | 'lists' | 'labels' | 'actions' | 'scripts' | 'assignment' | 'general';
+type Tab = 'stages' | 'fields' | 'feedback' | 'lists' | 'labels' | 'actions' | 'scripts' | 'assignment' | 'ready' | 'menu' | 'general';
 type Msg = { type: 'error' | 'notice'; text: string } | null;
 const TABS: [Tab, string][] = [
   ['stages', 'Lead stages'], ['fields', 'Fields'], ['feedback', 'Status & call feedback'], ['lists', 'Sources & lost reasons'],
-  ['labels', 'Labels'], ['actions', 'Custom actions'], ['scripts', 'Call scripts'], ['assignment', 'Lead assignment'], ['general', 'General'],
+  ['labels', 'Labels'], ['actions', 'Custom actions'], ['scripts', 'Call scripts'], ['assignment', 'Lead assignment'], ['ready', 'Ready setup'], ['menu', 'Menu'], ['general', 'General'],
 ];
 
 export default function WorkspaceSettingsPage() {
@@ -32,8 +35,8 @@ export default function WorkspaceSettingsPage() {
   useEffect(() => { load(); }, [load]);
   // Deep links such as ?tab=fields (used by the Setup Guide).
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get('tab');
-    if (t && TABS.some(([k]) => k === t)) setTab(t as Tab);
+    const q = new URLSearchParams(window.location.search).get('tab');
+    if (q && TABS.some(([k]) => k === q)) setTab(q as Tab);
   }, []);
 
   /** Runs a save, shows the result, reloads. */
@@ -49,6 +52,8 @@ export default function WorkspaceSettingsPage() {
       return false;
     }
   };
+  /** Shows the saved change here and in the side menu. */
+  const again = async () => { await load(); window.dispatchEvent(new Event('ubos:workspaces-changed')); };
   const call = (path: string, method: string, body?: unknown) => api(path, { method, body, workspace: id });
 
   if (!data) return msg ? <div className="error">{msg.text}</div> : <div className="muted">Loading…</div>;
@@ -65,10 +70,10 @@ export default function WorkspaceSettingsPage() {
         </div>
       </div>
       <div className="row" style={{ gap: 2, marginBottom: 14, borderBottom: '1px solid var(--line)', flexWrap: 'nowrap', overflowX: 'auto' }}>
-        {TABS.map(([k, label]) => (
+        {TABS.filter(([k]) => isOrgAdmin || !['ready', 'menu'].includes(k)).map(([k, label]) => (
           <button key={k} onClick={() => { setTab(k); setMsg(null); }} className="btn ghost"
             style={{ borderRadius: 0, whiteSpace: 'nowrap', borderBottom: tab === k ? '2px solid var(--brand)' : '2px solid transparent', color: tab === k ? 'var(--brand)' : undefined }}>
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -111,6 +116,8 @@ export default function WorkspaceSettingsPage() {
       {tab === 'labels' && <LabelsSettings ws={data} readOnly={ro} isOrgAdmin={isOrgAdmin} />}
       {tab === 'scripts' && <CallScripts ws={data} readOnly={ro} />}
       {tab === 'assignment' && <AssignmentEditor ws={data} readOnly={ro} act={act} />}
+      {tab === 'ready' && isOrgAdmin && <ReadySetup workspaceId={id} onAdded={again} />}
+      {tab === 'menu' && isOrgAdmin && <MenuPages key={data.menuHidden.join()} workspaceId={id} hidden={data.menuHidden} onSaved={again} />}
       {tab === 'general' && (
         <div className="card" style={{ maxWidth: 520 }}>
           <h2>General</h2>

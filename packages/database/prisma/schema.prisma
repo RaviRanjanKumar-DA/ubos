@@ -247,6 +247,7 @@ model Workspace {
   valueFieldKey       String? // a number / amount lead field holding the deal value (for pipeline value and forecasts)
   quoteMaxDiscountPct Int               @default(10) // a quote with more discount than this needs approval
   quoteTerms          String? // default terms printed on quotes
+  menuHidden          String[]          @default([]) // menu pages this business line puts away (8.10); they still open by link and search
   pipelines           Pipeline[]
   leads               Lead[]
   packages            Package[]

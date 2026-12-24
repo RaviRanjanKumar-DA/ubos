@@ -102,6 +102,7 @@ import { ServicesRoutes } from './modules/business/services.controller';
 import { SetupPartnerRoutes } from './modules/business/setup-partner.controller';
 import { SetupPartnersAdminRoutes } from './platform/setup-partners.controller';
 import { BrandKitRoutes } from './modules/brand/brand-kit.controller';
+import { ReadySetupRoutes } from './modules/ready-setup.controller';
 import { SetupGuideRoutes } from './modules/setup-guide.controller';
 import { PublicHelpRoutes } from './modules/support/help-centre.controller';
 import { KbRoutes } from './modules/support/kb.controller';
@@ -186,6 +187,7 @@ export const expressRoutes = [
   CustomersRoutes,
   LeadImportRoutes,
   SetupGuideRoutes,
+  ReadySetupRoutes,
   AnalyticsRoutes,
   LabelsScriptsRoutes,
   ViewsTasksRoutes,

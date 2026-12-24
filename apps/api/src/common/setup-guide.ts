@@ -11,7 +11,7 @@ interface Ctx { db: Db; tenantId: string; workspaceId: string | null; audit: (pr
 const WS = (tab: string) => (c: { workspaceId: string | null }) => (c.workspaceId ? `/app/workspaces/${c.workspaceId}?tab=${tab}` : '/app/workspaces');
 const hrefs: Record<string, (c: { workspaceId: string | null }) => string> = {
   lead_fields: WS('fields'), lead_stages: WS('stages'), call_feedback: WS('feedback'), custom_actions: WS('actions'),
-  sop_forms: WS('stages'), assignment_rules: WS('assignment'), lead_reports: WS('fields'), labels: WS('labels'),
+  sop_forms: WS('stages'), assignment_rules: WS('assignment'), lead_reports: WS('fields'), labels: WS('labels'), ready_setup: WS('ready'),
 };
 
 /**
@@ -42,6 +42,7 @@ export const GUIDES: GuideDef[] = [
       },
       {
         id: 'customise', title: 'Customise for your business', hint: 'Make UBOS sound and behave the way your team already works.', tone: '#fbe0cf', steps: [
+          { id: 'ready_setup', title: 'Add the ready setup for your kind of business', level: 'basic', done: async (c) => (await c.audit('workspace.ready_setup')) || (await c.db.workspace.count({ where: { tenantId: c.tenantId, NOT: { menuHidden: { isEmpty: true } } } })) > 0 },
           { id: 'call_feedback', title: 'Configure call feedback and lead statuses', level: 'basic', done: async (c) => (await c.audit('workspace.call_disposition')) || (await c.audit('workspace.lead_status')) },
           { id: 'custom_actions', title: 'Configure custom actions', level: 'basic', done: async (c) => (await c.db.customAction.count({ where: { tenantId: c.tenantId } })) > 0 },
           { id: 'sop_forms', title: 'Add stage rules (required details before a stage)', level: 'advanced', done: async (c) => (await c.db.leadStage.count({ where: { tenantId: c.tenantId, requiredFieldKeys: { isEmpty: false } } })) > 0 },
