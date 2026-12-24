@@ -52,6 +52,7 @@ export const hiRecordings: Record<string, string> = {
   'The registration page and the ticket say that the class is recorded.': 'Registration पेज और ticket पर लिखा रहेगा कि क्लास record होती है।',
   'Shorter than 2 minutes': '2 मिनट से छोटी है',
   'This recording is no longer on Zoom': 'यह recording अब Zoom पर नहीं है',
+  'The file address is not a Zoom address': 'फ़ाइल का पता Zoom का नहीं है',
   'The recording is larger than 2 GB. Download it from Zoom, make it smaller and add it by hand.': 'Recording 2 GB से बड़ी है। Zoom से download करके छोटी करें और हाथ से जोड़ें।',
   'The server has no space left for this video': 'इस वीडियो के लिए server पर जगह नहीं बची',
   'Zoom is switched off in Integrations': 'Integrations में Zoom बंद है',
