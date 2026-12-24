@@ -77,6 +77,7 @@
     "verify:marketing": "node scripts/verify-marketing.mjs",
     "verify:roi": "node scripts/verify-roi.mjs",
     "verify:reviews": "node scripts/verify-reviews.mjs",
+    "verify:recruitment": "node scripts/verify-recruitment.mjs",
     "verify:social": "node scripts/verify-social.mjs",
     "verify:ivr": "node scripts/verify-ivr.mjs",
     "verify:ai": "node scripts/verify-ai.mjs",

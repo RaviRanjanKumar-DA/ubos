@@ -57,6 +57,7 @@ export const PERMISSIONS = {
   'hr.attendance.manage': 'Correct attendance, set shifts and holidays',
   'hr.leave.approve': 'Approve leave and attendance corrections',
   'hr.leave.manage': 'Set leave types, adjust balances and record leave for others',
+  'hr.recruit.manage': 'Hiring: job openings, candidates, interviews and offer letters (with pay)',
   'payroll.view': 'See payroll runs, payslips and the salary register of everyone',
   'payroll.manage': 'Set salary structures, payroll settings and one-off pay; prepare payroll runs',
   'payroll.approve': 'Approve a payroll run someone else prepared, download the bank transfer file, mark it paid',
@@ -207,6 +208,7 @@ export const FEATURES = {
   'svc.courier': 'Courier booking & tracking',
   'svc.social': 'Social media post calendar',
   'svc.reviews': 'Google reviews: asking and replying',
+  'svc.recruitment': 'Hiring: job page, candidates, interviews & offer letters',
   'svc.whatsapp_shop': 'WhatsApp shop: catalogue, orders & payment in the chat',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
@@ -261,6 +263,7 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'hr.attendance.manage': 'svc.hr_attendance',
   'hr.leave.approve': 'svc.hr_attendance',
   'hr.leave.manage': 'svc.hr_attendance',
+  'hr.recruit.manage': 'svc.recruitment',
   'payroll.view': 'svc.hr_payroll',
   'payroll.manage': 'svc.hr_payroll',
   'payroll.approve': 'svc.hr_payroll',
@@ -536,6 +539,6 @@ export const ROLE_PRESETS: (RoleTemplate & { hint: string })[] = [
   },
   {
     name: 'HR', hint: 'Employees, attendance, leave, assets and payroll only.',
-    grants: grants('ORGANIZATION', ['hr.employee.view', 'hr.employee.manage', 'hr.sensitive.view', 'hr.asset.manage', 'hr.attendance.view', 'hr.attendance.manage', 'hr.leave.approve', 'hr.leave.manage', 'payroll.view', 'payroll.manage']),
+    grants: grants('ORGANIZATION', ['hr.employee.view', 'hr.employee.manage', 'hr.sensitive.view', 'hr.asset.manage', 'hr.attendance.view', 'hr.attendance.manage', 'hr.leave.approve', 'hr.leave.manage', 'hr.recruit.manage', 'payroll.view', 'payroll.manage']),
   },
 ];

@@ -6910,3 +6910,153 @@ model GoogleReview {
   @@unique([tenantId, workspaceId, reviewId])
   @@index([tenantId, workspaceId, writtenAt])
 }
+
+/// Hiring (8.28). Belongs to the whole organization, like the employees.
+model RecruitSetting {
+  id         String   @id @default(uuid())
+  tenantId   String   @unique
+  about      String? // shown above the jobs on the public page
+  keepMonths Int      @default(12) // people who were not hired are erased after this long
+  offerText  String? // own offer letter with {{fields}}; empty = the ready one
+  updatedAt  DateTime @updatedAt
+}
+
+model JobOpening {
+  id             String         @id @default(uuid())
+  tenantId       String
+  slug           String
+  title          String
+  description    String
+  departmentId   String?
+  employmentType String         @default("full_time") // full_time | part_time | contract | intern
+  place          String         @default("office") // office | hybrid | home | field
+  city           String?
+  openings       Int            @default(1)
+  yearsMin       Int?
+  yearsMax       Int?
+  skills         String[]       @default([])
+  payMinPaise    Int?
+  payMaxPaise    Int?
+  payPer         String         @default("month") // month | year
+  showPay        Boolean        @default(true)
+  questions      Json           @default("[]") // JobQuestion[]
+  status         String         @default("draft") // draft | open | closed
+  publishedAt    DateTime?
+  closesOn       String? // YYYY-MM-DD in India, last day to apply
+  createdById    String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  candidates     JobCandidate[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, status])
+}
+
+/// One person for one job. Erased with everything below after RecruitSetting.keepMonths.
+model JobCandidate {
+  id            String         @id @default(uuid())
+  tenantId      String
+  jobId         String
+  job           JobOpening     @relation(fields: [jobId], references: [id])
+  name          String
+  mobile        String
+  email         String?
+  city          String?
+  years         Float?
+  payNow        String?
+  payWanted     String?
+  noticeDays    Int?
+  message       String?
+  answers       Json           @default("[]") // [{label, value}] as asked at the time
+  source        String         @default("page") // page | manual | referral
+  stage         String         @default("applied") // CANDIDATE_STAGES
+  stageAt       DateTime       @default(now())
+  reason        String? // why not selected; never shown to the candidate
+  resumeKey     String?
+  resumeName    String?
+  resumeType    String?
+  uploadHash    String?        @unique // lets the applicant add the résumé once, right after applying
+  uploadUntil   DateTime?
+  consentAt     DateTime?
+  employeeId    String?
+  createdAt     DateTime       @default(now())
+  notes         JobNote[]
+  interviews    JobInterview[]
+  offers        JobOffer[]
+
+  @@unique([tenantId, jobId, mobile])
+  @@index([tenantId, stage, stageAt])
+}
+
+model JobNote {
+  id          String       @id @default(uuid())
+  tenantId    String
+  candidateId String
+  candidate   JobCandidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  kind        String       @default("note") // note | event
+  text        String
+  userId      String?
+  createdAt   DateTime     @default(now())
+
+  @@index([tenantId, candidateId, createdAt])
+}
+
+model JobInterview {
+  id             String          @id @default(uuid())
+  tenantId       String
+  candidateId    String
+  candidate      JobCandidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  startsAt       DateTime
+  minutes        Int             @default(30)
+  mode           String // video | phone | office
+  place          String? // address or video link
+  interviewerIds String[]        @default([])
+  taskIds        String[]        @default([]) // the interviewers' calendar entries
+  status         String          @default("planned") // planned | done | no_show | cancelled
+  changes        Int             @default(0)
+  createdById    String
+  createdAt      DateTime        @default(now())
+  feedback       JobFeedback[]
+
+  @@index([tenantId, candidateId])
+  @@index([tenantId, status, startsAt])
+}
+
+model JobFeedback {
+  id          String       @id @default(uuid())
+  tenantId    String
+  interviewId String
+  interview   JobInterview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  userId      String
+  rating      Int // 1-5
+  advice      String // yes | unsure | no
+  text        String?
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([interviewId, userId])
+  @@index([tenantId, interviewId])
+}
+
+model JobOffer {
+  id            String       @id @default(uuid())
+  tenantId      String
+  candidateId   String
+  candidate     JobCandidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  designation   String
+  ctcPaise      Int // per year
+  joiningOn     String // YYYY-MM-DD
+  validUntil    String // YYYY-MM-DD
+  letter        String // frozen when sent
+  status        String       @default("draft") // draft | sent | accepted | declined | withdrawn
+  tokenHash     String?      @unique
+  sentAt        DateTime?
+  viewedAt      DateTime?
+  answeredAt    DateTime?
+  acceptedName  String?
+  acceptedIp    String?
+  declineReason String?
+  createdById   String
+  createdAt     DateTime     @default(now())
+
+  @@index([tenantId, candidateId])
+}

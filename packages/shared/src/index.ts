@@ -93,3 +93,4 @@ export * from './courier';
 export * from './whatsapp-shop';
 export * from './social-posts';
 export * from './google-reviews';
+export * from './recruitment';

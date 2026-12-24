@@ -132,6 +132,10 @@ export const NAV: NavGroup[] = [
       { href: '/app/hr/leave', label: 'Leave', icon: 'checklist', perm: 'hr.leave.approve' },
       { href: '/app/hr/assets', label: 'Assets', icon: 'tag', perm: 'hr.asset.manage' },
     ]),
+    ...section('Hiring', [
+      { href: '/app/recruitment', label: 'Hiring', icon: 'leads', perm: 'hr.recruit.manage', feature: 'svc.recruitment' },
+      { href: '/app/recruitment/interviews', label: 'My interviews', icon: 'chat', perm: '', feature: 'svc.recruitment' },
+    ]),
     ...section('Salaries', [
       { href: '/app/payroll', label: 'Payroll', icon: 'finance', perm: 'payroll.view' },
     ]),

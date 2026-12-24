@@ -82,6 +82,10 @@ import { CampaignTrackingRoutes } from './modules/marketing/tracking.controller'
 import { PublicTrackingRoutes, WebsiteTrackingRoutes } from './modules/marketing/visitors.controller';
 import { AppsRoutes } from './modules/marketplace/apps.controller';
 import { AppBuilderRoutes } from './modules/marketplace/builder.controller';
+import { InterviewRoutes } from './modules/recruitment/interviews.controller';
+import { OfferRoutes } from './modules/recruitment/offers.controller';
+import { PublicJobRoutes, PublicOfferRoutes } from './modules/recruitment/public-jobs.controller';
+import { RecruitRoutes } from './modules/recruitment/recruit.controller';
 import { AppReviewRoutes } from './modules/marketplace/review.controller';
 import { AiConnectionsRoutes } from './modules/mcp/ai-connections.controller';
 import { ExtensionRoutes, ExtensionSettingsRoutes } from './modules/mcp/extension.controller';
@@ -291,6 +295,11 @@ export const expressRoutes = [
   SocialPhotoRoutes,
   ReviewsRoutes,
   PublicReviewRoutes,
+  RecruitRoutes,
+  InterviewRoutes,
+  OfferRoutes,
+  PublicJobRoutes,
+  PublicOfferRoutes,
   CatalogueFeedRoutes,
   ProjectsRoutes,
   PayrollRoutes,
