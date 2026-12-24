@@ -125,8 +125,6 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:managedcalling
           yarn tsx packages/database/prisma/seed.ts
-          yarn verify:mobilecrm
-          yarn tsx packages/database/prisma/seed.ts
           yarn verify:walogin
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:whatsapp
@@ -170,6 +168,9 @@ jobs:
           yarn verify:sitestats
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:sitefeatures
+          yarn tsx packages/database/prisma/seed.ts
+          # At least a minute away from the other scripts that pair phones: this one pairs 8, and the API allows 10 a minute.
+          yarn verify:mobilecrm
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:abtests
           yarn tsx packages/database/prisma/seed.ts

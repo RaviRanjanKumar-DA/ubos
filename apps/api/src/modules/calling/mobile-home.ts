@@ -1,22 +1,26 @@
 import type { Prisma, Tx } from '@ubos/database';
-import type { PermissionKey } from '@ubos/shared';
+import { isClassDay, MEMBERSHIP_LIVE, type PermissionKey } from '@ubos/shared';
 import { auth } from '../../common/context';
 import type { DbService } from '../../common/db.service';
 import { Logger } from '../../common/logger';
 import { scopeFilter, ticketScope } from '../../common/scope';
+import { timetable, today as classDay } from '../batches/batch-core';
 import { InvoicesController } from '../finance/invoices.controller';
 import { reach } from '../hr/hr.controller';
 import { projectScope } from '../projects/projects.controller';
+import { SupportCallsController } from '../support/support-calls.controller';
+import { surveyScope } from '../surveys/surveys.controller';
 import { istDayStart } from './mobile-crm';
 
 /**
- * Home of the phone app, by department: what waits in sales, accounts, dispatch, help desk, projects and HR. Every
- * card needs its own permission and counts only what that permission reaches, so accounts never sees sales and the
+ * Home of the phone app, by department: what waits in sales, accounts, online sales, dispatch, help desk, customer feedback,
+ * classes, projects and HR. Every card needs its own permission and counts only what that permission reaches, so accounts never sees sales and the
  * other way round. The app draws what it gets and knows no departments itself.
  */
 type Tone = 'good' | 'warn' | 'bad' | null;
 interface Tile { label: string; value: string; tone: Tone }
-interface Line { title: string; sub: string | null; right: string | null; tone: Tone; href: string }
+/** `workspaceId`: for pages that open only inside their own business line. */
+interface Line { title: string; sub: string | null; right: string | null; tone: Tone; href: string; workspaceId?: string }
 export interface HomeCard { id: string; title: string; href: string; icon: string; tiles: Tile[]; rowsTitle: string | null; rows: Line[] }
 
 const log = new Logger('MobileHome');
@@ -113,6 +117,80 @@ async function tickets(tx: Tx): Promise<HomeCard> {
   };
 }
 
+/** Which of these leads the person's invoice right reaches: members and checkout orders follow it. */
+async function reachedLeads(tx: Tx, ids: string[]) {
+  return new Set((await tx.lead.findMany({ where: { AND: [{ id: { in: [...new Set(ids)] } }, await scopeFilter(tx, 'finance.invoice.view')] }, select: { id: true } })).map((l) => l.id));
+}
+
+/** Memberships and checkout pages. Nothing until the first member or order. */
+async function online(tx: Tx): Promise<HomeCard | null> {
+  const where = { workspaceId: { in: lines() } };
+  const [allMembers, allOrders] = await Promise.all([
+    tx.membership.findMany({ where: { ...where, status: { in: MEMBERSHIP_LIVE } }, orderBy: { failedAt: 'asc' }, select: { id: true, leadId: true, customerId: true, status: true, pricePaise: true, failedAt: true, workspaceId: true, plan: { select: { name: true } } } }),
+    tx.checkoutOrder.findMany({ where: { ...where, status: { not: 'replaced' }, createdAt: { gte: monthStart() } }, select: { leadId: true, status: true, paidPaise: true, payExpiresAt: true } }),
+  ]);
+  const reached = await reachedLeads(tx, [...allMembers, ...allOrders].map((x) => x.leadId));
+  const members = allMembers.filter((m) => reached.has(m.leadId)), orders = allOrders.filter((o) => reached.has(o.leadId));
+  if (!members.length && !orders.length) return null;
+  const now = new Date();
+  const failing = members.filter((m) => m.status === 'pending' || m.status === 'halted');
+  const left = orders.filter((o) => o.status === 'pending' && !(o.payExpiresAt && o.payExpiresAt > now)).length;
+  const first = failing.slice(0, ROWS);
+  const names = new Map((await tx.customer.findMany({ where: { id: { in: first.map((m) => m.customerId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+  return {
+    id: 'online', title: 'Online sales', href: members.length ? '/app/memberships' : '/app/checkout', icon: 'star',
+    tiles: [tile('Members', members.length), bad('Payments failing', failing.length), tile('Sold online this month', shortRupees(orders.reduce((n, o) => n + (o.status === 'paid' ? o.paidPaise : 0), 0)), 'good'), tile('Left without paying', left, left ? 'warn' : null)],
+    rowsTitle: 'Membership payments to fix',
+    rows: first.map((m) => ({ title: names.get(m.customerId) ?? 'Customer', sub: [m.plan.name, m.failedAt ? `failed ${day(m.failedAt)}` : null].filter(Boolean).join(' · '), right: shortRupees(m.pricePaise), tone: 'bad', href: '/app/memberships', workspaceId: m.workspaceId })),
+  };
+}
+
+/** Support calls without a ticket, and low ratings nobody has followed up. Nothing until there is a call or an answer. */
+async function feedback(db: DbService): Promise<HomeCard | null> {
+  const calls = auth().features.has('module.followups') ? await new SupportCallsController(db).list({ view: 'waiting' }) : null;
+  return db.tenant(async (tx) => {
+    const answered: Prisma.SurveyResponseWhereInput = { AND: [await surveyScope(tx), { status: 'answered' }] };
+    const low: Prisma.SurveyResponseWhereInput = { AND: [answered, { isLow: true, handledAt: null }] };
+    const [stars, lowN, rows] = await Promise.all([
+      tx.surveyResponse.aggregate({ where: { AND: [answered, { answeredAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }] }, _avg: { rating: true } }),
+      tx.surveyResponse.count({ where: low }),
+      tx.surveyResponse.findMany({ where: low, orderBy: { answeredAt: 'asc' }, take: ROWS, select: { rating: true, comment: true, contactName: true, surveyId: true, workspaceId: true, customer: { select: { name: true } } } }),
+    ]);
+    if (!calls?.counts.all && stars._avg.rating === null && !lowN) return null;
+    const waiting: Line[] = (calls?.rows ?? []).slice(0, ROWS - rows.length).map((c) => ({ title: c.customerName, sub: c.answered ? 'Call without a ticket' : 'Missed call', right: day(c.startedAt), tone: c.answered ? null : 'bad', href: '/app/support-calls' }));
+    return {
+      id: 'feedback', title: 'Calls & ratings', href: lowN || !calls?.counts.all ? '/app/surveys' : '/app/support-calls', icon: 'star',
+      tiles: [
+        ...(calls ? [tile('Calls without a ticket', calls.counts.waiting, calls.counts.waiting ? 'warn' : null), bad('Missed support calls', calls.counts.missed)] : []),
+        bad('Low ratings to follow up', lowN), tile('Average rating', stars._avg.rating === null ? '–' : `${stars._avg.rating.toFixed(1)} of 5`),
+      ],
+      rowsTitle: 'Get back to them',
+      rows: [...rows.map((r): Line => ({ title: r.customer?.name ?? r.contactName ?? 'Someone', sub: r.comment || 'Low rating', right: `${r.rating} of 5`, tone: 'bad', href: `/app/surveys/${r.surveyId}`, workspaceId: r.workspaceId })), ...waiting],
+    };
+  });
+}
+
+const clock = (t: string) => { const h = Number(t.slice(0, 2)); return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? 'am' : 'pm'}`; };
+
+/** Today's classes. A teacher sees only their own batches, as on the website. Nothing until there is a batch. */
+async function classes(tx: Tx): Promise<HomeCard | null> {
+  const now = classDay(), date = new Date(`${now}T00:00:00Z`);
+  const batches = await tx.batch.findMany({
+    where: { workspaceId: { in: lines() }, isArchived: false, ...(can('events.manage') ? {} : { teacherId: auth().userId }) }, take: 500,
+    include: { package: { select: { name: true } }, _count: { select: { students: { where: { leftOn: null } } } }, classes: { where: { date }, select: { held: true, marks: { select: { mark: true } } } } },
+  });
+  if (!batches.length) return null;
+  const today = batches.filter((b) => isClassDay(timetable(b), now) || b.classes.length).sort((x, y) => x.classes.length - y.classes.length || (x.startTime ?? '99').localeCompare(y.startTime ?? '99'));
+  const toTake = today.filter((b) => !b.classes.length).length;
+  const marks = today.flatMap((b) => b.classes.filter((c) => c.held).flatMap((c) => c.marks.map((m) => m.mark)));
+  return {
+    id: 'events', title: 'Classes', href: '/app/batches', icon: 'calendar',
+    tiles: [tile('Classes today', today.length), tile('Attendance to take', toTake, toTake ? 'warn' : null), tile('Present today', marks.length ? `${marks.filter((m) => m === 'present' || m === 'late').length}/${marks.length}` : '–'), tile('Students', batches.reduce((n, b) => n + b._count.students, 0))],
+    rowsTitle: "Today's classes",
+    rows: today.slice(0, ROWS).map((b) => ({ title: b.name, sub: [b.package.name, b.room].filter(Boolean).join(' · '), right: b.classes.length ? (b.classes[0].held ? 'Taken' : 'No class') : b.startTime ? clock(b.startTime) : 'Today', tone: b.classes.length ? 'good' : null, href: `/app/batches/${b.id}`, workspaceId: b.workspaceId })),
+  };
+}
+
 async function projects(tx: Tx): Promise<HomeCard> {
   const scope = await projectScope(tx, 'project.view');
   const live: Prisma.ProjectWhereInput = { AND: [scope, { status: { in: ['planning', 'active'] } }] };
@@ -164,11 +242,14 @@ export async function homeCards(db: DbService) {
   const a = auth();
   // Somebody who sells their own leads has the sales Home; the other departments they may open are in the menu.
   const seller = can('crm.lead.update') && a.permissions['crm.lead.view'] === 'OWN';
-  const wanted: [boolean, () => Promise<HomeCard>][] = [
+  const wanted: [boolean, () => Promise<HomeCard | null>][] = [
     [can('dashboard.view') && can('crm.lead.view') && a.permissions['crm.lead.view'] !== 'OWN', () => db.tenant(team)],
     [can('finance.invoice.view') && !seller, () => finance(db)],
+    [can('finance.invoice.view') && !seller && a.features.has('svc.invoices'), () => db.tenant(online)],
     [can('crm.order.view') && !seller, () => db.tenant(orders)],
     [can('support.ticket.view') && !seller, () => db.tenant(tickets)],
+    [can('support.ticket.view') && !seller, () => feedback(db)],
+    [can('events.checkin'), () => db.tenant(classes)],
     [can('project.view') && !seller, () => db.tenant(projects)],
     [can('hr.attendance.view'), () => db.tenant(people)],
   ];
@@ -176,7 +257,7 @@ export async function homeCards(db: DbService) {
   for (const [on, make] of wanted) {
     if (!on) continue;
     // One card that cannot be counted must not take the others with it.
-    try { cards.push(await make()); } catch (e) { log.error(e instanceof Error ? e.message : e); }
+    try { const card = await make(); if (card) cards.push(card); } catch (e) { log.error(e instanceof Error ? e.message : e); }
   }
   return { cards, attendance: a.features.has('svc.hr_attendance') ? await db.tenant(attendance) : null };
 }

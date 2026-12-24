@@ -22,7 +22,7 @@ Google's Material icons (Apache 2.0).
 | Outcome sheet | After every call with a customer: outcome, remark, optional stage change, next follow-up |
 | Follow-ups | Overdue, today and tomorrow, with tasks; call, mark done (and plan the next one), or dial all that are due |
 | Calls | My calls of the last 7 days from every channel, and calls still waiting to sync |
-| Menu | Every page of the website this person's role and licence open, by group; business line switch; search. Press and hold a feature to put it on Home |
+| Menu | Every page of the website this person's role and licence open, as modules with sections, one open at a time as on the website; pages a business line put away are behind "Show all pages"; business line switch; search. Press and hold a feature to put it on Home |
 | Settings (from the menu) | Message templates, auto-dialer pause, sync now, permissions, notification settings, log out |
 | Search, Notifications | One search over leads, customers and features; the same list as the bell on the website |
 
@@ -35,7 +35,7 @@ app then drops the old data and reloads the menu.
 | Person | Bar at the bottom | Home |
 |---|---|---|
 | Works with leads | Leads, Follow-ups, Home, Calls, Menu | Calling and follow-ups; managers also get a card per department they may see |
-| No access to leads (accounts, operations, support, HR…) | Their two main pages, Tasks, Home, Menu | The numbers of their department, what to do first, their tasks |
+| No access to leads (accounts, operations, support, HR…) | Their two main pages, Tasks, Home, Menu | The numbers of their department (sales, accounts, orders, tickets, support calls and ratings, projects, people, classes, online sales), what to do first, their tasks |
 
 Without leads the app reads no call history, asks for no call permissions and has no dialer, follow-ups or message
 templates. Search and notifications leave out closed pages as well. Ready-made roles (Sales Executive, Accounts, Operations, Support,
@@ -47,7 +47,7 @@ The menu comes from UBOS (`GET /mobile/v1/menu`, the same list as the website's 
 page added to the website shows up in the app without a new version. A tapped feature opens in `WebActivity`, signed in:
 `POST /mobile/v1/web-session` gives the paired phone one website session (`docs/SECURITY.md`), and the page opens through
 `/login/callback?to=…`. The website sees `UBOS-Android/` in the browser's name and leaves out its own menu and top bar.
-Files are saved to Downloads, *Print* opens Android's print screen (also "Save as PDF"), camera, microphone and place are asked for
+Class videos and recordings play on the full screen, a picture field offers the camera or a file, files are saved to Downloads, *Print* opens Android's print screen (also "Save as PDF"), camera, microphone and place are asked for
 only when a page needs them, and links to other sites open in the browser.
 
 Without a connection the app shows what the last sync brought, says so on top, and still calls; calls and outcomes wait on

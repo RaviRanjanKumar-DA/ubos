@@ -68,11 +68,11 @@ class SearchActivity : Activity() {
     private fun draw() {
         val q = search.value
         box.removeAllViews()
-        val pages = menu?.pages.orEmpty().filter { q.isEmpty() || it.label.contains(q, true) }.take(if (q.isEmpty()) 8 else SHOWN)
+        val pages = menu?.pages.orEmpty().filter { q.isEmpty() || it.label.contains(q, true) || it.section?.contains(q, true) == true || menu?.moduleOf(it)?.contains(q, true) == true }.sortedByDescending { it.label.contains(q, true) }.take(if (q.isEmpty()) 8 else SHOWN)
         val l = leads.orEmpty(); val c = customers.orEmpty()
         group("Leads", l.map { x -> line(avatar(x.optString("name"), 40), x.optString("name"), listOfNotNull(x.str("phoneDisplay"), x.str("stage")).joinToString(" · ")) { startActivity(Intent(this, LeadActivity::class.java).putExtra("id", x.getString("id"))) } })
         group("Customers", c.map { x -> line(avatar(x.optString("name"), 40), x.optString("name"), listOfNotNull(x.str("code"), x.str("mobile")).joinToString(" · ")) { WebActivity.open(this, "/app/customers/${x.getString("id")}", x.optString("name")) } })
-        group(if (q.isEmpty()) "Features" else "Features found", pages.map { p -> line(icon(Look.icon(p), Look.colour(p.group)), p.label, "") { WebActivity.open(this, p.href, p.label) } })
+        group(if (q.isEmpty()) "Features" else "Features found", pages.map { p -> line(icon(Look.icon(p), Look.colour(p.group)), p.label, menu?.moduleOf(p).orEmpty()) { WebActivity.open(this, p.href, p.label) } })
         val searching = q.length >= 2 && (leads == null || customers == null)
         if (searching) box.addView(gapped(label("Searching…", 14f, Ui.muted), 20))
         else if (failed != null && l.isEmpty()) box.addView(empty(R.drawable.ic_cloud_off, "Search did not work", failed!!, "Try again") { failed = null; leads = null; customers = null; ask(q) })
