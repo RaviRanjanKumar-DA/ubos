@@ -6,6 +6,7 @@ import { DIALER_AGENT_STATUS, DIALER_LIMITS, LIVE_TENANT_STATUSES, abandonPct, a
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, contextStore, ctx, tenantId, type TenantInfo } from '../../common/context';
+import { licensed } from '../../common/auth-for';
 import { parse } from '../../common/errors';
 import { isDevMode } from '../../common/env';
 import { scopeFilter } from '../../common/scope';
@@ -199,6 +200,7 @@ export class DialerService {
 
   private async dialFor(t: TenantInfo, campaignId: string) {
     if (await isSandbox(this.db.platform, t.id)) return;
+    if (!(await licensed(this.db, 'module.followups'))) return;
     const plan = await this.db.tenant(async (tx) => {
       const [c, s] = await Promise.all([tx.callCampaign.findUnique({ where: { id: campaignId } }), tx.dialerSetting.findFirst()]);
       if (!c || c.mode !== 'predictive' || c.status !== 'active' || c.isArchived || !s?.isEnabled || !s.url || !s.keyEnc || !open(c)) return null;

@@ -1,8 +1,9 @@
 import { RazorpayWebhooks } from './finance/payment-links';
 import { checkHuman } from '../common/bot-guard';
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../http/exceptions';
-import { timingSafeEqual } from 'crypto';
+import { sameHash } from '../auth/crypto';
 import { z } from 'zod';
+import { licensed } from '../common/auth-for';
 import { DUPLICATE_MODES, normalizeMobile, type ApiScope, type DuplicateMode, LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { linkVisitor } from '../common/tracking';
@@ -20,7 +21,7 @@ import { controller, header, param, query } from '../http/router';
 const CATALOGUE_NAMES: Record<string, string> = {}; // filled by IntegrationsController at startup (display names for "via")
 export const registerIntegrationNames = (names: Record<string, string>) => Object.assign(CATALOGUE_NAMES, names);
 
-const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const safeEq = sameHash;
 const pickHeaders = (h: Record<string, unknown>) => Object.fromEntries(['content-type', 'user-agent', 'x-forwarded-for', 'idempotency-key'].filter((k) => h[k]).map((k) => [k, String(h[k]).slice(0, 200)]));
 
 /**
@@ -226,7 +227,7 @@ export class PublicApiController {
       if (k.workspaceId && q.workspaceId && q.workspaceId !== k.workspaceId) throw new ForbiddenException({ code: 'WORKSPACE_FORBIDDEN', message: 'This key is limited to another business line' });
       const ws = k.workspaceId ?? q.workspaceId;
       const rows = await tx.lead.findMany({
-        where: { ...(ws ? { workspaceId: ws } : {}), ...(q.updatedSince ? { updatedAt: { gt: q.updatedSince } } : {}) },
+        where: { deletedAt: null, ...(ws ? { workspaceId: ws } : {}), ...(q.updatedSince ? { updatedAt: { gt: q.updatedSince } } : {}) },
         orderBy: { updatedAt: 'asc' }, take: q.limit, include: { customer: true },
       });
       return { items: await this.shape(tx, rows), nextUpdatedSince: rows.length ? rows[rows.length - 1].updatedAt : q.updatedSince ?? null };
@@ -235,7 +236,7 @@ export class PublicApiController {
 
   lead(authz: string, id: string) {
     return this.withKey(authz, 'leads:read', (k) => this.db.tenant(async (tx) => {
-      const l = await tx.lead.findFirst({ where: { id, ...(k.workspaceId ? { workspaceId: k.workspaceId } : {}) }, include: { customer: true } });
+      const l = await tx.lead.findFirst({ where: { id, deletedAt: null, ...(k.workspaceId ? { workspaceId: k.workspaceId } : {}) }, include: { customer: true } });
       if (!l) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
       const [shaped] = await this.shape(tx, [l]);
       const acts = await tx.leadActivity.findMany({ where: { leadId: id }, orderBy: { createdAt: 'desc' }, take: 50, select: { type: true, remark: true, disposition: true, createdAt: true } });
@@ -246,7 +247,7 @@ export class PublicApiController {
   update(authz: string, id: string, body: unknown) {
     return this.withKey(authz, 'leads:write', (k) => this.db.tenant(async (tx) => {
       const input = parse(PublicPatch, body);
-      const l = await tx.lead.findFirst({ where: { id, ...(k.workspaceId ? { workspaceId: k.workspaceId } : {}) } });
+      const l = await tx.lead.findFirst({ where: { id, deletedAt: null, ...(k.workspaceId ? { workspaceId: k.workspaceId } : {}) } });
       if (!l) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
       const actor = l.ownerId ?? k.createdById;
       if (input.status !== undefined) {
@@ -272,11 +273,12 @@ export class PublicApiController {
   }
 
   customers(authz: string, mobile?: string, email?: string) {
-    return this.withKey(authz, 'customers:read', () => this.db.tenant(async (tx) => {
+    return this.withKey(authz, 'customers:read', (k) => this.db.tenant(async (tx) => {
       const m = mobile ? normalizeMobile(mobile) : null;
       if (!m && !email) throw new BadRequestException({ code: 'QUERY_REQUIRED', message: 'Search by mobile or email' });
       const rows = await tx.customer.findMany({
-        where: { mergedIntoId: null, OR: [...(m ? [{ mobile: m }, { alternateMobiles: { has: m } }] : []), ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }, { alternateEmails: { has: email.toLowerCase() } }] : [])] },
+        // A key limited to one business line finds only the customers who have a lead there.
+        where: { mergedIntoId: null, erasedAt: null, ...(k.workspaceId ? { leads: { some: { workspaceId: k.workspaceId, deletedAt: null } } } : {}), OR: [...(m ? [{ mobile: m }, { alternateMobiles: { has: m } }] : []), ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }, { alternateEmails: { has: email.toLowerCase() } }] : [])] },
         take: 10,
       });
       return rows.map((c) => ({ id: c.id, code: c.code, name: c.name, mobile: c.mobile, email: c.email, city: c.city, createdAt: c.createdAt }));
@@ -309,6 +311,8 @@ export class PublicApiController {
       const inst = await this.db.platform.appInstall.findFirst({ where: { id: key.appInstallId, tenantId: key.tenantId }, select: { status: true, appId: true } });
       const app = inst ? await this.db.platform.marketApp.findUnique({ where: { id: inst.appId }, select: { status: true } }) : null;
       if (!inst || inst.status !== 'active' || !app || app.status === 'suspended') throw new ForbiddenException({ code: 'APP_DISABLED', message: 'This app is switched off in this organization' });
+    } else if (!(await licensed(this.db, 'module.integrations'))) {
+      throw new ForbiddenException({ code: 'PLAN_UPGRADE_REQUIRED', message: 'API keys are not part of this organization’s licence' });
     }
     if (scope && !key.scopes.includes(scope)) throw new ForbiddenException({ code: 'SCOPE_MISSING', message: `This key does not have the ${scope} scope` });
     if (!key.lastUsedAt || Date.now() - key.lastUsedAt.getTime() > 60_000) await this.db.platform.apiKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date() } });

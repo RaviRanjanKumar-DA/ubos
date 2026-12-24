@@ -1,8 +1,14 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt } from 'crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 
 export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString('base64url');
 export const randomCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+
+/** Compares two hashes in constant time, so the answer time tells nothing about how close a guess was. */
+export function sameHash(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 
 const HEX64 = /^[0-9a-fA-F]{64}$/;
 const kid = (k: Buffer) => createHash('sha256').update(k).digest('hex').slice(0, 8);

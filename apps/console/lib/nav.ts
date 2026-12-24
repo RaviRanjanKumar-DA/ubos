@@ -5,7 +5,7 @@
  */
 export type PageId =
   | 'dashboard' | 'visitors' | 'leads' | 'orders' | 'invoices' | 'offers' | 'partners' | 'organizations' | 'licences'
-  | 'pricing' | 'apps' | 'domains' | 'selfhost' | 'settings' | 'profile';
+  | 'pricing' | 'apps' | 'domains' | 'selfhost' | 'security' | 'settings' | 'profile';
 export type Tab = readonly [key: string, label: string];
 export interface Page { label: string; icon: string; title: string; note: string; tabs?: readonly Tab[] }
 
@@ -32,6 +32,10 @@ export const PAGES: Record<PageId, Page> = {
   apps: { label: 'App marketplace', icon: 'board', title: 'App marketplace', note: 'Apps that partners and customers want to list for everyone. Check what they ask for before approving.' },
   domains: { label: 'Customer domains', icon: 'integrations', title: 'Customer domains', note: "Customers' own domains for their websites and landing pages. Add them to the server when they are ready." },
   selfhost: { label: 'Self-hosted', icon: 'integrations', title: 'Self-hosted', note: "Licences for customers who run UBOS on their own server, and this server's own licence and version." },
+  security: {
+    label: 'Security', icon: 'lock', title: 'Security', note: 'How UBOS is protected, what was blocked, and which organizations need a look.',
+    tabs: [['server', 'Protection'], ['organizations', 'Organizations'], ['events', 'What happened']],
+  },
   settings: {
     label: 'Settings', icon: 'settings', title: 'Settings', note: 'Each part of your setup has its own tab and its own Save button.',
     tabs: [['company', 'Company profile'], ['invoicing', 'Invoices & bank'], ['payment', 'Online payment'], ['calling', 'UBOS Calling'], ['push', 'Phone notifications'], ['signup', 'Signup & trials'], ['reminders', 'Reminders'], ['encryption', 'Encryption key']],
@@ -48,7 +52,7 @@ export const GROUPS: { title: string; pages: PageId[] }[] = [
   { title: 'Customers', pages: ['organizations', 'licences'] },
   { title: 'Sales & billing', pages: ['leads', 'orders', 'invoices', 'offers', 'partners'] },
   { title: 'Product', pages: ['pricing', 'apps', 'domains', 'selfhost'] },
-  { title: 'System', pages: ['settings'] },
+  { title: 'System', pages: ['security', 'settings'] },
 ];
 
 /** Tabs of one organization's page (#/organizations/<id>/<tab>). */

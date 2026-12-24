@@ -24,6 +24,7 @@ import { OwnerProfile } from '../components/OwnerProfile';
 import { Pricing } from '../components/Pricing';
 import { SalesInbox } from '../components/SalesInbox';
 import { SalesLeads } from '../components/SalesLeads';
+import { Security } from '../components/Security';
 import { SelfHosted } from '../components/SelfHosted';
 import { SettingsPage } from '../components/SettingsPage';
 import { SubscriptionDialog } from '../components/SubscriptionDialog';
@@ -103,6 +104,7 @@ export default function ConsolePage() {
       {page === 'apps' && <AppReviews />}
       {page === 'domains' && <CustomerDomains />}
       {page === 'selfhost' && <SelfHosted />}
+      {page === 'security' && <Security tab={tab} />}
       {page === 'settings' && <SettingsPage tab={tab} plans={plans} />}
       {page === 'profile' && <OwnerProfile tab={tab} onName={setName} />}
       {page === 'organizations' && !id && <Organizations tenants={tenants} metrics={metrics} failed={!!error} onEdit={setEditing} />}
