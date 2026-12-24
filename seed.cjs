@@ -10991,6 +10991,43 @@ var require_checkout_pages = __commonJS({
   }
 });
 
+// packages/shared/dist/video-protection.js
+var require_video_protection = __commonJS({
+  "packages/shared/dist/video-protection.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isPlayerRequest = exports2.MARK_SECONDS = exports2.VIDEO_PROTECTION = void 0;
+    exports2.watermarkText = watermarkText;
+    exports2.markSpot = markSpot;
+    exports2.loadPace = loadPace;
+    exports2.nextPiece = nextPiece;
+    exports2.VIDEO_PROTECTION = { watermark: true, oneScreen: false, ownOnly: false };
+    function watermarkText(c) {
+      const digits = (c.mobile ?? "").replace(/\D/g, "");
+      const contact = digits.length >= 8 ? `\u2022\u2022${digits.slice(-4)}` : c.email ? c.email.replace(/^(.{2}).*(@.*)$/, "$1\u2022\u2022$2") : null;
+      return [c.name.trim().slice(0, 40), contact, c.code].filter(Boolean).join(" \xB7 ");
+    }
+    function markSpot(n) {
+      const part = (step, from) => ((n * step + from) % 1 + 1) % 1;
+      return { x: Math.round(part(0.6180339887, 0.08) * 100), y: Math.round(6 + part(0.7548776662, 0.1) * 74) };
+    }
+    exports2.MARK_SECONDS = 7;
+    var isPlayerRequest = (dest, mustSay = false) => dest === void 0 ? !mustSay : dest === "video" || dest === "audio";
+    exports2.isPlayerRequest = isPlayerRequest;
+    var PIECE = 4 * 1024 * 1024;
+    var SMALL_PIECE = 256 * 1024;
+    function loadPace(bytes, seconds) {
+      const watching = seconds && seconds > 0 ? bytes / seconds : 7e5;
+      return { perSecond: Math.max(watching * 3, 25e4), burst: Math.max(watching * 45, 8 * 1024 * 1024) };
+    }
+    function nextPiece(b, want, now, pace) {
+      const left = b ? Math.min(pace.burst, b.left + (now - b.at) / 1e3 * pace.perSecond) : pace.burst;
+      const bytes = Math.min(want, PIECE, Math.max(SMALL_PIECE, Math.floor(left)));
+      return { bytes, waitMs: bytes > left ? Math.ceil((bytes - left) / pace.perSecond * 1e3) : 0, budget: { left: left - bytes, at: now } };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11094,6 +11131,7 @@ var require_dist = __commonJS({
     __exportStar(require_batches(), exports2);
     __exportStar(require_memberships(), exports2);
     __exportStar(require_checkout_pages(), exports2);
+    __exportStar(require_video_protection(), exports2);
   }
 });
 

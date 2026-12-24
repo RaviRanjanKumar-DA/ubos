@@ -11427,6 +11427,43 @@ var require_checkout_pages = __commonJS({
   }
 });
 
+// packages/shared/dist/video-protection.js
+var require_video_protection = __commonJS({
+  "packages/shared/dist/video-protection.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isPlayerRequest = exports2.MARK_SECONDS = exports2.VIDEO_PROTECTION = void 0;
+    exports2.watermarkText = watermarkText;
+    exports2.markSpot = markSpot;
+    exports2.loadPace = loadPace;
+    exports2.nextPiece = nextPiece;
+    exports2.VIDEO_PROTECTION = { watermark: true, oneScreen: false, ownOnly: false };
+    function watermarkText(c) {
+      const digits = (c.mobile ?? "").replace(/\D/g, "");
+      const contact = digits.length >= 8 ? `\u2022\u2022${digits.slice(-4)}` : c.email ? c.email.replace(/^(.{2}).*(@.*)$/, "$1\u2022\u2022$2") : null;
+      return [c.name.trim().slice(0, 40), contact, c.code].filter(Boolean).join(" \xB7 ");
+    }
+    function markSpot(n) {
+      const part = (step, from) => ((n * step + from) % 1 + 1) % 1;
+      return { x: Math.round(part(0.6180339887, 0.08) * 100), y: Math.round(6 + part(0.7548776662, 0.1) * 74) };
+    }
+    exports2.MARK_SECONDS = 7;
+    var isPlayerRequest = (dest, mustSay = false) => dest === void 0 ? !mustSay : dest === "video" || dest === "audio";
+    exports2.isPlayerRequest = isPlayerRequest;
+    var PIECE = 4 * 1024 * 1024;
+    var SMALL_PIECE = 256 * 1024;
+    function loadPace(bytes, seconds) {
+      const watching = seconds && seconds > 0 ? bytes / seconds : 7e5;
+      return { perSecond: Math.max(watching * 3, 25e4), burst: Math.max(watching * 45, 8 * 1024 * 1024) };
+    }
+    function nextPiece(b, want, now, pace) {
+      const left = b ? Math.min(pace.burst, b.left + (now - b.at) / 1e3 * pace.perSecond) : pace.burst;
+      const bytes = Math.min(want, PIECE, Math.max(SMALL_PIECE, Math.floor(left)));
+      return { bytes, waitMs: bytes > left ? Math.ceil((bytes - left) / pace.perSecond * 1e3) : 0, budget: { left: left - bytes, at: now } };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11530,6 +11567,7 @@ var require_dist = __commonJS({
     __exportStar(require_batches(), exports2);
     __exportStar(require_memberships(), exports2);
     __exportStar(require_checkout_pages(), exports2);
+    __exportStar(require_video_protection(), exports2);
   }
 });
 
@@ -151313,7 +151351,7 @@ var require_customers_controller = __commonJS({
     var MergeBody = zod_1.z.object({ primaryId: zod_1.z.string().uuid(), duplicateId: zod_1.z.string().uuid(), reason: zod_1.z.string().trim().max(300).optional() });
     var DismissBody = zod_1.z.object({ aId: zod_1.z.string().uuid(), bId: zod_1.z.string().uuid() });
     var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "loyaltyEntry", "partner", "certificate", "surveyResponse", "assessmentAttempt", "membership", "checkoutOrder"];
-    var PROGRESS = { lessonProgress: "lessonId", videoView: "videoId", batchStudent: "batchId", studentParent: "tenantId" };
+    var PROGRESS = { lessonProgress: "lessonId", videoView: "videoId", batchStudent: "batchId", studentParent: "tenantId", videoSeat: "tenantId" };
     var mover = (tx, k) => tx[k];
     var CustomersController = class {
       db;
@@ -157616,36 +157654,95 @@ var require_video_files = __commonJS({
   "apps/api/dist/modules/events/video-files.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.alwaysSays = void 0;
+    exports2.videoDevice = videoDevice;
+    exports2.markVideoDevice = markVideoDevice;
     exports2.streamPermit = streamPermit;
     exports2.checkPermit = checkPermit;
     exports2.sendVideo = sendVideo;
     var exceptions_12 = require_exceptions();
     var crypto_12 = require("crypto");
+    var shared_1 = require_dist();
     var storage_1 = require_storage();
     var STREAM_HOURS = 6;
-    var MAX_PIECE = 4 * 1024 * 1024;
+    var MAX_WAIT_MS = 2e4;
     var sign = (payload) => (0, crypto_12.createHmac)("sha256", Buffer.from(process.env.ENCRYPTION_KEY ?? "", "hex")).update(`video-stream:${payload}`).digest("base64url");
-    function streamPermit(tenantId, videoId, viewer) {
+    var DEVICE_COOKIES = ["uvd", "uvp"];
+    var deviceHash = (tenantId, value) => (0, crypto_12.createHash)("sha256").update(`video-device:${tenantId}:${value}`).digest("base64url").slice(0, 27);
+    var deviceValue = (req) => DEVICE_COOKIES.map((k) => req.cookies?.[k]).find((v) => typeof v === "string" && /^[\w-]{32}$/.test(v));
+    function videoDevice(req, tenantId) {
+      const v = deviceValue(req);
+      return v ? deviceHash(tenantId, v) : null;
+    }
+    function markVideoDevice(req, res, tenantId) {
+      const value = deviceValue(req) ?? (0, crypto_12.randomBytes)(24).toString("base64url");
+      const secure = process.env.COOKIE_SECURE === "true", base = { httpOnly: true, secure, path: "/", maxAge: 180 * 864e5 };
+      res.cookie("uvd", value, { ...base, sameSite: "lax" });
+      if (secure)
+        res.cookie("uvp", value, { ...base, sameSite: "none", partitioned: true });
+      return deviceHash(tenantId, value);
+    }
+    var alwaysSays = (req) => !!req.headers["sec-fetch-dest"] && /\b(Chrome|Firefox)\//.test(req.headers["user-agent"] ?? "");
+    exports2.alwaysSays = alwaysSays;
+    function streamPermit(tenantId, videoId, { viewer, device, strict }) {
       const exp = Math.floor(Date.now() / 1e3) + STREAM_HOURS * 3600;
       const v = Buffer.from(viewer).toString("base64url");
-      return `${v}.${exp}.${sign(`${tenantId}.${videoId}.${viewer}.${exp}`)}`;
+      const kind = strict ? "s" : "o";
+      return `${v}.${exp}.${device}.${kind}.${sign(`${tenantId}.${videoId}.${viewer}.${exp}.${device}.${kind}`)}`;
     }
-    function checkPermit(tenantId, videoId, permit) {
-      const [v, exp, sig] = (permit ?? "").split(".");
+    function checkPermit(tenantId, videoId, permit, device) {
+      const [v, exp, dev, kind, sig] = (permit ?? "").split(".");
       const bad = new exceptions_12.ForbiddenException({ code: "STREAM_EXPIRED", message: "This video link has expired. Open the video again." });
-      if (!v || !exp || !sig || Number(exp) * 1e3 < Date.now())
+      if (!v || !exp || !dev || !kind || !sig || Number(exp) * 1e3 < Date.now())
         throw bad;
       const viewer = Buffer.from(v, "base64url").toString();
-      const want = Buffer.from(sign(`${tenantId}.${videoId}.${viewer}.${exp}`));
+      const want = Buffer.from(sign(`${tenantId}.${videoId}.${viewer}.${exp}.${dev}.${kind}`));
       const got = Buffer.from(sig);
       if (want.length !== got.length || !(0, crypto_12.timingSafeEqual)(want, got))
         throw bad;
-      return viewer;
+      if (dev !== device)
+        throw new exceptions_12.ForbiddenException({ code: "STREAM_DEVICE", message: "This video plays only in the browser where it was opened" });
+      return { viewer, device: dev, strict: kind === "s" };
     }
-    async function sendVideo(res, fileKey, mime, range) {
+    async function videoSeconds(fileKey, total) {
+      const read = (at, size) => storage_1.storage.readRange(fileKey, at, Math.min(total, at + size) - 1);
+      for (let at = 0, i = 0; at + 16 <= total && i < 50; i++) {
+        const h = await read(at, 16);
+        const small = h.readUInt32BE(0), size = small === 1 ? Number(h.readBigUInt64BE(8)) : small === 0 ? total - at : small;
+        if (size < 8)
+          return null;
+        if (h.subarray(4, 8).toString("latin1") === "moov") {
+          const m = await read(at + 8, 48);
+          if (m.length < 48 || m.subarray(4, 8).toString("latin1") !== "mvhd")
+            return null;
+          const long = m[8] === 1, scale = m.readUInt32BE(long ? 28 : 20), len = long ? Number(m.readBigUInt64BE(32)) : m.readUInt32BE(24);
+          return scale && len ? len / scale : null;
+        }
+        at += size;
+      }
+      return null;
+    }
+    var paces = /* @__PURE__ */ new Map();
+    async function paceOf(fileKey, total) {
+      let p = paces.get(fileKey);
+      if (!p) {
+        p = (0, shared_1.loadPace)(total, await videoSeconds(fileKey, total).catch(() => null));
+        if (paces.size > 5e3)
+          paces.clear();
+        paces.set(fileKey, p);
+      }
+      return p;
+    }
+    var budgets = /* @__PURE__ */ new Map();
+    setInterval(() => {
+      for (const [k, b] of budgets)
+        if (Date.now() - b.at > 6e5)
+          budgets.delete(k);
+    }, 3e5).unref();
+    async function sendVideo(res, who, fileKey, mime, range) {
       const total = await storage_1.storage.chunkedSize(fileKey);
       const m = (range ?? "").match(/^bytes=(\d*)-(\d*)$/);
-      let start = 0, end = Math.min(total - 1, MAX_PIECE - 1);
+      let start = 0, end = total - 1;
       if (m && (m[1] || m[2])) {
         if (m[1]) {
           start = Number(m[1]);
@@ -157654,13 +157751,23 @@ var require_video_files = __commonJS({
           start = Math.max(0, total - Number(m[2]));
           end = total - 1;
         }
-        end = Math.min(end, total - 1, start + MAX_PIECE - 1);
+        end = Math.min(end, total - 1);
       }
       if (start >= total || start > end) {
         res.status(416).setHeader("Content-Range", `bytes */${total}`);
         res.end();
         return;
       }
+      const piece = (0, shared_1.nextPiece)(budgets.get(who), end - start + 1, Date.now(), await paceOf(fileKey, total));
+      if (piece.waitMs > MAX_WAIT_MS)
+        throw new exceptions_12.HttpException({ code: "STREAM_TOO_FAST", message: "This video is being loaded faster than it can be watched. Wait a minute." }, 429);
+      budgets.set(who, piece.budget);
+      if (piece.waitMs) {
+        await new Promise((r) => setTimeout(r, piece.waitMs));
+        if (res.destroyed)
+          return;
+      }
+      end = start + piece.bytes - 1;
       const body = await storage_1.storage.readRange(fileKey, start, end);
       res.status(206);
       res.setHeader("Content-Type", mime ?? "video/mp4");
@@ -157670,6 +157777,41 @@ var require_video_files = __commonJS({
       res.setHeader("Cache-Control", "private, no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.end(body);
+    }
+  }
+});
+
+// apps/api/dist/modules/events/video-protection.js
+var require_video_protection2 = __commonJS({
+  "apps/api/dist/modules/events/video-protection.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.seatLost = void 0;
+    exports2.protectionOf = protectionOf;
+    exports2.customerMark = customerMark;
+    exports2.takeSeat = takeSeat;
+    exports2.needSeat = needSeat;
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    async function protectionOf(tx, workspaceId) {
+      return await tx.videoProtection.findUnique({ where: { workspaceId }, select: { watermark: true, oneScreen: true, ownOnly: true } }) ?? shared_1.VIDEO_PROTECTION;
+    }
+    async function customerMark(tx, customerId, p) {
+      if (!p.watermark)
+        return null;
+      return (0, shared_1.watermarkText)(await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { name: true, code: true, mobile: true, email: true } }));
+    }
+    async function takeSeat(tx, tenantId, customerId, device) {
+      await tx.videoSeat.upsert({ where: { tenantId_customerId: { tenantId, customerId } }, create: { tenantId, customerId, device }, update: { device, since: /* @__PURE__ */ new Date() } });
+    }
+    var seatLost = async (tx, tenantId, customerId, device) => {
+      const seat = await tx.videoSeat.findUnique({ where: { tenantId_customerId: { tenantId, customerId } }, select: { device: true } });
+      return !!seat && seat.device !== device;
+    };
+    exports2.seatLost = seatLost;
+    async function needSeat(tx, v, customerId, device) {
+      if ((await protectionOf(tx, v.workspaceId)).oneScreen && await (0, exports2.seatLost)(tx, v.tenantId, customerId, device))
+        throw new exceptions_12.ForbiddenException({ code: "STREAM_TAKEN", message: "Your videos are now playing on another device" });
     }
   }
 });
@@ -157694,6 +157836,7 @@ var require_videos_controller = __commonJS({
     var providers_1 = require_providers();
     var course_core_1 = require_course_core();
     var video_files_1 = require_video_files();
+    var video_protection_1 = require_video_protection2();
     var router_12 = require_router2();
     var MANAGE = "events.manage";
     var MAX_CHUNK = 8 * 1024 * 1024;
@@ -157707,12 +157850,13 @@ var require_videos_controller = __commonJS({
       durationSec: zod_1.z.number().int().min(1).max(86400).nullable().optional(),
       position: zod_1.z.number().int().min(0).max(1e4).optional()
     });
+    var Protection = zod_1.z.object({ watermark: zod_1.z.boolean(), oneScreen: zod_1.z.boolean(), ownOnly: zod_1.z.boolean() }).strict();
     var n = (v) => Number(v);
-    function playable(v, org, viewer) {
+    function playable(v, org, permit) {
       if (v.source === "upload") {
-        if (!(v.uploadStatus === "ready" || v.uploadStatus === "review" && viewer.startsWith("staff:")) || !v.fileKey)
+        if (!(v.uploadStatus === "ready" || v.uploadStatus === "review" && permit.viewer.startsWith("staff:")) || !v.fileKey)
           throw new exceptions_12.BadRequestException({ code: "VIDEO_NOT_READY", message: "This video is still being uploaded" });
-        return { kind: "file", src: `${(0, providers_1.apiBase)()}/media/v1/${org}/videos/${v.id}?p=${(0, video_files_1.streamPermit)(v.tenantId, v.id, viewer)}` };
+        return { kind: "file", src: `${(0, providers_1.apiBase)()}/media/v1/${org}/videos/${v.id}?p=${(0, video_files_1.streamPermit)(v.tenantId, v.id, permit)}` };
       }
       const p = (0, shared_1.videoPlayer)(v.source, v.url);
       if (!p)
@@ -157785,9 +157929,11 @@ var require_videos_controller = __commonJS({
           throw new exceptions_12.BadRequestException({ code: "PACKAGE_NOT_FOUND", message: "That course is not in this business line" });
         return p;
       }
-      checkLink(source, url) {
+      async checkLink(tx, source, url) {
         if (source === "upload")
           return null;
+        if ((await (0, video_protection_1.protectionOf)(tx, this.ws())).ownOnly)
+          throw new exceptions_12.BadRequestException({ code: "OWN_ONLY", message: "This business line allows uploaded videos only, because videos on other sites can be downloaded there. Upload the file." });
         if (!(0, shared_1.videoPlayer)(source, url ?? null))
           throw new exceptions_12.BadRequestException({ code: "VIDEO_LINK_INVALID", message: `That is not a usable ${shared_1.VIDEO_SOURCES[source]} address (it must start with https://)` });
         return url;
@@ -157817,7 +157963,7 @@ var require_videos_controller = __commonJS({
         const input = (0, errors_12.parse)(VideoInput, body);
         return this.db.tenant(async (tx) => {
           const p = await this.pkg(tx, input.packageId);
-          const url = this.checkLink(input.source, input.url);
+          const url = await this.checkLink(tx, input.source, input.url);
           const last = await tx.classVideo.aggregate({ where: { packageId: p.id, isArchived: false }, _max: { position: true } });
           const v = await tx.classVideo.create({ data: {
             tenantId: (0, context_1.tenantId)(),
@@ -157843,7 +157989,7 @@ var require_videos_controller = __commonJS({
           const v = await this.find(tx, id);
           if (input.packageId)
             await this.pkg(tx, input.packageId);
-          const url = input.url !== void 0 ? this.checkLink(v.source, input.url) : void 0;
+          const url = input.url !== void 0 && input.url !== v.url ? await this.checkLink(tx, v.source, input.url) : void 0;
           return this.view(await tx.classVideo.update({ where: { id }, data: { packageId: input.packageId, title: input.title, description: input.description, url: url ?? void 0, eventId: input.eventId, durationSec: input.durationSec, position: input.position } }));
         });
       }
@@ -157893,11 +158039,27 @@ var require_videos_controller = __commonJS({
           return { status: v.uploadStatus, received: v.uploadStatus === "ready" ? n(v.fileBytes) : await storage_1.storage.partSize(`${v.tenantId}/videos/${v.id}`) };
         });
       }
-      /** Staff preview, played the same way a customer sees it. */
-      preview(id) {
+      /** Staff preview, played the same way a customer sees it (with the staff member's own name over it). */
+      preview(id, req, res) {
         return this.db.tenant(async (tx) => {
           const v = await this.find(tx, id);
-          return playable(v, (0, context_1.ctx)().tenant.slug, `staff:${(0, context_1.auth)().userId}`);
+          const how = playable(v, (0, context_1.ctx)().tenant.slug, { viewer: `staff:${(0, context_1.auth)().userId}`, device: (0, video_files_1.markVideoDevice)(req, res, v.tenantId), strict: (0, video_files_1.alwaysSays)(req) });
+          const me = await tx.user.findUniqueOrThrow({ where: { id: (0, context_1.auth)().userId }, select: { name: true, mobile: true, email: true } });
+          return { ...how, mark: (await (0, video_protection_1.protectionOf)(tx, v.workspaceId)).watermark ? (0, shared_1.watermarkText)({ ...me, code: "Staff" }) : null };
+        });
+      }
+      /** How this business line guards its videos, and how many play from a site where UBOS cannot guard them. */
+      protection() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => ({ ...await (0, video_protection_1.protectionOf)(tx, ws), outside: await tx.classVideo.count({ where: { workspaceId: ws, isArchived: false, source: { not: "upload" } } }) }));
+      }
+      setProtection(body) {
+        const input = (0, errors_12.parsePatch)(Protection.partial(), body), ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const old = await (0, video_protection_1.protectionOf)(tx, ws), next = { ...old, ...input };
+          await tx.videoProtection.upsert({ where: { workspaceId: ws }, create: { ...next, tenantId: (0, context_1.tenantId)(), workspaceId: ws, updatedById: (0, context_1.auth)().userId }, update: { ...next, updatedById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "workspace", entityId: ws, action: "class_video.protection_changed", oldValue: { ...old }, newValue: { ...next } });
+          return next;
         });
       }
       viewers(id) {
@@ -157913,13 +158075,15 @@ var require_videos_controller = __commonJS({
     exports2.VideosController = VideosController;
     exports2.VideosRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.events", create: (get) => new VideosController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("videos/options", { perm: MANAGE }, () => c.options());
+      r.get("videos/protection", { perm: MANAGE }, () => c.protection());
+      r.patch("videos/protection", { perm: MANAGE }, (req) => c.setProtection(req.body));
       r.get("videos", { perm: MANAGE }, (req) => c.list((0, router_12.query)(req, "packageId")));
       r.post("videos", { perm: MANAGE }, (req) => c.create(req.body));
       r.patch("videos/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
       r.post("videos/:id/archive", { perm: MANAGE, status: 200 }, (req) => c.archive((0, router_12.param)(req, "id")));
       r.put("videos/:id/file", { perm: MANAGE }, (req) => c.upload((0, router_12.param)(req, "id"), (0, router_12.header)(req, "content-range"), (0, router_12.header)(req, "content-type"), req));
       r.get("videos/:id/file", { perm: MANAGE }, (req) => c.uploadState((0, router_12.param)(req, "id")));
-      r.post("videos/:id/preview", { perm: MANAGE, status: 200 }, (req) => c.preview((0, router_12.param)(req, "id")));
+      r.post("videos/:id/preview", { perm: MANAGE, status: 200 }, (req, res) => c.preview((0, router_12.param)(req, "id"), req, res));
       r.get("videos/:id/viewers", { perm: MANAGE }, (req) => c.viewers((0, router_12.param)(req, "id")));
     });
     var VideoStreamController = class {
@@ -157927,24 +158091,28 @@ var require_videos_controller = __commonJS({
       constructor(db) {
         this.db = db;
       }
-      stream(org, id, permit, range, res) {
+      stream(org, id, permit, req, res) {
         return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, async (t) => {
-          const viewer = (0, video_files_1.checkPermit)(t.id, id, permit);
+          const { viewer, device, strict } = (0, video_files_1.checkPermit)(t.id, id, permit, (0, video_files_1.videoDevice)(req, t.id));
           const v = await this.db.tenant(async (tx) => {
             const v2 = await tx.classVideo.findUnique({ where: { id } });
             if (!v2 || !(v2.uploadStatus === "ready" || v2.uploadStatus === "review" && viewer.startsWith("staff:")) || !v2.fileKey)
               throw new exceptions_12.NotFoundException({ code: "VIDEO_NOT_FOUND", message: "Video not found" });
-            if (!viewer.startsWith("staff:"))
+            if (!viewer.startsWith("staff:")) {
               await customerVideo(tx, viewer, id);
+              await (0, video_protection_1.needSeat)(tx, v2, viewer, device);
+            }
             return v2;
           });
-          await (0, video_files_1.sendVideo)(res, v.fileKey, v.mimeType, range);
+          if (!(0, shared_1.isPlayerRequest)((0, router_12.header)(req, "sec-fetch-dest"), strict))
+            throw new exceptions_12.ForbiddenException({ code: "STREAM_ONLY_PLAYER", message: "This video can only be watched, not downloaded" });
+          await (0, video_files_1.sendVideo)(res, `${t.id}:${viewer}`, v.fileKey, v.mimeType, (0, router_12.header)(req, "range"));
         });
       }
     };
     exports2.VideoStreamController = VideoStreamController;
     exports2.VideoStreamRoutes = (0, router_12.controller)({ prefix: "media/v1", create: (get) => new VideoStreamController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get(":org/videos/:id", { manual: true }, (req, res) => c.stream((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.query)(req, "p"), (0, router_12.header)(req, "range"), res));
+      r.get(":org/videos/:id", { manual: true }, (req, res) => c.stream((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.query)(req, "p"), req, res));
     });
   }
 });
@@ -169398,6 +169566,8 @@ var require_portal_controller = __commonJS({
     var batch_core_1 = require_batch_core();
     var memberships_controller_1 = require_memberships_controller();
     var membership_core_1 = require_membership_core();
+    var video_files_1 = require_video_files();
+    var video_protection_1 = require_video_protection2();
     var videos_controller_1 = require_videos_controller();
     var db_service_12 = require_db_service();
     var context_1 = require_context();
@@ -169802,18 +169972,21 @@ ${t.name}`);
         });
       }
       /** Opens a video: counts the view and returns how to play it (our stream, an embedded player, or a link). */
-      play(org, id, authz) {
+      play(org, id, req, res, authz) {
         return this.signedIn(org, authz, async (tx, me) => {
           this.need(me, "access");
           const v = await (0, videos_controller_1.customerVideo)(tx, me.customerId, id);
-          const how = (0, videos_controller_1.playable)(v, org.toLowerCase(), me.customerId);
+          const device = (0, video_files_1.markVideoDevice)(req, res, v.tenantId), guard = await (0, video_protection_1.protectionOf)(tx, v.workspaceId);
+          const how = (0, videos_controller_1.playable)(v, org.toLowerCase(), { viewer: me.customerId, device, strict: (0, video_files_1.alwaysSays)(req) });
+          if (guard.oneScreen)
+            await (0, video_protection_1.takeSeat)(tx, v.tenantId, me.customerId, device);
           const now = /* @__PURE__ */ new Date();
           const seen = await tx.videoView.upsert({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } }, create: { tenantId: v.tenantId, videoId: id, customerId: me.customerId, opens: 1 }, update: { opens: { increment: 1 }, lastAt: now } });
-          return { ...how, title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
+          return { ...how, mark: await (0, video_protection_1.customerMark)(tx, me.customerId, guard), title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
         });
       }
       /** Progress from our player (about every 30 seconds), or "mark as watched" for embedded and linked videos. */
-      progress(org, id, body, authz) {
+      progress(org, id, body, req, authz) {
         const input = (0, errors_12.parse)(Progress, body);
         return this.signedIn(org, authz, async (tx, me) => {
           this.need(me, "access");
@@ -169827,7 +170000,8 @@ ${t.name}`);
           await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: /* @__PURE__ */ new Date(), ...next.completed && !prev.completedAt ? { completedAt: /* @__PURE__ */ new Date() } : {} } });
           if (v.source === "upload" && !v.durationSec && input.duration && input.duration > 0)
             await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
-          return { percent: next.percent, completed: next.completed };
+          const taken = v.source === "upload" && (await (0, video_protection_1.protectionOf)(tx, v.workspaceId)).oneScreen && await (0, video_protection_1.seatLost)(tx, v.tenantId, me.customerId, (0, video_files_1.videoDevice)(req, v.tenantId));
+          return { percent: next.percent, completed: next.completed, taken };
         });
       }
       /** The published courses this customer can study now, with every lesson: open, finished, or when it opens. */
@@ -170046,8 +170220,8 @@ ${t.name}`);
       r.put("affiliate/pay-to", {}, (req) => c.affiliatePayTo((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
       r.get("certificates", {}, (req) => c.certificates((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("videos", {}, (req) => c.videos((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.post("videos/:id/play", { status: 200 }, (req) => c.play((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.post("videos/:id/progress", { status: 200 }, (req) => c.progress((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
+      r.post("videos/:id/play", { status: 200 }, (req, res) => c.play((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req, res, (0, router_12.header)(req, "authorization")));
+      r.post("videos/:id/progress", { status: 200 }, (req) => c.progress((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, req, (0, router_12.header)(req, "authorization")));
       r.get("courses", {}, (req) => c.courses((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("courses/:id/lessons/:lessonId", {}, (req) => c.lesson((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), (0, router_12.header)(req, "authorization")));
       r.post("courses/:id/lessons/:lessonId/done", { status: 200 }, (req) => c.finishLesson((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), (0, router_12.header)(req, "authorization")));

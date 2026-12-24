@@ -96,4 +96,5 @@ __exportStar(require("./assessments"), exports);
 __exportStar(require("./batches"), exports);
 __exportStar(require("./memberships"), exports);
 __exportStar(require("./checkout-pages"), exports);
+__exportStar(require("./video-protection"), exports);
 //# sourceMappingURL=index.js.map
