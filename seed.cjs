@@ -1852,7 +1852,7 @@ var require_permissions = __commonJS({
   "packages/shared/dist/permissions.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.ROLE_TEMPLATES = exports2.PERMISSION_FEATURE = exports2.FEATURES = exports2.ADMIN_ROLE = exports2.PERMISSION_GROUPS = exports2.PERMISSION_KEYS = exports2.PERMISSIONS = exports2.DATA_SCOPES = void 0;
+    exports2.ROLE_PRESETS = exports2.ROLE_TEMPLATES = exports2.PERMISSION_FEATURE = exports2.FEATURES = exports2.ADMIN_ROLE = exports2.PERMISSION_GROUPS = exports2.PERMISSION_KEYS = exports2.PERMISSIONS = exports2.DATA_SCOPES = void 0;
     exports2.DATA_SCOPES = ["OWN", "TEAM", "DEPARTMENT", "BRANCH", "WORKSPACE", "ORGANIZATION"];
     exports2.PERMISSIONS = {
       "dashboard.view": "View dashboards",
@@ -2288,6 +2288,48 @@ var require_permissions = __commonJS({
           { key: "crm.lead.update", scope: "ORGANIZATION", isDeny: true },
           { key: "crm.lead.delete", scope: "ORGANIZATION", isDeny: true }
         ]
+      }
+    ];
+    var grants = (scope, keys) => keys.map((key) => ({ key, scope }));
+    exports2.ROLE_PRESETS = [
+      {
+        name: "Sales Executive",
+        hint: "Own leads, follow-ups, calls, quotes and orders. No accounts, stock, projects or help desk.",
+        grants: grants("OWN", [
+          "dashboard.view",
+          "crm.lead.view",
+          "crm.lead.create",
+          "crm.lead.update",
+          "crm.customer.view",
+          "crm.quote.manage",
+          "crm.order.view",
+          "crm.order.manage",
+          "crm.message.send",
+          "crm.whatsapp.chat",
+          "crm.call.recording",
+          "crm.booking.manage",
+          "incentive.view"
+        ])
+      },
+      {
+        name: "Accounts",
+        hint: "Invoices, collections, expenses, profit & loss and accounting sync. No leads or calls.",
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "finance.pnl.view", "finance.accounting"])
+      },
+      {
+        name: "Operations",
+        hint: "Sales orders to dispatch, stock, projects and timesheets. No leads, calls or accounts.",
+        grants: grants("WORKSPACE", ["crm.order.view", "crm.order.dispatch", "inventory.view", "inventory.manage", "project.view", "project.manage", "project.time.log", "project.time.approve"])
+      },
+      {
+        name: "Support",
+        hint: "Help desk tickets and the knowledge base only.",
+        grants: grants("WORKSPACE", ["support.ticket.view", "support.ticket.work", "support.ticket.assign"])
+      },
+      {
+        name: "HR",
+        hint: "Employees, attendance, leave, assets and payroll only.",
+        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "payroll.view", "payroll.manage"])
       }
     ];
   }
@@ -8847,6 +8889,8 @@ var require_nav = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.isNavLink = exports2.NAV = void 0;
     exports2.navFor = navFor;
+    exports2.navPageOf = navPageOf;
+    exports2.navClosed = navClosed;
     exports2.NAV = [
       { id: "work", items: [
         { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
@@ -8964,6 +9008,15 @@ var require_nav = __commonJS({
         return (!f || on.has(f)) && (!i.perm || can(i.perm));
       };
       return nav.map((g) => ({ ...g, items: g.items.filter((i) => !(0, exports2.isNavLink)(i) || open(i, g)) })).filter((g) => g.items.length);
+    }
+    var PAGES = exports2.NAV.flatMap((g) => g.items.filter(exports2.isNavLink).map((i) => i.href)).sort((a, b) => b.length - a.length);
+    function navPageOf(link) {
+      const path = link.split(/[?#]/)[0].replace(/\/+$/, "");
+      return PAGES.find((h) => path === h || path.startsWith(`${h}/`)) ?? null;
+    }
+    function navClosed(features, can) {
+      const open = new Set(navFor(exports2.NAV, features, can).flatMap((g) => g.items.filter(exports2.isNavLink).map((i) => i.href)));
+      return PAGES.filter((h) => !open.has(h));
     }
   }
 });

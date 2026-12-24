@@ -2288,7 +2288,7 @@ var require_permissions = __commonJS({
   "packages/shared/dist/permissions.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.ROLE_TEMPLATES = exports2.PERMISSION_FEATURE = exports2.FEATURES = exports2.ADMIN_ROLE = exports2.PERMISSION_GROUPS = exports2.PERMISSION_KEYS = exports2.PERMISSIONS = exports2.DATA_SCOPES = void 0;
+    exports2.ROLE_PRESETS = exports2.ROLE_TEMPLATES = exports2.PERMISSION_FEATURE = exports2.FEATURES = exports2.ADMIN_ROLE = exports2.PERMISSION_GROUPS = exports2.PERMISSION_KEYS = exports2.PERMISSIONS = exports2.DATA_SCOPES = void 0;
     exports2.DATA_SCOPES = ["OWN", "TEAM", "DEPARTMENT", "BRANCH", "WORKSPACE", "ORGANIZATION"];
     exports2.PERMISSIONS = {
       "dashboard.view": "View dashboards",
@@ -2724,6 +2724,48 @@ var require_permissions = __commonJS({
           { key: "crm.lead.update", scope: "ORGANIZATION", isDeny: true },
           { key: "crm.lead.delete", scope: "ORGANIZATION", isDeny: true }
         ]
+      }
+    ];
+    var grants = (scope, keys) => keys.map((key) => ({ key, scope }));
+    exports2.ROLE_PRESETS = [
+      {
+        name: "Sales Executive",
+        hint: "Own leads, follow-ups, calls, quotes and orders. No accounts, stock, projects or help desk.",
+        grants: grants("OWN", [
+          "dashboard.view",
+          "crm.lead.view",
+          "crm.lead.create",
+          "crm.lead.update",
+          "crm.customer.view",
+          "crm.quote.manage",
+          "crm.order.view",
+          "crm.order.manage",
+          "crm.message.send",
+          "crm.whatsapp.chat",
+          "crm.call.recording",
+          "crm.booking.manage",
+          "incentive.view"
+        ])
+      },
+      {
+        name: "Accounts",
+        hint: "Invoices, collections, expenses, profit & loss and accounting sync. No leads or calls.",
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "finance.pnl.view", "finance.accounting"])
+      },
+      {
+        name: "Operations",
+        hint: "Sales orders to dispatch, stock, projects and timesheets. No leads, calls or accounts.",
+        grants: grants("WORKSPACE", ["crm.order.view", "crm.order.dispatch", "inventory.view", "inventory.manage", "project.view", "project.manage", "project.time.log", "project.time.approve"])
+      },
+      {
+        name: "Support",
+        hint: "Help desk tickets and the knowledge base only.",
+        grants: grants("WORKSPACE", ["support.ticket.view", "support.ticket.work", "support.ticket.assign"])
+      },
+      {
+        name: "HR",
+        hint: "Employees, attendance, leave, assets and payroll only.",
+        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "payroll.view", "payroll.manage"])
       }
     ];
   }
@@ -9283,6 +9325,8 @@ var require_nav = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.isNavLink = exports2.NAV = void 0;
     exports2.navFor = navFor;
+    exports2.navPageOf = navPageOf;
+    exports2.navClosed = navClosed;
     exports2.NAV = [
       { id: "work", items: [
         { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
@@ -9400,6 +9444,15 @@ var require_nav = __commonJS({
         return (!f || on.has(f)) && (!i.perm || can(i.perm));
       };
       return nav.map((g) => ({ ...g, items: g.items.filter((i) => !(0, exports2.isNavLink)(i) || open(i, g)) })).filter((g) => g.items.length);
+    }
+    var PAGES = exports2.NAV.flatMap((g) => g.items.filter(exports2.isNavLink).map((i) => i.href)).sort((a, b) => b.length - a.length);
+    function navPageOf(link) {
+      const path = link.split(/[?#]/)[0].replace(/\/+$/, "");
+      return PAGES.find((h) => path === h || path.startsWith(`${h}/`)) ?? null;
+    }
+    function navClosed(features, can) {
+      const open = new Set(navFor(exports2.NAV, features, can).flatMap((g) => g.items.filter(exports2.isNavLink).map((i) => i.href)));
+      return PAGES.filter((h) => !open.has(h));
     }
   }
 });
@@ -140520,9 +140573,12 @@ var require_push = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PushSender = exports2.PushError = void 0;
     exports2.pushClientConfig = pushClientConfig;
+    exports2.closedPages = closedPages;
     exports2.phoneNotices = phoneNotices;
     exports2.googleToken = googleToken;
     var jsonwebtoken_1 = __importDefault(require_jsonwebtoken());
+    var shared_1 = require_dist();
+    var context_1 = require_context();
     var env_12 = require_env();
     var logger_12 = require_logger();
     var crypto_12 = require_crypto();
@@ -140537,10 +140593,16 @@ var require_push = __commonJS({
       const a = await p.platformPushAccount.findUnique({ where: { id: "default" } });
       return a?.isActive ? { projectId: a.projectId, senderId: a.senderId, appId: a.appId, apiKey: a.apiKey } : null;
     }
+    function closedPages(a) {
+      const lines = [null, ...a.accessibleWorkspaceIds].map((id) => (0, shared_1.resolvePermissions)(a.assignments, { workspaceId: id, features: a.features }));
+      return (0, shared_1.navClosed)(a.features, (p) => lines.some((l) => !!l[p]));
+    }
     async function phoneNotices(tx, userId) {
       const web = (process.env.WEB_ORIGIN ?? "").split(",")[0].replace(/\/+$/, "");
       const rows = await tx.notification.findMany({ where: { userId, readAt: null, createdAt: { gt: new Date(Date.now() - 864e5) } }, orderBy: { createdAt: "desc" }, take: 30 });
-      return rows.reverse().map((n) => ({
+      const closed = new Set(closedPages((0, context_1.auth)()));
+      const shut = (link) => !!link && closed.has((0, shared_1.navPageOf)(link) ?? "");
+      return rows.filter((n) => n.type === "task" || !shut(n.link)).reverse().map((r) => shut(r.link) ? { ...r, link: null } : r).map((n) => ({
         id: n.id,
         type: n.type,
         title: n.title,
@@ -140836,8 +140898,10 @@ var require_mobile_controller = __commonJS({
             const covering = (await tx.userCover.findMany({ where: { coverUserId: d.userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })).map((c) => c.userId);
             const openStages = (await tx.leadStage.findMany({ where: { isWon: false, isLost: false }, select: { id: true } })).map((s) => s.id);
             const changedSince = since ? new Date(since) : null;
+            const lines = (0, mobile_crm_1.leadLines)((0, context_1.auth)());
             const leads = await tx.lead.findMany({
               where: {
+                workspaceId: { in: lines },
                 stageId: { in: openStages },
                 OR: [{ ownerId: { in: [d.userId, ...covering] } }, { teamMembers: { some: { userId: d.userId, removedAt: null } } }],
                 ...changedSince && !Number.isNaN(changedSince.getTime()) ? { updatedAt: { gt: changedSince } } : {}
@@ -140851,7 +140915,7 @@ var require_mobile_controller = __commonJS({
             const [dispositions, scripts, followUps, tasks, dials, settings, stages] = await Promise.all([
               tx.workspaceOption.findMany({ where: { kind: "call_disposition", isArchived: false, workspaceId: { in: wsIds } }, orderBy: { position: "asc" } }),
               tx.callScript.findMany({ where: { isArchived: false, workspaceId: { in: wsIds } } }),
-              tx.followUp.findMany({ where: { userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 864e5) } }, orderBy: { dueAt: "asc" }, take: 300 }),
+              tx.followUp.findMany({ where: { lead: { workspaceId: { in: lines } }, userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 864e5) } }, orderBy: { dueAt: "asc" }, take: 300 }),
               tx.task.findMany({ where: { assigneeId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 864e5) } }, orderBy: { dueAt: "asc" }, take: 300 }),
               tx.dialRequest.findMany({ where: { userId: d.userId, status: "pending", createdAt: { gt: new Date(now.getTime() - 10 * 6e4) } }, orderBy: { createdAt: "asc" } }),
               tx.organizationSetting.findFirst(),
@@ -140868,7 +140932,7 @@ var require_mobile_controller = __commonJS({
               chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? "").split(",")[0].trim().replace(/\/+$/, "")}/app/chat` },
               dispositionRequired: !!settings?.dispositionRequired,
               // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
-              captureUnknown: !!settings?.unknownCallerWorkspaceId,
+              captureUnknown: lines.length > 0 && !!settings?.unknownCallerWorkspaceId,
               leads: leads.map((l) => ({
                 id: l.id,
                 workspaceId: l.workspaceId,
@@ -140893,7 +140957,7 @@ var require_mobile_controller = __commonJS({
               // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
               ...await (0, mobile_crm_1.mobileMeta)(tx),
               followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
-              tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
+              tasks: tasks.map((t) => ({ id: t.id, leadId: lines.length ? t.leadId : null, type: t.type, title: t.title, dueAt: t.dueAt })),
               dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
               scripts: scripts.map((s) => ({ workspaceId: s.workspaceId, stageId: s.stageId, title: s.title, body: s.body })),
               dial: dials.map((x) => ({ id: x.id, leadId: x.leadId, number: x.phone, requestedAt: x.createdAt }))
@@ -141081,8 +141145,11 @@ var require_mobile_crm = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.MobileCrmRoutes = exports2.MobileCrmController = void 0;
+    exports2.leadLines = leadLines;
     exports2.mobileMeta = mobileMeta;
+    exports2.istDayStart = istDayStart;
     var exceptions_12 = require_exceptions();
+    var crypto_12 = require("crypto");
     var zod_1 = require_zod();
     var shared_1 = require_dist();
     var db_service_12 = require_db_service();
@@ -141106,20 +141173,29 @@ var require_mobile_crm = __commonJS({
     var Match = zod_1.z.object({ numbers: zod_1.z.array(zod_1.z.string().max(30)).max(500) });
     var Range = zod_1.z.object({ range: zod_1.z.enum(["today", "week", "month"]).default("today") });
     var CallsQuery = zod_1.z.object({ days: zod_1.z.coerce.number().int().min(1).max(90).default(7) });
+    function leadLines(a) {
+      if (!a.features.has("module.crm"))
+        return [];
+      return a.accessibleWorkspaceIds.filter((id) => !!(0, shared_1.resolvePermissions)(a.assignments, { workspaceId: id, features: a.features })["crm.lead.view"]);
+    }
+    function accessKey(a) {
+      const lines = [null, ...a.accessibleWorkspaceIds].map((id) => [id, Object.entries((0, shared_1.resolvePermissions)(a.assignments, { workspaceId: id, features: a.features })).sort()]);
+      return (0, crypto_12.createHash)("sha256").update(JSON.stringify([lines, [...a.features].sort()])).digest("hex").slice(0, 16);
+    }
     async function mobileMeta(tx) {
       const a = (0, context_1.auth)();
-      const wsIds = a.accessibleWorkspaceIds;
+      const wsIds = leadLines(a);
       const [workspaces, pipelines, options, templates, fields] = await Promise.all([
         tx.workspace.findMany({ where: { id: { in: wsIds }, isArchived: false }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
         tx.pipeline.findMany({ where: { workspaceId: { in: wsIds } }, include: { stages: { orderBy: { position: "asc" } } }, orderBy: { position: "asc" } }),
         tx.workspaceOption.findMany({ where: { workspaceId: { in: wsIds }, kind: { in: ["lead_status", "lost_reason", "lead_source"] }, isArchived: false }, orderBy: { position: "asc" } }),
-        tx.messageTemplate.findMany({ where: { channel: { in: ["whatsapp", "sms"] }, isArchived: false }, orderBy: { name: "asc" }, take: 200 }),
+        wsIds.length ? tx.messageTemplate.findMany({ where: { channel: { in: ["whatsapp", "sms"] }, isArchived: false }, orderBy: { name: "asc" }, take: 200 }) : [],
         tx.leadField.findMany({ where: { workspaceId: { in: wsIds }, isArchived: false }, orderBy: { position: "asc" } })
       ]);
       const perms = workspaces.map((w) => ({ id: w.id, p: (0, shared_1.resolvePermissions)(a.assignments, { workspaceId: w.id, features: a.features }) }));
       const where = (k) => perms.filter((x) => !!x.p[k]).map((x) => x.id);
       return {
-        me: { id: a.userId, name: a.name, canUpdate: where("crm.lead.update").length > 0, canUpdateIn: where("crm.lead.update"), canCreateIn: where("crm.lead.create"), canHearRecordings: where("crm.call.recording").length > 0 },
+        me: { id: a.userId, name: a.name, leads: wsIds.length > 0, access: accessKey(a), canUpdate: where("crm.lead.update").length > 0, canUpdateIn: where("crm.lead.update"), canCreateIn: where("crm.lead.create"), canHearRecordings: where("crm.call.recording").length > 0 },
         workspaces,
         pipelines: pipelines.map((p) => ({ id: p.id, workspaceId: p.workspaceId, name: p.name, stages: p.stages.map((s) => ({ id: s.id, name: s.name, color: s.color, isWon: s.isWon, isLost: s.isLost })) })),
         options: options.map((o) => ({ workspaceId: o.workspaceId, kind: o.kind, value: o.value, label: o.label, isDefault: o.isDefault })),
@@ -141334,13 +141410,14 @@ var require_mobile_crm = __commonJS({
             if (e)
               byE164.set(e, n);
           }
-          if (!byE164.size)
+          const lines = leadLines((0, context_1.auth)());
+          if (!byE164.size || !lines.length)
             return { matches: [] };
           const phones = [...byE164.keys()];
           const customers = await tx.customer.findMany({ where: { mergedIntoId: null, erasedAt: null, OR: [{ mobile: { in: phones } }, { alternateMobiles: { hasSome: phones } }] }, select: { id: true, name: true, mobile: true, alternateMobiles: true } });
           if (!customers.length)
             return { matches: [] };
-          const leads = await tx.lead.findMany({ where: { customerId: { in: customers.map((c) => c.id) }, deletedAt: null }, orderBy: { updatedAt: "desc" }, select: { id: true, customerId: true, ownerId: true, stageId: true } });
+          const leads = await tx.lead.findMany({ where: { customerId: { in: customers.map((c) => c.id) }, workspaceId: { in: lines }, deletedAt: null }, orderBy: { updatedAt: "desc" }, select: { id: true, customerId: true, ownerId: true, stageId: true } });
           const closed = new Set((await tx.leadStage.findMany({ where: { id: { in: leads.map((l) => l.stageId) }, OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } })).map((s) => s.id));
           const matches = [];
           for (const c of customers) {
@@ -141360,6 +141437,8 @@ var require_mobile_crm = __commonJS({
       myCalls(authz, query) {
         const q = (0, errors_12.parse)(CallsQuery, query);
         return (0, mobile_controller_1.withDevice)(this.db, authz, (d) => this.db.tenant(async (tx) => {
+          if (!leadLines((0, context_1.auth)()).length)
+            return [];
           const calls = await tx.call.findMany({ where: { userId: d.userId, startedAt: { gte: new Date(Date.now() - q.days * 864e5) } }, orderBy: { startedAt: "desc" }, take: 500 });
           const leads = await tx.lead.findMany({ where: { id: { in: [...new Set(calls.map((c) => c.leadId).filter(Boolean))] } }, select: { id: true, customer: { select: { name: true } } } });
           const name = new Map(leads.map((l) => [l.id, l.customer.name]));
@@ -141385,6 +141464,8 @@ var require_mobile_crm = __commonJS({
       stats(authz, query) {
         const { range } = (0, errors_12.parse)(Range, query);
         return (0, mobile_controller_1.withDevice)(this.db, authz, (d) => this.db.tenant(async (tx) => {
+          if (!leadLines((0, context_1.auth)()).length)
+            throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You do not have permission to do this" });
           const since = istDayStart(range === "today" ? 0 : range === "week" ? 6 : 29);
           const [calls, followDone, followDue, overdue, added, stageMoves, openLeads] = await Promise.all([
             tx.call.findMany({ where: { userId: d.userId, startedAt: { gte: since } }, select: { startedAt: true, answered: true, talkSec: true, direction: true, leadId: true } }),
@@ -141621,6 +141702,1798 @@ var require_custom_service = __commonJS({
   }
 });
 
+// apps/api/dist/modules/finance/collections.js
+var require_collections2 = __commonJS({
+  "apps/api/dist/modules/finance/collections.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CollectionsRoutes = exports2.CollectionsController = exports2.CollectionsReminders = void 0;
+    exports2.refreshInvoiceDue = refreshInvoiceDue;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var ist_1 = require_ist();
+    var lead_ops_1 = require_lead_ops();
+    var notify_1 = require_notify();
+    var scope_1 = require_scope();
+    var mailer_1 = require_mailer2();
+    var router_12 = require_router2();
+    var VIEW = "finance.invoice.view";
+    var WORK = "finance.invoice.manage";
+    var Plan = zod_1.z.object({ instalments: zod_1.z.array(zod_1.z.object({ dueAt: zod_1.z.coerce.date(), amountPaise: zod_1.z.number().int().min(100) })).max(36) });
+    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    var rupees = (p) => (p / 100).toFixed(2);
+    var cell = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s))
+        s = `'${s}`;
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    var IST_TIME = "Asia/Kolkata";
+    async function refreshInvoiceDue(tx, invoiceId) {
+      const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, paidPaise: true } });
+      const plan = await tx.invoiceInstalment.findMany({ where: { invoiceId } });
+      if (!plan.length)
+        return;
+      const next = (0, shared_1.nextInstalmentDue)(plan, inv.paidPaise);
+      if (next && next.getTime() !== inv.dueAt?.getTime())
+        await tx.invoice.update({ where: { id: invoiceId }, data: { dueAt: next, reminderStage: 0 } });
+    }
+    async function reminderEmail(tx, inv, org) {
+      const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { name: true, email: true, emailOptOut: true } });
+      if (!c.email || c.emailOptOut)
+        return null;
+      const link = await tx.paymentLink.findFirst({ where: { invoiceId: inv.id, status: "created" }, select: { url: true } });
+      const due = inv.totalPaise - inv.paidPaise;
+      const when = inv.dueAt ? inv.dueAt.toLocaleDateString("en-IN", { timeZone: IST_TIME, day: "numeric", month: "short", year: "numeric" }) : null;
+      return { to: c.email, subject: `Payment reminder: invoice ${inv.number}`, text: [`Hello ${c.name},`, "", `This is a reminder that ${money(due)} is due on invoice ${inv.number}${when ? `, due ${when}` : ""}.`, link ? `You can pay here: ${link.url}` : "", "", `Thank you,`, org].filter((x, i, a) => x || a[i - 1]).join("\n") };
+    }
+    var CollectionsReminders = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      /** Each invoice moves through the reminder days once. Runs in the morning; "Run now" ignores the hour. */
+      async run(tenantName, force) {
+        const now = /* @__PURE__ */ new Date();
+        const hour = Number(now.toLocaleString("en-GB", { timeZone: IST_TIME, hour: "2-digit", hour12: false }));
+        if (!force && hour < 9)
+          return 0;
+        const open = await this.db.tenant((tx) => tx.invoice.findMany({ where: { status: "issued", dueAt: { not: null } }, take: 2e3 }));
+        let sent = 0;
+        for (const inv of open) {
+          if (inv.paidPaise >= inv.totalPaise || !inv.dueAt)
+            continue;
+          const days = (0, shared_1.daysPastDue)(inv.dueAt, now);
+          const stage = (0, shared_1.reminderStageFor)(days);
+          if (stage <= inv.reminderStage)
+            continue;
+          const mail = await this.db.tenant(async (tx) => {
+            const claimed = await tx.invoice.updateMany({ where: { id: inv.id, reminderStage: inv.reminderStage }, data: { reminderStage: stage, lastReminderAt: now } });
+            if (!claimed.count)
+              return null;
+            const lead = await tx.lead.findUnique({ where: { id: inv.leadId } });
+            const ids = [...new Set([lead?.ownerId, inv.createdById].filter(Boolean))];
+            const due = inv.totalPaise - inv.paidPaise;
+            await (0, notify_1.notify)(tx, ids, { type: "reminder", title: days > 0 ? `Invoice ${inv.number} is ${days} ${days === 1 ? "day" : "days"} overdue` : days === 0 ? `Invoice ${inv.number} is due today` : `Invoice ${inv.number} is due in ${-days} days`, body: `${inv.customerName}: ${money(due)} due`, link: `/app/invoices/${inv.id}` });
+            const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { autoRemind: true, legalName: true } });
+            if (!profile?.autoRemind)
+              return null;
+            const m = await reminderEmail(tx, inv, profile.legalName || tenantName);
+            if (m && lead)
+              await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "message", remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: inv.id, channel: "email" } }) });
+            return m;
+          });
+          sent++;
+          if (mail)
+            await this.mailer.send(mail.to, mail.subject, mail.text).catch(() => void 0);
+        }
+        return sent;
+      }
+    };
+    exports2.CollectionsReminders = CollectionsReminders;
+    var CollectionsController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      async invoice(tx, id, perm) {
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { instalments: { orderBy: { dueAt: "asc" } } } });
+        if (!inv)
+          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
+        return inv;
+      }
+      async open(tx) {
+        const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: "issued" }] }, orderBy: [{ dueAt: "asc" }], take: 5e3, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, lastReminderAt: true } });
+        return rows.filter((r) => r.paidPaise < r.totalPaise);
+      }
+      collections() {
+        return this.db.tenant(async (tx) => {
+          const now = /* @__PURE__ */ new Date();
+          const rows = await this.open(tx);
+          const ageing = Object.fromEntries(shared_1.AGE_BUCKETS.map((b) => [b, 0]));
+          const out = rows.map((r) => {
+            const due = r.totalPaise - r.paidPaise;
+            const bucket = (0, shared_1.ageBucket)(r.dueAt, now);
+            ageing[bucket] += due;
+            return { ...r, duePaise: due, bucket, daysPast: r.dueAt ? (0, shared_1.daysPastDue)(r.dueAt, now) : null };
+          });
+          const byCustomer = [...out.reduce((m, r) => {
+            const e = m.get(r.customerId) ?? { customerId: r.customerId, name: r.customerName, duePaise: 0, invoices: 0 };
+            e.duePaise += r.duePaise;
+            e.invoices++;
+            return m.set(r.customerId, e);
+          }, /* @__PURE__ */ new Map()).values()].sort((a, b) => b.duePaise - a.duePaise).slice(0, 10);
+          return { rows: out.sort((a, b) => (b.daysPast ?? -9999) - (a.daysPast ?? -9999)), ageing, totalPaise: out.reduce((s, r) => s + r.duePaise, 0), byCustomer, canWork: !!(0, context_1.auth)().permissions[WORK] };
+        });
+      }
+      csv() {
+        return this.db.tenant(async (tx) => {
+          const now = /* @__PURE__ */ new Date();
+          const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? (0, ist_1.istDate)(r.issuedAt) : "", r.dueAt ? (0, ist_1.istDate)(r.dueAt) : "", r.dueAt ? Math.max(0, (0, shared_1.daysPastDue)(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.totalPaise - r.paidPaise)].map(cell).join(","));
+          return [["Invoice no", "Customer", "Invoice date (IST)", "Due date (IST)", "Days overdue", "Invoice total", "Paid", "Due"].join(","), ...lines].join("\n");
+        });
+      }
+      plan(id) {
+        return this.db.tenant(async (tx) => (await this.invoice(tx, id, VIEW)).instalments);
+      }
+      /** Replaces the plan. An empty list removes it. The amounts must add up to the invoice total. */
+      savePlan(id, body) {
+        const { instalments } = (0, errors_12.parse)(Plan, body);
+        return this.db.tenant(async (tx) => {
+          const inv = await this.invoice(tx, id, WORK);
+          if (inv.status === "cancelled")
+            throw new exceptions_12.BadRequestException({ code: "CANCELLED", message: "This invoice is cancelled" });
+          const sum = instalments.reduce((s, i) => s + i.amountPaise, 0);
+          if (instalments.length && sum !== inv.totalPaise)
+            throw new exceptions_12.BadRequestException({ code: "PLAN_TOTAL", message: `The instalments add up to ${money(sum)}, but the invoice is ${money(inv.totalPaise)}` });
+          await tx.invoiceInstalment.deleteMany({ where: { invoiceId: id } });
+          if (instalments.length)
+            await tx.invoiceInstalment.createMany({ data: instalments.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), invoiceId: id, position, dueAt: i.dueAt, amountPaise: i.amountPaise })) });
+          await refreshInvoiceDue(tx, id);
+          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: id, action: "invoice.plan_changed", newValue: { number: inv.number, instalments: instalments.length } });
+          return tx.invoiceInstalment.findMany({ where: { invoiceId: id }, orderBy: { dueAt: "asc" } });
+        });
+      }
+      async remind(id) {
+        const mail = await this.db.tenant(async (tx) => {
+          const inv = await this.invoice(tx, id, WORK);
+          if (inv.status !== "issued" || inv.paidPaise >= inv.totalPaise)
+            throw new exceptions_12.BadRequestException({ code: "NOTHING_DUE", message: "Nothing is due on this invoice" });
+          const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { email: true, emailOptOut: true, name: true } });
+          if (!c.email)
+            throw new exceptions_12.BadRequestException({ code: "NO_ADDRESS", message: `${c.name} has no email address` });
+          if (c.emailOptOut)
+            throw new exceptions_12.BadRequestException({ code: "OPTED_OUT", message: `${c.name} opted out of email` });
+          const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { legalName: true } });
+          const m = await reminderEmail(tx, inv, profile?.legalName ?? (0, context_1.ctx)().tenant.name);
+          await tx.invoice.update({ where: { id }, data: { lastReminderAt: /* @__PURE__ */ new Date() } });
+          const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
+          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "message", remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: id, channel: "email" } }) });
+          return m;
+        });
+        await this.mailer.send(mail.to, mail.subject, mail.text);
+        return { ok: true, at: (0, ist_1.istText)(/* @__PURE__ */ new Date()) };
+      }
+      /** Every invoice and payment for one customer, oldest first, with a running balance. Limited to leads the person can see. */
+      ledger(id) {
+        return this.db.tenant(async (tx) => {
+          const scope = await (0, scope_1.scopeFilter)(tx, VIEW);
+          const c = await tx.customer.findUnique({ where: { id }, select: { id: true, name: true, code: true, mergedIntoId: true } });
+          const merged = (await tx.customer.findMany({ where: { mergedIntoId: id }, select: { id: true } })).map((x) => x.id);
+          const leads = c ? await tx.lead.findMany({ where: { AND: [scope, { customerId: { in: [id, ...merged] } }] }, select: { id: true } }) : [];
+          if (!c || !leads.length)
+            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          const leadIds = leads.map((l) => l.id);
+          const [invoices, payments] = await Promise.all([
+            tx.invoice.findMany({ where: { leadId: { in: leadIds }, status: "issued" }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
+            tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } })
+          ]);
+          const entries = [
+            ...invoices.map((i) => ({ at: i.issuedAt, kind: "invoice", ref: i.number, id: i.id, debitPaise: i.totalPaise, creditPaise: 0, note: "Invoice" })),
+            ...payments.map((p) => ({ at: p.receivedAt, kind: "payment", ref: p.receiptNumber ?? p.reference, id: p.id, debitPaise: 0, creditPaise: p.amountPaise, note: `Payment (${p.mode})${p.invoiceId ? "" : " not on an invoice"}` }))
+          ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "invoice" ? -1 : 1));
+          let balance = 0;
+          const rows = entries.map((e) => {
+            balance += e.debitPaise - e.creditPaise;
+            return { ...e, balancePaise: balance };
+          });
+          return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) };
+        });
+      }
+    };
+    exports2.CollectionsController = CollectionsController;
+    exports2.CollectionsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new CollectionsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("collections", { perm: VIEW }, () => c.collections());
+      r.get("collections.csv", { perm: VIEW, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="money-due.csv"' } }, () => c.csv());
+      r.get("invoices/:id/instalments", { perm: VIEW }, (req) => c.plan((0, router_12.param)(req, "id")));
+      r.put("invoices/:id/instalments", { perm: WORK }, (req) => c.savePlan((0, router_12.param)(req, "id"), req.body));
+      r.post("invoices/:id/remind", { perm: WORK, status: 200 }, (req) => c.remind((0, router_12.param)(req, "id")));
+      r.get("customers/:id/ledger", { perm: VIEW }, (req) => c.ledger((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/finance/invoice-payments.js
+var require_invoice_payments = __commonJS({
+  "apps/api/dist/modules/finance/invoice-payments.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.recordInvoicePayment = recordInvoicePayment;
+    var collections_1 = require_collections2();
+    var shared_1 = require_dist();
+    var lead_ops_1 = require_lead_ops();
+    var events_1 = require_events2();
+    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    async function nextReceipt(tx, tenantId, at) {
+      const fy = (0, shared_1.financialYear)(at);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`receipt:${tenantId}:${fy}`}))`;
+      const s = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId, prefix: "RCPT", fy } }, create: { tenantId, prefix: "RCPT", fy, next: 2 }, update: { next: { increment: 1 } } });
+      return `RCPT/${fy}/${String(s.next - 1).padStart(4, "0")}`;
+    }
+    async function recordInvoicePayment(tx, inv, o) {
+      const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
+      const run = await tx.processRun.findFirst({ where: { leadId: lead.id, status: "active" }, orderBy: { startedAt: "desc" }, select: { id: true } });
+      const due = inv.totalPaise - inv.paidPaise;
+      const receiptNumber = await nextReceipt(tx, inv.tenantId, o.receivedAt);
+      const p = await tx.payment.create({ data: { tenantId: inv.tenantId, workspaceId: inv.workspaceId, customerId: inv.customerId, leadId: lead.id, runId: run?.id ?? null, invoiceId: inv.id, amountPaise: o.amountPaise, kind: o.amountPaise >= due && !inv.paidPaise ? "full" : o.amountPaise >= due ? "balance" : "instalment", mode: o.mode, reference: o.reference, receivedAt: o.receivedAt, createdById: o.userId, source: o.source, receiptNumber } });
+      await tx.invoice.update({ where: { id: inv.id }, data: { paidPaise: { increment: o.amountPaise } } });
+      await (0, collections_1.refreshInvoiceDue)(tx, inv.id);
+      await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, o.userId, { type: "payment", remark: `${money(p.amountPaise)} received on invoice ${inv.number} (${p.mode})`, data: { paymentId: p.id, invoiceId: inv.id, runId: run?.id ?? null } }) });
+      await (0, events_1.emitEvent)(tx, inv.tenantId, inv.workspaceId, "payment.received", { paymentId: p.id, leadId: lead.id, customerId: p.customerId, runId: run?.id ?? null, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference });
+      return p;
+    }
+  }
+});
+
+// apps/api/dist/modules/finance/invoices.controller.js
+var require_invoices_controller = __commonJS({
+  "apps/api/dist/modules/finance/invoices.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.InvoicesRoutes = exports2.InvoicesController = void 0;
+    exports2.draftInvoice = draftInvoice;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var ist_1 = require_ist();
+    var lead_ops_1 = require_lead_ops();
+    var invoice_payments_1 = require_invoice_payments();
+    var scope_1 = require_scope();
+    var router_12 = require_router2();
+    var VIEW = "finance.invoice.view";
+    var WORK = "finance.invoice.manage";
+    var ISSUE = "finance.invoice.issue";
+    var SETUP = "finance.settings";
+    var Gstin = zod_1.z.string().trim().toUpperCase().refine(shared_1.validGstin, "That GSTIN is not valid");
+    var State = zod_1.z.string().refine((s) => !!shared_1.GST_STATES[s], "Choose a state");
+    var Profile = zod_1.z.object({
+      legalName: zod_1.z.string().trim().min(2).max(160),
+      gstin: Gstin.nullable().optional(),
+      stateCode: State,
+      address: zod_1.z.string().trim().min(5).max(500),
+      email: zod_1.z.string().trim().email().max(160).nullable().optional(),
+      phone: zod_1.z.string().trim().max(30).nullable().optional(),
+      invoicePrefix: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, "Use up to 6 letters or digits").default("INV"),
+      autoRemind: zod_1.z.boolean().default(false),
+      terms: zod_1.z.string().trim().max(2e3).nullable().optional(),
+      bankDetails: zod_1.z.string().trim().max(1e3).nullable().optional()
+    }).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: "The GSTIN belongs to a different state", path: ["gstin"] });
+    var Item = zod_1.z.object({ description: zod_1.z.string().trim().min(1).max(300), hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/, "HSN or SAC is 4 to 8 digits").nullable().optional(), qty: zod_1.z.number().int().min(1).max(1e5), unitPaise: zod_1.z.number().int().min(0).max(1e9), discountPaise: zod_1.z.number().int().min(0).default(0), gstBp: zod_1.z.number().int().refine((n) => shared_1.GST_RATES_BP.includes(n), "Choose a GST rate") }).refine((i) => i.discountPaise <= i.qty * i.unitPaise, "A discount cannot be more than the amount");
+    var Details = zod_1.z.object({ items: zod_1.z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: zod_1.z.string().trim().max(500).nullable().optional(), dueAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional(), terms: zod_1.z.string().trim().max(2e3).nullable().optional() });
+    var Pay = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]).default("upi"), reference: zod_1.z.string().trim().max(80).nullable().optional(), receivedAt: zod_1.z.coerce.date().optional() });
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) });
+    var ListQ = zod_1.z.object({ view: zod_1.z.enum(["all", "draft", "unpaid", "overdue", "paid", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() });
+    var RegQ = zod_1.z.object({ from: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    var cell = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s))
+        s = `'${s}`;
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    var rupees = (p) => (p / 100).toFixed(2);
+    async function draftInvoice(db, tx, lead, raw, quoteId) {
+      const input = (0, errors_12.parse)(Details, raw);
+      const seller = await tx.billingProfile.findUnique({ where: { workspaceId: lead.workspaceId } });
+      if (!seller)
+        throw new exceptions_12.BadRequestException({ code: "NO_BILLING_PROFILE", message: "Add your billing details first (Invoices \u2192 Billing details)" });
+      const c = await tx.customer.findUniqueOrThrow({ where: { id: lead.customerId } });
+      const gstin = input.customerGstin === void 0 ? c.gstin : input.customerGstin;
+      const placeOfSupply = input.placeOfSupply || (gstin ? gstin.slice(0, 2) : null) || c.stateCode || seller.stateCode;
+      const calc = (0, shared_1.computeInvoice)(input.items, { intraState: placeOfSupply === seller.stateCode, registered: !!seller.gstin });
+      const { lines, ...head } = calc;
+      const inv = await tx.invoice.create({
+        data: {
+          tenantId: (0, context_1.tenantId)(),
+          workspaceId: lead.workspaceId,
+          leadId: lead.id,
+          customerId: lead.customerId,
+          quoteId,
+          placeOfSupply,
+          customerName: c.name,
+          customerGstin: gstin ?? null,
+          customerAddress: input.customerAddress ?? c.billingAddress,
+          dueAt: input.dueAt ?? null,
+          notes: input.notes ?? null,
+          terms: input.terms ?? seller.terms,
+          createdById: (0, context_1.auth)().userId,
+          ...head,
+          items: { create: input.items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac ?? null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp, ...lines[position] })) }
+        },
+        include: { items: true }
+      });
+      await db.audit(tx, { workspaceId: lead.workspaceId, entity: "invoice", entityId: inv.id, action: "invoice.drafted", newValue: { totalPaise: inv.totalPaise, quoteId } });
+      return inv;
+    }
+    var InvoicesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      ws() {
+        const w = (0, context_1.auth)().workspaceId;
+        if (!w)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return w;
+      }
+      profile(tx, workspaceId) {
+        return tx.billingProfile.findUnique({ where: { workspaceId } });
+      }
+      async needProfile(tx, workspaceId) {
+        const p = await this.profile(tx, workspaceId);
+        if (!p)
+          throw new exceptions_12.BadRequestException({ code: "NO_BILLING_PROFILE", message: "Add your billing details first (Invoices \u2192 Billing details)" });
+        return p;
+      }
+      async find(tx, id, perm) {
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { items: { orderBy: { position: "asc" } } } });
+        if (!inv)
+          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
+        return inv;
+      }
+      getProfile() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => ({ states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[SETUP], profile: await this.profile(tx, ws) }));
+      }
+      saveProfile(body) {
+        const input = (0, errors_12.parse)(Profile, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
+          const p = await tx.billingProfile.upsert({ where: { workspaceId: ws }, create: { ...data, tenantId: (0, context_1.tenantId)(), workspaceId: ws }, update: data });
+          await this.db.audit(tx, { workspaceId: ws, entity: "billing_profile", entityId: p.id, action: "billing_profile.saved", newValue: { legalName: p.legalName, gstin: p.gstin, stateCode: p.stateCode } });
+          return p;
+        });
+      }
+      place(inputPlace, gstin, customerState, sellerState) {
+        return inputPlace || (gstin ? gstin.slice(0, 2) : null) || customerState || sellerState;
+      }
+      totals(items, place, seller) {
+        return (0, shared_1.computeInvoice)(items, { intraState: place === seller.stateCode, registered: !!seller.gstin });
+      }
+      itemRows(items, calc) {
+        return items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac ?? null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp, ...calc.lines[position] }));
+      }
+      head(calc) {
+        const { lines: _l, ...t } = calc;
+        return t;
+      }
+      buildDraft(tx, lead, input, quoteId) {
+        return draftInvoice(this.db, tx, lead, input, quoteId);
+      }
+      create(body) {
+        const { leadId, ...rest } = (0, errors_12.parse)(zod_1.z.object({ leadId: zod_1.z.string().uuid() }).merge(Details), body);
+        return this.db.tenant(async (tx) => {
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await (0, scope_1.scopeFilter)(tx, WORK)] } });
+          if (!lead)
+            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+          return this.buildDraft(tx, lead, rest, null);
+        });
+      }
+      fromQuote(quoteId) {
+        return this.db.tenant(async (tx) => {
+          const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: "asc" } } } });
+          const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await (0, scope_1.scopeFilter)(tx, WORK)] } }) : null;
+          if (!q || !lead)
+            throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
+          if (!["approved", "sent", "accepted"].includes(q.status))
+            throw new exceptions_12.BadRequestException({ code: "QUOTE_NOT_READY", message: "Only an approved, sent or accepted quote can become an invoice" });
+          const existing = await tx.invoice.findFirst({ where: { quoteId, status: { not: "cancelled" } }, select: { id: true } });
+          if (existing)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "This quote already has an invoice", id: existing.id });
+          const foreign = q.currency !== shared_1.BASE_CURRENCY;
+          const items = q.items.map((i) => ({ description: i.name, hsnSac: null, qty: i.qty, unitPaise: foreign ? (0, shared_1.toInrPaise)(i.pricePaise, q.currency, q.fxRate) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
+          const fxNote = foreign ? `Quoted as ${(0, shared_1.formatMoney)(q.totalPaise, q.currency)} at \u20B9${q.fxRate} per ${q.currency} (quote ${q.number}). Export of goods / services: zero-rated.` : null;
+          return this.buildDraft(tx, lead, { items, notes: [fxNote, q.notes].filter(Boolean).join("\n") || null, terms: q.terms }, q.id);
+        });
+      }
+      update(id, body) {
+        const input = (0, errors_12.parse)(Details, body);
+        return this.db.tenant(async (tx) => {
+          const inv = await this.find(tx, id, WORK);
+          if (inv.status !== "draft")
+            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "An issued invoice cannot be changed" });
+          const seller = await this.needProfile(tx, inv.workspaceId);
+          const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId } });
+          const gstin = input.customerGstin === void 0 ? inv.customerGstin : input.customerGstin;
+          const placeOfSupply = this.place(input.placeOfSupply, gstin, c.stateCode, seller.stateCode);
+          const calc = this.totals(input.items, placeOfSupply, seller);
+          await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
+          return tx.invoice.update({ where: { id }, data: { placeOfSupply, customerGstin: gstin ?? null, customerAddress: input.customerAddress ?? inv.customerAddress, dueAt: input.dueAt ?? null, notes: input.notes ?? null, terms: input.terms ?? null, ...this.head(calc), items: { create: this.itemRows(input.items, calc) } }, include: { items: { orderBy: { position: "asc" } } } });
+        });
+      }
+      /** Numbers run without gaps per prefix and financial year: taken under a lock, inside the same transaction as the issue. */
+      issue(id) {
+        return this.db.tenant(async (tx) => {
+          const inv = await this.find(tx, id, ISSUE);
+          if (inv.status !== "draft")
+            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "This invoice has already been issued" });
+          if (inv.totalPaise <= 0)
+            throw new exceptions_12.BadRequestException({ code: "ZERO_TOTAL", message: "An invoice needs an amount" });
+          const seller = await this.needProfile(tx, inv.workspaceId);
+          const now = /* @__PURE__ */ new Date();
+          const fy = (0, shared_1.financialYear)(now);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${seller.invoicePrefix}:${fy}`}))`;
+          const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix: seller.invoicePrefix, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix: seller.invoicePrefix, fy, next: 2 }, update: { next: { increment: 1 } } });
+          const number = `${seller.invoicePrefix}/${fy}/${String(series.next - 1).padStart(4, "0")}`;
+          const items = inv.items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp }));
+          const calc = this.totals(items, inv.placeOfSupply, seller);
+          for (const [k, it] of inv.items.entries())
+            await tx.invoiceItem.update({ where: { id: it.id }, data: calc.lines[k] });
+          const sellerSnapshot = { legalName: seller.legalName, gstin: seller.gstin, stateCode: seller.stateCode, address: seller.address, email: seller.email, phone: seller.phone, bankDetails: seller.bankDetails };
+          const out = await tx.invoice.update({ where: { id }, data: { status: "issued", number, fy, issuedAt: now, seller: sellerSnapshot, ...this.head(calc) }, include: { items: { orderBy: { position: "asc" } } } });
+          if (inv.customerGstin || inv.customerAddress)
+            await tx.customer.update({ where: { id: inv.customerId }, data: { gstin: inv.customerGstin, billingAddress: inv.customerAddress, stateCode: inv.placeOfSupply } });
+          const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
+          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "payment", remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: id } }) });
+          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: id, action: "invoice.issued", newValue: { number, totalPaise: out.totalPaise, cgst: out.cgstPaise, sgst: out.sgstPaise, igst: out.igstPaise } });
+          return out;
+        });
+      }
+      cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const inv = await this.find(tx, id, ISSUE);
+          if (inv.status === "cancelled")
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This invoice is already cancelled" });
+          if (inv.paidPaise > 0)
+            throw new exceptions_12.BadRequestException({ code: "HAS_PAYMENTS", message: "Void the payments on this invoice first" });
+          if (await tx.paymentLink.count({ where: { invoiceId: id, status: "created" } }))
+            throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first, so the customer cannot pay a cancelled invoice" });
+          await tx.invoice.update({ where: { id }, data: { status: "cancelled", cancelReason: reason, cancelledAt: /* @__PURE__ */ new Date() } });
+          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: id, action: "invoice.cancelled", newValue: { number: inv.number, reason } });
+          return { ok: true };
+        });
+      }
+      /** Records money against an issued invoice. It also counts towards any process running on the lead. */
+      pay(id, body) {
+        const input = (0, errors_12.parse)(Pay, body);
+        return this.db.tenant(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
+          const inv = await this.find(tx, id, WORK);
+          if (inv.status !== "issued")
+            throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "Payments can only be recorded on an issued invoice" });
+          const due = inv.totalPaise - inv.paidPaise;
+          if (input.amountPaise > due)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: `Only ${money(due)} is due on this invoice` });
+          const p = await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null, receivedAt: input.receivedAt ?? /* @__PURE__ */ new Date(), userId: (0, context_1.auth)().userId, source: "invoice" });
+          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "payment", entityId: p.id, action: "payment.recorded", newValue: { invoice: inv.number, amountPaise: p.amountPaise, mode: p.mode, reference: p.reference } });
+          return p;
+        });
+      }
+      filter(view) {
+        const open = { status: "issued" };
+        if (view === "draft")
+          return { status: "draft" };
+        if (view === "cancelled")
+          return { status: "cancelled" };
+        if (view === "unpaid")
+          return { ...open, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
+        if (view === "overdue")
+          return { ...open, dueAt: { lt: /* @__PURE__ */ new Date() }, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
+        if (view === "paid")
+          return { ...open, paidPaise: { equals: this.db.app.invoice.fields.totalPaise } };
+        return {};
+      }
+      list(query) {
+        const q = (0, errors_12.parse)(ListQ, query);
+        return this.db.tenant(async (tx) => {
+          const scope = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
+          const search = q.q ? { OR: [{ number: { contains: q.q, mode: "insensitive" } }, { customerName: { contains: q.q, mode: "insensitive" } }] } : {};
+          const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: "desc" }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, createdAt: true } });
+          const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: "issued" }] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
+          const overdue = await tx.invoice.aggregate({ where: { AND: [scope, this.filter("overdue")] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
+          return { rows, summary: { billedPaise: open._sum.totalPaise ?? 0, collectedPaise: open._sum.paidPaise ?? 0, overduePaise: (overdue._sum.totalPaise ?? 0) - (overdue._sum.paidPaise ?? 0), overdueCount: overdue._count }, canCreate: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
+        });
+      }
+      register(query) {
+        const q = (0, errors_12.parse)(RegQ, query);
+        return this.db.tenant(async (tx) => {
+          const from = /* @__PURE__ */ new Date(`${q.from}T00:00:00+05:30`), to = new Date((/* @__PURE__ */ new Date(`${q.to}T00:00:00+05:30`)).getTime() + 864e5);
+          const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: { in: ["issued", "cancelled"] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: "asc" }, take: 5e4 });
+          const head = ["Invoice no", "Date (IST)", "Customer", "Customer GSTIN", "Place of supply", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Invoice total", "Status"];
+          const lines = rows.map((r) => {
+            const off = r.status === "cancelled";
+            const a = (p) => rupees(off ? 0 : p);
+            return [r.number, (0, ist_1.istDate)(r.issuedAt), r.customerName, r.customerGstin, `${r.placeOfSupply}-${shared_1.GST_STATES[r.placeOfSupply] ?? ""}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? "Cancelled" : "Issued"].map(cell).join(",");
+          });
+          return [head.join(","), ...lines].join("\n");
+        });
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const inv = await this.find(tx, id, VIEW);
+          const [draftSeller, payments, c] = await Promise.all([
+            this.profile(tx, inv.workspaceId),
+            tx.payment.findMany({ where: { invoiceId: id }, orderBy: { receivedAt: "asc" }, select: { id: true, amountPaise: true, mode: true, reference: true, receivedAt: true, isVoided: true, voidReason: true, receiptNumber: true } }),
+            tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { code: true, mobile: true, email: true, stateCode: true } })
+          ]);
+          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
+        });
+      }
+      forLead(id) {
+        return this.db.tenant(async (tx) => tx.invoice.findMany({ where: { AND: [{ leadId: id }, { lead: await (0, scope_1.scopeFilter)(tx, VIEW) }] }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, paidPaise: true, quoteId: true } }));
+      }
+    };
+    exports2.InvoicesController = InvoicesController;
+    exports2.InvoicesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new InvoicesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("billing-profile", { perm: VIEW }, () => c.getProfile());
+      r.put("billing-profile", { perm: SETUP }, (req) => c.saveProfile(req.body));
+      r.post("invoices", { perm: WORK }, (req) => c.create(req.body));
+      r.post("invoices/from-quote/:quoteId", { perm: WORK }, (req) => c.fromQuote((0, router_12.param)(req, "quoteId")));
+      r.put("invoices/:id", { perm: WORK }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.post("invoices/:id/issue", { perm: ISSUE, status: 200 }, (req) => c.issue((0, router_12.param)(req, "id")));
+      r.post("invoices/:id/cancel", { perm: ISSUE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post("invoices/:id/payments", { perm: WORK }, (req) => c.pay((0, router_12.param)(req, "id"), req.body));
+      r.get("invoices", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("invoices/register.csv", { perm: VIEW, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="sales-register.csv"' } }, (req) => c.register((0, router_12.query)(req)));
+      r.get("invoices/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.get("leads/:id/invoices", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/http/streamable.js
+var require_streamable = __commonJS({
+  "apps/api/dist/http/streamable.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.StreamableFile = void 0;
+    var stream_1 = require("stream");
+    var StreamableFile = class {
+      options;
+      stream;
+      constructor(data, options = {}) {
+        this.options = options;
+        if (data instanceof stream_1.Readable)
+          this.stream = data;
+        else {
+          const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+          this.stream = stream_1.Readable.from([buf]);
+          if (this.options.length === void 0)
+            this.options = { ...this.options, length: buf.length };
+        }
+      }
+      getStream() {
+        return this.stream;
+      }
+      getHeaders() {
+        return { type: this.options.type ?? "application/octet-stream", disposition: this.options.disposition, length: this.options.length };
+      }
+    };
+    exports2.StreamableFile = StreamableFile;
+  }
+});
+
+// apps/api/dist/modules/hr/hr.controller.js
+var require_hr_controller = __commonJS({
+  "apps/api/dist/modules/hr/hr.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.HrRoutes = exports2.HrController = exports2.HrReminders = void 0;
+    exports2.reach = reach;
+    var exceptions_12 = require_exceptions();
+    var streamable_1 = require_streamable();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var notify_1 = require_notify();
+    var storage_1 = require_storage();
+    var crypto_12 = require_crypto();
+    var router_12 = require_router2();
+    var VIEW = "hr.employee.view";
+    var WORK = "hr.employee.manage";
+    var SECRET = "hr.sensitive.view";
+    var ASSETS = "hr.asset.manage";
+    var MAX_DOC = 5 * 1024 * 1024;
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    var opt = (max) => zod_1.z.string().trim().max(max).nullable().optional();
+    var Person = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(120),
+      mobile: opt(20),
+      workEmail: zod_1.z.string().trim().email().max(160).nullable().optional().or(zod_1.z.literal("")),
+      designation: opt(80),
+      departmentId: zod_1.z.string().uuid().nullable().optional(),
+      employmentType: zod_1.z.enum(["full_time", "part_time", "contract", "intern"]).default("full_time"),
+      workLocation: opt(80),
+      joiningOn: Day,
+      probationEndOn: Day.nullable().optional(),
+      dateOfBirthOn: Day.nullable().optional(),
+      personalEmail: zod_1.z.string().trim().email().max(160).nullable().optional().or(zod_1.z.literal("")),
+      address: opt(500),
+      emergencyName: opt(120),
+      emergencyPhone: opt(20),
+      noticeDays: zod_1.z.number().int().min(0).max(180).default(30),
+      userId: zod_1.z.string().uuid().nullable().optional(),
+      pan: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Enter a valid PAN").nullable().optional(),
+      bank: zod_1.z.object({ account: zod_1.z.string().trim().regex(/^\d{6,20}$/, "Enter the account number in digits"), ifsc: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter a valid IFSC") }).nullable().optional(),
+      ctcPaise: zod_1.z.number().int().min(0).max(1e11).nullable().optional()
+    });
+    var Status = zod_1.z.object({ status: zod_1.z.enum(["onboarding", "active", "notice", "exited"]), exitOn: Day.optional(), exitReason: opt(300) });
+    var Templates = zod_1.z.object({ onboardingTasks: zod_1.z.array(zod_1.z.string().trim().min(2).max(120)).max(40), exitTasks: zod_1.z.array(zod_1.z.string().trim().min(2).max(120)).max(40), docTypes: zod_1.z.array(zod_1.z.string().trim().min(2).max(60)).min(1).max(40) });
+    var AssetBody = zod_1.z.object({ tag: zod_1.z.string().trim().min(1).max(40), name: zod_1.z.string().trim().min(2).max(120), category: zod_1.z.string().trim().min(2).max(40), serialNo: opt(80), costPaise: zod_1.z.number().int().min(0).max(1e10).nullable().optional(), purchasedOn: Day.nullable().optional(), warrantyEndOn: Day.nullable().optional(), notes: opt(500) });
+    var DocQuery = zod_1.z.object({ docType: zod_1.z.string().trim().min(2).max(60), fileName: zod_1.z.string().trim().min(1).max(160), expiresOn: Day.optional() });
+    var noon = (d) => /* @__PURE__ */ new Date(`${d}T12:00:00+05:30`);
+    var day = (d) => d ? noon(d) : d === null ? null : void 0;
+    var blank = (s) => s === "" ? null : s;
+    function docType(b) {
+      if (b.subarray(0, 5).toString() === "%PDF-")
+        return "application/pdf";
+      if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255)
+        return "image/jpeg";
+      if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
+        return "image/png";
+      return null;
+    }
+    function readBody(req) {
+      return new Promise((resolve, reject) => {
+        const parts = [];
+        let size = 0;
+        req.on("data", (c) => {
+          size += c.length;
+          if (size <= MAX_DOC)
+            parts.push(c);
+        });
+        req.on("end", () => size > MAX_DOC ? reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: "Choose a file under 5 MB" })) : resolve(Buffer.concat(parts)));
+        req.on("error", reject);
+      });
+    }
+    async function reach(tx, perm) {
+      const a = (0, context_1.auth)();
+      const scope = a.permissions[perm];
+      if (!scope)
+        return { id: "__none__" };
+      if (scope === "ORGANIZATION")
+        return {};
+      const me = await tx.user.findUnique({ where: { id: a.userId }, include: { team: { include: { department: true } } } });
+      const below = [];
+      let level = [a.userId];
+      for (let i = 0; i < 10 && level.length; i++) {
+        level = (await tx.user.findMany({ where: { reportsToId: { in: level } }, select: { id: true } })).map((u) => u.id);
+        below.push(...level);
+      }
+      if (scope === "OWN")
+        return { userId: a.userId };
+      const team = me?.team;
+      const ids = [a.userId, ...below];
+      if (team)
+        ids.push(...(await tx.user.findMany({ where: scope === "TEAM" ? { teamId: team.id } : scope === "DEPARTMENT" ? { team: { departmentId: team.departmentId } } : { team: { department: { branchId: team.department.branchId } } }, select: { id: true } })).map((u) => u.id));
+      const dept = !team || scope === "TEAM" ? [] : scope === "DEPARTMENT" ? [{ departmentId: team.departmentId }] : [{ department: { branchId: team.department.branchId } }];
+      return { OR: [{ userId: { in: [...new Set(ids)] } }, ...dept] };
+    }
+    async function settings(tx) {
+      const s = await tx.hrSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() } });
+      return { onboardingTasks: s?.onboardingTasks ?? shared_1.DEFAULT_ONBOARDING, exitTasks: s?.exitTasks ?? shared_1.DEFAULT_EXIT, docTypes: s?.docTypes ?? shared_1.DEFAULT_DOC_TYPES };
+    }
+    async function nextCode(tx) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('employee-code:' || current_setting('app.tenant_id')))`;
+      const rows = await tx.employee.findMany({ select: { employeeCode: true } });
+      const n = rows.reduce((m, r) => Math.max(m, Number(r.employeeCode.replace(/\D/g, "")) || 0), 0) + 1;
+      return `E${String(n).padStart(4, "0")}`;
+    }
+    var SAFE = { id: true, employeeCode: true, name: true, mobile: true, workEmail: true, designation: true, departmentId: true, employmentType: true, workLocation: true, joiningDate: true, probationEnd: true, exitDate: true, exitReason: true, status: true, noticeDays: true, userId: true, dateOfBirth: true, createdAt: true, department: { select: { name: true } }, user: { select: { name: true, isActive: true } } };
+    var HrReminders = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run(force) {
+        const now = /* @__PURE__ */ new Date();
+        if (!force && Number(now.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })) < 9)
+          return 0;
+        return this.db.tenant(async (tx) => {
+          const people = await tx.employee.findMany({ where: { status: { not: "exited" } }, select: { id: true, name: true, dateOfBirth: true, joiningDate: true, probationEnd: true, status: true, user: { select: { reportsToId: true } } } });
+          if (!people.length)
+            return 0;
+          const events = (0, shared_1.upcomingHrEvents)(people, now, 7).filter((e) => e.kind === "probation" || e.daysAway === 0);
+          const docs = await tx.employeeDocument.findMany({ where: { isArchived: false, expiresAt: { not: null, lte: new Date(now.getTime() + 31 * 864e5) }, employee: { status: { not: "exited" } } }, include: { employee: { select: { name: true } } } });
+          const items = [
+            ...events.map((e) => ({ key: `${e.kind}:${e.employeeId}:${e.date}`, employeeId: e.employeeId, title: e.kind === "birthday" ? `Birthday today: ${e.name}` : e.kind === "anniversary" ? `${e.name} completes ${e.years} ${e.years === 1 ? "year" : "years"} today` : `${e.name}'s probation ends ${e.daysAway === 0 ? "today" : `in ${e.daysAway} days`}` })),
+            ...docs.map((d) => {
+              const left = (0, shared_1.daysUntil)(d.expiresAt, now);
+              return { key: `doc:${d.id}:${left < 0 ? "expired" : "soon"}`, employeeId: d.employeeId, title: left < 0 ? `${d.employee.name}'s ${d.docType} has expired` : `${d.employee.name}'s ${d.docType} expires in ${left} days` };
+            })
+          ];
+          if (!items.length)
+            return 0;
+          const fresh = /* @__PURE__ */ new Set();
+          for (const i of items)
+            if ((await tx.reminderMark.createMany({ data: [{ tenantId: (0, context_1.tenantId)(), key: i.key }], skipDuplicates: true })).count)
+              fresh.add(i.key);
+          const hr = (await tx.user.findMany({ where: { isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: WORK } } } } } } }, select: { id: true } })).map((u) => u.id);
+          let sent = 0;
+          for (const i of items.filter((x) => fresh.has(x.key))) {
+            const manager = people.find((p) => p.id === i.employeeId)?.user?.reportsToId;
+            await (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([...hr, ...manager && !i.key.startsWith("doc:") ? [manager] : []])], { type: "reminder", title: i.title, link: `/app/hr/${i.employeeId}` });
+            sent++;
+          }
+          return sent;
+        });
+      }
+    };
+    exports2.HrReminders = HrReminders;
+    var HrController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async employee(tx, id, perm) {
+        const e = await tx.employee.findFirst({ where: { AND: [{ id }, await reach(tx, perm)] } });
+        if (!e)
+          throw new exceptions_12.NotFoundException({ code: "EMPLOYEE_NOT_FOUND", message: "Employee not found" });
+        return e;
+      }
+      async canSee(tx, id, perm) {
+        return !!(0, context_1.auth)().permissions[perm] && !!await tx.employee.findFirst({ where: { AND: [{ id }, await reach(tx, perm)] }, select: { id: true } });
+      }
+      meta() {
+        return this.db.tenant(async (tx) => {
+          const p = (0, context_1.auth)().permissions;
+          const [departments, users, s] = await Promise.all([
+            tx.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+            p[WORK] ? tx.user.findMany({ where: { isActive: true, employee: null }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }) : [],
+            settings(tx)
+          ]);
+          return { departments, unlinkedUsers: users, ...s, can: { manage: !!p[WORK], sensitive: !!p[SECRET], assets: !!p[ASSETS] } };
+        });
+      }
+      saveSettings(body) {
+        const input = (0, errors_12.parse)(Templates, body);
+        return this.db.tenant(async (tx) => {
+          await tx.hrSetting.upsert({ where: { tenantId: (0, context_1.tenantId)() }, update: input, create: { tenantId: (0, context_1.tenantId)(), ...input } });
+          await this.db.audit(tx, { entity: "hr", entityId: (0, context_1.tenantId)(), action: "hr.settings_saved", newValue: { onboarding: input.onboardingTasks.length, exit: input.exitTasks.length } });
+          return settings(tx);
+        });
+      }
+      list(query) {
+        const q = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["onboarding", "active", "notice", "exited"]).optional(), q: zod_1.z.string().trim().max(80).optional() }), query);
+        return this.db.tenant(async (tx) => {
+          const where = { AND: [await reach(tx, VIEW), q.q ? { OR: [{ name: { contains: q.q, mode: "insensitive" } }, { employeeCode: { contains: q.q, mode: "insensitive" } }, { mobile: { contains: q.q } }, { designation: { contains: q.q, mode: "insensitive" } }] } : {}] };
+          const rows = await tx.employee.findMany({ where, orderBy: [{ name: "asc" }], select: SAFE, take: 2e3 });
+          const counts = { onboarding: 0, active: 0, notice: 0, exited: 0 };
+          for (const r of rows)
+            counts[r.status] = (counts[r.status] ?? 0) + 1;
+          return { rows: q.status ? rows.filter((r) => r.status === q.status) : rows, counts };
+        });
+      }
+      upcoming() {
+        return this.db.tenant(async (tx) => {
+          const now = /* @__PURE__ */ new Date();
+          const people = await tx.employee.findMany({ where: { AND: [await reach(tx, VIEW), { status: { not: "exited" } }] }, select: { id: true, name: true, dateOfBirth: true, joiningDate: true, probationEnd: true, status: true } });
+          const docs = (0, context_1.auth)().permissions[SECRET] ? await tx.employeeDocument.findMany({ where: { isArchived: false, expiresAt: { not: null, lte: new Date(now.getTime() + 31 * 864e5) }, employee: { AND: [await reach(tx, SECRET), { status: { not: "exited" } }] } }, include: { employee: { select: { name: true } } }, orderBy: { expiresAt: "asc" } }) : [];
+          return { events: (0, shared_1.upcomingHrEvents)(people, now, 30), documents: docs.map((d) => ({ id: d.id, employeeId: d.employeeId, name: d.employee.name, docType: d.docType, daysAway: (0, shared_1.daysUntil)(d.expiresAt, now) })) };
+        });
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const base = await this.employee(tx, id, VIEW);
+          const e = await tx.employee.findUniqueOrThrow({ where: { id }, select: { ...SAFE, personalEmail: true, address: true, emergencyName: true, emergencyPhone: true, panLast4: true, bankLast4: true, ctcPaise: true } });
+          const [sensitive, manage] = await Promise.all([this.canSee(tx, id, SECRET), this.canSee(tx, id, WORK)]);
+          const tasks = await tx.employeeTask.findMany({ where: { employeeId: id }, orderBy: [{ kind: "desc" }, { position: "asc" }] });
+          const assets = await tx.assetAssignment.findMany({ where: { employeeId: id }, orderBy: { issuedAt: "desc" }, include: { asset: { select: { id: true, tag: true, name: true, category: true } } } });
+          const { panLast4, bankLast4, ctcPaise, personalEmail, address, emergencyName, emergencyPhone, ...rest } = e;
+          const own = base.userId === (0, context_1.auth)().userId;
+          return { ...rest, ...sensitive || manage || own ? { personalEmail, address, emergencyName, emergencyPhone } : {}, ...sensitive ? { panLast4, bankLast4, ctcPaise } : {}, tasks, assets, can: { manage, sensitive } };
+        });
+      }
+      fields(input, sensitive) {
+        if (!sensitive && (input.pan !== void 0 || input.bank !== void 0 || input.ctcPaise !== void 0))
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You cannot change PAN, bank or salary details" });
+        if (input.mobile && !(0, shared_1.normalizeMobile)(input.mobile))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+        if (input.emergencyPhone && !(0, shared_1.normalizeMobile)(input.emergencyPhone))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid emergency phone number" });
+        const d = {};
+        for (const k of ["name", "designation", "departmentId", "employmentType", "workLocation", "address", "emergencyName", "noticeDays", "ctcPaise"])
+          if (input[k] !== void 0)
+            d[k] = input[k];
+        if (input.mobile !== void 0)
+          d.mobile = input.mobile ? (0, shared_1.normalizeMobile)(input.mobile) : null;
+        if (input.emergencyPhone !== void 0)
+          d.emergencyPhone = input.emergencyPhone ? (0, shared_1.normalizeMobile)(input.emergencyPhone) : null;
+        if (input.workEmail !== void 0)
+          d.workEmail = blank(input.workEmail)?.toLowerCase() ?? null;
+        if (input.personalEmail !== void 0)
+          d.personalEmail = blank(input.personalEmail)?.toLowerCase() ?? null;
+        if (input.joiningOn !== void 0)
+          d.joiningDate = noon(input.joiningOn);
+        if (input.probationEndOn !== void 0)
+          d.probationEnd = day(input.probationEndOn);
+        if (input.dateOfBirthOn !== void 0)
+          d.dateOfBirth = day(input.dateOfBirthOn);
+        if (input.pan !== void 0) {
+          d.panEncrypted = input.pan ? (0, crypto_12.encrypt)(input.pan) : null;
+          d.panLast4 = input.pan ? input.pan.slice(-4) : null;
+        }
+        if (input.bank !== void 0) {
+          d.bankEncrypted = input.bank ? (0, crypto_12.encrypt)(JSON.stringify(input.bank)) : null;
+          d.bankLast4 = input.bank ? input.bank.account.slice(-4) : null;
+        }
+        return d;
+      }
+      async checkLinks(tx, input, self2) {
+        if (input.departmentId && !await tx.department.findUnique({ where: { id: input.departmentId } }))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_DEPARTMENT", message: "Choose a department" });
+        if (input.userId) {
+          if (!await tx.user.findUnique({ where: { id: input.userId } }))
+            throw new exceptions_12.BadRequestException({ code: "INVALID_USER", message: "Choose a login" });
+          const taken = await tx.employee.findFirst({ where: { userId: input.userId, ...self2 ? { id: { not: self2 } } : {} }, select: { employeeCode: true } });
+          if (taken)
+            throw new exceptions_12.ConflictException({ code: "USER_LINKED", message: `That login already belongs to employee ${taken.employeeCode}` });
+        }
+      }
+      audited = (input) => {
+        const { pan, bank, ctcPaise, ...rest } = input;
+        return { ...rest, ...pan !== void 0 ? { panChanged: true } : {}, ...bank !== void 0 ? { bankChanged: true } : {}, ...ctcPaise !== void 0 ? { salaryChanged: true } : {} };
+      };
+      create(body) {
+        const input = (0, errors_12.parse)(Person, body);
+        return this.db.tenant(async (tx) => {
+          const sensitive = !!(0, context_1.auth)().permissions[SECRET];
+          await this.checkLinks(tx, input);
+          const e = await tx.employee.create({ data: { ...this.fields(input, sensitive), tenantId: (0, context_1.tenantId)(), employeeCode: await nextCode(tx), name: input.name, joiningDate: noon(input.joiningOn), userId: input.userId ?? null, status: "onboarding" }, select: { id: true, employeeCode: true, name: true } });
+          const s = await settings(tx);
+          if (s.onboardingTasks.length)
+            await tx.employeeTask.createMany({ data: s.onboardingTasks.map((title, position) => ({ tenantId: (0, context_1.tenantId)(), employeeId: e.id, kind: "onboarding", title, position })) });
+          await this.db.audit(tx, { entity: "employee", entityId: e.id, action: "employee.created", newValue: { code: e.employeeCode, ...this.audited(input) } });
+          return e;
+        });
+      }
+      update(id, body) {
+        const input = (0, errors_12.parse)(Person.partial(), body);
+        return this.db.tenant(async (tx) => {
+          await this.employee(tx, id, WORK);
+          await this.checkLinks(tx, input, id);
+          const data = this.fields(input, await this.canSee(tx, id, SECRET));
+          if (input.userId !== void 0)
+            data.userId = input.userId;
+          await tx.employee.update({ where: { id }, data });
+          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.updated", newValue: this.audited(input) });
+          return { ok: true };
+        });
+      }
+      status(id, body) {
+        const input = (0, errors_12.parse)(Status, body);
+        return this.db.tenant(async (tx) => {
+          const e = await this.employee(tx, id, WORK);
+          if (e.status === input.status)
+            throw new exceptions_12.BadRequestException({ code: "SAME_STATUS", message: "Nothing to change" });
+          const data = { status: input.status };
+          if (input.status === "notice" || input.status === "exited") {
+            if (input.status === "exited") {
+              if (!input.exitOn)
+                throw new exceptions_12.BadRequestException({ code: "EXIT_DATE_REQUIRED", message: "Enter the last working day" });
+              const out = await tx.assetAssignment.count({ where: { employeeId: id, returnedAt: null } });
+              if (out)
+                throw new exceptions_12.ConflictException({ code: "ASSETS_OUT", message: `${out} ${out === 1 ? "asset is" : "assets are"} still with this employee. Take them back first` });
+            }
+            if (input.exitOn)
+              data.exitDate = noon(input.exitOn);
+            if (input.exitReason !== void 0)
+              data.exitReason = input.exitReason;
+            if (!await tx.employeeTask.count({ where: { employeeId: id, kind: "exit" } })) {
+              const s = await settings(tx);
+              if (s.exitTasks.length)
+                await tx.employeeTask.createMany({ data: s.exitTasks.map((title, position) => ({ tenantId: (0, context_1.tenantId)(), employeeId: id, kind: "exit", title, position })) });
+            }
+          }
+          if (input.status === "active" || input.status === "onboarding") {
+            data.exitDate = null;
+            data.exitReason = null;
+          }
+          await tx.employee.update({ where: { id }, data });
+          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.status_changed", oldValue: { status: e.status }, newValue: { status: input.status, exitOn: input.exitOn ?? null } });
+          const login = e.userId ? await tx.user.findUnique({ where: { id: e.userId }, select: { isActive: true } }) : null;
+          return { ok: true, loginStillActive: input.status === "exited" && !!login?.isActive };
+        });
+      }
+      /** The full PAN and bank details, for whoever may see them. Each look is recorded; the values never are. */
+      reveal(id) {
+        return this.db.tenant(async (tx) => {
+          const e = await this.employee(tx, id, SECRET);
+          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.sensitive_viewed", newValue: {} });
+          return { pan: e.panEncrypted ? (0, crypto_12.decrypt)(e.panEncrypted) : null, bank: e.bankEncrypted ? JSON.parse((0, crypto_12.decrypt)(e.bankEncrypted)) : null };
+        });
+      }
+      addTask(id, body) {
+        const input = (0, errors_12.parse)(zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(120), kind: zod_1.z.enum(["onboarding", "exit"]) }), body);
+        return this.db.tenant(async (tx) => {
+          await this.employee(tx, id, WORK);
+          const position = await tx.employeeTask.count({ where: { employeeId: id, kind: input.kind } });
+          return tx.employeeTask.create({ data: { tenantId: (0, context_1.tenantId)(), employeeId: id, kind: input.kind, title: input.title, position } });
+        });
+      }
+      tick(id, body) {
+        const { done } = (0, errors_12.parse)(zod_1.z.object({ done: zod_1.z.boolean() }), body);
+        return this.db.tenant(async (tx) => {
+          const t = await tx.employeeTask.findUnique({ where: { id } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TASK_NOT_FOUND", message: "Task not found" });
+          await this.employee(tx, t.employeeId, WORK);
+          return tx.employeeTask.update({ where: { id }, data: done ? { doneAt: /* @__PURE__ */ new Date(), doneById: (0, context_1.auth)().userId } : { doneAt: null, doneById: null } });
+        });
+      }
+      // ── Documents (stored encrypted) ──
+      documents(id) {
+        return this.db.tenant(async (tx) => {
+          await this.employee(tx, id, SECRET);
+          return tx.employeeDocument.findMany({ where: { employeeId: id }, orderBy: [{ isArchived: "asc" }, { createdAt: "desc" }], select: { id: true, docType: true, fileName: true, mimeType: true, sizeBytes: true, expiresAt: true, isArchived: true, createdAt: true } });
+        });
+      }
+      async upload(id, query, req) {
+        const q = (0, errors_12.parse)(DocQuery, query);
+        const data = await readBody(req);
+        const type = docType(data);
+        if (!type)
+          throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, JPG or PNG file" });
+        const allowed = await this.db.tenant(async (tx) => {
+          await this.employee(tx, id, SECRET);
+          return (await settings(tx)).docTypes;
+        });
+        if (!allowed.includes(q.docType))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_DOC_TYPE", message: "Choose a document type from the list" });
+        const key = `${(0, context_1.tenantId)()}/hr/${id}/${(0, crypto_12.randomToken)(9).replace(/[^A-Za-z0-9]/g, "x")}`;
+        await storage_1.storage.put(key, data);
+        return this.db.tenant(async (tx) => {
+          const d = await tx.employeeDocument.create({ data: { tenantId: (0, context_1.tenantId)(), employeeId: id, docType: q.docType, fileName: q.fileName.replace(/[^\w .()-]/g, "_"), fileKey: key, mimeType: type, sizeBytes: data.length, expiresAt: q.expiresOn ? noon(q.expiresOn) : null, uploadedById: (0, context_1.auth)().userId }, select: { id: true, docType: true, fileName: true } });
+          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.document_added", newValue: { docType: q.docType, fileName: d.fileName } });
+          return d;
+        });
+      }
+      async file(id, res) {
+        const d = await this.db.tenant(async (tx) => {
+          const doc = await tx.employeeDocument.findUnique({ where: { id } });
+          if (!doc)
+            throw new exceptions_12.NotFoundException({ code: "DOCUMENT_NOT_FOUND", message: "Document not found" });
+          await this.employee(tx, doc.employeeId, SECRET);
+          await this.db.audit(tx, { entity: "employee", entityId: doc.employeeId, action: "employee.document_opened", newValue: { docType: doc.docType } });
+          return doc;
+        });
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        return new streamable_1.StreamableFile(await storage_1.storage.get(d.fileKey), { type: d.mimeType, disposition: `attachment; filename="${d.fileName.replace(/"/g, "")}"` });
+      }
+      archiveDoc(id, body) {
+        const { isArchived } = (0, errors_12.parse)(zod_1.z.object({ isArchived: zod_1.z.boolean() }), body);
+        return this.db.tenant(async (tx) => {
+          const doc = await tx.employeeDocument.findUnique({ where: { id } });
+          if (!doc)
+            throw new exceptions_12.NotFoundException({ code: "DOCUMENT_NOT_FOUND", message: "Document not found" });
+          await this.employee(tx, doc.employeeId, SECRET);
+          await tx.employeeDocument.update({ where: { id }, data: { isArchived } });
+          await this.db.audit(tx, { entity: "employee", entityId: doc.employeeId, action: isArchived ? "employee.document_archived" : "employee.document_restored", newValue: { docType: doc.docType } });
+          return { ok: true };
+        });
+      }
+      // ── Assets ──
+      assets(query) {
+        const q = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["available", "assigned", "repair", "retired"]).optional(), q: zod_1.z.string().trim().max(80).optional() }), query);
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.asset.findMany({ where: { AND: [q.q ? { OR: [{ tag: { contains: q.q, mode: "insensitive" } }, { name: { contains: q.q, mode: "insensitive" } }, { serialNo: { contains: q.q, mode: "insensitive" } }] } : {}] }, orderBy: { tag: "asc" }, include: { assignments: { where: { returnedAt: null }, include: { employee: { select: { id: true, name: true, employeeCode: true } } } } }, take: 3e3 });
+          const counts = { available: 0, assigned: 0, repair: 0, retired: 0 };
+          for (const r of rows)
+            counts[r.status] = (counts[r.status] ?? 0) + 1;
+          return { rows: (q.status ? rows.filter((r) => r.status === q.status) : rows).map(({ assignments, ...a }) => ({ ...a, holder: assignments[0]?.employee ?? null })), counts };
+        });
+      }
+      assetData(input) {
+        const { purchasedOn, warrantyEndOn, ...rest } = input;
+        return { ...rest, ...purchasedOn !== void 0 ? { purchasedAt: day(purchasedOn) } : {}, ...warrantyEndOn !== void 0 ? { warrantyEnd: day(warrantyEndOn) } : {} };
+      }
+      addAsset(body) {
+        const input = (0, errors_12.parse)(AssetBody, body);
+        return this.db.tenant(async (tx) => {
+          if (await tx.asset.findFirst({ where: { tag: { equals: input.tag, mode: "insensitive" } } }))
+            throw new exceptions_12.ConflictException({ code: "DUPLICATE_TAG", message: "Another asset already has this tag" });
+          const a = await tx.asset.create({ data: { ...this.assetData(input), tag: input.tag, name: input.name, category: input.category, tenantId: (0, context_1.tenantId)() } });
+          await this.db.audit(tx, { entity: "asset", entityId: a.id, action: "asset.added", newValue: { tag: a.tag, name: a.name } });
+          return a;
+        });
+      }
+      editAsset(id, body) {
+        const input = (0, errors_12.parse)(AssetBody.partial().extend({ status: zod_1.z.enum(["available", "repair", "retired"]).optional() }), body);
+        return this.db.tenant(async (tx) => {
+          const a = await tx.asset.findUnique({ where: { id }, include: { assignments: { where: { returnedAt: null } } } });
+          if (!a)
+            throw new exceptions_12.NotFoundException({ code: "ASSET_NOT_FOUND", message: "Asset not found" });
+          if (input.status && a.assignments.length)
+            throw new exceptions_12.ConflictException({ code: "ASSET_ISSUED", message: "Take this asset back before changing its status" });
+          if (input.tag && await tx.asset.findFirst({ where: { id: { not: id }, tag: { equals: input.tag, mode: "insensitive" } } }))
+            throw new exceptions_12.ConflictException({ code: "DUPLICATE_TAG", message: "Another asset already has this tag" });
+          const r = await tx.asset.update({ where: { id }, data: this.assetData(input) });
+          await this.db.audit(tx, { entity: "asset", entityId: id, action: "asset.updated", newValue: input });
+          return r;
+        });
+      }
+      issue(id, body) {
+        const { employeeId } = (0, errors_12.parse)(zod_1.z.object({ employeeId: zod_1.z.string().uuid() }), body);
+        return this.db.tenant(async (tx) => {
+          const claimed = await tx.asset.updateMany({ where: { id, status: "available" }, data: { status: "assigned" } });
+          if (!claimed.count)
+            throw new exceptions_12.ConflictException({ code: "ASSET_NOT_AVAILABLE", message: "This asset is not available to issue" });
+          const e = await tx.employee.findUnique({ where: { id: employeeId } });
+          if (!e || e.status === "exited")
+            throw new exceptions_12.BadRequestException({ code: "INVALID_EMPLOYEE", message: "Choose a current employee" });
+          await tx.assetAssignment.create({ data: { tenantId: (0, context_1.tenantId)(), assetId: id, employeeId } });
+          await this.db.audit(tx, { entity: "asset", entityId: id, action: "asset.issued", newValue: { employeeId, employee: e.name } });
+          return { ok: true };
+        });
+      }
+      takeBack(id, body) {
+        const { condition } = (0, errors_12.parse)(zod_1.z.object({ condition: zod_1.z.enum(["good", "damaged", "lost"]).default("good") }), body);
+        return this.db.tenant(async (tx) => {
+          const open = await tx.assetAssignment.findFirst({ where: { assetId: id, returnedAt: null } });
+          if (!open)
+            throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "This asset is not with anyone" });
+          await tx.assetAssignment.update({ where: { id: open.id }, data: { returnedAt: /* @__PURE__ */ new Date(), returnCondition: condition } });
+          await tx.asset.update({ where: { id }, data: { status: condition === "good" ? "available" : condition === "lost" ? "retired" : "repair", condition } });
+          await this.db.audit(tx, { entity: "asset", entityId: id, action: "asset.returned", newValue: { employeeId: open.employeeId, condition } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.HrController = HrController;
+    exports2.HrRoutes = (0, router_12.controller)({ prefix: "api/v1/hr", feature: "module.hrms", create: (get) => new HrController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("meta", { perm: VIEW }, () => c.meta());
+      r.put("settings", { perm: WORK, minScope: "ORGANIZATION" }, (req) => c.saveSettings(req.body));
+      r.get("employees", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("upcoming", { perm: VIEW }, () => c.upcoming());
+      r.get("employees/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.post("employees", { perm: WORK, minScope: "ORGANIZATION" }, (req) => c.create(req.body));
+      r.put("employees/:id", { perm: WORK }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.post("employees/:id/status", { perm: WORK, status: 200 }, (req) => c.status((0, router_12.param)(req, "id"), req.body));
+      r.post("employees/:id/reveal", { perm: SECRET, status: 200 }, (req) => c.reveal((0, router_12.param)(req, "id")));
+      r.post("employees/:id/tasks", { perm: WORK }, (req) => c.addTask((0, router_12.param)(req, "id"), req.body));
+      r.patch("tasks/:id", { perm: WORK }, (req) => c.tick((0, router_12.param)(req, "id"), req.body));
+      r.get("employees/:id/documents", { perm: SECRET }, (req) => c.documents((0, router_12.param)(req, "id")));
+      r.post("employees/:id/documents", { perm: SECRET }, (req) => c.upload((0, router_12.param)(req, "id"), (0, router_12.query)(req), req));
+      r.get("documents/:id/file", { perm: SECRET }, (req, res) => c.file((0, router_12.param)(req, "id"), res));
+      r.patch("documents/:id", { perm: SECRET }, (req) => c.archiveDoc((0, router_12.param)(req, "id"), req.body));
+      r.get("assets", { perm: ASSETS }, (req) => c.assets((0, router_12.query)(req)));
+      r.post("assets", { perm: ASSETS }, (req) => c.addAsset(req.body));
+      r.put("assets/:id", { perm: ASSETS }, (req) => c.editAsset((0, router_12.param)(req, "id"), req.body));
+      r.post("assets/:id/issue", { perm: ASSETS, status: 200 }, (req) => c.issue((0, router_12.param)(req, "id"), req.body));
+      r.post("assets/:id/return", { perm: ASSETS, status: 200 }, (req) => c.takeBack((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/projects/projects.controller.js
+var require_projects_controller = __commonJS({
+  "apps/api/dist/modules/projects/projects.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ProjectsRoutes = exports2.ProjectsController = void 0;
+    exports2.projectScope = projectScope;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var notify_1 = require_notify();
+    var lead_ops_1 = require_lead_ops();
+    var invoices_controller_1 = require_invoices_controller();
+    var router_12 = require_router2();
+    var VIEW = "project.view";
+    var MANAGE = "project.manage";
+    var LOG = "project.time.log";
+    var APPROVE = "project.time.approve";
+    var id = zod_1.z.string().uuid();
+    var day = zod_1.z.string().refine(shared_1.validDay, "Use a date like 2026-12-31");
+    var rate = zod_1.z.number().int().min(0).max(1e7);
+    var ProjectIn = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(120),
+      description: zod_1.z.string().trim().max(4e3).nullable().optional(),
+      leadId: id.nullable().optional(),
+      ownerId: id.optional(),
+      status: zod_1.z.enum(["planning", "active", "on_hold", "done", "cancelled"]).optional(),
+      startOn: day.nullable().optional(),
+      dueOn: day.nullable().optional(),
+      budgetHours: zod_1.z.number().int().min(1).max(1e5).nullable().optional(),
+      billable: zod_1.z.boolean().optional(),
+      hourlyRatePaise: rate.nullable().optional(),
+      memberIds: zod_1.z.array(id).max(50).optional()
+    }).strict();
+    var ProjectEdit = ProjectIn.omit({ leadId: true, memberIds: true }).partial().strict();
+    var MemberIn = zod_1.z.object({ userId: id, hourlyRatePaise: rate.nullable().optional() }).strict();
+    var MilestoneIn = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), dueOn: day.nullable().optional(), done: zod_1.z.boolean().optional() }).strict();
+    var TaskIn = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(200), description: zod_1.z.string().trim().max(4e3).nullable().optional(), assigneeId: id.nullable().optional(), milestoneId: id.nullable().optional(), dueOn: day.nullable().optional(), estimateHours: zod_1.z.number().min(0).max(1e4).nullable().optional(), status: zod_1.z.enum(["todo", "doing", "review", "done"]).optional() }).strict();
+    var TimeIn = zod_1.z.object({ projectId: id, taskId: id.nullable().optional(), workDate: day, minutes: zod_1.z.number().int().min(5).max(1440), note: zod_1.z.string().trim().max(1e3).nullable().optional(), billable: zod_1.z.boolean().optional() }).strict();
+    var TimeEdit = TimeIn.omit({ projectId: true }).partial().strict();
+    var Ids = zod_1.z.object({ ids: zod_1.z.array(id).min(1).max(500) }).strict();
+    var Reject = Ids.extend({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["open", "all", "planning", "active", "on_hold", "done", "cancelled"]).default("open"), q: zod_1.z.string().trim().max(80).optional() }).strict();
+    var Invoice = zod_1.z.object({ gstBp: zod_1.z.number().int().refine((n) => shared_1.GST_RATES_BP.includes(n), "Choose a GST rate").default(1800), hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/).nullable().optional() }).strict();
+    var todayIst = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    async function peopleIn(tx, scope) {
+      const me = (0, context_1.auth)().userId;
+      const people = [me, ...await (0, scope_1.coveredUserIds)(tx, me)];
+      if (scope === "OWN")
+        return people;
+      const u = await tx.user.findUnique({ where: { id: me }, include: { team: { include: { department: true } } } });
+      if (!u?.team)
+        return people;
+      const teamWhere = scope === "TEAM" ? { id: u.team.id } : scope === "DEPARTMENT" ? { departmentId: u.team.departmentId } : { department: { branchId: u.team.department.branchId } };
+      return [...people, ...(await tx.user.findMany({ where: { team: teamWhere }, select: { id: true } })).map((x) => x.id)];
+    }
+    async function projectScope(tx, perm) {
+      const a = (0, context_1.auth)();
+      const scope = a.permissions[perm];
+      if (!scope)
+        return { id: "__none__" };
+      const base = a.workspaceId ? { workspaceId: a.workspaceId } : { workspaceId: { in: a.accessibleWorkspaceIds } };
+      if (scope === "WORKSPACE" || scope === "ORGANIZATION")
+        return base;
+      const people = await peopleIn(tx, scope);
+      return { ...base, OR: [{ ownerId: { in: people } }, { members: { some: { userId: { in: people } } } }] };
+    }
+    var ProjectsController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async find(tx, projectId, perm) {
+        const p = id.safeParse(projectId).success ? await tx.project.findFirst({ where: { AND: [{ id: projectId }, await projectScope(tx, perm)] }, include: { members: true } }) : null;
+        if (!p)
+          throw new exceptions_12.NotFoundException({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
+        return p;
+      }
+      /** Owners and members must be active people who can open the project's business line. */
+      async people(tx, workspaceId, ids) {
+        const uniq = [...new Set(ids)];
+        if (!uniq.length)
+          return [];
+        const ok = await tx.user.findMany({ where: { id: { in: uniq }, isActive: true, roles: { some: { OR: [{ workspaceId }, { workspaceId: null }] } } }, select: { id: true, name: true } });
+        if (ok.length !== uniq.length)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_PERSON", message: "Someone chosen is not active or cannot open this business line" });
+        return ok;
+      }
+      async nextCode(tx) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PRJ:${(0, context_1.tenantId)()}`}))`;
+        const prefix = `PRJ-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
+        return `${prefix}${String(await tx.project.count({ where: { code: { startsWith: prefix } } }) + 1).padStart(4, "0")}`;
+      }
+      // ── Projects ──
+      /** People who can be put on a project of the current business line. */
+      peopleList() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }] } } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1e3 }));
+      }
+      list(query) {
+        const q = (0, errors_12.parse)(ListQ, query);
+        return this.db.tenant(async (tx) => {
+          const where = { AND: [await projectScope(tx, VIEW)] };
+          if (q.status === "open")
+            where.status = { in: ["planning", "active", "on_hold"] };
+          else if (q.status !== "all")
+            where.status = q.status;
+          if (q.q)
+            where.OR = [{ name: { contains: q.q, mode: "insensitive" } }, { code: { contains: q.q.toUpperCase() } }];
+          const rows = await tx.project.findMany({ where, orderBy: { createdAt: "desc" }, take: 300 });
+          const ids = rows.map((r) => r.id);
+          const [mins, tasks, owners] = await Promise.all([
+            tx.timeEntry.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, status: { in: ["submitted", "approved"] } }, _sum: { minutes: true } }),
+            tx.projectTask.groupBy({ by: ["projectId", "status"], where: { projectId: { in: ids } }, _count: true }),
+            tx.user.findMany({ where: { id: { in: rows.map((r) => r.ownerId) } }, select: { id: true, name: true } })
+          ]);
+          return rows.map((p) => {
+            const m = mins.find((x) => x.projectId === p.id)?._sum.minutes ?? 0;
+            const t = tasks.filter((x) => x.projectId === p.id);
+            return { id: p.id, code: p.code, name: p.name, status: p.status, dueOn: p.dueOn, owner: owners.find((o) => o.id === p.ownerId)?.name ?? null, minutes: m, budgetHours: p.budgetHours, budgetPct: (0, shared_1.budgetUsedPct)(m, p.budgetHours), tasksOpen: t.filter((x) => x.status !== "done").reduce((n, x) => n + x._count, 0), tasksDone: t.filter((x) => x.status === "done").reduce((n, x) => n + x._count, 0) };
+          });
+        });
+      }
+      create(body) {
+        const input = (0, errors_12.parse)(ProjectIn, body);
+        return this.db.tenant(async (tx) => {
+          let workspaceId = (0, context_1.auth)().workspaceId, customerId = null;
+          let lead = null;
+          if (input.leadId) {
+            lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] } });
+            if (!lead)
+              throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+            workspaceId = lead.workspaceId;
+            customerId = lead.customerId;
+          }
+          if (!workspaceId)
+            throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+          if (!(0, context_1.auth)().accessibleWorkspaceIds.includes(workspaceId))
+            throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "Not your business line" });
+          const ownerId = input.ownerId ?? (0, context_1.auth)().userId;
+          await this.people(tx, workspaceId, [ownerId, ...input.memberIds ?? []]);
+          if (input.startOn && input.dueOn && input.dueOn < input.startOn)
+            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The due date is before the start" });
+          const p = await tx.project.create({
+            data: {
+              tenantId: (0, context_1.tenantId)(),
+              workspaceId,
+              code: await this.nextCode(tx),
+              name: input.name,
+              description: input.description ?? null,
+              leadId: lead?.id ?? null,
+              customerId,
+              status: input.status ?? "active",
+              ownerId,
+              startOn: input.startOn ?? null,
+              dueOn: input.dueOn ?? null,
+              budgetHours: input.budgetHours ?? null,
+              billable: input.billable ?? true,
+              hourlyRatePaise: input.hourlyRatePaise ?? null,
+              createdById: (0, context_1.auth)().userId,
+              members: { create: [.../* @__PURE__ */ new Set([ownerId, ...input.memberIds ?? []])].map((userId) => ({ tenantId: (0, context_1.tenantId)(), userId })) }
+            }
+          });
+          if (lead)
+            await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "remark", remark: `Project ${p.code} started: ${p.name}` }) });
+          await (0, notify_1.notify)(tx, [ownerId, ...input.memberIds ?? []], { type: "project", title: `You are on project ${p.code}: ${p.name}`, link: `/app/projects/${p.id}` });
+          await this.db.audit(tx, { workspaceId, entity: "project", entityId: p.id, action: "project.created", newValue: { code: p.code, name: p.name, leadId: p.leadId } });
+          return p;
+        });
+      }
+      one(projectId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, VIEW);
+          const a = (0, context_1.auth)().permissions;
+          const canManage = !!a[MANAGE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, MANAGE)] }, select: { id: true } });
+          const canApprove = !!a[APPROVE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, APPROVE)] }, select: { id: true } });
+          const [milestones, tasks, time, users, lead] = await Promise.all([
+            tx.projectMilestone.findMany({ where: { projectId: p.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
+            tx.projectTask.findMany({ where: { projectId: p.id }, orderBy: [{ status: "asc" }, { position: "asc" }, { createdAt: "asc" }] }),
+            tx.timeEntry.groupBy({ by: ["userId", "status"], where: { projectId: p.id }, _sum: { minutes: true } }),
+            tx.user.findMany({ where: { id: { in: [p.ownerId, ...p.members.map((m) => m.userId)] } }, select: { id: true, name: true } }),
+            p.leadId ? tx.lead.findUnique({ where: { id: p.leadId }, select: { id: true, customer: { select: { name: true } } } }) : null
+          ]);
+          const name = (uid) => users.find((u) => u.id === uid)?.name ?? null;
+          const logged = time.filter((t) => t.status === "submitted" || t.status === "approved").reduce((n, t) => n + (t._sum.minutes ?? 0), 0);
+          return {
+            ...p,
+            owner: name(p.ownerId),
+            lead: lead ? { id: lead.id, name: lead.customer.name } : null,
+            hourlyRatePaise: canManage || canApprove ? p.hourlyRatePaise : void 0,
+            members: p.members.map((m) => ({ userId: m.userId, name: name(m.userId), hourlyRatePaise: canManage || canApprove ? m.hourlyRatePaise : void 0 })),
+            milestones,
+            tasks: tasks.map((t) => ({ ...t, assignee: name(t.assigneeId) })),
+            time: { minutes: logged, budgetPct: (0, shared_1.budgetUsedPct)(logged, p.budgetHours), byPerson: p.members.map((m) => ({ name: name(m.userId), minutes: time.filter((t) => t.userId === m.userId && t.status !== "rejected").reduce((n, t) => n + (t._sum.minutes ?? 0), 0) })) },
+            can: { manage: canManage, approve: canApprove, log: !!a[LOG] && p.members.some((m) => m.userId === (0, context_1.auth)().userId), invoice: canApprove && !!a["finance.invoice.manage"] && !!p.leadId }
+          };
+        });
+      }
+      update(projectId, body) {
+        const input = (0, errors_12.parse)(ProjectEdit, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          if (input.ownerId)
+            await this.people(tx, p.workspaceId, [input.ownerId]);
+          const startOn = input.startOn === void 0 ? p.startOn : input.startOn, dueOn = input.dueOn === void 0 ? p.dueOn : input.dueOn;
+          if (startOn && dueOn && dueOn < startOn)
+            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The due date is before the start" });
+          const u = await tx.project.update({ where: { id: p.id }, data: input });
+          if (input.ownerId && !p.members.some((m) => m.userId === input.ownerId))
+            await tx.projectMember.create({ data: { tenantId: (0, context_1.tenantId)(), projectId: p.id, userId: input.ownerId } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.updated", oldValue: { status: p.status, ownerId: p.ownerId }, newValue: input });
+          return u;
+        });
+      }
+      addMember(projectId, body) {
+        const input = (0, errors_12.parse)(MemberIn, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          await this.people(tx, p.workspaceId, [input.userId]);
+          const m = await tx.projectMember.upsert({ where: { projectId_userId: { projectId: p.id, userId: input.userId } }, create: { tenantId: (0, context_1.tenantId)(), projectId: p.id, userId: input.userId, hourlyRatePaise: input.hourlyRatePaise ?? null }, update: { hourlyRatePaise: input.hourlyRatePaise ?? null } });
+          await (0, notify_1.notify)(tx, [input.userId], { type: "project", title: `You are on project ${p.code}: ${p.name}`, link: `/app/projects/${p.id}` });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.member_added", newValue: { userId: input.userId } });
+          return m;
+        });
+      }
+      removeMember(projectId, userId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          if (userId === p.ownerId)
+            throw new exceptions_12.BadRequestException({ code: "IS_OWNER", message: "Choose another owner first" });
+          const r = await tx.projectMember.deleteMany({ where: { projectId: p.id, userId } });
+          if (!r.count)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not on this project" });
+          await tx.projectTask.updateMany({ where: { projectId: p.id, assigneeId: userId, status: { not: "done" } }, data: { assigneeId: null } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.member_removed", oldValue: { userId } });
+          return { ok: true };
+        });
+      }
+      addMilestone(projectId, body) {
+        const input = (0, errors_12.parse)(MilestoneIn, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          return tx.projectMilestone.create({ data: { tenantId: (0, context_1.tenantId)(), projectId: p.id, name: input.name, dueOn: input.dueOn ?? null, doneAt: input.done ? /* @__PURE__ */ new Date() : null, position: await tx.projectMilestone.count({ where: { projectId: p.id } }) } });
+        });
+      }
+      editMilestone(milestoneId, body) {
+        const input = (0, errors_12.parse)(MilestoneIn.partial(), body);
+        return this.db.tenant(async (tx) => {
+          const m = id.safeParse(milestoneId).success ? await tx.projectMilestone.findUnique({ where: { id: milestoneId } }) : null;
+          if (!m)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Milestone not found" });
+          const p = await this.find(tx, m.projectId, MANAGE);
+          const { done, ...rest } = input;
+          const u = await tx.projectMilestone.update({ where: { id: m.id }, data: { ...rest, ...done === void 0 ? {} : { doneAt: done ? m.doneAt ?? /* @__PURE__ */ new Date() : null } } });
+          if (done && !m.doneAt)
+            await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.milestone_done", newValue: { milestone: m.name } });
+          return u;
+        });
+      }
+      addTask(projectId, body) {
+        const input = (0, errors_12.parse)(TaskIn, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, MANAGE);
+          await this.checkTaskRefs(tx, p, input);
+          const t = await tx.projectTask.create({ data: { tenantId: (0, context_1.tenantId)(), projectId: p.id, title: input.title, description: input.description ?? null, assigneeId: input.assigneeId ?? null, milestoneId: input.milestoneId ?? null, dueOn: input.dueOn ?? null, estimateHours: input.estimateHours ?? null, status: input.status ?? "todo", completedAt: input.status === "done" ? /* @__PURE__ */ new Date() : null, createdById: (0, context_1.auth)().userId, position: await tx.projectTask.count({ where: { projectId: p.id } }) } });
+          if (t.assigneeId)
+            await (0, notify_1.notify)(tx, [t.assigneeId], { type: "project", title: `New task on ${p.code}: ${t.title}`, link: `/app/projects/${p.id}` });
+          return t;
+        });
+      }
+      async checkTaskRefs(tx, p, input) {
+        if (input.assigneeId && !p.members.some((m) => m.userId === input.assigneeId))
+          throw new exceptions_12.BadRequestException({ code: "NOT_A_MEMBER", message: "Add this person to the project first" });
+        if (input.milestoneId && !await tx.projectMilestone.findFirst({ where: { id: input.milestoneId, projectId: p.id } }))
+          throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Milestone not found on this project" });
+      }
+      /** Managers change anything; the person a task is assigned to may move its status. */
+      editTask(taskId, body) {
+        const input = (0, errors_12.parse)(TaskIn.partial(), body);
+        return this.db.tenant(async (tx) => {
+          const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Task not found" });
+          const p = await this.find(tx, t.projectId, VIEW);
+          const manager = !!(0, context_1.auth)().permissions[MANAGE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, MANAGE)] }, select: { id: true } });
+          if (!manager) {
+            if (t.assigneeId !== (0, context_1.auth)().userId)
+              throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "Only the project manager or the person on this task can change it" });
+            if (Object.keys(input).some((k) => k !== "status"))
+              throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You can only move your task between to do, doing, review and done" });
+          }
+          await this.checkTaskRefs(tx, p, input);
+          const u = await tx.projectTask.update({ where: { id: t.id }, data: { ...input, ...input.status ? { completedAt: input.status === "done" ? t.completedAt ?? /* @__PURE__ */ new Date() : null } : {} } });
+          if (input.assigneeId && input.assigneeId !== t.assigneeId)
+            await (0, notify_1.notify)(tx, [input.assigneeId], { type: "project", title: `Task on ${p.code}: ${u.title}`, link: `/app/projects/${p.id}` });
+          return u;
+        });
+      }
+      deleteTask(taskId) {
+        return this.db.tenant(async (tx) => {
+          const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Task not found" });
+          await this.find(tx, t.projectId, MANAGE);
+          if (await tx.timeEntry.findFirst({ where: { taskId: t.id } }))
+            throw new exceptions_12.BadRequestException({ code: "HAS_TIME", message: "Hours are logged on this task. Mark it done instead." });
+          await tx.projectTask.delete({ where: { id: t.id } });
+          return { ok: true };
+        });
+      }
+      // ── Time ──
+      /** My week: entries, and the projects I may log on. */
+      week(start) {
+        const monday = (0, shared_1.weekStart)(start && (0, shared_1.validDay)(start) ? start : todayIst());
+        const days = (0, shared_1.weekDays)(monday);
+        return this.db.tenant(async (tx) => {
+          const [entries, projects] = await Promise.all([
+            tx.timeEntry.findMany({ where: { userId: (0, context_1.auth)().userId, workDate: { gte: days[0], lte: days[6] } }, orderBy: [{ workDate: "asc" }, { createdAt: "asc" }] }),
+            tx.project.findMany({ where: { members: { some: { userId: (0, context_1.auth)().userId } }, status: { in: ["planning", "active"] }, workspaceId: { in: (0, context_1.auth)().accessibleWorkspaceIds } }, select: { id: true, code: true, name: true, billable: true, tasks: { where: { status: { not: "done" } }, select: { id: true, title: true } } }, orderBy: { name: "asc" } })
+          ]);
+          const names = new Map((await tx.project.findMany({ where: { id: { in: entries.map((e) => e.projectId) } }, select: { id: true, code: true, name: true } })).map((p) => [p.id, p]));
+          return { start: monday, days, today: todayIst(), projects, entries: entries.map((e) => ({ ...e, project: names.get(e.projectId) ?? null })) };
+        });
+      }
+      async checkTime(tx, userId, projectId, taskId, workDate, minutes, except) {
+        const problem = (0, shared_1.workDateProblem)(workDate, todayIst());
+        if (problem)
+          throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: problem });
+        const p = await tx.project.findFirst({ where: { id: projectId, members: { some: { userId } }, workspaceId: { in: (0, context_1.auth)().accessibleWorkspaceIds } } });
+        if (!p)
+          throw new exceptions_12.BadRequestException({ code: "NOT_A_MEMBER", message: "You can only log time on projects you are on" });
+        if (!["planning", "active"].includes(p.status))
+          throw new exceptions_12.BadRequestException({ code: "PROJECT_CLOSED", message: "This project is not open for time" });
+        if (taskId && !await tx.projectTask.findFirst({ where: { id: taskId, projectId } }))
+          throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Task not found on this project" });
+        const sum = await tx.timeEntry.aggregate({ where: { userId, workDate, status: { not: "rejected" }, ...except ? { id: { not: except } } : {} }, _sum: { minutes: true } });
+        if ((sum._sum.minutes ?? 0) + minutes > 1440)
+          throw new exceptions_12.BadRequestException({ code: "TOO_MANY_HOURS", message: "More than 24 hours in one day" });
+        return p;
+      }
+      logTime(body) {
+        const input = (0, errors_12.parse)(TimeIn, body);
+        return this.db.tenant(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`TIME:${(0, context_1.auth)().userId}:${input.workDate}`}))`;
+          const p = await this.checkTime(tx, (0, context_1.auth)().userId, input.projectId, input.taskId, input.workDate, input.minutes);
+          return tx.timeEntry.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: p.workspaceId, projectId: p.id, taskId: input.taskId ?? null, userId: (0, context_1.auth)().userId, workDate: input.workDate, minutes: input.minutes, note: input.note ?? null, billable: p.billable && (input.billable ?? true) } });
+        });
+      }
+      async mine(tx, entryId) {
+        const e = id.safeParse(entryId).success ? await tx.timeEntry.findFirst({ where: { id: entryId, userId: (0, context_1.auth)().userId } }) : null;
+        if (!e)
+          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Entry not found" });
+        if (!["draft", "rejected"].includes(e.status))
+          throw new exceptions_12.BadRequestException({ code: "LOCKED", message: "Submitted or approved hours cannot be changed" });
+        return e;
+      }
+      editTime(entryId, body) {
+        const input = (0, errors_12.parse)(TimeEdit, body);
+        return this.db.tenant(async (tx) => {
+          const e = await this.mine(tx, entryId);
+          const workDate = input.workDate ?? e.workDate, minutes = input.minutes ?? e.minutes;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`TIME:${(0, context_1.auth)().userId}:${workDate}`}))`;
+          const p = await this.checkTime(tx, e.userId, e.projectId, input.taskId === void 0 ? e.taskId : input.taskId, workDate, minutes, e.id);
+          return tx.timeEntry.update({ where: { id: e.id }, data: { ...input, billable: p.billable && (input.billable ?? e.billable), status: "draft", rejectReason: null } });
+        });
+      }
+      deleteTime(entryId) {
+        return this.db.tenant(async (tx) => {
+          const e = await this.mine(tx, entryId);
+          await tx.timeEntry.delete({ where: { id: e.id } });
+          return { ok: true };
+        });
+      }
+      submit(body) {
+        const { weekStart: start } = (0, errors_12.parse)(zod_1.z.object({ weekStart: day }).strict(), body);
+        const days = (0, shared_1.weekDays)((0, shared_1.weekStart)(start));
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.timeEntry.findMany({ where: { userId: (0, context_1.auth)().userId, workDate: { gte: days[0], lte: days[6] }, status: { in: ["draft", "rejected"] } }, select: { id: true, projectId: true } });
+          if (!rows.length)
+            throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_SUBMIT", message: "No hours to submit for this week" });
+          await tx.timeEntry.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: { in: ["draft", "rejected"] } }, data: { status: "submitted", rejectReason: null } });
+          const owners = (await tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, select: { ownerId: true } })).map((p) => p.ownerId);
+          await (0, notify_1.notify)(tx, owners, { type: "timesheet", title: `${(0, context_1.auth)().name} submitted hours for the week of ${days[0]}`, link: "/app/timesheet?tab=approve" });
+          return { submitted: rows.length };
+        });
+      }
+      approvals() {
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.timeEntry.findMany({ where: { status: "submitted", userId: { not: (0, context_1.auth)().userId }, projectId: { in: (await tx.project.findMany({ where: await projectScope(tx, APPROVE), select: { id: true } })).map((p) => p.id) } }, orderBy: [{ userId: "asc" }, { workDate: "asc" }], take: 1e3 });
+          const [users, projects, tasks] = await Promise.all([
+            tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true } }),
+            tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, select: { id: true, code: true, name: true } }),
+            tx.projectTask.findMany({ where: { id: { in: rows.map((r) => r.taskId).filter(Boolean) } }, select: { id: true, title: true } })
+          ]);
+          return rows.map((r) => ({ ...r, user: users.find((u) => u.id === r.userId)?.name ?? null, project: projects.find((p) => p.id === r.projectId) ?? null, task: tasks.find((t) => t.id === r.taskId)?.title ?? null }));
+        });
+      }
+      /** Submitted hours of others on projects in the approver's scope; never one's own. Rates are fixed at approval. */
+      async decidable(tx, ids) {
+        const scope = await projectScope(tx, APPROVE);
+        const rows = await tx.timeEntry.findMany({ where: { id: { in: ids }, status: "submitted", userId: { not: (0, context_1.auth)().userId }, projectId: { in: (await tx.project.findMany({ where: scope, select: { id: true } })).map((p) => p.id) } } });
+        if (rows.length !== new Set(ids).size)
+          throw new exceptions_12.BadRequestException({ code: "NOT_DECIDABLE", message: "Some hours are not waiting for your approval (your own hours go to someone else)" });
+        return rows;
+      }
+      approve(body) {
+        const { ids } = (0, errors_12.parse)(Ids, body);
+        return this.db.tenant(async (tx) => {
+          const rows = await this.decidable(tx, ids);
+          const projects = await tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, include: { members: true } });
+          for (const r of rows) {
+            const p = projects.find((x) => x.id === r.projectId);
+            const ratePaise = r.billable ? p.members.find((m) => m.userId === r.userId)?.hourlyRatePaise ?? p.hourlyRatePaise ?? null : null;
+            await tx.timeEntry.updateMany({ where: { id: r.id, status: "submitted" }, data: { status: "approved", ratePaise, approvedById: (0, context_1.auth)().userId, approvedAt: /* @__PURE__ */ new Date() } });
+          }
+          await (0, notify_1.notify)(tx, rows.map((r) => r.userId), { type: "timesheet", title: "Your hours were approved", link: "/app/timesheet" });
+          await this.db.audit(tx, { entity: "time_entry", entityId: rows[0].id, action: "time.approved", newValue: { count: rows.length, minutes: rows.reduce((n, r) => n + r.minutes, 0) } });
+          return { approved: rows.length };
+        });
+      }
+      reject(body) {
+        const { ids, reason } = (0, errors_12.parse)(Reject, body);
+        return this.db.tenant(async (tx) => {
+          const rows = await this.decidable(tx, ids);
+          await tx.timeEntry.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: "submitted" }, data: { status: "rejected", rejectReason: reason } });
+          await (0, notify_1.notify)(tx, rows.map((r) => r.userId), { type: "timesheet", title: "Some of your hours were sent back", body: reason, link: "/app/timesheet" });
+          await this.db.audit(tx, { entity: "time_entry", entityId: rows[0].id, action: "time.rejected", newValue: { count: rows.length, reason } });
+          return { rejected: rows.length };
+        });
+      }
+      // ── Billing ──
+      async billable(tx, projectId) {
+        const linked = [...new Set((await tx.timeEntry.findMany({ where: { projectId, invoiceId: { not: null } }, select: { invoiceId: true }, distinct: ["invoiceId"] })).map((r) => r.invoiceId))];
+        const cancelled = linked.length ? (await tx.invoice.findMany({ where: { id: { in: linked }, status: "cancelled" }, select: { id: true } })).map((i) => i.id) : [];
+        if (cancelled.length)
+          await tx.timeEntry.updateMany({ where: { projectId, invoiceId: { in: cancelled } }, data: { invoiceId: null } });
+        const rows = await tx.timeEntry.findMany({ where: { projectId, status: "approved", billable: true, invoiceId: null }, orderBy: { workDate: "asc" } });
+        const users = await tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true } });
+        return (0, shared_1.billingLines)(rows.map((r) => ({ id: r.id, userId: r.userId, userName: users.find((u) => u.id === r.userId)?.name ?? "Someone", minutes: r.minutes, ratePaise: r.ratePaise ?? 0 })));
+      }
+      billing(projectId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, APPROVE);
+          const b = await this.billable(tx, p.id);
+          const invoiced = await tx.timeEntry.groupBy({ by: ["invoiceId"], where: { projectId: p.id, invoiceId: { not: null } }, _sum: { minutes: true } });
+          return { ...b, lines: b.lines.map(({ ids, ...l }) => ({ ...l, entries: ids.length })), invoices: invoiced.map((i) => ({ invoiceId: i.invoiceId, minutes: i._sum.minutes ?? 0 })) };
+        });
+      }
+      invoice(projectId, body) {
+        const input = (0, errors_12.parse)(Invoice, body ?? {});
+        if (!(0, context_1.auth)().permissions["finance.invoice.manage"])
+          throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
+        return this.db.tenant(async (tx) => {
+          const p = await this.find(tx, projectId, APPROVE);
+          if (!p.leadId)
+            throw new exceptions_12.BadRequestException({ code: "NO_LEAD", message: "Only a project made from a lead can be billed (the invoice goes to that customer)" });
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: p.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
+          if (!lead)
+            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "You cannot invoice this project\u2019s customer" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PRJINV:${p.id}`}))`;
+          const { lines } = await this.billable(tx, p.id);
+          if (!lines.length)
+            throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_BILL", message: "No approved billable hours with a rate are waiting" });
+          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items: lines.map((l) => ({ description: l.description.slice(0, 300), hsnSac: input.hsnSac ?? "998313", qty: 1, unitPaise: l.amountPaise, discountPaise: 0, gstBp: input.gstBp })), notes: `Project ${p.code}: ${p.name}`, terms: null }, null);
+          const ids = lines.flatMap((l) => l.ids);
+          const marked = await tx.timeEntry.updateMany({ where: { id: { in: ids }, invoiceId: null, status: "approved" }, data: { invoiceId: inv.id } });
+          if (marked.count !== ids.length)
+            throw new exceptions_12.ConflictException({ code: "CHANGED", message: "Hours changed while billing. Try again." });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.invoiced", newValue: { invoiceId: inv.id, entries: ids.length, totalPaise: inv.totalPaise } });
+          return inv;
+        });
+      }
+    };
+    exports2.ProjectsController = ProjectsController;
+    exports2.ProjectsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.projects", create: (get) => new ProjectsController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("project-people", { perm: MANAGE }, () => c.peopleList());
+      r.get("projects", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.post("projects", { perm: MANAGE }, (req) => c.create(req.body));
+      r.get("projects/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.put("projects/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.post("projects/:id/members", { perm: MANAGE }, (req) => c.addMember((0, router_12.param)(req, "id"), req.body));
+      r.delete("projects/:id/members/:userId", { perm: MANAGE }, (req) => c.removeMember((0, router_12.param)(req, "id"), (0, router_12.param)(req, "userId")));
+      r.post("projects/:id/milestones", { perm: MANAGE }, (req) => c.addMilestone((0, router_12.param)(req, "id"), req.body));
+      r.put("milestones/:id", { perm: MANAGE }, (req) => c.editMilestone((0, router_12.param)(req, "id"), req.body));
+      r.post("projects/:id/tasks", { perm: MANAGE }, (req) => c.addTask((0, router_12.param)(req, "id"), req.body));
+      r.put("project-tasks/:id", { perm: VIEW }, (req) => c.editTask((0, router_12.param)(req, "id"), req.body));
+      r.delete("project-tasks/:id", { perm: MANAGE }, (req) => c.deleteTask((0, router_12.param)(req, "id")));
+      r.get("time/week", { perm: LOG }, (req) => c.week((0, router_12.query)(req, "start")));
+      r.post("time", { perm: LOG }, (req) => c.logTime(req.body));
+      r.put("time/:id", { perm: LOG }, (req) => c.editTime((0, router_12.param)(req, "id"), req.body));
+      r.delete("time/:id", { perm: LOG }, (req) => c.deleteTime((0, router_12.param)(req, "id")));
+      r.post("time/submit", { perm: LOG, status: 200 }, (req) => c.submit(req.body));
+      r.get("time/approvals", { perm: APPROVE }, () => c.approvals());
+      r.post("time/approve", { perm: APPROVE, status: 200 }, (req) => c.approve(req.body));
+      r.post("time/reject", { perm: APPROVE, status: 200 }, (req) => c.reject(req.body));
+      r.get("projects/:id/billing", { perm: APPROVE }, (req) => c.billing((0, router_12.param)(req, "id")));
+      r.post("projects/:id/invoice", { perm: APPROVE }, (req) => c.invoice((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/calling/mobile-home.js
+var require_mobile_home = __commonJS({
+  "apps/api/dist/modules/calling/mobile-home.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.shortRupees = shortRupees;
+    exports2.homeCards = homeCards;
+    var context_1 = require_context();
+    var logger_12 = require_logger();
+    var scope_1 = require_scope();
+    var invoices_controller_1 = require_invoices_controller();
+    var hr_controller_1 = require_hr_controller();
+    var projects_controller_1 = require_projects_controller();
+    var mobile_crm_1 = require_mobile_crm();
+    var log = new logger_12.Logger("MobileHome");
+    var ROWS = 3;
+    var can = (p) => !!(0, context_1.auth)().permissions[p];
+    var wholeLine = (p) => ["WORKSPACE", "ORGANIZATION"].includes((0, context_1.auth)().permissions[p] ?? "");
+    var lines = () => {
+      const a = (0, context_1.auth)();
+      return a.workspaceId ? [a.workspaceId] : a.accessibleWorkspaceIds;
+    };
+    var tile = (label, n, tone = null) => ({ label, value: String(n), tone });
+    var bad = (label, n) => tile(label, n, n > 0 ? "bad" : null);
+    var day = (d) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+    var ymd = (d) => new Date(d.getTime() + 330 * 6e4).toISOString().slice(0, 10);
+    var monthStart = () => /* @__PURE__ */ new Date(`${ymd(/* @__PURE__ */ new Date()).slice(0, 7)}-01T00:00:00+05:30`);
+    function shortRupees(paise) {
+      const r = Math.round(paise / 100);
+      const cut = (n) => String(Math.floor(n * 10) / 10);
+      if (r >= 1e7)
+        return `\u20B9${cut(r / 1e7)} Cr`;
+      if (r >= 1e5)
+        return `\u20B9${cut(r / 1e5)} L`;
+      return `\u20B9${r.toLocaleString("en-IN")}`;
+    }
+    async function team(tx) {
+      const scope = await (0, scope_1.scopeFilter)(tx, "crm.lead.view");
+      const today = (0, mobile_crm_1.istDayStart)(0);
+      const [won, stages] = [monthStart(), await tx.leadStage.findMany({ where: { isWon: true }, select: { id: true } })];
+      const seen = wholeLine("crm.lead.view") ? { workspaceId: { in: lines() } } : { leadId: { in: (await tx.lead.findMany({ where: scope, select: { id: true } })).map((l) => l.id) } };
+      const [fresh, wonN, late, calls] = await Promise.all([
+        tx.lead.count({ where: { AND: [scope, { createdAt: { gte: today } }] } }),
+        tx.lead.count({ where: { AND: [scope, { stageId: { in: stages.map((s) => s.id) }, stageChangedAt: { gte: won } }] } }),
+        tx.followUp.count({ where: { doneAt: null, dueAt: { lt: /* @__PURE__ */ new Date() }, lead: scope } }),
+        tx.call.groupBy({ by: ["userId"], where: { ...seen, leadId: seen.leadId ?? { not: null }, startedAt: { gte: today } }, _count: { _all: true }, _sum: { talkSec: true } })
+      ]);
+      const top = calls.filter((c) => c.userId).sort((x, y) => y._count._all - x._count._all).slice(0, ROWS);
+      const names = new Map((await tx.user.findMany({ where: { id: { in: top.map((c) => c.userId) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      return {
+        id: "sales",
+        title: "Sales team",
+        href: "/app/dashboard",
+        icon: "trend",
+        tiles: [tile("New leads today", fresh), tile("Calls today", calls.reduce((n, c) => n + c._count._all, 0)), tile("Won this month", wonN, wonN ? "good" : null), bad("Late follow-ups", late)],
+        rowsTitle: "Most calls today",
+        rows: top.map((c) => ({ title: names.get(c.userId) ?? "Someone", sub: `${Math.round((c._sum.talkSec ?? 0) / 60)} min talk time`, right: `${c._count._all} ${c._count._all === 1 ? "call" : "calls"}`, tone: null, href: "/app/calls" }))
+      };
+    }
+    async function finance(db) {
+      const { rows, summary } = await new invoices_controller_1.InvoicesController(db).list({ view: "overdue" });
+      const got = await db.tenant(async (tx) => {
+        const where = wholeLine("finance.invoice.view") ? { workspaceId: { in: lines() } } : { leadId: { in: (await tx.lead.findMany({ where: await (0, scope_1.scopeFilter)(tx, "finance.invoice.view"), select: { id: true } })).map((l) => l.id) } };
+        return tx.payment.aggregate({ where: { ...where, isVoided: false, receivedAt: { gte: monthStart() } }, _sum: { amountPaise: true } });
+      });
+      const left = (r) => r.totalPaise - r.paidPaise;
+      return {
+        id: "finance",
+        title: "Accounts",
+        href: "/app/invoices",
+        icon: "finance",
+        tiles: [tile("To collect", shortRupees(summary.billedPaise - summary.collectedPaise)), tile("Overdue", shortRupees(summary.overduePaise), summary.overduePaise > 0 ? "bad" : null), tile("Received this month", shortRupees(got._sum.amountPaise ?? 0), "good"), bad("Late invoices", summary.overdueCount)],
+        rowsTitle: "Collect first",
+        rows: [...rows].sort((x, y) => left(y) - left(x)).slice(0, ROWS).map((r) => ({ title: r.customerName, sub: [r.number, r.dueAt ? `due ${day(r.dueAt)}` : null].filter(Boolean).join(" \xB7 "), right: shortRupees(left(r)), tone: "bad", href: `/app/invoices/${r.id}` }))
+      };
+    }
+    async function orders(tx) {
+      const lead = await (0, scope_1.scopeFilter)(tx, "crm.order.view");
+      const waiting = { lead, status: { in: ["confirmed", "partially_dispatched"] } };
+      const today = (0, mobile_crm_1.istDayStart)(0);
+      const [toSend, late, onWay, done, rows] = await Promise.all([
+        tx.salesOrder.count({ where: waiting }),
+        tx.salesOrder.count({ where: { ...waiting, expectedAt: { lt: today } } }),
+        tx.salesOrder.count({ where: { lead, status: "dispatched" } }),
+        tx.salesOrder.count({ where: { lead, status: "delivered", deliveredAt: { gte: monthStart() } } }),
+        tx.salesOrder.findMany({ where: waiting, orderBy: [{ expectedAt: { sort: "asc", nulls: "last" } }, { confirmedAt: "asc" }], take: ROWS, select: { id: true, number: true, expectedAt: true, status: true, lead: { select: { customer: { select: { name: true } } } } } })
+      ]);
+      return {
+        id: "orders",
+        title: "Orders",
+        href: "/app/orders",
+        icon: "receipt",
+        tiles: [tile("To dispatch", toSend, toSend ? "warn" : null), bad("Late", late), tile("On the way", onWay), tile("Delivered this month", done, done ? "good" : null)],
+        rowsTitle: "Send next",
+        rows: rows.map((o) => ({ title: o.lead.customer.name, sub: `${o.number}${o.status === "confirmed" ? "" : " \xB7 partly sent"}`, right: o.expectedAt ? day(o.expectedAt) : null, tone: o.expectedAt && o.expectedAt < today ? "bad" : null, href: `/app/orders/${o.id}` }))
+      };
+    }
+    async function tickets(tx) {
+      const scope = await (0, scope_1.ticketScope)(tx, "support.ticket.view");
+      const now = /* @__PURE__ */ new Date();
+      const open = { AND: [scope, { status: "open" }] };
+      const late = { AND: [open, { OR: [{ resolutionDueAt: { lt: now } }, { firstRespondedAt: null, firstResponseDueAt: { lt: now } }] }] };
+      const [openN, lateN, free, solved, rows] = await Promise.all([
+        tx.ticket.count({ where: open }),
+        tx.ticket.count({ where: late }),
+        tx.ticket.count({ where: { AND: [open, { assigneeId: null }] } }),
+        tx.ticket.count({ where: { AND: [scope, { resolvedAt: { gte: monthStart() } }] } }),
+        tx.ticket.findMany({ where: open, orderBy: { resolutionDueAt: "asc" }, take: ROWS, include: { customer: { select: { name: true } } } })
+      ]);
+      return {
+        id: "support",
+        title: "Help desk",
+        href: "/app/tickets",
+        icon: "chat",
+        tiles: [tile("Open", openN), bad("Late", lateN), tile("Not assigned", free, free ? "warn" : null), tile("Solved this month", solved, solved ? "good" : null)],
+        rowsTitle: "Answer next",
+        rows: rows.map((t) => ({ title: t.subject, sub: `#${t.number} \xB7 ${t.customer.name}`, right: t.resolutionDueAt < now ? "Late" : day(t.resolutionDueAt), tone: t.resolutionDueAt < now ? "bad" : null, href: `/app/tickets/${t.id}` }))
+      };
+    }
+    async function projects(tx) {
+      const scope = await (0, projects_controller_1.projectScope)(tx, "project.view");
+      const live = { AND: [scope, { status: { in: ["planning", "active"] } }] };
+      const today = ymd(/* @__PURE__ */ new Date());
+      const mine = { assigneeId: (0, context_1.auth)().userId, status: { not: "done" }, project: live };
+      const [running, lateProjects, tasksN, lateN, rows] = await Promise.all([
+        tx.project.count({ where: live }),
+        tx.project.count({ where: { AND: [live, { dueOn: { lt: today } }] } }),
+        tx.projectTask.count({ where: mine }),
+        tx.projectTask.count({ where: { ...mine, dueOn: { lt: today } } }),
+        tx.projectTask.findMany({ where: mine, orderBy: [{ dueOn: { sort: "asc", nulls: "last" } }, { position: "asc" }], take: ROWS, include: { project: { select: { id: true, name: true } } } })
+      ]);
+      return {
+        id: "projects",
+        title: "Projects",
+        href: "/app/projects",
+        icon: "checklist",
+        tiles: [tile("Running", running), bad("Late projects", lateProjects), tile("My tasks", tasksN), bad("My late tasks", lateN)],
+        rowsTitle: "My next tasks",
+        rows: rows.map((t) => ({ title: t.title, sub: t.project.name, right: t.dueOn ? day(/* @__PURE__ */ new Date(`${t.dueOn}T12:00:00+05:30`)) : null, tone: t.dueOn && t.dueOn < today ? "bad" : null, href: `/app/projects/${t.project.id}` }))
+      };
+    }
+    async function people(tx) {
+      const who = { AND: [await (0, hr_controller_1.reach)(tx, "hr.attendance.view"), { status: { not: "exited" } }] };
+      const now = /* @__PURE__ */ new Date();
+      const start = (0, mobile_crm_1.istDayStart)(0), end = (0, mobile_crm_1.istDayStart)(-1);
+      const decide = { status: "pending", employee: { AND: [await (0, hr_controller_1.reach)(tx, "hr.leave.approve"), { OR: [{ userId: null }, { userId: { not: (0, context_1.auth)().userId } }] }] } };
+      const [total, present, away, waiting, rows] = await Promise.all([
+        tx.employee.count({ where: who }),
+        tx.attendance.count({ where: { day: ymd(now), checkInAt: { not: null }, employee: who } }),
+        tx.leaveRequest.count({ where: { status: "approved", fromDate: { lt: end }, toDate: { gte: start }, employee: who } }),
+        tx.leaveRequest.count({ where: decide }),
+        tx.leaveRequest.findMany({ where: decide, orderBy: { fromDate: "asc" }, take: ROWS, include: { employee: { select: { name: true } }, type: { select: { name: true } } } })
+      ]);
+      return {
+        id: "people",
+        title: "People",
+        href: "/app/hr/attendance",
+        icon: "hr",
+        tiles: [tile("Checked in", `${present}/${total}`), tile("On leave today", away), ...can("hr.leave.approve") ? [tile("Leave to approve", waiting, waiting ? "warn" : null)] : []],
+        rowsTitle: "Leave to approve",
+        rows: rows.map((l) => ({ title: l.employee.name, sub: l.type?.name ?? "Leave", right: `${l.days} ${l.days === 1 ? "day" : "days"} from ${day(l.fromDate)}`, tone: null, href: "/app/hr/leave" }))
+      };
+    }
+    async function attendance(tx) {
+      const e = await tx.employee.findFirst({ where: { userId: (0, context_1.auth)().userId, status: { not: "exited" } }, select: { id: true } });
+      if (!e)
+        return null;
+      const a = await tx.attendance.findFirst({ where: { employeeId: e.id, day: ymd(/* @__PURE__ */ new Date()) }, select: { checkInAt: true, checkOutAt: true } });
+      return { checkInAt: a?.checkInAt ?? null, checkOutAt: a?.checkOutAt ?? null };
+    }
+    async function homeCards(db) {
+      const a = (0, context_1.auth)();
+      const seller = can("crm.lead.update") && a.permissions["crm.lead.view"] === "OWN";
+      const wanted = [
+        [can("dashboard.view") && can("crm.lead.view") && a.permissions["crm.lead.view"] !== "OWN", () => db.tenant(team)],
+        [can("finance.invoice.view") && !seller, () => finance(db)],
+        [can("crm.order.view") && !seller, () => db.tenant(orders)],
+        [can("support.ticket.view") && !seller, () => db.tenant(tickets)],
+        [can("project.view") && !seller, () => db.tenant(projects)],
+        [can("hr.attendance.view"), () => db.tenant(people)]
+      ];
+      const cards = [];
+      for (const [on, make] of wanted) {
+        if (!on)
+          continue;
+        try {
+          cards.push(await make());
+        } catch (e) {
+          log.error(e instanceof Error ? e.message : e);
+        }
+      }
+      return { cards, attendance: a.features.has("svc.hr_attendance") ? await db.tenant(attendance) : null };
+    }
+  }
+});
+
 // apps/api/dist/modules/calling/mobile-web.js
 var require_mobile_web = __commonJS({
   "apps/api/dist/modules/calling/mobile-web.js"(exports2) {
@@ -141634,8 +143507,22 @@ var require_mobile_web = __commonJS({
     var context_1 = require_context();
     var custom_service_1 = require_custom_service();
     var mobile_controller_1 = require_mobile_controller();
+    var push_1 = require_push();
+    var mobile_home_1 = require_mobile_home();
     var router_12 = require_router2();
     var web = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",")[0].trim().replace(/\/+$/, "");
+    function roleName(a, workspaceId) {
+      const now = /* @__PURE__ */ new Date();
+      const here = a.assignments.filter((r) => !(r.validFrom && r.validFrom > now) && !(r.validTo && r.validTo < now) && (workspaceId === null || r.workspaceId === null || r.workspaceId === workspaceId));
+      return [...new Set(here.map((r) => r.roleName))].slice(0, 2).join(", ") || null;
+    }
+    function ordersApart(groups) {
+      const alone = groups.filter((g) => g.items.every((i) => i.href === "/app/orders" || i.href === "/app/inventory"));
+      if (!alone.length)
+        return groups;
+      const own = { id: "orders", title: "Orders & Stock", items: alone.flatMap((g) => g.items) };
+      return groups.flatMap((g) => g === alone[0] ? [own] : alone.includes(g) ? [] : [g]);
+    }
     var MobileWebController = class {
       db;
       sessions;
@@ -141645,15 +143532,22 @@ var require_mobile_web = __commonJS({
         this.sessions = sessions;
         this.custom = custom;
       }
+      /** Takes the permissions of the chosen business line; one this person no longer has falls back to the organization view, or to the first one they work in. */
+      async enter(workspace) {
+        const a = (0, context_1.auth)();
+        const organizationView = a.assignments.some((r) => r.workspaceId === null);
+        const workspaces = await this.db.tenant((tx) => tx.workspace.findMany({ where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: "asc" }, select: { id: true, name: true } }));
+        const workspaceId = workspaces.find((w) => w.id === workspace)?.id ?? (organizationView ? null : workspaces[0]?.id ?? null);
+        const closed = (0, push_1.closedPages)(a);
+        (0, context_1.ctx)().auth = { ...a, workspaceId, permissions: (0, shared_1.resolvePermissions)(a.assignments, { workspaceId, features: a.features }) };
+        return { organizationView, workspaces, workspaceId, closed };
+      }
       /** The website's side menu for this person, in one business line (X-Workspace) or across the organization. */
       menu(authz, workspace) {
         return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          const { organizationView, workspaces, workspaceId, closed } = await this.enter(workspace);
           const a = (0, context_1.auth)();
-          const organizationView = a.assignments.some((r) => r.workspaceId === null);
-          const workspaces = await this.db.tenant((tx) => tx.workspace.findMany({ where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: "asc" }, select: { id: true, name: true } }));
-          const workspaceId = workspaces.find((w) => w.id === workspace)?.id ?? (organizationView ? null : workspaces[0]?.id ?? null);
-          const permissions = (0, shared_1.resolvePermissions)(a.assignments, { workspaceId, features: a.features });
-          (0, context_1.ctx)().auth = { ...a, workspaceId, permissions };
+          const { permissions } = a;
           const modules = permissions["custom.record.view"] && a.features.has("svc.custom_modules") ? await this.db.tenant((tx) => this.custom.visibleObjects(tx)) : [];
           const own = modules.length ? [{ id: "custom", title: "My modules", items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: "custom.record.view" })) }] : [];
           const groups = (0, shared_1.navFor)([shared_1.NAV[0], ...own, ...shared_1.NAV.slice(1)], a.features, (p) => !!permissions[p]);
@@ -141662,9 +143556,19 @@ var require_mobile_web = __commonJS({
             workspaceId,
             organizationView,
             workspaces,
-            groups: groups.map((g) => ({ id: g.id, title: g.title ?? null, items: g.items.filter(shared_1.isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon })) })).filter((g) => g.items.length),
-            canCustomers: a.features.has("module.crm") && !!permissions["crm.customer.view"]
+            role: roleName(a, workspaceId),
+            groups: ordersApart(groups.map((g) => ({ id: g.id, title: g.title ?? null, items: g.items.filter(shared_1.isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon })) })).filter((g) => g.items.length)),
+            canCustomers: a.features.has("module.crm") && !!permissions["crm.customer.view"],
+            // Pages closed in every business line: the app leaves out notifications that lead to them.
+            closed
           };
+        });
+      }
+      /** The department cards of the app's Home: only for what this person's role opens in the chosen business line. */
+      home(authz, workspace) {
+        return (0, mobile_controller_1.withDevice)(this.db, authz, async () => {
+          const { workspaceId } = await this.enter(workspace);
+          return { workspaceId, ...await (0, mobile_home_1.homeCards)(this.db) };
         });
       }
       /**
@@ -141690,6 +143594,7 @@ var require_mobile_web = __commonJS({
     exports2.MobileWebController = MobileWebController;
     exports2.MobileWebRoutes = (0, router_12.controller)({ prefix: "mobile/v1", create: (get) => new MobileWebController(get(db_service_12.DbService), get(sessions_12.SessionService), get(custom_service_1.CustomService)) }, (r, c) => {
       r.get("menu", {}, (req) => c.menu((0, router_12.header)(req, "authorization"), (0, router_12.header)(req, "x-workspace") || void 0));
+      r.get("home", {}, (req) => c.home((0, router_12.header)(req, "authorization"), (0, router_12.header)(req, "x-workspace") || void 0));
       r.post("web-session", { status: 200 }, (req, res) => c.session((0, router_12.header)(req, "authorization"), req, res));
     });
   }
@@ -142861,38 +144766,6 @@ var require_chatbot_controller = __commonJS({
       r.get(":org/:key/messages", {}, (req) => c.messages((0, router_12.param)(req, "org"), (0, router_12.header)(req, "x-chat-token"), (0, router_12.query)(req, "after")));
       r.post(":org/:key/messages", { status: 200 }, (req) => c.say((0, router_12.param)(req, "org"), (0, router_12.header)(req, "x-chat-token"), req.body));
     });
-  }
-});
-
-// apps/api/dist/http/streamable.js
-var require_streamable = __commonJS({
-  "apps/api/dist/http/streamable.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.StreamableFile = void 0;
-    var stream_1 = require("stream");
-    var StreamableFile = class {
-      options;
-      stream;
-      constructor(data, options = {}) {
-        this.options = options;
-        if (data instanceof stream_1.Readable)
-          this.stream = data;
-        else {
-          const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
-          this.stream = stream_1.Readable.from([buf]);
-          if (this.options.length === void 0)
-            this.options = { ...this.options, length: buf.length };
-        }
-      }
-      getStream() {
-        return this.stream;
-      }
-      getHeaders() {
-        return { type: this.options.type ?? "application/octet-stream", disposition: this.options.disposition, length: this.options.length };
-      }
-    };
-    exports2.StreamableFile = StreamableFile;
   }
 });
 
@@ -144360,257 +146233,6 @@ var require_mail_service = __commonJS({
       }
     };
     exports2.MailService = MailService;
-  }
-});
-
-// apps/api/dist/modules/finance/collections.js
-var require_collections2 = __commonJS({
-  "apps/api/dist/modules/finance/collections.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.CollectionsRoutes = exports2.CollectionsController = exports2.CollectionsReminders = void 0;
-    exports2.refreshInvoiceDue = refreshInvoiceDue;
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var ist_1 = require_ist();
-    var lead_ops_1 = require_lead_ops();
-    var notify_1 = require_notify();
-    var scope_1 = require_scope();
-    var mailer_1 = require_mailer2();
-    var router_12 = require_router2();
-    var VIEW = "finance.invoice.view";
-    var WORK = "finance.invoice.manage";
-    var Plan = zod_1.z.object({ instalments: zod_1.z.array(zod_1.z.object({ dueAt: zod_1.z.coerce.date(), amountPaise: zod_1.z.number().int().min(100) })).max(36) });
-    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-    var rupees = (p) => (p / 100).toFixed(2);
-    var cell = (v) => {
-      let s = String(v ?? "");
-      if (/^[=+\-@\t\r]/.test(s))
-        s = `'${s}`;
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    var IST_TIME = "Asia/Kolkata";
-    async function refreshInvoiceDue(tx, invoiceId) {
-      const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, paidPaise: true } });
-      const plan = await tx.invoiceInstalment.findMany({ where: { invoiceId } });
-      if (!plan.length)
-        return;
-      const next = (0, shared_1.nextInstalmentDue)(plan, inv.paidPaise);
-      if (next && next.getTime() !== inv.dueAt?.getTime())
-        await tx.invoice.update({ where: { id: invoiceId }, data: { dueAt: next, reminderStage: 0 } });
-    }
-    async function reminderEmail(tx, inv, org) {
-      const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { name: true, email: true, emailOptOut: true } });
-      if (!c.email || c.emailOptOut)
-        return null;
-      const link = await tx.paymentLink.findFirst({ where: { invoiceId: inv.id, status: "created" }, select: { url: true } });
-      const due = inv.totalPaise - inv.paidPaise;
-      const when = inv.dueAt ? inv.dueAt.toLocaleDateString("en-IN", { timeZone: IST_TIME, day: "numeric", month: "short", year: "numeric" }) : null;
-      return { to: c.email, subject: `Payment reminder: invoice ${inv.number}`, text: [`Hello ${c.name},`, "", `This is a reminder that ${money(due)} is due on invoice ${inv.number}${when ? `, due ${when}` : ""}.`, link ? `You can pay here: ${link.url}` : "", "", `Thank you,`, org].filter((x, i, a) => x || a[i - 1]).join("\n") };
-    }
-    var CollectionsReminders = class {
-      db;
-      mailer;
-      constructor(db, mailer) {
-        this.db = db;
-        this.mailer = mailer;
-      }
-      /** Each invoice moves through the reminder days once. Runs in the morning; "Run now" ignores the hour. */
-      async run(tenantName, force) {
-        const now = /* @__PURE__ */ new Date();
-        const hour = Number(now.toLocaleString("en-GB", { timeZone: IST_TIME, hour: "2-digit", hour12: false }));
-        if (!force && hour < 9)
-          return 0;
-        const open = await this.db.tenant((tx) => tx.invoice.findMany({ where: { status: "issued", dueAt: { not: null } }, take: 2e3 }));
-        let sent = 0;
-        for (const inv of open) {
-          if (inv.paidPaise >= inv.totalPaise || !inv.dueAt)
-            continue;
-          const days = (0, shared_1.daysPastDue)(inv.dueAt, now);
-          const stage = (0, shared_1.reminderStageFor)(days);
-          if (stage <= inv.reminderStage)
-            continue;
-          const mail = await this.db.tenant(async (tx) => {
-            const claimed = await tx.invoice.updateMany({ where: { id: inv.id, reminderStage: inv.reminderStage }, data: { reminderStage: stage, lastReminderAt: now } });
-            if (!claimed.count)
-              return null;
-            const lead = await tx.lead.findUnique({ where: { id: inv.leadId } });
-            const ids = [...new Set([lead?.ownerId, inv.createdById].filter(Boolean))];
-            const due = inv.totalPaise - inv.paidPaise;
-            await (0, notify_1.notify)(tx, ids, { type: "reminder", title: days > 0 ? `Invoice ${inv.number} is ${days} ${days === 1 ? "day" : "days"} overdue` : days === 0 ? `Invoice ${inv.number} is due today` : `Invoice ${inv.number} is due in ${-days} days`, body: `${inv.customerName}: ${money(due)} due`, link: `/app/invoices/${inv.id}` });
-            const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { autoRemind: true, legalName: true } });
-            if (!profile?.autoRemind)
-              return null;
-            const m = await reminderEmail(tx, inv, profile.legalName || tenantName);
-            if (m && lead)
-              await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "message", remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: inv.id, channel: "email" } }) });
-            return m;
-          });
-          sent++;
-          if (mail)
-            await this.mailer.send(mail.to, mail.subject, mail.text).catch(() => void 0);
-        }
-        return sent;
-      }
-    };
-    exports2.CollectionsReminders = CollectionsReminders;
-    var CollectionsController = class {
-      db;
-      mailer;
-      constructor(db, mailer) {
-        this.db = db;
-        this.mailer = mailer;
-      }
-      async invoice(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { instalments: { orderBy: { dueAt: "asc" } } } });
-        if (!inv)
-          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
-        return inv;
-      }
-      async open(tx) {
-        const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: "issued" }] }, orderBy: [{ dueAt: "asc" }], take: 5e3, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, lastReminderAt: true } });
-        return rows.filter((r) => r.paidPaise < r.totalPaise);
-      }
-      collections() {
-        return this.db.tenant(async (tx) => {
-          const now = /* @__PURE__ */ new Date();
-          const rows = await this.open(tx);
-          const ageing = Object.fromEntries(shared_1.AGE_BUCKETS.map((b) => [b, 0]));
-          const out = rows.map((r) => {
-            const due = r.totalPaise - r.paidPaise;
-            const bucket = (0, shared_1.ageBucket)(r.dueAt, now);
-            ageing[bucket] += due;
-            return { ...r, duePaise: due, bucket, daysPast: r.dueAt ? (0, shared_1.daysPastDue)(r.dueAt, now) : null };
-          });
-          const byCustomer = [...out.reduce((m, r) => {
-            const e = m.get(r.customerId) ?? { customerId: r.customerId, name: r.customerName, duePaise: 0, invoices: 0 };
-            e.duePaise += r.duePaise;
-            e.invoices++;
-            return m.set(r.customerId, e);
-          }, /* @__PURE__ */ new Map()).values()].sort((a, b) => b.duePaise - a.duePaise).slice(0, 10);
-          return { rows: out.sort((a, b) => (b.daysPast ?? -9999) - (a.daysPast ?? -9999)), ageing, totalPaise: out.reduce((s, r) => s + r.duePaise, 0), byCustomer, canWork: !!(0, context_1.auth)().permissions[WORK] };
-        });
-      }
-      csv() {
-        return this.db.tenant(async (tx) => {
-          const now = /* @__PURE__ */ new Date();
-          const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? (0, ist_1.istDate)(r.issuedAt) : "", r.dueAt ? (0, ist_1.istDate)(r.dueAt) : "", r.dueAt ? Math.max(0, (0, shared_1.daysPastDue)(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.totalPaise - r.paidPaise)].map(cell).join(","));
-          return [["Invoice no", "Customer", "Invoice date (IST)", "Due date (IST)", "Days overdue", "Invoice total", "Paid", "Due"].join(","), ...lines].join("\n");
-        });
-      }
-      plan(id) {
-        return this.db.tenant(async (tx) => (await this.invoice(tx, id, VIEW)).instalments);
-      }
-      /** Replaces the plan. An empty list removes it. The amounts must add up to the invoice total. */
-      savePlan(id, body) {
-        const { instalments } = (0, errors_12.parse)(Plan, body);
-        return this.db.tenant(async (tx) => {
-          const inv = await this.invoice(tx, id, WORK);
-          if (inv.status === "cancelled")
-            throw new exceptions_12.BadRequestException({ code: "CANCELLED", message: "This invoice is cancelled" });
-          const sum = instalments.reduce((s, i) => s + i.amountPaise, 0);
-          if (instalments.length && sum !== inv.totalPaise)
-            throw new exceptions_12.BadRequestException({ code: "PLAN_TOTAL", message: `The instalments add up to ${money(sum)}, but the invoice is ${money(inv.totalPaise)}` });
-          await tx.invoiceInstalment.deleteMany({ where: { invoiceId: id } });
-          if (instalments.length)
-            await tx.invoiceInstalment.createMany({ data: instalments.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), invoiceId: id, position, dueAt: i.dueAt, amountPaise: i.amountPaise })) });
-          await refreshInvoiceDue(tx, id);
-          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: id, action: "invoice.plan_changed", newValue: { number: inv.number, instalments: instalments.length } });
-          return tx.invoiceInstalment.findMany({ where: { invoiceId: id }, orderBy: { dueAt: "asc" } });
-        });
-      }
-      async remind(id) {
-        const mail = await this.db.tenant(async (tx) => {
-          const inv = await this.invoice(tx, id, WORK);
-          if (inv.status !== "issued" || inv.paidPaise >= inv.totalPaise)
-            throw new exceptions_12.BadRequestException({ code: "NOTHING_DUE", message: "Nothing is due on this invoice" });
-          const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { email: true, emailOptOut: true, name: true } });
-          if (!c.email)
-            throw new exceptions_12.BadRequestException({ code: "NO_ADDRESS", message: `${c.name} has no email address` });
-          if (c.emailOptOut)
-            throw new exceptions_12.BadRequestException({ code: "OPTED_OUT", message: `${c.name} opted out of email` });
-          const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { legalName: true } });
-          const m = await reminderEmail(tx, inv, profile?.legalName ?? (0, context_1.ctx)().tenant.name);
-          await tx.invoice.update({ where: { id }, data: { lastReminderAt: /* @__PURE__ */ new Date() } });
-          const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "message", remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: id, channel: "email" } }) });
-          return m;
-        });
-        await this.mailer.send(mail.to, mail.subject, mail.text);
-        return { ok: true, at: (0, ist_1.istText)(/* @__PURE__ */ new Date()) };
-      }
-      /** Every invoice and payment for one customer, oldest first, with a running balance. Limited to leads the person can see. */
-      ledger(id) {
-        return this.db.tenant(async (tx) => {
-          const scope = await (0, scope_1.scopeFilter)(tx, VIEW);
-          const c = await tx.customer.findUnique({ where: { id }, select: { id: true, name: true, code: true, mergedIntoId: true } });
-          const merged = (await tx.customer.findMany({ where: { mergedIntoId: id }, select: { id: true } })).map((x) => x.id);
-          const leads = c ? await tx.lead.findMany({ where: { AND: [scope, { customerId: { in: [id, ...merged] } }] }, select: { id: true } }) : [];
-          if (!c || !leads.length)
-            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
-          const leadIds = leads.map((l) => l.id);
-          const [invoices, payments] = await Promise.all([
-            tx.invoice.findMany({ where: { leadId: { in: leadIds }, status: "issued" }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
-            tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } })
-          ]);
-          const entries = [
-            ...invoices.map((i) => ({ at: i.issuedAt, kind: "invoice", ref: i.number, id: i.id, debitPaise: i.totalPaise, creditPaise: 0, note: "Invoice" })),
-            ...payments.map((p) => ({ at: p.receivedAt, kind: "payment", ref: p.receiptNumber ?? p.reference, id: p.id, debitPaise: 0, creditPaise: p.amountPaise, note: `Payment (${p.mode})${p.invoiceId ? "" : " not on an invoice"}` }))
-          ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "invoice" ? -1 : 1));
-          let balance = 0;
-          const rows = entries.map((e) => {
-            balance += e.debitPaise - e.creditPaise;
-            return { ...e, balancePaise: balance };
-          });
-          return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) };
-        });
-      }
-    };
-    exports2.CollectionsController = CollectionsController;
-    exports2.CollectionsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new CollectionsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
-      r.get("collections", { perm: VIEW }, () => c.collections());
-      r.get("collections.csv", { perm: VIEW, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="money-due.csv"' } }, () => c.csv());
-      r.get("invoices/:id/instalments", { perm: VIEW }, (req) => c.plan((0, router_12.param)(req, "id")));
-      r.put("invoices/:id/instalments", { perm: WORK }, (req) => c.savePlan((0, router_12.param)(req, "id"), req.body));
-      r.post("invoices/:id/remind", { perm: WORK, status: 200 }, (req) => c.remind((0, router_12.param)(req, "id")));
-      r.get("customers/:id/ledger", { perm: VIEW }, (req) => c.ledger((0, router_12.param)(req, "id")));
-    });
-  }
-});
-
-// apps/api/dist/modules/finance/invoice-payments.js
-var require_invoice_payments = __commonJS({
-  "apps/api/dist/modules/finance/invoice-payments.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.recordInvoicePayment = recordInvoicePayment;
-    var collections_1 = require_collections2();
-    var shared_1 = require_dist();
-    var lead_ops_1 = require_lead_ops();
-    var events_1 = require_events2();
-    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-    async function nextReceipt(tx, tenantId, at) {
-      const fy = (0, shared_1.financialYear)(at);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`receipt:${tenantId}:${fy}`}))`;
-      const s = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId, prefix: "RCPT", fy } }, create: { tenantId, prefix: "RCPT", fy, next: 2 }, update: { next: { increment: 1 } } });
-      return `RCPT/${fy}/${String(s.next - 1).padStart(4, "0")}`;
-    }
-    async function recordInvoicePayment(tx, inv, o) {
-      const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-      const run = await tx.processRun.findFirst({ where: { leadId: lead.id, status: "active" }, orderBy: { startedAt: "desc" }, select: { id: true } });
-      const due = inv.totalPaise - inv.paidPaise;
-      const receiptNumber = await nextReceipt(tx, inv.tenantId, o.receivedAt);
-      const p = await tx.payment.create({ data: { tenantId: inv.tenantId, workspaceId: inv.workspaceId, customerId: inv.customerId, leadId: lead.id, runId: run?.id ?? null, invoiceId: inv.id, amountPaise: o.amountPaise, kind: o.amountPaise >= due && !inv.paidPaise ? "full" : o.amountPaise >= due ? "balance" : "instalment", mode: o.mode, reference: o.reference, receivedAt: o.receivedAt, createdById: o.userId, source: o.source, receiptNumber } });
-      await tx.invoice.update({ where: { id: inv.id }, data: { paidPaise: { increment: o.amountPaise } } });
-      await (0, collections_1.refreshInvoiceDue)(tx, inv.id);
-      await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, o.userId, { type: "payment", remark: `${money(p.amountPaise)} received on invoice ${inv.number} (${p.mode})`, data: { paymentId: p.id, invoiceId: inv.id, runId: run?.id ?? null } }) });
-      await (0, events_1.emitEvent)(tx, inv.tenantId, inv.workspaceId, "payment.received", { paymentId: p.id, leadId: lead.id, customerId: p.customerId, runId: run?.id ?? null, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference });
-      return p;
-    }
   }
 });
 
@@ -151307,317 +152929,6 @@ var require_expenses_controller = __commonJS({
   }
 });
 
-// apps/api/dist/modules/finance/invoices.controller.js
-var require_invoices_controller = __commonJS({
-  "apps/api/dist/modules/finance/invoices.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.InvoicesRoutes = exports2.InvoicesController = void 0;
-    exports2.draftInvoice = draftInvoice;
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var ist_1 = require_ist();
-    var lead_ops_1 = require_lead_ops();
-    var invoice_payments_1 = require_invoice_payments();
-    var scope_1 = require_scope();
-    var router_12 = require_router2();
-    var VIEW = "finance.invoice.view";
-    var WORK = "finance.invoice.manage";
-    var ISSUE = "finance.invoice.issue";
-    var SETUP = "finance.settings";
-    var Gstin = zod_1.z.string().trim().toUpperCase().refine(shared_1.validGstin, "That GSTIN is not valid");
-    var State = zod_1.z.string().refine((s) => !!shared_1.GST_STATES[s], "Choose a state");
-    var Profile = zod_1.z.object({
-      legalName: zod_1.z.string().trim().min(2).max(160),
-      gstin: Gstin.nullable().optional(),
-      stateCode: State,
-      address: zod_1.z.string().trim().min(5).max(500),
-      email: zod_1.z.string().trim().email().max(160).nullable().optional(),
-      phone: zod_1.z.string().trim().max(30).nullable().optional(),
-      invoicePrefix: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, "Use up to 6 letters or digits").default("INV"),
-      autoRemind: zod_1.z.boolean().default(false),
-      terms: zod_1.z.string().trim().max(2e3).nullable().optional(),
-      bankDetails: zod_1.z.string().trim().max(1e3).nullable().optional()
-    }).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: "The GSTIN belongs to a different state", path: ["gstin"] });
-    var Item = zod_1.z.object({ description: zod_1.z.string().trim().min(1).max(300), hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/, "HSN or SAC is 4 to 8 digits").nullable().optional(), qty: zod_1.z.number().int().min(1).max(1e5), unitPaise: zod_1.z.number().int().min(0).max(1e9), discountPaise: zod_1.z.number().int().min(0).default(0), gstBp: zod_1.z.number().int().refine((n) => shared_1.GST_RATES_BP.includes(n), "Choose a GST rate") }).refine((i) => i.discountPaise <= i.qty * i.unitPaise, "A discount cannot be more than the amount");
-    var Details = zod_1.z.object({ items: zod_1.z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: zod_1.z.string().trim().max(500).nullable().optional(), dueAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional(), terms: zod_1.z.string().trim().max(2e3).nullable().optional() });
-    var Pay = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]).default("upi"), reference: zod_1.z.string().trim().max(80).nullable().optional(), receivedAt: zod_1.z.coerce.date().optional() });
-    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) });
-    var ListQ = zod_1.z.object({ view: zod_1.z.enum(["all", "draft", "unpaid", "overdue", "paid", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() });
-    var RegQ = zod_1.z.object({ from: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
-    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-    var cell = (v) => {
-      let s = String(v ?? "");
-      if (/^[=+\-@\t\r]/.test(s))
-        s = `'${s}`;
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    var rupees = (p) => (p / 100).toFixed(2);
-    async function draftInvoice(db, tx, lead, raw, quoteId) {
-      const input = (0, errors_12.parse)(Details, raw);
-      const seller = await tx.billingProfile.findUnique({ where: { workspaceId: lead.workspaceId } });
-      if (!seller)
-        throw new exceptions_12.BadRequestException({ code: "NO_BILLING_PROFILE", message: "Add your billing details first (Invoices \u2192 Billing details)" });
-      const c = await tx.customer.findUniqueOrThrow({ where: { id: lead.customerId } });
-      const gstin = input.customerGstin === void 0 ? c.gstin : input.customerGstin;
-      const placeOfSupply = input.placeOfSupply || (gstin ? gstin.slice(0, 2) : null) || c.stateCode || seller.stateCode;
-      const calc = (0, shared_1.computeInvoice)(input.items, { intraState: placeOfSupply === seller.stateCode, registered: !!seller.gstin });
-      const { lines, ...head } = calc;
-      const inv = await tx.invoice.create({
-        data: {
-          tenantId: (0, context_1.tenantId)(),
-          workspaceId: lead.workspaceId,
-          leadId: lead.id,
-          customerId: lead.customerId,
-          quoteId,
-          placeOfSupply,
-          customerName: c.name,
-          customerGstin: gstin ?? null,
-          customerAddress: input.customerAddress ?? c.billingAddress,
-          dueAt: input.dueAt ?? null,
-          notes: input.notes ?? null,
-          terms: input.terms ?? seller.terms,
-          createdById: (0, context_1.auth)().userId,
-          ...head,
-          items: { create: input.items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac ?? null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp, ...lines[position] })) }
-        },
-        include: { items: true }
-      });
-      await db.audit(tx, { workspaceId: lead.workspaceId, entity: "invoice", entityId: inv.id, action: "invoice.drafted", newValue: { totalPaise: inv.totalPaise, quoteId } });
-      return inv;
-    }
-    var InvoicesController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      ws() {
-        const w = (0, context_1.auth)().workspaceId;
-        if (!w)
-          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-        return w;
-      }
-      profile(tx, workspaceId) {
-        return tx.billingProfile.findUnique({ where: { workspaceId } });
-      }
-      async needProfile(tx, workspaceId) {
-        const p = await this.profile(tx, workspaceId);
-        if (!p)
-          throw new exceptions_12.BadRequestException({ code: "NO_BILLING_PROFILE", message: "Add your billing details first (Invoices \u2192 Billing details)" });
-        return p;
-      }
-      async find(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { items: { orderBy: { position: "asc" } } } });
-        if (!inv)
-          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
-        return inv;
-      }
-      getProfile() {
-        const ws = this.ws();
-        return this.db.tenant(async (tx) => ({ states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[SETUP], profile: await this.profile(tx, ws) }));
-      }
-      saveProfile(body) {
-        const input = (0, errors_12.parse)(Profile, body);
-        const ws = this.ws();
-        return this.db.tenant(async (tx) => {
-          const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
-          const p = await tx.billingProfile.upsert({ where: { workspaceId: ws }, create: { ...data, tenantId: (0, context_1.tenantId)(), workspaceId: ws }, update: data });
-          await this.db.audit(tx, { workspaceId: ws, entity: "billing_profile", entityId: p.id, action: "billing_profile.saved", newValue: { legalName: p.legalName, gstin: p.gstin, stateCode: p.stateCode } });
-          return p;
-        });
-      }
-      place(inputPlace, gstin, customerState, sellerState) {
-        return inputPlace || (gstin ? gstin.slice(0, 2) : null) || customerState || sellerState;
-      }
-      totals(items, place, seller) {
-        return (0, shared_1.computeInvoice)(items, { intraState: place === seller.stateCode, registered: !!seller.gstin });
-      }
-      itemRows(items, calc) {
-        return items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac ?? null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp, ...calc.lines[position] }));
-      }
-      head(calc) {
-        const { lines: _l, ...t } = calc;
-        return t;
-      }
-      buildDraft(tx, lead, input, quoteId) {
-        return draftInvoice(this.db, tx, lead, input, quoteId);
-      }
-      create(body) {
-        const { leadId, ...rest } = (0, errors_12.parse)(zod_1.z.object({ leadId: zod_1.z.string().uuid() }).merge(Details), body);
-        return this.db.tenant(async (tx) => {
-          const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await (0, scope_1.scopeFilter)(tx, WORK)] } });
-          if (!lead)
-            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-          return this.buildDraft(tx, lead, rest, null);
-        });
-      }
-      fromQuote(quoteId) {
-        return this.db.tenant(async (tx) => {
-          const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: "asc" } } } });
-          const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await (0, scope_1.scopeFilter)(tx, WORK)] } }) : null;
-          if (!q || !lead)
-            throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
-          if (!["approved", "sent", "accepted"].includes(q.status))
-            throw new exceptions_12.BadRequestException({ code: "QUOTE_NOT_READY", message: "Only an approved, sent or accepted quote can become an invoice" });
-          const existing = await tx.invoice.findFirst({ where: { quoteId, status: { not: "cancelled" } }, select: { id: true } });
-          if (existing)
-            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "This quote already has an invoice", id: existing.id });
-          const foreign = q.currency !== shared_1.BASE_CURRENCY;
-          const items = q.items.map((i) => ({ description: i.name, hsnSac: null, qty: i.qty, unitPaise: foreign ? (0, shared_1.toInrPaise)(i.pricePaise, q.currency, q.fxRate) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
-          const fxNote = foreign ? `Quoted as ${(0, shared_1.formatMoney)(q.totalPaise, q.currency)} at \u20B9${q.fxRate} per ${q.currency} (quote ${q.number}). Export of goods / services: zero-rated.` : null;
-          return this.buildDraft(tx, lead, { items, notes: [fxNote, q.notes].filter(Boolean).join("\n") || null, terms: q.terms }, q.id);
-        });
-      }
-      update(id, body) {
-        const input = (0, errors_12.parse)(Details, body);
-        return this.db.tenant(async (tx) => {
-          const inv = await this.find(tx, id, WORK);
-          if (inv.status !== "draft")
-            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "An issued invoice cannot be changed" });
-          const seller = await this.needProfile(tx, inv.workspaceId);
-          const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId } });
-          const gstin = input.customerGstin === void 0 ? inv.customerGstin : input.customerGstin;
-          const placeOfSupply = this.place(input.placeOfSupply, gstin, c.stateCode, seller.stateCode);
-          const calc = this.totals(input.items, placeOfSupply, seller);
-          await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
-          return tx.invoice.update({ where: { id }, data: { placeOfSupply, customerGstin: gstin ?? null, customerAddress: input.customerAddress ?? inv.customerAddress, dueAt: input.dueAt ?? null, notes: input.notes ?? null, terms: input.terms ?? null, ...this.head(calc), items: { create: this.itemRows(input.items, calc) } }, include: { items: { orderBy: { position: "asc" } } } });
-        });
-      }
-      /** Numbers run without gaps per prefix and financial year: taken under a lock, inside the same transaction as the issue. */
-      issue(id) {
-        return this.db.tenant(async (tx) => {
-          const inv = await this.find(tx, id, ISSUE);
-          if (inv.status !== "draft")
-            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "This invoice has already been issued" });
-          if (inv.totalPaise <= 0)
-            throw new exceptions_12.BadRequestException({ code: "ZERO_TOTAL", message: "An invoice needs an amount" });
-          const seller = await this.needProfile(tx, inv.workspaceId);
-          const now = /* @__PURE__ */ new Date();
-          const fy = (0, shared_1.financialYear)(now);
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${seller.invoicePrefix}:${fy}`}))`;
-          const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix: seller.invoicePrefix, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix: seller.invoicePrefix, fy, next: 2 }, update: { next: { increment: 1 } } });
-          const number = `${seller.invoicePrefix}/${fy}/${String(series.next - 1).padStart(4, "0")}`;
-          const items = inv.items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp }));
-          const calc = this.totals(items, inv.placeOfSupply, seller);
-          for (const [k, it] of inv.items.entries())
-            await tx.invoiceItem.update({ where: { id: it.id }, data: calc.lines[k] });
-          const sellerSnapshot = { legalName: seller.legalName, gstin: seller.gstin, stateCode: seller.stateCode, address: seller.address, email: seller.email, phone: seller.phone, bankDetails: seller.bankDetails };
-          const out = await tx.invoice.update({ where: { id }, data: { status: "issued", number, fy, issuedAt: now, seller: sellerSnapshot, ...this.head(calc) }, include: { items: { orderBy: { position: "asc" } } } });
-          if (inv.customerGstin || inv.customerAddress)
-            await tx.customer.update({ where: { id: inv.customerId }, data: { gstin: inv.customerGstin, billingAddress: inv.customerAddress, stateCode: inv.placeOfSupply } });
-          const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "payment", remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: id } }) });
-          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: id, action: "invoice.issued", newValue: { number, totalPaise: out.totalPaise, cgst: out.cgstPaise, sgst: out.sgstPaise, igst: out.igstPaise } });
-          return out;
-        });
-      }
-      cancel(id, body) {
-        const { reason } = (0, errors_12.parse)(Reason, body);
-        return this.db.tenant(async (tx) => {
-          const inv = await this.find(tx, id, ISSUE);
-          if (inv.status === "cancelled")
-            throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This invoice is already cancelled" });
-          if (inv.paidPaise > 0)
-            throw new exceptions_12.BadRequestException({ code: "HAS_PAYMENTS", message: "Void the payments on this invoice first" });
-          if (await tx.paymentLink.count({ where: { invoiceId: id, status: "created" } }))
-            throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first, so the customer cannot pay a cancelled invoice" });
-          await tx.invoice.update({ where: { id }, data: { status: "cancelled", cancelReason: reason, cancelledAt: /* @__PURE__ */ new Date() } });
-          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: id, action: "invoice.cancelled", newValue: { number: inv.number, reason } });
-          return { ok: true };
-        });
-      }
-      /** Records money against an issued invoice. It also counts towards any process running on the lead. */
-      pay(id, body) {
-        const input = (0, errors_12.parse)(Pay, body);
-        return this.db.tenant(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
-          const inv = await this.find(tx, id, WORK);
-          if (inv.status !== "issued")
-            throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "Payments can only be recorded on an issued invoice" });
-          const due = inv.totalPaise - inv.paidPaise;
-          if (input.amountPaise > due)
-            throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: `Only ${money(due)} is due on this invoice` });
-          const p = await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null, receivedAt: input.receivedAt ?? /* @__PURE__ */ new Date(), userId: (0, context_1.auth)().userId, source: "invoice" });
-          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "payment", entityId: p.id, action: "payment.recorded", newValue: { invoice: inv.number, amountPaise: p.amountPaise, mode: p.mode, reference: p.reference } });
-          return p;
-        });
-      }
-      filter(view) {
-        const open = { status: "issued" };
-        if (view === "draft")
-          return { status: "draft" };
-        if (view === "cancelled")
-          return { status: "cancelled" };
-        if (view === "unpaid")
-          return { ...open, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
-        if (view === "overdue")
-          return { ...open, dueAt: { lt: /* @__PURE__ */ new Date() }, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
-        if (view === "paid")
-          return { ...open, paidPaise: { equals: this.db.app.invoice.fields.totalPaise } };
-        return {};
-      }
-      list(query) {
-        const q = (0, errors_12.parse)(ListQ, query);
-        return this.db.tenant(async (tx) => {
-          const scope = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
-          const search = q.q ? { OR: [{ number: { contains: q.q, mode: "insensitive" } }, { customerName: { contains: q.q, mode: "insensitive" } }] } : {};
-          const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: "desc" }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, createdAt: true } });
-          const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: "issued" }] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
-          const overdue = await tx.invoice.aggregate({ where: { AND: [scope, this.filter("overdue")] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
-          return { rows, summary: { billedPaise: open._sum.totalPaise ?? 0, collectedPaise: open._sum.paidPaise ?? 0, overduePaise: (overdue._sum.totalPaise ?? 0) - (overdue._sum.paidPaise ?? 0), overdueCount: overdue._count }, canCreate: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
-        });
-      }
-      register(query) {
-        const q = (0, errors_12.parse)(RegQ, query);
-        return this.db.tenant(async (tx) => {
-          const from = /* @__PURE__ */ new Date(`${q.from}T00:00:00+05:30`), to = new Date((/* @__PURE__ */ new Date(`${q.to}T00:00:00+05:30`)).getTime() + 864e5);
-          const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: { in: ["issued", "cancelled"] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: "asc" }, take: 5e4 });
-          const head = ["Invoice no", "Date (IST)", "Customer", "Customer GSTIN", "Place of supply", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Invoice total", "Status"];
-          const lines = rows.map((r) => {
-            const off = r.status === "cancelled";
-            const a = (p) => rupees(off ? 0 : p);
-            return [r.number, (0, ist_1.istDate)(r.issuedAt), r.customerName, r.customerGstin, `${r.placeOfSupply}-${shared_1.GST_STATES[r.placeOfSupply] ?? ""}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? "Cancelled" : "Issued"].map(cell).join(",");
-          });
-          return [head.join(","), ...lines].join("\n");
-        });
-      }
-      one(id) {
-        return this.db.tenant(async (tx) => {
-          const inv = await this.find(tx, id, VIEW);
-          const [draftSeller, payments, c] = await Promise.all([
-            this.profile(tx, inv.workspaceId),
-            tx.payment.findMany({ where: { invoiceId: id }, orderBy: { receivedAt: "asc" }, select: { id: true, amountPaise: true, mode: true, reference: true, receivedAt: true, isVoided: true, voidReason: true, receiptNumber: true } }),
-            tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { code: true, mobile: true, email: true, stateCode: true } })
-          ]);
-          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
-        });
-      }
-      forLead(id) {
-        return this.db.tenant(async (tx) => tx.invoice.findMany({ where: { AND: [{ leadId: id }, { lead: await (0, scope_1.scopeFilter)(tx, VIEW) }] }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, paidPaise: true, quoteId: true } }));
-      }
-    };
-    exports2.InvoicesController = InvoicesController;
-    exports2.InvoicesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new InvoicesController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("billing-profile", { perm: VIEW }, () => c.getProfile());
-      r.put("billing-profile", { perm: SETUP }, (req) => c.saveProfile(req.body));
-      r.post("invoices", { perm: WORK }, (req) => c.create(req.body));
-      r.post("invoices/from-quote/:quoteId", { perm: WORK }, (req) => c.fromQuote((0, router_12.param)(req, "quoteId")));
-      r.put("invoices/:id", { perm: WORK }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
-      r.post("invoices/:id/issue", { perm: ISSUE, status: 200 }, (req) => c.issue((0, router_12.param)(req, "id")));
-      r.post("invoices/:id/cancel", { perm: ISSUE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
-      r.post("invoices/:id/payments", { perm: WORK }, (req) => c.pay((0, router_12.param)(req, "id"), req.body));
-      r.get("invoices", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
-      r.get("invoices/register.csv", { perm: VIEW, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="sales-register.csv"' } }, (req) => c.register((0, router_12.query)(req)));
-      r.get("invoices/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
-      r.get("leads/:id/invoices", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
-    });
-  }
-});
-
 // apps/api/dist/modules/grid.controller.js
 var require_grid_controller = __commonJS({
   "apps/api/dist/modules/grid.controller.js"(exports2) {
@@ -152015,501 +153326,6 @@ var require_grid_controller = __commonJS({
       r.post("leads/cells", { perm: "crm.lead.view", status: 200 }, (req) => c.leadCells(req.body));
       r.get("customers/columns", { perm: "crm.customer.view" }, () => c.customerColumns());
       r.post("customers/cells", { perm: "crm.customer.update", status: 200 }, (req) => c.customerCells(req.body));
-    });
-  }
-});
-
-// apps/api/dist/modules/hr/hr.controller.js
-var require_hr_controller = __commonJS({
-  "apps/api/dist/modules/hr/hr.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.HrRoutes = exports2.HrController = exports2.HrReminders = void 0;
-    exports2.reach = reach;
-    var exceptions_12 = require_exceptions();
-    var streamable_1 = require_streamable();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var notify_1 = require_notify();
-    var storage_1 = require_storage();
-    var crypto_12 = require_crypto();
-    var router_12 = require_router2();
-    var VIEW = "hr.employee.view";
-    var WORK = "hr.employee.manage";
-    var SECRET = "hr.sensitive.view";
-    var ASSETS = "hr.asset.manage";
-    var MAX_DOC = 5 * 1024 * 1024;
-    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-    var opt = (max) => zod_1.z.string().trim().max(max).nullable().optional();
-    var Person = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(120),
-      mobile: opt(20),
-      workEmail: zod_1.z.string().trim().email().max(160).nullable().optional().or(zod_1.z.literal("")),
-      designation: opt(80),
-      departmentId: zod_1.z.string().uuid().nullable().optional(),
-      employmentType: zod_1.z.enum(["full_time", "part_time", "contract", "intern"]).default("full_time"),
-      workLocation: opt(80),
-      joiningOn: Day,
-      probationEndOn: Day.nullable().optional(),
-      dateOfBirthOn: Day.nullable().optional(),
-      personalEmail: zod_1.z.string().trim().email().max(160).nullable().optional().or(zod_1.z.literal("")),
-      address: opt(500),
-      emergencyName: opt(120),
-      emergencyPhone: opt(20),
-      noticeDays: zod_1.z.number().int().min(0).max(180).default(30),
-      userId: zod_1.z.string().uuid().nullable().optional(),
-      pan: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Enter a valid PAN").nullable().optional(),
-      bank: zod_1.z.object({ account: zod_1.z.string().trim().regex(/^\d{6,20}$/, "Enter the account number in digits"), ifsc: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter a valid IFSC") }).nullable().optional(),
-      ctcPaise: zod_1.z.number().int().min(0).max(1e11).nullable().optional()
-    });
-    var Status = zod_1.z.object({ status: zod_1.z.enum(["onboarding", "active", "notice", "exited"]), exitOn: Day.optional(), exitReason: opt(300) });
-    var Templates = zod_1.z.object({ onboardingTasks: zod_1.z.array(zod_1.z.string().trim().min(2).max(120)).max(40), exitTasks: zod_1.z.array(zod_1.z.string().trim().min(2).max(120)).max(40), docTypes: zod_1.z.array(zod_1.z.string().trim().min(2).max(60)).min(1).max(40) });
-    var AssetBody = zod_1.z.object({ tag: zod_1.z.string().trim().min(1).max(40), name: zod_1.z.string().trim().min(2).max(120), category: zod_1.z.string().trim().min(2).max(40), serialNo: opt(80), costPaise: zod_1.z.number().int().min(0).max(1e10).nullable().optional(), purchasedOn: Day.nullable().optional(), warrantyEndOn: Day.nullable().optional(), notes: opt(500) });
-    var DocQuery = zod_1.z.object({ docType: zod_1.z.string().trim().min(2).max(60), fileName: zod_1.z.string().trim().min(1).max(160), expiresOn: Day.optional() });
-    var noon = (d) => /* @__PURE__ */ new Date(`${d}T12:00:00+05:30`);
-    var day = (d) => d ? noon(d) : d === null ? null : void 0;
-    var blank = (s) => s === "" ? null : s;
-    function docType(b) {
-      if (b.subarray(0, 5).toString() === "%PDF-")
-        return "application/pdf";
-      if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255)
-        return "image/jpeg";
-      if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
-        return "image/png";
-      return null;
-    }
-    function readBody(req) {
-      return new Promise((resolve, reject) => {
-        const parts = [];
-        let size = 0;
-        req.on("data", (c) => {
-          size += c.length;
-          if (size <= MAX_DOC)
-            parts.push(c);
-        });
-        req.on("end", () => size > MAX_DOC ? reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: "Choose a file under 5 MB" })) : resolve(Buffer.concat(parts)));
-        req.on("error", reject);
-      });
-    }
-    async function reach(tx, perm) {
-      const a = (0, context_1.auth)();
-      const scope = a.permissions[perm];
-      if (!scope)
-        return { id: "__none__" };
-      if (scope === "ORGANIZATION")
-        return {};
-      const me = await tx.user.findUnique({ where: { id: a.userId }, include: { team: { include: { department: true } } } });
-      const below = [];
-      let level = [a.userId];
-      for (let i = 0; i < 10 && level.length; i++) {
-        level = (await tx.user.findMany({ where: { reportsToId: { in: level } }, select: { id: true } })).map((u) => u.id);
-        below.push(...level);
-      }
-      if (scope === "OWN")
-        return { userId: a.userId };
-      const team = me?.team;
-      const ids = [a.userId, ...below];
-      if (team)
-        ids.push(...(await tx.user.findMany({ where: scope === "TEAM" ? { teamId: team.id } : scope === "DEPARTMENT" ? { team: { departmentId: team.departmentId } } : { team: { department: { branchId: team.department.branchId } } }, select: { id: true } })).map((u) => u.id));
-      const dept = !team || scope === "TEAM" ? [] : scope === "DEPARTMENT" ? [{ departmentId: team.departmentId }] : [{ department: { branchId: team.department.branchId } }];
-      return { OR: [{ userId: { in: [...new Set(ids)] } }, ...dept] };
-    }
-    async function settings(tx) {
-      const s = await tx.hrSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() } });
-      return { onboardingTasks: s?.onboardingTasks ?? shared_1.DEFAULT_ONBOARDING, exitTasks: s?.exitTasks ?? shared_1.DEFAULT_EXIT, docTypes: s?.docTypes ?? shared_1.DEFAULT_DOC_TYPES };
-    }
-    async function nextCode(tx) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('employee-code:' || current_setting('app.tenant_id')))`;
-      const rows = await tx.employee.findMany({ select: { employeeCode: true } });
-      const n = rows.reduce((m, r) => Math.max(m, Number(r.employeeCode.replace(/\D/g, "")) || 0), 0) + 1;
-      return `E${String(n).padStart(4, "0")}`;
-    }
-    var SAFE = { id: true, employeeCode: true, name: true, mobile: true, workEmail: true, designation: true, departmentId: true, employmentType: true, workLocation: true, joiningDate: true, probationEnd: true, exitDate: true, exitReason: true, status: true, noticeDays: true, userId: true, dateOfBirth: true, createdAt: true, department: { select: { name: true } }, user: { select: { name: true, isActive: true } } };
-    var HrReminders = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      async run(force) {
-        const now = /* @__PURE__ */ new Date();
-        if (!force && Number(now.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })) < 9)
-          return 0;
-        return this.db.tenant(async (tx) => {
-          const people = await tx.employee.findMany({ where: { status: { not: "exited" } }, select: { id: true, name: true, dateOfBirth: true, joiningDate: true, probationEnd: true, status: true, user: { select: { reportsToId: true } } } });
-          if (!people.length)
-            return 0;
-          const events = (0, shared_1.upcomingHrEvents)(people, now, 7).filter((e) => e.kind === "probation" || e.daysAway === 0);
-          const docs = await tx.employeeDocument.findMany({ where: { isArchived: false, expiresAt: { not: null, lte: new Date(now.getTime() + 31 * 864e5) }, employee: { status: { not: "exited" } } }, include: { employee: { select: { name: true } } } });
-          const items = [
-            ...events.map((e) => ({ key: `${e.kind}:${e.employeeId}:${e.date}`, employeeId: e.employeeId, title: e.kind === "birthday" ? `Birthday today: ${e.name}` : e.kind === "anniversary" ? `${e.name} completes ${e.years} ${e.years === 1 ? "year" : "years"} today` : `${e.name}'s probation ends ${e.daysAway === 0 ? "today" : `in ${e.daysAway} days`}` })),
-            ...docs.map((d) => {
-              const left = (0, shared_1.daysUntil)(d.expiresAt, now);
-              return { key: `doc:${d.id}:${left < 0 ? "expired" : "soon"}`, employeeId: d.employeeId, title: left < 0 ? `${d.employee.name}'s ${d.docType} has expired` : `${d.employee.name}'s ${d.docType} expires in ${left} days` };
-            })
-          ];
-          if (!items.length)
-            return 0;
-          const fresh = /* @__PURE__ */ new Set();
-          for (const i of items)
-            if ((await tx.reminderMark.createMany({ data: [{ tenantId: (0, context_1.tenantId)(), key: i.key }], skipDuplicates: true })).count)
-              fresh.add(i.key);
-          const hr = (await tx.user.findMany({ where: { isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: WORK } } } } } } }, select: { id: true } })).map((u) => u.id);
-          let sent = 0;
-          for (const i of items.filter((x) => fresh.has(x.key))) {
-            const manager = people.find((p) => p.id === i.employeeId)?.user?.reportsToId;
-            await (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([...hr, ...manager && !i.key.startsWith("doc:") ? [manager] : []])], { type: "reminder", title: i.title, link: `/app/hr/${i.employeeId}` });
-            sent++;
-          }
-          return sent;
-        });
-      }
-    };
-    exports2.HrReminders = HrReminders;
-    var HrController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      async employee(tx, id, perm) {
-        const e = await tx.employee.findFirst({ where: { AND: [{ id }, await reach(tx, perm)] } });
-        if (!e)
-          throw new exceptions_12.NotFoundException({ code: "EMPLOYEE_NOT_FOUND", message: "Employee not found" });
-        return e;
-      }
-      async canSee(tx, id, perm) {
-        return !!(0, context_1.auth)().permissions[perm] && !!await tx.employee.findFirst({ where: { AND: [{ id }, await reach(tx, perm)] }, select: { id: true } });
-      }
-      meta() {
-        return this.db.tenant(async (tx) => {
-          const p = (0, context_1.auth)().permissions;
-          const [departments, users, s] = await Promise.all([
-            tx.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
-            p[WORK] ? tx.user.findMany({ where: { isActive: true, employee: null }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }) : [],
-            settings(tx)
-          ]);
-          return { departments, unlinkedUsers: users, ...s, can: { manage: !!p[WORK], sensitive: !!p[SECRET], assets: !!p[ASSETS] } };
-        });
-      }
-      saveSettings(body) {
-        const input = (0, errors_12.parse)(Templates, body);
-        return this.db.tenant(async (tx) => {
-          await tx.hrSetting.upsert({ where: { tenantId: (0, context_1.tenantId)() }, update: input, create: { tenantId: (0, context_1.tenantId)(), ...input } });
-          await this.db.audit(tx, { entity: "hr", entityId: (0, context_1.tenantId)(), action: "hr.settings_saved", newValue: { onboarding: input.onboardingTasks.length, exit: input.exitTasks.length } });
-          return settings(tx);
-        });
-      }
-      list(query) {
-        const q = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["onboarding", "active", "notice", "exited"]).optional(), q: zod_1.z.string().trim().max(80).optional() }), query);
-        return this.db.tenant(async (tx) => {
-          const where = { AND: [await reach(tx, VIEW), q.q ? { OR: [{ name: { contains: q.q, mode: "insensitive" } }, { employeeCode: { contains: q.q, mode: "insensitive" } }, { mobile: { contains: q.q } }, { designation: { contains: q.q, mode: "insensitive" } }] } : {}] };
-          const rows = await tx.employee.findMany({ where, orderBy: [{ name: "asc" }], select: SAFE, take: 2e3 });
-          const counts = { onboarding: 0, active: 0, notice: 0, exited: 0 };
-          for (const r of rows)
-            counts[r.status] = (counts[r.status] ?? 0) + 1;
-          return { rows: q.status ? rows.filter((r) => r.status === q.status) : rows, counts };
-        });
-      }
-      upcoming() {
-        return this.db.tenant(async (tx) => {
-          const now = /* @__PURE__ */ new Date();
-          const people = await tx.employee.findMany({ where: { AND: [await reach(tx, VIEW), { status: { not: "exited" } }] }, select: { id: true, name: true, dateOfBirth: true, joiningDate: true, probationEnd: true, status: true } });
-          const docs = (0, context_1.auth)().permissions[SECRET] ? await tx.employeeDocument.findMany({ where: { isArchived: false, expiresAt: { not: null, lte: new Date(now.getTime() + 31 * 864e5) }, employee: { AND: [await reach(tx, SECRET), { status: { not: "exited" } }] } }, include: { employee: { select: { name: true } } }, orderBy: { expiresAt: "asc" } }) : [];
-          return { events: (0, shared_1.upcomingHrEvents)(people, now, 30), documents: docs.map((d) => ({ id: d.id, employeeId: d.employeeId, name: d.employee.name, docType: d.docType, daysAway: (0, shared_1.daysUntil)(d.expiresAt, now) })) };
-        });
-      }
-      one(id) {
-        return this.db.tenant(async (tx) => {
-          const base = await this.employee(tx, id, VIEW);
-          const e = await tx.employee.findUniqueOrThrow({ where: { id }, select: { ...SAFE, personalEmail: true, address: true, emergencyName: true, emergencyPhone: true, panLast4: true, bankLast4: true, ctcPaise: true } });
-          const [sensitive, manage] = await Promise.all([this.canSee(tx, id, SECRET), this.canSee(tx, id, WORK)]);
-          const tasks = await tx.employeeTask.findMany({ where: { employeeId: id }, orderBy: [{ kind: "desc" }, { position: "asc" }] });
-          const assets = await tx.assetAssignment.findMany({ where: { employeeId: id }, orderBy: { issuedAt: "desc" }, include: { asset: { select: { id: true, tag: true, name: true, category: true } } } });
-          const { panLast4, bankLast4, ctcPaise, personalEmail, address, emergencyName, emergencyPhone, ...rest } = e;
-          const own = base.userId === (0, context_1.auth)().userId;
-          return { ...rest, ...sensitive || manage || own ? { personalEmail, address, emergencyName, emergencyPhone } : {}, ...sensitive ? { panLast4, bankLast4, ctcPaise } : {}, tasks, assets, can: { manage, sensitive } };
-        });
-      }
-      fields(input, sensitive) {
-        if (!sensitive && (input.pan !== void 0 || input.bank !== void 0 || input.ctcPaise !== void 0))
-          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You cannot change PAN, bank or salary details" });
-        if (input.mobile && !(0, shared_1.normalizeMobile)(input.mobile))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
-        if (input.emergencyPhone && !(0, shared_1.normalizeMobile)(input.emergencyPhone))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid emergency phone number" });
-        const d = {};
-        for (const k of ["name", "designation", "departmentId", "employmentType", "workLocation", "address", "emergencyName", "noticeDays", "ctcPaise"])
-          if (input[k] !== void 0)
-            d[k] = input[k];
-        if (input.mobile !== void 0)
-          d.mobile = input.mobile ? (0, shared_1.normalizeMobile)(input.mobile) : null;
-        if (input.emergencyPhone !== void 0)
-          d.emergencyPhone = input.emergencyPhone ? (0, shared_1.normalizeMobile)(input.emergencyPhone) : null;
-        if (input.workEmail !== void 0)
-          d.workEmail = blank(input.workEmail)?.toLowerCase() ?? null;
-        if (input.personalEmail !== void 0)
-          d.personalEmail = blank(input.personalEmail)?.toLowerCase() ?? null;
-        if (input.joiningOn !== void 0)
-          d.joiningDate = noon(input.joiningOn);
-        if (input.probationEndOn !== void 0)
-          d.probationEnd = day(input.probationEndOn);
-        if (input.dateOfBirthOn !== void 0)
-          d.dateOfBirth = day(input.dateOfBirthOn);
-        if (input.pan !== void 0) {
-          d.panEncrypted = input.pan ? (0, crypto_12.encrypt)(input.pan) : null;
-          d.panLast4 = input.pan ? input.pan.slice(-4) : null;
-        }
-        if (input.bank !== void 0) {
-          d.bankEncrypted = input.bank ? (0, crypto_12.encrypt)(JSON.stringify(input.bank)) : null;
-          d.bankLast4 = input.bank ? input.bank.account.slice(-4) : null;
-        }
-        return d;
-      }
-      async checkLinks(tx, input, self2) {
-        if (input.departmentId && !await tx.department.findUnique({ where: { id: input.departmentId } }))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_DEPARTMENT", message: "Choose a department" });
-        if (input.userId) {
-          if (!await tx.user.findUnique({ where: { id: input.userId } }))
-            throw new exceptions_12.BadRequestException({ code: "INVALID_USER", message: "Choose a login" });
-          const taken = await tx.employee.findFirst({ where: { userId: input.userId, ...self2 ? { id: { not: self2 } } : {} }, select: { employeeCode: true } });
-          if (taken)
-            throw new exceptions_12.ConflictException({ code: "USER_LINKED", message: `That login already belongs to employee ${taken.employeeCode}` });
-        }
-      }
-      audited = (input) => {
-        const { pan, bank, ctcPaise, ...rest } = input;
-        return { ...rest, ...pan !== void 0 ? { panChanged: true } : {}, ...bank !== void 0 ? { bankChanged: true } : {}, ...ctcPaise !== void 0 ? { salaryChanged: true } : {} };
-      };
-      create(body) {
-        const input = (0, errors_12.parse)(Person, body);
-        return this.db.tenant(async (tx) => {
-          const sensitive = !!(0, context_1.auth)().permissions[SECRET];
-          await this.checkLinks(tx, input);
-          const e = await tx.employee.create({ data: { ...this.fields(input, sensitive), tenantId: (0, context_1.tenantId)(), employeeCode: await nextCode(tx), name: input.name, joiningDate: noon(input.joiningOn), userId: input.userId ?? null, status: "onboarding" }, select: { id: true, employeeCode: true, name: true } });
-          const s = await settings(tx);
-          if (s.onboardingTasks.length)
-            await tx.employeeTask.createMany({ data: s.onboardingTasks.map((title, position) => ({ tenantId: (0, context_1.tenantId)(), employeeId: e.id, kind: "onboarding", title, position })) });
-          await this.db.audit(tx, { entity: "employee", entityId: e.id, action: "employee.created", newValue: { code: e.employeeCode, ...this.audited(input) } });
-          return e;
-        });
-      }
-      update(id, body) {
-        const input = (0, errors_12.parse)(Person.partial(), body);
-        return this.db.tenant(async (tx) => {
-          await this.employee(tx, id, WORK);
-          await this.checkLinks(tx, input, id);
-          const data = this.fields(input, await this.canSee(tx, id, SECRET));
-          if (input.userId !== void 0)
-            data.userId = input.userId;
-          await tx.employee.update({ where: { id }, data });
-          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.updated", newValue: this.audited(input) });
-          return { ok: true };
-        });
-      }
-      status(id, body) {
-        const input = (0, errors_12.parse)(Status, body);
-        return this.db.tenant(async (tx) => {
-          const e = await this.employee(tx, id, WORK);
-          if (e.status === input.status)
-            throw new exceptions_12.BadRequestException({ code: "SAME_STATUS", message: "Nothing to change" });
-          const data = { status: input.status };
-          if (input.status === "notice" || input.status === "exited") {
-            if (input.status === "exited") {
-              if (!input.exitOn)
-                throw new exceptions_12.BadRequestException({ code: "EXIT_DATE_REQUIRED", message: "Enter the last working day" });
-              const out = await tx.assetAssignment.count({ where: { employeeId: id, returnedAt: null } });
-              if (out)
-                throw new exceptions_12.ConflictException({ code: "ASSETS_OUT", message: `${out} ${out === 1 ? "asset is" : "assets are"} still with this employee. Take them back first` });
-            }
-            if (input.exitOn)
-              data.exitDate = noon(input.exitOn);
-            if (input.exitReason !== void 0)
-              data.exitReason = input.exitReason;
-            if (!await tx.employeeTask.count({ where: { employeeId: id, kind: "exit" } })) {
-              const s = await settings(tx);
-              if (s.exitTasks.length)
-                await tx.employeeTask.createMany({ data: s.exitTasks.map((title, position) => ({ tenantId: (0, context_1.tenantId)(), employeeId: id, kind: "exit", title, position })) });
-            }
-          }
-          if (input.status === "active" || input.status === "onboarding") {
-            data.exitDate = null;
-            data.exitReason = null;
-          }
-          await tx.employee.update({ where: { id }, data });
-          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.status_changed", oldValue: { status: e.status }, newValue: { status: input.status, exitOn: input.exitOn ?? null } });
-          const login = e.userId ? await tx.user.findUnique({ where: { id: e.userId }, select: { isActive: true } }) : null;
-          return { ok: true, loginStillActive: input.status === "exited" && !!login?.isActive };
-        });
-      }
-      /** The full PAN and bank details, for whoever may see them. Each look is recorded; the values never are. */
-      reveal(id) {
-        return this.db.tenant(async (tx) => {
-          const e = await this.employee(tx, id, SECRET);
-          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.sensitive_viewed", newValue: {} });
-          return { pan: e.panEncrypted ? (0, crypto_12.decrypt)(e.panEncrypted) : null, bank: e.bankEncrypted ? JSON.parse((0, crypto_12.decrypt)(e.bankEncrypted)) : null };
-        });
-      }
-      addTask(id, body) {
-        const input = (0, errors_12.parse)(zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(120), kind: zod_1.z.enum(["onboarding", "exit"]) }), body);
-        return this.db.tenant(async (tx) => {
-          await this.employee(tx, id, WORK);
-          const position = await tx.employeeTask.count({ where: { employeeId: id, kind: input.kind } });
-          return tx.employeeTask.create({ data: { tenantId: (0, context_1.tenantId)(), employeeId: id, kind: input.kind, title: input.title, position } });
-        });
-      }
-      tick(id, body) {
-        const { done } = (0, errors_12.parse)(zod_1.z.object({ done: zod_1.z.boolean() }), body);
-        return this.db.tenant(async (tx) => {
-          const t = await tx.employeeTask.findUnique({ where: { id } });
-          if (!t)
-            throw new exceptions_12.NotFoundException({ code: "TASK_NOT_FOUND", message: "Task not found" });
-          await this.employee(tx, t.employeeId, WORK);
-          return tx.employeeTask.update({ where: { id }, data: done ? { doneAt: /* @__PURE__ */ new Date(), doneById: (0, context_1.auth)().userId } : { doneAt: null, doneById: null } });
-        });
-      }
-      // ── Documents (stored encrypted) ──
-      documents(id) {
-        return this.db.tenant(async (tx) => {
-          await this.employee(tx, id, SECRET);
-          return tx.employeeDocument.findMany({ where: { employeeId: id }, orderBy: [{ isArchived: "asc" }, { createdAt: "desc" }], select: { id: true, docType: true, fileName: true, mimeType: true, sizeBytes: true, expiresAt: true, isArchived: true, createdAt: true } });
-        });
-      }
-      async upload(id, query, req) {
-        const q = (0, errors_12.parse)(DocQuery, query);
-        const data = await readBody(req);
-        const type = docType(data);
-        if (!type)
-          throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, JPG or PNG file" });
-        const allowed = await this.db.tenant(async (tx) => {
-          await this.employee(tx, id, SECRET);
-          return (await settings(tx)).docTypes;
-        });
-        if (!allowed.includes(q.docType))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_DOC_TYPE", message: "Choose a document type from the list" });
-        const key = `${(0, context_1.tenantId)()}/hr/${id}/${(0, crypto_12.randomToken)(9).replace(/[^A-Za-z0-9]/g, "x")}`;
-        await storage_1.storage.put(key, data);
-        return this.db.tenant(async (tx) => {
-          const d = await tx.employeeDocument.create({ data: { tenantId: (0, context_1.tenantId)(), employeeId: id, docType: q.docType, fileName: q.fileName.replace(/[^\w .()-]/g, "_"), fileKey: key, mimeType: type, sizeBytes: data.length, expiresAt: q.expiresOn ? noon(q.expiresOn) : null, uploadedById: (0, context_1.auth)().userId }, select: { id: true, docType: true, fileName: true } });
-          await this.db.audit(tx, { entity: "employee", entityId: id, action: "employee.document_added", newValue: { docType: q.docType, fileName: d.fileName } });
-          return d;
-        });
-      }
-      async file(id, res) {
-        const d = await this.db.tenant(async (tx) => {
-          const doc = await tx.employeeDocument.findUnique({ where: { id } });
-          if (!doc)
-            throw new exceptions_12.NotFoundException({ code: "DOCUMENT_NOT_FOUND", message: "Document not found" });
-          await this.employee(tx, doc.employeeId, SECRET);
-          await this.db.audit(tx, { entity: "employee", entityId: doc.employeeId, action: "employee.document_opened", newValue: { docType: doc.docType } });
-          return doc;
-        });
-        res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Cache-Control", "private, no-store");
-        return new streamable_1.StreamableFile(await storage_1.storage.get(d.fileKey), { type: d.mimeType, disposition: `attachment; filename="${d.fileName.replace(/"/g, "")}"` });
-      }
-      archiveDoc(id, body) {
-        const { isArchived } = (0, errors_12.parse)(zod_1.z.object({ isArchived: zod_1.z.boolean() }), body);
-        return this.db.tenant(async (tx) => {
-          const doc = await tx.employeeDocument.findUnique({ where: { id } });
-          if (!doc)
-            throw new exceptions_12.NotFoundException({ code: "DOCUMENT_NOT_FOUND", message: "Document not found" });
-          await this.employee(tx, doc.employeeId, SECRET);
-          await tx.employeeDocument.update({ where: { id }, data: { isArchived } });
-          await this.db.audit(tx, { entity: "employee", entityId: doc.employeeId, action: isArchived ? "employee.document_archived" : "employee.document_restored", newValue: { docType: doc.docType } });
-          return { ok: true };
-        });
-      }
-      // ── Assets ──
-      assets(query) {
-        const q = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["available", "assigned", "repair", "retired"]).optional(), q: zod_1.z.string().trim().max(80).optional() }), query);
-        return this.db.tenant(async (tx) => {
-          const rows = await tx.asset.findMany({ where: { AND: [q.q ? { OR: [{ tag: { contains: q.q, mode: "insensitive" } }, { name: { contains: q.q, mode: "insensitive" } }, { serialNo: { contains: q.q, mode: "insensitive" } }] } : {}] }, orderBy: { tag: "asc" }, include: { assignments: { where: { returnedAt: null }, include: { employee: { select: { id: true, name: true, employeeCode: true } } } } }, take: 3e3 });
-          const counts = { available: 0, assigned: 0, repair: 0, retired: 0 };
-          for (const r of rows)
-            counts[r.status] = (counts[r.status] ?? 0) + 1;
-          return { rows: (q.status ? rows.filter((r) => r.status === q.status) : rows).map(({ assignments, ...a }) => ({ ...a, holder: assignments[0]?.employee ?? null })), counts };
-        });
-      }
-      assetData(input) {
-        const { purchasedOn, warrantyEndOn, ...rest } = input;
-        return { ...rest, ...purchasedOn !== void 0 ? { purchasedAt: day(purchasedOn) } : {}, ...warrantyEndOn !== void 0 ? { warrantyEnd: day(warrantyEndOn) } : {} };
-      }
-      addAsset(body) {
-        const input = (0, errors_12.parse)(AssetBody, body);
-        return this.db.tenant(async (tx) => {
-          if (await tx.asset.findFirst({ where: { tag: { equals: input.tag, mode: "insensitive" } } }))
-            throw new exceptions_12.ConflictException({ code: "DUPLICATE_TAG", message: "Another asset already has this tag" });
-          const a = await tx.asset.create({ data: { ...this.assetData(input), tag: input.tag, name: input.name, category: input.category, tenantId: (0, context_1.tenantId)() } });
-          await this.db.audit(tx, { entity: "asset", entityId: a.id, action: "asset.added", newValue: { tag: a.tag, name: a.name } });
-          return a;
-        });
-      }
-      editAsset(id, body) {
-        const input = (0, errors_12.parse)(AssetBody.partial().extend({ status: zod_1.z.enum(["available", "repair", "retired"]).optional() }), body);
-        return this.db.tenant(async (tx) => {
-          const a = await tx.asset.findUnique({ where: { id }, include: { assignments: { where: { returnedAt: null } } } });
-          if (!a)
-            throw new exceptions_12.NotFoundException({ code: "ASSET_NOT_FOUND", message: "Asset not found" });
-          if (input.status && a.assignments.length)
-            throw new exceptions_12.ConflictException({ code: "ASSET_ISSUED", message: "Take this asset back before changing its status" });
-          if (input.tag && await tx.asset.findFirst({ where: { id: { not: id }, tag: { equals: input.tag, mode: "insensitive" } } }))
-            throw new exceptions_12.ConflictException({ code: "DUPLICATE_TAG", message: "Another asset already has this tag" });
-          const r = await tx.asset.update({ where: { id }, data: this.assetData(input) });
-          await this.db.audit(tx, { entity: "asset", entityId: id, action: "asset.updated", newValue: input });
-          return r;
-        });
-      }
-      issue(id, body) {
-        const { employeeId } = (0, errors_12.parse)(zod_1.z.object({ employeeId: zod_1.z.string().uuid() }), body);
-        return this.db.tenant(async (tx) => {
-          const claimed = await tx.asset.updateMany({ where: { id, status: "available" }, data: { status: "assigned" } });
-          if (!claimed.count)
-            throw new exceptions_12.ConflictException({ code: "ASSET_NOT_AVAILABLE", message: "This asset is not available to issue" });
-          const e = await tx.employee.findUnique({ where: { id: employeeId } });
-          if (!e || e.status === "exited")
-            throw new exceptions_12.BadRequestException({ code: "INVALID_EMPLOYEE", message: "Choose a current employee" });
-          await tx.assetAssignment.create({ data: { tenantId: (0, context_1.tenantId)(), assetId: id, employeeId } });
-          await this.db.audit(tx, { entity: "asset", entityId: id, action: "asset.issued", newValue: { employeeId, employee: e.name } });
-          return { ok: true };
-        });
-      }
-      takeBack(id, body) {
-        const { condition } = (0, errors_12.parse)(zod_1.z.object({ condition: zod_1.z.enum(["good", "damaged", "lost"]).default("good") }), body);
-        return this.db.tenant(async (tx) => {
-          const open = await tx.assetAssignment.findFirst({ where: { assetId: id, returnedAt: null } });
-          if (!open)
-            throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "This asset is not with anyone" });
-          await tx.assetAssignment.update({ where: { id: open.id }, data: { returnedAt: /* @__PURE__ */ new Date(), returnCondition: condition } });
-          await tx.asset.update({ where: { id }, data: { status: condition === "good" ? "available" : condition === "lost" ? "retired" : "repair", condition } });
-          await this.db.audit(tx, { entity: "asset", entityId: id, action: "asset.returned", newValue: { employeeId: open.employeeId, condition } });
-          return { ok: true };
-        });
-      }
-    };
-    exports2.HrController = HrController;
-    exports2.HrRoutes = (0, router_12.controller)({ prefix: "api/v1/hr", feature: "module.hrms", create: (get) => new HrController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("meta", { perm: VIEW }, () => c.meta());
-      r.put("settings", { perm: WORK, minScope: "ORGANIZATION" }, (req) => c.saveSettings(req.body));
-      r.get("employees", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
-      r.get("upcoming", { perm: VIEW }, () => c.upcoming());
-      r.get("employees/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
-      r.post("employees", { perm: WORK, minScope: "ORGANIZATION" }, (req) => c.create(req.body));
-      r.put("employees/:id", { perm: WORK }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
-      r.post("employees/:id/status", { perm: WORK, status: 200 }, (req) => c.status((0, router_12.param)(req, "id"), req.body));
-      r.post("employees/:id/reveal", { perm: SECRET, status: 200 }, (req) => c.reveal((0, router_12.param)(req, "id")));
-      r.post("employees/:id/tasks", { perm: WORK }, (req) => c.addTask((0, router_12.param)(req, "id"), req.body));
-      r.patch("tasks/:id", { perm: WORK }, (req) => c.tick((0, router_12.param)(req, "id"), req.body));
-      r.get("employees/:id/documents", { perm: SECRET }, (req) => c.documents((0, router_12.param)(req, "id")));
-      r.post("employees/:id/documents", { perm: SECRET }, (req) => c.upload((0, router_12.param)(req, "id"), (0, router_12.query)(req), req));
-      r.get("documents/:id/file", { perm: SECRET }, (req, res) => c.file((0, router_12.param)(req, "id"), res));
-      r.patch("documents/:id", { perm: SECRET }, (req) => c.archiveDoc((0, router_12.param)(req, "id"), req.body));
-      r.get("assets", { perm: ASSETS }, (req) => c.assets((0, router_12.query)(req)));
-      r.post("assets", { perm: ASSETS }, (req) => c.addAsset(req.body));
-      r.put("assets/:id", { perm: ASSETS }, (req) => c.editAsset((0, router_12.param)(req, "id"), req.body));
-      r.post("assets/:id/issue", { perm: ASSETS, status: 200 }, (req) => c.issue((0, router_12.param)(req, "id"), req.body));
-      r.post("assets/:id/return", { perm: ASSETS, status: 200 }, (req) => c.takeBack((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -162797,513 +163613,6 @@ var require_process_controller = __commonJS({
   }
 });
 
-// apps/api/dist/modules/projects/projects.controller.js
-var require_projects_controller = __commonJS({
-  "apps/api/dist/modules/projects/projects.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.ProjectsRoutes = exports2.ProjectsController = void 0;
-    exports2.projectScope = projectScope;
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var scope_1 = require_scope();
-    var notify_1 = require_notify();
-    var lead_ops_1 = require_lead_ops();
-    var invoices_controller_1 = require_invoices_controller();
-    var router_12 = require_router2();
-    var VIEW = "project.view";
-    var MANAGE = "project.manage";
-    var LOG = "project.time.log";
-    var APPROVE = "project.time.approve";
-    var id = zod_1.z.string().uuid();
-    var day = zod_1.z.string().refine(shared_1.validDay, "Use a date like 2026-12-31");
-    var rate = zod_1.z.number().int().min(0).max(1e7);
-    var ProjectIn = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(120),
-      description: zod_1.z.string().trim().max(4e3).nullable().optional(),
-      leadId: id.nullable().optional(),
-      ownerId: id.optional(),
-      status: zod_1.z.enum(["planning", "active", "on_hold", "done", "cancelled"]).optional(),
-      startOn: day.nullable().optional(),
-      dueOn: day.nullable().optional(),
-      budgetHours: zod_1.z.number().int().min(1).max(1e5).nullable().optional(),
-      billable: zod_1.z.boolean().optional(),
-      hourlyRatePaise: rate.nullable().optional(),
-      memberIds: zod_1.z.array(id).max(50).optional()
-    }).strict();
-    var ProjectEdit = ProjectIn.omit({ leadId: true, memberIds: true }).partial().strict();
-    var MemberIn = zod_1.z.object({ userId: id, hourlyRatePaise: rate.nullable().optional() }).strict();
-    var MilestoneIn = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), dueOn: day.nullable().optional(), done: zod_1.z.boolean().optional() }).strict();
-    var TaskIn = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(200), description: zod_1.z.string().trim().max(4e3).nullable().optional(), assigneeId: id.nullable().optional(), milestoneId: id.nullable().optional(), dueOn: day.nullable().optional(), estimateHours: zod_1.z.number().min(0).max(1e4).nullable().optional(), status: zod_1.z.enum(["todo", "doing", "review", "done"]).optional() }).strict();
-    var TimeIn = zod_1.z.object({ projectId: id, taskId: id.nullable().optional(), workDate: day, minutes: zod_1.z.number().int().min(5).max(1440), note: zod_1.z.string().trim().max(1e3).nullable().optional(), billable: zod_1.z.boolean().optional() }).strict();
-    var TimeEdit = TimeIn.omit({ projectId: true }).partial().strict();
-    var Ids = zod_1.z.object({ ids: zod_1.z.array(id).min(1).max(500) }).strict();
-    var Reject = Ids.extend({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
-    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["open", "all", "planning", "active", "on_hold", "done", "cancelled"]).default("open"), q: zod_1.z.string().trim().max(80).optional() }).strict();
-    var Invoice = zod_1.z.object({ gstBp: zod_1.z.number().int().refine((n) => shared_1.GST_RATES_BP.includes(n), "Choose a GST rate").default(1800), hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/).nullable().optional() }).strict();
-    var todayIst = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-    async function peopleIn(tx, scope) {
-      const me = (0, context_1.auth)().userId;
-      const people = [me, ...await (0, scope_1.coveredUserIds)(tx, me)];
-      if (scope === "OWN")
-        return people;
-      const u = await tx.user.findUnique({ where: { id: me }, include: { team: { include: { department: true } } } });
-      if (!u?.team)
-        return people;
-      const teamWhere = scope === "TEAM" ? { id: u.team.id } : scope === "DEPARTMENT" ? { departmentId: u.team.departmentId } : { department: { branchId: u.team.department.branchId } };
-      return [...people, ...(await tx.user.findMany({ where: { team: teamWhere }, select: { id: true } })).map((x) => x.id)];
-    }
-    async function projectScope(tx, perm) {
-      const a = (0, context_1.auth)();
-      const scope = a.permissions[perm];
-      if (!scope)
-        return { id: "__none__" };
-      const base = a.workspaceId ? { workspaceId: a.workspaceId } : { workspaceId: { in: a.accessibleWorkspaceIds } };
-      if (scope === "WORKSPACE" || scope === "ORGANIZATION")
-        return base;
-      const people = await peopleIn(tx, scope);
-      return { ...base, OR: [{ ownerId: { in: people } }, { members: { some: { userId: { in: people } } } }] };
-    }
-    var ProjectsController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      async find(tx, projectId, perm) {
-        const p = id.safeParse(projectId).success ? await tx.project.findFirst({ where: { AND: [{ id: projectId }, await projectScope(tx, perm)] }, include: { members: true } }) : null;
-        if (!p)
-          throw new exceptions_12.NotFoundException({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
-        return p;
-      }
-      /** Owners and members must be active people who can open the project's business line. */
-      async people(tx, workspaceId, ids) {
-        const uniq = [...new Set(ids)];
-        if (!uniq.length)
-          return [];
-        const ok = await tx.user.findMany({ where: { id: { in: uniq }, isActive: true, roles: { some: { OR: [{ workspaceId }, { workspaceId: null }] } } }, select: { id: true, name: true } });
-        if (ok.length !== uniq.length)
-          throw new exceptions_12.BadRequestException({ code: "INVALID_PERSON", message: "Someone chosen is not active or cannot open this business line" });
-        return ok;
-      }
-      async nextCode(tx) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PRJ:${(0, context_1.tenantId)()}`}))`;
-        const prefix = `PRJ-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
-        return `${prefix}${String(await tx.project.count({ where: { code: { startsWith: prefix } } }) + 1).padStart(4, "0")}`;
-      }
-      // ── Projects ──
-      /** People who can be put on a project of the current business line. */
-      peopleList() {
-        const ws = (0, context_1.auth)().workspaceId;
-        if (!ws)
-          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-        return this.db.tenant((tx) => tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }] } } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1e3 }));
-      }
-      list(query) {
-        const q = (0, errors_12.parse)(ListQ, query);
-        return this.db.tenant(async (tx) => {
-          const where = { AND: [await projectScope(tx, VIEW)] };
-          if (q.status === "open")
-            where.status = { in: ["planning", "active", "on_hold"] };
-          else if (q.status !== "all")
-            where.status = q.status;
-          if (q.q)
-            where.OR = [{ name: { contains: q.q, mode: "insensitive" } }, { code: { contains: q.q.toUpperCase() } }];
-          const rows = await tx.project.findMany({ where, orderBy: { createdAt: "desc" }, take: 300 });
-          const ids = rows.map((r) => r.id);
-          const [mins, tasks, owners] = await Promise.all([
-            tx.timeEntry.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, status: { in: ["submitted", "approved"] } }, _sum: { minutes: true } }),
-            tx.projectTask.groupBy({ by: ["projectId", "status"], where: { projectId: { in: ids } }, _count: true }),
-            tx.user.findMany({ where: { id: { in: rows.map((r) => r.ownerId) } }, select: { id: true, name: true } })
-          ]);
-          return rows.map((p) => {
-            const m = mins.find((x) => x.projectId === p.id)?._sum.minutes ?? 0;
-            const t = tasks.filter((x) => x.projectId === p.id);
-            return { id: p.id, code: p.code, name: p.name, status: p.status, dueOn: p.dueOn, owner: owners.find((o) => o.id === p.ownerId)?.name ?? null, minutes: m, budgetHours: p.budgetHours, budgetPct: (0, shared_1.budgetUsedPct)(m, p.budgetHours), tasksOpen: t.filter((x) => x.status !== "done").reduce((n, x) => n + x._count, 0), tasksDone: t.filter((x) => x.status === "done").reduce((n, x) => n + x._count, 0) };
-          });
-        });
-      }
-      create(body) {
-        const input = (0, errors_12.parse)(ProjectIn, body);
-        return this.db.tenant(async (tx) => {
-          let workspaceId = (0, context_1.auth)().workspaceId, customerId = null;
-          let lead = null;
-          if (input.leadId) {
-            lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] } });
-            if (!lead)
-              throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-            workspaceId = lead.workspaceId;
-            customerId = lead.customerId;
-          }
-          if (!workspaceId)
-            throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-          if (!(0, context_1.auth)().accessibleWorkspaceIds.includes(workspaceId))
-            throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "Not your business line" });
-          const ownerId = input.ownerId ?? (0, context_1.auth)().userId;
-          await this.people(tx, workspaceId, [ownerId, ...input.memberIds ?? []]);
-          if (input.startOn && input.dueOn && input.dueOn < input.startOn)
-            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The due date is before the start" });
-          const p = await tx.project.create({
-            data: {
-              tenantId: (0, context_1.tenantId)(),
-              workspaceId,
-              code: await this.nextCode(tx),
-              name: input.name,
-              description: input.description ?? null,
-              leadId: lead?.id ?? null,
-              customerId,
-              status: input.status ?? "active",
-              ownerId,
-              startOn: input.startOn ?? null,
-              dueOn: input.dueOn ?? null,
-              budgetHours: input.budgetHours ?? null,
-              billable: input.billable ?? true,
-              hourlyRatePaise: input.hourlyRatePaise ?? null,
-              createdById: (0, context_1.auth)().userId,
-              members: { create: [.../* @__PURE__ */ new Set([ownerId, ...input.memberIds ?? []])].map((userId) => ({ tenantId: (0, context_1.tenantId)(), userId })) }
-            }
-          });
-          if (lead)
-            await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "remark", remark: `Project ${p.code} started: ${p.name}` }) });
-          await (0, notify_1.notify)(tx, [ownerId, ...input.memberIds ?? []], { type: "project", title: `You are on project ${p.code}: ${p.name}`, link: `/app/projects/${p.id}` });
-          await this.db.audit(tx, { workspaceId, entity: "project", entityId: p.id, action: "project.created", newValue: { code: p.code, name: p.name, leadId: p.leadId } });
-          return p;
-        });
-      }
-      one(projectId) {
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, VIEW);
-          const a = (0, context_1.auth)().permissions;
-          const canManage = !!a[MANAGE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, MANAGE)] }, select: { id: true } });
-          const canApprove = !!a[APPROVE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, APPROVE)] }, select: { id: true } });
-          const [milestones, tasks, time, users, lead] = await Promise.all([
-            tx.projectMilestone.findMany({ where: { projectId: p.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
-            tx.projectTask.findMany({ where: { projectId: p.id }, orderBy: [{ status: "asc" }, { position: "asc" }, { createdAt: "asc" }] }),
-            tx.timeEntry.groupBy({ by: ["userId", "status"], where: { projectId: p.id }, _sum: { minutes: true } }),
-            tx.user.findMany({ where: { id: { in: [p.ownerId, ...p.members.map((m) => m.userId)] } }, select: { id: true, name: true } }),
-            p.leadId ? tx.lead.findUnique({ where: { id: p.leadId }, select: { id: true, customer: { select: { name: true } } } }) : null
-          ]);
-          const name = (uid) => users.find((u) => u.id === uid)?.name ?? null;
-          const logged = time.filter((t) => t.status === "submitted" || t.status === "approved").reduce((n, t) => n + (t._sum.minutes ?? 0), 0);
-          return {
-            ...p,
-            owner: name(p.ownerId),
-            lead: lead ? { id: lead.id, name: lead.customer.name } : null,
-            hourlyRatePaise: canManage || canApprove ? p.hourlyRatePaise : void 0,
-            members: p.members.map((m) => ({ userId: m.userId, name: name(m.userId), hourlyRatePaise: canManage || canApprove ? m.hourlyRatePaise : void 0 })),
-            milestones,
-            tasks: tasks.map((t) => ({ ...t, assignee: name(t.assigneeId) })),
-            time: { minutes: logged, budgetPct: (0, shared_1.budgetUsedPct)(logged, p.budgetHours), byPerson: p.members.map((m) => ({ name: name(m.userId), minutes: time.filter((t) => t.userId === m.userId && t.status !== "rejected").reduce((n, t) => n + (t._sum.minutes ?? 0), 0) })) },
-            can: { manage: canManage, approve: canApprove, log: !!a[LOG] && p.members.some((m) => m.userId === (0, context_1.auth)().userId), invoice: canApprove && !!a["finance.invoice.manage"] && !!p.leadId }
-          };
-        });
-      }
-      update(projectId, body) {
-        const input = (0, errors_12.parse)(ProjectEdit, body);
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, MANAGE);
-          if (input.ownerId)
-            await this.people(tx, p.workspaceId, [input.ownerId]);
-          const startOn = input.startOn === void 0 ? p.startOn : input.startOn, dueOn = input.dueOn === void 0 ? p.dueOn : input.dueOn;
-          if (startOn && dueOn && dueOn < startOn)
-            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The due date is before the start" });
-          const u = await tx.project.update({ where: { id: p.id }, data: input });
-          if (input.ownerId && !p.members.some((m) => m.userId === input.ownerId))
-            await tx.projectMember.create({ data: { tenantId: (0, context_1.tenantId)(), projectId: p.id, userId: input.ownerId } });
-          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.updated", oldValue: { status: p.status, ownerId: p.ownerId }, newValue: input });
-          return u;
-        });
-      }
-      addMember(projectId, body) {
-        const input = (0, errors_12.parse)(MemberIn, body);
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, MANAGE);
-          await this.people(tx, p.workspaceId, [input.userId]);
-          const m = await tx.projectMember.upsert({ where: { projectId_userId: { projectId: p.id, userId: input.userId } }, create: { tenantId: (0, context_1.tenantId)(), projectId: p.id, userId: input.userId, hourlyRatePaise: input.hourlyRatePaise ?? null }, update: { hourlyRatePaise: input.hourlyRatePaise ?? null } });
-          await (0, notify_1.notify)(tx, [input.userId], { type: "project", title: `You are on project ${p.code}: ${p.name}`, link: `/app/projects/${p.id}` });
-          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.member_added", newValue: { userId: input.userId } });
-          return m;
-        });
-      }
-      removeMember(projectId, userId) {
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, MANAGE);
-          if (userId === p.ownerId)
-            throw new exceptions_12.BadRequestException({ code: "IS_OWNER", message: "Choose another owner first" });
-          const r = await tx.projectMember.deleteMany({ where: { projectId: p.id, userId } });
-          if (!r.count)
-            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not on this project" });
-          await tx.projectTask.updateMany({ where: { projectId: p.id, assigneeId: userId, status: { not: "done" } }, data: { assigneeId: null } });
-          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.member_removed", oldValue: { userId } });
-          return { ok: true };
-        });
-      }
-      addMilestone(projectId, body) {
-        const input = (0, errors_12.parse)(MilestoneIn, body);
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, MANAGE);
-          return tx.projectMilestone.create({ data: { tenantId: (0, context_1.tenantId)(), projectId: p.id, name: input.name, dueOn: input.dueOn ?? null, doneAt: input.done ? /* @__PURE__ */ new Date() : null, position: await tx.projectMilestone.count({ where: { projectId: p.id } }) } });
-        });
-      }
-      editMilestone(milestoneId, body) {
-        const input = (0, errors_12.parse)(MilestoneIn.partial(), body);
-        return this.db.tenant(async (tx) => {
-          const m = id.safeParse(milestoneId).success ? await tx.projectMilestone.findUnique({ where: { id: milestoneId } }) : null;
-          if (!m)
-            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Milestone not found" });
-          const p = await this.find(tx, m.projectId, MANAGE);
-          const { done, ...rest } = input;
-          const u = await tx.projectMilestone.update({ where: { id: m.id }, data: { ...rest, ...done === void 0 ? {} : { doneAt: done ? m.doneAt ?? /* @__PURE__ */ new Date() : null } } });
-          if (done && !m.doneAt)
-            await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.milestone_done", newValue: { milestone: m.name } });
-          return u;
-        });
-      }
-      addTask(projectId, body) {
-        const input = (0, errors_12.parse)(TaskIn, body);
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, MANAGE);
-          await this.checkTaskRefs(tx, p, input);
-          const t = await tx.projectTask.create({ data: { tenantId: (0, context_1.tenantId)(), projectId: p.id, title: input.title, description: input.description ?? null, assigneeId: input.assigneeId ?? null, milestoneId: input.milestoneId ?? null, dueOn: input.dueOn ?? null, estimateHours: input.estimateHours ?? null, status: input.status ?? "todo", completedAt: input.status === "done" ? /* @__PURE__ */ new Date() : null, createdById: (0, context_1.auth)().userId, position: await tx.projectTask.count({ where: { projectId: p.id } }) } });
-          if (t.assigneeId)
-            await (0, notify_1.notify)(tx, [t.assigneeId], { type: "project", title: `New task on ${p.code}: ${t.title}`, link: `/app/projects/${p.id}` });
-          return t;
-        });
-      }
-      async checkTaskRefs(tx, p, input) {
-        if (input.assigneeId && !p.members.some((m) => m.userId === input.assigneeId))
-          throw new exceptions_12.BadRequestException({ code: "NOT_A_MEMBER", message: "Add this person to the project first" });
-        if (input.milestoneId && !await tx.projectMilestone.findFirst({ where: { id: input.milestoneId, projectId: p.id } }))
-          throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Milestone not found on this project" });
-      }
-      /** Managers change anything; the person a task is assigned to may move its status. */
-      editTask(taskId, body) {
-        const input = (0, errors_12.parse)(TaskIn.partial(), body);
-        return this.db.tenant(async (tx) => {
-          const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
-          if (!t)
-            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Task not found" });
-          const p = await this.find(tx, t.projectId, VIEW);
-          const manager = !!(0, context_1.auth)().permissions[MANAGE] && !!await tx.project.findFirst({ where: { AND: [{ id: p.id }, await projectScope(tx, MANAGE)] }, select: { id: true } });
-          if (!manager) {
-            if (t.assigneeId !== (0, context_1.auth)().userId)
-              throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "Only the project manager or the person on this task can change it" });
-            if (Object.keys(input).some((k) => k !== "status"))
-              throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You can only move your task between to do, doing, review and done" });
-          }
-          await this.checkTaskRefs(tx, p, input);
-          const u = await tx.projectTask.update({ where: { id: t.id }, data: { ...input, ...input.status ? { completedAt: input.status === "done" ? t.completedAt ?? /* @__PURE__ */ new Date() : null } : {} } });
-          if (input.assigneeId && input.assigneeId !== t.assigneeId)
-            await (0, notify_1.notify)(tx, [input.assigneeId], { type: "project", title: `Task on ${p.code}: ${u.title}`, link: `/app/projects/${p.id}` });
-          return u;
-        });
-      }
-      deleteTask(taskId) {
-        return this.db.tenant(async (tx) => {
-          const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
-          if (!t)
-            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Task not found" });
-          await this.find(tx, t.projectId, MANAGE);
-          if (await tx.timeEntry.findFirst({ where: { taskId: t.id } }))
-            throw new exceptions_12.BadRequestException({ code: "HAS_TIME", message: "Hours are logged on this task. Mark it done instead." });
-          await tx.projectTask.delete({ where: { id: t.id } });
-          return { ok: true };
-        });
-      }
-      // ── Time ──
-      /** My week: entries, and the projects I may log on. */
-      week(start) {
-        const monday = (0, shared_1.weekStart)(start && (0, shared_1.validDay)(start) ? start : todayIst());
-        const days = (0, shared_1.weekDays)(monday);
-        return this.db.tenant(async (tx) => {
-          const [entries, projects] = await Promise.all([
-            tx.timeEntry.findMany({ where: { userId: (0, context_1.auth)().userId, workDate: { gte: days[0], lte: days[6] } }, orderBy: [{ workDate: "asc" }, { createdAt: "asc" }] }),
-            tx.project.findMany({ where: { members: { some: { userId: (0, context_1.auth)().userId } }, status: { in: ["planning", "active"] }, workspaceId: { in: (0, context_1.auth)().accessibleWorkspaceIds } }, select: { id: true, code: true, name: true, billable: true, tasks: { where: { status: { not: "done" } }, select: { id: true, title: true } } }, orderBy: { name: "asc" } })
-          ]);
-          const names = new Map((await tx.project.findMany({ where: { id: { in: entries.map((e) => e.projectId) } }, select: { id: true, code: true, name: true } })).map((p) => [p.id, p]));
-          return { start: monday, days, today: todayIst(), projects, entries: entries.map((e) => ({ ...e, project: names.get(e.projectId) ?? null })) };
-        });
-      }
-      async checkTime(tx, userId, projectId, taskId, workDate, minutes, except) {
-        const problem = (0, shared_1.workDateProblem)(workDate, todayIst());
-        if (problem)
-          throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: problem });
-        const p = await tx.project.findFirst({ where: { id: projectId, members: { some: { userId } }, workspaceId: { in: (0, context_1.auth)().accessibleWorkspaceIds } } });
-        if (!p)
-          throw new exceptions_12.BadRequestException({ code: "NOT_A_MEMBER", message: "You can only log time on projects you are on" });
-        if (!["planning", "active"].includes(p.status))
-          throw new exceptions_12.BadRequestException({ code: "PROJECT_CLOSED", message: "This project is not open for time" });
-        if (taskId && !await tx.projectTask.findFirst({ where: { id: taskId, projectId } }))
-          throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Task not found on this project" });
-        const sum = await tx.timeEntry.aggregate({ where: { userId, workDate, status: { not: "rejected" }, ...except ? { id: { not: except } } : {} }, _sum: { minutes: true } });
-        if ((sum._sum.minutes ?? 0) + minutes > 1440)
-          throw new exceptions_12.BadRequestException({ code: "TOO_MANY_HOURS", message: "More than 24 hours in one day" });
-        return p;
-      }
-      logTime(body) {
-        const input = (0, errors_12.parse)(TimeIn, body);
-        return this.db.tenant(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`TIME:${(0, context_1.auth)().userId}:${input.workDate}`}))`;
-          const p = await this.checkTime(tx, (0, context_1.auth)().userId, input.projectId, input.taskId, input.workDate, input.minutes);
-          return tx.timeEntry.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: p.workspaceId, projectId: p.id, taskId: input.taskId ?? null, userId: (0, context_1.auth)().userId, workDate: input.workDate, minutes: input.minutes, note: input.note ?? null, billable: p.billable && (input.billable ?? true) } });
-        });
-      }
-      async mine(tx, entryId) {
-        const e = id.safeParse(entryId).success ? await tx.timeEntry.findFirst({ where: { id: entryId, userId: (0, context_1.auth)().userId } }) : null;
-        if (!e)
-          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Entry not found" });
-        if (!["draft", "rejected"].includes(e.status))
-          throw new exceptions_12.BadRequestException({ code: "LOCKED", message: "Submitted or approved hours cannot be changed" });
-        return e;
-      }
-      editTime(entryId, body) {
-        const input = (0, errors_12.parse)(TimeEdit, body);
-        return this.db.tenant(async (tx) => {
-          const e = await this.mine(tx, entryId);
-          const workDate = input.workDate ?? e.workDate, minutes = input.minutes ?? e.minutes;
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`TIME:${(0, context_1.auth)().userId}:${workDate}`}))`;
-          const p = await this.checkTime(tx, e.userId, e.projectId, input.taskId === void 0 ? e.taskId : input.taskId, workDate, minutes, e.id);
-          return tx.timeEntry.update({ where: { id: e.id }, data: { ...input, billable: p.billable && (input.billable ?? e.billable), status: "draft", rejectReason: null } });
-        });
-      }
-      deleteTime(entryId) {
-        return this.db.tenant(async (tx) => {
-          const e = await this.mine(tx, entryId);
-          await tx.timeEntry.delete({ where: { id: e.id } });
-          return { ok: true };
-        });
-      }
-      submit(body) {
-        const { weekStart: start } = (0, errors_12.parse)(zod_1.z.object({ weekStart: day }).strict(), body);
-        const days = (0, shared_1.weekDays)((0, shared_1.weekStart)(start));
-        return this.db.tenant(async (tx) => {
-          const rows = await tx.timeEntry.findMany({ where: { userId: (0, context_1.auth)().userId, workDate: { gte: days[0], lte: days[6] }, status: { in: ["draft", "rejected"] } }, select: { id: true, projectId: true } });
-          if (!rows.length)
-            throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_SUBMIT", message: "No hours to submit for this week" });
-          await tx.timeEntry.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: { in: ["draft", "rejected"] } }, data: { status: "submitted", rejectReason: null } });
-          const owners = (await tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, select: { ownerId: true } })).map((p) => p.ownerId);
-          await (0, notify_1.notify)(tx, owners, { type: "timesheet", title: `${(0, context_1.auth)().name} submitted hours for the week of ${days[0]}`, link: "/app/timesheet?tab=approve" });
-          return { submitted: rows.length };
-        });
-      }
-      approvals() {
-        return this.db.tenant(async (tx) => {
-          const rows = await tx.timeEntry.findMany({ where: { status: "submitted", userId: { not: (0, context_1.auth)().userId }, projectId: { in: (await tx.project.findMany({ where: await projectScope(tx, APPROVE), select: { id: true } })).map((p) => p.id) } }, orderBy: [{ userId: "asc" }, { workDate: "asc" }], take: 1e3 });
-          const [users, projects, tasks] = await Promise.all([
-            tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true } }),
-            tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, select: { id: true, code: true, name: true } }),
-            tx.projectTask.findMany({ where: { id: { in: rows.map((r) => r.taskId).filter(Boolean) } }, select: { id: true, title: true } })
-          ]);
-          return rows.map((r) => ({ ...r, user: users.find((u) => u.id === r.userId)?.name ?? null, project: projects.find((p) => p.id === r.projectId) ?? null, task: tasks.find((t) => t.id === r.taskId)?.title ?? null }));
-        });
-      }
-      /** Submitted hours of others on projects in the approver's scope; never one's own. Rates are fixed at approval. */
-      async decidable(tx, ids) {
-        const scope = await projectScope(tx, APPROVE);
-        const rows = await tx.timeEntry.findMany({ where: { id: { in: ids }, status: "submitted", userId: { not: (0, context_1.auth)().userId }, projectId: { in: (await tx.project.findMany({ where: scope, select: { id: true } })).map((p) => p.id) } } });
-        if (rows.length !== new Set(ids).size)
-          throw new exceptions_12.BadRequestException({ code: "NOT_DECIDABLE", message: "Some hours are not waiting for your approval (your own hours go to someone else)" });
-        return rows;
-      }
-      approve(body) {
-        const { ids } = (0, errors_12.parse)(Ids, body);
-        return this.db.tenant(async (tx) => {
-          const rows = await this.decidable(tx, ids);
-          const projects = await tx.project.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.projectId))] } }, include: { members: true } });
-          for (const r of rows) {
-            const p = projects.find((x) => x.id === r.projectId);
-            const ratePaise = r.billable ? p.members.find((m) => m.userId === r.userId)?.hourlyRatePaise ?? p.hourlyRatePaise ?? null : null;
-            await tx.timeEntry.updateMany({ where: { id: r.id, status: "submitted" }, data: { status: "approved", ratePaise, approvedById: (0, context_1.auth)().userId, approvedAt: /* @__PURE__ */ new Date() } });
-          }
-          await (0, notify_1.notify)(tx, rows.map((r) => r.userId), { type: "timesheet", title: "Your hours were approved", link: "/app/timesheet" });
-          await this.db.audit(tx, { entity: "time_entry", entityId: rows[0].id, action: "time.approved", newValue: { count: rows.length, minutes: rows.reduce((n, r) => n + r.minutes, 0) } });
-          return { approved: rows.length };
-        });
-      }
-      reject(body) {
-        const { ids, reason } = (0, errors_12.parse)(Reject, body);
-        return this.db.tenant(async (tx) => {
-          const rows = await this.decidable(tx, ids);
-          await tx.timeEntry.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: "submitted" }, data: { status: "rejected", rejectReason: reason } });
-          await (0, notify_1.notify)(tx, rows.map((r) => r.userId), { type: "timesheet", title: "Some of your hours were sent back", body: reason, link: "/app/timesheet" });
-          await this.db.audit(tx, { entity: "time_entry", entityId: rows[0].id, action: "time.rejected", newValue: { count: rows.length, reason } });
-          return { rejected: rows.length };
-        });
-      }
-      // ── Billing ──
-      async billable(tx, projectId) {
-        const linked = [...new Set((await tx.timeEntry.findMany({ where: { projectId, invoiceId: { not: null } }, select: { invoiceId: true }, distinct: ["invoiceId"] })).map((r) => r.invoiceId))];
-        const cancelled = linked.length ? (await tx.invoice.findMany({ where: { id: { in: linked }, status: "cancelled" }, select: { id: true } })).map((i) => i.id) : [];
-        if (cancelled.length)
-          await tx.timeEntry.updateMany({ where: { projectId, invoiceId: { in: cancelled } }, data: { invoiceId: null } });
-        const rows = await tx.timeEntry.findMany({ where: { projectId, status: "approved", billable: true, invoiceId: null }, orderBy: { workDate: "asc" } });
-        const users = await tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true } });
-        return (0, shared_1.billingLines)(rows.map((r) => ({ id: r.id, userId: r.userId, userName: users.find((u) => u.id === r.userId)?.name ?? "Someone", minutes: r.minutes, ratePaise: r.ratePaise ?? 0 })));
-      }
-      billing(projectId) {
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, APPROVE);
-          const b = await this.billable(tx, p.id);
-          const invoiced = await tx.timeEntry.groupBy({ by: ["invoiceId"], where: { projectId: p.id, invoiceId: { not: null } }, _sum: { minutes: true } });
-          return { ...b, lines: b.lines.map(({ ids, ...l }) => ({ ...l, entries: ids.length })), invoices: invoiced.map((i) => ({ invoiceId: i.invoiceId, minutes: i._sum.minutes ?? 0 })) };
-        });
-      }
-      invoice(projectId, body) {
-        const input = (0, errors_12.parse)(Invoice, body ?? {});
-        if (!(0, context_1.auth)().permissions["finance.invoice.manage"])
-          throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
-        return this.db.tenant(async (tx) => {
-          const p = await this.find(tx, projectId, APPROVE);
-          if (!p.leadId)
-            throw new exceptions_12.BadRequestException({ code: "NO_LEAD", message: "Only a project made from a lead can be billed (the invoice goes to that customer)" });
-          const lead = await tx.lead.findFirst({ where: { AND: [{ id: p.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
-          if (!lead)
-            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "You cannot invoice this project\u2019s customer" });
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`PRJINV:${p.id}`}))`;
-          const { lines } = await this.billable(tx, p.id);
-          if (!lines.length)
-            throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_BILL", message: "No approved billable hours with a rate are waiting" });
-          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items: lines.map((l) => ({ description: l.description.slice(0, 300), hsnSac: input.hsnSac ?? "998313", qty: 1, unitPaise: l.amountPaise, discountPaise: 0, gstBp: input.gstBp })), notes: `Project ${p.code}: ${p.name}`, terms: null }, null);
-          const ids = lines.flatMap((l) => l.ids);
-          const marked = await tx.timeEntry.updateMany({ where: { id: { in: ids }, invoiceId: null, status: "approved" }, data: { invoiceId: inv.id } });
-          if (marked.count !== ids.length)
-            throw new exceptions_12.ConflictException({ code: "CHANGED", message: "Hours changed while billing. Try again." });
-          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "project", entityId: p.id, action: "project.invoiced", newValue: { invoiceId: inv.id, entries: ids.length, totalPaise: inv.totalPaise } });
-          return inv;
-        });
-      }
-    };
-    exports2.ProjectsController = ProjectsController;
-    exports2.ProjectsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.projects", create: (get) => new ProjectsController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("project-people", { perm: MANAGE }, () => c.peopleList());
-      r.get("projects", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
-      r.post("projects", { perm: MANAGE }, (req) => c.create(req.body));
-      r.get("projects/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
-      r.put("projects/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
-      r.post("projects/:id/members", { perm: MANAGE }, (req) => c.addMember((0, router_12.param)(req, "id"), req.body));
-      r.delete("projects/:id/members/:userId", { perm: MANAGE }, (req) => c.removeMember((0, router_12.param)(req, "id"), (0, router_12.param)(req, "userId")));
-      r.post("projects/:id/milestones", { perm: MANAGE }, (req) => c.addMilestone((0, router_12.param)(req, "id"), req.body));
-      r.put("milestones/:id", { perm: MANAGE }, (req) => c.editMilestone((0, router_12.param)(req, "id"), req.body));
-      r.post("projects/:id/tasks", { perm: MANAGE }, (req) => c.addTask((0, router_12.param)(req, "id"), req.body));
-      r.put("project-tasks/:id", { perm: VIEW }, (req) => c.editTask((0, router_12.param)(req, "id"), req.body));
-      r.delete("project-tasks/:id", { perm: MANAGE }, (req) => c.deleteTask((0, router_12.param)(req, "id")));
-      r.get("time/week", { perm: LOG }, (req) => c.week((0, router_12.query)(req, "start")));
-      r.post("time", { perm: LOG }, (req) => c.logTime(req.body));
-      r.put("time/:id", { perm: LOG }, (req) => c.editTime((0, router_12.param)(req, "id"), req.body));
-      r.delete("time/:id", { perm: LOG }, (req) => c.deleteTime((0, router_12.param)(req, "id")));
-      r.post("time/submit", { perm: LOG, status: 200 }, (req) => c.submit(req.body));
-      r.get("time/approvals", { perm: APPROVE }, () => c.approvals());
-      r.post("time/approve", { perm: APPROVE, status: 200 }, (req) => c.approve(req.body));
-      r.post("time/reject", { perm: APPROVE, status: 200 }, (req) => c.reject(req.body));
-      r.get("projects/:id/billing", { perm: APPROVE }, (req) => c.billing((0, router_12.param)(req, "id")));
-      r.post("projects/:id/invoice", { perm: APPROVE }, (req) => c.invoice((0, router_12.param)(req, "id"), req.body));
-    });
-  }
-});
-
 // apps/api/dist/modules/roles.controller.js
 var require_roles_controller = __commonJS({
   "apps/api/dist/modules/roles.controller.js"(exports2) {
@@ -165793,7 +166102,7 @@ var require_views_tasks_controller = __commonJS({
           if (lead)
             await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "task", data: { taskId: t.id, kind: t.type, title: t.title, dueAt: t.dueAt.toISOString() } }) });
           const link = lead ? `/app/leads/${lead.id}` : "/app/calendar";
-          await (0, notify_1.notify)(tx, [assigneeId], { type: "assignment", title: `${(0, context_1.auth)().name} gave you a ${t.type}: ${t.title}`, body: (0, ist_1.istText)(t.dueAt), link });
+          await (0, notify_1.notify)(tx, [assigneeId], { type: "task", title: `${(0, context_1.auth)().name} gave you a ${t.type}: ${t.title}`, body: (0, ist_1.istText)(t.dueAt), link });
           await (0, notify_1.notify)(tx, mentions.filter((m) => m !== assigneeId), { type: "mention", title: `${(0, context_1.auth)().name} mentioned you in \u201C${t.title}\u201D`, body: t.notes, link });
           return t;
         });
@@ -165815,7 +166124,7 @@ var require_views_tasks_controller = __commonJS({
             data: { ...rest, ...meeting !== void 0 ? { meetingUrl: meeting === "jitsi" && t.meetingUrl && (0, shared_1.meetingProvider)(t.meetingUrl) === "jitsi" ? t.meetingUrl : meetingFrom(meeting) } : {}, ...done !== void 0 ? { doneAt: done ? /* @__PURE__ */ new Date() : null } : {}, ...input.dueAt && input.dueAt.getTime() !== t.dueAt.getTime() ? { remindedAt: null } : {} }
           });
           if (input.assigneeId && input.assigneeId !== t.assigneeId) {
-            await (0, notify_1.notify)(tx, [input.assigneeId], { type: "assignment", title: `${(0, context_1.auth)().name} gave you a ${t.type}: ${updated.title}`, link: t.leadId ? `/app/leads/${t.leadId}` : "/app/calendar" });
+            await (0, notify_1.notify)(tx, [input.assigneeId], { type: "task", title: `${(0, context_1.auth)().name} gave you a ${t.type}: ${updated.title}`, link: t.leadId ? `/app/leads/${t.leadId}` : "/app/calendar" });
           }
           return updated;
         });
