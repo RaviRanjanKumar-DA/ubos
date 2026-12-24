@@ -42,6 +42,14 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 - **Microsoft sign-in** accepts an email only from personal Microsoft accounts or when Microsoft confirms the domain (`xms_edov` claim) — work directories can otherwise put any address on a user.
 - **OAuth** (Google / Microsoft) with PKCE; redirects go only to the fixed web origin.
 
+- **Guessing in parallel does not help.** A try at a sign-in, pairing, portal, partner, signing or sign-up code is counted before the code is compared, and a code is claimed once. Codes for the customer and partner portals, contract signing and sign-up are limited to 10 an hour per person. Wrong passwords and 2FA codes are counted on the locked user row, and the count is cleared only when the whole sign-in succeeds, so a stolen password does not give fresh 2FA tries. An open session gets 10 tries a minute at the current password or 2FA code. Codes at rest are keyed hashes. An unknown person takes as long to refuse as a wrong password.
+
+### 4b. Other ways in: phone app, extension, AI assistants, Slack and Teams
+- They follow the website's rules on every request (`assertPersonReady` in `common/auth-for.ts`): own password chosen, 2FA set up where the role needs it, and the allowed networks (not for assistants and chat apps, whose requests come from another company's servers). A phone kept out by a rule still hands in the calls it made (`withDevice(…, { always: true })`), so none is lost.
+- A password change or reset, deactivating the user, unpairing, and signing the phone out in My Security end the phone's token at once.
+- A pairing code is dead after 20 wrong tries in the organization, on top of 10 a minute per address.
+- Files the phone app keeps: AES-256-GCM on Android (`Vault.kt`, key locked in the Android Keystore), file protection and no backup on iPhone.
+
 ### 5. Sessions
 - Short-lived access tokens (15 min) in **httpOnly, SameSite=Lax, Secure** cookies; **rotating refresh tokens** stored hashed.
 - **Refresh-token reuse detection**: presenting an already-rotated token (outside a 30-second grace window) revokes the whole session as suspected theft.
@@ -52,6 +60,9 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 - Role-based permissions with **data scopes** (OWN / TEAM / DEPARTMENT / BRANCH / WORKSPACE / ORGANIZATION), resolved per workspace, with explicit deny support.
 - **Plan entitlement** checks (a feature not in the plan is refused) and per-workspace access checks on every request.
 
+- **Work without a signed-in person follows the licence too** (`licensed()`): automation, campaigns, AI and voice agents, the dialer, outgoing webhooks, Slack and Teams, IVR, website chat and public API keys stop when the owner takes the module out, and go on when it is back. Keys and webhooks of marketplace apps follow the app's installation instead.
+- API keys never return deleted leads, and a key for one business line finds only that line's customers.
+
 ### 7. Input, injection and output
 - **SQL**: Prisma everywhere; the few raw queries are parameterised tagged templates or advisory locks — no string-built SQL.
 - **Validation**: request bodies parsed with Zod; no mass assignment.
@@ -59,12 +70,22 @@ How UBOS defends itself, layer by layer — and, honestly, what it can and canno
 - **CSRF**: cookie-based unsafe requests must carry the `X-UBOS-CSRF` header (which other sites cannot add under CORS) on top of SameSite cookies.
 
 ### 8. Outbound requests (SSRF)
-- User/admin-supplied URLs (API-call automations, outgoing webhooks, SMS / calling / WhatsApp / Razorpay bases, recordings, Tally, Google Sheets) go through `publicFetch()` / `assertPublicUrl()` (`common/ssrf.ts`): scheme restricted to http(s), DNS resolved, and **private, loopback, link-local, CGNAT, cloud-metadata, reserved and IPv4-mapped IPv6 addresses refused** unless `APP_ENV=development`; redirects are followed manually with every hop re-checked. Outgoing webhooks are **HMAC-signed**.
+- User/admin-supplied URLs (API-call automations, outgoing webhooks, SMS / calling / WhatsApp / Razorpay bases, recordings, Tally, Google Sheets) go through `publicFetch()` / `assertPublicUrl()` (`common/ssrf.ts`): scheme restricted to http(s), DNS resolved, and **private, loopback, link-local, CGNAT, cloud-metadata, reserved and IPv4-mapped IPv6 addresses refused** unless `APP_ENV=development`; redirects are followed manually with every hop re-checked, and sign-in headers are not passed on to another site. The connection goes to the very address that was checked, so changing the DNS answer in between (DNS rebinding) does not help. Outgoing webhooks are **HMAC-signed**.
 - Links people type that end up in a page (form thank-you redirect, privacy notice) must be http(s) — never `javascript:`.
 
 ### 9. Secrets & data at rest
 - Integration credentials, TOTP secrets and uploaded files (recordings, documents, videos) are **AES-256-GCM encrypted** with `ENCRYPTION_KEY` before they touch the database or disk. Sensitive identifiers (e.g. PAN) are stored as keyed hashes.
 - Secrets live in environment variables, never in the repo. Storage keys are validated against path traversal.
+
+- `ubos_app`, the role the customers' requests use, has no rights at all on the sign-in client, key-rotation and migration tables.
+
+### 9b. Quantum computers
+- **Stored data**: AES-256 and SHA-256 are considered safe against known quantum attacks, so nothing needs replacing.
+- **Data on the way**: someone can record encrypted traffic now and open it later with a quantum computer. The answer is the hybrid key exchange **X25519MLKEM768** (ML-KEM, FIPS 203) in TLS 1.3. It is switched on in the web server, not in UBOS: LiteSpeed has it from 6.4. Current browsers and iPhones on iOS 26 then use it by themselves. The owner's Security page tests the live addresses and shows whether it is on.
+- **Signatures** (self-host licences with Ed25519, TLS certificates, push messages) are not quantum-safe yet. They only have to hold at the moment they are checked, so recording them now gains nothing.
+
+### 9c. The owner's Security page
+- Platform Console, System, Security (`platform/security.controller.ts`): the server's protections, blocked sign-ins of the last 7 days, each organization's weak spots (admins without 2FA, locked accounts), and **Sign everyone out** for a suspected break-in, with a reason, audited and emailed to the organization's admins. Counts and account events only, no customer data. `yarn verify:hardening` covers it and the points above.
 
 ### 10. Abuse limits & audit
 - A **global per-IP flood ceiling** (`API_FLOOD_PER_MIN`) plus stricter per-endpoint limits on every public intake (forms, chat, booking, events, signing, IVR, device pairing).
@@ -83,6 +104,6 @@ These are the owner's responsibility and cannot be shipped in the app itself:
 
 ## Known limitations (honest list)
 - The rate limiter and flood guard are **in-memory**, i.e. per API instance — fine for one instance, needs Redis when scaled out.
-- `assertPublicUrl()` resolves DNS then fetches, so a determined attacker could attempt **DNS rebinding** (TOCTOU); mitigated by the private-range block and `redirect: 'manual'`, but a pinned-IP fetch would be stronger.
-- Private/LAN clients are exempt from IP throttles by design (trusted local network); a hostile device **inside** the LAN is not throttled.
+- Private/LAN clients are exempt from IP throttles on development machines only.
+- No system is impossible to break into. These layers make it hard, limit what one stolen sign-in reaches, and leave a trail.
 - No WAF or bot/CAPTCHA layer yet; the public intake limits are the first line against automated abuse.

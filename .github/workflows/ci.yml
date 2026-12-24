@@ -164,6 +164,9 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:incentives
           yarn tsx packages/database/prisma/seed.ts
+          # Pairs phones too: placed where the scripts around it do not.
+          yarn verify:hardening
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:checkout
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:owner
@@ -171,6 +174,8 @@ jobs:
           yarn verify:salesleads
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:sitestats
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:sitefeatures
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:abtests
           yarn tsx packages/database/prisma/seed.ts
@@ -210,6 +215,8 @@ jobs:
           yarn verify:selfhost
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:surveys
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:supportcalls
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:readysetup
       - name: Website speed (Lighthouse, every public page must score 90+)

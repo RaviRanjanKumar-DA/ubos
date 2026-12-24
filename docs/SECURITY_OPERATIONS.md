@@ -49,3 +49,5 @@ transfer are met.
 - DPDP Act: a personal data breach is reported to the Data Protection Board and to the people affected; the
   register counts 72 hours for the detailed report.
 - Close an incident only with its root cause; UBOS keeps a timeline of every step.
+- For a suspected break-in into one organization: Platform Console → Security → Organizations → **Sign everyone out**, then
+  reset the passwords concerned.

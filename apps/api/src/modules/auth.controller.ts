@@ -3,20 +3,21 @@ import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import QRCode from 'qrcode';
 import { z } from 'zod';
+import type { Tx } from '@ubos/database';
 import { billingState } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
-import { decrypt, encrypt, keyedHash, randomCode, sha256 } from '../auth/crypto';
+import { decrypt, encrypt, keyedHash, randomCode, sameHash } from '../auth/crypto';
+import { checkPassword, PASSWORD_COST } from '../auth/password';
 import { codeAlreadyUsed, totpCheck, totpSecret, totpUri } from '../auth/totp';
-import { timingSafeEqual } from 'node:crypto';
 import { normalizeMobile } from '@ubos/shared';
 import { rateLimit } from '../common/rate-limit';
 import { WhatsAppService } from './whatsapp/whatsapp.service';
 import { smsConnected, whatsappConnected } from './security.controller';
 import { authTransaction, CommitThenThrow, TenantLoginService } from '../auth/login.service';
 import { Mailer } from '../auth/mailer';
-import { SessionService } from '../auth/sessions';
+import { endDevices, phoneHash, SessionService } from '../auth/sessions';
 import { oauthConfigured } from '../auth/oauth.controller';
 import { authThrottle } from '../common/rate-limit';
 import { MessagingService } from './messaging/messaging.service';
@@ -82,7 +83,7 @@ export class AuthController {
       this.login.assertMethodAllowed(settings, 'password');
       const user = await this.login.findByIdentifier(tx, identifier);
       if (user) this.login.assertNotLocked(user);
-      const ok = !!user && (await bcrypt.compare(input.password, user.passwordHash));
+      const ok = await checkPassword(input.password, user?.passwordHash);
       if (!ok) {
         const error = new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Wrong email/username or password' });
         if (user) return this.login.registerFailure(tx, user, settings, req, 'password', error);
@@ -115,7 +116,7 @@ export class AuthController {
       if (recent >= 3) return null; // rate limit: 3 codes per 15 minutes
       const code = randomCode();
       await tx.loginCode.create({
-        data: { tenantId: org.id, userId: user.id, codeHash: sha256(`${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) },
+        data: { tenantId: org.id, userId: user.id, codeHash: keyedHash(`login:${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) },
       });
       return { to: user.email, code };
     });
@@ -143,12 +144,9 @@ export class AuthController {
         where: { userId: user.id, channel: 'email', usedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: 'desc' },
       });
-      if (!entry || entry.attempts >= 5) throw invalid;
-      if (entry.codeHash !== sha256(`${user.id}:${code}`)) {
-        await tx.loginCode.update({ where: { id: entry.id }, data: { attempts: { increment: 1 } } });
-        return this.login.registerFailure(tx, user, settings, req, 'email_code', invalid);
-      }
-      await tx.loginCode.update({ where: { id: entry.id }, data: { usedAt: new Date() } });
+      if (!entry || !(await this.takeTry(tx, entry.id))) throw invalid;
+      if (!sameHash(entry.codeHash, keyedHash(`login:${user.id}:${code}`))) return this.login.registerFailure(tx, user, settings, req, 'email_code', invalid);
+      if (!(await this.claim(tx, entry.id))) throw invalid;
       return this.login.complete(tx, user, 'email_code', req, res);
     });
   }
@@ -226,17 +224,21 @@ export class AuthController {
       if (!user) throw invalid;
       this.login.assertNotLocked(user);
       const entry = await tx.loginCode.findFirst({ where: { userId: user.id, channel, usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
-      if (!entry || entry.attempts >= 5) throw invalid;
-      const want = Buffer.from(entry.codeHash), got = Buffer.from(keyedHash(`login:${user.id}:${input.code}`));
-      if (want.length !== got.length || !timingSafeEqual(want, got)) {
-        await tx.loginCode.update({ where: { id: entry.id }, data: { attempts: { increment: 1 } } });
-        return this.login.registerFailure(tx, user, settings, req, method, invalid);
-      }
-      // Claimed once, even if two requests race.
-      const claimed = await tx.loginCode.updateMany({ where: { id: entry.id, usedAt: null }, data: { usedAt: new Date() } });
-      if (!claimed.count) throw invalid;
+      if (!entry || !(await this.takeTry(tx, entry.id))) throw invalid;
+      if (!sameHash(entry.codeHash, keyedHash(`login:${user.id}:${input.code}`))) return this.login.registerFailure(tx, user, settings, req, method, invalid);
+      if (!(await this.claim(tx, entry.id))) throw invalid;
       return this.login.complete(tx, user, method, req, res);
     });
+  }
+
+  /** Counts a try at a sign-in code before it is compared, so parallel guesses cannot get more than five. */
+  private async takeTry(tx: Tx, id: string) {
+    return (await tx.loginCode.updateMany({ where: { id, usedAt: null, attempts: { lt: 5 } }, data: { attempts: { increment: 1 } } })).count > 0;
+  }
+
+  /** A code signs in once, even if two requests race. */
+  private async claim(tx: Tx, id: string) {
+    return (await tx.loginCode.updateMany({ where: { id, usedAt: null }, data: { usedAt: new Date() } })).count > 0;
   }
 
   /** Second step when the user has two-factor auth switched on. */
@@ -298,8 +300,14 @@ export class AuthController {
     };
   }
 
+  /** A stolen, still open session must not be a place to guess the password or the 2FA code. */
+  private confirmLimit() {
+    rateLimit(`confirm:${auth().userId}`, 10);
+  }
+
   async changePassword(body: unknown) {
     const { currentPassword, newPassword } = parse(ChangePassword, body);
+    this.confirmLimit();
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
       if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
@@ -310,7 +318,7 @@ export class AuthController {
       }
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash: await bcrypt.hash(newPassword, 12), passwordChangedAt: new Date(), mustChangePassword: false },
+        data: { passwordHash: await bcrypt.hash(newPassword, PASSWORD_COST), passwordChangedAt: new Date(), mustChangePassword: false },
       });
       // Every other device is signed out after a password change.
       await tx.session.updateMany({
@@ -318,6 +326,7 @@ export class AuthController {
         data: { revokedAt: new Date(), revokedReason: 'password_changed' },
       });
       await tx.mcpGrant.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'password_changed' } }); // and AI assistant connections
+      await endDevices(tx, { userId: user.id }); // and the phone app, which signs in again
       await this.db.audit(tx, { entity: 'user', entityId: user.id, action: 'auth.password_changed' });
       return { ok: true };
     });
@@ -337,6 +346,7 @@ export class AuthController {
 
   async enableTotp(body: unknown) {
     const { code } = parse(TotpCode, body);
+    this.confirmLimit();
     return this.db.tenant(async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth().userId } });
       if (!user.totpSecret || !totpCheck(code, decrypt(user.totpSecret))) {
@@ -350,6 +360,7 @@ export class AuthController {
 
   async disableTotp(body: unknown) {
     const { code } = parse(TotpCode, body);
+    this.confirmLimit();
     return this.db.tenant(async (tx) => {
       const settings = await this.login.settings(tx, tenantId());
       if (auth().assignments.some((r) => settings.require2faRoles.includes(r.roleName))) {
@@ -383,6 +394,10 @@ export class AuthController {
       const s = await tx.session.findFirst({ where: { id, userId: auth().userId } });
       if (!s) throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Session not found' });
       await this.sessions.revoke(tx, id, 'revoked_by_user');
+      // The row of a paired phone: the phone app itself is signed out too, not only its website pages.
+      const phones = await tx.device.findMany({ where: { userId: auth().userId, revokedAt: null }, select: { id: true } });
+      const phone = phones.find((d) => phoneHash(d.id) === s.deviceHash);
+      if (phone) await endDevices(tx, { id: phone.id });
       await this.db.audit(tx, { entity: 'session', entityId: id, action: 'auth.session_revoked' });
       return { ok: true };
     });

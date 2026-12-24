@@ -88,7 +88,7 @@ export class MobileWebController {
       const org = ctx().tenant?.slug;
       if (!org) throw new ForbiddenException({ code: 'TENANT_REQUIRED', message: 'Organization not found' });
       return { org, web: web(), accessToken: r.accessToken, expiresInSec: r.expiresInSec };
-    }));
+    }), { always: true });
   }
 }
 

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { authFor } from '../../common/auth-for';
+import { assertPersonReady, authFor } from '../../common/auth-for';
 import { parse } from '../../common/errors';
 import { rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
@@ -75,6 +75,7 @@ export class ExtensionController {
     await this.db.platform.mcpGrant.update({ where: { id: g.id }, data: { lastUsedAt: new Date(), calls: { increment: 1 } } });
     ctx().auth = await authFor(this.db, tenant, g.userId, `ext:${g.id}`);
     const base = ctx().auth!;
+    await assertPersonReady(this.db, base, req.ip);
     const run = async <T = Record<string, unknown>>(name: string, args: unknown): Promise<T> => {
       const tool = toolByName.get(name)!;
       const input = parse(tool.input, args);
