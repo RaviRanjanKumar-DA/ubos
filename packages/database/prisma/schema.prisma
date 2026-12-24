@@ -2293,6 +2293,8 @@ model Invoice {
   paymentLinks    PaymentLink[]
   instalments     InvoiceInstalment[]
   creditNotes     CreditNote[]
+  eInvoices       EInvoice[]
+  ewayBills       EwayBill[]
   reminderStage   Int                 @default(0)
   lastReminderAt  DateTime?
 
@@ -6514,6 +6516,8 @@ model GstSetting {
   gstin          String
   quarterly      Boolean  @default(false)
   aboveFiveCrore Boolean  @default(false) // HSN codes need 6 digits instead of 4
+  eInvoice       String   @default("none") // 8.22: none | over5 | over10 (crore turnover; over10 has 30 days to register)
+  eInvoiceFrom   String? // YYYY-MM-DD: older bills are not listed
   updatedAt      DateTime @default(now()) @updatedAt
 
   @@unique([tenantId, gstin])
@@ -6534,4 +6538,65 @@ model GstReturn {
   createdAt DateTime @default(now())
 
   @@unique([tenantId, gstin, kind, period])
+}
+
+/// E-invoices and e-way bills (8.22). The address of a GSTIN with the place and PIN code the portals ask for, ours and customers'.
+model GstAddress {
+  id        String   @id @default(uuid())
+  tenantId  String
+  gstin     String
+  address   String
+  place     String
+  pincode   String
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, gstin])
+}
+
+/// One bill or note on the government's e-invoice portal.
+model EInvoice {
+  id           String    @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  docType      String // INV | CRN | DBN
+  docId        String // the invoice, or the credit or debit note
+  invoiceId    String
+  invoice      Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  number       String
+  status       String    @default("sent") // sent (in a downloaded file) | registered | cancelled
+  irn          String?
+  ackNo        String?
+  ackAt        String? // as the portal wrote it
+  signedQr     String?
+  cancelReason String?
+  sentAt       DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@unique([tenantId, docType, docId])
+  @@unique([tenantId, irn])
+  @@index([tenantId, invoiceId])
+}
+
+/// Papers for moving the goods of one invoice.
+model EwayBill {
+  id           String   @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  invoiceId    String
+  invoice      Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  status       String   @default("ready") // ready | active | cancelled
+  details      Json // from, to, mode, km, vehicle, transporter: see EwayDetails in tax-docs-core.ts
+  number       String? // 12 digits, from the portal
+  madeOn       String?
+  validTo      String?
+  cancelReason String?
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, number])
+  @@index([tenantId, invoiceId])
+  @@index([tenantId, status, validTo])
 }

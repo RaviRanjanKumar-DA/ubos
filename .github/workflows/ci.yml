@@ -119,6 +119,8 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:gstreturns
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:taxdocs
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:productivity
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:process

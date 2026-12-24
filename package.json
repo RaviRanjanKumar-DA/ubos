@@ -82,6 +82,7 @@
     "verify:recordings": "node scripts/verify-recordings.mjs",
     "verify:ownerfeatures": "node scripts/verify-ownerfeatures.mjs",
     "verify:purchases": "node scripts/verify-purchases.mjs",
+    "verify:taxdocs": "node scripts/verify-taxdocs.mjs",
     "verify:gstreturns": "node scripts/verify-gstreturns.mjs",
     "verify:directbills": "node scripts/verify-directbills.mjs",
     "verify:videoguard": "node scripts/verify-videoguard.mjs",

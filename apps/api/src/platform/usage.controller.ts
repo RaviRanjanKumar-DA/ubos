@@ -39,10 +39,12 @@ export class PlatformUsageController {
       p.invoice.groupBy({ ...by, where: { leadId: null, status: 'issued' } }),
       p.purchaseBill.groupBy({ ...by, where: { kind: 'bill', status: 'open' } }),
       p.gstReturn.groupBy(by),
+      p.eInvoice.groupBy({ ...by, where: { status: 'registered' } }),
+      p.ewayBill.groupBy({ ...by, where: { number: { not: null } } }),
       p.classRecording.groupBy({ ...by, where: { status: 'failed' } }),
     ]);
     const map = (rows: Counted[]) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-    const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, failed] = (counts as Counted[][]).map(map);
+    const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, failed] = (counts as Counted[][]).map(map);
     const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
     const standard = setting?.videoLimitGb ?? null;
     return {
@@ -51,7 +53,7 @@ export class PlatformUsageController {
         const v = size.get(t.id), bytes = Number(v?._sum.fileBytes ?? 0), gb = limitGb(t.videoLimitGb, standard), of = (m: Map<string, number>) => m.get(t.id) ?? 0;
         return {
           tenantId: t.id, name: t.name, isInternal: t.isInternal, status: t.status, videoBytes: bytes, archivedBytes: old.get(t.id) ?? 0, ownGb: t.videoLimitGb, limitGb: gb, usedPct: usedPct(bytes, gb), failedRecordings: of(failed),
-          uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) },
+          uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) },
         };
       }),
     };
