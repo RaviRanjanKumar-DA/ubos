@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { LICENCE_MODULES, moduleQuote, normaliseModules, type LicenceModule, type ModulePrices, type ModuleTier } from '@ubos/shared';
+import { LICENCE_MODULES, moduleEntitlements, modulePages, moduleQuote, navSections, normaliseModules, type LicenceModule, type ModulePrices, type ModuleTier } from '@ubos/shared';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Button, Message } from '@ubos/ui/kit';
 
@@ -40,6 +40,8 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
   const chosen = normaliseModules(pick);
   // Services count only inside modules that are ticked.
   const offNow = LICENCE_MODULES.filter((m) => chosen.includes(m.key)).flatMap((m) => (m.services ?? []).map((x) => x.key)).filter((k) => off.includes(k)).sort();
+  // What the company's menu shows with this choice (extra plan features outside the modules do not add pages to them).
+  const features = moduleEntitlements(chosen, offNow, LICENCE_MODULES.flatMap((m) => (m.services ?? []).filter((x) => x.optIn && !off.includes(x.key)).map((x) => x.key))).filter((e) => e.enabled).map((e) => e.featureKey);
   const changed = chosen.join() !== normaliseModules(d.modules).join() || offNow.join() !== [...d.servicesOff].sort().join();
   const asPlan = chosen.join() === normaliseModules(d.planModules).join();
   const q = asPlan ? { monthlyPaise: d.fullMonthlyPaise, discountPct: 0, sumPaise: d.fullMonthlyPaise } : moduleQuote(d.fullMonthlyPaise, chosen, d.prices, d.tiers);
@@ -69,6 +71,7 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
                 ))}
               </div>
             )}
+            {chosen.includes(m.key) && <MenuOf moduleKey={m.key} features={features} />}
           </div>
         ))}
       </div>
@@ -85,5 +88,19 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
         <Button size="sm" disabled={busy || !changed} onClick={() => save(chosen, offNow, 'Saved. The company sees the change on its next page load.')}>{busy ? 'Saving…' : 'Save modules'}</Button>
       </div>
     </div>
+  );
+}
+
+/** The pages this module puts in the company's menu, in the sections they see. */
+function MenuOf({ moduleKey, features }: { moduleKey: string; features: string[] }) {
+  const pages = modulePages(moduleKey, features);
+  if (!pages.length) return null;
+  return (
+    <details className="small mt-1 pl-6">
+      <summary className="cursor-pointer text-brand">{pages.length} {pages.length === 1 ? 'page' : 'pages'} in their menu</summary>
+      <ul className="m-0 mt-1 list-none p-0">
+        {navSections(pages).map((s) => <li key={s.title ?? ''} className="py-0.5">{s.title && <b>{s.title}: </b>}{s.items.map((i) => i.label).join(', ')}</li>)}
+      </ul>
+    </details>
   );
 }

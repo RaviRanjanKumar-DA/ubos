@@ -112,6 +112,7 @@ import { ReadySetupRoutes } from './modules/ready-setup.controller';
 import { SetupGuideRoutes } from './modules/setup-guide.controller';
 import { PublicHelpRoutes } from './modules/support/help-centre.controller';
 import { KbRoutes } from './modules/support/kb.controller';
+import { SupportCallsRoutes } from './modules/support/support-calls.controller';
 import { TicketsRoutes } from './modules/support/tickets.controller';
 import { PublicSurveyRoutes } from './modules/surveys/public-survey.controller';
 import { SurveysRoutes } from './modules/surveys/surveys.controller';
@@ -298,6 +299,7 @@ export const expressRoutes = [
   DialerRoutes,
   DialerEventsRoutes,
   TicketsRoutes,
+  SupportCallsRoutes,
   SurveysRoutes,
   KbRoutes,
   MobileRoutes,

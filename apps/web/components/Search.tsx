@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Icon } from './Icon';
 
-export interface PageLink { href: string; label: string; icon: string }
+export interface PageLink { href: string; label: string; icon: string; note?: string }
 interface Hit { href: string; label: string; icon: string; group: string; note?: string }
 interface Found { id: string; name: string; code?: string | null; mobile?: string | null }
 
