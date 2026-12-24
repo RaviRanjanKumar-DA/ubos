@@ -70,6 +70,8 @@ const ARJUN = (await call('/api/v1/users', { ...web, token: admin })).body.find(
 const lead = (await call('/api/v1/leads', { ...web, token: admin, workspace: VASTU })).body.find((l) => l.ownerId === ARJUN);
 const T = await pairPhone(rm, 'Arjun phone');
 const A = await pairPhone(admin, 'Admin phone');
+// After 9 AM the first scheduler round after a reseed sends everybody the daily summary; send it now, not in the middle of a check.
+await call('/api/v1/automation/run-now', { ...web, token: admin, method: 'POST' });
 const sync = async (device) => (await call('/mobile/v1/sync', { device })).body;
 const setToken = (device, token) => call('/mobile/v1/push-token', { device, method: 'POST', body: { token } });
 const tell = (title) => call('/api/v1/tasks', { ...web, token: admin, workspace: VASTU, method: 'POST', body: { type: 'task', title, dueAt: new Date(Date.now() + 86_400_000).toISOString(), assigneeId: ARJUN, leadId: lead.id } });
