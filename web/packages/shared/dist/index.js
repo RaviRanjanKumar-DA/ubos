@@ -85,6 +85,7 @@ __exportStar(require("./managed-calling"), exports);
 __exportStar(require("./nav"), exports);
 __exportStar(require("./surveys"), exports);
 __exportStar(require("./business-setup"), exports);
+__exportStar(require("./class-recordings"), exports);
 __exportStar(require("./setup-partners"), exports);
 __exportStar(require("./brand-kit"), exports);
 __exportStar(require("./logo-icons"), exports);

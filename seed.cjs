@@ -3279,8 +3279,16 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       zoom: {
-        steps: ["In the Zoom App Marketplace, create a Server-to-Server OAuth app.", "Paste the account ID, client ID and client secret."],
-        fields: [{ key: "accountId", label: "Account ID", type: "text", required: true }, { key: "apiKey", label: "Client ID", type: "secret", required: true }, { key: "apiSecret", label: "Client secret", type: "secret", required: true }]
+        steps: [
+          "In the Zoom App Marketplace \u2192 Develop \u2192 Build App, create a Server-to-Server OAuth app. Copy its account ID, client ID and client secret here.",
+          "In the app \u2192 Feature, copy the Secret Token here, then press Save & activate. Your webhook URL appears above.",
+          "Back in Feature \u2192 Event Subscriptions, add that webhook URL, press Validate, and add the event \u201CAll Recordings have completed\u201D.",
+          "In the app \u2192 Scopes, add the scopes for viewing a meeting\u2019s recording files and the account\u2019s recordings (names start with cloud_recording:read). Then activate the app.",
+          "In Zoom \u2192 Settings \u2192 Recording, switch on Cloud recording and Automatic recording \u201Cin the cloud\u201D. Cloud recording needs a paid Zoom plan.",
+          "In UBOS, choose the course on the event (Details) or under Class videos \u2192 Zoom recordings."
+        ],
+        fields: [{ key: "accountId", label: "Account ID", type: "text", required: true }, { key: "apiKey", label: "Client ID", type: "secret", required: true }, { key: "apiSecret", label: "Client secret", type: "secret", required: true }, { key: "webhookSecret", label: "Secret Token", type: "secret", required: true, help: "In the Zoom app under Feature. It proves that a message really came from Zoom." }],
+        webhook: true
       },
       slack: {
         steps: ["In Slack \u2192 Apps \u2192 Incoming Webhooks, add a webhook to the channel for alerts.", "Paste the webhook URL; choose which alerts to send (new lead, won, approvals)."],
@@ -9592,6 +9600,85 @@ var require_business_setup = __commonJS({
   }
 });
 
+// packages/shared/dist/class-recordings.js
+var require_class_recordings = __commonJS({
+  "packages/shared/dist/class-recordings.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.retryAt = exports2.meetingIdText = exports2.isZoomHost = exports2.RECORDING_RETRY_MIN = exports2.EVENT_WINDOW_MS = exports2.MIN_RECORDING_SEC = exports2.RECORDING_STATUSES = void 0;
+    exports2.zoomMeetingId = zoomMeetingId;
+    exports2.recordingParts = recordingParts;
+    exports2.nearestEvent = nearestEvent;
+    exports2.recordingTitle = recordingTitle;
+    exports2.RECORDING_STATUSES = {
+      unmatched: "No course chosen",
+      waiting: "Waiting to be copied",
+      copying: "Being copied",
+      review: "Waiting for your check",
+      ready: "In the course",
+      failed: "Could not be copied",
+      skipped: "Left out"
+    };
+    exports2.MIN_RECORDING_SEC = 120;
+    exports2.EVENT_WINDOW_MS = 12 * 36e5;
+    exports2.RECORDING_RETRY_MIN = [5, 30, 120, 360, 1440];
+    var isZoomHost = (host) => /^([a-z0-9-]+\.)*zoom\.(us|com)$/i.test(host);
+    exports2.isZoomHost = isZoomHost;
+    function zoomMeetingId(text) {
+      const s = (text ?? "").trim();
+      const typed = s.replace(/[\s-]/g, "");
+      if (/^\d{9,12}$/.test(typed))
+        return typed;
+      let u;
+      try {
+        u = new URL(s);
+      } catch {
+        return null;
+      }
+      if (!(0, exports2.isZoomHost)(u.hostname))
+        return null;
+      return u.pathname.match(/^\/(?:wc\/)?(?:j|w|s|join)\/(\d{9,12})(?:\/|$)/)?.[1] ?? null;
+    }
+    var meetingIdText = (id) => id.replace(/^(\d{3})(\d{3,4})(\d+)$/, "$1 $2 $3");
+    exports2.meetingIdText = meetingIdText;
+    var LAYOUTS = ["shared_screen_with_speaker_view", "shared_screen_with_gallery_view", "shared_screen", "active_speaker", "speaker_view", "gallery_view"];
+    var rank = (type = "") => {
+      const i = LAYOUTS.indexOf(type.replace(/\(cc\)$/i, "").toLowerCase());
+      return i < 0 ? LAYOUTS.length : i;
+    };
+    function recordingParts(uuid, files) {
+      const best = /* @__PURE__ */ new Map();
+      for (const f of files ?? []) {
+        const at = new Date(f.recording_start ?? "").getTime();
+        if (f.file_type !== "MP4" || f.status && f.status !== "completed" || !f.download_url || !at)
+          continue;
+        const have = best.get(String(at));
+        if (!have || rank(f.recording_type) < rank(have.recording_type))
+          best.set(String(at), f);
+      }
+      return [...best.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([at, f]) => ({
+        // The stretch, not the file: the same class told twice (webhook, then a search) stays one recording.
+        externalId: `${uuid}:${at}`,
+        url: f.download_url,
+        bytes: Math.max(0, Math.round(f.file_size ?? 0)),
+        startedAt: new Date(Number(at)),
+        durationSec: Math.max(0, Math.round((new Date(f.recording_end ?? "").getTime() - Number(at)) / 1e3) || 0)
+      }));
+    }
+    function nearestEvent(events, recordedAt) {
+      const gap = (e) => Math.abs(e.startsAt.getTime() - recordedAt.getTime());
+      return events.filter((e) => gap(e) <= exports2.EVENT_WINDOW_MS).sort((a, b) => gap(a) - gap(b))[0] ?? null;
+    }
+    function recordingTitle(name, at, part = 1, parts = 1) {
+      const day = at.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+      const end = ` \xB7 ${day}${parts > 1 ? ` \xB7 Part ${part}` : ""}`;
+      return `${(name.trim() || "Live class").slice(0, 160 - end.length)}${end}`;
+    }
+    var retryAt = (attempts, now = /* @__PURE__ */ new Date()) => attempts > exports2.RECORDING_RETRY_MIN.length ? null : new Date(now.getTime() + exports2.RECORDING_RETRY_MIN[attempts - 1] * 6e4);
+    exports2.retryAt = retryAt;
+  }
+});
+
 // packages/shared/dist/setup-partners.js
 var require_setup_partners = __commonJS({
   "packages/shared/dist/setup-partners.js"(exports2) {
@@ -10996,6 +11083,7 @@ var require_dist = __commonJS({
     __exportStar(require_nav(), exports2);
     __exportStar(require_surveys(), exports2);
     __exportStar(require_business_setup(), exports2);
+    __exportStar(require_class_recordings(), exports2);
     __exportStar(require_setup_partners(), exports2);
     __exportStar(require_brand_kit(), exports2);
     __exportStar(require_logo_icons(), exports2);

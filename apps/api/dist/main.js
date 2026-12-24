@@ -3715,8 +3715,16 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       zoom: {
-        steps: ["In the Zoom App Marketplace, create a Server-to-Server OAuth app.", "Paste the account ID, client ID and client secret."],
-        fields: [{ key: "accountId", label: "Account ID", type: "text", required: true }, { key: "apiKey", label: "Client ID", type: "secret", required: true }, { key: "apiSecret", label: "Client secret", type: "secret", required: true }]
+        steps: [
+          "In the Zoom App Marketplace \u2192 Develop \u2192 Build App, create a Server-to-Server OAuth app. Copy its account ID, client ID and client secret here.",
+          "In the app \u2192 Feature, copy the Secret Token here, then press Save & activate. Your webhook URL appears above.",
+          "Back in Feature \u2192 Event Subscriptions, add that webhook URL, press Validate, and add the event \u201CAll Recordings have completed\u201D.",
+          "In the app \u2192 Scopes, add the scopes for viewing a meeting\u2019s recording files and the account\u2019s recordings (names start with cloud_recording:read). Then activate the app.",
+          "In Zoom \u2192 Settings \u2192 Recording, switch on Cloud recording and Automatic recording \u201Cin the cloud\u201D. Cloud recording needs a paid Zoom plan.",
+          "In UBOS, choose the course on the event (Details) or under Class videos \u2192 Zoom recordings."
+        ],
+        fields: [{ key: "accountId", label: "Account ID", type: "text", required: true }, { key: "apiKey", label: "Client ID", type: "secret", required: true }, { key: "apiSecret", label: "Client secret", type: "secret", required: true }, { key: "webhookSecret", label: "Secret Token", type: "secret", required: true, help: "In the Zoom app under Feature. It proves that a message really came from Zoom." }],
+        webhook: true
       },
       slack: {
         steps: ["In Slack \u2192 Apps \u2192 Incoming Webhooks, add a webhook to the channel for alerts.", "Paste the webhook URL; choose which alerts to send (new lead, won, approvals)."],
@@ -10028,6 +10036,85 @@ var require_business_setup = __commonJS({
   }
 });
 
+// packages/shared/dist/class-recordings.js
+var require_class_recordings = __commonJS({
+  "packages/shared/dist/class-recordings.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.retryAt = exports2.meetingIdText = exports2.isZoomHost = exports2.RECORDING_RETRY_MIN = exports2.EVENT_WINDOW_MS = exports2.MIN_RECORDING_SEC = exports2.RECORDING_STATUSES = void 0;
+    exports2.zoomMeetingId = zoomMeetingId;
+    exports2.recordingParts = recordingParts;
+    exports2.nearestEvent = nearestEvent;
+    exports2.recordingTitle = recordingTitle;
+    exports2.RECORDING_STATUSES = {
+      unmatched: "No course chosen",
+      waiting: "Waiting to be copied",
+      copying: "Being copied",
+      review: "Waiting for your check",
+      ready: "In the course",
+      failed: "Could not be copied",
+      skipped: "Left out"
+    };
+    exports2.MIN_RECORDING_SEC = 120;
+    exports2.EVENT_WINDOW_MS = 12 * 36e5;
+    exports2.RECORDING_RETRY_MIN = [5, 30, 120, 360, 1440];
+    var isZoomHost = (host) => /^([a-z0-9-]+\.)*zoom\.(us|com)$/i.test(host);
+    exports2.isZoomHost = isZoomHost;
+    function zoomMeetingId(text) {
+      const s = (text ?? "").trim();
+      const typed = s.replace(/[\s-]/g, "");
+      if (/^\d{9,12}$/.test(typed))
+        return typed;
+      let u;
+      try {
+        u = new URL(s);
+      } catch {
+        return null;
+      }
+      if (!(0, exports2.isZoomHost)(u.hostname))
+        return null;
+      return u.pathname.match(/^\/(?:wc\/)?(?:j|w|s|join)\/(\d{9,12})(?:\/|$)/)?.[1] ?? null;
+    }
+    var meetingIdText = (id) => id.replace(/^(\d{3})(\d{3,4})(\d+)$/, "$1 $2 $3");
+    exports2.meetingIdText = meetingIdText;
+    var LAYOUTS = ["shared_screen_with_speaker_view", "shared_screen_with_gallery_view", "shared_screen", "active_speaker", "speaker_view", "gallery_view"];
+    var rank = (type = "") => {
+      const i = LAYOUTS.indexOf(type.replace(/\(cc\)$/i, "").toLowerCase());
+      return i < 0 ? LAYOUTS.length : i;
+    };
+    function recordingParts(uuid, files) {
+      const best = /* @__PURE__ */ new Map();
+      for (const f of files ?? []) {
+        const at = new Date(f.recording_start ?? "").getTime();
+        if (f.file_type !== "MP4" || f.status && f.status !== "completed" || !f.download_url || !at)
+          continue;
+        const have = best.get(String(at));
+        if (!have || rank(f.recording_type) < rank(have.recording_type))
+          best.set(String(at), f);
+      }
+      return [...best.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([at, f]) => ({
+        // The stretch, not the file: the same class told twice (webhook, then a search) stays one recording.
+        externalId: `${uuid}:${at}`,
+        url: f.download_url,
+        bytes: Math.max(0, Math.round(f.file_size ?? 0)),
+        startedAt: new Date(Number(at)),
+        durationSec: Math.max(0, Math.round((new Date(f.recording_end ?? "").getTime() - Number(at)) / 1e3) || 0)
+      }));
+    }
+    function nearestEvent(events, recordedAt) {
+      const gap = (e) => Math.abs(e.startsAt.getTime() - recordedAt.getTime());
+      return events.filter((e) => gap(e) <= exports2.EVENT_WINDOW_MS).sort((a, b) => gap(a) - gap(b))[0] ?? null;
+    }
+    function recordingTitle(name, at, part = 1, parts = 1) {
+      const day = at.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+      const end = ` \xB7 ${day}${parts > 1 ? ` \xB7 Part ${part}` : ""}`;
+      return `${(name.trim() || "Live class").slice(0, 160 - end.length)}${end}`;
+    }
+    var retryAt = (attempts, now = /* @__PURE__ */ new Date()) => attempts > exports2.RECORDING_RETRY_MIN.length ? null : new Date(now.getTime() + exports2.RECORDING_RETRY_MIN[attempts - 1] * 6e4);
+    exports2.retryAt = retryAt;
+  }
+});
+
 // packages/shared/dist/setup-partners.js
 var require_setup_partners = __commonJS({
   "packages/shared/dist/setup-partners.js"(exports2) {
@@ -11432,6 +11519,7 @@ var require_dist = __commonJS({
     __exportStar(require_nav(), exports2);
     __exportStar(require_surveys(), exports2);
     __exportStar(require_business_setup(), exports2);
+    __exportStar(require_class_recordings(), exports2);
     __exportStar(require_setup_partners(), exports2);
     __exportStar(require_brand_kit(), exports2);
     __exportStar(require_logo_icons(), exports2);
@@ -66676,7 +66764,14 @@ var require_ssrf = __commonJS({
         if (hop >= 5)
           throw new Error("Too many redirects");
         await res.body?.cancel().catch(() => void 0);
-        current = new URL(loc, current).toString();
+        const next = new URL(loc, current);
+        if (next.origin !== new URL(current).origin && req.headers) {
+          const h = new Headers(req.headers);
+          h.delete("authorization");
+          h.delete("cookie");
+          req = { ...req, headers: h };
+        }
+        current = next.toString();
         if (res.status === 303 || (res.status === 301 || res.status === 302) && req.method && req.method.toUpperCase() !== "GET" && req.method.toUpperCase() !== "HEAD") {
           req = { ...req, method: "GET", body: void 0 };
         }
@@ -139154,6 +139249,15 @@ var require_storage = __commonJS({
         await fs_1.promises.appendFile(file, chunk);
         return size + chunk.length;
       },
+      /** Forgets an unfinished upload. */
+      async dropPart(k) {
+        await fs_1.promises.rm(`${safe(k)}.part`, { force: true });
+      },
+      /** Free space where files are kept, in bytes (null when the system does not say). */
+      async freeBytes() {
+        await fs_1.promises.mkdir(ROOT(), { recursive: true });
+        return fs_1.promises.statfs(ROOT()).then((s) => s.bavail * s.bsize).catch(() => null);
+      },
       async partSize(k) {
         return fs_1.promises.stat(`${safe(k)}.part`).then((s) => s.size).catch(() => 0);
       },
@@ -155615,6 +155719,95 @@ var require_checkout_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/recordings/recording-core.js
+var require_recording_core = __commonJS({
+  "apps/api/dist/modules/recordings/recording-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.courseOf = exports2.videoKey = exports2.sealSource = exports2.readSource = void 0;
+    exports2.zoomConfig = zoomConfig;
+    exports2.noteMeeting = noteMeeting;
+    exports2.addAsLesson = addAsLesson;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var crypto_12 = require_crypto();
+    var integration_runtime_1 = require_integration_runtime();
+    var readSource = (enc) => {
+      try {
+        return enc ? JSON.parse((0, crypto_12.decrypt)(enc)) : null;
+      } catch {
+        return null;
+      }
+    };
+    exports2.readSource = readSource;
+    var sealSource = (s) => (0, crypto_12.encrypt)(JSON.stringify(s));
+    exports2.sealSource = sealSource;
+    var videoKey = (tenant, videoId) => `${tenant}/videos/${videoId}`;
+    exports2.videoKey = videoKey;
+    async function zoomConfig(tx) {
+      const conn = await tx.integrationConnection.findFirst({ where: { key: "zoom", workspaceId: null, status: "active" } });
+      const cfg = (0, integration_runtime_1.readConfig)(conn?.configEncrypted);
+      return conn && cfg.values.webhookSecret ? cfg : null;
+    }
+    var courseOf = (tx, packageId, workspaceId) => tx.package.findFirst({ where: { id: packageId, workspaceId, isArchived: false, accessKind: { not: "none" } }, select: { id: true, name: true } });
+    exports2.courseOf = courseOf;
+    async function placeFor(tx, meetingId, at) {
+      const events = (await tx.event.findMany({ where: { recordingPackageId: { not: null }, isArchived: false, status: { not: "cancelled" }, joinUrl: { contains: meetingId } }, select: { id: true, title: true, joinUrl: true, startsAt: true, workspaceId: true, recordingPackageId: true, recordingReview: true, createdById: true } })).filter((e2) => (0, shared_1.zoomMeetingId)(e2.joinUrl) === meetingId);
+      const e = (0, shared_1.nearestEvent)(events, at);
+      if (e && await (0, exports2.courseOf)(tx, e.recordingPackageId, e.workspaceId))
+        return { workspaceId: e.workspaceId, packageId: e.recordingPackageId, eventId: e.id, name: e.title, review: e.recordingReview, ownerId: e.createdById };
+      const r = await tx.recordingRoom.findUnique({ where: { tenantId_meetingId: { tenantId: (0, context_1.tenantId)(), meetingId } } });
+      if (r && await (0, exports2.courseOf)(tx, r.packageId, r.workspaceId))
+        return { workspaceId: r.workspaceId, packageId: r.packageId, eventId: null, name: r.name, review: r.review, ownerId: r.createdById };
+      return null;
+    }
+    async function noteMeeting(tx, m, token) {
+      const meetingId = String(m.id ?? "").replace(/\D/g, ""), uuid = String(m.uuid ?? "").slice(0, 200);
+      const parts = meetingId && uuid ? (0, shared_1.recordingParts)(uuid, m.recording_files) : [];
+      if (!parts.length)
+        return { added: 0, matched: 0 };
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`zoom-meeting:${(0, context_1.tenantId)()}:${uuid}`}))`;
+      const known = new Set((await tx.classRecording.findMany({ where: { externalId: { in: parts.map((p) => p.externalId) } }, select: { externalId: true } })).map((r) => r.externalId));
+      const place = await placeFor(tx, meetingId, parts[0].startedAt);
+      const topic = (m.topic ?? "").trim().slice(0, 200) || "Live class";
+      const long = parts.filter((p) => p.durationSec >= shared_1.MIN_RECORDING_SEC);
+      const fresh = parts.filter((p) => !known.has(p.externalId));
+      for (const p of fresh) {
+        const short = p.durationSec < shared_1.MIN_RECORDING_SEC;
+        await tx.classRecording.create({ data: {
+          tenantId: (0, context_1.tenantId)(),
+          externalId: p.externalId,
+          meetingUuid: uuid,
+          meetingId,
+          topic,
+          title: (0, shared_1.recordingTitle)(place?.name ?? topic, p.startedAt, long.indexOf(p) + 1, short ? 1 : long.length),
+          startedAt: p.startedAt,
+          durationSec: p.durationSec,
+          fileBytes: p.bytes,
+          sourceEnc: (0, exports2.sealSource)({ url: p.url, token, until: token ? Date.now() + 23 * 36e5 : 0 }),
+          workspaceId: place?.workspaceId ?? null,
+          packageId: place?.packageId ?? null,
+          eventId: place?.eventId ?? null,
+          review: place?.review ?? false,
+          ownerId: place?.ownerId ?? null,
+          status: !place ? "unmatched" : short ? "skipped" : "waiting",
+          error: place && short ? "Shorter than 2 minutes" : null
+        } });
+      }
+      return { added: fresh.length, matched: place ? fresh.length : 0 };
+    }
+    async function addAsLesson(tx, v) {
+      const c = await tx.course.findUnique({ where: { packageId: v.packageId }, include: { chapters: { where: { isArchived: false } }, lessons: { where: { isArchived: false } } } });
+      if (!c || c.lessons.some((l) => l.videoId === v.id) || c.lessons.length >= shared_1.COURSE_LIMITS.lessons)
+        return;
+      const recorded = new Set((await tx.classRecording.findMany({ where: { packageId: v.packageId, status: "ready", videoId: { in: c.lessons.flatMap((l) => l.videoId ?? []) } }, select: { videoId: true } })).map((r) => r.videoId));
+      const last = c.lessons.filter((l) => recorded.has(l.videoId)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+      const chapterId = c.chapters.find((x) => x.id === last?.chapterId)?.id ?? (await tx.courseChapter.create({ data: { tenantId: c.tenantId, courseId: c.id, title: "Live classes", position: Math.max(-1, ...c.chapters.map((x) => x.position)) + 1 } })).id;
+      await tx.courseLesson.create({ data: { tenantId: c.tenantId, courseId: c.id, chapterId, title: v.title, kind: "video", videoId: v.id, position: Math.max(-1, ...c.lessons.filter((l) => l.chapterId === chapterId).map((l) => l.position)) + 1 } });
+    }
+  }
+});
+
 // apps/api/dist/modules/events/events.controller.js
 var require_events_controller = __commonJS({
   "apps/api/dist/modules/events/events.controller.js"(exports2) {
@@ -155640,6 +155833,7 @@ var require_events_controller = __commonJS({
     var payment_links_1 = require_payment_links();
     var affiliates_1 = require_affiliates2();
     var certificate_core_1 = require_certificate_core();
+    var recording_core_1 = require_recording_core();
     var event_core_1 = require_event_core();
     var router_12 = require_router2();
     var MANAGE = "events.manage";
@@ -155660,7 +155854,9 @@ var require_events_controller = __commonJS({
       pricePaise: zod_1.z.number().int().min(0).max(1e7).default(0),
       brandColor: zod_1.z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
       remindAttendees: zod_1.z.boolean().optional(),
-      status: zod_1.z.enum(Object.keys(shared_1.EVENT_STATUSES)).optional()
+      status: zod_1.z.enum(Object.keys(shared_1.EVENT_STATUSES)).optional(),
+      recordingPackageId: zod_1.z.string().uuid().nullable().optional(),
+      recordingReview: zod_1.z.boolean().optional()
     });
     var Person = zod_1.z.object({
       name: zod_1.z.string().trim().min(2).max(120),
@@ -155775,8 +155971,20 @@ var require_events_controller = __commonJS({
         if (i.startsAt && i.closesAt && i.closesAt > i.startsAt)
           throw new exceptions_12.BadRequestException({ code: "BAD_TIMES", message: "Registration must close before the event starts" });
       }
+      /** The recording of an online class can go into a course by itself (8.16): that needs the meeting number in the link. */
+      async checkRecording(tx, ws, packageId, joinUrl) {
+        if (!packageId)
+          return;
+        if (!await (0, recording_core_1.courseOf)(tx, packageId, ws))
+          throw new exceptions_12.BadRequestException({ code: "PACKAGE_NOT_FOUND", message: "That course is not in this business line" });
+        if (joinUrl && !(0, shared_1.zoomMeetingId)(joinUrl))
+          throw new exceptions_12.BadRequestException({ code: "NO_MEETING_NUMBER", message: "For the recording, the join link must be a Zoom link with a meeting number (like https://zoom.us/j/123456789)" });
+      }
       options() {
+        const ws = (0, context_1.auth)().workspaceId;
         return this.db.tenant(async (tx) => ({
+          courses: ws ? (await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: "none" } }, orderBy: { name: "asc" }, select: { id: true, name: true } })).map((p) => ({ value: p.id, label: p.name })) : [],
+          zoomConnected: !!await (0, recording_core_1.zoomConfig)(tx),
           kinds: Object.entries(shared_1.EVENT_KINDS).map(([value, label]) => ({ value, label })),
           modes: Object.entries(shared_1.EVENT_MODES).map(([value, label]) => ({ value, label })),
           statuses: Object.entries(shared_1.EVENT_STATUSES).map(([value, label]) => ({ value, label })),
@@ -155799,6 +156007,7 @@ var require_events_controller = __commonJS({
         const ws = this.ws();
         this.validate(input);
         return this.db.tenant(async (tx) => {
+          await this.checkRecording(tx, ws, input.recordingPackageId, input.joinUrl);
           const base = (0, shared_1.slugify)(input.slug || input.title) || "event";
           let slug = base;
           for (let i = 2; await tx.event.findFirst({ where: { slug }, select: { id: true } }); i++)
@@ -155821,6 +156030,8 @@ var require_events_controller = __commonJS({
             brandColor: input.brandColor ?? "#5b3fd6",
             remindAttendees: input.remindAttendees ?? true,
             status: "draft",
+            recordingPackageId: input.recordingPackageId ?? null,
+            recordingReview: input.recordingReview ?? false,
             createdById: (0, context_1.auth)().userId
           } });
           await this.db.audit(tx, { workspaceId: ws, entity: "event", entityId: e.id, action: "event.created", newValue: { title: e.title, startsAt: e.startsAt, pricePaise: e.pricePaise } });
@@ -155846,7 +156057,12 @@ var require_events_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "GATEWAY_OFF", message: "Connect Razorpay (Integrations \u2192 Razorpay) before opening a paid event" });
           if (e.status === "cancelled" && status !== "cancelled")
             throw new exceptions_12.BadRequestException({ code: "EVENT_CANCELLED", message: "A cancelled event cannot be reopened; make a new one" });
+          const course = input.recordingPackageId === void 0 ? e.recordingPackageId : input.recordingPackageId;
+          if (input.recordingPackageId || input.joinUrl && course)
+            await this.checkRecording(tx, e.workspaceId, course, input.joinUrl === void 0 ? e.joinUrl : input.joinUrl);
           const data = {
+            recordingPackageId: input.recordingPackageId,
+            recordingReview: input.recordingReview,
             title: input.title,
             kind: input.kind,
             mode: input.mode,
@@ -156048,6 +156264,8 @@ var require_events_controller = __commonJS({
           brandColor: e.brandColor,
           state,
           message: state === "open" ? null : shared_1.REGISTRATION_MESSAGES[state],
+          recorded: e.mode === "online" && !!e.recordingPackageId,
+          // people are told before they join
           seatsLeft: e.capacity === null ? null : Math.max(0, e.capacity - taken)
         };
       }
@@ -156210,6 +156428,326 @@ var require_events_controller = __commonJS({
       }
     };
     exports2.EventReminders = EventReminders;
+  }
+});
+
+// apps/api/dist/modules/recordings/zoom.js
+var require_zoom = __commonJS({
+  "apps/api/dist/modules/recordings/zoom.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ZoomError = void 0;
+    exports2.verifyZoom = verifyZoom;
+    exports2.answerZoomCheck = answerZoomCheck;
+    exports2.zoomFileUrl = zoomFileUrl;
+    exports2.zoomToken = zoomToken;
+    exports2.meetingFiles = meetingFiles;
+    exports2.recentMeetings = recentMeetings;
+    var crypto_12 = require("crypto");
+    var shared_1 = require_dist();
+    var env_12 = require_env();
+    var ssrf_1 = require_ssrf();
+    var standin = () => (0, env_12.isDevMode)() ? process.env.ZOOM_STANDIN_URL?.replace(/\/$/, "") : void 0;
+    var MAX_AGE_SEC = 3 * 3600;
+    var hmac = (secret, text) => (0, crypto_12.createHmac)("sha256", secret).update(text).digest("hex");
+    function verifyZoom(cfg, raw, time, signature) {
+      const secret = cfg.values.webhookSecret;
+      if (!secret || !raw || !signature || !/^\d{9,13}$/.test(time ?? ""))
+        return false;
+      const at = Number(time) > 1e11 ? Number(time) / 1e3 : Number(time);
+      if (Math.abs(Date.now() / 1e3 - at) > MAX_AGE_SEC)
+        return false;
+      const want = Buffer.from(`v0=${hmac(secret, Buffer.concat([Buffer.from(`v0:${time}:`), raw]))}`);
+      const got = Buffer.from(signature);
+      return want.length === got.length && (0, crypto_12.timingSafeEqual)(want, got);
+    }
+    function answerZoomCheck(cfg, plainToken) {
+      if (!cfg.values.webhookSecret || !plainToken || !/^[A-Za-z0-9_-]{6,128}$/.test(plainToken))
+        return null;
+      return { plainToken, encryptedToken: hmac(cfg.values.webhookSecret, plainToken) };
+    }
+    function zoomFileUrl(url) {
+      try {
+        const u = new URL(url);
+        const s = standin();
+        return u.protocol === "https:" && (0, shared_1.isZoomHost)(u.hostname) || !!s && u.origin === new URL(s).origin;
+      } catch {
+        return false;
+      }
+    }
+    var ZoomError = class extends Error {
+      status;
+      constructor(message, status = 0) {
+        super(message);
+        this.status = status;
+      }
+    };
+    exports2.ZoomError = ZoomError;
+    async function readJson(res, what) {
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok)
+        throw new ZoomError(`${what}: ${(body.message ?? body.reason ?? `HTTP ${res.status}`).slice(0, 300)}`, res.status);
+      return body;
+    }
+    async function zoomToken(cfg) {
+      const url = `${standin() ?? "https://zoom.us"}/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(cfg.values.accountId ?? "")}`;
+      const res = await (0, ssrf_1.publicFetch)(url, { method: "POST", signal: AbortSignal.timeout(15e3), headers: { Authorization: `Basic ${Buffer.from(`${cfg.values.apiKey}:${cfg.values.apiSecret}`).toString("base64")}` } }).catch((e) => {
+        throw new ZoomError(`Zoom could not be reached: ${e instanceof Error ? e.message : e}`);
+      });
+      const out = await readJson(res, "Zoom did not accept the account ID, client ID or client secret");
+      if (!out.access_token)
+        throw new ZoomError("Zoom did not give an access token");
+      return out.access_token;
+    }
+    async function zoomGet(token, path) {
+      const res = await (0, ssrf_1.publicFetch)(`${standin() ?? "https://api.zoom.us"}/v2${path}`, { signal: AbortSignal.timeout(2e4), headers: { Authorization: `Bearer ${token}` } }).catch((e) => {
+        throw new ZoomError(`Zoom could not be reached: ${e instanceof Error ? e.message : e}`);
+      });
+      return readJson(res, "Zoom refused this");
+    }
+    async function meetingFiles(cfg, uuid) {
+      const token = await zoomToken(cfg);
+      const m = await zoomGet(token, `/meetings/${encodeURIComponent(encodeURIComponent(uuid))}/recordings?include_fields=download_access_token&ttl=86400`);
+      return { files: m.recording_files ?? [], token: m.download_access_token ?? token };
+    }
+    async function recentMeetings(cfg) {
+      const token = await zoomToken(cfg);
+      const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+      const query = `from=${day(Date.now() - 29 * 864e5)}&to=${day(Date.now() + 864e5)}&page_size=100`;
+      const all = async (path) => {
+        const out = [];
+        let next = "";
+        for (let page = 0; page < 10; page++) {
+          const r = await zoomGet(token, `${path}?${query}${next ? `&next_page_token=${encodeURIComponent(next)}` : ""}`);
+          out.push(...r.meetings ?? []);
+          if (!r.next_page_token)
+            break;
+          next = r.next_page_token;
+        }
+        return out;
+      };
+      return all("/accounts/me/recordings").catch((e) => {
+        if (e instanceof ZoomError && e.status >= 400 && e.status < 500)
+          return all("/users/me/recordings");
+        throw e;
+      });
+    }
+  }
+});
+
+// apps/api/dist/modules/recordings/recordings.controller.js
+var require_recordings_controller = __commonJS({
+  "apps/api/dist/modules/recordings/recordings.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.RecordingsRoutes = exports2.RecordingsController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var storage_1 = require_storage();
+    var integration_runtime_1 = require_integration_runtime();
+    var recording_core_1 = require_recording_core();
+    var zoom_1 = require_zoom();
+    var MANAGE = "events.manage";
+    var RoomInput = zod_1.z.object({ meeting: zod_1.z.string().trim().min(9).max(500), name: zod_1.z.string().trim().min(2).max(120), packageId: zod_1.z.string().uuid(), review: zod_1.z.boolean().default(false) });
+    var Assign = zod_1.z.object({ packageId: zod_1.z.string().uuid(), review: zod_1.z.boolean().default(true) });
+    var Publish = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(160).optional() });
+    var RecordingsController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      ws() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return ws;
+      }
+      /** Recordings without a course can be any meeting of the company, so only people who manage integrations see them. */
+      seesAll() {
+        return !!(0, context_1.auth)().permissions["integrations.manage"];
+      }
+      async find(tx, id) {
+        const r = await tx.classRecording.findUnique({ where: { id } });
+        const mine = r && (r.workspaceId === this.ws() || r.workspaceId === null && this.seesAll());
+        if (!mine)
+          throw new exceptions_12.NotFoundException({ code: "RECORDING_NOT_FOUND", message: "Recording not found" });
+        return r;
+      }
+      async course(tx, packageId) {
+        const c = await (0, recording_core_1.courseOf)(tx, packageId, this.ws());
+        if (!c)
+          throw new exceptions_12.BadRequestException({ code: "PACKAGE_NOT_FOUND", message: "That course is not in this business line" });
+        return c;
+      }
+      wrong(message) {
+        return new exceptions_12.BadRequestException({ code: "NOT_POSSIBLE_NOW", message });
+      }
+      view(r) {
+        return {
+          id: r.id,
+          title: r.title,
+          topic: r.topic,
+          meeting: (0, shared_1.meetingIdText)(r.meetingId),
+          status: r.status,
+          packageId: r.packageId,
+          eventId: r.eventId,
+          videoId: r.status === "ready" || r.status === "review" ? r.videoId : null,
+          startedAt: r.startedAt,
+          durationSec: r.durationSec,
+          percent: r.status === "copying" && r.fileBytes ? Math.min(99, Math.floor(Number(r.copiedBytes) / Number(r.fileBytes) * 100)) : null,
+          error: r.error,
+          nextAttemptAt: r.status === "waiting" && r.attempts ? r.nextAttemptAt : null
+        };
+      }
+      list() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.classRecording.findMany({ where: { OR: [{ workspaceId: ws }, ...this.seesAll() ? [{ workspaceId: null }] : []] }, orderBy: { startedAt: "desc" }, take: 200 });
+          const rooms = await tx.recordingRoom.findMany({ where: { workspaceId: ws }, orderBy: { name: "asc" } });
+          const courses = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: "none" } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+          return { connected: !!await (0, recording_core_1.zoomConfig)(tx), rows: rows.map((r) => this.view(r)), rooms: rooms.map((r) => ({ id: r.id, meeting: (0, shared_1.meetingIdText)(r.meetingId), name: r.name, packageId: r.packageId, review: r.review })), courses };
+        });
+      }
+      meetingId(text) {
+        const id = (0, shared_1.zoomMeetingId)(text);
+        if (!id)
+          throw new exceptions_12.BadRequestException({ code: "NO_MEETING_NUMBER", message: "Paste a Zoom join link with a meeting number in it, or type the meeting number" });
+        return id;
+      }
+      addRoom(body) {
+        const input = (0, errors_12.parse)(RoomInput, body);
+        const meetingId = this.meetingId(input.meeting);
+        return this.db.tenant(async (tx) => {
+          const c = await this.course(tx, input.packageId);
+          if (await tx.recordingRoom.findUnique({ where: { tenantId_meetingId: { tenantId: (0, context_1.tenantId)(), meetingId } }, select: { id: true } }))
+            throw new exceptions_12.BadRequestException({ code: "MEETING_TAKEN", message: "This Zoom meeting already goes into a course" });
+          const r = await tx.recordingRoom.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: this.ws(), packageId: c.id, meetingId, name: input.name, review: input.review, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "recording_room", entityId: r.id, action: "recording_room.created", newValue: { name: r.name, course: c.name, meetingId } });
+          return { id: r.id };
+        });
+      }
+      async room(tx, id) {
+        const r = await tx.recordingRoom.findUnique({ where: { id } });
+        if (!r || r.workspaceId !== this.ws())
+          throw new exceptions_12.NotFoundException({ code: "ROOM_NOT_FOUND", message: "This Zoom meeting is not set up" });
+        return r;
+      }
+      editRoom(id, body) {
+        const input = (0, errors_12.parsePatch)(RoomInput.omit({ meeting: true }).partial(), body);
+        return this.db.tenant(async (tx) => {
+          const old = await this.room(tx, id);
+          if (input.packageId)
+            await this.course(tx, input.packageId);
+          const r = await tx.recordingRoom.update({ where: { id }, data: input });
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "recording_room", entityId: id, action: "recording_room.updated", oldValue: { name: old.name, packageId: old.packageId, review: old.review }, newValue: { name: r.name, packageId: r.packageId, review: r.review } });
+          return { ok: true };
+        });
+      }
+      removeRoom(id) {
+        return this.db.tenant(async (tx) => {
+          const r = await this.room(tx, id);
+          await tx.recordingRoom.delete({ where: { id } });
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "recording_room", entityId: id, action: "recording_room.removed", oldValue: { name: r.name, meetingId: r.meetingId } });
+          return { ok: true };
+        });
+      }
+      /** Puts a recording without a course, left out or failed, into a course. */
+      assign(id, body) {
+        const input = (0, errors_12.parse)(Assign, body);
+        return this.db.tenant(async (tx) => {
+          const r = await this.find(tx, id);
+          if (!["unmatched", "skipped", "failed"].includes(r.status))
+            throw this.wrong("This recording already goes into a course");
+          const c = await this.course(tx, input.packageId);
+          const done = await tx.classRecording.updateMany({ where: { id, status: r.status }, data: { workspaceId: this.ws(), packageId: c.id, review: input.review, ownerId: (0, context_1.auth)().userId, status: "waiting", attempts: 0, nextAttemptAt: /* @__PURE__ */ new Date(), error: null } });
+          if (!done.count)
+            throw this.wrong("This recording has just changed. Open the page again.");
+          await this.db.audit(tx, { workspaceId: this.ws(), entity: "class_recording", entityId: id, action: "class_recording.assigned", newValue: { title: r.title, course: c.name } });
+          return { ok: true };
+        });
+      }
+      /** Staff have watched it: students may see it now. */
+      publish(id, body) {
+        const input = (0, errors_12.parse)(Publish, body ?? {});
+        return this.db.tenant(async (tx) => {
+          const r = await this.find(tx, id);
+          const done = await tx.classRecording.updateMany({ where: { id, status: "review" }, data: { status: "ready", ...input.title ? { title: input.title } : {} } });
+          if (!done.count)
+            throw this.wrong("This recording is not waiting for a check");
+          await tx.classVideo.updateMany({ where: { id: r.videoId, uploadStatus: "review" }, data: { uploadStatus: "ready", ...input.title ? { title: input.title } : {} } });
+          await (0, recording_core_1.addAsLesson)(tx, { id: r.videoId, packageId: r.packageId, title: input.title ?? r.title });
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "class_video", entityId: r.videoId, action: "class_video.approved", newValue: { title: input.title ?? r.title } });
+          return { ok: true };
+        });
+      }
+      /** Not for students: a copy waiting for a check is removed from the course (the recording on Zoom stays). */
+      async skip(id) {
+        const gone = await this.db.tenant(async (tx) => {
+          const r = await this.find(tx, id);
+          if (r.status === "ready")
+            throw this.wrong("This recording is already in the course. Archive the video instead.");
+          if (r.status === "skipped")
+            return null;
+          const done = await tx.classRecording.updateMany({ where: { id, status: r.status }, data: { status: "skipped", error: null, videoId: null, copiedBytes: 0 } });
+          if (!done.count)
+            throw this.wrong("This recording has just changed. Open the page again.");
+          if (r.status === "review")
+            await tx.classVideo.updateMany({ where: { id: r.videoId, uploadStatus: "review" }, data: { isArchived: true, uploadStatus: "none", fileKey: null } });
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "class_recording", entityId: id, action: "class_recording.left_out", newValue: { title: r.title } });
+          return r.videoId ? (0, recording_core_1.videoKey)(r.tenantId, r.videoId) : null;
+        });
+        if (gone) {
+          await storage_1.storage.dropPart(gone);
+          await storage_1.storage.remove(gone);
+        }
+        return { ok: true };
+      }
+      retry(id) {
+        return this.db.tenant(async (tx) => {
+          const r = await this.find(tx, id);
+          const done = await tx.classRecording.updateMany({ where: { id, packageId: { not: null }, OR: [{ status: "failed" }, { status: "waiting" }] }, data: { status: "waiting", attempts: 0, nextAttemptAt: /* @__PURE__ */ new Date(), error: null } });
+          if (!done.count)
+            throw this.wrong("Only a recording that could not be copied can be tried again");
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "class_recording", entityId: id, action: "class_recording.retried", newValue: { title: r.title } });
+          return { ok: true };
+        });
+      }
+      /** Looks on Zoom for the last 30 days, for classes whose message never arrived (or that were before the set-up). */
+      async sync() {
+        this.ws();
+        (0, integration_runtime_1.rateLimit)(`zoom-sync:${(0, context_1.tenantId)()}`, 4);
+        const cfg = await this.db.tenant(recording_core_1.zoomConfig);
+        if (!cfg)
+          throw new exceptions_12.BadRequestException({ code: "ZOOM_OFF", message: "Connect Zoom first (Integrations \u2192 Zoom)" });
+        const meetings = await (0, zoom_1.recentMeetings)(cfg).catch((e) => {
+          throw new exceptions_12.HttpException({ code: "ZOOM_REFUSED", message: e instanceof Error ? e.message : "Zoom could not be reached" }, 502);
+        });
+        let added = 0, matched = 0;
+        for (const m of meetings) {
+          const r = await this.db.tenant((tx) => (0, recording_core_1.noteMeeting)(tx, m, null));
+          added += r.added;
+          matched += r.matched;
+        }
+        return { matched, unmatched: this.seesAll() ? added - matched : 0 };
+      }
+    };
+    exports2.RecordingsController = RecordingsController;
+    exports2.RecordingsRoutes = (0, router_12.controller)({ prefix: "api/v1/recordings", feature: "module.events", create: (get) => new RecordingsController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { perm: MANAGE }, () => c.list());
+      r.post("sync", { perm: MANAGE, status: 200 }, () => c.sync());
+      r.post("rooms", { perm: MANAGE }, (req) => c.addRoom(req.body));
+      r.patch("rooms/:id", { perm: MANAGE }, (req) => c.editRoom((0, router_12.param)(req, "id"), req.body));
+      r.delete("rooms/:id", { perm: MANAGE }, (req) => c.removeRoom((0, router_12.param)(req, "id")));
+      r.post(":id/assign", { perm: MANAGE, status: 200 }, (req) => c.assign((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/publish", { perm: MANAGE, status: 200 }, (req) => c.publish((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/skip", { perm: MANAGE, status: 200 }, (req) => c.skip((0, router_12.param)(req, "id")));
+      r.post(":id/retry", { perm: MANAGE, status: 200 }, (req) => c.retry((0, router_12.param)(req, "id")));
+    });
   }
 });
 
@@ -157172,7 +157710,7 @@ var require_videos_controller = __commonJS({
     var n = (v) => Number(v);
     function playable(v, org, viewer) {
       if (v.source === "upload") {
-        if (v.uploadStatus !== "ready" || !v.fileKey)
+        if (!(v.uploadStatus === "ready" || v.uploadStatus === "review" && viewer.startsWith("staff:")) || !v.fileKey)
           throw new exceptions_12.BadRequestException({ code: "VIDEO_NOT_READY", message: "This video is still being uploaded" });
         return { kind: "file", src: `${(0, providers_1.apiBase)()}/media/v1/${org}/videos/${v.id}?p=${(0, video_files_1.streamPermit)(v.tenantId, v.id, viewer)}` };
       }
@@ -157330,7 +157868,7 @@ var require_videos_controller = __commonJS({
         const v = await this.db.tenant((tx) => this.find(tx, id));
         if (v.source !== "upload")
           throw new exceptions_12.BadRequestException({ code: "NOT_UPLOAD", message: "This video plays from a link" });
-        if (v.uploadStatus === "ready")
+        if (v.uploadStatus === "ready" || v.uploadStatus === "review")
           return { status: "ready", received: n(v.fileBytes) };
         const chunk = await readBody(req, end - start + 1);
         if (chunk.length !== end - start + 1)
@@ -157394,7 +157932,7 @@ var require_videos_controller = __commonJS({
           const viewer = (0, video_files_1.checkPermit)(t.id, id, permit);
           const v = await this.db.tenant(async (tx) => {
             const v2 = await tx.classVideo.findUnique({ where: { id } });
-            if (!v2 || v2.uploadStatus !== "ready" || !v2.fileKey)
+            if (!v2 || !(v2.uploadStatus === "ready" || v2.uploadStatus === "review" && viewer.startsWith("staff:")) || !v2.fileKey)
               throw new exceptions_12.NotFoundException({ code: "VIDEO_NOT_FOUND", message: "Video not found" });
             if (!viewer.startsWith("staff:"))
               await customerVideo(tx, viewer, id);
@@ -160640,6 +161178,8 @@ var require_public_controller = __commonJS({
     var consent_1 = require_consent();
     var ab_1 = require_ab();
     var router_12 = require_router2();
+    var recording_core_1 = require_recording_core();
+    var zoom_1 = require_zoom();
     var CATALOGUE_NAMES = {};
     var registerIntegrationNames = (names) => Object.assign(CATALOGUE_NAMES, names);
     exports2.registerIntegrationNames = registerIntegrationNames;
@@ -160692,6 +161232,23 @@ var require_public_controller = __commonJS({
             const out = await this.razorpay.receive(body);
             await this.db.tenant((tx) => tx.integrationConnection.update({ where: { id: conn.id }, data: { lastEventAt: /* @__PURE__ */ new Date() } }));
             return out;
+          }
+          if (key === "zoom") {
+            const e = body ?? {};
+            if (e.event === "endpoint.url_validation") {
+              const answer = (0, zoom_1.answerZoomCheck)(cfg, e.payload?.plainToken);
+              if (!answer)
+                throw new exceptions_12.BadRequestException({ code: "BAD_TOKEN", message: "This check cannot be answered" });
+              return answer;
+            }
+            if (!(0, zoom_1.verifyZoom)(cfg, req.rawBody, headers["x-zm-request-timestamp"], headers["x-zm-signature"]))
+              throw new exceptions_12.UnauthorizedException({ code: "BAD_SIGNATURE", message: "Signature does not match" });
+            return this.db.tenant(async (tx) => {
+              await tx.integrationConnection.update({ where: { id: conn.id }, data: { lastEventAt: /* @__PURE__ */ new Date() } });
+              if (e.event !== "recording.completed" || !e.payload?.object)
+                return { ok: true, ignored: true };
+              return { ok: true, ...await (0, recording_core_1.noteMeeting)(tx, e.payload.object, e.download_token?.slice(0, 4e3) ?? null) };
+            });
           }
           const records = this.intake.records(body);
           if (key === "sms_dlt")
@@ -161099,7 +161656,7 @@ var require_integrations_controller = __commonJS({
       pabbly: { name: "Pabbly Connect", description: "Automations with other apps", category: "AI & automation", phase: "Phase 2" },
       // Productivity
       google_meet: { name: "Google Meet & Calendar", description: "Meeting links and calendar sync on tasks", category: "Productivity", phase: "Phase 2" },
-      zoom: { name: "Zoom", description: "Meeting links, webinars and class recordings", category: "Productivity", phase: "Phase 5" },
+      zoom: { name: "Zoom", description: "Class recordings go into the course by themselves", category: "Productivity", phase: "Phase 5" },
       ms_teams: { name: "Microsoft Teams & Outlook", description: "Meeting links and calendar sync", category: "Productivity", phase: "Phase 5" },
       calendly: { name: "Calendly", description: "Booked meetings become leads and follow-ups", category: "Productivity", phase: "Phase 2" },
       google_drive: { name: "Google Drive", description: "Attach and store documents on leads and customers", category: "Productivity", phase: "Phase 5" },
@@ -161123,7 +161680,7 @@ var require_integrations_controller = __commonJS({
       kylas: { name: "Kylas", description: "Import leads, deals and call history", category: "Other CRMs", phase: "Phase 5" }
     };
     exports2.INTEGRATION_KEYS = Object.keys(CATALOGUE);
-    exports2.LIVE_NOW = /* @__PURE__ */ new Set(["razorpay", "acres99", "magicbricks", "housing", "sulekha", "facebook_leads", "website_api", "google_sheets", "indiamart", "justdial", "google_forms", "google_ads", "wordpress", "shopify", "woocommerce", "calendly", "zapier", "make", "n8n", "pabbly", "callerdesk", "exotel", "knowlarity", "twilio", "whatsapp", "sms_dlt"]);
+    exports2.LIVE_NOW = /* @__PURE__ */ new Set(["razorpay", "acres99", "magicbricks", "housing", "sulekha", "facebook_leads", "website_api", "google_sheets", "indiamart", "justdial", "google_forms", "google_ads", "wordpress", "shopify", "woocommerce", "calendly", "zapier", "make", "n8n", "pabbly", "callerdesk", "exotel", "knowlarity", "twilio", "whatsapp", "sms_dlt", "zoom"]);
     for (const k of exports2.LIVE_NOW)
       CATALOGUE[k].phase = "Live";
     (0, calling_service_1.registerCallProviders)(Object.entries(CATALOGUE).filter(([, c]) => c.category === "Calling").map(([k]) => k));
@@ -178289,6 +178846,7 @@ var require_routes = __commonJS({
     var memberships_controller_1 = require_memberships_controller();
     var checkout_controller_1 = require_checkout_controller();
     var events_controller_1 = require_events_controller();
+    var recordings_controller_1 = require_recordings_controller();
     var courses_controller_1 = require_courses_controller();
     var assessments_controller_1 = require_assessments_controller();
     var videos_controller_1 = require_videos_controller();
@@ -178453,6 +179011,7 @@ var require_routes = __commonJS({
       certificates_controller_1.PublicCertificatesRoutes,
       field_controller_1.FieldRoutes,
       videos_controller_1.VideosRoutes,
+      recordings_controller_1.RecordingsRoutes,
       courses_controller_1.CoursesRoutes,
       assessments_controller_1.AssessmentsRoutes,
       batches_controller_1.BatchesRoutes,
@@ -179008,6 +179567,243 @@ var require_agent_runner = __commonJS({
   }
 });
 
+// apps/api/dist/modules/recordings/recording-copier.js
+var require_recording_copier = __commonJS({
+  "apps/api/dist/modules/recordings/recording-copier.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.RecordingCopier = void 0;
+    var crypto_12 = require("crypto");
+    var shared_1 = require_dist();
+    var logger_12 = require_logger();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var ssrf_1 = require_ssrf();
+    var storage_1 = require_storage();
+    var recording_core_1 = require_recording_core();
+    var zoom_1 = require_zoom();
+    var PIECE = 4 * 1024 * 1024;
+    var STALE_MS = 5 * 6e4;
+    var SPARE_BYTES = 1024 * 1024 * 1024;
+    var KEEP_UNMATCHED_DAYS = 30;
+    var Final = class extends Error {
+    };
+    var RecordingCopier = class {
+      db;
+      log = new logger_12.Logger("Recordings");
+      timer = null;
+      busy = false;
+      lastCleanup = 0;
+      constructor(db) {
+        this.db = db;
+      }
+      onModuleInit() {
+        if (process.env.RECORDINGS_DISABLED === "true")
+          return;
+        this.timer = setInterval(() => {
+          this.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
+        }, Number(process.env.RECORDING_TICK_MS ?? 15e3));
+      }
+      onModuleDestroy() {
+        if (this.timer)
+          clearInterval(this.timer);
+      }
+      async run() {
+        if (this.busy)
+          return;
+        this.busy = true;
+        try {
+          const p = this.db.platform;
+          for (let n = 0; n < 20; n++) {
+            const stale = new Date(Date.now() - STALE_MS);
+            const due = await p.classRecording.findFirst({ where: { OR: [{ status: "waiting", nextAttemptAt: { lte: /* @__PURE__ */ new Date() } }, { status: "copying", heartbeatAt: { lt: stale } }] }, orderBy: { nextAttemptAt: "asc" } });
+            if (!due)
+              break;
+            const got = await p.classRecording.updateMany({ where: { id: due.id, OR: [{ status: "waiting" }, { status: "copying", heartbeatAt: { lt: stale } }] }, data: { status: "copying", heartbeatAt: /* @__PURE__ */ new Date(), attempts: { increment: 1 }, error: null, videoId: due.videoId ?? (0, crypto_12.randomUUID)() } });
+            if (!got.count)
+              continue;
+            const t = await p.tenant.findUnique({ where: { id: due.tenantId } });
+            if (!t || !shared_1.LIVE_TENANT_STATUSES.includes(t.status)) {
+              await p.classRecording.update({ where: { id: due.id }, data: { status: "waiting", nextAttemptAt: new Date(Date.now() + 864e5) } });
+              continue;
+            }
+            await context_1.contextStore.run({ traceId: `recording-${due.id}`, ip: null, tenant: { id: t.id, slug: t.slug, name: t.name, status: t.status } }, () => this.copy(due.id));
+          }
+          if (Date.now() - this.lastCleanup > 36e5) {
+            this.lastCleanup = Date.now();
+            await p.classRecording.deleteMany({ where: { status: "unmatched", createdAt: { lt: new Date(Date.now() - KEEP_UNMATCHED_DAYS * 864e5) } } });
+          }
+        } finally {
+          this.busy = false;
+        }
+      }
+      async copy(id) {
+        const { row, cfg, on } = await this.db.tenant(async (tx) => ({ row: await tx.classRecording.findUniqueOrThrow({ where: { id } }), cfg: await (0, recording_core_1.zoomConfig)(tx), on: (await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.events") }));
+        const key = (0, recording_core_1.videoKey)(row.tenantId, row.videoId);
+        try {
+          if (!on)
+            throw new Final("Events and class videos are not in this licence");
+          if (!cfg)
+            throw new Final("Zoom is switched off in Integrations");
+          await this.download(row, cfg, key);
+          await this.finish(row, key);
+        } catch (e) {
+          const text = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+          const full = /ENOSPC|EDQUOT/.test(text);
+          await this.failed(row, full ? "The server has no space left for this video" : text, e instanceof Final);
+          if (e instanceof Final)
+            await storage_1.storage.dropPart(key);
+        }
+      }
+      /** The address and a token that works now; asks Zoom again once the first token is too old. */
+      async source(row, cfg, fresh) {
+        const have = (0, recording_core_1.readSource)(row.sourceEnc);
+        if (!fresh && have?.token && have.until > Date.now() + 6e4)
+          return have;
+        const m = await (0, zoom_1.meetingFiles)(cfg, row.meetingUuid).catch((e) => {
+          throw e instanceof zoom_1.ZoomError && e.status === 404 ? new Final("This recording is no longer on Zoom") : e;
+        });
+        const part = (0, shared_1.recordingParts)(row.meetingUuid, m.files).find((x) => x.externalId === row.externalId);
+        if (!part)
+          throw new Final("This recording is no longer on Zoom");
+        const s = { url: part.url, token: m.token, until: Date.now() + 50 * 6e4 };
+        await this.db.tenant((tx) => tx.classRecording.update({ where: { id: row.id }, data: { sourceEnc: (0, recording_core_1.sealSource)(s), fileBytes: part.bytes } }));
+        return s;
+      }
+      async download(row, cfg, key) {
+        if (await storage_1.storage.chunkedSize(key).catch(() => 0))
+          return;
+        const tooBig = () => new Final("The recording is larger than 2 GB. Download it from Zoom, make it smaller and add it by hand.");
+        if (Number(row.fileBytes) > shared_1.MAX_VIDEO_BYTES)
+          throw tooBig();
+        const free = await storage_1.storage.freeBytes();
+        if (free !== null && free < Number(row.fileBytes) * 2 + SPARE_BYTES)
+          throw new Error("The server has no space left for this video");
+        const stop = new AbortController();
+        let watchdog;
+        const alive = () => {
+          clearTimeout(watchdog);
+          watchdog = setTimeout(() => stop.abort(new Error("Zoom stopped sending")), 6e4);
+        };
+        try {
+          let at = await storage_1.storage.partSize(key);
+          const open = async (fresh) => {
+            const s = await this.source(row, cfg, fresh);
+            if (!(0, zoom_1.zoomFileUrl)(s.url))
+              throw new Final("The file address is not a Zoom address");
+            alive();
+            return (0, ssrf_1.publicFetch)(s.url, { signal: stop.signal, headers: { Authorization: `Bearer ${s.token}`, ...at ? { Range: `bytes=${at}-` } : {} } });
+          };
+          let res = await open(false);
+          if (res.status === 401 || res.status === 403) {
+            await res.body?.cancel().catch(() => void 0);
+            res = await open(true);
+          }
+          if (res.status === 404 || res.status === 410)
+            throw new Final("This recording is no longer on Zoom");
+          if (res.status === 416) {
+            await storage_1.storage.dropPart(key);
+            throw new Error("The copy starts again from the beginning");
+          }
+          if (!res.ok || !res.body)
+            throw new Error(`Zoom answered HTTP ${res.status}`);
+          if (at && res.status !== 206) {
+            await storage_1.storage.dropPart(key);
+            at = 0;
+          }
+          const length = Number(res.headers.get("content-length")) || 0;
+          const total = length ? at + length : 0;
+          if (total > shared_1.MAX_VIDEO_BYTES)
+            throw tooBig();
+          let wait = [], size = 0, told = Date.now();
+          const save = async () => {
+            if (!size)
+              return;
+            const piece = Buffer.concat(wait);
+            if (at === 0 && piece.subarray(4, 8).toString("latin1") !== "ftyp")
+              throw new Error("Zoom did not send a video file");
+            const now = await storage_1.storage.appendPart(key, at, piece);
+            if (now !== at + piece.length)
+              throw new Error("The copy was interrupted");
+            at = now;
+            wait = [];
+            size = 0;
+            if (Date.now() - told > 3e3) {
+              told = Date.now();
+              const still = await this.db.tenant((tx) => tx.classRecording.updateMany({ where: { id: row.id, status: "copying" }, data: { copiedBytes: at, heartbeatAt: /* @__PURE__ */ new Date() } }));
+              if (!still.count)
+                throw new Final("Left out while it was being copied");
+            }
+          };
+          for await (const chunk of res.body) {
+            alive();
+            wait.push(chunk);
+            size += chunk.length;
+            if (at + size > shared_1.MAX_VIDEO_BYTES)
+              throw tooBig();
+            if (size >= PIECE)
+              await save();
+          }
+          await save();
+          if (!at || total && at !== total)
+            throw new Error("The connection to Zoom was cut off");
+          clearTimeout(watchdog);
+          await storage_1.storage.finishPartChunked(key);
+        } finally {
+          clearTimeout(watchdog);
+        }
+      }
+      /** The copy is complete: the class video appears in the course, or waits for a check. */
+      async finish(row, key) {
+        const bytes = await storage_1.storage.chunkedSize(key);
+        const kept = await this.db.tenant(async (tx) => {
+          const status = row.review ? "review" : "ready";
+          const mine = await tx.classRecording.updateMany({ where: { id: row.id, status: "copying" }, data: { status, copiedBytes: bytes, fileBytes: bytes, sourceEnc: null, error: null, doneAt: /* @__PURE__ */ new Date() } });
+          if (!mine.count)
+            return false;
+          const last = await tx.classVideo.aggregate({ where: { packageId: row.packageId, isArchived: false }, _max: { position: true } });
+          await tx.classVideo.create({ data: {
+            id: row.videoId,
+            tenantId: row.tenantId,
+            workspaceId: row.workspaceId,
+            packageId: row.packageId,
+            eventId: row.eventId,
+            title: row.title,
+            source: "upload",
+            uploadStatus: status,
+            fileKey: key,
+            fileBytes: bytes,
+            fileTotal: bytes,
+            mimeType: "video/mp4",
+            durationSec: row.durationSec || null,
+            position: (last._max.position ?? -1) + 1,
+            createdById: row.ownerId
+          } });
+          if (!row.review)
+            await (0, recording_core_1.addAsLesson)(tx, { id: row.videoId, packageId: row.packageId, title: row.title });
+          const course = await tx.package.findUniqueOrThrow({ where: { id: row.packageId }, select: { name: true } });
+          await this.db.audit(tx, { workspaceId: row.workspaceId, entity: "class_video", entityId: row.videoId, action: "class_video.recorded", newValue: { title: row.title, course: course.name, bytes, review: row.review } });
+          if (row.ownerId)
+            await (0, notify_1.notify)(tx, [row.ownerId], { type: "assignment", title: row.review ? `Check a class recording: ${row.title}` : `Class recording added: ${row.title}`, body: row.review ? `Students of ${course.name} see it after you approve it.` : `Students of ${course.name} can watch it now.`, link: "/app/videos?tab=recordings" });
+          return true;
+        });
+        if (!kept)
+          await storage_1.storage.remove(key);
+      }
+      async failed(row, error, final) {
+        const next = final ? null : (0, shared_1.retryAt)(row.attempts);
+        await this.db.tenant(async (tx) => {
+          const mine = await tx.classRecording.updateMany({ where: { id: row.id, status: "copying" }, data: { status: next ? "waiting" : "failed", error, ...next ? { nextAttemptAt: next } : {} } });
+          if (mine.count && !next && row.ownerId)
+            await (0, notify_1.notify)(tx, [row.ownerId], { type: "assignment", title: `Class recording not added: ${row.title}`, body: error, link: "/app/videos?tab=recordings" });
+        });
+      }
+    };
+    exports2.RecordingCopier = RecordingCopier;
+  }
+});
+
 // apps/api/dist/modules/courses/course-reminders.js
 var require_course_reminders = __commonJS({
   "apps/api/dist/modules/courses/course-reminders.js"(exports2) {
@@ -179106,6 +179902,7 @@ var require_services2 = __commonJS({
     var hr_controller_1 = require_hr_controller();
     var site_domains_1 = require_site_domains();
     var business_controller_1 = require_business_controller();
+    var recording_copier_1 = require_recording_copier();
     var integration_runtime_1 = require_integration_runtime();
     var campaign_sender_1 = require_campaign_sender();
     var messaging_service_1 = require_messaging_service();
@@ -179126,6 +179923,7 @@ var require_services2 = __commonJS({
       c.provide(mailer_1.Mailer, (get) => new mailer_1.Mailer(get(db_service_12.DbService)));
       c.provide(integration_runtime_1.IntakeService, (get) => new integration_runtime_1.IntakeService(get(db_service_12.DbService)));
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
+      c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
       c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
