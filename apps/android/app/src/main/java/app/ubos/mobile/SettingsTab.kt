@@ -50,6 +50,7 @@ class SettingsTab(a: MainActivity) : Tab(a) {
         lines += line(R.drawable.ic_lock, "Phone permissions", if (a.allAllowed()) if (sells) "Calling, call log, recordings and notifications are allowed" else "Notifications are allowed" else "Something is not allowed yet. Tap to fix it.", if (a.allAllowed()) null else Ui.bad) {
             if (a.allAllowed()) a.toast("Everything is allowed.") else a.allowCalling()
         }
+        if (sells) lines += line(R.drawable.ic_mic, "Call recordings", if (s.recFolder.isEmpty()) "Choose the folder, or sync by hand" else "Folder: " + Recordings.folderName(android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(s.recFolder)))) { a.startActivity(Intent(a, RecordingsActivity::class.java)) }
         lines += line(R.drawable.ic_sync, "Sync now", if (s.lastSync > 0) "Last sync: " + Ist.near(s.lastSync, System.currentTimeMillis()) else "Not synced yet") { a.toast("Syncing…"); a.refresh() }
         group(if (sells) "Calling" else "This phone", *lines.toTypedArray())
 

@@ -112,6 +112,41 @@ adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE'); time.sleep(1); tap('Back')
 tap('Leads'); tap('Add a lead'); shot('08-add-lead')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
 
+# Call recordings: a call with a lead and a personal one, both recorded into a folder the app cannot know. Once the
+# folder is chosen the lead's recording must reach UBOS, and nothing of the personal call.
+def press(*texts):
+    """Taps the first of these words, however the phone writes them (its file picker is not ours)."""
+    for _ in range(10):
+        for n in nodes():
+            if n.get('text', '').lower() in texts:
+                a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
+                adb('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2)); time.sleep(2)
+                return
+        time.sleep(1)
+    shot('stuck'); raise SystemExit(f'None of {texts} is on the screen: {[n.get("text") for n in nodes() if n.get("text")]}')
+
+
+def recorded_call(number, name):
+    began = int(time.time() * 1000) - 6000
+    print(adb('shell', 'content', 'insert', '--uri', 'content://call_log/calls', '--bind', f'number:s:{number}', '--bind', 'type:i:2', '--bind', f'date:l:{began}', '--bind', 'duration:i:5', '--bind', 'new:i:0'))
+    adb('shell', f'mkdir -p /sdcard/MyRecorder && dd if=/dev/urandom of=/sdcard/MyRecorder/{name} bs=1000 count=30')
+    time.sleep(8)
+
+
+number = api(f'/api/v1/leads/{lead["id"]}', admin, workspace=vastu)['mobile']
+recorded_call(number, 'clip-1.m4a')
+recorded_call('+919000000001', 'clip-2.m4a')
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2) # the question how the call went
+if find('Home') is None: adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2)
+tap('Calls'); tap('Sync calls and recordings'); shot('08a-recordings')
+tap('Choose folder'); time.sleep(3); shot('08b-choose-folder')
+press('myrecorder'); press('use this folder'); press('allow'); time.sleep(10); shot('08c-recordings-synced')
+made = [c for c in api('/api/v1/calls?limit=500', admin) if c['channel'] == 'sim']
+print([(c['phone'], c['talkSec'], c['recording']) for c in made])
+if [c['recording'] for c in made if c['talkSec'] == 5] != ['ready']: raise SystemExit("The recording of the lead's call did not reach UBOS")
+if any('9000000001' in (c['phone'] or '') for c in made): raise SystemExit('A personal call reached UBOS')
+tap('Back')
+
 # A notification from UBOS while the app is on screen (its own sync brings it: no Firebase here).
 from datetime import datetime, timedelta, timezone
 due = (datetime.now(timezone.utc) + timedelta(hours=5)).strftime('%Y-%m-%dT%H:%M:%SZ')

@@ -1,5 +1,6 @@
 package app.ubos.mobile
 
+import android.content.Intent
 import android.graphics.Color
 import android.view.View
 import android.widget.ImageView
@@ -14,6 +15,7 @@ import app.ubos.mobile.Ui.label
 import app.ubos.mobile.Ui.listCard
 import app.ubos.mobile.Ui.loading
 import app.ubos.mobile.Ui.oneLine
+import app.ubos.mobile.Ui.outline
 import app.ubos.mobile.Ui.pressable
 import app.ubos.mobile.Ui.round
 import app.ubos.mobile.Ui.row
@@ -49,6 +51,7 @@ class CallsTab(a: MainActivity) : Tab(a) {
         val m = a.meta()
         val now = System.currentTimeMillis()
         box.addView(a.segments(kinds, kind) { kind = it; draw() })
+        box.addView(a.gapped(a.outline("Sync calls and recordings", R.drawable.ic_sync) { a.startActivity(Intent(a, RecordingsActivity::class.java)) }, 10))
         fun shown(answered: Boolean) = kind == 0 || (kind == 1) == answered
         val waiting = a.queue.unsynced(100).filter { shown(it.answered) }
         group("Waiting to sync", waiting.map { c -> line(m, c.leadId, m.lead(c.leadId)?.optString("name") ?: c.number, c.direction, Ist.near(c.startedAt, now), c.talkSec, c.answered, c.disposition, null) })

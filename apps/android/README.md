@@ -76,6 +76,14 @@ Only calls whose number belongs to a customer or lead in UBOS leave the phone: m
 dialled from the app, or a number UBOS recognises (`POST /mobile/v1/numbers/match`; the answer is kept on the phone,
 a "not a customer" for 6 hours). Each call lands on that customer's lead (a colleague's lead included) and its
 recording, if the phone's own call recorder saved one, is uploaded and attached. Personal calls are never sent.
+
+Settings → *Call recordings* (also from Calls) holds the recording folder, a button that syncs the calls and recordings of
+the last 7 days by hand, and those calls with the state of their recording; *Add file* attaches a file by hand. Without a
+chosen folder the app looks in folders with "call" in their name. A file belongs to the last call that ended before it
+was saved, at most 3 minutes earlier, or to the number in its name; this is worked out on the phone over all its calls,
+so the recording of a personal call is recognised and left alone (`Recordings.owner`). Google's own Phone app keeps its
+recordings where no other app can read them: use the phone maker's dialer for calls that must be recorded.
+
 Unknown incoming callers become leads only when the organization has chosen a business line for unknown callers on the web.
 
 ## Build

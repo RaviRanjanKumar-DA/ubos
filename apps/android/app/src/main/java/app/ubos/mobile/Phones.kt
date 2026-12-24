@@ -13,6 +13,30 @@ object Phones {
     fun externalId(deviceId: String, callLogId: Long, startedAt: Long) = "$deviceId:$callLogId:$startedAt"
 }
 
+/** Finds the phone's own recording of a call. Pure, so it can be tested. */
+object Recordings {
+    /** An answered call in the phone's call log. */
+    data class Call(val key: String, val startedAt: Long, val talkSec: Int)
+
+    /**
+     * The call a recording belongs to. A recorder finishes its file as the call ends, so it is the last call that had
+     * ended by then, at most 3 minutes before. A number in the file's name decides between calls close together.
+     * It is asked over every call of the phone: the recording of a personal call is recognised as one and never sent.
+     */
+    fun owner(name: String, savedAt: Long, calls: List<Call>): Call? {
+        val digits = name.filter { it.isDigit() }
+        val near = calls.filter { it.talkSec > 0 }.filter { val end = it.startedAt + it.talkSec * 1000L; savedAt >= end - 3_000 && savedAt <= end + 180_000 }
+        return near.filter { it.key.length >= 10 && it.key in digits }.maxByOrNull { it.startedAt } ?: near.maxByOrNull { it.startedAt }
+    }
+
+    private val TYPES = mapOf("mp3" to "audio/mpeg", "m4a" to "audio/mp4", "mp4" to "audio/mp4", "aac" to "audio/aac", "amr" to "audio/amr", "awb" to "audio/amr-wb", "3gp" to "audio/3gpp", "3ga" to "audio/3gpp", "wav" to "audio/wav", "ogg" to "audio/ogg", "opus" to "audio/ogg")
+    /** The sound type of a file, or null when it is not a sound. Recorders often save .m4a, .3gp and .amr without a proper type. */
+    fun type(name: String, given: String?): String? = given?.lowercase()?.takeIf { it.startsWith("audio/") } ?: TYPES[name.substringAfterLast('.', "").lowercase()]
+
+    /** The chosen folder as people know it: "primary:Recordings/Call" → "Recordings/Call". */
+    fun folderName(id: String): String = id.substringAfter(':').trim('/').ifEmpty { "Phone storage" }
+}
+
 /** How codes, lengths and money are written for people. */
 object Words {
     fun pretty(code: String) = code.replace('_', ' ').replaceFirstChar { it.uppercase() }
