@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { DialogHost } from '@/components/Dialogs';
-import { GoogleTag } from '@/components/GoogleTag';
+import { GoogleTagGuard } from '@/components/GoogleTagGuard';
 import { THEME_BOOT } from '@/lib/theme-boot';
 import { SITE } from '@/lib/seo';
 
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${body.variable} ${heading.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} /></head>
-      <body>{children}<DialogHost /><GoogleTag /></body>
+      <body>{children}<DialogHost /><GoogleTagGuard /></body>
     </html>
   );
 }

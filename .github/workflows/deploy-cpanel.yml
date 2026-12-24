@@ -31,7 +31,7 @@ env:
   CPANEL_SITE_TRACKING_URL: ${{ vars.CPANEL_SITE_TRACKING_URL || '' }}
   # Google Tag Manager container for the marketing pages of the website (never sign-in, sign-up, buy or the app).
   # Set the repository variable CPANEL_GTM_ID to another container, or to "off" to remove it.
-  CPANEL_GTM_ID: ${{ vars.CPANEL_GTM_ID || 'GTM-P2C4BQ6T' }}
+  CPANEL_GTM_ID: ${{ vars.CPANEL_GTM_ID || 'GTM-5H3DXRV7' }}
   # Cloudflare Turnstile site key (free, public) for the "I am human" check on public forms and sign-up. Needs
   # TURNSTILE_SECRET_KEY in the API's .env on the server too. Empty = only the hidden-box and timer checks.
   CPANEL_TURNSTILE_SITE_KEY: ${{ vars.CPANEL_TURNSTILE_SITE_KEY || '' }}
