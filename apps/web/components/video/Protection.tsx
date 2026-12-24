@@ -10,6 +10,7 @@ import { useApi } from '@/lib/query';
 const CHOICES: { key: keyof VideoProtection; label: string; hint: string }[] = [
   { key: 'watermark', label: 'Show the student’s name on the video', hint: 'Name, last digits of the mobile and customer number move over the picture. Whoever records the screen records their own name too.' },
   { key: 'oneScreen', label: 'One student, one screen at a time', hint: 'Opening a video on a second phone or computer stops it on the first. This stops people from sharing one sign-in. It works for uploaded videos and Zoom recordings.' },
+  { key: 'ownOnly', label: 'Allow uploaded videos only', hint: 'Nobody in your team can add a YouTube, Drive or other link any more, because videos there can be downloaded with free tools. Links that are already in a course stay until you replace them.' },
 ];
 
 /** What keeps the class videos of this business line from being copied (8.17). */
@@ -36,7 +37,7 @@ export function Protection() {
         ))}
         <div className="border-0 border-t border-solid border-border pt-4 text-sm">
           <b className="block font-semibold">{t('Always on')}</b>
-          <span className="text-muted-foreground">{t('Uploaded videos are stored encrypted and have no download button. Their address works only in the browser where the student opened them, so a copied link or a download program gets nothing.')}</span>
+          <span className="text-muted-foreground">{t('Uploaded videos are stored encrypted and have no download button. Their address works only in the browser where the student opened them, so a copied link or a download program gets nothing. Nobody can load them much faster than they can be watched. This holds for your team too.')}</span>
         </div>
         {data.outside > 0 && <Message kind="notice">{t('{n} of your videos play from YouTube, Drive or another site. There UBOS shows the name, but the address itself can be copied. Upload the file for full protection.', { n: data.outside })}</Message>}
         <p className="m-0 text-xs text-muted-foreground">{t('No app can fully stop someone from filming the screen with another phone. The name on the video tells you who it was.')}</p>

@@ -82,11 +82,41 @@ try {
   const dest = []; for (const d of ['document', 'iframe', 'empty']) dest.push(await get(p1.body.src, laptop, { 'Sec-Fetch-Dest': d }));
   check('in the same browser it does not open as a page or a download', dest.every((r) => r.status === 403 && r.body.code === 'STREAM_ONLY_PLAYER'), dest.map((r) => r.body));
   await play(v1, phone);
-  const [v, exp, , sig] = new URL(p1.body.src).searchParams.get('p').split('.');
+  const [v, exp, , kind, sig] = new URL(p1.body.src).searchParams.get('p').split('.');
   const phoneDev = new URL((await play(v1, phone)).body.src).searchParams.get('p').split('.')[2];
-  const swapped = p1.body.src.replace(/p=.*/, `p=${v}.${exp}.${phoneDev}.${sig}`), wrongVideo = p1.body.src.replace(v1, v2);
+  const swapped = p1.body.src.replace(/p=.*/, `p=${v}.${exp}.${phoneDev}.${kind}.${sig}`), wrongVideo = p1.body.src.replace(v1, v2);
   const oldKind = p1.body.src.replace(/p=.*/, `p=${v}.${exp}.${sig}`);
-  check('the browser, the video and the time in an address cannot be changed', (await get(swapped, phone)).status === 403 && (await get(wrongVideo, laptop)).status === 403 && (await get(oldKind, laptop)).status === 403);
+  check('the browser, the video and the time in an address cannot be changed', (await get(swapped, phone)).status === 403 && (await get(wrongVideo, laptop)).status === 403 && (await get(oldKind, laptop)).status === 403 && (await get(p1.body.src.replace(`.${kind}.`, '.x.'), laptop)).status === 403);
+
+  // ── Download programs and scripts that have the cookie as well ──
+  const chrome = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36' };
+  const strict = (await P(`/videos/${v1}/play`, { token: riya.token, method: 'POST', jar: laptop, headers: { ...chrome, 'Sec-Fetch-Dest': 'empty' } })).body.src;
+  const [silent, player] = [await get(strict, laptop), await get(strict, laptop, { 'Sec-Fetch-Dest': 'video' })];
+  check('a download program that copies the cookie from Chrome is refused', silent.status === 403 && silent.body.code === 'STREAM_ONLY_PLAYER' && player.status === 206, [silent.body, player.status]);
+  check('and cannot turn the strict address into a loose one', (await get(strict.replace(/\.s\./, '.o.'), laptop)).status === 403);
+  const big = (await call('/api/v1/videos', { ...M, method: 'POST', body: { packageId: course.id, title: 'Long class', source: 'upload' } })).body.id;
+  // A real MP4 frame (the length, 100 seconds, stands at the end) around noise.
+  const box = (name, body) => { const h = Buffer.alloc(8); h.writeUInt32BE(8 + body.length); h.write(name, 4, 'latin1'); return Buffer.concat([h, body]); };
+  const mvhd = Buffer.alloc(100); mvhd.writeUInt32BE(1000, 12); mvhd.writeUInt32BE(100_000, 16);
+  const noise = Buffer.concat([box('ftyp', Buffer.from('isom0000')), box('mdat', randomBytes(10 * 1024 * 1024)), box('moov', box('mvhd', mvhd))]);
+  const BIG = noise.length, part = 4 * 1024 * 1024;
+  for (let at = 0; at < BIG; at += part) await call(`/api/v1/videos/${big}/file`, { ...M, method: 'PUT', raw: noise.subarray(at, at + part), headers: { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${at}-${Math.min(BIG, at + part) - 1}/${BIG}` } });
+  const longSrc = (await play(big, laptop)).body.src, t0 = Date.now();
+  let at = 0, first = 0, same = true;
+  while (at < BIG) { const r = await get(longSrc, laptop, { 'Sec-Fetch-Dest': 'video', Range: `bytes=${at}-` }); if (r.status !== 206 || !r.buf.length) { same = false; break; } same &&= r.buf.equals(noise.subarray(at, at + r.buf.length)); at += r.buf.length; if (!first && at >= 6 * 1024 * 1024) first = Date.now() - t0; }
+  const took = Date.now() - t0;
+  check('a student starts at once, but a script cannot pull the whole file at full speed', same && first < 1500 && took > 5000, { first, took, at });
+  const rush = await Promise.all(Array.from({ length: 12 }, (_, i) => get(longSrc, laptop, { 'Sec-Fetch-Dest': 'video', Range: `bytes=${i * 1000}-${i * 1000 + 262_143}` })));
+  check('asking many times at once does not make it faster', rush.every((r) => [206, 429].includes(r.status)) && Date.now() - t0 - took > 1000, [rush.map((r) => r.status), Date.now() - t0 - took]);
+  check('another student is not slowed down', await (async () => { const jar = {}, s = Date.now(); const r = await get((await play(big, jar, kabir)).body.src, jar); return r.status === 206 && Date.now() - s < 1500; })());
+
+  // ── Uploaded videos only ──
+  await guard({ ownOnly: true });
+  const link = { packageId: course.id, title: 'Another link', source: 'drive', url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view' };
+  const refused = await call('/api/v1/videos', { ...M, method: 'POST', body: link }), swap = await call(`/api/v1/videos/${yt}`, { ...M, method: 'PATCH', body: { url: 'https://youtu.be/aaaaaaaaaaa' } });
+  check('with “uploaded only” no link can be added or changed; the title still can', refused.body.code === 'OWN_ONLY' && swap.body.code === 'OWN_ONLY' && (await call(`/api/v1/videos/${yt}`, { ...M, method: 'PATCH', body: { title: 'Old link' } })).status === 200, [refused.body, swap.body]);
+  check('links that are there already still play', (await play(yt, laptop)).status < 300);
+  await guard({ ownOnly: false });
   const badJar = { uvd: 'short;x' }; await play(v1, badJar);
   check('a mark that UBOS did not make is replaced', /^[\w-]{32}$/.test(badJar.uvd), badJar);
 

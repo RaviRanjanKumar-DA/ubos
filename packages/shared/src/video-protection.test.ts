@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPlayerRequest, markSpot, watermarkText } from './video-protection';
+import { isPlayerRequest, markSpot, watermarkText, loadPace, nextPiece, type LoadBudget } from './video-protection';
 
 describe('watermarkText', () => {
   it('names the student without the full number or email', () => {
@@ -20,6 +20,30 @@ describe('markSpot', () => {
 });
 
 it('only a player may ask for the video', () => {
-  expect(['video', 'audio', undefined].every(isPlayerRequest)).toBe(true);
-  expect(['document', 'iframe', 'empty', ''].some(isPlayerRequest)).toBe(false);
+  expect(['video', 'audio', undefined].every((d) => isPlayerRequest(d))).toBe(true);
+  expect(['document', 'iframe', 'empty', ''].some((d) => isPlayerRequest(d))).toBe(false);
+});
+
+describe('loading speed', () => {
+  const HOUR = 3600, MB = 1024 * 1024, bytes = 450 * MB, pace = loadPace(bytes, HOUR);
+  /** Seconds until `want` bytes are loaded by somebody who asks again at once. */
+  const loadAll = (want: number, p = pace) => {
+    let b: LoadBudget | undefined, now = 0, got = 0;
+    while (got < want) { const n = nextPiece(b, want - got, now, p); b = n.budget; now += n.waitMs; got += n.bytes; }
+    return now / 1000;
+  };
+  it('starts at once', () => expect(nextPiece(undefined, 4 * MB, 0, pace)).toMatchObject({ bytes: 4 * MB, waitMs: 0 }));
+  it('keeps up with double speed', () => expect(loadAll((bytes / HOUR) * 2 * 1200)).toBeLessThan(1200));
+  it('makes copying a one-hour class take about a third of an hour', () => expect(loadAll(bytes)).toBeGreaterThan(HOUR / 4));
+  it('makes small pieces wait only a moment', () => { const n = nextPiece({ left: 0, at: 0 }, 4 * MB, 0, pace); expect(n.bytes).toBe(256 * 1024); expect(n.waitMs).toBeLessThan(1100); });
+  it('gives a heavy video its own speed', () => expect(loadPace(2000 * MB, 1200).perSecond).toBeCloseTo(5 * MB));
+  it('copes without a known length', () => expect(loadAll(20 * MB, loadPace(20 * MB, null))).toBeLessThan(2));
+});
+
+describe('isPlayerRequest', () => {
+  it('lets a browser that always says what it wants no longer stay silent', () => {
+    expect(isPlayerRequest(undefined)).toBe(true);
+    expect(isPlayerRequest(undefined, true)).toBe(false);
+    expect(isPlayerRequest('video', true)).toBe(true);
+  });
 });
