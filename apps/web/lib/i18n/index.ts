@@ -2,6 +2,7 @@ import { hi } from './hi';
 import { hiSurveys } from './hi-surveys';
 import { hiBusiness } from './hi-business';
 import { hiServices } from './hi-services';
+import { hiBrand } from './hi-brand';
 
 /**
  * Screen translations (6.2). Texts are written in English in the code and looked up by that English text, so a missing
@@ -9,6 +10,7 @@ import { hiServices } from './hi-services';
  * it reloads the page. Names, data and messages from the server stay as they are.
  */
 const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiServices } };
+const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiBrand } };
 const KEY = 'ubos.lang';
 let current = 'en';
 
