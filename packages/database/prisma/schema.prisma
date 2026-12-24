@@ -713,6 +713,8 @@ model Package {
   suggestIds      String[]          @default([]) // products to suggest on a quote with this one
   trackStock      Boolean           @default(false) // stock is counted per location (6.11)
   reorderLevel    Int? // alert when what can be promised falls to this
+  lotKind         String            @default("none") // none | batch | serial: how pieces are told apart (8.23)
+  expiryWarnDays  Int? // days before the end to warn; empty = 30
   priceItems      PriceListItem[]
   batches         Batch[]
   memberPlans     MembershipPlan[]
@@ -4642,6 +4644,58 @@ model StockMove {
 
   @@index([tenantId, packageId, createdAt])
   @@index([tenantId, locationId, createdAt])
+}
+
+// One batch, or one piece with a serial number (8.23). Pieces in StockLevel that no lot accounts for simply have no number yet.
+model StockLot {
+  id          String          @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  packageId   String
+  code        String // upper case
+  mfgOn       String? // YYYY-MM-DD
+  expiresOn   String?
+  createdAt   DateTime        @default(now())
+  levels      StockLotLevel[]
+  moves       StockLotMove[]
+
+  @@unique([tenantId, packageId, code])
+  @@index([tenantId, workspaceId, expiresOn])
+  @@index([tenantId, code])
+}
+
+model StockLotLevel {
+  id         String   @id @default(uuid())
+  tenantId   String
+  lotId      String
+  lot        StockLot @relation(fields: [lotId], references: [id])
+  packageId  String
+  locationId String
+  qty        Int      @default(0)
+
+  @@unique([tenantId, lotId, locationId])
+  @@index([tenantId, packageId, locationId])
+}
+
+// Which numbers a stock move was about. Never edited.
+model StockLotMove {
+  id         String   @id @default(uuid())
+  tenantId   String
+  lotId      String
+  lot        StockLot @relation(fields: [lotId], references: [id])
+  locationId String
+  kind       String // the kind of the stock move, or: assign
+  qty        Int // signed
+  orderId    String?
+  dispatchId String?
+  sourceId   String? // the purchase bill or purchase order it came with
+  note       String?
+  userId     String
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, lotId, createdAt])
+  @@index([tenantId, dispatchId])
+  @@index([tenantId, sourceId])
 }
 
 model SalesOrder {

@@ -89,6 +89,7 @@ import { McpRoutes } from './modules/mcp/mcp.controller';
 import { McpOAuthRoutes, OAuthConsentRoutes } from './modules/mcp/oauth.controller';
 import { MessagingRoutes, UnsubscribeRoutes } from './modules/messaging/messaging.controller';
 import { NotificationsSettingsRoutes } from './modules/notifications-settings.controller';
+import { LotsRoutes } from './modules/orders/lots.controller';
 import { InventoryRoutes } from './modules/orders/inventory.controller';
 import { OrdersRoutes } from './modules/orders/orders.controller';
 import { OrgRoutes } from './modules/org.controller';
@@ -273,6 +274,7 @@ export const expressRoutes = [
   ExtensionSettingsRoutes,
   OrdersRoutes,
   InventoryRoutes,
+  LotsRoutes,
   ProjectsRoutes,
   PayrollRoutes,
   MyPayslipsRoutes,

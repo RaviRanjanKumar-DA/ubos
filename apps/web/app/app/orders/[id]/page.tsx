@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ORDER_STATUS_LABELS, type OrderStatus } from '@ubos/shared';
+import { ORDER_STATUS_LABELS, type LotKind, type OrderStatus } from '@ubos/shared';
+import { LotPicker } from '@/components/stock/LotPicker';
 import { api, ApiError } from '@/lib/api';
+import { t } from '@/lib/i18n';
+import type { LotPick, LotsHere } from '@/lib/lots';
 import { money } from '@/lib/money';
 import { DISPATCH_TONE, ORDER_TONE } from '@/lib/orders';
 
@@ -12,6 +15,7 @@ interface Item { id: string; name: string; qty: number; pricePaise: number; gstR
 interface Dispatch { id: string; number: string; status: 'shipped' | 'delivered' | 'returned'; carrier: string | null; trackingNo: string | null; trackingUrl: string | null; items: { itemId: string; qty: number }[]; note: string | null; shippedAt: string; deliveredAt: string | null }
 interface Order {
   id: string; number: string; status: OrderStatus; workspaceId: string; leadId: string; currency: string; subtotalPaise: number; taxPaise: number; totalPaise: number; shipTo: string | null; expectedAt: string | null; notes: string | null; locationId: string | null; cancelReason: string | null; createdAt: string;
+  lots: { dispatchId: string; packageId: string; code: string; qty: number }[];
   items: Item[]; dispatches: Dispatch[]; customer?: { name: string; code: string }; location: { id: string; name: string } | null; invoice: { id: string; number: string | null; status: string } | null; quote: { id: string; number: string } | null;
   can: { manage: boolean; dispatch: boolean; invoice: boolean };
 }
@@ -28,6 +32,8 @@ export default function OrderPage() {
   const [busy, setBusy] = useState(false);
   const [send, setSend] = useState<Record<string, string> | null>(null);
   const [ship, setShip] = useState({ carrier: '', trackingNo: '', trackingUrl: '', note: '' });
+  const [choice, setChoice] = useState<(LotsHere & { packageId: string; lotKind: LotKind })[]>([]);
+  const [picks, setPicks] = useState<Record<string, LotPick[]>>({});
   const load = useCallback(() => {
     api<Order>(`/api/v1/orders/${id}`).then((r) => { setO(r); api<Loc[]>('/api/v1/inventory/locations', { workspace: r.workspaceId }).then(setLocs).catch(() => setLocs([])); })
       .catch((e) => setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Failed' }));
@@ -90,10 +96,10 @@ export default function OrderPage() {
       {o.can.dispatch && open && (
         <div className="card">
           <h2 className="form-head">Dispatch</h2>
-          {!send ? <button className="btn" onClick={() => setSend(Object.fromEntries(o.items.filter((i) => left(i) > 0).map((i) => [i.id, String(left(i))])))}>Send items…</button> : (
-            <form onSubmit={(e) => { e.preventDefault(); act(async () => { await call(`/api/v1/orders/${o.id}/dispatches`, { items: Object.entries(send).map(([itemId, q]) => ({ itemId, qty: Number(q) || 0 })), carrier: ship.carrier || null, trackingNo: ship.trackingNo || null, trackingUrl: ship.trackingUrl || null, note: ship.note || null }); setSend(null); setShip({ carrier: '', trackingNo: '', trackingUrl: '', note: '' }); }, 'Dispatched.'); }}>
+          {!send ? <button className="btn" onClick={() => { setSend(Object.fromEntries(o.items.filter((i) => left(i) > 0).map((i) => [i.id, String(left(i))]))); setPicks({}); api<typeof choice>(`/api/v1/orders/${o.id}/lots`, { workspace: o.workspaceId }).then(setChoice).catch(() => setChoice([])); }}>Send items…</button> : (
+            <form onSubmit={(e) => { e.preventDefault(); act(async () => { await call(`/api/v1/orders/${o.id}/dispatches`, { items: Object.entries(send).map(([itemId, q]) => ({ itemId, qty: Number(q) || 0, lots: Number(q) ? picks[itemId] ?? [] : [] })), carrier: ship.carrier || null, trackingNo: ship.trackingNo || null, trackingUrl: ship.trackingUrl || null, note: ship.note || null }); setSend(null); setShip({ carrier: '', trackingNo: '', trackingUrl: '', note: '' }); }, 'Dispatched.'); }}>
               <table className="table"><tbody>{o.items.filter((i) => left(i) > 0).map((i) => (
-                <tr key={i.id}><td>{i.name}</td><td className="small muted">{left(i)} left</td><td><input className="input" type="number" min={0} max={left(i)} value={send[i.id] ?? '0'} onChange={(e) => setSend({ ...send, [i.id]: e.target.value })} style={{ width: 90 }} /></td></tr>
+                <tr key={i.id}><td>{i.name}{choice.filter((c) => c.packageId === i.packageId).map((c) => <LotPicker key={c.packageId} kind={c.lotKind} here={c} need={Number(send[i.id]) || 0} value={picks[i.id] ?? []} onChange={(v) => setPicks({ ...picks, [i.id]: v })} />)}</td><td className="small muted">{left(i)} left</td><td><input className="input" type="number" min={0} max={left(i)} value={send[i.id] ?? '0'} onChange={(e) => setSend({ ...send, [i.id]: e.target.value })} style={{ width: 90 }} /></td></tr>
               ))}</tbody></table>
               <div className="grid cols-2">
                 <label>Carrier<input className="input" maxLength={80} value={ship.carrier} onChange={(e) => setShip({ ...ship, carrier: e.target.value })} placeholder="Delhivery, Blue Dart, own van…" /></label>
@@ -115,7 +121,7 @@ export default function OrderPage() {
             <tbody>{o.dispatches.map((d) => (
               <tr key={d.id}>
                 <td><b>{d.number}</b><div className="small muted">{when(d.shippedAt)}</div></td>
-                <td className="small">{d.items.map((t) => `${o.items.find((i) => i.id === t.itemId)?.name ?? 'Item'} × ${t.qty}`).join(', ')}</td>
+                <td className="small">{d.items.map((t) => `${o.items.find((i) => i.id === t.itemId)?.name ?? 'Item'} × ${t.qty}`).join(', ')}{o.lots.some((l) => l.dispatchId === d.id) && <div className="muted">{t('Numbers')}: {o.lots.filter((l) => l.dispatchId === d.id).map((l) => (l.qty > 1 ? `${l.code} × ${l.qty}` : l.code)).join(', ')}</div>}</td>
                 <td className="small">{d.carrier ?? '—'}{d.trackingNo && <div>{d.trackingNo}</div>}{d.trackingUrl && <a href={d.trackingUrl} target="_blank" rel="noopener noreferrer nofollow">Track</a>}</td>
                 <td><span className={`badge ${DISPATCH_TONE[d.status] ?? 'grey'}`}>{d.status === 'shipped' ? 'On the way' : d.status === 'delivered' ? 'Delivered' : 'Returned'}</span>{d.deliveredAt && <div className="small muted">{when(d.deliveredAt)}</div>}{d.note && <div className="small muted" style={{ whiteSpace: 'pre-wrap' }}>{d.note}</div>}</td>
                 <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>

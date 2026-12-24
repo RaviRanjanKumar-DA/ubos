@@ -203,6 +203,7 @@ export const FEATURES = {
   'svc.purchases': 'Purchases & suppliers',
   'svc.gst': 'GST return reports',
   'svc.einvoice': 'E-invoices & e-way bills',
+  'svc.lots': 'Batches, serial numbers & expiry dates',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 

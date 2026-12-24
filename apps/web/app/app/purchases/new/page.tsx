@@ -3,15 +3,17 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { computePurchase, EVIDENCE_MAX_BYTES } from '@ubos/shared';
+import { computePurchase, EVIDENCE_MAX_BYTES, type LotIn } from '@ubos/shared';
 import { useShell } from '@/components/AppShell';
 import { BillLines, BillTotals } from '@/components/finance/BillLines';
 import { PickWorkspace } from '@/components/PickWorkspace';
 import { SupplierPicker } from '@/components/purchases/SupplierPicker';
+import { LotsInput } from '@/components/stock/LotsInput';
 import { Button, Card, Field, Input, Message, PageHeader, Select } from '@/components/ui';
 import { emptyLine, type BillLine } from '@/lib/bill-lines';
 import { errorText } from '@/lib/download';
 import { t } from '@/lib/i18n';
+import { cleanLots } from '@/lib/lots';
 import { inr, toPaise } from '@/lib/money';
 import { attachBill, BUY, buy, defaultDue, PAY_MODES, ratesFor, readBuyLines, sameState, today, toLine, type BillView, type BuyOptions, type OrderView, type SupplierRow } from '@/lib/purchases';
 import { useApi } from '@/lib/query';
@@ -29,6 +31,7 @@ export default function NewPurchaseBill() {
   const [is, setIs] = useState({ gstInside: false, reverseCharge: false, claim: true, arrived: true });
   const [pay, setPay] = useState({ mode: '', amount: '', reference: '' });
   const [file, setFile] = useState<File | null>(null);
+  const [lots, setLots] = useState<Record<string, LotIn[]>>({}); // by line and product
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -57,6 +60,9 @@ export default function NewPurchaseBill() {
   const missing = order?.items.some((i) => i.receivedQty < i.qty);
   const check = (k: keyof typeof is, label: string) => <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={is[k]} onChange={(e) => setIs({ ...is, [k]: e.target.checked })} />{label}</label>;
 
+  const into = stockable && f.loc !== 'no' && (!order || is.arrived) ? f.loc || null : null;
+  const lotKey = (n: number) => `${n}:${items[n]?.packageId}`;
+  const numbered = into ? items.map((i, n) => ({ n, i, kind: o.products.find((p) => p.id === i.packageId)?.lotKind ?? 'none' })).filter((x) => x.kind !== 'none') : [];
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setErr('');
     if (file && file.size > EVIDENCE_MAX_BYTES) { setErr(t('Choose a file under 10 MB')); return; }
@@ -64,8 +70,8 @@ export default function NewPurchaseBill() {
     let id = '';
     try {
       ({ id } = await buy<{ id: string }>('/bills', 'POST', {
-        supplierId: f.supplierId, orderId: order?.id ?? null, number: f.number, billedOn: f.billedOn, dueOn: due || null, items: items.map((i, n) => ({ ...i, orderItemId: lines[n].orderItemId ?? null })), reverseCharge: is.reverseCharge, gstClaimable: is.claim, totalPaise: typed, note: f.note || null,
-        locationId: stockable && f.loc !== 'no' && (!order || is.arrived) ? f.loc || null : null, arrived: !!missing && is.arrived, pay: paid > 0 ? { amountPaise: paid, mode: pay.mode, reference: pay.reference || null } : null,
+        supplierId: f.supplierId, orderId: order?.id ?? null, number: f.number, billedOn: f.billedOn, dueOn: due || null, items: items.map((i, n) => ({ ...i, orderItemId: lines[n].orderItemId ?? null, lots: into ? cleanLots(lots[lotKey(n)] ?? []) : [] })), reverseCharge: is.reverseCharge, gstClaimable: is.claim, totalPaise: typed, note: f.note || null,
+        locationId: into, arrived: !!missing && is.arrived, pay: paid > 0 ? { amountPaise: paid, mode: pay.mode, reference: pay.reference || null } : null,
       }));
       if (file) await attachBill(id, file);
       router.push(`/app/purchases/bills/${id}`);
@@ -101,6 +107,11 @@ export default function NewPurchaseBill() {
             <BillTotals b={final} />
             {is.reverseCharge && <p className="text-xs text-muted-foreground">{t('The GST above is not paid to the supplier, so it is not in the total.')}</p>}
           </Card>
+          {numbered.length > 0 && (
+            <Card title={t('Batch and serial numbers')}>
+              <div className="flex flex-col gap-4">{numbered.map(({ n, i, kind }) => <div key={lotKey(n)}><b>{i.description}</b><LotsInput kind={kind} qty={i.qty} value={lots[lotKey(n)] ?? []} onChange={(v) => setLots({ ...lots, [lotKey(n)]: v })} /></div>)}</div>
+            </Card>
+          )}
         </div>
         <Card title={t('Total, goods and payment')}>
           <div className="flex flex-col gap-3">

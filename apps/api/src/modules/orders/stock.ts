@@ -3,8 +3,9 @@ import { availableQty, isLowStock, resolvePermissions, type DataScope, type Role
 import type { Tx } from '@ubos/database';
 import { auth, tenantId } from '../../common/context';
 import { notify } from '../../common/notify';
+import { lockLots, moveLots, type LotChange } from './lots';
 
-export interface StockChange {
+export interface StockChange extends LotChange {
   workspaceId: string; packageId: string; locationId: string; kind: StockMoveKind;
   onHand?: number; reserved?: number; // signed changes
   orderId?: string | null; dispatchId?: string | null; note?: string | null;
@@ -13,10 +14,12 @@ export interface StockChange {
 /**
  * Changes one product's stock in one location in a single guarded statement: on hand and reserved never go below
  * zero and reserved never exceeds on hand, even when two people confirm or dispatch at the same moment. Every change
- * is written to the stock ledger with the balance after it. Throws INSUFFICIENT_STOCK when the guard fails.
+ * is written to the stock ledger with the balance after it, and its batches or serial numbers follow (8.23). Throws INSUFFICIENT_STOCK when the guard fails.
  */
 export async function changeStock(tx: Tx, c: StockChange) {
   const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
+  const p = dOn ? await tx.package.findUniqueOrThrow({ where: { id: c.packageId }, select: { name: true, lotKind: true } }) : null, numbered = !!p && p.lotKind !== 'none';
+  if (numbered) await lockLots(tx, c.packageId); // always before the stock itself, so that two changes never wait for each other
   await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
     VALUES (gen_random_uuid()::text, ${tenantId()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
     ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
@@ -33,8 +36,9 @@ export async function changeStock(tx: Tx, c: StockChange) {
   const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
   const qty = c.kind === 'reserve' || c.kind === 'release' ? dRes : dOn;
   await tx.stockMove.create({ data: { tenantId: tenantId(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: auth().userId } });
+  const lots = numbered ? await moveLots(tx, c, p!, dOn, after.onHand) : [];
   if (dOn - dRes < 0) await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
-  return after;
+  return { ...after, lots };
 }
 
 /** One alert a day per product and location, to the people who manage stock in that business line. */

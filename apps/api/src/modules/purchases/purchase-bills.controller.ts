@@ -9,6 +9,7 @@ import { storage } from '../../common/storage';
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { sendPaper, storePaper } from '../business/papers';
+import { LotsIn, LotsOut } from '../orders/lots';
 import { changeStock } from '../orders/stock';
 import { arrive, billOf, checkLocation, checkProducts, Day, Id, Line, line, lines, lockSupplier, MANAGE, MAX_PAISE, money, nextNumber, notAfterToday, orderOf, PAY, Reason, settle, supplierOf, Text, today, VIEW, within } from './purchase-core';
 import { buyer, gstAllowed, inOwnState } from './purchase-orders.controller';
@@ -16,11 +17,11 @@ import { Given, recordGiven } from './suppliers.controller';
 
 const Bill = z.object({
   supplierId: Id, orderId: Id.nullable().default(null), number: z.string().trim().min(1).max(40), billedOn: Day, dueOn: Day.nullable().optional(), // left out = from the agreed days
-  items: z.array(Line.extend({ orderItemId: Id.nullable().default(null) }).strict().refine(within, 'A discount cannot be more than the amount')).min(1).max(100),
+  items: z.array(Line.extend({ orderItemId: Id.nullable().default(null), lots: LotsIn }).strict().refine(within, 'A discount cannot be more than the amount')).min(1).max(100),
   reverseCharge: z.boolean().default(false), gstClaimable: z.boolean().default(true), totalPaise: z.number().int().min(1).max(MAX_PAISE).nullable().default(null), locationId: Id.nullable().default(null), arrived: z.boolean().default(false), // the goods of the order came with this bill
   note: Text(1000), pay: Given.nullable().default(null),
 }).strict();
-const Back = z.object({ reason: z.string().trim().min(3).max(300), returnedOn: Day.optional(), lines: z.array(z.object({ itemId: Id, qty: z.number().int().min(1).max(100_000) }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, 'A line is there twice') }).strict();
+const Back = z.object({ reason: z.string().trim().min(3).max(300), returnedOn: Day.optional(), lines: z.array(z.object({ itemId: Id, qty: z.number().int().min(1).max(100_000), lots: LotsOut }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, 'A line is there twice') }).strict();
 const ListQ = z.object({ view: z.enum(['all', 'unpaid', 'cancelled']).default('all'), q: z.string().trim().max(80).default('') });
 const Range = z.object({ from: Day, to: Day }).refine((r) => r.from <= r.to, 'The start date is after the end date');
 
@@ -70,11 +71,11 @@ export class PurchaseBillsController {
       const { lines: calc, ...head } = sums;
       const b = await tx.purchaseBill.create({
         data: { ...head, tenantId: tenantId(), workspaceId, supplierId: s.id, orderId: order?.id ?? null, number: input.number, fy, billedOn: input.billedOn, dueOn: input.dueOn === undefined ? billDueOn(input.billedOn, s) : input.dueOn, payBy: msmePayBy(input.billedOn, s.msme, s.payDays), supplierGstin: s.gstin, reverseCharge: input.reverseCharge, gstClaimable: input.gstClaimable && own.registered, locationId: input.locationId, note: input.note, createdById: auth().userId,
-          items: { create: input.items.map((i, position) => ({ ...i, ...calc[position], tenantId: tenantId(), position, arrivedQty: arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0, stockedQty: !input.locationId || !i.packageId || !counted.has(i.packageId) ? 0 : i.orderItemId ? arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0 : i.qty })) } },
+          items: { create: input.items.map(({ lots: _l, ...i }, position) => ({ ...i, ...calc[position], tenantId: tenantId(), position, arrivedQty: arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0, stockedQty: !input.locationId || !i.packageId || !counted.has(i.packageId) ? 0 : i.orderItemId ? arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0 : i.qty })) } },
         include: { items: true },
       });
-      if (arriving.length) await arrive(tx, order!, arriving.map(([itemId, qty]) => ({ itemId, qty })), input.locationId);
-      for (const i of b.items) if (i.stockedQty && !i.orderItemId) await changeStock(tx, { workspaceId, packageId: i.packageId!, locationId: b.locationId!, kind: 'receive', onHand: i.stockedQty, note: `Purchase bill ${b.number}, ${s.name}`.slice(0, 200) });
+      if (arriving.length) await arrive(tx, order!, arriving.map(([itemId, qty]) => ({ itemId, qty, lots: input.items.find((i) => i.orderItemId === itemId)?.lots })), input.locationId, b.id);
+      for (const i of b.items) if (i.stockedQty && !i.orderItemId) await changeStock(tx, { workspaceId, packageId: i.packageId!, locationId: b.locationId!, kind: 'receive', onHand: i.stockedQty, note: `Purchase bill ${b.number}, ${s.name}`.slice(0, 200), sourceId: b.id, lotsIn: input.items[i.position].lots });
       await this.db.audit(tx, { workspaceId, entity: 'purchase_bill', entityId: b.id, action: 'purchase_bill.entered', newValue: { number: b.number, supplier: s.name, totalPaise: b.totalPaise, gstPaise: b.cgstPaise + b.sgstPaise + b.igstPaise } });
       if (input.pay) {
         if (input.pay.amountPaise + input.pay.tdsPaise > b.totalPaise) throw new BadRequestException({ code: 'TOO_MUCH', message: 'That is more than the bill' });
@@ -111,7 +112,7 @@ export class PurchaseBillsController {
     return this.db.tenant(async (tx) => {
       const b = await this.locked(tx, id);
       if (b.returnedPaise > 0 || b.items.some((i) => i.returnedQty)) throw new BadRequestException({ code: 'HAS_RETURN', message: 'Goods of this bill were sent back, so it cannot be cancelled any more' });
-      for (const i of b.items) if (i.stockedQty) await changeStock(tx, { workspaceId: b.workspaceId, packageId: i.packageId!, locationId: b.locationId!, kind: 'adjust', onHand: -i.stockedQty, note: `Purchase bill ${b.number} cancelled` });
+      for (const i of b.items) if (i.stockedQty) await changeStock(tx, { workspaceId: b.workspaceId, packageId: i.packageId!, locationId: b.locationId!, kind: 'adjust', onHand: -i.stockedQty, note: `Purchase bill ${b.number} cancelled`, sourceId: b.id });
       if (b.orderId) {
         for (const i of b.items) if (i.orderItemId) await tx.purchaseOrderItem.update({ where: { id: i.orderItemId }, data: { billedQty: { decrement: i.qty }, receivedQty: { decrement: i.arrivedQty } } });
         const o = await orderOf(tx, b.orderId);
@@ -139,7 +140,7 @@ export class PurchaseBillsController {
         const i = b.items.find((x) => x.id === l.itemId)!;
         await tx.purchaseBillItem.update({ where: { id: i.id }, data: { returnedQty: { increment: l.qty } } });
         const out = Math.min(l.qty, i.stockedQty - Math.min(i.returnedQty, i.stockedQty));
-        if (out > 0) await changeStock(tx, { workspaceId: b.workspaceId, packageId: i.packageId!, locationId: b.locationId!, kind: 'sent_back', onHand: -out, note: `${n.number}: ${input.reason}` });
+        if (out > 0) await changeStock(tx, { workspaceId: b.workspaceId, packageId: i.packageId!, locationId: b.locationId!, kind: 'sent_back', onHand: -out, note: `${n.number}: ${input.reason}`, sourceId: b.id, lots: input.lines.find((x) => x.itemId === l.itemId)?.lots });
       }
       await tx.purchaseBill.update({ where: { id }, data: { returnedPaise: { increment: n.totalPaise }, paidPaise: 0 } });
       const advancePaise = await settle(tx, b.workspaceId, b.supplierId);

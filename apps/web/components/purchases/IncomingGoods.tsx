@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import type { LotKind } from '@ubos/shared';
 import { Button, Card } from '@/components/ui';
 import { t } from '@/lib/i18n';
 import { BUY, buy, dayText } from '@/lib/purchases';
 import { useApi } from '@/lib/query';
 import { ArrivedForm } from './ArrivedForm';
 
-interface Incoming { id: string; number: string; expectedOn: string | null; supplier: string; items: { id: string; description: string; qty: number; receivedQty: number }[] }
+interface Incoming { id: string; number: string; expectedOn: string | null; supplier: string; items: { id: string; description: string; qty: number; receivedQty: number; lotKind: LotKind }[] }
 
 /** On the stock page: purchase orders on their way, for whoever takes the goods in. No prices. Nothing when purchases are not in the plan. */
 export function IncomingGoods({ locations, onDone }: { locations: { id: string; name: string }[]; onDone: () => void }) {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { arrivedStatus, financialYear, GST_RATES_BP, ORDER_OPEN, shareMoney } from '@ubos/shared';
+import { type LotIn, arrivedStatus, financialYear, GST_RATES_BP, ORDER_OPEN, shareMoney } from '@ubos/shared';
 import type { PurchaseOrderStatus } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { auth, tenantId } from '../../common/context';
@@ -98,10 +98,10 @@ export async function checkLocation(tx: Tx, workspaceId: string, id: string) {
 }
 
 /** Rows of an order that can still get goods, with how many. */
-export type ArrivedLine = { itemId: string; qty: number };
+export type ArrivedLine = { itemId: string; qty: number; lots?: LotIn[] };
 type OrderWithItems = Prisma.PurchaseOrderGetPayload<{ include: { items: true } }>;
 /** Marks pieces of an order as arrived and, with a location, puts the counted products into stock. Inside the supplier's lock. */
-export async function arrive(tx: Tx, o: OrderWithItems, arrived: ArrivedLine[], locationId: string | null) {
+export async function arrive(tx: Tx, o: OrderWithItems, arrived: ArrivedLine[], locationId: string | null, billId?: string) {
   if (!ORDER_OPEN.includes(o.status as PurchaseOrderStatus)) throw new BadRequestException({ code: 'ORDER_CLOSED', message: 'Nothing more can arrive on this order' });
   if (locationId) await checkLocation(tx, o.workspaceId, locationId);
   const counted = await checkProducts(tx, o.workspaceId, o.items.map((i) => i.packageId));
@@ -111,7 +111,7 @@ export async function arrive(tx: Tx, o: OrderWithItems, arrived: ArrivedLine[], 
     if (i.receivedQty + l.qty > i.qty) throw new BadRequestException({ code: 'TOO_MANY', message: `Only ${i.qty - i.receivedQty} of “${i.description}” are still to come` });
     i.receivedQty += l.qty;
     await tx.purchaseOrderItem.update({ where: { id: i.id }, data: { receivedQty: i.receivedQty } });
-    if (locationId && i.packageId && counted.has(i.packageId)) await changeStock(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId, kind: 'receive', onHand: l.qty, note: `Purchase order ${o.number}` });
+    if (locationId && i.packageId && counted.has(i.packageId)) await changeStock(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId, kind: 'receive', onHand: l.qty, note: `Purchase order ${o.number}`, lotsIn: l.lots, sourceId: billId ?? o.id });
   }
   await tx.purchaseOrder.update({ where: { id: o.id }, data: { status: arrivedStatus(o.items, o.status as PurchaseOrderStatus) } });
 }

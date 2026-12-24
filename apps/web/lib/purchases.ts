@@ -1,4 +1,4 @@
-import type { AgeBucket } from '@ubos/shared';
+import type { AgeBucket, LotKind } from '@ubos/shared';
 import { billDueOn } from '@ubos/shared';
 import type { Tone } from '@/components/ui';
 import type { BillProduct } from '@/components/finance/BillLines';
@@ -26,7 +26,7 @@ export interface SupplierView extends Omit<SupplierRow, 'duePaise' | 'advancePai
 }
 export interface Sums { subtotalPaise: number; discountPaise: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number }
 export interface Item { id: string; packageId: string | null; description: string; hsnSac: string | null; qty: number; unitPaise: number; discountPaise: number; gstBp: number }
-export interface OrderItem extends Item { receivedQty: number; billedQty: number }
+export interface OrderItem extends Item { receivedQty: number; billedQty: number; lotKind: LotKind }
 export interface OrderView extends Sums {
   id: string; number: string; status: string; orderedOn: string; expectedOn: string | null; note: string | null; sentAt: string | null; closeReason: string | null; items: OrderItem[]; text: string; words: string; canManage: boolean; canStock: boolean;
   buyer: { legalName: string; gstin: string | null; address: string | null; stateCode: string | null; phone: string | null; email: string | null };
@@ -37,7 +37,7 @@ export interface BillView extends Sums {
   id: string; kind: string; number: string; status: string; billedOn: string; dueOn: string | null; payBy: string | null; reverseCharge: boolean; gstClaimable: boolean; returnedPaise: number; paidPaise: number; duePaise: number; note: string | null; hasFile: boolean; fileName: string | null; cancelReason: string | null;
   items: (Item & { returnedQty: number })[]; supplier: { id: string; name: string; gstin: string | null; msme: string }; returns: { id: string; number: string; returnedOn: string; reason: string; totalPaise: number }[]; payments: Money[]; order: { id: string; number: string } | null; location: string | null; by: string | null; canManage: boolean; canPay: boolean;
 }
-export interface BuyOptions { states: Record<string, string>; rates: number[]; own: { stateCode: string | null; registered: boolean }; locations: { id: string; name: string }[]; canPay: boolean; products: (BillProduct & { counted: boolean; lowQty: number })[] }
+export interface BuyOptions { states: Record<string, string>; rates: number[]; own: { stateCode: string | null; registered: boolean }; locations: { id: string; name: string }[]; canPay: boolean; products: (BillProduct & { counted: boolean; lotKind: LotKind; lowQty: number })[] }
 
 export const PAY_MODES: [string, string][] = [['bank', 'Bank transfer'], ['upi', 'UPI'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['card', 'Card'], ['online', 'Online']];
 export const modeName = (m: string) => PAY_MODES.find(([k]) => k === m)?.[1] ?? m;

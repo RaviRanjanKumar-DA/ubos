@@ -4,16 +4,23 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
+import { askConfirm } from '@/components/Dialogs';
+import { LotPicker } from '@/components/stock/LotPicker';
+import { LotsInput } from '@/components/stock/LotsInput';
+import { LotsTab } from '@/components/stock/LotsTab';
 import { IncomingGoods } from '@/components/purchases/IncomingGoods';
 import { PickWorkspace } from '@/components/PickWorkspace';
+import type { LotIn, LotKind } from '@ubos/shared';
+import { t } from '@/lib/i18n';
+import { cleanLots, LOT_KIND_NAMES, LOTS, MOVE_NAMES, type LotPick, type LotsHere } from '@/lib/lots';
+import { useApi } from '@/lib/query';
 
 interface Loc { id: string; name: string; code: string | null; address: string | null; isDefault: boolean; isArchived: boolean }
 interface At { locationId: string; onHand: number; reserved: number; available: number; low: boolean }
-interface Row { id: string; name: string; code: string | null; unit: string; trackStock: boolean; reorderLevel: number | null; locations: At[]; onHand: number; reserved: number; available: number; low: boolean }
+interface Row { id: string; name: string; code: string | null; unit: string; trackStock: boolean; reorderLevel: number | null; lotKind: LotKind; expiryWarnDays: number | null; locations: At[]; onHand: number; reserved: number; available: number; low: boolean }
 interface Stock { locations: { id: string; name: string }[]; rows: Row[]; canManage: boolean }
 interface Move { id: string; kind: string; qty: number; onHandAfter: number; reservedAfter: number; product: string | null; location: string | null; user: string | null; order: string | null; note: string | null; createdAt: string }
-type Tab = 'stock' | 'receive' | 'count' | 'transfer' | 'products' | 'locations' | 'ledger';
-const KIND: Record<string, string> = { receive: 'Received', adjust: 'Count', transfer_in: 'Transfer in', transfer_out: 'Transfer out', reserve: 'Held for order', release: 'Hold released', dispatch: 'Dispatched', return: 'Returned', sent_back: 'Sent back to supplier' };
+type Tab = 'stock' | 'receive' | 'count' | 'transfer' | 'products' | 'locations' | 'ledger' | 'lots';
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** Inventory (6.11): stock per product and location, receiving, counts, transfers, reorder levels and the ledger. */
@@ -30,6 +37,13 @@ function InventoryInner() {
   const [moves, setMoves] = useState<Move[] | null>(null);
   const [msg, setMsg] = useState<{ kind: 'notice' | 'error'; text: string } | null>(null);
   const [f, setF] = useState<Record<string, string>>({});
+  const [lotsIn, setLotsIn] = useState<LotIn[]>([]);
+  const [picks, setPicks] = useState<LotPick[]>([]);
+  const [round, setRound] = useState(0); // a fresh set of number fields after each save
+  const numbers = me.features.includes('svc.lots');
+  const from = tab === 'transfer' ? f.from : tab === 'count' ? f.loc : '';
+  const { data: here } = useApi<LotsHere>(ws && numbers && f.packageId && from ? `${LOTS}/at?packageId=${f.packageId}&locationId=${from}` : null, { deps: [version, round] });
+  useEffect(() => { if (numbers && params.get('tab') === 'lots') setTab('lots'); }, [numbers, params]);
   const set = (k: string, v: string) => setF((x) => ({ ...x, [k]: v }));
 
   const load = useCallback(() => {
@@ -47,7 +61,7 @@ function InventoryInner() {
   const tracked = stock?.rows ?? [];
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setMsg(null);
-    try { await fn(); setMsg({ kind: 'notice', text: ok }); setF({}); load(); } catch (e) { setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }
+    try { await fn(); setMsg({ kind: 'notice', text: ok }); setF({}); setLotsIn([]); setPicks([]); setRound((n) => n + 1); load(); } catch (e) { setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }
   };
   const csv = async () => {
     try {
@@ -56,9 +70,10 @@ function InventoryInner() {
       const a = document.createElement('a'); a.href = url; a.download = 'stock.csv'; a.click(); URL.revokeObjectURL(url);
     } catch (e) { setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }
   };
+  const kind: LotKind = (numbers && tracked.find((p) => p.id === f.packageId)?.lotKind) || 'none';
   const LocSelect = ({ k, label }: { k: string; label: string }) => <label>{label}<select className="input" value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} required><option value="">Choose…</option>{live.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>;
   const ProdSelect = ({ k = 'packageId' }: { k?: string }) => <label>Product<select className="input" value={f[k] ?? ''} onChange={(e) => set(k, e.target.value)} required><option value="">Choose…</option>{tracked.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>;
-  const tabs: [Tab, string][] = [['stock', 'Stock'], ...(manage ? [['receive', 'Receive'], ['count', 'Count'], ['transfer', 'Transfer'], ['products', 'Products'], ['locations', 'Locations']] as [Tab, string][] : []), ['ledger', 'Ledger']];
+  const tabs: [Tab, string][] = [['stock', 'Stock'], ...(numbers ? [['lots', t('Batches & expiry')]] as [Tab, string][] : []), ...(manage ? [['receive', 'Receive'], ['count', 'Count'], ['transfer', 'Transfer'], ['products', 'Products'], ['locations', 'Locations']] as [Tab, string][] : []), ['ledger', 'Ledger']];
 
   return (
     <>
@@ -68,7 +83,7 @@ function InventoryInner() {
       </div>
       {msg && <div className={msg.kind}>{msg.text}</div>}
       {stock && !live.length && <div className="notice">Add a stock location first{manage ? ' (Locations tab).' : '. Ask your manager.'}</div>}
-      <div className="chips" style={{ marginBottom: 12 }}>{tabs.map(([k, label]) => <button key={k} type="button" className={`chip${tab === k ? ' on' : ''}`} onClick={() => { setTab(k); setMsg(null); setF({}); }}>{label}</button>)}</div>
+      <div className="chips" style={{ marginBottom: 12 }}>{tabs.map(([k, label]) => <button key={k} type="button" className={`chip${tab === k ? ' on' : ''}`} onClick={() => { setTab(k); setMsg(null); setF({}); setLotsIn([]); setPicks([]); }}>{label}</button>)}</div>
 
       {tab === 'stock' && (
         <div className="card table-wrap">
@@ -93,29 +108,32 @@ function InventoryInner() {
         </div>
       )}
 
+      {tab === 'lots' && <LotsTab version={version} onChange={load} />}
       {tab === 'receive' && <IncomingGoods locations={live} onDone={load} />}
       {tab === 'receive' && (
-        <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/receive', { method: 'POST', body: { locationId: f.loc, items: [{ packageId: f.packageId, qty: Number(f.qty) }], reference: f.ref || null, note: f.note || null } }), 'Stock received.'); }}>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/receive', { method: 'POST', body: { locationId: f.loc, items: [{ packageId: f.packageId, qty: Number(f.qty), lots: kind === 'none' ? [] : cleanLots(lotsIn) }], reference: f.ref || null, note: f.note || null } }), 'Stock received.'); }}>
           <h2 className="form-head">Receive stock</h2>
           <div className="grid cols-2"><LocSelect k="loc" label="Into" /><ProdSelect /><label>Quantity<input className="input" type="number" min={1} value={f.qty ?? ''} onChange={(e) => set('qty', e.target.value)} required /></label><label>Bill / GRN number<input className="input" maxLength={80} value={f.ref ?? ''} onChange={(e) => set('ref', e.target.value)} /></label></div>
+          <LotsInput key={`${f.packageId}${round}`} kind={kind} qty={Number(f.qty) || 0} value={lotsIn} onChange={setLotsIn} />
           <label>Note<input className="input" maxLength={500} value={f.note ?? ''} onChange={(e) => set('note', e.target.value)} /></label>
           <div className="row"><button className="btn">Receive</button></div>
         </form>
       )}
 
       {tab === 'count' && (
-        <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/adjust', { method: 'POST', body: { locationId: f.loc, packageId: f.packageId, countedQty: Number(f.qty), reason: f.reason ?? '' } }), 'Count saved. The difference is in the ledger.'); }}>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/adjust', { method: 'POST', body: { locationId: f.loc, packageId: f.packageId, lotId: f.lot || null, countedQty: Number(f.qty), reason: f.reason ?? '' } }), 'Count saved. The difference is in the ledger.'); }}>
           <h2 className="form-head">Stock count</h2>
           <p className="small muted">Enter what you counted. UBOS records the difference with your reason.</p>
-          <div className="grid cols-2"><LocSelect k="loc" label="Location" /><ProdSelect /><label>Counted quantity<input className="input" type="number" min={0} value={f.qty ?? ''} onChange={(e) => set('qty', e.target.value)} required /></label><label>Reason<input className="input" minLength={3} maxLength={500} value={f.reason ?? ''} onChange={(e) => set('reason', e.target.value)} required placeholder="Monthly count, damaged, …" /></label></div>
+          <div className="grid cols-2"><LocSelect k="loc" label="Location" /><ProdSelect />{kind !== 'none' && <label>{t('Which pieces')}<select className="input" value={f.lot ?? ''} onChange={(e) => set('lot', e.target.value)}><option value="">{t('Without a number ({n})', { n: here?.loose ?? 0 })}</option>{here?.lots.map((l) => <option key={l.lotId} value={l.lotId}>{l.code} ({l.qty})</option>)}</select></label>}<label>Counted quantity<input className="input" type="number" min={0} value={f.qty ?? ''} onChange={(e) => set('qty', e.target.value)} required /></label><label>Reason<input className="input" minLength={3} maxLength={500} value={f.reason ?? ''} onChange={(e) => set('reason', e.target.value)} required placeholder="Monthly count, damaged, …" /></label></div>
           <div className="row"><button className="btn">Save count</button></div>
         </form>
       )}
 
       {tab === 'transfer' && (
-        <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/transfer', { method: 'POST', body: { fromLocationId: f.from, toLocationId: f.to, packageId: f.packageId, qty: Number(f.qty), note: f.note || null } }), 'Stock moved.'); }}>
+        <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/transfer', { method: 'POST', body: { fromLocationId: f.from, toLocationId: f.to, packageId: f.packageId, qty: Number(f.qty), lots: picks, note: f.note || null } }), 'Stock moved.'); }}>
           <h2 className="form-head">Move stock between locations</h2>
           <div className="grid cols-2"><LocSelect k="from" label="From" /><LocSelect k="to" label="To" /><ProdSelect /><label>Quantity<input className="input" type="number" min={1} value={f.qty ?? ''} onChange={(e) => set('qty', e.target.value)} required /></label></div>
+          {here && <LotPicker kind={kind} here={here} need={Number(f.qty) || 0} value={picks} onChange={setPicks} />}
           <label>Note<input className="input" maxLength={500} value={f.note ?? ''} onChange={(e) => set('note', e.target.value)} /></label>
           <div className="row"><button className="btn">Move</button></div>
         </form>
@@ -126,12 +144,16 @@ function InventoryInner() {
           <p className="small muted">Switch on counting for products you keep in stock. Services stay off. You get a low-stock alert when what can be sold falls to the reorder level.</p>
           {!all ? <p className="muted">Loading…</p> : (
             <table className="table">
-              <thead><tr><th>Product</th><th>Count stock</th><th>Reorder at</th></tr></thead>
+              <thead><tr><th>Product</th><th>Count stock</th><th>Reorder at</th>{numbers && <><th>{t('Numbers')}</th><th>{t('Warn before expiry (days)')}</th></>}</tr></thead>
               <tbody>{all.rows.map((p) => (
                 <tr key={p.id}>
                   <td>{p.name}</td>
                   <td><input type="checkbox" checked={p.trackStock} onChange={(e) => run(async () => { await api(`/api/v1/inventory/products/${p.id}`, { method: 'PUT', body: { trackStock: e.target.checked } }); setAll(await api<Stock>('/api/v1/inventory/stock?all=1')); }, 'Saved.')} /></td>
                   <td><input className="input" type="number" min={0} style={{ width: 100 }} defaultValue={p.reorderLevel ?? ''} disabled={!p.trackStock} onBlur={(e) => { const v = e.target.value.trim(); if (v === String(p.reorderLevel ?? '')) return; run(() => api(`/api/v1/inventory/products/${p.id}`, { method: 'PUT', body: { reorderLevel: v === '' ? null : Number(v) } }), 'Reorder level saved.'); }} /></td>
+                  {numbers && <>
+                    <td><select className="input" aria-label={t('Numbers')} value={p.lotKind} disabled={!p.trackStock} onChange={(e) => { const lotKind = e.target.value as LotKind; run(async () => { if (lotKind === 'none' && !(await askConfirm(t('Switch the numbers off? The stock stays, but it is no longer known which batch or serial number lies where.')))) return; await api(`/api/v1/inventory/products/${p.id}`, { method: 'PUT', body: { lotKind } }); setAll(await api<Stock>('/api/v1/inventory/stock?all=1')); }, 'Saved.'); }}>{LOT_KIND_NAMES.map(([k, n]) => <option key={k} value={k}>{t(n)}</option>)}</select></td>
+                    <td><input className="input" type="number" min={1} max={365} style={{ width: 90 }} aria-label={t('Warn before expiry (days)')} placeholder="30" defaultValue={p.expiryWarnDays ?? ''} disabled={p.lotKind === 'none'} onBlur={(e) => { const v = e.target.value.trim(); if (v === String(p.expiryWarnDays ?? '')) return; run(() => api(`/api/v1/inventory/products/${p.id}`, { method: 'PUT', body: { expiryWarnDays: v === '' ? null : Number(v) } }), 'Saved.'); }} /></td>
+                  </>}
                 </tr>
               ))}</tbody>
             </table>
@@ -166,7 +188,7 @@ function InventoryInner() {
               <tbody>{moves.map((m) => (
                 <tr key={m.id}>
                   <td className="small">{when(m.createdAt)}</td><td>{m.product}</td><td className="small">{m.location}</td>
-                  <td>{KIND[m.kind] ?? m.kind} <b>{m.qty > 0 ? `+${m.qty}` : m.qty}</b></td>
+                  <td>{MOVE_NAMES[m.kind] ?? m.kind} <b>{m.qty > 0 ? `+${m.qty}` : m.qty}</b></td>
                   <td className="small">{m.onHandAfter} on hand · {m.reservedAfter} held</td>
                   <td className="small">{m.user}</td><td className="small">{[m.order, m.note].filter(Boolean).join(' · ')}</td>
                 </tr>

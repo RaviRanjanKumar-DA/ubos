@@ -1,3 +1,4 @@
+import { lotsOnBill } from '../orders/lots';
 import { printedTaxDocs } from '../tax-docs/tax-docs-core';
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
 import { checkHuman } from '../../common/bot-guard';
@@ -217,7 +218,7 @@ export class PortalController {
       if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
       const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
       const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
-      return { ...safe, ...(await printedTaxDocs(tx, id)), customer: c };
+      return { ...safe, ...(await printedTaxDocs(tx, id)), lots: await lotsOnBill(tx, id), customer: c };
     });
   }
 
