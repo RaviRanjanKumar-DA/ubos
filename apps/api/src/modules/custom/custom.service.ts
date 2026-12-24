@@ -4,7 +4,7 @@ import { Prisma, type Tx } from '@ubos/database';
 import { cleanRecordData, matchesConditions, recordTitle, type CustomFieldDef, type RecordLink, type RuleCondition } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { auth } from '../../common/context';
-import { scopeFilter, scopedPeople } from '../../common/scope';
+import { customerScope, scopeFilter, scopedPeople } from '../../common/scope';
 import { notify } from '../../common/notify';
 
 export type ObjectRow = Prisma.CustomObjectGetPayload<{ include: { fields: true } }>;
@@ -57,7 +57,7 @@ export class CustomService {
       const ok = l.kind === 'lead'
         ? !!auth().permissions['crm.lead.view'] && !!(await tx.lead.findFirst({ where: { AND: [{ id: l.targetId }, await scopeFilter(tx, 'crm.lead.view')] }, select: { id: true } }))
         : l.kind === 'customer'
-          ? !!auth().permissions['crm.customer.view'] && !!(await tx.customer.findFirst({ where: { id: l.targetId, mergedIntoId: null, ...(auth().permissions['crm.customer.view'] === 'ORGANIZATION' && !auth().workspaceId ? {} : { leads: { some: await scopeFilter(tx, 'crm.customer.view') } }) }, select: { id: true } }))
+          ? !!auth().permissions['crm.customer.view'] && !!(await tx.customer.findFirst({ where: { id: l.targetId, mergedIntoId: null, ...(auth().permissions['crm.customer.view'] === 'ORGANIZATION' && !auth().workspaceId ? {} : await customerScope(tx, 'crm.customer.view')) }, select: { id: true } }))
           : !!f.targetObjectId && !!(await tx.customRecord.findFirst({ where: { AND: [{ id: l.targetId, objectId: f.targetObjectId }, await this.scope(tx, 'custom.record.view')] }, select: { id: true } }));
       if (!ok) throw new BadRequestException({ code: 'INVALID_LINK', message: `${f.label}: pick something you can see`, details: { field: f.key } });
     }

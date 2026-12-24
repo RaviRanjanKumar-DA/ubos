@@ -6,7 +6,7 @@ import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
 import { parse, parsePatch } from '../../common/errors';
 import { emitEvent } from '../../common/events';
-import { scopeFilter } from '../../common/scope';
+import { customerScope, scopeFilter } from '../../common/scope';
 import { CustomService, defs, type ObjectRow } from './custom.service';
 import { controller, param, query } from '../../http/router';
 
@@ -359,7 +359,7 @@ export class RelatedRecordsController {
       const seen = kind === 'lead'
         ? !!auth().permissions['crm.lead.view'] && !!(await tx.lead.findFirst({ where: { AND: [{ id }, await scopeFilter(tx, 'crm.lead.view')] }, select: { id: true } }))
         : kind === 'customer'
-          ? !!auth().permissions['crm.customer.view'] && !!(await tx.customer.findFirst({ where: { id, ...(auth().permissions['crm.customer.view'] === 'ORGANIZATION' && !auth().workspaceId ? {} : { leads: { some: await scopeFilter(tx, 'crm.customer.view') } }) }, select: { id: true } }))
+          ? !!auth().permissions['crm.customer.view'] && !!(await tx.customer.findFirst({ where: { id, ...(auth().permissions['crm.customer.view'] === 'ORGANIZATION' && !auth().workspaceId ? {} : await customerScope(tx, 'crm.customer.view')) }, select: { id: true } }))
           : !!(await tx.customRecord.findFirst({ where: { AND: [{ id }, await this.svc.scope(tx, 'custom.record.view')] }, select: { id: true } }));
       if (!seen) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       const objects = await this.svc.visibleObjects(tx);

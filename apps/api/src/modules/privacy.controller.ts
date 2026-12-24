@@ -5,7 +5,7 @@ import { decrypt } from '../auth/crypto';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
-import { scopeFilter } from '../common/scope';
+import { customerScope } from '../common/scope';
 import { storage } from '../common/storage';
 import { CONSENT_CHANNELS, currentConsent, privacySettings, recordConsent } from '../common/consent';
 import type { Tx } from '@ubos/database';
@@ -33,7 +33,7 @@ export class PrivacyController {
 
   private async customer(tx: Tx, id: string, perm: 'crm.customer.view' | 'crm.customer.update' = 'crm.customer.view') {
     const orgWide = auth().permissions[perm as never] === 'ORGANIZATION' || auth().permissions['privacy.manage' as never] === 'ORGANIZATION';
-    const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, ...(orgWide ? {} : { leads: { some: await scopeFilter(tx, perm as never) } }) } });
+    const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, ...(orgWide ? {} : await customerScope(tx, perm as never)) } });
     if (!c) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
     return c;
   }
@@ -154,6 +154,7 @@ export class PrivacyController {
     const input = parse(z.object({ confirmCode: z.string().trim().min(1).max(40), requestId: z.string().uuid().optional() }), body);
     return this.db.tenant(async (tx) => {
       const c = await this.customer(tx, id);
+      if (c.isWalkIn) throw new BadRequestException({ code: 'WALK_IN', message: 'The walk-in record holds no personal data and stands for many people' });
       if (c.erasedAt) throw new ConflictException({ code: 'ALREADY_ERASED', message: 'This customer\'s data was already erased' });
       if (input.confirmCode.toUpperCase() !== c.code.toUpperCase()) throw new BadRequestException({ code: 'CONFIRM_CODE', message: `Type the customer code ${c.code} to confirm` });
       // Nobody could stop the payments of someone we no longer know.

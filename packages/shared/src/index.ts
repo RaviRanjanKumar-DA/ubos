@@ -81,3 +81,4 @@ export * from './batches';
 export * from './memberships';
 export * from './checkout-pages';
 export * from './video-protection';
+export * from './direct-bills';

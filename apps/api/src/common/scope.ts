@@ -45,6 +45,25 @@ export async function coveredUserIds(tx: Tx, userId: string) {
   return rows.map((r) => r.userId);
 }
 
+/** Bills without a lead (8.18) this person may see or work on with `perm`: their own, their people's, or all of the business line. */
+async function directBills(tx: Tx, perm: PermissionKey): Promise<Prisma.InvoiceWhereInput> {
+  const a = auth();
+  const scope = a.permissions[perm];
+  if (!scope) return { id: '__none__' };
+  const people = await scopedPeople(tx, scope);
+  return { leadId: null, workspaceId: a.workspaceId ? a.workspaceId : { in: a.accessibleWorkspaceIds }, ...(people ? { createdById: { in: people } } : {}) };
+}
+
+/** Invoices a person may see or work on with `perm`: those of leads in their scope, and direct bills. */
+export async function invoiceScope(tx: Tx, perm: PermissionKey): Promise<Prisma.InvoiceWhereInput> {
+  return { OR: [{ lead: await scopeFilter(tx, perm) }, await directBills(tx, perm)] };
+}
+
+/** Customers a person may see with `perm`: through a lead in their scope or a direct bill. */
+export async function customerScope(tx: Tx, perm: PermissionKey): Promise<Prisma.CustomerWhereInput> {
+  return { OR: [{ leads: { some: await scopeFilter(tx, perm) } }, { invoices: { some: await directBills(tx, perm) } }] };
+}
+
 /** Tickets a person may see or work on with `perm` (support.ticket.view / work), by the permission's scope. */
 export async function ticketScope(tx: Tx, perm: PermissionKey): Promise<Prisma.TicketWhereInput> {
   const a = auth();

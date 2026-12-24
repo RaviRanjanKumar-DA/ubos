@@ -8,7 +8,7 @@ import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
-import { scopeFilter } from '../../common/scope';
+import { invoiceScope } from '../../common/scope';
 import { assertPublicUrl, publicFetch, readConfig, type IntegrationConfig } from '../integration-runtime';
 import { recordInvoicePayment } from './invoice-payments';
 import { Mailer } from '../../auth/mailer';
@@ -112,7 +112,7 @@ export class RazorpayWebhooks {
       const inv = await tx.invoice.findUniqueOrThrow({ where: { id: link.invoiceId } });
       const p = await recordInvoicePayment(tx, inv, { amountPaise: pay.amount!, mode: 'online', reference: pay.id!, receivedAt: new Date(), userId: null, source: 'gateway' });
       await tx.paymentLink.update({ where: { id: link.id }, data: { status: 'paid', paidAt: new Date() } });
-      const lead = await tx.lead.findUnique({ where: { id: inv.leadId }, select: { ownerId: true } });
+      const lead = inv.leadId ? await tx.lead.findUnique({ where: { id: inv.leadId }, select: { ownerId: true } }) : null;
       const odd = inv.status !== 'issued' ? ' The invoice was cancelled; check this payment.' : pay.amount! > inv.duePaise ? ' This is more than was due; check this payment.' : '';
       await notify(tx, [...new Set([link.createdById, ...(lead?.ownerId ? [lead.ownerId] : [])])], { type: 'assignment', title: `Payment received on invoice ${inv.number}`, body: `₹${(pay.amount! / 100).toLocaleString('en-IN')} paid online.${odd}`, link: `/app/invoices/${inv.id}` });
       await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: 'payment', entityId: p.id, action: 'payment.gateway_received', newValue: { invoice: inv.number, amountPaise: p.amountPaise, reference: p.reference } });
@@ -131,7 +131,7 @@ export class PaymentLinksController {
     return readConfig(conn.configEncrypted);
   }
   private async invoice(tx: Tx, id: string, perm: string) {
-    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await scopeFilter(tx, perm as never) }] } });
+    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await invoiceScope(tx, perm as never)] } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return inv;
   }

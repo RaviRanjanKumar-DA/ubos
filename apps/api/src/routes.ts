@@ -56,6 +56,7 @@ import { ExpensesRoutes } from './modules/finance/expenses.controller';
 import { CreditNotesRoutes } from './modules/finance/credit-notes.controller';
 import { LoyaltyRoutes } from './modules/finance/loyalty.controller';
 import { InvoicesRoutes } from './modules/finance/invoices.controller';
+import { DirectBillsRoutes } from './modules/finance/direct-bills.controller';
 import { PaymentLinksRoutes } from './modules/finance/payment-links';
 import { GridRoutes } from './modules/grid.controller';
 import { AttendanceRoutes } from './modules/hr/attendance.controller';
@@ -167,6 +168,7 @@ export const expressRoutes = [
   CollectionsRoutes,
   PaymentLinksRoutes,
   InvoicesRoutes,
+  DirectBillsRoutes,
   CreditNotesRoutes, LoyaltyRoutes,
   ChatbotRoutes,
   PublicChatRoutes,

@@ -6,7 +6,7 @@ import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
-import { scopeFilter } from '../../common/scope';
+import { customerScope } from '../../common/scope';
 import { storage } from '../../common/storage';
 import { randomToken } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
@@ -171,7 +171,7 @@ export class PortalAdminController {
 
   /** Customers this person can already see — the same rule as Customer 360. */
   private async visible(tx: Tx, id: string, perm: 'crm.customer.view' | 'crm.customer.update') {
-    const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, leads: { some: await scopeFilter(tx, perm) } } });
+    const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, ...(await customerScope(tx, perm)) } });
     if (!c) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
     return c;
   }

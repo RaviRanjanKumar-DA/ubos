@@ -6,7 +6,7 @@ import { cellToFieldValue, GRID_MAX_EDITS, matchOption, normalizeMobile, validat
 import { DbService } from '../common/db.service';
 import { auth } from '../common/context';
 import { parse } from '../common/errors';
-import { scopeFilter } from '../common/scope';
+import { customerScope, scopeFilter } from '../common/scope';
 import { fieldAccess, type FieldAccess } from '../common/field-access';
 import { activity, applyStageChange, eligibleOwners } from '../common/lead-ops';
 import { queueRescore } from '../common/lead-rules';
@@ -327,7 +327,7 @@ export class GridController {
   private async customerVisible(tx: Tx): Promise<Prisma.CustomerWhereInput> {
     const base = { mergedIntoId: null };
     if (auth().permissions['crm.customer.update'] === 'ORGANIZATION' && !auth().workspaceId) return base;
-    return { ...base, leads: { some: await scopeFilter(tx, 'crm.customer.update') } };
+    return { ...base, ...(await customerScope(tx, 'crm.customer.update')) };
   }
 
   private message(e: unknown) {

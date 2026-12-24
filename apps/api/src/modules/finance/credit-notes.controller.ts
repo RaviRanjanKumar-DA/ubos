@@ -6,8 +6,8 @@ import { auth, tenantId } from '../../common/context';
 import { DbService } from '../../common/db.service';
 import { parse } from '../../common/errors';
 import { istDate } from '../../common/ist';
-import { activity } from '../../common/lead-ops';
-import { scopeFilter } from '../../common/scope';
+import { noteOnLead } from '../../common/lead-ops';
+import { invoiceScope } from '../../common/scope';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { refreshInvoiceDue } from './collections';
@@ -46,23 +46,22 @@ export class CreditNotesController {
   lock(tx: Tx, invoiceId: string) { return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`; }
 
   private async invoice(tx: Tx, id: string, perm: PermissionKey) {
-    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await scopeFilter(tx, perm) }] }, include: { items: { orderBy: { position: 'asc' } } } });
+    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await invoiceScope(tx, perm)] }, include: { items: { orderBy: { position: 'asc' } } } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return inv;
   }
 
   /** Finds the note, waits for its invoice's lock, then reads both again. */
   private async locked(tx: Tx, id: string) {
-    const where = { AND: [{ id }, { invoice: { lead: await scopeFilter(tx, ISSUE as never) } }] };
+    const where = { AND: [{ id }, { invoice: await invoiceScope(tx, ISSUE as never) }] };
     const first = await tx.creditNote.findFirst({ where, select: { invoiceId: true } });
     if (!first) throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND', message: 'Credit note not found' });
     await this.lock(tx, first.invoiceId);
     return tx.creditNote.findUniqueOrThrow({ where: { id }, include: { invoice: true } });
   }
 
-  private async log(tx: Tx, inv: { leadId: string; id: string }, noteId: string, remark: string) {
-    const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-    await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'payment', remark, data: { invoiceId: inv.id, creditNoteId: noteId } }) });
+  private async log(tx: Tx, inv: { leadId: string | null; id: string }, noteId: string, remark: string) {
+    await noteOnLead(tx, inv.leadId, auth().userId, { type: 'payment', remark, data: { invoiceId: inv.id, creditNoteId: noteId } });
   }
 
   create(invoiceId: string, body: unknown) {
@@ -173,7 +172,7 @@ export class CreditNotesController {
     return this.db.tenant(async (tx) => {
       const has = text ? { contains: text, mode: 'insensitive' as const } : undefined;
       const rows = await tx.creditNote.findMany({
-        where: { AND: [{ invoice: { lead: await scopeFilter(tx, VIEW as never) } }, has ? { OR: [{ number: has }, { invoice: { number: has } }, { invoice: { customerName: has } }] } : {}] },
+        where: { AND: [{ invoice: await invoiceScope(tx, VIEW as never) }, has ? { OR: [{ number: has }, { invoice: { number: has } }, { invoice: { customerName: has } }] } : {}] },
         orderBy: { issuedAt: 'desc' }, take: 300,
         select: { id: true, kind: true, number: true, status: true, reason: true, issuedAt: true, totalPaise: true, refundPaise: true, invoice: { select: { id: true, number: true, customerName: true } } },
       });
@@ -183,7 +182,7 @@ export class CreditNotesController {
 
   one(id: string) {
     return this.db.tenant(async (tx) => {
-      const n = await printableCreditNote(tx, { AND: [{ id }, { invoice: { lead: await scopeFilter(tx, VIEW as never) } }] });
+      const n = await printableCreditNote(tx, { AND: [{ id }, { invoice: await invoiceScope(tx, VIEW as never) }] });
       if (!n) throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND', message: 'Credit note not found' });
       return n;
     });

@@ -4,7 +4,7 @@ import type { Prisma, Tx } from '@ubos/database';
 import { auth, tenantId } from '../../common/context';
 import { DbService } from '../../common/db.service';
 import { parse } from '../../common/errors';
-import { scopeFilter } from '../../common/scope';
+import { customerScope, invoiceScope } from '../../common/scope';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { CreditNotesController } from './credit-notes.controller';
@@ -35,7 +35,7 @@ export class LoyaltyController {
 
   /** Only customers whose work this person can see. */
   private async customers(tx: Tx, perm: PermissionKey): Promise<Prisma.CustomerWhereInput> {
-    return { mergedIntoId: null, leads: { some: await scopeFilter(tx, perm) } };
+    return { mergedIntoId: null, ...(await customerScope(tx, perm)) };
   }
 
   private async customer(tx: Tx, id: string, perm: PermissionKey) {
@@ -116,7 +116,7 @@ export class LoyaltyController {
   }
 
   private async invoice(tx: Tx, id: string, perm: PermissionKey) {
-    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await scopeFilter(tx, perm) }] }, select: { id: true, number: true, customerId: true, workspaceId: true } });
+    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await invoiceScope(tx, perm)] }, select: { id: true, number: true, customerId: true, workspaceId: true } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return inv;
   }

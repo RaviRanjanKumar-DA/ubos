@@ -6,7 +6,7 @@ import type { PermissionKey } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
-import { scopeFilter, ticketScope } from '../../common/scope';
+import { customerScope, scopeFilter, ticketScope } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { notify } from '../../common/notify';
 import { queueSurveys } from '../../common/surveys';
@@ -201,7 +201,7 @@ export class TicketsController {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       // Only customers this person can already see, the same rule as Customer 360.
-      const customer = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, leads: { some: await scopeFilter(tx, 'crm.customer.view') } }, select: { id: true } });
+      const customer = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, ...(await customerScope(tx, 'crm.customer.view')) }, select: { id: true } });
       if (!customer) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
       if (input.leadId) {
         const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id: input.leadId, customerId: input.customerId }] }, select: { id: true } });
