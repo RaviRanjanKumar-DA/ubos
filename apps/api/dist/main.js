@@ -11596,6 +11596,7 @@ var require_site_features = __commonJS({
         features: [
           { id: "quotes-invoices", title: "Quotes, invoices and GST", text: "Products and price lists, quotes, GST invoices, Razorpay payment links with receipts, and payment reminders for what is due.", points: ["GST invoices with receipts", "Razorpay payment links", "Collections and reminders", "Tally and Zoho Books sync"], pages: ["/app/products", "/app/invoices", "/app/collections", "/app/accounting", "/app/gallery"] },
           { id: "checkout-pages", title: "Checkout pages and coupons", text: "Sell a product from one link. The buyer fills in the details, uses a coupon, pays through Razorpay and gets the GST bill and receipt.", points: ["Coupons with dates and limits", "Payment in 2 to 12 parts, with reminders", "A second offer on the same page", "See who left without paying"], pages: ["/app/checkout"], added: "2026-12-24" },
+          { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
           { id: "loyalty", title: "Loyalty points", text: "Customers earn points on what they pay and use them on a later invoice. You decide the rate, the value and when points expire.", points: ["Points per \u20B9100 paid", "A limit per invoice", "Off until you switch it on"], pages: ["/app/loyalty"], added: "2026-12-24" },
@@ -11734,6 +11735,28 @@ var require_video_protection = __commonJS({
   }
 });
 
+// packages/shared/dist/direct-bills.js
+var require_direct_bills = __commonJS({
+  "packages/shared/dist/direct-bills.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.NAMED_BILL_PAISE = exports2.WALK_IN_NAME = void 0;
+    exports2.buyerGap = buyerGap;
+    exports2.WALK_IN_NAME = "Walk-in customer";
+    exports2.NAMED_BILL_PAISE = 5e6;
+    function buyerGap(b) {
+      if (!b.registered)
+        return null;
+      const address = !!b.address?.trim();
+      if (b.gstin)
+        return address ? null : "A bill with a GSTIN needs the customer\u2019s address";
+      if (b.taxablePaise < exports2.NAMED_BILL_PAISE)
+        return null;
+      return address && b.name.trim() && b.name !== exports2.WALK_IN_NAME ? null : "A bill of \u20B950,000 or more needs the customer\u2019s name and address";
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11840,6 +11863,7 @@ var require_dist = __commonJS({
     __exportStar(require_checkout_pages(), exports2);
     __exportStar(require_site_features(), exports2);
     __exportStar(require_video_protection(), exports2);
+    __exportStar(require_direct_bills(), exports2);
   }
 });
 
@@ -66840,6 +66864,8 @@ var require_scope = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.scopeFilter = scopeFilter;
     exports2.coveredUserIds = coveredUserIds;
+    exports2.invoiceScope = invoiceScope;
+    exports2.customerScope = customerScope;
     exports2.ticketScope = ticketScope;
     exports2.scopedPeople = scopedPeople;
     var context_1 = require_context();
@@ -66870,6 +66896,20 @@ var require_scope = __commonJS({
       const now = /* @__PURE__ */ new Date();
       const rows = await tx.userCover.findMany({ where: { coverUserId: userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } }, select: { userId: true } });
       return rows.map((r) => r.userId);
+    }
+    async function directBills(tx, perm) {
+      const a = (0, context_1.auth)();
+      const scope = a.permissions[perm];
+      if (!scope)
+        return { id: "__none__" };
+      const people = await scopedPeople(tx, scope);
+      return { leadId: null, workspaceId: a.workspaceId ? a.workspaceId : { in: a.accessibleWorkspaceIds }, ...people ? { createdById: { in: people } } : {} };
+    }
+    async function invoiceScope(tx, perm) {
+      return { OR: [{ lead: await scopeFilter(tx, perm) }, await directBills(tx, perm)] };
+    }
+    async function customerScope(tx, perm) {
+      return { OR: [{ leads: { some: await scopeFilter(tx, perm) } }, { invoices: { some: await directBills(tx, perm) } }] };
     }
     async function ticketScope(tx, perm) {
       const a = (0, context_1.auth)();
@@ -86677,6 +86717,7 @@ var require_lead_ops = __commonJS({
     exports2.assignmentAvailability = assignmentAvailability;
     exports2.syncNextFollowUp = syncNextFollowUp;
     exports2.addLeadFollowUp = addLeadFollowUp;
+    exports2.noteOnLead = noteOnLead;
     exports2.activity = activity;
     exports2.applyStageChange = applyStageChange;
     exports2.defaultStatus = defaultStatus;
@@ -86751,6 +86792,12 @@ var require_lead_ops = __commonJS({
       const f = await tx.followUp.create({ data: { tenantId: lead.tenantId, leadId: lead.id, dueAt, note: note ?? null, userId: lead.ownerId ?? userId, createdById: userId } });
       await tx.leadActivity.create({ data: activity(lead, userId, { type: "follow_up", remark: note ?? null, data: { dueAt: dueAt.toISOString() } }) });
       return f;
+    }
+    async function noteOnLead(tx, leadId, userId, a) {
+      const lead = leadId ? await tx.lead.findUnique({ where: { id: leadId } }) : null;
+      if (lead)
+        await tx.leadActivity.create({ data: activity(lead, userId, a) });
+      return lead;
     }
     function activity(lead, userId, a) {
       return { tenantId: lead.tenantId, workspaceId: lead.workspaceId, leadId: lead.id, userId, ...a };
@@ -163250,7 +163297,7 @@ var require_custom_service = __commonJS({
           if (before[l.fieldKey] === l.targetId)
             continue;
           const f = fields.find((x) => x.key === l.fieldKey);
-          const ok = l.kind === "lead" ? !!(0, context_1.auth)().permissions["crm.lead.view"] && !!await tx.lead.findFirst({ where: { AND: [{ id: l.targetId }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true } }) : l.kind === "customer" ? !!(0, context_1.auth)().permissions["crm.customer.view"] && !!await tx.customer.findFirst({ where: { id: l.targetId, mergedIntoId: null, ...(0, context_1.auth)().permissions["crm.customer.view"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId ? {} : { leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } } }, select: { id: true } }) : !!f.targetObjectId && !!await tx.customRecord.findFirst({ where: { AND: [{ id: l.targetId, objectId: f.targetObjectId }, await this.scope(tx, "custom.record.view")] }, select: { id: true } });
+          const ok = l.kind === "lead" ? !!(0, context_1.auth)().permissions["crm.lead.view"] && !!await tx.lead.findFirst({ where: { AND: [{ id: l.targetId }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true } }) : l.kind === "customer" ? !!(0, context_1.auth)().permissions["crm.customer.view"] && !!await tx.customer.findFirst({ where: { id: l.targetId, mergedIntoId: null, ...(0, context_1.auth)().permissions["crm.customer.view"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId ? {} : await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } }) : !!f.targetObjectId && !!await tx.customRecord.findFirst({ where: { AND: [{ id: l.targetId, objectId: f.targetObjectId }, await this.scope(tx, "custom.record.view")] }, select: { id: true } });
           if (!ok)
             throw new exceptions_12.BadRequestException({ code: "INVALID_LINK", message: `${f.label}: pick something you can see`, details: { field: f.key } });
         }
@@ -163476,7 +163523,7 @@ var require_collections2 = __commonJS({
             const claimed = await tx.invoice.updateMany({ where: { id: inv.id, reminderStage: inv.reminderStage }, data: { reminderStage: stage, lastReminderAt: now } });
             if (!claimed.count)
               return null;
-            const lead = await tx.lead.findUnique({ where: { id: inv.leadId } });
+            const lead = await (inv.leadId ? tx.lead.findUnique({ where: { id: inv.leadId } }) : null);
             const ids = [...new Set([lead?.ownerId, inv.createdById].filter(Boolean))];
             const due = inv.duePaise;
             await (0, notify_1.notify)(tx, ids, { type: "reminder", title: days > 0 ? `Invoice ${inv.number} is ${days} ${days === 1 ? "day" : "days"} overdue` : days === 0 ? `Invoice ${inv.number} is due today` : `Invoice ${inv.number} is due in ${-days} days`, body: `${inv.customerName}: ${money(due)} due`, link: `/app/invoices/${inv.id}` });
@@ -163504,13 +163551,13 @@ var require_collections2 = __commonJS({
         this.mailer = mailer;
       }
       async invoice(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { instalments: { orderBy: { dueAt: "asc" } } } });
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await (0, scope_1.invoiceScope)(tx, perm)] }, include: { instalments: { orderBy: { dueAt: "asc" } } } });
         if (!inv)
           throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
         return inv;
       }
       async open(tx) {
-        return tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: "issued", duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: "asc" }], take: 5e3, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, duePaise: true, lastReminderAt: true } });
+        return tx.invoice.findMany({ where: { AND: [await (0, scope_1.invoiceScope)(tx, VIEW), { status: "issued", duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: "asc" }], take: 5e3, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, duePaise: true, lastReminderAt: true } });
       }
       collections() {
         return this.db.tenant(async (tx) => {
@@ -163573,27 +163620,28 @@ var require_collections2 = __commonJS({
           const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { legalName: true } });
           const m = await reminderEmail(tx, inv, profile?.legalName ?? (0, context_1.ctx)().tenant.name);
           await tx.invoice.update({ where: { id }, data: { lastReminderAt: /* @__PURE__ */ new Date() } });
-          const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "message", remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: id, channel: "email" } }) });
+          await (0, lead_ops_1.noteOnLead)(tx, inv.leadId, (0, context_1.auth)().userId, { type: "message", remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: id, channel: "email" } });
           return m;
         });
         await this.mailer.send(mail.to, mail.subject, mail.text);
         return { ok: true, at: (0, ist_1.istText)(/* @__PURE__ */ new Date()) };
       }
-      /** Every invoice and payment for one customer, oldest first, with a running balance. Limited to leads the person can see. */
+      /** Every invoice and payment for one customer, oldest first, with a running balance. Limited to the leads and direct bills the person can see. */
       ledger(id) {
         return this.db.tenant(async (tx) => {
           const scope = await (0, scope_1.scopeFilter)(tx, VIEW);
           const c = await tx.customer.findUnique({ where: { id }, select: { id: true, name: true, code: true, mergedIntoId: true } });
           const merged = (await tx.customer.findMany({ where: { mergedIntoId: id }, select: { id: true } })).map((x) => x.id);
           const leads = c ? await tx.lead.findMany({ where: { AND: [scope, { customerId: { in: [id, ...merged] } }] }, select: { id: true } }) : [];
-          if (!c || !leads.length)
+          const direct = c ? (await tx.invoice.findMany({ where: { AND: [await (0, scope_1.invoiceScope)(tx, VIEW), { leadId: null, customerId: { in: [id, ...merged] } }] }, select: { id: true } })).map((i) => i.id) : [];
+          if (!c || !(leads.length || direct.length))
             throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
           const leadIds = leads.map((l) => l.id);
+          const bills = { OR: [{ leadId: { in: leadIds } }, { id: { in: direct } }] };
           const [invoices, payments, notes] = await Promise.all([
-            tx.invoice.findMany({ where: { leadId: { in: leadIds }, status: "issued" }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
-            tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } }),
-            tx.creditNote.findMany({ where: { invoice: { leadId: { in: leadIds } }, status: "issued" }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } })
+            tx.invoice.findMany({ where: { ...bills, status: "issued" }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
+            tx.payment.findMany({ where: { OR: [{ leadId: { in: leadIds } }, { invoiceId: { in: direct } }], isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } }),
+            tx.creditNote.findMany({ where: { invoice: bills, status: "issued" }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } })
           ]);
           const entries = [
             ...invoices.map((i) => ({ at: i.issuedAt, kind: "invoice", ref: i.number, id: i.id, debitPaise: i.totalPaise, creditPaise: 0, note: "Invoice" })),
@@ -163677,8 +163725,8 @@ var require_loyalty2 = __commonJS({
       const points = Math.min(shared_1.LOYALTY.maxPoints, (0, shared_1.pointsFor)(p.amountPaise, rules.earnPer100));
       if (!points)
         return;
-      const c = await tx.customer.findUnique({ where: { id: p.customerId }, select: { erasedAt: true } });
-      if (!c || c.erasedAt)
+      const c = await tx.customer.findUnique({ where: { id: p.customerId }, select: { erasedAt: true, isWalkIn: true } });
+      if (!c || c.erasedAt || c.isWalkIn)
         return;
       await give(tx, { tenantId: p.tenantId, customerId: p.customerId, kind: "earn", points, sourceId: p.id, invoiceId: p.invoiceId });
     }
@@ -163751,16 +163799,15 @@ var require_invoice_payments = __commonJS({
       return `RCPT/${fy}/${String(s.next - 1).padStart(4, "0")}`;
     }
     async function recordInvoicePayment(tx, inv, o) {
-      const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-      const run = await tx.processRun.findFirst({ where: { leadId: lead.id, status: "active" }, orderBy: { startedAt: "desc" }, select: { id: true } });
+      const run = inv.leadId ? await tx.processRun.findFirst({ where: { leadId: inv.leadId, status: "active" }, orderBy: { startedAt: "desc" }, select: { id: true } }) : null;
       const due = inv.duePaise;
       const receiptNumber = await nextReceipt(tx, inv.tenantId, o.receivedAt);
-      const p = await tx.payment.create({ data: { tenantId: inv.tenantId, workspaceId: inv.workspaceId, customerId: inv.customerId, leadId: lead.id, runId: run?.id ?? null, invoiceId: inv.id, amountPaise: o.amountPaise, kind: o.amountPaise >= due && !inv.paidPaise ? "full" : o.amountPaise >= due ? "balance" : "instalment", mode: o.mode, reference: o.reference, receivedAt: o.receivedAt, createdById: o.userId, source: o.source, receiptNumber } });
+      const p = await tx.payment.create({ data: { tenantId: inv.tenantId, workspaceId: inv.workspaceId, customerId: inv.customerId, leadId: inv.leadId, runId: run?.id ?? null, invoiceId: inv.id, amountPaise: o.amountPaise, kind: o.amountPaise >= due && !inv.paidPaise ? "full" : o.amountPaise >= due ? "balance" : "instalment", mode: o.mode, reference: o.reference, receivedAt: o.receivedAt, createdById: o.userId, source: o.source, receiptNumber } });
       await (0, loyalty_1.earnPoints)(tx, p);
       await tx.invoice.update({ where: { id: inv.id }, data: { paidPaise: { increment: o.amountPaise } } });
       await (0, collections_1.refreshInvoiceDue)(tx, inv.id);
-      await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, o.userId, { type: "payment", remark: `${money(p.amountPaise)} received on invoice ${inv.number} (${p.mode})`, data: { paymentId: p.id, invoiceId: inv.id, runId: run?.id ?? null } }) });
-      await (0, events_1.emitEvent)(tx, inv.tenantId, inv.workspaceId, "payment.received", { paymentId: p.id, leadId: lead.id, customerId: p.customerId, runId: run?.id ?? null, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference });
+      await (0, lead_ops_1.noteOnLead)(tx, inv.leadId, o.userId, { type: "payment", remark: `${money(p.amountPaise)} received on invoice ${inv.number} (${p.mode})`, data: { paymentId: p.id, invoiceId: inv.id, runId: run?.id ?? null } });
+      await (0, events_1.emitEvent)(tx, inv.tenantId, inv.workspaceId, "payment.received", { paymentId: p.id, leadId: inv.leadId, customerId: p.customerId, runId: run?.id ?? null, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference });
       return p;
     }
   }
@@ -163771,7 +163818,7 @@ var require_invoices_controller = __commonJS({
   "apps/api/dist/modules/finance/invoices.controller.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.InvoicesRoutes = exports2.InvoicesController = void 0;
+    exports2.InvoicesRoutes = exports2.InvoicesController = exports2.BillPayment = exports2.BillDetails = void 0;
     exports2.draftInvoice = draftInvoice;
     exports2.issueInvoice = issueInvoice;
     var exceptions_12 = require_exceptions();
@@ -163806,8 +163853,8 @@ var require_invoices_controller = __commonJS({
       bankDetails: zod_1.z.string().trim().max(1e3).nullable().optional()
     }).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: "The GSTIN belongs to a different state", path: ["gstin"] }).refine((p) => (/* @__PURE__ */ new Set([p.invoicePrefix, p.creditPrefix, p.debitPrefix])).size === 3, { message: "Invoices, credit notes and debit notes each need their own prefix", path: ["creditPrefix"] });
     var Item = zod_1.z.object({ description: zod_1.z.string().trim().min(1).max(300), hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/, "HSN or SAC is 4 to 8 digits").nullable().optional(), qty: zod_1.z.number().int().min(1).max(1e5), unitPaise: zod_1.z.number().int().min(0).max(1e9), discountPaise: zod_1.z.number().int().min(0).default(0), gstBp: zod_1.z.number().int().refine((n) => shared_1.GST_RATES_BP.includes(n), "Choose a GST rate") }).refine((i) => i.discountPaise <= i.qty * i.unitPaise, "A discount cannot be more than the amount");
-    var Details = zod_1.z.object({ items: zod_1.z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: zod_1.z.string().trim().max(500).nullable().optional(), dueAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional(), terms: zod_1.z.string().trim().max(2e3).nullable().optional() });
-    var Pay = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]).default("upi"), reference: zod_1.z.string().trim().max(80).nullable().optional(), receivedAt: zod_1.z.coerce.date().optional() });
+    exports2.BillDetails = zod_1.z.object({ items: zod_1.z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: zod_1.z.string().trim().max(500).nullable().optional(), dueAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional(), terms: zod_1.z.string().trim().max(2e3).nullable().optional() });
+    exports2.BillPayment = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]).default("upi"), reference: zod_1.z.string().trim().max(80).nullable().optional(), receivedAt: zod_1.z.coerce.date().optional() });
     var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) });
     var ListQ = zod_1.z.object({ view: zod_1.z.enum(["all", "draft", "unpaid", "overdue", "paid", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() });
     var RegQ = zod_1.z.object({ from: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
@@ -163820,7 +163867,7 @@ var require_invoices_controller = __commonJS({
     };
     var rupees = (p) => (p / 100).toFixed(2);
     async function draftInvoice(db, tx, lead, raw, quoteId) {
-      const input = (0, errors_12.parse)(Details, raw);
+      const input = (0, errors_12.parse)(exports2.BillDetails, raw);
       const seller = await tx.billingProfile.findUnique({ where: { workspaceId: lead.workspaceId } });
       if (!seller)
         throw new exceptions_12.BadRequestException({ code: "NO_BILLING_PROFILE", message: "Add your billing details first (Invoices \u2192 Billing details)" });
@@ -163837,7 +163884,7 @@ var require_invoices_controller = __commonJS({
           customerId: lead.customerId,
           quoteId,
           placeOfSupply,
-          customerName: c.name,
+          customerName: lead.name ?? c.name,
           customerGstin: gstin ?? null,
           customerAddress: input.customerAddress ?? c.billingAddress,
           dueAt: input.dueAt ?? null,
@@ -163860,6 +163907,10 @@ var require_invoices_controller = __commonJS({
       const seller = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId } });
       if (!seller)
         throw new exceptions_12.BadRequestException({ code: "NO_BILLING_PROFILE", message: "Add your billing details first (Invoices \u2192 Billing details)" });
+      const direct = !inv.leadId;
+      const gap = direct ? (0, shared_1.buyerGap)({ registered: !!seller.gstin, name: inv.customerName, address: inv.customerAddress, gstin: inv.customerGstin, taxablePaise: inv.taxablePaise }) : null;
+      if (gap)
+        throw new exceptions_12.BadRequestException({ code: "BUYER_DETAILS", message: gap });
       const now = /* @__PURE__ */ new Date();
       const fy = (0, shared_1.financialYear)(now);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${seller.invoicePrefix}:${fy}`}))`;
@@ -163871,10 +163922,11 @@ var require_invoices_controller = __commonJS({
         await tx.invoiceItem.update({ where: { id: it.id }, data: lines[k] });
       const sellerSnapshot = { legalName: seller.legalName, gstin: seller.gstin, stateCode: seller.stateCode, address: seller.address, email: seller.email, phone: seller.phone, bankDetails: seller.bankDetails };
       const out = await tx.invoice.update({ where: { id: inv.id }, data: { status: "issued", number, fy, issuedAt: now, seller: sellerSnapshot, ...head }, include: { items: { orderBy: { position: "asc" } } } });
-      if (inv.customerGstin || inv.customerAddress)
+      if (direct)
+        await tx.customer.updateMany({ where: { id: inv.customerId, isWalkIn: false }, data: { ...inv.customerGstin ? { gstin: inv.customerGstin, stateCode: inv.placeOfSupply } : {}, ...inv.customerAddress ? { billingAddress: inv.customerAddress } : {} } });
+      else if (inv.customerGstin || inv.customerAddress)
         await tx.customer.update({ where: { id: inv.customerId }, data: { gstin: inv.customerGstin, billingAddress: inv.customerAddress, stateCode: inv.placeOfSupply } });
-      const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-      await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "payment", remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: inv.id } }) });
+      await (0, lead_ops_1.noteOnLead)(tx, inv.leadId, (0, context_1.auth)().userId, { type: "payment", remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: inv.id } });
       await db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: inv.id, action: "invoice.issued", newValue: { number, totalPaise: out.totalPaise, cgst: out.cgstPaise, sgst: out.sgstPaise, igst: out.igstPaise } });
       return out;
     }
@@ -163899,7 +163951,7 @@ var require_invoices_controller = __commonJS({
         return p;
       }
       async find(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { items: { orderBy: { position: "asc" } } } });
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await (0, scope_1.invoiceScope)(tx, perm)] }, include: { items: { orderBy: { position: "asc" } } } });
         if (!inv)
           throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
         return inv;
@@ -163935,7 +163987,7 @@ var require_invoices_controller = __commonJS({
         return draftInvoice(this.db, tx, lead, input, quoteId);
       }
       create(body) {
-        const { leadId, ...rest } = (0, errors_12.parse)(zod_1.z.object({ leadId: zod_1.z.string().uuid() }).merge(Details), body);
+        const { leadId, ...rest } = (0, errors_12.parse)(zod_1.z.object({ leadId: zod_1.z.string().uuid() }).merge(exports2.BillDetails), body);
         return this.db.tenant(async (tx) => {
           const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await (0, scope_1.scopeFilter)(tx, WORK)] } });
           if (!lead)
@@ -163961,7 +164013,7 @@ var require_invoices_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(Details, body);
+        const input = (0, errors_12.parse)(exports2.BillDetails, body);
         return this.db.tenant(async (tx) => {
           const inv = await this.find(tx, id, WORK);
           if (inv.status !== "draft")
@@ -164002,7 +164054,7 @@ var require_invoices_controller = __commonJS({
       }
       /** Records money against an issued invoice. It also counts towards any process running on the lead. */
       pay(id, body) {
-        const input = (0, errors_12.parse)(Pay, body);
+        const input = (0, errors_12.parse)(exports2.BillPayment, body);
         return this.db.tenant(async (tx) => {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
           const inv = await this.find(tx, id, WORK);
@@ -164033,7 +164085,7 @@ var require_invoices_controller = __commonJS({
       list(query) {
         const q = (0, errors_12.parse)(ListQ, query);
         return this.db.tenant(async (tx) => {
-          const scope = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
+          const scope = await (0, scope_1.invoiceScope)(tx, VIEW);
           const search = q.q ? { OR: [{ number: { contains: q.q, mode: "insensitive" } }, { customerName: { contains: q.q, mode: "insensitive" } }] } : {};
           const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: "desc" }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, duePaise: true, createdAt: true } });
           const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: "issued" }] }, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, refundedPaise: true }, _count: true });
@@ -164045,14 +164097,14 @@ var require_invoices_controller = __commonJS({
         const q = (0, errors_12.parse)(RegQ, query);
         return this.db.tenant(async (tx) => {
           const from = /* @__PURE__ */ new Date(`${q.from}T00:00:00+05:30`), to = new Date((/* @__PURE__ */ new Date(`${q.to}T00:00:00+05:30`)).getTime() + 864e5);
-          const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: { in: ["issued", "cancelled"] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: "asc" }, take: 5e4 });
+          const rows = await tx.invoice.findMany({ where: { AND: [await (0, scope_1.invoiceScope)(tx, VIEW), { status: { in: ["issued", "cancelled"] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: "asc" }, take: 5e4 });
           const head = ["Invoice no", "Date (IST)", "Customer", "Customer GSTIN", "Place of supply", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Invoice total", "Status", "Type", "Against invoice"];
           const lines = rows.map((r) => {
             const off = r.status === "cancelled";
             const a = (p) => rupees(off ? 0 : p);
             return [r.number, (0, ist_1.istDate)(r.issuedAt), r.customerName, r.customerGstin, `${r.placeOfSupply}-${shared_1.GST_STATES[r.placeOfSupply] ?? ""}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? "Cancelled" : "Issued", "Invoice", ""].map(cell).join(",");
           });
-          const notes = await tx.creditNote.findMany({ where: { invoice: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, issuedAt: { gte: from, lt: to } }, include: { invoice: { select: { number: true, customerName: true, customerGstin: true, placeOfSupply: true } } }, orderBy: { issuedAt: "asc" }, take: 5e4 });
+          const notes = await tx.creditNote.findMany({ where: { invoice: await (0, scope_1.invoiceScope)(tx, VIEW), issuedAt: { gte: from, lt: to } }, include: { invoice: { select: { number: true, customerName: true, customerGstin: true, placeOfSupply: true } } }, orderBy: { issuedAt: "asc" }, take: 5e4 });
           const credits = notes.map((r) => {
             const off = r.status === "cancelled", i = r.invoice;
             const a = (p) => rupees(off || !p ? 0 : r.kind === "debit" ? p : -p);
@@ -164067,14 +164119,14 @@ var require_invoices_controller = __commonJS({
           const [draftSeller, payments, c, creditNotes] = await Promise.all([
             this.profile(tx, inv.workspaceId),
             tx.payment.findMany({ where: { invoiceId: id }, orderBy: { receivedAt: "asc" }, select: { id: true, amountPaise: true, mode: true, reference: true, receivedAt: true, isVoided: true, voidReason: true, receiptNumber: true } }),
-            tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { code: true, mobile: true, email: true, stateCode: true } }),
+            tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { id: true, code: true, mobile: true, email: true, stateCode: true, isWalkIn: true } }),
             tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: "asc" }, include: { items: { orderBy: { position: "asc" } } } })
           ]);
           return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
         });
       }
       forLead(id) {
-        return this.db.tenant(async (tx) => tx.invoice.findMany({ where: { AND: [{ leadId: id }, { lead: await (0, scope_1.scopeFilter)(tx, VIEW) }] }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, paidPaise: true, quoteId: true } }));
+        return this.db.tenant(async (tx) => tx.invoice.findMany({ where: { AND: [{ leadId: id }, await (0, scope_1.invoiceScope)(tx, VIEW)] }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, paidPaise: true, quoteId: true } }));
       }
     };
     exports2.InvoicesController = InvoicesController;
@@ -170609,7 +170661,7 @@ var require_custom_controller = __commonJS({
         if (!["lead", "customer", "record"].includes(kind))
           throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
         return this.db.tenant(async (tx) => {
-          const seen = kind === "lead" ? !!(0, context_1.auth)().permissions["crm.lead.view"] && !!await tx.lead.findFirst({ where: { AND: [{ id }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true } }) : kind === "customer" ? !!(0, context_1.auth)().permissions["crm.customer.view"] && !!await tx.customer.findFirst({ where: { id, ...(0, context_1.auth)().permissions["crm.customer.view"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId ? {} : { leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } } }, select: { id: true } }) : !!await tx.customRecord.findFirst({ where: { AND: [{ id }, await this.svc.scope(tx, "custom.record.view")] }, select: { id: true } });
+          const seen = kind === "lead" ? !!(0, context_1.auth)().permissions["crm.lead.view"] && !!await tx.lead.findFirst({ where: { AND: [{ id }, await (0, scope_1.scopeFilter)(tx, "crm.lead.view")] }, select: { id: true } }) : kind === "customer" ? !!(0, context_1.auth)().permissions["crm.customer.view"] && !!await tx.customer.findFirst({ where: { id, ...(0, context_1.auth)().permissions["crm.customer.view"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId ? {} : await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } }) : !!await tx.customRecord.findFirst({ where: { AND: [{ id }, await this.svc.scope(tx, "custom.record.view")] }, select: { id: true } });
           if (!seen)
             throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
           const objects = await this.svc.visibleObjects(tx);
@@ -170725,7 +170777,7 @@ var require_customers_controller = __commonJS({
           ] } : {};
           const leadScope = await (0, scope_1.scopeFilter)(tx, "crm.customer.view");
           const customers = await tx.customer.findMany({
-            where: { AND: [where, search] },
+            where: { AND: [where, search, { isWalkIn: false }] },
             orderBy: { updatedAt: "desc" },
             take: 200,
             include: {
@@ -170940,6 +170992,8 @@ var require_customers_controller = __commonJS({
         const input = (0, errors_12.parse)(UpdateCustomer, body);
         return this.db.tenant(async (tx) => {
           const c = await this.visibleCustomer(tx, id);
+          if (c.isWalkIn)
+            throw new exceptions_12.BadRequestException({ code: "WALK_IN", message: "The walk-in record stands for many people, so it has no details of its own" });
           const data = {};
           const changes = {};
           const old = {};
@@ -171068,6 +171122,8 @@ var require_customers_controller = __commonJS({
           const [p, d] = await Promise.all([tx.customer.findUnique({ where: { id: primaryId } }), tx.customer.findUnique({ where: { id: duplicateId } })]);
           if (!p || !d)
             throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          if (p.isWalkIn || d.isWalkIn)
+            throw new exceptions_12.BadRequestException({ code: "WALK_IN", message: "The walk-in record stands for many people, so it cannot be merged" });
           if (p.mergedIntoId || d.mergedIntoId)
             throw new exceptions_12.ConflictException({ code: "ALREADY_MERGED", message: "One of these customers was already merged" });
           const leads = await tx.lead.findMany({ where: { customerId: d.id }, select: { id: true } });
@@ -171197,7 +171253,7 @@ var require_customers_controller = __commonJS({
         const base = { mergedIntoId: null };
         if ((0, context_1.auth)().permissions["crm.customer.view"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId)
           return base;
-        return { ...base, leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } };
+        return { ...base, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") };
       }
       async visibleCustomer(tx, id) {
         const c = await tx.customer.findFirst({ where: { AND: [await this.visibleWhere(tx), { id }] } });
@@ -171793,6 +171849,8 @@ var require_deals_controller = __commonJS({
             throw new exceptions_12.NotFoundException({ code: "PAYMENT_NOT_FOUND", message: "Payment not found" });
           if (p.leadId)
             await this.lead(tx, p.leadId, "process.payment");
+          else if (!p.invoiceId || !await tx.invoice.findFirst({ where: { AND: [{ id: p.invoiceId }, await (0, scope_1.invoiceScope)(tx, "process.payment")] }, select: { id: true } }))
+            throw new exceptions_12.NotFoundException({ code: "PAYMENT_NOT_FOUND", message: "Payment not found" });
           if (p.isVoided)
             throw new exceptions_12.BadRequestException({ code: "ALREADY_VOIDED", message: "This payment is already voided" });
           await tx.payment.update({ where: { id }, data: { isVoided: true, voidReason: input.reason, voidedById: (0, context_1.auth)().userId } });
@@ -173959,7 +174017,7 @@ var require_payment_links = __commonJS({
           const inv = await tx.invoice.findUniqueOrThrow({ where: { id: link.invoiceId } });
           const p = await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: pay.amount, mode: "online", reference: pay.id, receivedAt: /* @__PURE__ */ new Date(), userId: null, source: "gateway" });
           await tx.paymentLink.update({ where: { id: link.id }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date() } });
-          const lead = await tx.lead.findUnique({ where: { id: inv.leadId }, select: { ownerId: true } });
+          const lead = inv.leadId ? await tx.lead.findUnique({ where: { id: inv.leadId }, select: { ownerId: true } }) : null;
           const odd = inv.status !== "issued" ? " The invoice was cancelled; check this payment." : pay.amount > inv.duePaise ? " This is more than was due; check this payment." : "";
           await (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([link.createdById, ...lead?.ownerId ? [lead.ownerId] : []])], { type: "assignment", title: `Payment received on invoice ${inv.number}`, body: `\u20B9${(pay.amount / 100).toLocaleString("en-IN")} paid online.${odd}`, link: `/app/invoices/${inv.id}` });
           await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "payment", entityId: p.id, action: "payment.gateway_received", newValue: { invoice: inv.number, amountPaise: p.amountPaise, reference: p.reference } });
@@ -173980,7 +174038,7 @@ var require_payment_links = __commonJS({
         return (0, integration_runtime_1.readConfig)(conn.configEncrypted);
       }
       async invoice(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] } });
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await (0, scope_1.invoiceScope)(tx, perm)] } });
         if (!inv)
           throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
         return inv;
@@ -178741,14 +178799,14 @@ var require_credit_notes_controller = __commonJS({
         return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`;
       }
       async invoice(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { items: { orderBy: { position: "asc" } } } });
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await (0, scope_1.invoiceScope)(tx, perm)] }, include: { items: { orderBy: { position: "asc" } } } });
         if (!inv)
           throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
         return inv;
       }
       /** Finds the note, waits for its invoice's lock, then reads both again. */
       async locked(tx, id) {
-        const where = { AND: [{ id }, { invoice: { lead: await (0, scope_1.scopeFilter)(tx, ISSUE) } }] };
+        const where = { AND: [{ id }, { invoice: await (0, scope_1.invoiceScope)(tx, ISSUE) }] };
         const first = await tx.creditNote.findFirst({ where, select: { invoiceId: true } });
         if (!first)
           throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
@@ -178756,8 +178814,7 @@ var require_credit_notes_controller = __commonJS({
         return tx.creditNote.findUniqueOrThrow({ where: { id }, include: { invoice: true } });
       }
       async log(tx, inv, noteId, remark) {
-        const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-        await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "payment", remark, data: { invoiceId: inv.id, creditNoteId: noteId } }) });
+        await (0, lead_ops_1.noteOnLead)(tx, inv.leadId, (0, context_1.auth)().userId, { type: "payment", remark, data: { invoiceId: inv.id, creditNoteId: noteId } });
       }
       create(invoiceId, body) {
         const input = (0, errors_12.parse)(Make, body);
@@ -178897,7 +178954,7 @@ var require_credit_notes_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const has = text ? { contains: text, mode: "insensitive" } : void 0;
           const rows = await tx.creditNote.findMany({
-            where: { AND: [{ invoice: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) } }, has ? { OR: [{ number: has }, { invoice: { number: has } }, { invoice: { customerName: has } }] } : {}] },
+            where: { AND: [{ invoice: await (0, scope_1.invoiceScope)(tx, VIEW) }, has ? { OR: [{ number: has }, { invoice: { number: has } }, { invoice: { customerName: has } }] } : {}] },
             orderBy: { issuedAt: "desc" },
             take: 300,
             select: { id: true, kind: true, number: true, status: true, reason: true, issuedAt: true, totalPaise: true, refundPaise: true, invoice: { select: { id: true, number: true, customerName: true } } }
@@ -178907,7 +178964,7 @@ var require_credit_notes_controller = __commonJS({
       }
       one(id) {
         return this.db.tenant(async (tx) => {
-          const n = await printableCreditNote(tx, { AND: [{ id }, { invoice: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) } }] });
+          const n = await printableCreditNote(tx, { AND: [{ id }, { invoice: await (0, scope_1.invoiceScope)(tx, VIEW) }] });
           if (!n)
             throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
           return n;
@@ -178970,7 +179027,7 @@ var require_loyalty_controller = __commonJS({
       }
       /** Only customers whose work this person can see. */
       async customers(tx, perm) {
-        return { mergedIntoId: null, leads: { some: await (0, scope_1.scopeFilter)(tx, perm) } };
+        return { mergedIntoId: null, ...await (0, scope_1.customerScope)(tx, perm) };
       }
       async customer(tx, id, perm) {
         const c = await tx.customer.findFirst({ where: { AND: [{ id }, await this.customers(tx, perm)] }, select: { id: true, name: true, erasedAt: true } });
@@ -179048,7 +179105,7 @@ var require_loyalty_controller = __commonJS({
         return { points, lines };
       }
       async invoice(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, select: { id: true, number: true, customerId: true, workspaceId: true } });
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await (0, scope_1.invoiceScope)(tx, perm)] }, select: { id: true, number: true, customerId: true, workspaceId: true } });
         if (!inv)
           throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
         return inv;
@@ -179097,6 +179154,124 @@ var require_loyalty_controller = __commonJS({
       r.post("customers/:id/loyalty/adjust", { perm: ISSUE, status: 200 }, (req) => c.adjust((0, router_12.param)(req, "id"), req.body));
       r.get("invoices/:id/loyalty", { perm: VIEW }, (req) => c.onInvoice((0, router_12.param)(req, "id")));
       r.post("invoices/:id/loyalty", { perm: MANAGE }, (req) => c.redeem((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/finance/direct-bills.controller.js
+var require_direct_bills_controller = __commonJS({
+  "apps/api/dist/modules/finance/direct-bills.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.DirectBillsRoutes = exports2.DirectBillsController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var context_1 = require_context();
+    var customers_1 = require_customers();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var field_access_1 = require_field_access();
+    var scope_1 = require_scope();
+    var invoices_controller_1 = require_invoices_controller();
+    var invoice_payments_1 = require_invoice_payments();
+    var WORK = "finance.invoice.manage";
+    var ISSUE = "finance.invoice.issue";
+    var Buyer = zod_1.z.object({ name: zod_1.z.string().trim().max(120).default(""), mobile: zod_1.z.string().trim().max(20).default(""), email: zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().toLowerCase().email().max(160)]).default("") }).strict();
+    var Bill = zod_1.z.object({ customerId: zod_1.z.string().uuid().nullable().default(null), buyer: Buyer.nullable().default(null), issue: zod_1.z.boolean().default(false), pay: invoices_controller_1.BillPayment.nullable().default(null) }).merge(invoices_controller_1.BillDetails).refine((b) => !(b.customerId && b.buyer), { message: "Choose a customer or type a new one", path: ["customerId"] }).refine((b) => !b.pay || b.issue, { message: "Money can only be recorded on an issued bill", path: ["pay"] });
+    var Find = zod_1.z.object({ q: zod_1.z.string().trim().max(80).default(""), id: zod_1.z.string().uuid().optional() });
+    async function walkIn(tx) {
+      const code = await (0, customers_1.nextCustomerCode)(tx);
+      return await tx.customer.findFirst({ where: { isWalkIn: true } }) ?? tx.customer.create({ data: { tenantId: (0, context_1.tenantId)(), code, name: shared_1.WALK_IN_NAME, isWalkIn: true } });
+    }
+    var DirectBillsController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      ws() {
+        const w = (0, context_1.auth)().workspaceId;
+        if (!w)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return w;
+      }
+      options() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const [seller, products] = await Promise.all([
+            tx.billingProfile.findUnique({ where: { workspaceId: ws }, select: { stateCode: true, gstin: true } }),
+            tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, code: true, mrpPaise: true, offerPaise: true, gstRate: true } })
+          ]);
+          return { states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, seller: seller && { stateCode: seller.stateCode, registered: !!seller.gstin }, canIssue: !!(0, context_1.auth)().permissions[ISSUE], products: products.map((p) => ({ id: p.id, name: p.name, code: p.code, unitPaise: p.offerPaise ?? p.mrpPaise, gstBp: Math.round(Number(p.gstRate) * 100) })) };
+        });
+      }
+      async known(tx) {
+        return { AND: [{ mergedIntoId: null, erasedAt: null, isWalkIn: false }, await (0, scope_1.customerScope)(tx, WORK)] };
+      }
+      customers(q) {
+        const f = (0, errors_12.parse)(Find, q);
+        if (!f.id && f.q.length < 2)
+          return Promise.resolve([]);
+        return this.db.tenant(async (tx) => {
+          const has = { contains: f.q, mode: "insensitive" }, digits = f.q.replace(/\D/g, "");
+          const match = f.id ? { id: f.id } : { OR: [{ name: has }, { company: has }, { code: { equals: f.q.toUpperCase() } }, { gstin: { equals: f.q.toUpperCase() } }, ...digits.length >= 4 ? [{ mobile: { contains: digits } }] : []] };
+          const [rows, fa] = await Promise.all([tx.customer.findMany({ where: { AND: [await this.known(tx), match] }, orderBy: { updatedAt: "desc" }, take: 8, select: { id: true, name: true, code: true, mobile: true, gstin: true, billingAddress: true, stateCode: true } }), (0, field_access_1.fieldAccess)(tx)]);
+          return rows.map((c) => ({ ...c, mobile: (0, field_access_1.contact)(fa, "mobile", c.mobile) }));
+        });
+      }
+      /** Who the bill is for. Somebody typed in who is already known (by mobile, email or GSTIN) is linked, not made twice; what is known about them is not shown. */
+      async buyer(tx, b) {
+        if (b.customerId) {
+          const c2 = await tx.customer.findFirst({ where: { AND: [{ id: b.customerId }, await this.known(tx)] }, select: { id: true } });
+          if (!c2)
+            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          return { customerId: c2.id };
+        }
+        const typed = b.buyer ?? { name: "", mobile: "", email: "" };
+        const mobile = typed.mobile ? (0, shared_1.normalizeMobile)(typed.mobile) : null, email = typed.email || null, gstin = b.customerGstin ?? null;
+        if (typed.mobile && !mobile)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+        const own = { customerGstin: gstin, customerAddress: b.customerAddress ?? "" };
+        if (!mobile && !email && !gstin)
+          return { customerId: (await walkIn(tx)).id, name: typed.name || shared_1.WALK_IN_NAME, ...own };
+        if (typed.name.length < 2)
+          throw new exceptions_12.BadRequestException({ code: "NAME_NEEDED", message: "Enter the customer\u2019s name" });
+        const code = await (0, customers_1.nextCustomerCode)(tx);
+        const found = (await (0, customers_1.findCustomer)(tx, { mobile, email }))?.customer ?? (gstin && !mobile && !email ? await tx.customer.findFirst({ where: { gstin, mergedIntoId: null, erasedAt: null, isWalkIn: false }, orderBy: { createdAt: "asc" } }) : null);
+        if (found)
+          return { customerId: found.id, name: typed.name, ...own };
+        const c = await tx.customer.create({ data: { tenantId: (0, context_1.tenantId)(), code, name: typed.name, mobile, email } });
+        await this.db.audit(tx, { entity: "customer", entityId: c.id, action: "customer.created", newValue: { name: c.name, from: "direct bill" } });
+        return { customerId: c.id, name: typed.name, ...own };
+      }
+      /** Makes the bill; with `issue` it gets its number at once, and with `pay` the money is recorded too. All of it or nothing. */
+      create(body) {
+        const input = (0, errors_12.parse)(Bill, body), workspaceId = this.ws();
+        if (input.issue && !(0, context_1.auth)().permissions[ISSUE])
+          throw new exceptions_12.BadRequestException({ code: "CANNOT_ISSUE", message: "You can save a draft; someone who may issue invoices has to issue it" });
+        return this.db.tenant(async (tx) => {
+          const { customerId, name, ...own } = { name: void 0, ...await this.buyer(tx, input) };
+          const { customerId: _c, buyer: _b, issue, pay, ...details } = input;
+          const draft = await (0, invoices_controller_1.draftInvoice)(this.db, tx, { id: null, workspaceId, customerId, name }, { ...details, ...own }, null);
+          if (!issue)
+            return { id: draft.id, number: null };
+          const inv = await (0, invoices_controller_1.issueInvoice)(this.db, tx, draft);
+          if (pay) {
+            if (pay.amountPaise > inv.totalPaise)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: "That is more than the bill" });
+            const p = await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: pay.amountPaise, mode: pay.mode, reference: pay.reference ?? null, receivedAt: pay.receivedAt ?? /* @__PURE__ */ new Date(), userId: (0, context_1.auth)().userId, source: "invoice" });
+            await this.db.audit(tx, { workspaceId, entity: "payment", entityId: p.id, action: "payment.recorded", newValue: { invoice: inv.number, amountPaise: p.amountPaise, mode: p.mode, reference: p.reference } });
+          }
+          return { id: inv.id, number: inv.number };
+        });
+      }
+    };
+    exports2.DirectBillsController = DirectBillsController;
+    exports2.DirectBillsRoutes = (0, router_12.controller)({ prefix: "api/v1/direct-bills", feature: "svc.invoices", create: (get) => new DirectBillsController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("options", { perm: WORK }, () => c.options());
+      r.get("customers", { perm: WORK }, (req) => c.customers((0, router_12.query)(req)));
+      r.post("", { perm: WORK }, (req) => c.create(req.body));
     });
   }
 });
@@ -179469,7 +179644,7 @@ var require_grid_controller = __commonJS({
         const base = { mergedIntoId: null };
         if ((0, context_1.auth)().permissions["crm.customer.update"] === "ORGANIZATION" && !(0, context_1.auth)().workspaceId)
           return base;
-        return { ...base, leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.update") } };
+        return { ...base, ...await (0, scope_1.customerScope)(tx, "crm.customer.update") };
       }
       message(e) {
         if (e instanceof exceptions_12.HttpException) {
@@ -186110,7 +186285,7 @@ var require_tickets_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const call = input.callId ? await (0, support_calls_controller_1.supportCall)(tx, input.callId) : null;
           const ws = call?.workspaceId ?? this.ws();
-          const customer = call ? call.customerId === input.customerId ? { id: call.customerId } : null : await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } }, select: { id: true } });
+          const customer = call ? call.customerId === input.customerId ? { id: call.customerId } : null : await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } });
           if (!customer)
             throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
           if (input.leadId) {
@@ -189057,7 +189232,7 @@ ${(0, context_1.ctx)().tenant.name}`).catch(() => {
       }
       /** Customers this person can already see — the same rule as Customer 360. */
       async visible(tx, id, perm) {
-        const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, leads: { some: await (0, scope_1.scopeFilter)(tx, perm) } } });
+        const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, ...await (0, scope_1.customerScope)(tx, perm) } });
         if (!c)
           throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
         return c;
@@ -189858,7 +190033,7 @@ var require_privacy_controller = __commonJS({
       }
       async customer(tx, id, perm = "crm.customer.view") {
         const orgWide = (0, context_1.auth)().permissions[perm] === "ORGANIZATION" || (0, context_1.auth)().permissions["privacy.manage"] === "ORGANIZATION";
-        const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, ...orgWide ? {} : { leads: { some: await (0, scope_1.scopeFilter)(tx, perm) } } } });
+        const c = await tx.customer.findFirst({ where: { id, mergedIntoId: null, ...orgWide ? {} : await (0, scope_1.customerScope)(tx, perm) } });
         if (!c)
           throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
         return c;
@@ -189996,6 +190171,8 @@ var require_privacy_controller = __commonJS({
         const input = (0, errors_12.parse)(zod_1.z.object({ confirmCode: zod_1.z.string().trim().min(1).max(40), requestId: zod_1.z.string().uuid().optional() }), body);
         return this.db.tenant(async (tx) => {
           const c = await this.customer(tx, id);
+          if (c.isWalkIn)
+            throw new exceptions_12.BadRequestException({ code: "WALK_IN", message: "The walk-in record holds no personal data and stands for many people" });
           if (c.erasedAt)
             throw new exceptions_12.ConflictException({ code: "ALREADY_ERASED", message: "This customer's data was already erased" });
           if (input.confirmCode.toUpperCase() !== c.code.toUpperCase())
@@ -194957,7 +195134,7 @@ var require_surveys_controller = __commonJS({
           const s = await this.survey(tx, id);
           if (!s.isActive)
             throw new exceptions_12.BadRequestException({ code: "SURVEY_OFF", message: "This survey is switched off" });
-          const c = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, erasedAt: null, leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } }, select: { id: true, name: true, email: true, emailOptOut: true } });
+          const c = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, erasedAt: null, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true, name: true, email: true, emailOptOut: true } });
           if (!c)
             throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
           const ticket = input.ticketId ? await tx.ticket.findFirst({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.work"), { id: input.ticketId, customerId: c.id, workspaceId: s.workspaceId }] }, select: { id: true, leadId: true } }) : null;
@@ -195049,7 +195226,7 @@ var require_surveys_controller = __commonJS({
       /** One customer's ratings, for the customer page. */
       forCustomer(customerId) {
         return this.db.tenant(async (tx) => {
-          const seen = await tx.customer.findFirst({ where: { id: customerId, leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } }, select: { id: true } });
+          const seen = await tx.customer.findFirst({ where: { id: customerId, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } });
           if (!seen)
             throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
           const rows = await tx.surveyResponse.findMany({ where: { AND: [await this.visible(tx), { customerId, status: { in: ["sent", "answered"] } }] }, orderBy: { createdAt: "desc" }, take: 20, include: { survey: { select: { name: true } } } });
@@ -198853,6 +199030,7 @@ var require_routes = __commonJS({
     var credit_notes_controller_1 = require_credit_notes_controller();
     var loyalty_controller_1 = require_loyalty_controller();
     var invoices_controller_1 = require_invoices_controller();
+    var direct_bills_controller_1 = require_direct_bills_controller();
     var payment_links_1 = require_payment_links();
     var grid_controller_1 = require_grid_controller();
     var attendance_controller_1 = require_attendance_controller();
@@ -198964,6 +199142,7 @@ var require_routes = __commonJS({
       collections_1.CollectionsRoutes,
       payment_links_1.PaymentLinksRoutes,
       invoices_controller_1.InvoicesRoutes,
+      direct_bills_controller_1.DirectBillsRoutes,
       credit_notes_controller_1.CreditNotesRoutes,
       loyalty_controller_1.LoyaltyRoutes,
       chatbot_controller_1.ChatbotRoutes,

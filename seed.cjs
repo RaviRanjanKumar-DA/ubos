@@ -11160,6 +11160,7 @@ var require_site_features = __commonJS({
         features: [
           { id: "quotes-invoices", title: "Quotes, invoices and GST", text: "Products and price lists, quotes, GST invoices, Razorpay payment links with receipts, and payment reminders for what is due.", points: ["GST invoices with receipts", "Razorpay payment links", "Collections and reminders", "Tally and Zoho Books sync"], pages: ["/app/products", "/app/invoices", "/app/collections", "/app/accounting", "/app/gallery"] },
           { id: "checkout-pages", title: "Checkout pages and coupons", text: "Sell a product from one link. The buyer fills in the details, uses a coupon, pays through Razorpay and gets the GST bill and receipt.", points: ["Coupons with dates and limits", "Payment in 2 to 12 parts, with reminders", "A second offer on the same page", "See who left without paying"], pages: ["/app/checkout"], added: "2026-12-24" },
+          { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
           { id: "loyalty", title: "Loyalty points", text: "Customers earn points on what they pay and use them on a later invoice. You decide the rate, the value and when points expire.", points: ["Points per \u20B9100 paid", "A limit per invoice", "Off until you switch it on"], pages: ["/app/loyalty"], added: "2026-12-24" },
@@ -11298,6 +11299,28 @@ var require_video_protection = __commonJS({
   }
 });
 
+// packages/shared/dist/direct-bills.js
+var require_direct_bills = __commonJS({
+  "packages/shared/dist/direct-bills.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.NAMED_BILL_PAISE = exports2.WALK_IN_NAME = void 0;
+    exports2.buyerGap = buyerGap;
+    exports2.WALK_IN_NAME = "Walk-in customer";
+    exports2.NAMED_BILL_PAISE = 5e6;
+    function buyerGap(b) {
+      if (!b.registered)
+        return null;
+      const address = !!b.address?.trim();
+      if (b.gstin)
+        return address ? null : "A bill with a GSTIN needs the customer\u2019s address";
+      if (b.taxablePaise < exports2.NAMED_BILL_PAISE)
+        return null;
+      return address && b.name.trim() && b.name !== exports2.WALK_IN_NAME ? null : "A bill of \u20B950,000 or more needs the customer\u2019s name and address";
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11404,6 +11427,7 @@ var require_dist = __commonJS({
     __exportStar(require_checkout_pages(), exports2);
     __exportStar(require_site_features(), exports2);
     __exportStar(require_video_protection(), exports2);
+    __exportStar(require_direct_bills(), exports2);
   }
 });
 

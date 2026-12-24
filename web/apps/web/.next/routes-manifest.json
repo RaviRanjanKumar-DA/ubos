@@ -1182,6 +1182,12 @@
       "namedRegex": "^/app/invoices(?:/)?$"
     },
     {
+      "page": "/app/invoices/new",
+      "regex": "^/app/invoices/new(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/invoices/new(?:/)?$"
+    },
+    {
       "page": "/app/ivr",
       "regex": "^/app/ivr(?:/)?$",
       "routeKeys": {},

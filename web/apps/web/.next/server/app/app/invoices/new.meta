@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/invoices/layout,_N_T_/app/invoices/new/layout,_N_T_/app/invoices/new/page,_N_T_/app/invoices/new"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/1d7fa3335169e4e452b8e6958953d7e2e35239cd4413da92079a280360228112/$/app/invoices/new",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/invoices/new/page"
+    },
+    "isFallback": false
+  }
+}
