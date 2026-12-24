@@ -16,6 +16,8 @@ import { MessagingService } from './messaging/messaging.service';
 import { privacySettings, recordConsent } from '../common/consent';
 import { landingVariants } from './marketing/ab';
 import { controller, header, param, query } from '../http/router';
+import { noteMeeting } from './recordings/recording-core';
+import { answerZoomCheck, verifyZoom, type ZoomEvent } from './recordings/zoom';
 
 const CATALOGUE_NAMES: Record<string, string> = {}; // filled by IntegrationsController at startup (display names for "via")
 export const registerIntegrationNames = (names: Record<string, string>) => Object.assign(CATALOGUE_NAMES, names);
@@ -60,6 +62,21 @@ export class HooksController {
         const out = await this.razorpay.receive(body as never);
         await this.db.tenant((tx) => tx.integrationConnection.update({ where: { id: conn.id }, data: { lastEventAt: new Date() } }));
         return out;
+      }
+      // Zoom tells that a class has been recorded (8.16), signed with the app's Secret Token.
+      if (key === 'zoom') {
+        const e = (body ?? {}) as ZoomEvent;
+        if (e.event === 'endpoint.url_validation') {
+          const answer = answerZoomCheck(cfg, e.payload?.plainToken);
+          if (!answer) throw new BadRequestException({ code: 'BAD_TOKEN', message: 'This check cannot be answered' });
+          return answer;
+        }
+        if (!verifyZoom(cfg, (req as { rawBody?: Buffer }).rawBody, headers['x-zm-request-timestamp'] as string | undefined, headers['x-zm-signature'] as string | undefined)) throw new UnauthorizedException({ code: 'BAD_SIGNATURE', message: 'Signature does not match' });
+        return this.db.tenant(async (tx) => {
+          await tx.integrationConnection.update({ where: { id: conn.id }, data: { lastEventAt: new Date() } });
+          if (e.event !== 'recording.completed' || !e.payload?.object) return { ok: true, ignored: true };
+          return { ok: true, ...(await noteMeeting(tx, e.payload.object, e.download_token?.slice(0, 4000) ?? null)) };
+        });
       }
       const records = this.intake.records(body);
       // SMS gateways post delivery reports here.

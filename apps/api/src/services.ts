@@ -27,6 +27,7 @@ import { RazorpayWebhooks } from './modules/finance/payment-links';
 import { HrReminders } from './modules/hr/hr.controller';
 import { SiteDomains } from './modules/website/site-domains';
 import { BusinessReminders } from './modules/business/business.controller';
+import { RecordingCopier } from './modules/recordings/recording-copier';
 import { IntakeService, WebhookDispatcher } from './modules/integration-runtime';
 import { CampaignSender } from './modules/marketing/campaign-sender';
 import { MessagingService } from './modules/messaging/messaging.service';
@@ -52,6 +53,7 @@ export function registerServices(c: Container): void {
   c.provide(Mailer, (get) => new Mailer(get(DbService)));
   c.provide(IntakeService, (get) => new IntakeService(get(DbService)));
   c.provide(WebhookDispatcher, (get) => new WebhookDispatcher(get(DbService)));
+  c.provide(RecordingCopier, (get) => new RecordingCopier(get(DbService)));
   c.provide(SandboxSweeper, (get) => new SandboxSweeper(get(DbService)));
   c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders), get(SiteDomains), get(CourseReminders), get(BatchRunner), get(MembershipRunner)));
   c.provide(BillingLifecycle, (get) => new BillingLifecycle(get(DbService), get(Mailer)));

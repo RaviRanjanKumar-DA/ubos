@@ -60,7 +60,14 @@ export async function publicFetch(url: string, init: RequestInit = {}, opts: { a
     if (init.redirect === 'manual' || res.status < 300 || res.status >= 400 || !loc) return res;
     if (hop >= 5) throw new Error('Too many redirects');
     await res.body?.cancel().catch(() => undefined);
-    current = new URL(loc, current).toString();
+    const next = new URL(loc, current);
+    // Like every browser: a sign-in header is never carried to another site.
+    if (next.origin !== new URL(current).origin && req.headers) {
+      const h = new Headers(req.headers);
+      h.delete('authorization'); h.delete('cookie');
+      req = { ...req, headers: h };
+    }
+    current = next.toString();
     if (res.status === 303 || ((res.status === 301 || res.status === 302) && req.method && req.method.toUpperCase() !== 'GET' && req.method.toUpperCase() !== 'HEAD')) {
       req = { ...req, method: 'GET', body: undefined };
     }

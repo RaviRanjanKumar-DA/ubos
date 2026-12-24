@@ -70,6 +70,7 @@ export * from './nav';
 export * from './support-calls';
 export * from './surveys';
 export * from './business-setup';
+export * from './class-recordings';
 export * from './setup-partners';
 export * from './brand-kit';
 export * from './logo-icons';
