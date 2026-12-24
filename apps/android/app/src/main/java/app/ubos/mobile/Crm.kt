@@ -47,6 +47,8 @@ fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(
 class Meta(private val sync: JSONObject?) {
     val leads: List<JSONObject> get() = sync?.optJSONArray("leads").objects()
     val workspaces: List<JSONObject> get() = sync?.optJSONArray("workspaces").objects()
+    /** Whether this person's role opens leads: null until the first sync has said so. Servers before 0.7 always had leads. */
+    val sells: Boolean? get() = sync?.let { me.optBoolean("leads", true) }
     val me: JSONObject get() = sync?.optJSONObject("me") ?: JSONObject()
     fun pipeline(id: String?) = sync?.optJSONArray("pipelines").objects().firstOrNull { it.optString("id") == id }
     fun pipelinesOf(workspaceId: String) = sync?.optJSONArray("pipelines").objects().filter { it.optString("workspaceId") == workspaceId }

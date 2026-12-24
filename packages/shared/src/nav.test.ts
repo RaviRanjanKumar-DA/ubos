@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNavLink, NAV, navFor } from './nav';
+import { isNavLink, NAV, navClosed, navFor, navPageOf } from './nav';
 
 const hrefs = (groups: ReturnType<typeof navFor>) => groups.flatMap((g) => g.items.filter(isNavLink).map((i) => i.href));
 
@@ -26,5 +26,21 @@ describe('the menu a person sees', () => {
   it('lists every page once', () => {
     const all = NAV.flatMap((g) => g.items.filter(isNavLink).map((i) => i.href));
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('finds the page a link belongs to, the closest one first', () => {
+    expect(navPageOf('/app/leads/123?tab=calls')).toBe('/app/leads');
+    expect(navPageOf('/app/hr/leave')).toBe('/app/hr/leave');
+    expect(navPageOf('/app/hr/9')).toBe('/app/hr');
+    expect(navPageOf('/app/leads-archive')).toBeNull();
+    expect(navPageOf('/app/settings/profile')).toBeNull();
+  });
+
+  it('names the pages a person cannot open', () => {
+    const closed = navClosed(['module.finance'], (p) => p === 'finance.invoice.view');
+    expect(closed).toContain('/app/leads');
+    expect(closed).toContain('/app/pnl');
+    expect(closed).not.toContain('/app/invoices');
+    expect(closed).not.toContain('/app/chat');
   });
 });

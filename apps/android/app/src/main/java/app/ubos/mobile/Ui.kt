@@ -25,6 +25,8 @@ import android.widget.TextView
 /** The look of the app in one place: colours, text, cards, tags, bars and the layout of a screen. */
 object Ui {
     val brand = Color.parseColor("#0F5C4C")
+    /** The bright end of the green on top of the screens. */
+    val glow = Color.parseColor("#13765D")
     val brandDeep = Color.parseColor("#0A4337")
     val pale = Color.parseColor("#CFE6DD")
     val soft = Color.parseColor("#E4F1EC")
@@ -32,6 +34,8 @@ object Ui {
     val muted = Color.parseColor("#5B6964")
     val faint = Color.parseColor("#8A9691")
     val line = Color.parseColor("#E3E9E6")
+    /** The edge of a card: the shadow does most of the work. */
+    val hair = Color.parseColor("#EAEFEC")
     val fieldLine = Color.parseColor("#C9D3CE")
     val bg = Color.parseColor("#F4F7F5")
     val grey = Color.parseColor("#EDF1EF")
@@ -65,6 +69,28 @@ object Ui {
         val onDark = Color.alpha(fill) == 255 && Color.luminance(fill) < 0.4f
         return RippleDrawable(ColorStateList.valueOf(if (onDark) 0x33FFFFFF else 0x1F0F5C4C), round(fill, radius, stroke), round(Color.WHITE, radius))
     }
+
+    /** Lifts a card off the page with a soft green-grey shadow. */
+    fun <V : View> V.lift(by: Int = 2): V = apply {
+        elevation = by * resources.displayMetrics.density
+        if (Build.VERSION.SDK_INT >= 28) { outlineAmbientShadowColor = 0x40123A30; outlineSpotShadowColor = 0x59123A30 }
+    }
+
+    /** Gives way a little while it is pressed. */
+    fun <V : View> V.springy(): V = apply {
+        fun to(v: Float) = android.animation.ObjectAnimator.ofPropertyValuesHolder(this, android.animation.PropertyValuesHolder.ofFloat("scaleX", v), android.animation.PropertyValuesHolder.ofFloat("scaleY", v)).setDuration(110)
+        stateListAnimator = android.animation.StateListAnimator().apply { addState(intArrayOf(android.R.attr.state_pressed), to(0.95f)); addState(intArrayOf(), to(1f)) }
+    }
+
+    /** Comes up into place, a moment after the one before it. */
+    fun <V : View> V.rise(turn: Int = 0): V = apply {
+        alpha = 0f; translationY = 14 * resources.displayMetrics.density
+        animate().alpha(1f).translationY(0f).setStartDelay(turn * 45L).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    /** The same colour, lighter by `share`. */
+    fun lighter(c: Int, share: Float) = Color.rgb((Color.red(c) + (255 - Color.red(c)) * share).toInt(), (Color.green(c) + (255 - Color.green(c)) * share).toInt(), (Color.blue(c) + (255 - Color.blue(c)) * share).toInt())
+    fun Context.blend(from: Int, to: Int, radius: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(from, to)).apply { cornerRadius = dp(radius).toFloat() }
 
     // ── Text and pictures ──
 
@@ -115,14 +141,15 @@ object Ui {
 
     /** A white card, the building block of every screen. With `click` the whole card can be tapped. */
     fun Context.card(pad: Int = 16, click: (() -> Unit)? = null) = vertical().apply {
-        background = if (click == null) round(Color.WHITE, 16, line) else pressable(Color.WHITE, 16, line)
+        background = if (click == null) round(Color.WHITE, 18, hair) else pressable(Color.WHITE, 18, hair)
+        lift(); if (click != null) springy()
         // Never less than the border, so rows inside do not paint over it.
         dp(pad).coerceAtLeast(dp(1)).let { setPadding(it, it, it, it) }; if (click != null) setOnClickListener { click() }
     }
 
     /** Rows in one card with lines between them. The border is drawn over the rows, so the corners stay clean. */
     fun Context.listCard(rows: List<View>, indent: Int = 16) = vertical().apply {
-        background = round(Color.WHITE, 16); foreground = round(Color.TRANSPARENT, 16, line); clipToOutline = true
+        background = round(Color.WHITE, 18); foreground = round(Color.TRANSPARENT, 18, hair); clipToOutline = true; lift()
         rows.forEachIndexed { i, v -> if (i > 0) addView(divider().apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = dp(indent) }); addView(v) }
     }
 
@@ -183,7 +210,13 @@ object Ui {
     }
 
     /** Grey blocks in the shape of the content while it loads. */
-    fun Context.loading(rows: Int = 4) = vertical().apply { contentDescription = "Loading"; repeat(rows) { addView(View(this@loading).apply { background = round(grey, 16) }, lp(h = dp(76)).apply { bottomMargin = dp(10) }) } }
+    fun Context.loading(rows: Int = 4) = vertical().apply {
+        contentDescription = "Loading"
+        android.animation.ObjectAnimator.ofFloat(this, "alpha", 1f, 0.45f).apply { duration = 750; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE }.let { pulse ->
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener { override fun onViewAttachedToWindow(v: View) = pulse.start(); override fun onViewDetachedFromWindow(v: View) = pulse.cancel() })
+        }
+        repeat(rows) { addView(View(this@loading).apply { background = round(grey, 16) }, lp(h = dp(76)).apply { bottomMargin = dp(10) }) }
+    }
 
     // ── Messages ──
 
@@ -325,14 +358,48 @@ class Ring(ctx: Context, private val part: Int, private val whole: Int, private 
     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     init { contentDescription = "${share()} percent" }
     private fun share() = if (whole > 0) Math.round(part * 100f / whole) else 0
+    /** How much of the way it has been drawn. */
+    private var drawn = 1f
+
+    fun grow() = apply { android.animation.ValueAnimator.ofFloat(0f, 1f).apply { duration = 700; interpolator = android.view.animation.DecelerateInterpolator(); addUpdateListener { drawn = it.animatedValue as Float; invalidate() } }.start() }
 
     override fun onDraw(c: android.graphics.Canvas) {
         val w = width * 0.11f
         val r = android.graphics.RectF(w, w, width - w, height - w)
         p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = w; p.strokeCap = android.graphics.Paint.Cap.ROUND
         p.color = track; c.drawArc(r, 0f, 360f, false, p)
-        if (part > 0 && whole > 0) { p.color = color; c.drawArc(r, -90f, 360f * minOf(part, whole) / whole, false, p) }
+        if (part > 0 && whole > 0) { p.color = color; c.drawArc(r, -90f, 360f * drawn * minOf(part, whole) / whole, false, p) }
         p.style = android.graphics.Paint.Style.FILL; p.color = text; p.textAlign = android.graphics.Paint.Align.CENTER; p.textSize = width * 0.24f; p.typeface = resources.getFont(R.font.inter_semibold)
-        c.drawText("${share()}%", width / 2f, height / 2f - (p.ascent() + p.descent()) / 2, p)
+        c.drawText("${Math.round(share() * drawn)}%", width / 2f, height / 2f - (p.ascent() + p.descent()) / 2, p)
     }
+}
+
+/** The green behind the top of a screen, with the waves of the UBOS logo spreading out from its corner. */
+class Waves(ctx: Context, private val bottom: Int = 0, private val top: Int = 0) : Drawable() {
+    private val d = ctx.resources.displayMetrics.density
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val shape = android.graphics.Path()
+
+    override fun onBoundsChange(b: android.graphics.Rect) {
+        val r = bottom * d; val t = top * d
+        shape.reset()
+        shape.addRoundRect(android.graphics.RectF(b), floatArrayOf(t, t, t, t, r, r, r, r), android.graphics.Path.Direction.CW)
+        p.shader = android.graphics.LinearGradient(b.left.toFloat(), 0f, b.right.toFloat(), 0f, Ui.glow, Ui.brandDeep, android.graphics.Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(c: android.graphics.Canvas) {
+        p.style = android.graphics.Paint.Style.FILL; p.alpha = 255
+        c.drawPath(shape, p)
+        c.save(); c.clipPath(shape)
+        val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 14 * d; color = Color.WHITE }
+        val x = bounds.right - 34 * d; val y = bounds.top + 34 * d
+        for (i in 0..4) { line.alpha = 17 - i * 3; c.drawCircle(x, y, (34 + i * 38) * d, line) }
+        c.restore()
+    }
+
+    /** A card with this background casts a shadow of its own shape. */
+    override fun getOutline(o: android.graphics.Outline) = o.setRoundRect(bounds, top * d)
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(f: android.graphics.ColorFilter?) {}
+    @Deprecated("Asked for by Android") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }

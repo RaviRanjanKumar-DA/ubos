@@ -89,19 +89,19 @@ class LeadActivity : Activity() {
         }
         error?.let { box.addView(notice(R.drawable.ic_cloud_off, it, "Retry") { load() }, Ui.lp().apply { bottomMargin = dp(12) }) }
         box.addView(head(l, l.str("mobile"), stageName(l, l.str("stageId")), m, l.optBoolean("canUpdate")))
-        box.addView(gap(segments(listOf("Overview", "Calls and history"), tab) { tab = it; render() }, 16))
+        box.addView(gap(segments(listOf("Overview", "History"), tab) { tab = it; render() }, 16))
         if (tab == 0) overview(l, m) else history(l)
     }
 
     /** Name, tags and the buttons used on every call. */
     private fun head(l: JSONObject, phone: String?, stage: String?, m: Meta, canUpdate: Boolean): View {
-        val c = card()
+        val c = card().apply { background = Waves(this@LeadActivity, 18, 18) }
         val r = row()
         r.addView(avatar(l.optString("name"), 56))
         val t = vertical().apply { setPadding(dp(14), 0, 0, 0) }
-        t.addView(label(l.optString("name"), 20f, Ui.ink, true).apply { maxLines = 2 })
-        phone?.let { t.addView(label(it, 15f, Ui.ink)) }
-        listOfNotNull(l.str("city"), l.optJSONObject("workspace")?.str("name")).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { t.addView(label(it, 14f, Ui.muted).oneLine()) }
+        t.addView(label(l.optString("name"), 20f, Color.WHITE, true).apply { maxLines = 2 })
+        phone?.let { t.addView(label(it, 15f, Color.WHITE)) }
+        listOfNotNull(l.str("city"), l.optJSONObject("workspace")?.str("name")).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { t.addView(label(it, 14f, Ui.pale).oneLine()) }
         r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         c.addView(r)
         val marks = listOfNotNull(stage?.let { tag(it) }, l.str("status")?.let { statusTag(it) }, l.optInt("score").takeIf { it > 0 }?.let { tag("Score $it", Ui.ok, Ui.okBg) })
@@ -114,10 +114,10 @@ class LeadActivity : Activity() {
         fun act(icon: Int, name: String, fg: Int, fill: Int, click: () -> Unit) = acts.addView(vertical().apply {
             gravity = Gravity.CENTER_HORIZONTAL; contentDescription = name; background = pressable(Color.TRANSPARENT, 12); setPadding(0, dp(4), 0, dp(4)); setOnClickListener { click() }
             addView(icon(icon, fg).apply { scaleType = ImageView.ScaleType.CENTER; background = round(fill, 26) }, LinearLayout.LayoutParams(dp(52), dp(52)))
-            addView(caption(name).apply { setPadding(0, dp(6), 0, 0) })
+            addView(caption(name, 12f, Color.WHITE).apply { setPadding(0, dp(6), 0, 0) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         fun hidden(off: Boolean, why: String) = if (dial == null) { toast("This lead has no mobile number."); true } else if (masked) { toast("Numbers are hidden for your role."); true } else if (off) { toast(why); true } else false
-        act(R.drawable.ic_call, "Call", Color.WHITE, Ui.brand) { if (dial != null) call(dial) else toast("This lead has no mobile number.") }
+        act(R.drawable.ic_call, "Call", Ui.brandDeep, Ui.saffron) { if (dial != null) call(dial) else toast("This lead has no mobile number.") }
         act(R.drawable.ic_chat, "WhatsApp", Ui.wa, Ui.waBg) { if (!hidden(l.optBoolean("whatsappOptOut"), "This customer asked not to get WhatsApp messages.")) message(l, "whatsapp", dial!!) }
         act(R.drawable.ic_sms, "SMS", Ui.info, Ui.infoBg) { if (!hidden(l.optBoolean("smsOptOut"), "This customer asked not to get SMS.")) message(l, "sms", dial!!) }
         if (canUpdate) act(R.drawable.ic_edit_note, "Remark", Ui.warn, Ui.warnBg) { addRemark() }

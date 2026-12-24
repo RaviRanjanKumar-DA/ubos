@@ -1,9 +1,10 @@
 import { ForbiddenException, NotFoundException } from '../../http/exceptions';
+import { createHash } from 'crypto';
 import { z } from 'zod';
 import { normalizeMobile, resolvePermissions, type PermissionKey } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
-import { auth, ctx } from '../../common/context';
+import { auth, ctx, type AuthInfo } from '../../common/context';
 import { parse } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
@@ -25,22 +26,37 @@ const Match = z.object({ numbers: z.array(z.string().max(30)).max(500) });
 const Range = z.object({ range: z.enum(['today', 'week', 'month']).default('today') });
 const CallsQuery = z.object({ days: z.coerce.number().int().min(1).max(90).default(7) });
 
+/**
+ * Business lines whose leads this person's role opens. Leads, follow-ups, calls and everything about them reach the
+ * phone only for these: a lead assigned to somebody in accounts or operations stays out of their app.
+ */
+export function leadLines(a: AuthInfo) {
+  if (!a.features.has('module.crm')) return [];
+  return a.accessibleWorkspaceIds.filter((id) => !!resolvePermissions(a.assignments, { workspaceId: id, features: a.features })['crm.lead.view']);
+}
+
+/** Changes when the person's roles or the licence change, so the app reads its menu again at once. */
+function accessKey(a: AuthInfo) {
+  const lines = [null, ...a.accessibleWorkspaceIds].map((id) => [id, Object.entries(resolvePermissions(a.assignments, { workspaceId: id, features: a.features })).sort()]);
+  return createHash('sha256').update(JSON.stringify([lines, [...a.features].sort()])).digest('hex').slice(0, 16);
+}
+
 /** Lists and templates for the phone's CRM screens, sent with every sync. Runs with the phone owner's permissions. */
 export async function mobileMeta(tx: Tx) {
   const a = auth();
-  const wsIds = a.accessibleWorkspaceIds;
+  const wsIds = leadLines(a);
   const [workspaces, pipelines, options, templates, fields] = await Promise.all([
     tx.workspace.findMany({ where: { id: { in: wsIds }, isArchived: false }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     tx.pipeline.findMany({ where: { workspaceId: { in: wsIds } }, include: { stages: { orderBy: { position: 'asc' } } }, orderBy: { position: 'asc' } }),
     tx.workspaceOption.findMany({ where: { workspaceId: { in: wsIds }, kind: { in: ['lead_status', 'lost_reason', 'lead_source'] }, isArchived: false }, orderBy: { position: 'asc' } }),
-    tx.messageTemplate.findMany({ where: { channel: { in: ['whatsapp', 'sms'] }, isArchived: false }, orderBy: { name: 'asc' }, take: 200 }),
+    wsIds.length ? tx.messageTemplate.findMany({ where: { channel: { in: ['whatsapp', 'sms'] }, isArchived: false }, orderBy: { name: 'asc' }, take: 200 }) : [],
     tx.leadField.findMany({ where: { workspaceId: { in: wsIds }, isArchived: false }, orderBy: { position: 'asc' } }),
   ]);
   // Permissions can differ per business line: say where this person may add leads.
   const perms = workspaces.map((w) => ({ id: w.id, p: resolvePermissions(a.assignments, { workspaceId: w.id, features: a.features }) }));
   const where = (k: PermissionKey) => perms.filter((x) => !!x.p[k]).map((x) => x.id);
   return {
-    me: { id: a.userId, name: a.name, canUpdate: where('crm.lead.update').length > 0, canUpdateIn: where('crm.lead.update'), canCreateIn: where('crm.lead.create'), canHearRecordings: where('crm.call.recording').length > 0 },
+    me: { id: a.userId, name: a.name, leads: wsIds.length > 0, access: accessKey(a), canUpdate: where('crm.lead.update').length > 0, canUpdateIn: where('crm.lead.update'), canCreateIn: where('crm.lead.create'), canHearRecordings: where('crm.call.recording').length > 0 },
     workspaces,
     pipelines: pipelines.map((p) => ({ id: p.id, workspaceId: p.workspaceId, name: p.name, stages: p.stages.map((s) => ({ id: s.id, name: s.name, color: s.color, isWon: s.isWon, isLost: s.isLost })) })),
     options: options.map((o) => ({ workspaceId: o.workspaceId, kind: o.kind, value: o.value, label: o.label, isDefault: o.isDefault })),
@@ -217,11 +233,12 @@ export class MobileCrmController {
     return withDevice(this.db, authz, (d) => this.db.tenant(async (tx) => {
       const byE164 = new Map<string, string>();
       for (const n of input.numbers) { const e = normalizeMobile(n); if (e) byE164.set(e, n); }
-      if (!byE164.size) return { matches: [] };
+      const lines = leadLines(auth());
+      if (!byE164.size || !lines.length) return { matches: [] };
       const phones = [...byE164.keys()];
       const customers = await tx.customer.findMany({ where: { mergedIntoId: null, erasedAt: null, OR: [{ mobile: { in: phones } }, { alternateMobiles: { hasSome: phones } }] }, select: { id: true, name: true, mobile: true, alternateMobiles: true } });
       if (!customers.length) return { matches: [] };
-      const leads = await tx.lead.findMany({ where: { customerId: { in: customers.map((c) => c.id) }, deletedAt: null }, orderBy: { updatedAt: 'desc' }, select: { id: true, customerId: true, ownerId: true, stageId: true } });
+      const leads = await tx.lead.findMany({ where: { customerId: { in: customers.map((c) => c.id) }, workspaceId: { in: lines }, deletedAt: null }, orderBy: { updatedAt: 'desc' }, select: { id: true, customerId: true, ownerId: true, stageId: true } });
       const closed = new Set((await tx.leadStage.findMany({ where: { id: { in: leads.map((l) => l.stageId) }, OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } })).map((s) => s.id));
       const matches = [];
       for (const c of customers) {
@@ -240,6 +257,7 @@ export class MobileCrmController {
   myCalls(authz: string, query: unknown) {
     const q = parse(CallsQuery, query);
     return withDevice(this.db, authz, (d) => this.db.tenant(async (tx) => {
+      if (!leadLines(auth()).length) return [];
       const calls = await tx.call.findMany({ where: { userId: d.userId, startedAt: { gte: new Date(Date.now() - q.days * 86_400_000) } }, orderBy: { startedAt: 'desc' }, take: 500 });
       const leads = await tx.lead.findMany({ where: { id: { in: [...new Set(calls.map((c) => c.leadId).filter(Boolean) as string[])] } }, select: { id: true, customer: { select: { name: true } } } });
       const name = new Map(leads.map((l) => [l.id, l.customer.name]));
@@ -255,6 +273,7 @@ export class MobileCrmController {
   stats(authz: string, query: unknown) {
     const { range } = parse(Range, query);
     return withDevice(this.db, authz, (d) => this.db.tenant(async (tx) => {
+      if (!leadLines(auth()).length) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'You do not have permission to do this' });
       const since = istDayStart(range === 'today' ? 0 : range === 'week' ? 6 : 29);
       const [calls, followDone, followDue, overdue, added, stageMoves, openLeads] = await Promise.all([
         tx.call.findMany({ where: { userId: d.userId, startedAt: { gte: since } }, select: { startedAt: true, answered: true, talkSec: true, direction: true, leadId: true } }),
@@ -307,7 +326,7 @@ export const MobileCrmRoutes = controller({ prefix: 'mobile/v1', create: (get) =
 
 const IST_MS = 330 * 60_000;
 /** Start of the IST day `back` days ago (negative = days ahead: -1 is the start of tomorrow). */
-function istDayStart(back: number) {
+export function istDayStart(back: number) {
   const ist = new Date(Date.now() + IST_MS);
   return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - back) - IST_MS);
 }

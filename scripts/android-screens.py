@@ -17,11 +17,11 @@ def adb(*a, binary=False):
     return r.stdout if binary else (r.stdout + r.stderr).decode(errors='replace')
 
 
-def api(path, token=None, body=None, workspace=None):
+def api(path, token=None, body=None, workspace=None, method=None):
     h = {'Content-Type': 'application/json', 'X-Tenant': 'mycompany', 'X-UBOS-CSRF': '1'}
     if token: h['Authorization'] = f'Bearer {token}'
     if workspace: h['X-Workspace'] = workspace
-    q = urllib.request.Request(API + path, headers=h, method='GET' if body is None else 'POST', data=None if body is None else json.dumps(body).encode())
+    q = urllib.request.Request(API + path, headers=h, method=method or ('GET' if body is None else 'POST'), data=None if body is None else json.dumps(body).encode())
     with urllib.request.urlopen(q) as r: return json.loads(r.read() or b'null')
 
 
@@ -78,13 +78,19 @@ lead = next(l for l in api('/api/v1/leads', admin, workspace=vastu) if l['ownerI
 print(adb('install', '-g', APK))
 adb('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1')
 adb('logcat', '-c')
-adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity'); time.sleep(4)
-shot('01-login')
-tap('Have a pairing code from the website?', scroll=True)
-fill('https://api.ubos.in', 'http://10.0.2.2:4000')
-fill('Organization code', 'mycompany')
-fill('6-digit pairing code', api('/api/v1/devices/pair-code', rm, {})['code'])
-tap('Connect'); time.sleep(8)
+
+
+def pair(token, picture=None):
+    adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity'); time.sleep(4)
+    if picture: shot(picture)
+    tap('Have a pairing code from the website?', scroll=True)
+    fill('https://api.ubos.in', 'http://10.0.2.2:4000')
+    fill('Organization code', 'mycompany')
+    fill('6-digit pairing code', api('/api/v1/devices/pair-code', token, {})['code'])
+    tap('Connect'); time.sleep(8)
+
+
+pair(rm, '01-login')
 shot('02-home')
 tap('Leads'); shot('03-leads')
 tap('All mine', exact=False); shot('04-leads-all')
@@ -109,8 +115,41 @@ adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3)
 shot('09-notification')
 tap('Send the Vastu plan today', exact=False); time.sleep(4)
 shot('10-lead-from-notification')
-tap('Calls and history'); shot('11-lead-history')
+tap('History'); shot('11-lead-history')
 tap('Remark'); time.sleep(2); shot('12-remark')
+
+# Each role sees its own app: an accountant and somebody from operations, with the ready-made roles.
+PRESETS = {p['name']: p for p in json.loads(subprocess.check_output(['node', '-e', "console.log(JSON.stringify(require('./packages/shared/dist').ROLE_PRESETS))"]))}
+manager = api('/api/v1/auth/login', body={'identifier': 'manager@mycompany.local', 'password': PASSWORD})['accessToken']
+api('/api/v1/billing-profile', manager, {'legalName': 'My Company Pvt Ltd', 'gstin': '27AAPFU0939F1ZV', 'stateCode': '27', 'address': '12 MG Road, Pune', 'invoicePrefix': 'MC'}, vastu, 'PUT')
+some = api('/api/v1/leads', manager, workspace=vastu)[:4]
+for i, l in enumerate(some):
+    late = (datetime.now(timezone.utc) - timedelta(days=3 * i - 2)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    inv = api('/api/v1/invoices', manager, {'leadId': l['id'], 'items': [{'description': 'Vastu consultation', 'hsnSac': '998399', 'qty': 1 + i, 'unitPaise': 1500000, 'discountPaise': 0, 'gstBp': 1800}], 'placeOfSupply': '27', 'dueAt': late}, vastu)
+    api(f'/api/v1/invoices/{inv["id"]}/issue', manager, {}, vastu)
+    if i == 0: api(f'/api/v1/invoices/{inv["id"]}/payments', manager, {'mode': 'upi', 'amountPaise': 1770000}, vastu)
+
+
+def sign_in_as(name, role):
+    made = api('/api/v1/roles', admin, {'name': role, 'grants': PRESETS[role]['grants']})
+    email = f'{role.lower()}@mycompany.local'
+    user = api('/api/v1/users', admin, {'name': name, 'email': email, 'sendInvite': False, 'roles': [{'roleId': made['id'], 'workspaceId': None}]})
+    first = api('/api/v1/auth/login', body={'identifier': email, 'password': user['temporaryPassword']})['accessToken']
+    api('/api/v1/auth/password', first, {'currentPassword': user['temporaryPassword'], 'newPassword': PASSWORD + '-9'})
+    mine = api('/api/v1/auth/login', body={'identifier': email, 'password': PASSWORD + '-9'})['accessToken']
+    api('/api/v1/tasks', admin, {'type': 'task', 'title': 'Send the monthly report', 'dueAt': due, 'assigneeId': user['id']}, vastu)
+    adb('uninstall', PKG); print(adb('install', '-g', APK))
+    pair(mine)
+
+
+sign_in_as('Neha Gupta', 'Accounts'); shot('13-accounts-home')
+if find('Leads') is not None or find('Calls') is not None: raise SystemExit('An accountant sees sales tabs')
+tap('Tasks'); shot('14-accounts-tasks')
+tap('Menu'); time.sleep(3); shot('15-accounts-menu')
+tap('Home'); tap('Invoices'); time.sleep(9); shot('16-accounts-invoices')
+sign_in_as('Imran Shaikh', 'Operations'); shot('17-operations-home')
+if find('Leads') is not None or find('Invoices') is not None: raise SystemExit('Operations sees sales or accounts')
+tap('Menu'); time.sleep(3); shot('18-operations-menu')
 
 crash = [l for l in adb('logcat', '-d', '-s', 'AndroidRuntime:E').splitlines() if 'AndroidRuntime' in l]
 if crash:

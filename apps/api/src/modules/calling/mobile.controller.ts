@@ -5,7 +5,7 @@ import { createHash } from 'crypto';
 import { z } from 'zod';
 import { chatUnread } from '../chat/chat.controller';
 import { DbService } from '../../common/db.service';
-import { ctx } from '../../common/context';
+import { auth, ctx } from '../../common/context';
 import { parse } from '../../common/errors';
 import { authFor, tenantFeatures } from '../../common/auth-for';
 import { contact, fieldAccess } from '../../common/field-access';
@@ -15,7 +15,7 @@ import { randomToken, sha256 } from '../../auth/crypto';
 import { endPhoneSessions } from '../../auth/sessions';
 import { rateLimit } from '../integration-runtime';
 import { ingestCall } from './call-pipeline';
-import { mobileMeta } from './mobile-crm';
+import { leadLines, mobileMeta } from './mobile-crm';
 import { phoneNotices, pushClientConfig } from './push';
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { controller, header, param, query } from '../../http/router';
@@ -121,8 +121,11 @@ export class MobileController {
         const covering = (await tx.userCover.findMany({ where: { coverUserId: d.userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })).map((c) => c.userId);
         const openStages = (await tx.leadStage.findMany({ where: { isWon: false, isLost: false }, select: { id: true } })).map((s) => s.id);
         const changedSince = since ? new Date(since) : null;
+        // Leads and their follow-ups only where the person's role opens leads.
+        const lines = leadLines(auth());
         const leads = await tx.lead.findMany({
           where: {
+            workspaceId: { in: lines },
             stageId: { in: openStages }, OR: [{ ownerId: { in: [d.userId, ...covering] } }, { teamMembers: { some: { userId: d.userId, removedAt: null } } }],
             ...(changedSince && !Number.isNaN(changedSince.getTime()) ? { updatedAt: { gt: changedSince } } : {}),
           },
@@ -133,7 +136,7 @@ export class MobileController {
         const [dispositions, scripts, followUps, tasks, dials, settings, stages] = await Promise.all([
           tx.workspaceOption.findMany({ where: { kind: 'call_disposition', isArchived: false, workspaceId: { in: wsIds } }, orderBy: { position: 'asc' } }),
           tx.callScript.findMany({ where: { isArchived: false, workspaceId: { in: wsIds } } }),
-          tx.followUp.findMany({ where: { userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 86_400_000) } }, orderBy: { dueAt: 'asc' }, take: 300 }),
+          tx.followUp.findMany({ where: { lead: { workspaceId: { in: lines } }, userId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 86_400_000) } }, orderBy: { dueAt: 'asc' }, take: 300 }),
           tx.task.findMany({ where: { assigneeId: d.userId, doneAt: null, dueAt: { lt: new Date(now.getTime() + 86_400_000) } }, orderBy: { dueAt: 'asc' }, take: 300 }),
           tx.dialRequest.findMany({ where: { userId: d.userId, status: 'pending', createdAt: { gt: new Date(now.getTime() - 10 * 60_000) } }, orderBy: { createdAt: 'asc' } }),
           tx.organizationSetting.findFirst(),
@@ -145,7 +148,7 @@ export class MobileController {
         return {
           serverTime: now, push: pushConfig, pushReady: !!device.pushToken, notices: await phoneNotices(tx, d.userId), chat: { unread: chat.unread, mentions: chat.mentions, url: `${(process.env.WEB_ORIGIN ?? '').split(',')[0].trim().replace(/\/+$/, '')}/app/chat` }, dispositionRequired: !!settings?.dispositionRequired,
           // Personal calls stay on the phone unless the organization has chosen to capture unknown callers.
-          captureUnknown: !!settings?.unknownCallerWorkspaceId,
+          captureUnknown: lines.length > 0 && !!settings?.unknownCallerWorkspaceId,
           leads: leads.map((l) => ({
             id: l.id, workspaceId: l.workspaceId, name: l.customer.name, customerCode: l.customer.code,
             // The number the phone dials; the app shows only phoneDisplay (masked when the person's role hides numbers).
@@ -156,7 +159,7 @@ export class MobileController {
           // What the CRM screens need: business lines, pipelines and stages, lists, message templates and what this person may do.
           ...(await mobileMeta(tx)),
           followUps: followUps.map((f) => ({ id: f.id, leadId: f.leadId, dueAt: f.dueAt, note: f.note })),
-          tasks: tasks.map((t) => ({ id: t.id, leadId: t.leadId, type: t.type, title: t.title, dueAt: t.dueAt })),
+          tasks: tasks.map((t) => ({ id: t.id, leadId: lines.length ? t.leadId : null, type: t.type, title: t.title, dueAt: t.dueAt })),
           dispositions: dispositions.map((o) => ({ workspaceId: o.workspaceId, value: o.value, label: o.label, connected: o.connected, isDefault: o.isDefault })),
           scripts: scripts.map((s) => ({ workspaceId: s.workspaceId, stageId: s.stageId, title: s.title, body: s.body })),
           dial: dials.map((x) => ({ id: x.id, leadId: x.leadId, number: x.phone, requestedAt: x.createdAt })),

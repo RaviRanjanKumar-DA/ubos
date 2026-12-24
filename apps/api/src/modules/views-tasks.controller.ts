@@ -155,7 +155,7 @@ export class ViewsTasksController {
       });
       if (lead) await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'task', data: { taskId: t.id, kind: t.type, title: t.title, dueAt: t.dueAt.toISOString() } }) });
       const link = lead ? `/app/leads/${lead.id}` : '/app/calendar';
-      await notify(tx, [assigneeId], { type: 'assignment', title: `${auth().name} gave you a ${t.type}: ${t.title}`, body: istText(t.dueAt), link });
+      await notify(tx, [assigneeId], { type: 'task', title: `${auth().name} gave you a ${t.type}: ${t.title}`, body: istText(t.dueAt), link });
       await notify(tx, mentions.filter((m) => m !== assigneeId), { type: 'mention', title: `${auth().name} mentioned you in “${t.title}”`, body: t.notes, link });
       return t;
     });
@@ -176,7 +176,7 @@ export class ViewsTasksController {
         data: { ...rest, ...(meeting !== undefined ? { meetingUrl: meeting === 'jitsi' && t.meetingUrl && meetingProvider(t.meetingUrl) === 'jitsi' ? t.meetingUrl : meetingFrom(meeting) } : {}), ...(done !== undefined ? { doneAt: done ? new Date() : null } : {}), ...(input.dueAt && input.dueAt.getTime() !== t.dueAt.getTime() ? { remindedAt: null } : {}) },
       });
       if (input.assigneeId && input.assigneeId !== t.assigneeId) {
-        await notify(tx, [input.assigneeId], { type: 'assignment', title: `${auth().name} gave you a ${t.type}: ${updated.title}`, link: t.leadId ? `/app/leads/${t.leadId}` : '/app/calendar' });
+        await notify(tx, [input.assigneeId], { type: 'task', title: `${auth().name} gave you a ${t.type}: ${updated.title}`, link: t.leadId ? `/app/leads/${t.leadId}` : '/app/calendar' });
       }
       return updated;
     });

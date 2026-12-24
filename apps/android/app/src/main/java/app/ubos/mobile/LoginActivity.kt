@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.ubos.mobile.Ui.caption
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.divider
 import app.ubos.mobile.Ui.gap
@@ -25,6 +26,7 @@ import app.ubos.mobile.Ui.outline
 import app.ubos.mobile.Ui.pressable
 import app.ubos.mobile.Ui.primary
 import app.ubos.mobile.Ui.quiet
+import app.ubos.mobile.Ui.rise
 import app.ubos.mobile.Ui.round
 import app.ubos.mobile.Ui.row
 import app.ubos.mobile.Ui.scroll
@@ -59,19 +61,31 @@ class LoginActivity : Activity() {
         // Brand area on top, the sign-in sheet below.
         val hero = vertical().apply {
             gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Ui.brandDeep, Ui.brand))
-            setPadding(dp(24), dp(28), dp(24), dp(52))
+            background = Waves(this@LoginActivity)
+            setPadding(dp(20), dp(20), dp(20), dp(50))
         }
         hero.addView(icon(R.drawable.ic_mark, null).apply { background = round(0x1FFFFFFF, 20); setPadding(dp(12), dp(14), dp(12), dp(10)) }, LinearLayout.LayoutParams(dp(72), dp(72)))
         hero.addView(gap(label("UBOS", 28f, Color.WHITE, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.06f }, 12))
-        hero.addView(gap(label("Leads, calls and follow-ups in one place", 15f, Color.parseColor("#D5E8E1")).apply { gravity = Gravity.CENTER }, 4))
+        hero.addView(gap(label("Your whole business, in your pocket", 16f, Color.parseColor("#D5E8E1")).apply { gravity = Gravity.CENTER }, 4))
+        // What UBOS brings together. Each person sees only the parts their admin gave them.
+        val parts = listOf("Sales" to R.drawable.ic_trending_up, "Calls" to R.drawable.ic_call, "Accounts" to R.drawable.ic_receipt_long, "Team" to R.drawable.ic_people)
+        hero.addView(gap(row().apply {
+            parts.forEachIndexed { i, (name, pic) ->
+                addView(vertical().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    addView(icon(pic, Color.WHITE).apply { background = round(0x24FFFFFF, 16, 0x2EFFFFFF); setPadding(dp(12), dp(12), dp(12), dp(12)) }, LinearLayout.LayoutParams(dp(46), dp(46)))
+                    addView(caption(name, 12f, Ui.pale).apply { setPadding(0, dp(6), 0, 0) })
+                    rise(i + 1)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }, 20))
         sheet = vertical().apply {
             background = GradientDrawable().apply { setColor(Color.WHITE); val r = dp(24).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
             setPadding(dp(20), dp(24), dp(20), dp(24))
         }
         val root = vertical().apply { setBackgroundColor(Color.WHITE); addView(hero); addView(sheet, LinearLayout.LayoutParams(-1, -2).apply { topMargin = -dp(24) }) }
         err = label("", 14f, Ui.bad).apply { background = round(Ui.badBg, 12); setPadding(dp(14), dp(12), dp(14), dp(12)); visibility = View.GONE }
-        show(row().apply { setBackgroundColor(Ui.brandDeep) }, scroll(root).apply { setBackgroundColor(Color.WHITE) }, darkTop = true)
+        show(row().apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.glow, Ui.brandDeep)) }, scroll(root).apply { setBackgroundColor(Color.WHITE) }, darkTop = true)
         if (!handleReturn(intent)) start()
     }
 

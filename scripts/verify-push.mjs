@@ -100,7 +100,7 @@ await quiet();
 check('it is sent once, only to him, at high priority', pushes.length === 1 && pushes[0].android.priority === 'HIGH' && pushes[0].auth === 'Bearer google-access' && pushes[0].url === '/v1/projects/ubos-test/messages:send', pushes);
 check('the push carries no text, name or number', JSON.stringify(pushes[0]?.data) === '{"kind":"notice"}' && !('notification' in (pushes[0] ?? {})), pushes[0]);
 const n = (await sync(T)).notices.find((x) => x.title.includes('Send the Vastu plan'));
-check('the phone then reads the notification, with the lead to open', n?.leadId === lead.id && n.type === 'assignment', n);
+check('the phone then reads the notification, with the lead to open', n?.leadId === lead.id && n.type === 'task', n);
 check('nobody else’s phone gets it', !(await sync(A)).notices.some((x) => x.title.includes('Send the Vastu plan')));
 await call('/mobile/v1/notices/read', { device: A, method: 'POST', body: { ids: [n.id] } });
 check('a colleague cannot mark it read', (await sync(T)).notices.some((x) => x.id === n.id));

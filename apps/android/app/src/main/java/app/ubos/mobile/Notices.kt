@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
 /** One UBOS notification (the same list as the bell on the website). */
 data class Notice(val id: String, val type: String, val title: String, val body: String?, val at: Long, val leadId: String?, val url: String?) {
     /** Needs the person now: rings and pops up. Everything else arrives quietly. */
-    val urgent get() = type in setOf("lead", "assignment", "call", "message", "mention", "chat", "ticket", "sla", "approval", "reminder", "payment")
+    val urgent get() = type in setOf("lead", "assignment", "task", "call", "message", "mention", "chat", "ticket", "sla", "approval", "reminder", "payment")
 }
 
 /** Shows each UBOS notification once on this phone, whether a push or the background sync brought it. */

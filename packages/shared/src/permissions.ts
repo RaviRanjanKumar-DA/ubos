@@ -461,3 +461,36 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     ],
   },
 ];
+
+const grants = (scope: DataScope, keys: PermissionKey[]) => keys.map((key) => ({ key, scope }));
+
+/**
+ * Ready-made roles for one department each, offered as a starting point when an admin adds a role (Roles &
+ * Permissions → New role). Each opens only its own department's pages, on the website and in the phone app.
+ * They are not added to any organization by themselves.
+ */
+export const ROLE_PRESETS: (RoleTemplate & { hint: string })[] = [
+  {
+    name: 'Sales Executive', hint: 'Own leads, follow-ups, calls, quotes and orders. No accounts, stock, projects or help desk.',
+    grants: grants('OWN', [
+      'dashboard.view', 'crm.lead.view', 'crm.lead.create', 'crm.lead.update', 'crm.customer.view', 'crm.quote.manage', 'crm.order.view', 'crm.order.manage',
+      'crm.message.send', 'crm.whatsapp.chat', 'crm.call.recording', 'crm.booking.manage', 'incentive.view',
+    ]),
+  },
+  {
+    name: 'Accounts', hint: 'Invoices, collections, expenses, profit & loss and accounting sync. No leads or calls.',
+    grants: grants('WORKSPACE', ['finance.invoice.view', 'finance.invoice.manage', 'finance.invoice.issue', 'finance.settings', 'finance.expense.manage', 'finance.pnl.view', 'finance.accounting']),
+  },
+  {
+    name: 'Operations', hint: 'Sales orders to dispatch, stock, projects and timesheets. No leads, calls or accounts.',
+    grants: grants('WORKSPACE', ['crm.order.view', 'crm.order.dispatch', 'inventory.view', 'inventory.manage', 'project.view', 'project.manage', 'project.time.log', 'project.time.approve']),
+  },
+  {
+    name: 'Support', hint: 'Help desk tickets and the knowledge base only.',
+    grants: grants('WORKSPACE', ['support.ticket.view', 'support.ticket.work', 'support.ticket.assign']),
+  },
+  {
+    name: 'HR', hint: 'Employees, attendance, leave, assets and payroll only.',
+    grants: grants('ORGANIZATION', ['hr.employee.view', 'hr.employee.manage', 'hr.sensitive.view', 'hr.asset.manage', 'hr.attendance.view', 'hr.attendance.manage', 'hr.leave.approve', 'hr.leave.manage', 'payroll.view', 'payroll.manage']),
+  },
+];

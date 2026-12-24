@@ -9,6 +9,8 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowBackground">@color/ubos_page</item>
     </style>
+    <!-- The first screen. values-v31 adds the start picture of Android 12 and newer. -->
+    <style name="Ubos.Start" parent="Ubos" />
     <!-- A panel that slides up from the bottom (Sheet in Ui.kt); the app behind it is dimmed. -->
     <style name="Sheet" parent="android:Theme.Translucent.NoTitleBar">
         <item name="android:fontFamily">@font/inter</item>

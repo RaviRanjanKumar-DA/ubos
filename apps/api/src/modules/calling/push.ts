@@ -1,5 +1,7 @@
 import jwt from 'jsonwebtoken';
 import type { PrismaClient, Tx } from '@ubos/database';
+import { navClosed, navPageOf, resolvePermissions } from '@ubos/shared';
+import { auth, type AuthInfo } from '../../common/context';
 import { DbService } from '../../common/db.service';
 import { isDevMode } from '../../common/env';
 import { Logger } from '../../common/logger';
@@ -32,11 +34,21 @@ export async function pushClientConfig(p: PrismaClient) {
   return a?.isActive ? { projectId: a.projectId, senderId: a.senderId, appId: a.appId, apiKey: a.apiKey } : null;
 }
 
+/** Menu pages this person cannot open in any of their business lines. */
+export function closedPages(a: AuthInfo) {
+  const lines = [null, ...a.accessibleWorkspaceIds].map((id) => resolvePermissions(a.assignments, { workspaceId: id, features: a.features }));
+  return navClosed(a.features, (p) => lines.some((l) => !!l[p as keyof typeof l]));
+}
+
 /** My unread notifications of the last day, oldest first. The phone shows each one once. */
 export async function phoneNotices(tx: Tx, userId: string) {
   const web = (process.env.WEB_ORIGIN ?? '').split(',')[0].replace(/\/+$/, '');
   const rows = await tx.notification.findMany({ where: { userId, readAt: null, createdAt: { gt: new Date(Date.now() - 86_400_000) } }, orderBy: { createdAt: 'desc' }, take: 30 });
-  return rows.reverse().map((n) => ({
+  // Notices about pages the role does not open stay away. A task somebody gave this person is theirs all the same; it
+  // only does not lead to the page.
+  const closed = new Set(closedPages(auth()));
+  const shut = (link: string | null) => !!link && closed.has(navPageOf(link) ?? '');
+  return rows.filter((n) => n.type === 'task' || !shut(n.link)).reverse().map((r) => (shut(r.link) ? { ...r, link: null } : r)).map((n) => ({
     id: n.id, type: n.type, title: n.title, body: n.body?.slice(0, 500) ?? null, createdAt: n.createdAt,
     leadId: n.link?.match(/^\/app\/leads\/([0-9a-f-]{36})(?:[?#]|$)/)?.[1] ?? null,
     url: web && n.link?.startsWith('/') ? web + n.link : null,

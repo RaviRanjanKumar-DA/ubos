@@ -75,6 +75,11 @@ class Store(private val ctx: Context) {
     var pushChanged: Boolean get() = p.getBoolean("pushChanged", false); set(v) = p.edit().putBoolean("pushChanged", v).apply()
     var pushTried: Long get() = p.getLong("pushTried", 0); set(v) = p.edit().putLong("pushTried", v).apply()
 
+    /** Changes when the person's roles change on the server; the menu is read again then. */
+    var access: String get() = p.getString("access", "") ?: ""; set(v) = p.edit().putString("access", v).apply()
+    /** The role no longer opens leads: nothing about them stays on the phone. */
+    fun dropSales() { dialerIds = emptyList(); dialerPos = 0; dialLead = ""; dialNumber = ""; p.edit().remove("matches").apply(); ctx.filesDir.listFiles()?.filter { it.name.startsWith("last-stats") || it.name == "last-calls.json" }?.forEach { it.delete() } }
+
     /** The business line chosen in the menu (null = all), and the pages the person put on Home (null = the usual ones). */
     var workspaceId: String? get() = p.getString("workspaceId", null); set(v) = p.edit().putString("workspaceId", v).apply()
     var pins: List<String>? get() = p.getString("pins", null)?.split("\n")?.filter { it.isNotEmpty() }; set(v) = p.edit().putString("pins", v?.joinToString("\n")).apply()
@@ -123,7 +128,7 @@ class Store(private val ctx: Context) {
     fun kept(name: String): String? = File(ctx.filesDir, "last-$name.json").let { f -> runCatching { if (f.exists()) f.readText() else null }.getOrNull() }
 
     fun unpair() {
-        signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").remove("workspaceId").remove("pins").apply(); cache.delete(); latest = null; stamp = 0
+        signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").remove("workspaceId").remove("pins").remove("access").apply(); cache.delete(); latest = null; stamp = 0
         ctx.filesDir.listFiles()?.filter { it.name.startsWith("last-") }?.forEach { it.delete() }
         Web.forget()
     }
