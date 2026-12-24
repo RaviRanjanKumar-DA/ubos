@@ -5,6 +5,7 @@ import { findCustomer, nextCustomerCode } from './customers';
 import { activity, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from './lead-ops';
 import { routedOwner, routingValues } from './lead-rules';
 import { notify } from './notify';
+import { creditLead } from './affiliates';
 import { emitEvent } from './events';
 
 /** A lead arriving from outside: webhook, web form, public API, Google Sheet. */
@@ -97,6 +98,7 @@ export async function intakeLead(tx: Tx, tenantId: string, workspaceId: string, 
   });
   await tx.leadActivity.create({ data: activity(lead, null, { type: 'remark', remark: `Enquiry via ${via}${remark ? `: ${remark}` : ''}`, data: { source, via } }) });
   await recordTouch(tx, { tenantId, workspaceId, leadId: lead.id, kind: 'created', via, source, attribution: input.attribution });
+  await creditLead(tx, lead, customer);
   if (ownerId) {
     await tx.leadActivity.create({ data: activity(lead, null, { type: 'assignment', data: { from: null, to: ownerId, auto: true } }) });
     await tx.customer.updateMany({ where: { id: customer.id, primaryRmId: null }, data: { primaryRmId: ownerId } });

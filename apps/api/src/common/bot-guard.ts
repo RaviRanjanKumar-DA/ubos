@@ -1,5 +1,6 @@
 import { BadRequestException } from '../http/exceptions';
 import { Logger } from './logger';
+import { ctx } from './context';
 import { isDevMode } from './env';
 import { rateLimit } from './rate-limit';
 
@@ -9,6 +10,7 @@ import { rateLimit } from './rate-limit';
  *   _t  — milliseconds the form was open before it was sent; a person needs at least a second or two.
  *   _ts — Cloudflare Turnstile token, only when TURNSTILE_SECRET_KEY is set (free; the web build gets
  *         NEXT_PUBLIC_TURNSTILE_SITE_KEY). Without the key the first two checks still run.
+ *   _ref — not a spam check: the code of the affiliate link the visitor came through (8.5), kept in the request context.
  * Old embeds that send none of these still work (honeypot and timer are skipped when the field is absent).
  * With Turnstile on, a token is required everywhere except lead forms (see tokenOptional).
  */
@@ -59,6 +61,8 @@ async function turnstileOk(token: unknown, ip: string): Promise<boolean> {
  * throws 400 HUMAN_CHECK_FAILED when Turnstile is on and the token is missing or wrong, so a real person can retry.
  */
 export async function checkHuman(body: unknown, ip: string, scope: string, opts: { tokenOptional?: boolean } = {}): Promise<BotVerdict> {
+  const ref = body && typeof body === 'object' ? (body as Record<string, unknown>)._ref : undefined;
+  if (typeof ref === 'string') ctx().affiliateRef = ref;
   if (quickVerdict(body) === 'bot') {
     // Count silent drops too, so one address can't hammer a form at full speed.
     rateLimit(`bot:${scope}:${ip}`, 30);
@@ -79,7 +83,7 @@ export async function checkHuman(body: unknown, ip: string, scope: string, opts:
 /** Removes the spam-check fields so they never reach a lead, remark or custom field. */
 export function withoutBotFields<T extends Record<string, unknown>>(body: T): T {
   if (!body || typeof body !== 'object') return body;
-  const { _hp, _t, _ts, ...rest } = body as Record<string, unknown>;
-  void _hp; void _t; void _ts;
+  const { _hp, _t, _ts, _ref, ...rest } = body as Record<string, unknown>;
+  void _hp; void _t; void _ts; void _ref;
   return rest as T;
 }

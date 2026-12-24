@@ -9,6 +9,8 @@ import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
 import { Mailer } from '../../auth/mailer';
 import { webBase } from '../connected/providers';
+import { decrypt } from '../../auth/crypto';
+import { ensureRefCode } from './affiliate-core';
 import { partnerSignInLink } from './partner-portal.controller';
 import { controller, param, query } from '../../http/router';
 
@@ -24,6 +26,9 @@ const PartnerBody = z.object({
 const Decide = z.object({ status: z.enum(['approved', 'paid', 'cancelled', 'pending']), note: z.string().trim().max(500).optional(), paidRef: z.string().trim().max(120).optional() });
 const ReportQuery = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() });
 const Link = z.object({ partnerId: z.string().uuid().nullable() });
+
+/** Where a partner wants to be paid is encrypted and only shown where it is needed. */
+const safe = <T extends { payToEnc: string | null }>({ payToEnc: _p, ...p }: T) => p;
 
 /** Partners and dealers (6.3): who they are, their leads and commissions, and the channel sales report. */
 export class PartnersController {
@@ -43,7 +48,7 @@ export class PartnersController {
         canManage: auth().permissions['partner.manage'] === 'ORGANIZATION',
         portalUrl: `${webBase()}/partner/${ctx().tenant!.slug}`,
         partners: partners.map((p) => ({
-          ...p, managerName: users.find((u) => u.id === p.managerId)?.name ?? null, leads: leads.find((l) => l.partnerId === p.id)?._count._all ?? 0,
+          ...safe(p), managerName: users.find((u) => u.id === p.managerId)?.name ?? null, leads: leads.find((l) => l.partnerId === p.id)?._count._all ?? 0,
           won: comm.filter((c) => c.partnerId === p.id && c.status !== 'cancelled').reduce((n, c) => n + c._count._all, 0),
           pendingPaise: sum(p.id, 'pending'), approvedPaise: sum(p.id, 'approved'), paidPaise: sum(p.id, 'paid'),
         })),
@@ -58,7 +63,7 @@ export class PartnersController {
       const code = nextPartnerCode((await tx.partner.findMany({ select: { code: true } })).map((p) => p.code));
       const p = await tx.partner.create({ data: { tenantId: tenantId(), code, ...input, createdById: auth().userId } });
       await this.db.audit(tx, { entity: 'partner', entityId: p.id, action: 'partner.created', newValue: { code, ...input } as Prisma.InputJsonValue });
-      return p;
+      return { ...safe(p), refCode: await ensureRefCode(tx, p) };
     });
   }
 
@@ -71,7 +76,7 @@ export class PartnersController {
       // A paused partner is signed out everywhere.
       if (input.status === 'paused') await tx.partnerSession.updateMany({ where: { partnerId: id, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.db.audit(tx, { entity: 'partner', entityId: id, action: 'partner.updated', oldValue: Object.fromEntries(Object.keys(input).map((k) => [k, (p as Record<string, unknown>)[k] ?? null])) as Prisma.InputJsonValue, newValue: input as Prisma.InputJsonValue });
-      return updated;
+      return safe(updated);
     });
   }
 
@@ -110,7 +115,7 @@ export class PartnersController {
       if (input.status === 'paid' && !input.paidRef) throw new BadRequestException({ code: 'PAID_REF_REQUIRED', message: 'Add the payment reference (UTR, cheque no.)' });
       if (input.status === 'pending' || input.status === 'approved') {
         // Only one live commission per lead.
-        if (await tx.partnerCommission.findFirst({ where: { leadId: c.leadId, id: { not: id }, status: { not: 'cancelled' } } })) throw new BadRequestException({ code: 'ALREADY_EXISTS', message: 'This lead already has another commission' });
+        if (await tx.partnerCommission.findFirst({ where: { leadId: c.leadId, kind: c.kind, sourceId: c.sourceId, id: { not: id }, status: { not: 'cancelled' } } })) throw new BadRequestException({ code: 'ALREADY_EXISTS', message: 'This lead already has another commission' });
       }
       const updated = await tx.partnerCommission.update({ where: { id }, data: {
         status: input.status, note: input.note ?? c.note, decidedById: auth().userId, decidedAt: new Date(),
@@ -189,7 +194,8 @@ export class PartnersController {
       const commissions = await this.withNames(tx, await tx.partnerCommission.findMany({ where: { partnerId: id, ...this.wsFilter() }, orderBy: { createdAt: 'desc' } }));
       const sessions = await tx.partnerSession.findFirst({ where: { partnerId: id }, orderBy: { lastSeenAt: 'desc' }, select: { lastSeenAt: true } });
       return {
-        partner: p, lastSeenAt: sessions?.lastSeenAt ?? null, commissions,
+        partner: { ...safe(p), refCode: await ensureRefCode(tx, p), payTo: p.payToEnc && auth().permissions['partner.manage'] === 'ORGANIZATION' ? decrypt(p.payToEnc) : null },
+        visits: (await tx.affiliateVisit.aggregate({ where: { partnerId: id }, _sum: { visits: true } }))._sum.visits ?? 0, lastSeenAt: sessions?.lastSeenAt ?? null, commissions,
         leads: leads.map((l) => ({ id: l.id, name: l.customer.name, workspace: l.workspace.name, stage: stages.get(l.stageId)?.name ?? '', isWon: !!stages.get(l.stageId)?.isWon, isLost: !!stages.get(l.stageId)?.isLost, createdAt: l.createdAt })),
       };
     });

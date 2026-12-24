@@ -38,6 +38,7 @@ export * from './pricing';
 export * from './custom-objects';
 export * from './languages';
 export * from './partners';
+export * from './affiliates';
 export * from './enrich';
 export * from './currency';
 export * from './business-hours';

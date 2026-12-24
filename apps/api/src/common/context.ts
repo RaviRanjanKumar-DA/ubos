@@ -34,6 +34,8 @@ export interface RequestContext {
   platformUserId?: string;
   /** Set while automation runs: how many rules led here (stops endless chains). */
   automationDepth?: number;
+  /** Public forms: the affiliate link this visitor came through (8.5). */
+  affiliateRef?: string;
 }
 
 export const contextStore = new AsyncLocalStorage<RequestContext>();

@@ -13,6 +13,7 @@ import { encrypt, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenantWith, rateLimit, readConfig } from '../integration-runtime';
 import { razorpay } from '../finance/payment-links';
+import { cancelTicketCommissions, linkPartner } from '../../common/affiliates';
 import { eventUrl, holdUntil, noteConfirmed, rupees, seatsTaken, ticketMail, ticketUrl } from './event-core';
 import { controller, param, query } from '../../http/router';
 
@@ -174,6 +175,7 @@ export class EventsController {
       if (input.startsAt && input.startsAt.getTime() !== e.startsAt.getTime()) await tx.eventRegistration.updateMany({ where: { eventId: id }, data: { reminderStage: 0 } });
       if (status !== e.status) await this.db.audit(tx, { workspaceId: e.workspaceId, entity: 'event', entityId: id, action: `event.${status}`, newValue: { title: saved.title } });
       const tell = status === 'cancelled' && e.status !== 'cancelled' ? await tx.eventRegistration.findMany({ where: { eventId: id, status: { in: ['confirmed', 'pending'] }, email: { not: null } }, select: { name: true, email: true, paidAt: true } }) : [];
+      if (status === 'cancelled' && e.status !== 'cancelled') await cancelTicketCommissions(tx, (await tx.eventRegistration.findMany({ where: { eventId: id, partnerId: { not: null } }, select: { id: true } })).map((r) => r.id), 'The event was cancelled');
       return { saved, tell };
     });
     for (const r of out.tell) {
@@ -255,6 +257,7 @@ export class EventsController {
       const r = await this.reg(tx, id);
       if (r.status === 'cancelled') return staffView(r);
       const done = await tx.eventRegistration.update({ where: { id }, data: { status: 'cancelled', cancelledAt: new Date() } });
+      await cancelTicketCommissions(tx, [id], 'The ticket was cancelled');
       await this.db.audit(tx, { workspaceId: r.event.workspaceId, entity: 'event_registration', entityId: id, action: 'event_registration.cancelled', newValue: { event: r.event.title, name: r.name, paid: !!r.paidAt } });
       return staffView(done);
     });
@@ -343,10 +346,11 @@ export class PublicEventsController {
         const lead = await intakeLead(tx, t.id, e.workspaceId, { name: input.name, mobile: input.mobile, email: input.email, source: 'event', remark: `Registered for ${e.title}` }, 'add_remark', 'event');
         if (lead.errors.length) throw new BadRequestException({ code: 'INVALID_DETAILS', message: lead.errors.join('; ') });
         if (mine) await tx.eventRegistration.update({ where: { id: mine.id }, data: { status: 'cancelled', cancelledAt: now } }); // an unpaid one whose hold ran out
+        const partner = await linkPartner(tx, e.workspaceId, { customerId: lead.customerId, mobile: input.mobile, email: input.email });
         const tk = newTicket();
         const free = e.pricePaise === 0;
         const r = await tx.eventRegistration.create({ data: {
-          tenantId: t.id, eventId: e.id, leadId: lead.leadId, name: input.name, mobile: input.mobile, email: input.email, status: free ? 'confirmed' : 'pending', amountPaise: e.pricePaise,
+          tenantId: t.id, eventId: e.id, leadId: lead.leadId, partnerId: partner?.id ?? null, name: input.name, mobile: input.mobile, email: input.email, status: free ? 'confirmed' : 'pending', amountPaise: e.pricePaise,
           tokenHash: tk.tokenHash, tokenEnc: tk.tokenEnc, ...(free ? {} : { payExpiresAt: holdUntil() }),
         } });
         if (free) await noteConfirmed(tx, e, r, null);

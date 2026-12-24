@@ -3,7 +3,7 @@ import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { addWatch, amountInWords, GST_STATES, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { addWatch, amountInWords, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -11,11 +11,15 @@ import { ctx } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { storage } from '../../common/storage';
-import { decrypt, keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
+import { decrypt, encrypt, keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { MessagingService } from '../messaging/messaging.service';
+import { earningsView, program, sharingView } from '../partners/affiliate-core';
+import { PayTo } from '../partners/partner-portal.controller';
+import { managersOf } from '../orders/stock';
+import { tenantFeatures } from '../../common/auth-for';
 import { portalPaymentLink } from '../finance/payment-links';
 import { printableCreditNote } from '../finance/credit-notes.controller';
 import { ticketStatusChange } from '../support/tickets.controller';
@@ -307,6 +311,54 @@ export class PortalController {
     });
   }
 
+  /** "Earn with us" (8.5): the affiliate program for this customer, off when it is closed to them. */
+  affiliate(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      const { s, p } = await this.affiliateOf(tx, me);
+      const status = !s ? 'off' : p?.status ?? (s.selfJoin ? 'none' : 'off');
+      if (!s || status === 'off') return { status: 'off' as const };
+      const offer = { commissionPct: p?.commissionPct ?? s.commissionPct, commissionFlatPaise: p?.commissionFlatPaise ?? s.commissionFlatPaise, terms: s.terms, review: s.review };
+      return p?.status === 'active' ? { status, ...offer, sharing: await sharingView(tx, ctx().tenant!.slug, p), earnings: await earningsView(tx, p.id) } : { status, ...offer };
+    });
+  }
+
+  joinAffiliates(org: string, body: unknown, authz?: string) {
+    parse(z.object({ accept: z.literal(true) }).strict(), body);
+    return this.signedIn(org, authz, async (tx, me) => {
+      rateLimit(`affiliate-join:${me.customerId}`, 5);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('partner:' || current_setting('app.tenant_id')))`;
+      const { s, p } = await this.affiliateOf(tx, me);
+      if (!s?.selfJoin) throw new NotFoundException({ code: 'PROGRAM_CLOSED', message: 'New affiliates cannot join just now' });
+      if (p) return { status: p.status };
+      const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
+      // An email belongs to one partner: someone the team already added signs in to the partner portal instead.
+      if (c.email && (await tx.partner.findFirst({ where: { email: c.email }, select: { id: true } }))) throw new BadRequestException({ code: 'ALREADY_PARTNER', message: 'You are already a partner. Please sign in to the partner portal.' });
+      const code = nextPartnerCode((await tx.partner.findMany({ select: { code: true } })).map((x) => x.code));
+      const made = await tx.partner.create({ data: { tenantId: c.tenantId, code, name: c.name, kind: 'affiliate', email: c.email, mobile: c.mobile, city: c.city, customerId: c.id, commissionPct: s.commissionPct, commissionFlatPaise: s.commissionFlatPaise, status: s.review ? 'requested' : 'active', createdById: 'portal' } });
+      await this.db.audit(tx, { entity: 'partner', entityId: made.id, action: 'affiliate.joined', newValue: { code, name: c.name, status: made.status, termsAccepted: s.terms ?? null }, actorType: 'customer', actorId: c.id });
+      await notify(tx, await managersOf(tx, null, 'partner.manage'), { type: 'reminder', title: s.review ? `${c.name} wants to become an affiliate` : `${c.name} joined as an affiliate`, link: '/app/partners' });
+      return { status: made.status };
+    });
+  }
+
+  affiliatePayTo(org: string, body: unknown, authz?: string) {
+    const input = parse(PayTo, body);
+    return this.signedIn(org, authz, async (tx, me) => {
+      const { p } = await this.affiliateOf(tx, me);
+      if (p?.status !== 'active') throw new NotFoundException({ code: 'NOT_AFFILIATE', message: 'Join the program first' });
+      rateLimit(`partner-payto:${p.id}`, 10);
+      await tx.partner.update({ where: { id: p.id }, data: { payToEnc: input.payTo ? encrypt(input.payTo) : null } });
+      await this.db.audit(tx, { entity: 'partner', entityId: p.id, action: 'partner.pay_to_changed', newValue: { set: !!input.payTo }, actorType: 'customer', actorId: me.customerId });
+      return { ok: true };
+    });
+  }
+
+  private async affiliateOf(tx: Tx, me: Me) {
+    const s = await program(tx);
+    if (!s.isEnabled || !(await tenantFeatures(tx)).features.has('module.partners')) return { s: null, p: null };
+    return { s, p: await tx.partner.findFirst({ where: { customerId: me.customerId }, orderBy: { createdAt: 'asc' } }) };
+  }
+
   /** Class videos of the courses this customer can watch now, with how far they got in each. */
   videos(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return customerLibrary(tx, me.customerId); });
@@ -433,6 +485,9 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.post('tickets', {}, (req) => c.createTicket(param(req, 'org'), req.body, req.ip as string, header(req, 'authorization')));
   r.post('tickets/:id/messages', {}, (req) => c.reply(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
   r.get('access', {}, (req) => c.access(param(req, 'org'), header(req, 'authorization')));
+  r.get('affiliate', {}, (req) => c.affiliate(param(req, 'org'), header(req, 'authorization')));
+  r.post('affiliate/join', { status: 200 }, (req) => c.joinAffiliates(param(req, 'org'), req.body, header(req, 'authorization')));
+  r.put('affiliate/pay-to', {}, (req) => c.affiliatePayTo(param(req, 'org'), req.body, header(req, 'authorization')));
   r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
   r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));

@@ -10,10 +10,11 @@ import { notify } from '../../common/notify';
 import { intakeLead } from '../../common/lead-intake';
 import { activity, eligibleOwners } from '../../common/lead-ops';
 import { findCustomer } from '../../common/customers';
-import { keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
+import { encrypt, keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenantWith, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
+import { sharingView } from './affiliate-core';
 import { controller, header, param } from '../../http/router';
 
 const MIN = 60_000;
@@ -23,6 +24,7 @@ const NewLead = z.object({
   name: z.string().trim().min(2).max(120), mobile: z.string().trim().min(6).max(20), email: z.string().trim().toLowerCase().email().optional().or(z.literal('')),
   city: z.string().trim().max(80).optional(), note: z.string().trim().max(2000).optional(), workspaceId: z.string().uuid(),
 });
+export const PayTo = z.object({ payTo: z.string().trim().max(300) }).strict();
 interface Me { partnerId: string; sessionId: string; workspaceIds: string[]; name: string; code: string; managerId: string | null }
 
 /** A one-time sign-in code + link for a partner. `minutes` is longer for invitations. */
@@ -170,6 +172,21 @@ export class PartnerPortalController {
     });
   }
 
+  /** Links to share, visits, and where to be paid (8.5). */
+  sharing(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me, t) => sharingView(tx, t.slug, await tx.partner.findUniqueOrThrow({ where: { id: me.partnerId } })));
+  }
+
+  payTo(org: string, body: unknown, authz?: string) {
+    const input = parse(PayTo, body);
+    return this.signedIn(org, authz, async (tx, me) => {
+      rateLimit(`partner-payto:${me.partnerId}`, 10);
+      await tx.partner.update({ where: { id: me.partnerId }, data: { payToEnc: input.payTo ? encrypt(input.payTo) : null } });
+      await this.db.audit(tx, { entity: 'partner', entityId: me.partnerId, action: 'partner.pay_to_changed', newValue: { set: !!input.payTo }, actorType: 'partner', actorId: me.partnerId });
+      return { ok: true };
+    });
+  }
+
   private signedIn<T>(org: string, authz: string | undefined, fn: (tx: Tx, me: Me, t: TenantInfo) => Promise<T>): Promise<T> {
     const token = authz?.startsWith('Bearer ') ? authz.slice(7).trim() : '';
     return asTenantWith('module.partners', this.db, org, (t) => this.db.tenant(async (tx) => {
@@ -194,5 +211,7 @@ export const PartnerPortalRoutes = controller({ prefix: 'partner/v1/:org', creat
   r.get('me', {}, (req) => c.me(param(req, 'org'), header(req, 'authorization')));
   r.get('leads', {}, (req) => c.leads(param(req, 'org'), header(req, 'authorization')));
   r.post('leads', { status: 201 }, (req) => c.register(param(req, 'org'), req.body, header(req, 'authorization'), req.ip as string));
+  r.get('sharing', {}, (req) => c.sharing(param(req, 'org'), header(req, 'authorization')));
+  r.put('pay-to', {}, (req) => c.payTo(param(req, 'org'), req.body, header(req, 'authorization')));
   r.get('commissions', {}, (req) => c.commissions(param(req, 'org'), header(req, 'authorization')));
 });

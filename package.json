@@ -85,6 +85,7 @@
     "verify:pricing": "node scripts/verify-pricing.mjs",
     "verify:custom": "node scripts/verify-custom.mjs",
     "verify:languages": "node scripts/verify-languages.mjs",
+    "verify:affiliates": "node scripts/verify-affiliates.mjs",
     "verify:partners": "node scripts/verify-partners.mjs",
     "verify:tracking": "node scripts/verify-tracking.mjs",
     "verify:currency": "node scripts/verify-currency.mjs",

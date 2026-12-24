@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { affiliateRef, noteAffiliateLink } from '@/lib/affiliate';
 
 /**
  * Spam protection for public forms (toolkit point 14), matching apps/api/src/common/bot-guard.ts:
@@ -8,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * build time, a free Cloudflare Turnstile check (_ts). Usage:
  *   const human = useHumanCheck();
  *   ...body: { ...values, ...human.fields() }   then human.reset() after a failed send
+ * It also sends the affiliate link the visitor came through (_ref, see lib/affiliate.ts).
  *   <HumanCheck check={human} />                 inside the <form>, above the send button
  */
 
@@ -39,7 +41,7 @@ function loadTurnstile(): Promise<void> {
 
 export interface HumanCheckState {
   /** The extra fields to send with the form. */
-  fields: () => { _hp: string; _t: number; _ts?: string };
+  fields: () => { _hp: string; _t: number; _ts?: string; _ref?: string };
   /** Turnstile tokens work once: call after a send the server refused, so the person can try again. */
   reset: () => void;
   /** False while the Turnstile check is still running (only when Turnstile is on). */
@@ -52,8 +54,8 @@ export function useHumanCheck(): HumanCheckState {
   const [hp, setHp] = useState('');
   const [token, setToken] = useState('');
   const widget = useRef<string | null>(null);
-  useEffect(() => { opened.current = Date.now(); }, []);
-  const fields = useCallback(() => ({ _hp: hp, _t: opened.current ? Date.now() - opened.current : 0, ...(token ? { _ts: token } : {}) }), [hp, token]);
+  useEffect(() => { opened.current = Date.now(); noteAffiliateLink(); }, []);
+  const fields = useCallback(() => ({ _hp: hp, _t: opened.current ? Date.now() - opened.current : 0, ...(token ? { _ts: token } : {}), ...affiliateRef() }), [hp, token]);
   const reset = useCallback(() => {
     setToken('');
     if (widget.current && window.turnstile) window.turnstile.reset(widget.current);

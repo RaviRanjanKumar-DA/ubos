@@ -3559,6 +3559,7 @@ model EventRegistration {
   email         String?
   status        String    @default("pending") // pending (payment due) | confirmed | cancelled
   source        String    @default("page") // page | staff
+  partnerId     String? // whose link the person came through (8.5)
   amountPaise   Int       @default(0)
   tokenHash     String    @unique
   tokenEnc      String
@@ -3930,12 +3931,17 @@ model Partner {
   managerId           String? // channel manager: gets their leads, else the business line's assignment rules
   status              String   @default("active") // active | paused
   notes               String?
+  refCode             String? // in their links: ?ref=<code> (8.5)
+  customerId          String? // a customer who joined the affiliate program from the customer portal
+  payToEnc            String? // UPI ID or bank details for paying them, encrypted
   createdById         String
   createdAt           DateTime @default(now())
   updatedAt           DateTime @default(now()) @updatedAt
 
   @@unique([tenantId, code])
+  @@unique([tenantId, refCode])
   @@index([tenantId, email])
+  @@index([tenantId, customerId])
 }
 
 model PartnerLogin {
@@ -3966,6 +3972,35 @@ model PartnerSession {
   @@index([tenantId, partnerId])
 }
 
+/// The affiliate program of an organization (8.5): who may join and what a new affiliate earns.
+model AffiliateSetting {
+  id                  String   @id @default(uuid())
+  tenantId            String   @unique
+  isEnabled           Boolean  @default(false)
+  selfJoin            Boolean  @default(false) // customers can join from the customer portal
+  review              Boolean  @default(true) // a person checks each request first
+  commissionPct       Float    @default(10) // for a new affiliate
+  commissionFlatPaise Int      @default(0)
+  linkDays            Int      @default(30) // how long a visitor counts for the link they opened
+  terms               String?
+  allEvents           Boolean  @default(true) // every open event can be shared
+  targets             Json     @default("[]") // other pages to share: ["page:<id>", "form:<id>", "gallery:<id>"]
+  updatedAt           DateTime @default(now()) @updatedAt
+}
+
+/// Visits through a partner's link, counted per day and page. Nothing about the visitor is kept.
+model AffiliateVisit {
+  id        String   @id @default(uuid())
+  tenantId  String
+  partnerId String
+  day       DateTime @db.Date
+  page      String // /e/numerology-basics
+  visits    Int      @default(0)
+
+  @@unique([partnerId, day, page])
+  @@index([tenantId, partnerId, day])
+}
+
 // One per won lead of a partner (a cancelled one can be replaced). pending → approved → paid, or cancelled.
 model PartnerCommission {
   id          String    @id @default(uuid())
@@ -3973,7 +4008,9 @@ model PartnerCommission {
   partnerId   String
   leadId      String
   workspaceId String
-  basePaise   Int // deal value when won
+  kind        String    @default("deal") // deal (lead won) | ticket (a paid event ticket, 8.5)
+  sourceId    String? // ticket: the event registration
+  basePaise   Int // deal value when won, or the ticket price
   pct         Float
   flatPaise   Int       @default(0)
   amountPaise Int

@@ -1,3 +1,5 @@
+import { hiAffiliates } from './hi-affiliates';
+
 /**
  * Hindi screen texts (6.2), looked up by the English text. Simple everyday Hindi, keeping common business words
  * (Lead, Pipeline, WhatsApp, GST…) as people say them. To be reviewed by a native speaker before launch.
@@ -248,4 +250,5 @@ export const hi: Record<string, string> = {
   'Nothing matches.': 'कुछ नहीं मिला।',
   'Group by': 'किसके हिसाब से',
   'Add up': 'जोड़ें',
+  ...hiAffiliates,
 };
