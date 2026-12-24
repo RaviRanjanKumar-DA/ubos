@@ -10,6 +10,7 @@ import { ChatbotService } from './chatbot/chatbot.service';
 import { MailService } from './connected/mail.service';
 import { CalendarService } from './connected/calendar.service';
 import { notifyTicketBreaches } from './support/tickets.controller';
+import { sendDueSurveys } from './surveys/survey-sender';
 import { Logger } from '../common/logger';
 import type { Tx } from '@ubos/database';
 import { accessibleWorkspaceIds, DASHBOARD_TEMPLATES, FeatureKey, METRICS, resolvePermissions, RoleAssignment, DataScope, WidgetConfig, LIVE_TENANT_STATUSES } from '@ubos/shared';
@@ -76,6 +77,7 @@ export class SchedulerService {
           await this.events.run({ slug: t.slug, name: t.name }).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await closeOverdueDuties(this.db).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await sendDueSurveys(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.accounting.runDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));

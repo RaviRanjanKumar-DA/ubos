@@ -97,6 +97,8 @@ import { SetupGuideRoutes } from './modules/setup-guide.controller';
 import { PublicHelpRoutes } from './modules/support/help-centre.controller';
 import { KbRoutes } from './modules/support/kb.controller';
 import { TicketsRoutes } from './modules/support/tickets.controller';
+import { PublicSurveyRoutes } from './modules/surveys/public-survey.controller';
+import { SurveysRoutes } from './modules/surveys/surveys.controller';
 import { UsersRoutes } from './modules/users.controller';
 import { ViewsTasksRoutes } from './modules/views-tasks.controller';
 import { WhatsAppRoutes } from './modules/whatsapp/whatsapp.controller';
@@ -215,6 +217,7 @@ export const expressRoutes = [
   PublicTrackingRoutes,
   CurrencyRoutes,
   PublicHelpRoutes,
+  PublicSurveyRoutes,
   ChatAppsRoutes,
   MyChatLinksRoutes,
   PublicChatCommandRoutes,
@@ -256,6 +259,7 @@ export const expressRoutes = [
   DialerRoutes,
   DialerEventsRoutes,
   TicketsRoutes,
+  SurveysRoutes,
   KbRoutes,
   MobileRoutes,
   MobileCrmRoutes,

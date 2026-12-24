@@ -64,4 +64,5 @@ export * from './licence-modules';
 export * from './site-stats';
 export * from './managed-calling';
 export * from './nav';
+export * from './surveys';
 export * from './business-setup';
