@@ -84,6 +84,7 @@ export const NAV: NavGroup[] = [
     { href: '/app/field', label: 'Field visits', icon: 'pin', perm: 'field.work', feature: 'module.field' },
     { href: '/app/events', label: 'Events & workshops', icon: 'calendar', perm: 'events.checkin', feature: 'module.events' },
     { href: '/app/videos', label: 'Class videos', icon: 'play', perm: 'events.manage', feature: 'module.events' },
+    { href: '/app/batches', label: 'Batches & attendance', icon: 'checklist', perm: 'events.checkin', feature: 'module.events' },
     { href: '/app/certificates', label: 'Certificates', icon: 'star', perm: 'events.manage', feature: 'module.events' },
     { href: '/app/partners', label: 'Partners & dealers', icon: 'share', perm: 'partner.view', feature: 'module.partners' },
   ] },

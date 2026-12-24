@@ -8,6 +8,7 @@ import { portalApi, PortalError, portalToken } from '@/lib/portal';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
 import { PortalAffiliate, type AffiliateState } from '@/components/portal/PortalAffiliate';
+import { PortalBatches } from '@/components/portal/PortalBatches';
 import { PortalCertificates } from '@/components/portal/PortalCertificates';
 import { PortalVideos } from '@/components/portal/PortalVideos';
 
@@ -160,7 +161,7 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tab === 'invoices' && <Invoices org={org} onPaid={reload} />}
         {tab === 'receipts' && <Receipts org={org} />}
         {tab === 'tickets' && <Tickets org={org} me={me} onChange={reload} />}
-        {tab === 'access' && <><PortalCertificates org={org} /><AccessList org={org} /></>}
+        {tab === 'access' && <><PortalBatches org={org} /><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'videos' && <PortalVideos org={org} />}
         {tab === 'earn' && aff && <PortalAffiliate org={org} state={aff} reload={loadAff} />}
         {tab === 'documents' && <><PortalContracts org={org} /><Docs org={org} /></>}

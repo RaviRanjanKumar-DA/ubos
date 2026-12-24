@@ -90,6 +90,8 @@ export class PrivacyController {
       ]);
       const affiliate = await tx.partner.findMany({ where: { customerId: c.id }, select: { code: true, name: true, email: true, mobile: true, status: true, createdAt: true } });
       const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
+      const batches = (await tx.batchStudent.findMany({ where: { customerId: c.id }, select: { rollNo: true, joinedOn: true, leftOn: true, batch: { select: { name: true } }, marks: { select: { mark: true, class: { select: { date: true } } } } } })).map(({ batch, marks, ...b }) => ({ batch: batch.name, ...b, attendance: marks.map((m) => ({ date: m.class.date, mark: m.mark })) }));
+      const parent = await tx.studentParent.findUnique({ where: { customerId: c.id }, select: { name: true, relation: true, mobile: true, email: true, canMessage: true, agreedAt: true } });
       const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: 'answered' }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
       const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
       const s = await privacySettings(tx);
@@ -99,7 +101,7 @@ export class PrivacyController {
         customer: { code: c.code, name: c.name, mobile: c.mobile, alternateMobiles: c.alternateMobiles, email: c.email, alternateEmails: c.alternateEmails, city: c.city, gstin: c.gstin, billingAddress: c.billingAddress, pan: c.panEncrypted ? decrypt(c.panEncrypted) : null, customFields: c.customFields, createdAt: c.createdAt },
         leads: leads.map((l) => ({ createdAt: l.createdAt, source: l.source, customFields: l.customFields, activities: l.activities, followUps: l.followUps })),
         conversations: convs.map((cv) => ({ channel: cv.channel, startedAt: cv.createdAt, messages: messages.filter((m) => m.conversationId === cv.id).map(({ conversationId, ...m }) => m) })),
-        calls, invoices, payments, tickets, bookings, packages, access, consents, affiliate, certificates, surveyAnswers,
+        calls, invoices, payments, tickets, bookings, packages, access, consents, affiliate, certificates, batches, parent, surveyAnswers,
       }, null, 2);
     });
   }
@@ -167,6 +169,10 @@ export class PrivacyController {
       // The stars stay in the averages; what the person wrote goes, and links not used yet stop working.
       await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
       await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: 'queued' }, data: { status: 'skipped', problem: 'Customer data erased' } });
+      // The parent's contact and what was written to them go; attendance stays as numbers without a name.
+      await tx.studentParent.deleteMany({ where: { customerId: c.id } });
+      await tx.parentMessage.deleteMany({ where: { student: { customerId: c.id } } });
+      await tx.batchStudent.updateMany({ where: { customerId: c.id, leftOn: null }, data: { leftOn: new Date(new Date().toISOString().slice(0, 10)) } });
       await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
       if (input.requestId) await tx.dataRequest.updateMany({ where: { id: input.requestId, status: 'open' }, data: { status: 'done', outcome: 'Personal data erased', handledById: auth().userId, completedAt: new Date(), customerId: c.id } });
       await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: 'customer.erased', newValue: { code: c.code, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length, requestId: input.requestId ?? null } });

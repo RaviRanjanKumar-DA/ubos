@@ -4,6 +4,7 @@ import { StreamableFile } from '../../http/streamable';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { addWatch, amountInWords, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { studentBatches } from '../batches/batch-core';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -400,6 +401,11 @@ export class PortalController {
     });
   }
 
+  /** The student's own batches: timetable and attendance (8.13). */
+  batches(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return studentBatches(tx, me.customerId); });
+  }
+
   /** Contracts sent to this customer (signing itself happens through the emailed link). */
   contracts(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
@@ -501,6 +507,7 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
   r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
+  r.get('batches', {}, (req) => c.batches(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts/:id', {}, (req) => c.contract(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('documents', {}, (req) => c.documents(param(req, 'org'), header(req, 'authorization')));

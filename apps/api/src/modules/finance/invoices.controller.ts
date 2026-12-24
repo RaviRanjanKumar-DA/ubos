@@ -51,6 +51,30 @@ export async function draftInvoice(db: DbService, tx: Tx, lead: { id: string; wo
   return inv;
 }
 
+/** Gives a draft its number and freezes it. The caller has already checked who may issue it. */
+export async function issueInvoice(db: DbService, tx: Tx, inv: Prisma.InvoiceGetPayload<{ include: { items: true } }>) {
+  if (inv.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'This invoice has already been issued' });
+  if (inv.totalPaise <= 0) throw new BadRequestException({ code: 'ZERO_TOTAL', message: 'An invoice needs an amount' });
+  const seller = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId } });
+  if (!seller) throw new BadRequestException({ code: 'NO_BILLING_PROFILE', message: 'Add your billing details first (Invoices → Billing details)' });
+  const now = new Date();
+  const fy = financialYear(now);
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${tenantId()}:${seller.invoicePrefix}:${fy}`}))`;
+  const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: tenantId(), prefix: seller.invoicePrefix, fy } }, create: { tenantId: tenantId(), prefix: seller.invoicePrefix, fy, next: 2 }, update: { next: { increment: 1 } } });
+  const number = `${seller.invoicePrefix}/${fy}/${String(series.next - 1).padStart(4, '0')}`;
+  // The bill is worked out again with today's billing details, then frozen.
+  const items = inv.items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp }));
+  const { lines, ...head } = computeInvoice(items, { intraState: inv.placeOfSupply === seller.stateCode, registered: !!seller.gstin });
+  for (const [k, it] of inv.items.entries()) await tx.invoiceItem.update({ where: { id: it.id }, data: lines[k] });
+  const sellerSnapshot = { legalName: seller.legalName, gstin: seller.gstin, stateCode: seller.stateCode, address: seller.address, email: seller.email, phone: seller.phone, bankDetails: seller.bankDetails };
+  const out = await tx.invoice.update({ where: { id: inv.id }, data: { status: 'issued', number, fy, issuedAt: now, seller: sellerSnapshot, ...head }, include: { items: { orderBy: { position: 'asc' } } } });
+  if (inv.customerGstin || inv.customerAddress) await tx.customer.update({ where: { id: inv.customerId }, data: { gstin: inv.customerGstin, billingAddress: inv.customerAddress, stateCode: inv.placeOfSupply } });
+  const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
+  await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'payment', remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: inv.id } }) });
+  await db.audit(tx, { workspaceId: inv.workspaceId, entity: 'invoice', entityId: inv.id, action: 'invoice.issued', newValue: { number, totalPaise: out.totalPaise, cgst: out.cgstPaise, sgst: out.sgstPaise, igst: out.igstPaise } });
+  return out;
+}
+
 /** GST invoices. Once issued an invoice cannot be edited; it can only be cancelled with a reason, and its number is never reused. */
 export class InvoicesController {
   constructor(private db: DbService) {}
@@ -151,25 +175,7 @@ export class InvoicesController {
   issue(id: string) {
     return this.db.tenant(async (tx) => {
       const inv = await this.find(tx, id, ISSUE);
-      if (inv.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'This invoice has already been issued' });
-      if (inv.totalPaise <= 0) throw new BadRequestException({ code: 'ZERO_TOTAL', message: 'An invoice needs an amount' });
-      const seller = await this.needProfile(tx, inv.workspaceId);
-      const now = new Date();
-      const fy = financialYear(now);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${tenantId()}:${seller.invoicePrefix}:${fy}`}))`;
-      const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: tenantId(), prefix: seller.invoicePrefix, fy } }, create: { tenantId: tenantId(), prefix: seller.invoicePrefix, fy, next: 2 }, update: { next: { increment: 1 } } });
-      const number = `${seller.invoicePrefix}/${fy}/${String(series.next - 1).padStart(4, '0')}`;
-      // The bill is worked out again with today's billing details, then frozen.
-      const items = inv.items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp }));
-      const calc = this.totals(items, inv.placeOfSupply, seller);
-      for (const [k, it] of inv.items.entries()) await tx.invoiceItem.update({ where: { id: it.id }, data: calc.lines[k] });
-      const sellerSnapshot = { legalName: seller.legalName, gstin: seller.gstin, stateCode: seller.stateCode, address: seller.address, email: seller.email, phone: seller.phone, bankDetails: seller.bankDetails };
-      const out = await tx.invoice.update({ where: { id }, data: { status: 'issued', number, fy, issuedAt: now, seller: sellerSnapshot, ...this.head(calc) }, include: { items: { orderBy: { position: 'asc' } } } });
-      if (inv.customerGstin || inv.customerAddress) await tx.customer.update({ where: { id: inv.customerId }, data: { gstin: inv.customerGstin, billingAddress: inv.customerAddress, stateCode: inv.placeOfSupply } });
-      const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-      await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'payment', remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: id } }) });
-      await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: 'invoice', entityId: id, action: 'invoice.issued', newValue: { number, totalPaise: out.totalPaise, cgst: out.cgstPaise, sgst: out.sgstPaise, igst: out.igstPaise } });
-      return out;
+      return issueInvoice(this.db, tx, inv);
     });
   }
 

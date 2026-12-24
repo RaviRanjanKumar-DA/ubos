@@ -92,6 +92,7 @@
     "verify:currency": "node scripts/verify-currency.mjs",
     "verify:surveys": "node scripts/verify-surveys.mjs",
     "verify:helpcentre": "node scripts/verify-helpcentre.mjs",
+    "verify:batches": "node scripts/verify-batches.mjs",
     "verify:certificates": "node scripts/verify-certificates.mjs",
     "verify:chatapps": "node scripts/verify-chatapps.mjs",
     "verify:mcp": "node scripts/verify-mcp.mjs",

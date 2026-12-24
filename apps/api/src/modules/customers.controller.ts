@@ -36,7 +36,9 @@ type Pair = { a: string; b: string; reason: string };
 
 /** Records that belong to a customer and follow it through a merge (and back on undo). */
 const FOLLOWERS = ['invoice', 'quote', 'payment', 'ticket', 'call', 'conversation', 'processRun', 'partner', 'certificate', 'surveyResponse'] as const;
-type Follower = (typeof FOLLOWERS)[number];
+/** Kept once per person and thing: the main customer's own row wins, the rest moves. */
+const PROGRESS = { batchStudent: 'batchId', studentParent: 'tenantId' } as const;
+type Follower = (typeof FOLLOWERS)[number] | keyof typeof PROGRESS;
 type Mover = { findMany(a: { where: object; select: { id: true } }): Promise<{ id: string }[]>; updateMany(a: { where: object; data: { customerId: string } }): Promise<{ count: number }> };
 const mover = (tx: Tx, k: Follower) => (tx as unknown as Record<Follower, Mover>)[k];
 
@@ -318,6 +320,11 @@ export class CustomersController {
         const rows = await mover(tx, k).findMany({ where: { customerId: d.id }, select: { id: true } });
         if (rows.length) { movedOther[k] = rows.map((r) => r.id); await mover(tx, k).updateMany({ where: { customerId: d.id }, data: { customerId: p.id } }); }
       }
+      for (const [k, key] of Object.entries(PROGRESS) as [keyof typeof PROGRESS, string][]) {
+        const own = (await mover(tx, k).findMany({ where: { customerId: p.id }, select: { id: true, [key]: true } })) as unknown as Record<string, string>[];
+        const rows = await mover(tx, k).findMany({ where: { customerId: d.id, [key]: { notIn: own.map((r) => r[key]) } }, select: { id: true } });
+        if (rows.length) { movedOther[k] = rows.map((r) => r.id); await mover(tx, k).updateMany({ where: { id: { in: movedOther[k] } }, data: { customerId: p.id } }); }
+      }
 
       const filled: Record<string, unknown> = {};
       const pData: Prisma.CustomerUpdateInput = {};
@@ -377,7 +384,7 @@ export class CustomersController {
       await tx.customerPackage.updateMany({ where: { id: { in: m.movedPackageIds }, customerId: p.id }, data: { customerId: d.id } });
       await tx.customerAccess.updateMany({ where: { id: { in: m.movedAccessIds }, customerId: p.id }, data: { customerId: d.id } });
       for (const [k, ids] of Object.entries((m.movedOther ?? {}) as Record<string, string[]>)) {
-        if ((FOLLOWERS as readonly string[]).includes(k) && ids.length) await mover(tx, k as Follower).updateMany({ where: { id: { in: ids }, customerId: p.id }, data: { customerId: d.id } });
+        if (((FOLLOWERS as readonly string[]).includes(k) || k in PROGRESS) && ids.length) await mover(tx, k as Follower).updateMany({ where: { id: { in: ids }, customerId: p.id }, data: { customerId: d.id } });
       }
       await tx.customerMerge.update({ where: { id: m.id }, data: { undoneAt: new Date(), undoneById: auth().userId } });
       await this.db.audit(tx, { entity: 'customer', entityId: p.id, action: 'customer.merge_undone', newValue: { restored: { id: d.id, code: d.code, name: d.name } } });
