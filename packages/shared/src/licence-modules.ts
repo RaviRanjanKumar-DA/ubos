@@ -32,7 +32,7 @@ export const LICENCE_MODULES: LicenceModule[] = [
     description: 'Email campaigns, website, landing pages, website visitors, source ROI' },
   { key: 'support', label: 'Help desk', features: ['module.support'],
     services: [svc('svc.surveys')],
-    description: 'Tickets, knowledge base, public help centre, surveys and ratings' },
+    description: 'Tickets, support calls (with Follow-ups & Calling), knowledge base, public help centre, surveys and ratings' },
   { key: 'finance', label: 'Accounts & Finance', features: ['module.finance'],
     services: [svc('svc.invoices'), svc('svc.memberships', 'svc.invoices'), svc('svc.checkout', 'svc.invoices'), svc('svc.loyalty', 'svc.invoices'), svc('svc.expenses'), svc('svc.purchases'), svc('svc.gst', 'svc.invoices'), svc('svc.einvoice', 'svc.invoices'), svc('svc.pnl'), svc('svc.accounting'), { key: 'module.inventory', label: 'Inventory' }, svc('svc.lots', 'module.inventory')],
     description: 'Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory with batches, serial numbers and expiry dates' },

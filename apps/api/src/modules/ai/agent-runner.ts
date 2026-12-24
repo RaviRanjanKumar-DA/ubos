@@ -88,6 +88,7 @@ export class AgentRunner {
     const person = await this.db.platform.user.findFirst({ where: { id: agent.runAsUserId, tenantId, isActive: true }, select: { id: true } });
     if (!person) return finish('stopped', { error: 'The person this agent works for is switched off' });
     const base = await authFor(this.db, t, person.id, `agent:${agent.id}`);
+    if (!base.features.has('svc.ai_agents')) return finish('stopped', { error: 'AI agents are not part of the licence' });
     const here = asWorkspace(base, agent.workspaceId);
     if (!here.permissions['crm.lead.update']) return finish('stopped', { error: 'The person this agent works for cannot change leads in this business line' });
     return contextStore.run({ traceId: `agent-${runId}`, ip: null, tenant: t, auth: base }, () => this.loop(t, agent, run, base));

@@ -145,6 +145,7 @@ export class OAuthController {
             this.login.assertNotLocked(user);
             await this.login.precheck(tx, user, provider as 'google' | 'microsoft', req);
             if (user.totpEnabled) return { mfa: (await this.login.mfaToken(user, provider as 'google' | 'microsoft')) as string };
+            await this.login.cleared(tx, user);
             const token = await this.jwt.signAsync({ sub: user.id, tid: tenant.id, ch: app, typ: 'app_login', jti: randomToken(12) }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 300 });
             return { token: token as string };
           },

@@ -9,9 +9,10 @@ import { emitEvent } from '../../common/events';
 import { notify } from '../../common/notify';
 import { activity } from '../../common/lead-ops';
 import { storage } from '../../common/storage';
-import { keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
+import { keyedHash, randomCode, randomToken, sameHash, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit } from '../integration-runtime';
+import { codeLimit } from '../../common/rate-limit';
 import { signLink } from './contracts.controller';
 import { controller, header, param } from '../../http/router';
 
@@ -61,7 +62,7 @@ export class SigningController {
   /** Emails a 6-digit code to this signer. */
   code(org: string, token: string, ip: string, ua?: string) {
     return this.withSigner(org, token, async (tx, s, c) => {
-      rateLimit(`sign-code:${s.id}`, 3);
+      codeLimit(`sign-code:${s.id}`);
       rateLimit(`sign-code-ip:${ip}`, 10);
       await this.assertCanSign(tx, s, c);
       const code = randomCode();
@@ -80,9 +81,10 @@ export class SigningController {
     const out = await this.withSigner(org, token, async (tx, s, c) => {
       rateLimit(`sign:${s.id}`, 10);
       await this.assertCanSign(tx, s, c);
-      if (!s.otpHash || !s.otpExpiresAt || s.otpExpiresAt < new Date() || s.otpAttempts >= 5) return { error: new UnauthorizedException({ code: 'CODE_INVALID', message: 'The code has expired. Ask for a new one.' }) };
-      if (keyedHash(`sign:${s.id}:${input.code}`) !== s.otpHash) {
-        await tx.contractSigner.update({ where: { id: s.id }, data: { otpAttempts: { increment: 1 } } });
+      // Counted before it is compared, so parallel guesses cannot get more than five tries.
+      const tried = await tx.contractSigner.updateMany({ where: { id: s.id, otpHash: { not: null }, otpExpiresAt: { gt: new Date() }, otpAttempts: { lt: 5 } }, data: { otpAttempts: { increment: 1 } } });
+      if (!s.otpHash || !tried.count) return { error: new UnauthorizedException({ code: 'CODE_INVALID', message: 'The code has expired. Ask for a new one.' }) };
+      if (!sameHash(keyedHash(`sign:${s.id}:${input.code}`), s.otpHash)) {
         return { error: new UnauthorizedException({ code: 'CODE_INVALID', message: 'That code is wrong' }) };
       }
       let signatureKey: string | null = null;

@@ -1,6 +1,8 @@
 import { HttpException } from '../http/exceptions';
+import { lookup as resolve } from 'dns';
 import { lookup } from 'dns/promises';
-import { BlockList, isIP } from 'net';
+import { BlockList, isIP, type LookupFunction } from 'net';
+import { Agent } from 'undici';
 import { isDevMode } from './env';
 
 /**
@@ -34,12 +36,31 @@ export function isPrivateAddress(ip: string): boolean {
   return blocked.check(a, 'ipv6');
 }
 
+const privateAllowed = (opts: { allowPrivate?: boolean }) => !!opts.allowPrivate || isDevMode() || process.env.ALLOW_PRIVATE_WEBHOOKS === 'true';
+
+/**
+ * Name lookup for the connection itself: the address that is checked is the address that is connected to. Without it a
+ * name could answer with a public address for the check and a private one a moment later (DNS rebinding).
+ */
+export const publicLookup: LookupFunction = (host, options, done) => {
+  resolve(host, { ...options, all: true }, (err, found) => {
+    if (err) return done(err, '', 0);
+    if (!found.length || found.some((a) => isPrivateAddress(a.address))) return done(Object.assign(new Error('This address is not reachable from UBOS'), { code: 'PRIVATE_URL' }), '', 0);
+    if (options.all) return (done as unknown as (e: null, a: typeof found) => void)(null, found);
+    done(null, found[0].address, found[0].family);
+  });
+};
+let guarded: Agent | null = null;
+
+/** Headers that may follow a redirect to another site. Keys and tokens stay with the site they were meant for. */
+const HARMLESS = ['accept', 'content-type', 'range', 'user-agent'];
+
 /** Private addresses are allowed only on a development machine or when ALLOW_PRIVATE_WEBHOOKS=true. */
 export async function assertPublicUrl(url: string, opts: { allowPrivate?: boolean } = {}) {
   let u: URL;
   try { u = new URL(url); } catch { throw new HttpException({ code: 'INVALID_URL', message: 'Invalid URL' }, 400); }
   if (!['http:', 'https:'].includes(u.protocol)) throw new HttpException({ code: 'INVALID_URL', message: 'Only http(s) URLs are allowed' }, 400);
-  if (opts.allowPrivate || isDevMode() || process.env.ALLOW_PRIVATE_WEBHOOKS === 'true') return;
+  if (privateAllowed(opts)) return;
   const host = u.hostname.replace(/^\[|\]$/g, '');
   const ips = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
   if (!ips.length || ips.some(isPrivateAddress)) throw new HttpException({ code: 'PRIVATE_URL', message: 'This address is not reachable from UBOS' }, 400);
@@ -55,18 +76,14 @@ export async function publicFetch(url: string, init: RequestInit = {}, opts: { a
   let req: RequestInit = { ...init };
   for (let hop = 0; ; hop++) {
     await assertPublicUrl(current, opts);
-    const res = await fetch(current, { ...req, redirect: 'manual' });
+    const via = privateAllowed(opts) ? {} : { dispatcher: (guarded ??= new Agent({ connect: { lookup: publicLookup } })) };
+    const res = await fetch(current, { ...req, redirect: 'manual', ...via } as RequestInit);
     const loc = res.headers.get('location');
     if (init.redirect === 'manual' || res.status < 300 || res.status >= 400 || !loc) return res;
     if (hop >= 5) throw new Error('Too many redirects');
     await res.body?.cancel().catch(() => undefined);
     const next = new URL(loc, current);
-    // Like every browser: a sign-in header is never carried to another site.
-    if (next.origin !== new URL(current).origin && req.headers) {
-      const h = new Headers(req.headers);
-      h.delete('authorization'); h.delete('cookie');
-      req = { ...req, headers: h };
-    }
+    if (next.origin !== new URL(current).origin) req = { ...req, headers: [...new Headers(req.headers)].filter(([k]) => HARMLESS.includes(k)) };
     current = next.toString();
     if (res.status === 303 || ((res.status === 301 || res.status === 302) && req.method && req.method.toUpperCase() !== 'GET' && req.method.toUpperCase() !== 'HEAD')) {
       req = { ...req, method: 'GET', body: undefined };

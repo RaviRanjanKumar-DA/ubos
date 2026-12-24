@@ -11,6 +11,7 @@ import { auth, ctx, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { activeAdminCount, assertCanGrant, lastAdminError, assertCanManageUser } from '../common/role-guards';
 import { randomToken } from '../auth/crypto';
+import { endDevices } from '../auth/sessions';
 import { Mailer } from '../auth/mailer';
 import { controller, param } from '../http/router';
 
@@ -140,6 +141,7 @@ export class UsersController {
         if ((await activeAdminCount(tx, id)) === 0) throw lastAdminError();
         await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'user_deactivated' } });
         await tx.mcpGrant.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'user_deactivated' } });
+        await endDevices(tx, { userId: id }); // the phone app too, so it does not come back to life if they are switched on again
       }
       if (input.isActive === true && !user.isActive) await this.assertLicence(tx);
 

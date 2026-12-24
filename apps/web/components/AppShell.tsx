@@ -9,6 +9,7 @@ import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { Bell } from './Bell';
 import { useLive } from '@/lib/live';
 import { Search, PageLink } from './Search';
+import { SideMenu } from './SideMenu';
 import { moduleIcon } from './custom/RecordField';
 import { setLanguage, t, language as currentLanguage } from '@/lib/i18n';
 import { signInTo } from '@/lib/sandbox';
@@ -43,11 +44,6 @@ export const useShell = () => {
 /** Opened inside the phone app, which has its own menu, search, notifications and business line switch around the page. */
 const inPhoneApp = () => /\bUBOS-Android\//.test(navigator.userAgent);
 
-const NAV_KEY = 'ubos.nav';
-function readNav(): Record<string, boolean> {
-  try { return JSON.parse(localStorage.getItem(NAV_KEY) ?? '{}'); } catch { return {}; }
-}
-
 /** Gives each list cell its column name, so wide tables can show as cards on a phone. Tables with typing boxes (edit grids) stay as tables. */
 function stampTables(root: HTMLElement) {
   root.querySelectorAll<HTMLTableElement>('table.table:not(.compact):not(.lb-table)').forEach((t) => {
@@ -75,7 +71,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searching, setSearching] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const theme = useTheme();
-  const [navOpen, setNavOpen] = useState<Record<string, boolean>>({});
   // Desktop: the side menu can be hidden for more room; remembered on this device.
   const [navHidden, setNavHidden] = useState(false);
   useEffect(() => { try { setNavHidden(localStorage.getItem('ubos.navHidden') === '1'); } catch { /* private window */ } }, []);
@@ -155,8 +150,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('ubos:workspaces-changed', again);
   }, [load]);
 
-  useEffect(() => { setNavOpen(readNav()); }, []);
-
   // Ctrl+K (Cmd+K on a Mac) opens search from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -177,12 +170,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     watcher.observe(root, { childList: true, subtree: true });
     return () => { watcher.disconnect(); cancelAnimationFrame(frame); };
   }, [hasMe]);
-
-  function toggleGroup(id: string, isOpen: boolean) {
-    const next = { ...navOpen, [id]: !isOpen };
-    setNavOpen(next);
-    try { localStorage.setItem(NAV_KEY, JSON.stringify(next)); } catch { /* only a convenience */ }
-  }
 
   async function switchWorkspace(id: string) {
     session.setWorkspace(id || null);
@@ -209,12 +196,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const can = (perm: string) => (perm.startsWith('feature:') ? me.features.includes(perm.slice(8)) : !!me.permissions[perm]);
   const hasOrgRole = me.roles.some((r) => r.workspaceId === null);
 
-  const nav: NavGroup[] = modules.length ? [NAV[0], { id: 'custom', title: 'My modules', items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: moduleIcon(m.icon), perm: 'custom.record.view' })) }, ...NAV.slice(1)] : NAV;
+  const nav: NavGroup[] = modules.length ? [NAV[0], { id: 'custom', title: 'My modules', icon: 'board', items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: moduleIcon(m.icon), perm: 'custom.record.view' })) }, ...NAV.slice(1)] : NAV;
   const groups = navFor(nav, me.features, can);
   // The closest matching link is the active one, so /app/hr/assets does not also light up /app/hr.
   const activeHref = groups.flatMap((g) => g.items).filter(isLink).map((i) => i.href).filter((h) => pathname === h || pathname.startsWith(`${h}/`)).sort((x, y) => y.length - x.length)[0];
   const shorter = shorterNav(groups, hiddenFor(me.workspaces, me.currentWorkspaceId), activeHref);
-  const pages: PageLink[] = groups.flatMap((g) => g.items.filter(isLink).map((i) => (g.id === 'custom' ? i : { ...i, label: t(i.label) })));
+  const pages: PageLink[] = groups.flatMap((g) => g.items.filter(isLink).map((i) => ({ ...i, label: g.id === 'custom' ? i.label : t(i.label), note: g.title && t(g.title) })));
   pages.push({ href: '/app/security', label: 'My Security', icon: 'lock' });
 
   return (
@@ -222,30 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className={`shell ${navHidden ? 'nav-hidden' : ''} ${inPhoneApp() ? 'in-app' : ''}`}>
         <aside className={`sidebar ${open ? 'open' : ''}`}>
           <div className="brand"><LogoMark tone="dark" size={32} className="logo" /> <span className="ubos-word">UBOS</span></div>
-          {(allPages ? groups : shorter.nav).map((g) => {
-            const hasActive = g.items.some((i) => isLink(i) && i.href === activeHref);
-            const isOpen = !g.title || hasActive || (navOpen[g.id] ?? !g.startClosed);
-            return (
-              <div key={g.id}>
-                {g.title && (
-                  <button className={`nav-section ${isOpen ? '' : 'closed'}`} aria-expanded={isOpen} onClick={() => toggleGroup(g.id, isOpen)}>
-                    {t(g.title)} <Icon name="chevron" />
-                  </button>
-                )}
-                {isOpen && g.items.map((item) => (isLink(item) ? (
-                  <Link key={item.href} href={item.href} className={`nav-item ${item.href === activeHref ? 'active' : ''}`} onClick={() => setOpen(false)}>
-                    <Icon name={item.icon} /> {g.id === 'custom' ? item.label : t(item.label)}
-                    {item.href === '/app/chat' && chatUnread > 0 && <span className="nav-count" aria-label={`${chatUnread} unread`}>{chatUnread > 99 ? '99+' : chatUnread}</span>}
-                  </Link>
-                ) : (
-                  <div key={item.label} className="nav-item locked">
-                    <Icon name={item.icon} /> {t(item.label)}
-                    <span className="nav-soon">{t('Phase {n}', { n: item.phase })}</span>
-                  </div>
-                )))}
-              </div>
-            );
-          })}
+          <SideMenu modules={allPages ? groups : shorter.nav} activeHref={activeHref} counts={{ '/app/chat': chatUnread }} onGo={() => setOpen(false)} />
           {shorter.left > 0 && <button className="nav-item w-full cursor-pointer border-0 bg-transparent text-left" aria-expanded={allPages} onClick={toggleAllPages}><Icon name="list" /> {allPages ? t('Show fewer pages') : t('Show all pages ({n} more)', { n: shorter.left })}</button>}
         </aside>
         <div className="drawer-shade" onClick={() => setOpen(false)} />

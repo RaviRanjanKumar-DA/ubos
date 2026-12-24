@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { checkHuman } from '../common/bot-guard';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request } from 'express';
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { appendAudit, provisionTenant } from '@ubos/database';
 import { GST_STATES, PHONE_RE, RESERVED_SLUGS, billingState, cleanSignupAttribution, istClock, istInstant, isDay, validGstin } from '@ubos/shared';
@@ -14,10 +14,11 @@ import { Mailer } from '../auth/mailer';
 import { normalizeIp } from '../auth/ip';
 import { PasswordRule } from '../modules/auth.controller';
 import { rateLimit } from '../modules/integration-runtime';
+import { codeLimit } from '../common/rate-limit';
 import { PlatformGuard } from './platform.controller';
 import { BillingLifecycle, platformSettings, usageMonth } from './billing-lifecycle';
 import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.controller';
-import { encrypt } from '../auth/crypto';
+import { encrypt, keyedHash } from '../auth/crypto';
 import { Logger } from '../common/logger';
 import { controller, param, query } from '../http/router';
 import { pushToSalesInbox } from './site-stats';
@@ -33,7 +34,7 @@ const CodeBody = z.object({
   phone: z.string().trim().max(24).optional().or(z.literal('')).transform((v) => (v ? v : undefined)).refine((v) => !v || PHONE_RE.test(v), 'Enter a valid mobile number'),
   firstVisit: z.unknown().optional(),
 });
-const hash = (email: string, code: string) => createHash('sha256').update(`${email}:${code}`).digest('hex');
+const hash = (email: string, code: string) => keyedHash(`signup:${email}:${code}`);
 const ipOf = (req: Request) => normalizeIp(req.ip) ?? 'unknown';
 
 async function slugProblem(db: DbService, slug: string) {
@@ -78,7 +79,7 @@ export class SignupController {
   async code(body: unknown, req: Request) {
     const { email, phone, firstVisit } = parse(CodeBody, body);
     rateLimit(`signup-ip:${ipOf(req)}`, 5);
-    rateLimit(`signup-mail:${email}`, 3);
+    codeLimit(`signup-mail:${email}`);
     // A bot (hidden box filled, sent too fast) gets the normal answer, and no email goes out.
     if ((await checkHuman(body, ipOf(req), 'signup')) === 'bot') return { sent: true };
     if (!(await platformSettings(this.db.platform)).signupEnabled) throw new ForbiddenException({ code: 'SIGNUP_CLOSED', message: 'Sign-up is closed right now. Contact us to get started.' });
@@ -115,9 +116,10 @@ export class SignupController {
     if (!s.signupEnabled) throw new ForbiddenException({ code: 'SIGNUP_CLOSED', message: 'Sign-up is closed right now. Contact us to get started.' });
     const row = await p.signupCode.findFirst({ where: { email: input.email, usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' } });
     const bad = () => new BadRequestException({ code: 'CODE_INVALID', message: 'The code is wrong or has expired. Ask for a new one.' });
-    if (!row || row.attempts >= 5) throw bad();
+    // Counted before it is compared, so parallel guesses cannot get more than five tries.
+    if (!row || !(await p.signupCode.updateMany({ where: { id: row.id, usedAt: null, attempts: { lt: 5 } }, data: { attempts: { increment: 1 } } })).count) throw bad();
     const a = Buffer.from(row.codeHash, 'hex'), b = Buffer.from(hash(input.email, input.code), 'hex');
-    if (a.length !== b.length || !timingSafeEqual(a, b)) { await p.signupCode.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } }); throw bad(); }
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw bad();
     const problem = await slugProblem(this.db, input.slug);
     if (problem) throw new ConflictException({ code: 'SLUG_TAKEN', message: problem });
     await assertInstallAllows(this.db.platform, 'org');

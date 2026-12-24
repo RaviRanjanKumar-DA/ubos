@@ -2,6 +2,7 @@ import { Logger } from '../../common/logger';
 import { LIVE_TENANT_STATUSES, renderEmail, validateEmailBlocks, withUtm } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { contextStore, type TenantInfo } from '../../common/context';
+import { licensed } from '../../common/auth-for';
 import { keyedHash } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { decideEmailTest, emailVariants } from './ab';
@@ -55,6 +56,7 @@ export class CampaignSender {
   }
 
   private async sendDue(t: TenantInfo) {
+    if (!(await licensed(this.db, 'module.marketing'))) return;
     const now = new Date();
     const campaigns = await this.db.tenant((tx) => tx.emailCampaign.findMany({ where: { status: { in: ['scheduled', 'sending'] } } }));
     for (const c of campaigns) {

@@ -4,7 +4,7 @@ import { ZodError } from 'zod';
 import { decodeMcpHeader, LIVE_TENANT_STATUSES, MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS, type McpScope } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { ctx } from '../../common/context';
-import { authFor } from '../../common/auth-for';
+import { assertPersonReady, authFor } from '../../common/auth-for';
 import { rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { hashToken, resourceFor, resourceMetadataUrl } from './oauth';
@@ -127,6 +127,7 @@ export class McpController {
         try {
           ctx().auth = await authFor(this.db, tenant, g.userId, `mcp:${g.id}`);
           const base = ctx().auth!;
+          await assertPersonReady(this.db, base); // the assistant's servers call here, so the network rule cannot apply
           const out = await this.db.tenant((tx) => tool.run({ db: this.db, tx, base, tenantId: t.id, client: g.clientName }, args as never));
           return ok({ content: [{ type: 'text', text: JSON.stringify(out, null, 2) }], structuredContent: out as Record<string, unknown> });
         } catch (e) {
