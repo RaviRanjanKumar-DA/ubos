@@ -8,7 +8,7 @@ import { auth, ctx, tenantId } from '../../common/context';
 import { DbService } from '../../common/db.service';
 import { parse } from '../../common/errors';
 import { contact, fieldAccess } from '../../common/field-access';
-import { scopeFilter, ticketScope } from '../../common/scope';
+import { customerScope, scopeFilter, ticketScope } from '../../common/scope';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { newLink, sendSurveyMail, surveyUrl } from './survey-sender';
@@ -111,7 +111,7 @@ export class SurveysController {
     const out = await this.db.tenant(async (tx) => {
       const s = await this.survey(tx, id);
       if (!s.isActive) throw new BadRequestException({ code: 'SURVEY_OFF', message: 'This survey is switched off' });
-      const c = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, erasedAt: null, leads: { some: await scopeFilter(tx, 'crm.customer.view') } }, select: { id: true, name: true, email: true, emailOptOut: true } });
+      const c = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, erasedAt: null, ...(await customerScope(tx, 'crm.customer.view')) }, select: { id: true, name: true, email: true, emailOptOut: true } });
       if (!c) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
       const ticket = input.ticketId ? await tx.ticket.findFirst({ where: { AND: [await ticketScope(tx, 'support.ticket.work'), { id: input.ticketId, customerId: c.id, workspaceId: s.workspaceId }] }, select: { id: true, leadId: true } }) : null;
       if (input.ticketId && !ticket) throw new NotFoundException({ code: 'TICKET_NOT_FOUND', message: 'Ticket not found' });
@@ -189,7 +189,7 @@ export class SurveysController {
   /** One customer's ratings, for the customer page. */
   forCustomer(customerId: string) {
     return this.db.tenant(async (tx) => {
-      const seen = await tx.customer.findFirst({ where: { id: customerId, leads: { some: await scopeFilter(tx, 'crm.customer.view') } }, select: { id: true } });
+      const seen = await tx.customer.findFirst({ where: { id: customerId, ...(await customerScope(tx, 'crm.customer.view')) }, select: { id: true } });
       if (!seen) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
       const rows = await tx.surveyResponse.findMany({ where: { AND: [await surveyScope(tx), { customerId, status: { in: ['sent', 'answered'] } }] }, orderBy: { createdAt: 'desc' }, take: 20, include: { survey: { select: { name: true } } } });
       const surveys = auth().permissions['support.ticket.work'] ? await tx.survey.findMany({ where: { isActive: true, isArchived: false, ...surveyLines() }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' } }) : [];

@@ -91,6 +91,13 @@ export async function addLeadFollowUp(tx: Tx, lead: { id: string; tenantId: stri
   return f;
 }
 
+/** Writes on the timeline of the lead behind a record; a record without a lead (a direct bill, 8.18) has none. */
+export async function noteOnLead(tx: Tx, leadId: string | null, userId: string | null, a: Parameters<typeof activity>[2]) {
+  const lead = leadId ? await tx.lead.findUnique({ where: { id: leadId } }) : null;
+  if (lead) await tx.leadActivity.create({ data: activity(lead, userId, a) });
+  return lead;
+}
+
 export function activity(
   lead: { id: string; tenantId: string; workspaceId: string },
   userId: string | null,

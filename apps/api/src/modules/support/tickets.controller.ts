@@ -6,7 +6,7 @@ import type { PermissionKey } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
-import { scopeFilter, ticketScope } from '../../common/scope';
+import { customerScope, scopeFilter, ticketScope } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { notify } from '../../common/notify';
 import { queueSurveys } from '../../common/surveys';
@@ -204,7 +204,7 @@ export class TicketsController {
       const call = input.callId ? await supportCall(tx, input.callId) : null;
       const ws = call?.workspaceId ?? this.ws();
       // Otherwise only customers this person can already see, the same rule as Customer 360.
-      const customer = call ? (call.customerId === input.customerId ? { id: call.customerId } : null) : await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, leads: { some: await scopeFilter(tx, 'crm.customer.view') } }, select: { id: true } });
+      const customer = call ? (call.customerId === input.customerId ? { id: call.customerId } : null) : await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, ...(await customerScope(tx, 'crm.customer.view')) }, select: { id: true } });
       if (!customer) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
       if (input.leadId) {
         const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id: input.leadId, customerId: input.customerId }] }, select: { id: true } });
