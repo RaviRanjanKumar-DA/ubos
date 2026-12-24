@@ -13,6 +13,7 @@ import { encrypt, randomToken, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenantWith, rateLimit, readConfig } from '../integration-runtime';
 import { razorpay } from '../finance/payment-links';
+import { sendDueCertificates } from '../certificates/certificate-core';
 import { eventUrl, holdUntil, noteConfirmed, rupees, seatsTaken, ticketMail, ticketUrl } from './event-core';
 import { controller, param, query } from '../../http/router';
 
@@ -421,6 +422,7 @@ export class EventReminders {
   constructor(private db: DbService, private mailer: Mailer) {}
 
   async run(org: { slug: string; name: string }) {
+    await sendDueCertificates(this.db, this.mailer, org);
     const now = new Date();
     const rows = await this.db.tenant((tx) => tx.eventRegistration.findMany({
       where: { status: 'confirmed', reminderStage: { lt: 2 }, email: { not: null }, event: { status: 'published', isArchived: false, remindAttendees: true, startsAt: { gt: now, lte: new Date(now.getTime() + 86_400_000) } } },

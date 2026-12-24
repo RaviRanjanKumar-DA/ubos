@@ -3,7 +3,7 @@ import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { addWatch, amountInWords, GST_STATES, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { addWatch, amountInWords, certificateNumber, GST_STATES, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -296,6 +296,15 @@ export class PortalController {
     });
   }
 
+  /** Certificates given to this customer. */
+  certificates(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'access');
+      const rows = await tx.certificate.findMany({ where: { customerId: me.customerId, status: 'valid' }, orderBy: { seq: 'desc' }, take: 200, select: { id: true, seq: true, code: true, course: true, issuedOn: true } });
+      return rows.map((c) => ({ id: c.id, number: certificateNumber(c.seq), course: c.course, issuedOn: c.issuedOn, code: c.code }));
+    });
+  }
+
   /** Class videos of the courses this customer can watch now, with how far they got in each. */
   videos(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return customerLibrary(tx, me.customerId); });
@@ -421,6 +430,7 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.post('tickets', {}, (req) => c.createTicket(param(req, 'org'), req.body, req.ip as string, header(req, 'authorization')));
   r.post('tickets/:id/messages', {}, (req) => c.reply(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
   r.get('access', {}, (req) => c.access(param(req, 'org'), header(req, 'authorization')));
+  r.get('certificates', {}, (req) => c.certificates(param(req, 'org'), header(req, 'authorization')));
   r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
   r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));

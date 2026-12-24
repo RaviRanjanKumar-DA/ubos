@@ -39,6 +39,7 @@ import { DashboardRoutes } from './modules/dashboard.controller';
 import { DataToolsRoutes } from './modules/data-tools.controller';
 import { DealsRoutes } from './modules/deals.controller';
 import { DeveloperRoutes } from './modules/developer.controller';
+import { CertificatesRoutes, PublicCertificatesRoutes } from './modules/certificates/certificates.controller';
 import { EventsRoutes, PublicEventsRoutes } from './modules/events/events.controller';
 import { VideoStreamRoutes, VideosRoutes } from './modules/events/videos.controller';
 import { FieldRoutes } from './modules/field/field.controller';
@@ -188,8 +189,10 @@ export const expressRoutes = [
   PublicLandingRoutes,
   EventsRoutes,
   PublicEventsRoutes,
+  PublicCertificatesRoutes,
   FieldRoutes,
   VideosRoutes,
+  CertificatesRoutes,
   VideoStreamRoutes,
   ContractsRoutes,
   SigningRoutes,

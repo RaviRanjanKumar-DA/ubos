@@ -7,6 +7,7 @@ import { inr } from '@/lib/money';
 import { portalApi, PortalError, portalToken } from '@/lib/portal';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
+import { PortalCertificates } from '@/components/portal/PortalCertificates';
 import { PortalVideos } from '@/components/portal/PortalVideos';
 
 interface Branding { organization: string; title: string; welcome: string | null; brandColor: string; hasLogo: boolean; supportEmail: string | null; supportPhone: string | null; smsCodes: boolean; show: { invoices: boolean; tickets: boolean; access: boolean; documents: boolean } }
@@ -154,7 +155,7 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tab === 'invoices' && <Invoices org={org} onPaid={reload} />}
         {tab === 'receipts' && <Receipts org={org} />}
         {tab === 'tickets' && <Tickets org={org} me={me} onChange={reload} />}
-        {tab === 'access' && <AccessList org={org} />}
+        {tab === 'access' && <><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'videos' && <PortalVideos org={org} />}
         {tab === 'documents' && <><PortalContracts org={org} /><Docs org={org} /></>}
       </div>
