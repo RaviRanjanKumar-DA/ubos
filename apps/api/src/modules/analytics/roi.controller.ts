@@ -4,7 +4,7 @@ import { CHANNELS, channelLabel, channelOf, parseSpendRow, roiMetrics } from '@u
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { dealValue, loadLookups } from './engine';
 import { controller, param, query } from '../../http/router';
@@ -104,7 +104,7 @@ export class RoiController {
   }
 
   edit(id: string, body: unknown) {
-    const input = parse(Spend.partial(), body);
+    const input = parsePatch(Spend.partial(), body);
     return this.db.tenant(async (tx) => {
       const r = await this.find(tx, id);
       const next = await tx.adSpend.update({ where: { id }, data: { day: input.day, channel: input.channel ? normChannel(input.channel) : undefined, campaign: input.campaign, amountPaise: input.amountPaise, clicks: input.clicks, impressions: input.impressions, note: input.note } });

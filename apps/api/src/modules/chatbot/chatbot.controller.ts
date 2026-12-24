@@ -5,7 +5,7 @@ import type { Tx } from '@ubos/database';
 import { authFeatureCheck } from './feature';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { live } from '../../common/live';
 import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
@@ -66,7 +66,7 @@ export class ChatbotController {
   }
 
   editFlow(id: string, body: unknown) {
-    const input = parse(EditFlow, body);
+    const input = parsePatch(EditFlow, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       if (!(await tx.chatFlow.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Flow not found' });
@@ -92,7 +92,7 @@ export class ChatbotController {
   }
 
   editWidget(id: string, body: unknown) {
-    const input = parse(WidgetBody.partial().extend({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() }), body);
+    const input = parsePatch(WidgetBody.partial().extend({ isActive: z.boolean().optional(), isArchived: z.boolean().optional() }), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       if (!(await tx.chatWidget.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Widget not found' });

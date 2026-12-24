@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { istDate, istText } from '../../common/ist';
 import { activity, eligibleOwners } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
@@ -130,7 +130,7 @@ export class BookingLinksController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(LinkPatch, body);
+    const input = parsePatch(LinkPatch, body);
     return this.db.tenant(async (tx) => {
       const before = await this.mine(tx, id);
       if (input.hostId && input.hostId !== before.hostId) await this.assertHost(tx, before.workspaceId, input.hostId);

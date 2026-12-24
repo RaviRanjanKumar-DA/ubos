@@ -4,7 +4,7 @@ import type { Prisma, Tx } from '@ubos/database';
 import { DASHBOARD_TEMPLATES, GOAL_METRICS, GROUP_LABELS, METRICS, RANGE_LABELS, WIDGET_LABELS } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { visibleUserIds } from '../../common/people';
 import { aggregate, AuditAccessError, Ctx, followUpList, forecast, funnel, leaderboard, loadLookups, resolveRange, runMetric } from './engine';
@@ -237,7 +237,7 @@ export class AnalyticsController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(DashboardBody.partial(), body);
+    const input = parsePatch(DashboardBody.partial(), body);
     return this.db.tenant(async (tx) => {
       const me = await this.viewer(tx);
       const d = await this.visible(tx, id, me);

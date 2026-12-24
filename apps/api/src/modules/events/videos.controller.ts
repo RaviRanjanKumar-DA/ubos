@@ -5,7 +5,7 @@ import { MAX_VIDEO_BYTES, VIDEO_SOURCES, videoPlayer } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { storage } from '../../common/storage';
 import { asTenantWith } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
@@ -135,7 +135,7 @@ export class VideosController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(VideoInput.omit({ source: true }).partial(), body);
+    const input = parsePatch(VideoInput.omit({ source: true }).partial(), body);
     return this.db.tenant(async (tx) => {
       const v = await this.find(tx, id);
       if (input.packageId) await this.pkg(tx, input.packageId);
