@@ -6,7 +6,7 @@ import { FEATURES, type FeatureKey } from './permissions';
  * "Leads & Sales" is the base of every licence and cannot be switched off.
  */
 /** A service inside a module. `optIn`: off until the owner ticks it (e.g. something UBOS pays for per use). */
-export interface LicenceService { key: FeatureKey; label: string; optIn?: boolean }
+export interface LicenceService { key: FeatureKey; label: string; optIn?: boolean; /** Works only together with this service, e.g. memberships make invoices. */ needs?: FeatureKey }
 
 export interface LicenceModule {
   key: string;
@@ -18,7 +18,7 @@ export interface LicenceModule {
   services?: LicenceService[];
   required?: boolean;
 }
-const svc = (key: FeatureKey) => ({ key, label: FEATURES[key] as string });
+const svc = (key: FeatureKey, needs?: FeatureKey): LicenceService => ({ key, label: FEATURES[key] as string, ...(needs ? { needs } : {}) });
 
 export const LICENCE_MODULES: LicenceModule[] = [
   { key: 'sales', label: 'Leads & Sales', required: true, features: ['module.crm'],
@@ -28,12 +28,14 @@ export const LICENCE_MODULES: LicenceModule[] = [
     services: [{ key: 'module.telephony', label: 'Cloud calling & IVR' }, { key: 'module.sim_calling', label: 'SIM calling (phone app)' }, { key: 'module.whatsapp', label: 'WhatsApp inbox & chatbot' }],
     description: 'Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot' },
   { key: 'marketing', label: 'Marketing', features: ['module.marketing'],
+    services: [svc('svc.website')],
     description: 'Email campaigns, website, landing pages, website visitors, source ROI' },
   { key: 'support', label: 'Help desk', features: ['module.support'],
+    services: [svc('svc.surveys')],
     description: 'Tickets, knowledge base, public help centre, surveys and ratings' },
   { key: 'finance', label: 'Accounts & Finance', features: ['module.finance'],
-    services: [svc('svc.invoices'), svc('svc.expenses'), svc('svc.pnl'), svc('svc.accounting'), { key: 'module.inventory', label: 'Inventory' }],
-    description: 'Invoices, collections, expenses, profit & loss, accounting sync, inventory' },
+    services: [svc('svc.invoices'), svc('svc.memberships', 'svc.invoices'), svc('svc.checkout', 'svc.invoices'), svc('svc.loyalty', 'svc.invoices'), svc('svc.expenses'), svc('svc.pnl'), svc('svc.accounting'), { key: 'module.inventory', label: 'Inventory' }],
+    description: 'Invoices, memberships, checkout pages, loyalty points, collections, expenses, profit & loss, accounting sync, inventory' },
   { key: 'hr', label: 'HR & Payroll', features: ['module.hrms'],
     services: [svc('svc.hr_employees'), svc('svc.hr_attendance'), svc('svc.hr_payroll'), svc('svc.hr_assets')],
     description: 'Employees, attendance, leave, assets, payroll, payslips' },
@@ -43,9 +45,11 @@ export const LICENCE_MODULES: LicenceModule[] = [
   { key: 'field', label: 'Field sales', features: ['module.field'],
     description: 'Field visits, beat plans, check-in at customers' },
   { key: 'events', label: 'Events & courses', features: ['module.events'],
-    description: 'Workshops and events, registrations, class videos' },
+    services: [svc('svc.courses'), svc('svc.class_videos'), svc('svc.tests'), svc('svc.batches'), svc('svc.certificates')],
+    description: 'Workshops and events, registrations, courses, class videos, tests, batches, certificates' },
   { key: 'partners', label: 'Partners & dealers', features: ['module.partners'],
-    description: 'Partners, dealer portal, commissions' },
+    services: [svc('svc.affiliates')],
+    description: 'Partners, dealer portal, commissions, affiliate links' },
   { key: 'automation', label: 'Automation & Apps', features: ['module.workflows'],
     services: [{ key: 'module.integrations', label: 'Apps, webhooks & API' }],
     description: 'Workflows, rules & sequences, webhooks & API, apps and marketplace' },
@@ -58,6 +62,11 @@ export const LICENCE_MODULE_KEYS = LICENCE_MODULES.map((m) => m.key);
 export const MODULE_FEATURES = new Set<FeatureKey>(LICENCE_MODULES.flatMap((m) => [...m.features, ...(m.services ?? []).map((x) => x.key)]));
 /** Every service key, and the module each belongs to. */
 export const SERVICE_MODULE = new Map<string, string>(LICENCE_MODULES.flatMap((m) => (m.services ?? []).map((x) => [x.key, m.key] as [string, string])));
+
+/** Services that cannot work without another one. */
+export const NEEDS = new Map<FeatureKey, FeatureKey>(LICENCE_MODULES.flatMap((m) => (m.services ?? []).flatMap((x) => (x.needs ? [[x.key, x.needs] as [FeatureKey, FeatureKey]] : []))));
+/** A feature list without services whose needed service is missing. */
+export const withoutOrphans = (features: string[]) => features.filter((f) => { const need = NEEDS.get(f as FeatureKey); return !need || features.includes(need); });
 
 /** Modules that are on: a module counts as on when every one of its own features is on. */
 export function modulesOn(features: Iterable<string>): string[] {
@@ -92,6 +101,7 @@ export function moduleEntitlements(keys: string[], offServices: string[] = [], o
     for (const f of m.features) out.set(f, (out.get(f) ?? false) || on.has(m.key));
     for (const x of m.services ?? []) out.set(x.key, (out.get(x.key) ?? false) || (on.has(m.key) && (x.optIn ? optedIn.has(x.key) && !off.has(x.key) : !off.has(x.key))));
   }
+  for (const [k, need] of NEEDS) if (!out.get(need)) out.set(k, false);
   return [...out].map(([featureKey, enabled]) => ({ featureKey, enabled }));
 }
 

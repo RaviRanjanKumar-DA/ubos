@@ -404,7 +404,7 @@ export class BatchesController {
 
 const CSV = { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="attendance.csv"' };
 /** Routes of BatchesController (Express). */
-export const BatchesRoutes = controller({ prefix: 'api/v1/batches', feature: 'module.events', create: (get) => new BatchesController(get(DbService)) }, (r, c) => {
+export const BatchesRoutes = controller({ prefix: 'api/v1/batches', feature: 'svc.batches', create: (get) => new BatchesController(get(DbService)) }, (r, c) => {
   r.get('', { perm: TEACH }, () => c.list());
   r.post('', { perm: MANAGE }, (req) => c.create(req.body));
   r.get('parent-messages', { perm: MANAGE }, () => c.settings());

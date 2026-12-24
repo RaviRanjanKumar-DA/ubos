@@ -214,7 +214,7 @@ export class CheckoutController {
 }
 
 /** Routes of CheckoutController (Express). */
-export const CheckoutPagesRoutes = controller({ prefix: 'api/v1/checkout', feature: 'svc.invoices', create: (get) => new CheckoutController(get(DbService)) }, (r, c) => {
+export const CheckoutPagesRoutes = controller({ prefix: 'api/v1/checkout', feature: 'svc.checkout', create: (get) => new CheckoutController(get(DbService)) }, (r, c) => {
   r.get('', { perm: VIEW }, () => c.list());
   r.post('pages', { perm: ISSUE }, (req) => c.createPage(req.body));
   r.patch('pages/:id', { perm: ISSUE }, (req) => c.updatePage(param(req, 'id'), req.body));
@@ -237,7 +237,7 @@ export class PublicCheckoutController {
   }
 
   page(org: string, slug: string) {
-    return asTenantWith('svc.invoices', this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('svc.checkout', this.db, org, (t) => this.db.tenant(async (tx) => {
       const p = await this.open(tx, slug), offer = offerOf(p);
       return { organization: t.name, title: p.title, description: p.description, product: p.package.name, pricePaise: p.pricePaise, wasPaise: p.wasPaise, takesCoupons: p.takesCoupons, parts: p.parts, gapDays: p.gapDays, holdsAccess: p.holdAccess && p.package.accessKind !== 'none', offer: offer && { name: offer.package.name, text: p.offerText, pricePaise: offer.pricePaise } };
     }));
@@ -245,7 +245,7 @@ export class PublicCheckoutController {
 
   price(org: string, slug: string, body: unknown, ip: string) {
     const pick = parse(Pick, body);
-    return asTenantWith('svc.invoices', this.db, org, (t) => {
+    return asTenantWith('svc.checkout', this.db, org, (t) => {
       rateLimit(`checkout-price:${t.id}:${ip}`, 20); // codes are not to be guessed
       return this.db.tenant(async (tx) => {
         const q = await quote(tx, await this.open(tx, slug), pick);
@@ -256,7 +256,7 @@ export class PublicCheckoutController {
 
   order(org: string, slug: string, body: unknown, ip: string) {
     const input = parse(Order, body);
-    return asTenantWith('svc.invoices', this.db, org, async (t) => {
+    return asTenantWith('svc.checkout', this.db, org, async (t) => {
       rateLimit(`checkout:${t.id}:${ip}`, 10);
       if (input.website || (await checkHuman(body, ip, `checkout:${t.id}`)) === 'bot') return { ok: true, message: 'Thank you' }; // a bot: hidden field filled or sent too fast
       const step = await this.db.tenant(async (tx) => {
@@ -285,7 +285,7 @@ export class PublicCheckoutController {
 
   /** What the holder of the link sees: the purchase and its payments. Never the name, contact or tax details typed in. */
   status(org: string, token: string) {
-    return asTenantWith('svc.invoices', this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('svc.checkout', this.db, org, (t) => this.db.tenant(async (tx) => {
       const { o, inv, settled, due } = await this.mine(tx, token);
       let covered = 0;
       return {
@@ -297,7 +297,7 @@ export class PublicCheckoutController {
   }
 
   payPart(org: string, token: string, ip: string) {
-    return asTenantWith('svc.invoices', this.db, org, async (t) => {
+    return asTenantWith('svc.checkout', this.db, org, async (t) => {
       rateLimit(`checkout-pay:${t.id}:${ip}`, 5);
       const { inv, due } = await this.db.tenant((tx) => this.mine(tx, token));
       if (!inv || !due) throw new BadRequestException({ code: 'NOTHING_DUE', message: 'Nothing is due on this order' });

@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { appendAudit, provisionTenant, slugify } from '@ubos/database';
 import type { Tx } from '@ubos/database';
-import { FEATURES, FeatureKey, withServices } from '@ubos/shared';
+import { FEATURES, FeatureKey, withServices, withoutOrphans } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse, parsePatch } from '../common/errors';
@@ -26,7 +26,7 @@ import { controller, param } from '../http/router';
  */
 function planFeatures(features: string[]) {
   const unique = [...new Set(features)];
-  return unique.some((f) => f.startsWith('svc.')) ? unique : withServices(unique);
+  return withoutOrphans(unique.some((f) => f.startsWith('svc.')) ? unique : withServices(unique));
 }
 
 export class PlatformGuard {

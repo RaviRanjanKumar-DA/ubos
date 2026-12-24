@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURES, PERMISSION_FEATURE } from './permissions';
 import {
-  cleanModulePrices, cleanModuleTiers, isFeatureKey, moduleQuote, LICENCE_MODULES, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise, modulesLabel, modulesOn, normaliseModules, SERVICE_MODULE, servicesOff, withServices,
+  cleanModulePrices, cleanModuleTiers, isFeatureKey, moduleQuote, LICENCE_MODULES, MODULE_FEATURES, moduleEntitlements, moduleMonthlyPaise, modulesLabel, modulesOn, normaliseModules, SERVICE_MODULE, servicesOff, withServices, withoutOrphans,
 } from './licence-modules';
 
 describe('licence modules', () => {
@@ -40,6 +40,13 @@ describe('licence modules', () => {
     expect(modulesOn(on)).toEqual(['sales', 'hr']);
     expect(servicesOff(on)).toEqual(expect.arrayContaining(['svc.hr_payroll', 'svc.hr_assets']));
     expect(servicesOff(on)).not.toContain('svc.invoices'); // its module is off, not the service
+  });
+
+  it('switches off what cannot work without invoices', () => {
+    const on = moduleEntitlements(['finance'], ['svc.invoices']).filter((r) => r.enabled).map((r) => r.featureKey);
+    expect(on).toContain('svc.expenses');
+    for (const k of ['svc.invoices', 'svc.memberships', 'svc.checkout', 'svc.loyalty']) expect(on).not.toContain(k);
+    expect(withoutOrphans(['module.finance', 'svc.checkout', 'svc.pnl'])).toEqual(['module.finance', 'svc.pnl']);
   });
 
   it('adds the new services to plans that have their module, never older features', () => {

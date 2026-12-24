@@ -147,7 +147,7 @@ export class BatchRunner {
     if (force || (hour >= 9 && hour < 21 && Date.now() - (this.looked.get(org.id) ?? 0) > 3_600_000)) {
       this.looked.set(org.id, Date.now());
       const { features } = await this.db.tenant((tx) => tenantFeatures(tx));
-      if (features.has('module.events') && features.has('svc.invoices')) { await this.autoBill(org); await this.feeReminders(); }
+      if (features.has('svc.batches') && features.has('svc.invoices')) { await this.autoBill(org); await this.feeReminders(); }
     }
     await sendDue(this.db, this.mailer, this.sms, this.wa, org);
   }

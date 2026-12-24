@@ -29,7 +29,7 @@ export default function PartnersRoute() {
 /** Partners & dealers (6.3): partners, their commissions and the channel sales report. */
 function PartnersPage() {
   const params = useSearchParams();
-  const { version } = useShell();
+  const { version, can } = useShell();
   const [tab, setTab] = useState<'partners' | 'commissions' | 'report' | 'affiliates'>((params.get('tab') as 'commissions') ?? 'partners');
   const [data, setData] = useState<{ canManage: boolean; portalUrl: string; partners: Partner[] } | null>(null);
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
@@ -55,7 +55,7 @@ function PartnersPage() {
         <button className={`chip ${tab === 'partners' ? 'on' : ''}`} onClick={() => setTab('partners')}>Partners <span className="count">{data.partners.length}</span></button>
         <button className={`chip ${tab === 'commissions' ? 'on' : ''}`} onClick={() => setTab('commissions')}>Commissions</button>
         <button className={`chip ${tab === 'report' ? 'on' : ''}`} onClick={() => setTab('report')}>Channel sales report</button>
-        <button className={`chip ${tab === 'affiliates' ? 'on' : ''}`} onClick={() => setTab('affiliates')}>{t('Affiliate links')}</button>
+        {can('feature:svc.affiliates') && <button className={`chip ${tab === 'affiliates' ? 'on' : ''}`} onClick={() => setTab('affiliates')}>{t('Affiliate links')}</button>}
       </div>
       {tab === 'partners' && (!data.partners.length ? <div className="card empty">No partners yet.{data.canManage ? ' Add a partner or dealer, then send them the portal invitation.' : ''}</div> : (
         <div className="card table-wrap">

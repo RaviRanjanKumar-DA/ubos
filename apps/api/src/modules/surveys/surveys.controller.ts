@@ -231,7 +231,7 @@ export class SurveysController {
 }
 
 /** Routes of SurveysController (Express). */
-export const SurveysRoutes = controller({ prefix: 'api/v1/surveys', feature: 'module.support', create: (get) => new SurveysController(get(DbService), get(Mailer)) }, (r, c) => {
+export const SurveysRoutes = controller({ prefix: 'api/v1/surveys', feature: 'svc.surveys', create: (get) => new SurveysController(get(DbService), get(Mailer)) }, (r, c) => {
   r.get('', { perm: 'support.ticket.view' }, () => c.list());
   r.post('', { perm: 'support.manage' }, (req) => c.create(req.body));
   r.get('customers/:id', { perm: 'support.ticket.view' }, (req) => c.forCustomer(param(req, 'id')));

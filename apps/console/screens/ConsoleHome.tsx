@@ -27,6 +27,7 @@ import { SalesLeads } from '../components/SalesLeads';
 import { SelfHosted } from '../components/SelfHosted';
 import { SettingsPage } from '../components/SettingsPage';
 import { SubscriptionDialog } from '../components/SubscriptionDialog';
+import { Usage } from '../components/Usage';
 import { WebsiteStats } from '../components/WebsiteStats';
 import { DASHBOARD_PATH, followUps, type Dash } from '../lib/dashboard';
 import { PAGES, pageHref } from '../lib/nav';
@@ -87,7 +88,7 @@ export default function ConsolePage() {
   const def = PAGES[page];
   const customer = page === 'organizations' && id;
   return (
-    <ConsoleShell route={route} name={name} orgs={tenants ?? []} counts={dash ? { orders: dash.pending.count, licences: followUps(dash) } : {}} onSignOut={signOut}>
+    <ConsoleShell route={route} name={name} orgs={tenants ?? []} counts={dash ? { orders: dash.pending.count, licences: followUps(dash), usage: dash.videoFull } : {}} onSignOut={signOut}>
       {!customer && <PageHeader title={def.title} note={def.note} actions={(page === 'organizations' || page === 'dashboard') && <button className="btn" onClick={() => setAdding(true)}><Icon name="plus" className="ic" />Onboard company</button>} />}
       {error && <div className="error" role="alert">{error}</div>}
       {def.tabs && page !== 'settings' && <LinkTabs label={def.title} tabs={def.tabs} active={tab} href={(t) => pageHref(page, t)} />}
@@ -99,6 +100,7 @@ export default function ConsolePage() {
       {page === 'offers' && <Offers tenants={tenants ?? []} />}
       {page === 'partners' && <SetupPartners tab={tab} />}
       {page === 'licences' && <Licences />}
+      {page === 'usage' && <Usage onChanged={refresh} />}
       {page === 'pricing' && <Pricing tab={tab} onChanged={refresh} />}
       {page === 'apps' && <AppReviews />}
       {page === 'domains' && <CustomerDomains />}
