@@ -76,7 +76,7 @@ export const PERMISSIONS = {
   'support.ticket.view': 'See support tickets and the knowledge base',
   'support.ticket.work': 'Raise, reply to and update support tickets',
   'support.ticket.assign': 'Assign support tickets to other people',
-  'support.manage': 'SLA targets and knowledge base articles of a business line',
+  'support.manage': 'SLA targets, knowledge base articles and surveys of a business line',
   'crm.message.send': 'Send SMS and email templates to leads in your scope',
   'crm.message.manage': 'SMS and email templates and bulk sends',
   'crm.whatsapp.chat': 'Chat with customers on WhatsApp (leads in your scope)',

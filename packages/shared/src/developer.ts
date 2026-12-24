@@ -18,6 +18,7 @@ export const WEBHOOK_EVENTS = {
   'lead.list_removed': 'A lead was removed from a lead list',
   'payment.received': 'A payment was recorded',
   'process.completed': 'An after-sale process was completed',
+  'survey.answered': 'A customer answered a survey',
   'quote.accepted': 'A customer accepted a quote',
   'record.created': 'A record of a custom module was added',
   'record.updated': 'A record of a custom module was changed',

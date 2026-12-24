@@ -1,4 +1,5 @@
 import { hi } from './hi';
+import { hiSurveys } from './hi-surveys';
 import { hiBusiness } from './hi-business';
 
 /**
@@ -6,7 +7,7 @@ import { hiBusiness } from './hi-business';
  * translation simply shows English. The language is set once before the app renders (AppShell, login page); changing
  * it reloads the page. Names, data and messages from the server stay as they are.
  */
-const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiBusiness } };
+const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness } };
 const KEY = 'ubos.lang';
 let current = 'en';
 
