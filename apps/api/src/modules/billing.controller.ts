@@ -211,6 +211,8 @@ export class BillingController {
       if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
       if (o.status !== 'pending') throw new ConflictException({ code: 'ORDER_NOT_PENDING', message: 'Only pending orders can be cancelled' });
       await tx.tenantOrder.update({ where: { id }, data: { status: 'cancelled' } });
+      // The order may be the service charge of work asked from a partner (8.7): that request ends with it.
+      await tx.serviceRequest.updateMany({ where: { orderId: id, status: 'awaiting_payment' }, data: { status: 'cancelled', closedAt: new Date() } });
       await this.db.audit(tx, { entity: 'order', entityId: id, action: 'billing.order_cancelled', oldValue: { status: 'pending' }, newValue: { status: 'cancelled' } });
       return { ok: true };
     });

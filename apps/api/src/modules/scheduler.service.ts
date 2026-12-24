@@ -4,6 +4,7 @@ import { EventReminders } from './events/events.controller';
 import { closeOverdueDuties } from './field/field.controller';
 import { HrReminders } from './hr/hr.controller';
 import { BusinessReminders } from './business/business.controller';
+import { tellSetupPartners } from './business/service-core';
 import { BillingLifecycle } from '../platform/billing-lifecycle';
 import { ReportScheduleRunner } from './automation/automations.controller';
 import { ChatbotService } from './chatbot/chatbot.service';
@@ -79,6 +80,7 @@ export class SchedulerService {
           await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await sendDueSurveys(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await tellSetupPartners(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.accounting.runDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
         });

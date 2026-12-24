@@ -95,6 +95,9 @@ import { IncentivesRoutes } from './modules/sales/incentives.controller';
 import { SandboxRoutes } from './modules/sandbox.controller';
 import { SecurityRoutes } from './modules/security.controller';
 import { BusinessRoutes } from './modules/business/business.controller';
+import { ServicesRoutes } from './modules/business/services.controller';
+import { SetupPartnerRoutes } from './modules/business/setup-partner.controller';
+import { SetupPartnersAdminRoutes } from './platform/setup-partners.controller';
 import { SetupGuideRoutes } from './modules/setup-guide.controller';
 import { PublicHelpRoutes } from './modules/support/help-centre.controller';
 import { KbRoutes } from './modules/support/kb.controller';
@@ -239,6 +242,9 @@ export const expressRoutes = [
   PayrollRoutes,
   MyPayslipsRoutes,
   IncentivesRoutes,
+  ServicesRoutes,
+  SetupPartnerRoutes,
+  SetupPartnersAdminRoutes,
   BusinessRoutes,
   ComplianceRoutes,
   MyComplianceRoutes,

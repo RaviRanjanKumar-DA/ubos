@@ -1,25 +1,22 @@
-import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
-  BUSINESS_DOC_TYPES, BUSINESS_ENTITIES, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, GST_SCHEMES, GST_STATES, REPEATS, STEP_STATES, SUPPLY_KINDS,
-  addDays, businessSteps, dayGap, dueDates, dueStage, evidenceType, expiryStage, ownDueDates, safeFileName, setupProgress,
+  BUSINESS_DOC_TYPES, BUSINESS_ENTITIES, GST_SCHEMES, GST_STATES, REPEATS, STEP_STATES, SUPPLY_KINDS,
+  addDays, businessSteps, dayGap, dueDates, dueStage, expiryStage, ownDueDates, setupProgress,
   type BusinessProfileInput, type DueDate, type Repeat, type StepState,
 } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
-import { decrypt, encrypt, randomToken } from '../../auth/crypto';
+import { decrypt, encrypt } from '../../auth/crypto';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate } from '../../common/ist';
 import { notify } from '../../common/notify';
-import { rateLimit } from '../../common/rate-limit';
-import { readBody } from '../../common/read-body';
 import { storage } from '../../common/storage';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
-import { StreamableFile } from '../../http/streamable';
 import { activePeople, holdersOf } from '../compliance/holders';
+import { sendPaper, storePaper } from './papers';
 
 const VIEW = 'business.view';
 const MANAGE = 'business.manage';
@@ -145,21 +142,10 @@ export class BusinessController {
     });
   }
 
-  private async store(req: Request, fileName: string) {
-    rateLimit(`business-doc:${tenantId()}`, 30);
-    const data = await readBody(req, EVIDENCE_MAX_BYTES);
-    if (!data.length) throw new BadRequestException({ code: 'EMPTY_FILE', message: 'The file is empty' });
-    const ext = evidenceType(fileName, data.subarray(0, 512));
-    if (!ext) throw new BadRequestException({ code: 'UNSUPPORTED_FILE', message: 'Choose a PDF, PNG, JPG, Word, Excel, CSV or text file (its contents must match its type)' });
-    const fileKey = `${tenantId()}/business/${randomToken(12).replace(/[^A-Za-z0-9]/g, 'x')}`;
-    await storage.put(fileKey, data);
-    return { fileKey, fileName: `${safeFileName(fileName).replace(/\.[A-Za-z0-9]{2,5}$/, '')}.${ext}`, mimeType: EVIDENCE_TYPES[ext].mime, sizeBytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
-  }
-
   /** Raw file body; the type and title come in the address, the number never does (addresses end up in server logs). */
   async addDocument(q: unknown, req: Request) {
     const input = parse(Upload, q);
-    const file = await this.store(req, input.fileName);
+    const file = await storePaper(req, input.fileName);
     try {
       return await this.db.tenant(async (tx) => {
         const d = await tx.businessDocument.create({ data: { ...file, tenantId: tenantId(), docType: input.docType, title: input.title, uploadedById: auth().userId } });
@@ -191,7 +177,7 @@ export class BusinessController {
   async replaceFile(id: string, q: unknown, req: Request) {
     const { fileName } = parse(z.object({ fileName: z.string().min(1).max(200) }), q);
     await this.db.tenant((tx) => this.doc(tx, id));
-    const file = await this.store(req, fileName);
+    const file = await storePaper(req, fileName);
     let old: string;
     try {
       old = await this.db.tenant(async (tx) => {
@@ -219,10 +205,7 @@ export class BusinessController {
       await this.db.audit(tx, { entity: 'business_document', entityId: id, action: 'business.document_opened', newValue: { fileName: x.fileName } });
       return x;
     });
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    return new StreamableFile(await storage.get(d.fileKey), { type: d.mimeType, disposition: `attachment; filename="${safeFileName(d.fileName)}"` });
+    return sendPaper(res, d);
   }
 
   async removeDocument(id: string) {

@@ -15,6 +15,7 @@ import { Invoices } from '../components/Invoices';
 import { LinkTabs } from '../components/layout';
 import { Licences } from '../components/Licences';
 import { Offers } from '../components/Offers';
+import { SetupPartners } from '../components/SetupPartners';
 import { Onboard } from '../components/Onboard';
 import { Orders } from '../components/Orders';
 import { Organizations } from '../components/Organizations';
@@ -95,6 +96,7 @@ export default function ConsolePage() {
       {page === 'orders' && <Orders onChanged={refresh} />}
       {page === 'invoices' && <Invoices />}
       {page === 'offers' && <Offers tenants={tenants ?? []} />}
+      {page === 'partners' && <SetupPartners tab={tab} />}
       {page === 'licences' && <Licences />}
       {page === 'pricing' && <Pricing tab={tab} onChanged={refresh} />}
       {page === 'apps' && <AppReviews />}

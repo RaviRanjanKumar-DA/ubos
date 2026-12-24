@@ -5414,3 +5414,140 @@ model BusinessFiling {
 
   @@unique([tenantId, key])
 }
+
+// ═════════════════════════ Setup partners (8.7) ═════════════════════════
+// Partners, their sign-ins and offers belong to the platform: the tenant role cannot read them.
+
+model SetupPartner {
+  id            String   @id @default(uuid())
+  kind          String // firm | ca | cs | cma
+  name          String
+  contactName   String?
+  email         String   @unique
+  mobile        String?
+  city          String?
+  membershipNo  String?
+  payTo         String? // how the customer pays the partner's fee
+  commissionPct Int      @default(0) // firms only
+  status        String   @default("active") // active | paused
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
+
+model SetupPartnerLogin {
+  id        String    @id @default(uuid())
+  partnerId String
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?
+  createdAt DateTime  @default(now())
+
+  @@index([partnerId])
+}
+
+model SetupPartnerSession {
+  id        String    @id @default(uuid())
+  partnerId String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  @@index([partnerId])
+}
+
+model SetupOffer {
+  id          String   @id @default(uuid())
+  partnerId   String
+  stepKey     String // @ubos/shared SERVICE_KEYS
+  title       String
+  details     String?
+  papers      String? // what the customer keeps ready
+  feePaise    Int // the partner's fee, paid to the partner
+  chargePaise Int // UBOS service charge before GST, paid to UBOS
+  days        Int
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([partnerId])
+}
+
+model ServiceRequest {
+  id                String           @id @default(uuid())
+  tenantId          String
+  number            String           @unique
+  offerId           String
+  partnerId         String
+  partnerKind       String
+  partnerName       String
+  stepKey           String
+  title             String
+  feePaise          Int
+  chargePaise       Int
+  gstPaise          Int
+  commissionPaise   Int              @default(0)
+  orderId           String?          @unique // TenantOrder for the service charge
+  status            String // @ubos/shared SERVICE_STATUS
+  contactName       String
+  contactEmail      String
+  contactMobile     String?
+  note              String?
+  reference         String? // acknowledgement or registration number from the partner
+  createdById       String
+  createdAt         DateTime         @default(now())
+  partnerToldAt     DateTime?
+  startedAt         DateTime?
+  doneAt            DateTime?
+  closedAt          DateTime? // cancelled or declined
+  closedNote        String?
+  feePaidAt         DateTime?
+  feePaidBy         String? // customer | partner
+  commissionPaidAt  DateTime?
+  commissionPaidRef String?
+  refundedAt        DateTime?
+  refundRef         String?
+  messages          ServiceMessage[]
+  papers            ServicePaper[]
+
+  @@index([tenantId, createdAt])
+  @@index([partnerId, status])
+}
+
+model ServiceMessage {
+  id        String         @id @default(uuid())
+  tenantId  String
+  requestId String
+  request   ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  by        String // customer | partner
+  author    String
+  body      String
+  createdAt DateTime       @default(now())
+
+  @@index([tenantId, requestId, createdAt])
+}
+
+// A paper shared from the locker (documentId) or sent by the partner (its own file).
+model ServicePaper {
+  id         String         @id @default(uuid())
+  tenantId   String
+  requestId  String
+  request    ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  by         String // customer | partner
+  title      String
+  documentId String?
+  fileKey    String?
+  fileName   String?
+  mimeType   String?
+  sizeBytes  Int?
+  sha256     String?
+  savedAt    DateTime? // the customer saved the partner's file in the locker
+  createdAt  DateTime       @default(now())
+
+  @@unique([requestId, documentId])
+  @@index([tenantId, requestId])
+}
