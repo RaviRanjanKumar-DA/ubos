@@ -6,13 +6,14 @@ import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { AskRating } from '@/components/surveys/AskRating';
+import { TicketCalls, type SupportCallInfo } from '@/components/support/TicketCalls';
 import { SlaBadge, PRIORITY, STATUS, when, type Sla } from '@/components/support/ticket-ui';
 
 interface Msg { id: string; kind: string; body: string; emailStatus: string; createdAt: string; author: string }
 interface Ticket {
   id: string; number: number; subject: string; description: string | null; status: string; priority: string; category: string | null; source: string; workspaceId: string; leadId: string | null; handoffLeadId: string | null; assigneeId: string | null; assignee: string | null; createdBy: string; createdAt: string;
   firstResponseDueAt: string; resolutionDueAt: string; firstRespondedAt: string | null; resolvedAt: string | null; sla: Sla; canWork: boolean;
-  customer: { id: string; code: string; name: string; mobile: string | null; email: string | null; hasEmail: boolean }; messages: Msg[];
+  customer: { id: string; code: string; name: string; mobile: string | null; email: string | null; hasEmail: boolean }; messages: Msg[]; calls: SupportCallInfo[]; callLeadId: string | null;
 }
 interface Options { canAssign: boolean; me: string; users: { value: string; label: string }[] }
 interface Article { id: string; title: string; excerpt: string }
@@ -123,6 +124,7 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
             {t.handoffLeadId && <p className="small ticket-cust"><span className="badge ok">Sent to sales</span> <Link href={`/app/leads/${t.handoffLeadId}`}>Open the sales lead</Link></p>}
             {t.canWork && <button type="button" className="btn sm outline" onClick={() => setHandoff(true)}>{t.handoffLeadId ? 'Send to sales again' : 'Send to sales'}</button>}
           </div>
+          <TicketCalls calls={t.calls} leadId={t.canWork && !closed && t.customer.mobile ? t.callLeadId : null} />
           <AskRating customerId={t.customer.id} ticketId={t.id} />
           {t.canWork && !closed && (
             <div className="card">

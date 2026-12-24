@@ -97,21 +97,21 @@ The public website lists 17 business categories. For each, it shows what works t
 
 | Industry | Planned additions |
 |---|---|
-| Real estate | Project and unit inventory with availability; property portal connectors (99acres, MagicBricks, Housing); channel partner (broker) portal |
-| Education and coaching | Batches, timetable and student attendance; fee instalments with automatic reminders; parent updates on WhatsApp |
-| Consultants and advisors | Time tracking and billable hours; client document checklists |
+| Real estate | Project and unit inventory with availability; property portal connectors (99acres, MagicBricks, Housing) |
+| Education and coaching | — (built: 8.11 to 8.13) |
+| Consultants and advisors | Client document checklists |
 | Clinics and healthcare | Doctor schedules and slot booking; patient visit history and prescriptions |
 | Tours and travel | Itinerary builder with day-wise plans; supplier and hotel cost sheets |
-| Loans and financial services | Lender and bank-wise file tracking; DSA and sub-agent commission payouts |
+| Loans and financial services | Lender and bank-wise file tracking |
 | Automobile dealers | Test-drive booking calendar; vehicle stock and variants; service reminders after delivery |
 | B2B sales | Company accounts with several contacts; buying-committee roles on a deal |
-| Call centres | Power and predictive dialler; live call listening and whisper |
+| Call centres | Live call listening and whisper |
 | Digital marketing agencies | Client report sharing links; Google Ads lead form connection |
 | Recruitment and staffing | Job openings and applications; résumé upload and parsing; interview scheduling |
-| SaaS companies | Subscription and MRR tracking; product-usage signals on the lead |
-| Insurance | Insurer-wise policy and premium fields; agent commission tracking |
+| SaaS companies | MRR reports; product-usage signals on the lead |
+| Insurance | Insurer-wise policy and premium fields |
 | Retail and D2C brands | Shopify and WooCommerce order sync; abandoned-cart follow-up |
-| Manufacturing and distribution | Dealer order booking app; stock and dispatch tracking |
-| Hotels and hospitality | Room and banquet availability calendar; guest feedback after check-out |
+| Manufacturing and distribution | Dealer order booking app |
+| Hotels and hospitality | Room and banquet availability calendar |
 | Startups and small business | — (served by the core product) |
 

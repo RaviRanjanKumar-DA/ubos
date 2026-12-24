@@ -30,7 +30,7 @@ export const LICENCE_MODULES: LicenceModule[] = [
   { key: 'marketing', label: 'Marketing', features: ['module.marketing'],
     description: 'Email campaigns, website, landing pages, website visitors, source ROI' },
   { key: 'support', label: 'Help desk', features: ['module.support'],
-    description: 'Tickets, knowledge base, public help centre, surveys and ratings' },
+    description: 'Tickets, support calls (with Follow-ups & Calling), knowledge base, public help centre, surveys and ratings' },
   { key: 'finance', label: 'Accounts & Finance', features: ['module.finance'],
     services: [svc('svc.invoices'), svc('svc.expenses'), svc('svc.pnl'), svc('svc.accounting'), { key: 'module.inventory', label: 'Inventory' }],
     description: 'Invoices, collections, expenses, profit & loss, accounting sync, inventory' },
