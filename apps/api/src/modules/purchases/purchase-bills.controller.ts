@@ -9,7 +9,7 @@ import { storage } from '../../common/storage';
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { sendPaper, storePaper } from '../business/papers';
-import { LotsIn, LotsOut } from '../orders/lots';
+import { lotsAt, LotsIn, LotsOut } from '../orders/lots';
 import { changeStock } from '../orders/stock';
 import { arrive, billOf, checkLocation, checkProducts, Day, Id, Line, line, lines, lockSupplier, MANAGE, MAX_PAISE, money, nextNumber, notAfterToday, orderOf, PAY, Reason, settle, supplierOf, Text, today, VIEW, within } from './purchase-core';
 import { buyer, gstAllowed, inOwnState } from './purchase-orders.controller';
@@ -95,7 +95,12 @@ export class PurchaseBillsController {
         b.locationId ? tx.stockLocation.findUnique({ where: { id: b.locationId }, select: { name: true } }) : null,
         tx.user.findUnique({ where: { id: createdById }, select: { name: true } }),
       ]);
-      return { ...b, hasFile: !!fileKey, supplier: { id: s.id, name: s.name, gstin: s.gstin, msme: s.msme }, returns, payments, order, location: location?.name ?? null, by: by?.name ?? null, canManage: !!auth().permissions[MANAGE], canPay: !!auth().permissions[PAY] };
+      // For sending goods back: which of this bill's batches and serial numbers are still where it put them (8.23).
+      const kinds = new Map(b.locationId ? (await tx.package.findMany({ where: { id: { in: b.items.filter((i) => i.stockedQty).map((i) => i.packageId!) }, lotKind: { not: 'none' } }, select: { id: true, lotKind: true } })).map((p) => [p.id, p.lotKind]) : []);
+      const came = new Set(kinds.size ? (await tx.stockLotMove.findMany({ where: { sourceId: id }, distinct: ['lotId'], select: { lotId: true } })).map((m) => m.lotId) : []);
+      const items = [];
+      for (const i of b.items) items.push({ ...i, lotKind: kinds.get(i.packageId ?? '') ?? 'none', lots: kinds.has(i.packageId ?? '') ? { loose: 0, lots: (await lotsAt(tx, i.packageId!, b.locationId!)).filter((l) => came.has(l.lotId)) } : null });
+      return { ...b, items, hasFile: !!fileKey, supplier: { id: s.id, name: s.name, gstin: s.gstin, msme: s.msme }, returns, payments, order, location: location?.name ?? null, by: by?.name ?? null, canManage: !!auth().permissions[MANAGE], canPay: !!auth().permissions[PAY] };
     });
   }
 

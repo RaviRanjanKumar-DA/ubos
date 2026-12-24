@@ -1,0 +1,12 @@
+/** Hindi texts of batches, serial numbers and expiry dates (8.23). */
+export const hiLots: Record<string, string> = {
+  'Batches & expiry': 'Batch और expiry', 'Batches and serial numbers': 'Batch और serial नंबर', 'Batch and serial numbers': 'Batch और serial नंबर', 'Numbers': 'नंबर', 'Pieces': 'कितने', 'Where': 'कहाँ', 'When': 'कब', 'From or to': 'किससे या किसको', 'Expires on': 'कब expire होगा', 'Number or product': 'नंबर या product',
+  'In stock': 'Stock में', 'Ends soon': 'जल्दी expire होगा', 'Expired': 'Expire हो गया', 'Also used up': 'जो ख़त्म हो गए, वे भी', 'No expiry date': 'Expiry तारीख नहीं', 'Good': 'ठीक है', 'Correct': 'सुधारें',
+  'No product has batch or serial numbers yet. Choose it for a product in the Products tab.': 'अभी किसी product में batch या serial नंबर चालू नहीं है। Products tab में जाकर product के लिए चुनें।', 'Pieces without a number': 'बिना नंबर वाला सामान', 'Give numbers': 'नंबर दें', 'Only the first 500 are shown. Search for the rest.': 'सिर्फ़ पहले 500 दिख रहे हैं। बाक़ी के लिए खोजें।',
+  'No numbers': 'कोई नंबर नहीं', 'Batch and expiry': 'Batch और expiry', 'Serial number per piece': 'हर एक का अलग serial नंबर', 'Warn before expiry (days)': 'Expiry से कितने दिन पहले बताएँ', 'Switch the numbers off? The stock stays, but it is no longer known which batch or serial number lies where.': 'नंबर बंद करें? Stock वैसा ही रहेगा, पर कौन सा batch या serial नंबर कहाँ है, यह पता नहीं रहेगा।',
+  // Coming in and going out
+  'Batch number': 'Batch नंबर', 'Another batch': 'एक और batch', 'Serial numbers, one per line': 'Serial नंबर, हर line में एक', 'More numbers than pieces': 'सामान से ज़्यादा नंबर हैं', '{n} of {all} pieces have a number. The rest can get one later.': '{all} में से {n} को नंबर मिला। बाक़ी को बाद में दे सकते हैं।',
+  'Leave it empty and UBOS takes what expires first.': 'खाली छोड़ें तो UBOS वही भेजेगा जो सबसे पहले expire होगा।', '{n} here': 'यहाँ {n} हैं', 'expires {day}': '{day} को expire', '{n} pieces here have no number yet.': 'यहाँ {n} के पास अभी नंबर नहीं है।', 'Scan or type a serial number, then Enter': 'Serial नंबर scan करें या लिखकर Enter दबाएँ', '{n} of {all} chosen': '{all} में से {n} चुने', '{code} is not in stock here': '{code} यहाँ stock में नहीं है', 'Which pieces': 'कौन सा सामान', 'Without a number ({n})': 'बिना नंबर वाला ({n})',
+  // What happened
+  'Received': 'आया', 'Number given': 'नंबर दिया', 'Count': 'गिनती', 'Transfer in': 'दूसरी जगह से आया', 'Transfer out': 'दूसरी जगह गया', 'Dispatched': 'भेजा', 'Returned': 'वापस आया', 'Sent back to supplier': 'Supplier को लौटाया',
+};

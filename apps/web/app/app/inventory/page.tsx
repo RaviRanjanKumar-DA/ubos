@@ -114,7 +114,7 @@ function InventoryInner() {
         <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/receive', { method: 'POST', body: { locationId: f.loc, items: [{ packageId: f.packageId, qty: Number(f.qty), lots: kind === 'none' ? [] : cleanLots(lotsIn) }], reference: f.ref || null, note: f.note || null } }), 'Stock received.'); }}>
           <h2 className="form-head">Receive stock</h2>
           <div className="grid cols-2"><LocSelect k="loc" label="Into" /><ProdSelect /><label>Quantity<input className="input" type="number" min={1} value={f.qty ?? ''} onChange={(e) => set('qty', e.target.value)} required /></label><label>Bill / GRN number<input className="input" maxLength={80} value={f.ref ?? ''} onChange={(e) => set('ref', e.target.value)} /></label></div>
-          <LotsInput key={`${f.packageId}${round}`} kind={kind} qty={Number(f.qty) || 0} value={lotsIn} onChange={setLotsIn} />
+          <div className="my-3"><LotsInput key={`${f.packageId}${round}`} kind={kind} qty={Number(f.qty) || 0} value={lotsIn} onChange={setLotsIn} /></div>
           <label>Note<input className="input" maxLength={500} value={f.note ?? ''} onChange={(e) => set('note', e.target.value)} /></label>
           <div className="row"><button className="btn">Receive</button></div>
         </form>
@@ -133,7 +133,7 @@ function InventoryInner() {
         <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/transfer', { method: 'POST', body: { fromLocationId: f.from, toLocationId: f.to, packageId: f.packageId, qty: Number(f.qty), lots: picks, note: f.note || null } }), 'Stock moved.'); }}>
           <h2 className="form-head">Move stock between locations</h2>
           <div className="grid cols-2"><LocSelect k="from" label="From" /><LocSelect k="to" label="To" /><ProdSelect /><label>Quantity<input className="input" type="number" min={1} value={f.qty ?? ''} onChange={(e) => set('qty', e.target.value)} required /></label></div>
-          {here && <LotPicker kind={kind} here={here} need={Number(f.qty) || 0} value={picks} onChange={setPicks} />}
+          {here && <div className="my-3"><LotPicker kind={kind} here={here} need={Number(f.qty) || 0} value={picks} onChange={setPicks} /></div>}
           <label>Note<input className="input" maxLength={500} value={f.note ?? ''} onChange={(e) => set('note', e.target.value)} /></label>
           <div className="row"><button className="btn">Move</button></div>
         </form>

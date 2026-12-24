@@ -105,6 +105,8 @@ check('a purchase bill brings its numbers', b1.status === 201 && b2.status === 2
 list = (await get(`${L}?view=all`)).body;
 check('the number knows its supplier', (await get(`${L}/${id('C1')}`)).body.moves[0].bill?.supplier === `Pharma ${S}`);
 const bi = (await get(`${B}/bills/${b1.body.id}`)).body.items[0];
+const back = (await get(`${B}/bills/${b1.body.id}`)).body.items.find((x) => x.id === bi.id);
+check('the bill offers only its own batches to send back', back.lotKind === 'batch' && back.lots.lots.length === 1 && back.lots.lots[0].code === 'C1');
 check('sent back: the pieces of that bill go first', (await post(`${B}/bills/${b1.body.id}/returns`, { reason: 'Broken seal', lines: [{ itemId: bi.id, qty: 1 }] })).status < 300 && (await qty('C1')) === 3);
 check('a cancelled bill takes its serial numbers along', (await post(`${B}/bills/${b2.body.id}/cancel`, { reason: 'Entered twice' })).status === 200 && (await qty('SN7')) === 0 && (await qty('SN8')) === 0);
 const po = must(await post(`${B}/orders`, { supplierId: s.id, items: [{ packageId: syrup.id, description: 'Syrup', hsnSac: '3004', qty: 6, unitPaise: 50_00, discountPaise: 0, gstBp: 1800 }] }), 'purchase order');

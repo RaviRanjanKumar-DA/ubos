@@ -6,6 +6,7 @@ import { api, apiUpload } from './api';
 import { emptyLine, readLines, type BillLine } from './bill-lines';
 import { dayText as longDay } from './business';
 import { istDay } from './ist';
+import type { LotsHere } from './lots';
 import { saveBlob } from './services';
 
 /** Buying (8.20): the API paths, what comes back, and the small sums the pages share. */
@@ -35,7 +36,7 @@ export interface OrderView extends Sums {
 }
 export interface BillView extends Sums {
   id: string; kind: string; number: string; status: string; billedOn: string; dueOn: string | null; payBy: string | null; reverseCharge: boolean; gstClaimable: boolean; returnedPaise: number; paidPaise: number; duePaise: number; note: string | null; hasFile: boolean; fileName: string | null; cancelReason: string | null;
-  items: (Item & { returnedQty: number })[]; supplier: { id: string; name: string; gstin: string | null; msme: string }; returns: { id: string; number: string; returnedOn: string; reason: string; totalPaise: number }[]; payments: Money[]; order: { id: string; number: string } | null; location: string | null; by: string | null; canManage: boolean; canPay: boolean;
+  items: (Item & { returnedQty: number; lotKind: LotKind; lots: LotsHere | null })[]; supplier: { id: string; name: string; gstin: string | null; msme: string }; returns: { id: string; number: string; returnedOn: string; reason: string; totalPaise: number }[]; payments: Money[]; order: { id: string; number: string } | null; location: string | null; by: string | null; canManage: boolean; canPay: boolean;
 }
 export interface BuyOptions { states: Record<string, string>; rates: number[]; own: { stateCode: string | null; registered: boolean }; locations: { id: string; name: string }[]; canPay: boolean; products: (BillProduct & { counted: boolean; lotKind: LotKind; lowQty: number })[] }
 
