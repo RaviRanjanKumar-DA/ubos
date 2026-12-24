@@ -109,8 +109,6 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:mobilecrm
           yarn tsx packages/database/prisma/seed.ts
-          yarn verify:phonelogin
-          yarn tsx packages/database/prisma/seed.ts
           yarn verify:walogin
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:whatsapp
@@ -126,6 +124,9 @@ jobs:
           yarn verify:projects
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:payroll
+          yarn tsx packages/database/prisma/seed.ts
+          # Far from verify:mobilecrm and verify:push: all three pair phones, and the API allows 10 pairings a minute.
+          yarn verify:phonelogin
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:incentives
           yarn tsx packages/database/prisma/seed.ts
