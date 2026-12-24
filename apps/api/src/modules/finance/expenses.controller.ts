@@ -165,7 +165,12 @@ export class ExpensesController {
     income.push(...(q.basis === 'invoiced'
       ? (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: 'issued', issuedAt: span }, select: { kind: true, issuedAt: true, workspaceId: true, taxablePaise: true } })).map((c) => ({ at: c.issuedAt, workspaceId: c.workspaceId, paise: c.kind === 'debit' ? c.taxablePaise : -c.taxablePaise }))
       : (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: 'issued', refundedAt: span }, select: { refundedAt: true, workspaceId: true, refundPaise: true } })).map((c) => ({ at: c.refundedAt!, workspaceId: c.workspaceId, paise: -c.refundPaise }))));
-    const costs = await tx.expense.findMany({ where: { isVoided: false, spentAt: span, OR: [{ workspaceId: { in: r.workspaces } }, ...(r.orgWide ? [{ workspaceId: null }] : [])] }, include: { category: { select: { name: true } } } });
+    const costs: { spentAt: Date; workspaceId: string | null; amountPaise: number; gstPaise: number; category: { name: string } }[] = await tx.expense.findMany({ where: { isVoided: false, spentAt: span, OR: [{ workspaceId: { in: r.workspaces } }, ...(r.orgWide ? [{ workspaceId: null }] : [])] }, include: { category: { select: { name: true } } } });
+    // Purchase bills (8.20) count when they are billed, and goods sent back when they go back.
+    const bought = { workspaceId: { in: r.workspaces } }, days = { gte: q.from, lte: q.to };
+    const cost = (day: string, workspaceId: string, sign: number, claim: boolean, b: { taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number }) => costs.push({ spentAt: noon(day), workspaceId, amountPaise: sign * (b.taxablePaise + (claim ? 0 : b.cgstPaise + b.sgstPaise + b.igstPaise)), gstPaise: 0, category: { name: 'Purchases' } });
+    for (const b of await tx.purchaseBill.findMany({ where: { ...bought, kind: 'bill', status: 'open', billedOn: days } })) cost(b.billedOn, b.workspaceId, 1, b.gstClaimable, b);
+    for (const x of await tx.purchaseReturn.findMany({ where: { ...bought, returnedOn: days }, include: { bill: { select: { gstClaimable: true } } } })) cost(x.returnedOn, x.workspaceId, -1, x.bill.gstClaimable, x);
     const net = (e: { amountPaise: number; gstPaise: number }) => e.amountPaise - e.gstPaise;
     const months = new Map<string, { month: string; incomePaise: number; expensePaise: number }>();
     const m = (d: Date) => { const k = istDate(d).slice(0, 7); if (!months.has(k)) months.set(k, { month: k, incomePaise: 0, expensePaise: 0 }); return months.get(k)!; };

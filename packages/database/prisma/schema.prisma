@@ -6302,3 +6302,207 @@ model CheckoutOrder {
   @@index([tenantId, invoiceId])
   @@index([payLinkId])
 }
+
+/// Somebody the business buys from (8.20). Shared by all business lines; what is owed is kept per business line.
+model Supplier {
+  id           String   @id @default(uuid())
+  tenantId     String
+  name         String
+  contactName  String?
+  mobile       String?
+  email        String?
+  gstin        String?
+  stateCode    String?
+  address      String?
+  payDays      Int? // agreed days to pay; empty = nothing agreed
+  msme         String   @default("no") // no | micro | small: the 15 / 45 day rule
+  udyam        String?
+  upiId        String?
+  accountEnc   String? // bank account, encrypted
+  accountLast4 String?
+  ifsc         String?
+  note         String?
+  isArchived   Boolean  @default(false)
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+  orders       PurchaseOrder[]
+  bills        PurchaseBill[]
+  payments     SupplierPayment[]
+
+  @@index([tenantId, name])
+}
+
+/// What was ordered from a supplier.
+model PurchaseOrder {
+  id            String   @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  supplierId    String
+  supplier      Supplier @relation(fields: [supplierId], references: [id])
+  number        String
+  status        String   @default("draft") // draft | sent | part | received | closed | cancelled
+  orderedOn     String // YYYY-MM-DD
+  expectedOn    String?
+  subtotalPaise Int
+  discountPaise Int
+  taxablePaise  Int
+  cgstPaise     Int
+  sgstPaise     Int
+  igstPaise     Int
+  roundOffPaise Int
+  totalPaise    Int
+  note          String?
+  sentAt        DateTime?
+  closeReason   String?
+  createdById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+  items         PurchaseOrderItem[]
+  bills         PurchaseBill[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, workspaceId, status])
+  @@index([tenantId, supplierId])
+}
+
+model PurchaseOrderItem {
+  id            String        @id @default(uuid())
+  tenantId      String
+  orderId       String
+  order         PurchaseOrder @relation(fields: [orderId], references: [id])
+  position      Int
+  packageId     String?
+  description   String
+  hsnSac        String?
+  qty           Int
+  unitPaise     Int
+  discountPaise Int           @default(0)
+  gstBp         Int           @default(0)
+  receivedQty   Int           @default(0)
+  billedQty     Int           @default(0)
+
+  @@index([tenantId, orderId])
+}
+
+/// A supplier's bill, or the old balance from before UBOS.
+model PurchaseBill {
+  id            String         @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  supplierId    String
+  supplier      Supplier       @relation(fields: [supplierId], references: [id])
+  orderId       String?
+  order         PurchaseOrder? @relation(fields: [orderId], references: [id])
+  kind          String         @default("bill") // bill | opening
+  number        String // the supplier's own number
+  fy            String
+  status        String         @default("open") // open | cancelled
+  billedOn      String // YYYY-MM-DD, the date on the bill
+  dueOn         String?
+  payBy         String? // last day by law for a micro or small supplier
+  supplierGstin String?
+  reverseCharge Boolean        @default(false) // the buyer pays the GST to the government
+  gstClaimable  Boolean        @default(false) // input tax credit
+  subtotalPaise Int            @default(0)
+  discountPaise Int            @default(0)
+  taxablePaise  Int            @default(0)
+  cgstPaise     Int            @default(0)
+  sgstPaise     Int            @default(0)
+  igstPaise     Int            @default(0)
+  roundOffPaise Int            @default(0)
+  totalPaise    Int
+  returnedPaise Int            @default(0)
+  paidPaise     Int            @default(0) // the share of the supplier's payments, see settle()
+  duePaise      Int            @default(dbgenerated()) // worked out by Postgres: total - returned - paid. Never write it.
+  locationId    String? // the goods went into stock here with this bill
+  note          String?
+  fileKey       String?
+  fileName      String?
+  mimeType      String?
+  cancelReason  String?
+  createdById   String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @default(now()) @updatedAt
+  items         PurchaseBillItem[]
+  returns       PurchaseReturn[]
+
+  @@index([tenantId, workspaceId, status, billedOn])
+  @@index([tenantId, supplierId])
+  @@index([tenantId, orderId])
+}
+
+model PurchaseBillItem {
+  id            String       @id @default(uuid())
+  tenantId      String
+  billId        String
+  bill          PurchaseBill @relation(fields: [billId], references: [id])
+  position      Int
+  packageId     String?
+  orderItemId   String?
+  description   String
+  hsnSac        String?
+  qty           Int
+  unitPaise     Int
+  discountPaise Int          @default(0)
+  gstBp         Int          @default(0)
+  taxablePaise  Int
+  cgstPaise     Int
+  sgstPaise     Int
+  igstPaise     Int
+  totalPaise    Int
+  arrivedQty    Int          @default(0) // marked as arrived on the order with this bill
+  stockedQty    Int          @default(0) // went into stock with this bill
+  returnedQty   Int          @default(0)
+
+  @@index([tenantId, billId])
+  @@index([tenantId, packageId])
+}
+
+/// Goods sent back to the supplier.
+model PurchaseReturn {
+  id            String       @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  billId        String
+  bill          PurchaseBill @relation(fields: [billId], references: [id])
+  number        String
+  returnedOn    String
+  reason        String
+  lines         Json // [{ itemId, qty, taxablePaise, ... }]
+  taxablePaise  Int
+  cgstPaise     Int
+  sgstPaise     Int
+  igstPaise     Int
+  roundOffPaise Int
+  totalPaise    Int
+  createdById   String
+  createdAt     DateTime     @default(now())
+
+  @@unique([tenantId, number])
+  @@index([tenantId, billId])
+  @@index([tenantId, workspaceId, returnedOn])
+}
+
+/// Money given to a supplier, or got back from them.
+model SupplierPayment {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id])
+  billId      String? // meant for this bill; otherwise the oldest first
+  kind        String   @default("paid") // paid | refund
+  amountPaise Int
+  tdsPaise    Int      @default(0) // income tax kept back, counts as paid
+  mode        String
+  reference   String?
+  paidOn      String
+  note        String?
+  isVoided    Boolean  @default(false)
+  voidReason  String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, workspaceId, supplierId])
+}

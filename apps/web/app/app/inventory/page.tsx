@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
+import { IncomingGoods } from '@/components/purchases/IncomingGoods';
 import { PickWorkspace } from '@/components/PickWorkspace';
 
 interface Loc { id: string; name: string; code: string | null; address: string | null; isDefault: boolean; isArchived: boolean }
@@ -12,7 +13,7 @@ interface Row { id: string; name: string; code: string | null; unit: string; tra
 interface Stock { locations: { id: string; name: string }[]; rows: Row[]; canManage: boolean }
 interface Move { id: string; kind: string; qty: number; onHandAfter: number; reservedAfter: number; product: string | null; location: string | null; user: string | null; order: string | null; note: string | null; createdAt: string }
 type Tab = 'stock' | 'receive' | 'count' | 'transfer' | 'products' | 'locations' | 'ledger';
-const KIND: Record<string, string> = { receive: 'Received', adjust: 'Count', transfer_in: 'Transfer in', transfer_out: 'Transfer out', reserve: 'Held for order', release: 'Hold released', dispatch: 'Dispatched', return: 'Returned' };
+const KIND: Record<string, string> = { receive: 'Received', adjust: 'Count', transfer_in: 'Transfer in', transfer_out: 'Transfer out', reserve: 'Held for order', release: 'Hold released', dispatch: 'Dispatched', return: 'Returned', sent_back: 'Sent back to supplier' };
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** Inventory (6.11): stock per product and location, receiving, counts, transfers, reorder levels and the ledger. */
@@ -92,6 +93,7 @@ function InventoryInner() {
         </div>
       )}
 
+      {tab === 'receive' && <IncomingGoods locations={live} onDone={load} />}
       {tab === 'receive' && (
         <form className="card" onSubmit={(e) => { e.preventDefault(); run(() => api('/api/v1/inventory/receive', { method: 'POST', body: { locationId: f.loc, items: [{ packageId: f.packageId, qty: Number(f.qty) }], reference: f.ref || null, note: f.note || null } }), 'Stock received.'); }}>
           <h2 className="form-head">Receive stock</h2>
