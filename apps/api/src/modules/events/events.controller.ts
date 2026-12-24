@@ -6,7 +6,7 @@ import { EVENT_KINDS, EVENT_MODES, EVENT_STATUSES, eventReminderStage, REGISTRAT
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { intakeLead } from '../../common/lead-intake';
 import { activity } from '../../common/lead-ops';
 import { encrypt, randomToken, sha256 } from '../../auth/crypto';
@@ -152,7 +152,7 @@ export class EventsController {
   }
 
   async update(id: string, body: unknown) {
-    const input = parse(EventInput.partial(), body);
+    const input = parsePatch(EventInput.partial(), body);
     const out = await this.db.tenant(async (tx) => {
       const e = await this.find(tx, id);
       const next = { startsAt: input.startsAt ?? e.startsAt, endsAt: input.endsAt === undefined ? e.endsAt : input.endsAt, closesAt: input.closesAt === undefined ? e.closesAt : input.closesAt };

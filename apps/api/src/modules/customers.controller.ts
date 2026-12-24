@@ -35,7 +35,7 @@ const DismissBody = z.object({ aId: z.string().uuid(), bId: z.string().uuid() })
 type Pair = { a: string; b: string; reason: string };
 
 /** Records that belong to a customer and follow it through a merge (and back on undo). */
-const FOLLOWERS = ['invoice', 'quote', 'payment', 'ticket', 'call', 'conversation', 'processRun', 'partner'] as const;
+const FOLLOWERS = ['invoice', 'quote', 'payment', 'ticket', 'call', 'conversation', 'processRun', 'partner', 'surveyResponse'] as const;
 type Follower = (typeof FOLLOWERS)[number];
 type Mover = { findMany(a: { where: object; select: { id: true } }): Promise<{ id: string }[]>; updateMany(a: { where: object; data: { customerId: string } }): Promise<{ count: number }> };
 const mover = (tx: Tx, k: Follower) => (tx as unknown as Record<Follower, Mover>)[k];

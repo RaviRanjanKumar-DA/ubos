@@ -114,6 +114,11 @@ website (`/print/ubos-invoice/...`). Every console page sends `noindex` and refu
   and set the repository variable `CPANEL_SITE_TRACKING_URL` to its script address (or the whole snippet) and deploy.
   Visitors then show up there, and a demo-form lead keeps the pages that person viewed. Only a tracking script on your
   own API address is accepted.
+- **Google Tag Manager:** container `GTM-P2C4BQ6T` loads on the marketing pages (home, features, pricing, industries,
+  legal). It never loads on sign-in, sign-up, buy, the app, the console, portals or customers' public pages, and not for
+  browsers that send Do Not Track. The repository variable `CPANEL_GTM_ID` changes the container (`off` removes it).
+  The security policy allows Tag Manager, its Preview mode and Google Analytics 4. For other tags (Google Ads, Meta
+  Pixel) add their addresses to `packages/ui/google-tag.mjs` first, or the browser blocks them.
 
 ## Moving to another domain or cPanel account
 

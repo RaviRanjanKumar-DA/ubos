@@ -7,7 +7,7 @@ import {
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { decrypt } from '../../auth/crypto';
 import { EMP, attendanceSettings, monthRows } from './attendance.controller';
@@ -106,7 +106,7 @@ export class PayrollController {
   }
 
   saveSettings(body: unknown) {
-    const input = parse(Settings, body);
+    const input = parsePatch(Settings, body);
     if (input.ptState && !(input.ptState in PT_STATES)) throw bad('BAD_STATE', 'Unknown professional tax state');
     return this.db.tenant(async (tx) => {
       const before = await settingsOf(tx);

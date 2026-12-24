@@ -29,6 +29,9 @@ env:
   CPANEL_DEMO_FORM_URL: ${{ vars.CPANEL_DEMO_FORM_URL || '' }}
   # Website tracking script of your own workspace (copy from /app/tracking). Empty = no visitor tracking on the website.
   CPANEL_SITE_TRACKING_URL: ${{ vars.CPANEL_SITE_TRACKING_URL || '' }}
+  # Google Tag Manager container for the marketing pages of the website (never sign-in, sign-up, buy or the app).
+  # Set the repository variable CPANEL_GTM_ID to another container, or to "off" to remove it.
+  CPANEL_GTM_ID: ${{ vars.CPANEL_GTM_ID || 'GTM-P2C4BQ6T' }}
   # Cloudflare Turnstile site key (free, public) for the "I am human" check on public forms and sign-up. Needs
   # TURNSTILE_SECRET_KEY in the API's .env on the server too. Empty = only the hidden-box and timer checks.
   CPANEL_TURNSTILE_SITE_KEY: ${{ vars.CPANEL_TURNSTILE_SITE_KEY || '' }}
@@ -58,7 +61,7 @@ jobs:
       - run: yarn install --immutable
 
       - name: Build the cPanel package
-        run: WEB_URL="$CPANEL_WEB_URL" API_URL="$CPANEL_API_URL" ADMIN_URL="$CPANEL_ADMIN_URL" DEMO_FORM_URL="$CPANEL_DEMO_FORM_URL" SITE_TRACKING_URL="$CPANEL_SITE_TRACKING_URL" TURNSTILE_SITE_KEY="$CPANEL_TURNSTILE_SITE_KEY" bash scripts/cpanel/build-package.sh
+        run: WEB_URL="$CPANEL_WEB_URL" API_URL="$CPANEL_API_URL" ADMIN_URL="$CPANEL_ADMIN_URL" DEMO_FORM_URL="$CPANEL_DEMO_FORM_URL" SITE_TRACKING_URL="$CPANEL_SITE_TRACKING_URL" GTM_ID="$CPANEL_GTM_ID" TURNSTILE_SITE_KEY="$CPANEL_TURNSTILE_SITE_KEY" bash scripts/cpanel/build-package.sh
 
       - name: Publish to the deploy branch
         run: |

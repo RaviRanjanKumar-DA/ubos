@@ -7,7 +7,7 @@ import {
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { reach } from './hr.controller';
 import { controller, param, query } from '../../http/router';
@@ -474,7 +474,7 @@ export class AttendanceController {
   }
 
   editType(id: string, body: unknown) {
-    const input = parse(TypeBody.partial().extend({ isArchived: z.boolean().optional() }), body);
+    const input = parsePatch(TypeBody.partial().extend({ isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const old = await tx.leaveType.findFirst({ where: { id } });
       if (!old) throw new NotFoundException({ code: 'LEAVE_TYPE_NOT_FOUND', message: 'Leave type not found' });

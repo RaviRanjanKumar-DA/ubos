@@ -4,7 +4,7 @@ import { API_SCOPES, DUPLICATE_MODES, FORM_TARGETS, WEBHOOK_EVENTS, type ApiScop
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { auth, ctx, tenantId } from '../common/context';
-import { parse } from '../common/errors';
+import { parse, parsePatch } from '../common/errors';
 import { encrypt, randomToken } from '../auth/crypto';
 import { assertPublicUrl, sha256, WebhookDispatcher } from './integration-runtime';
 import { controller, param, query } from '../http/router';
@@ -97,7 +97,7 @@ export class DeveloperController {
   }
 
   async updateHook(id: string, body: unknown) {
-    const input = parse(HookPatch, body);
+    const input = parsePatch(HookPatch, body);
     if (input.url) await assertPublicUrl(input.url);
     return this.db.tenant(async (tx) => {
       const s = await tx.webhookSubscription.findUnique({ where: { id } });
