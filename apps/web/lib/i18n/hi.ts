@@ -1,3 +1,4 @@
+import { hiVideoProtection } from './hi-video-protection';
 import { hiRecordings } from './hi-recordings';
 import { hiLoyalty } from './hi-loyalty';
 import { hiAffiliates } from './hi-affiliates';
@@ -267,4 +268,5 @@ export const hi: Record<string, string> = {
   'Add up': 'जोड़ें',
   ...hiAffiliates,
   ...hiRecordings,
+  ...hiVideoProtection,
 };

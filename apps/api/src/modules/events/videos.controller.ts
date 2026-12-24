@@ -1,7 +1,7 @@
-import { BadRequestException, NotFoundException } from '../../http/exceptions';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../../http/exceptions';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { MAX_VIDEO_BYTES, VIDEO_SOURCES, videoPlayer } from '@ubos/shared';
+import { MAX_VIDEO_BYTES, VIDEO_SOURCES, isPlayerRequest, videoPlayer, watermarkText } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
@@ -10,7 +10,8 @@ import { storage } from '../../common/storage';
 import { asTenantWith } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
 import { videoIsOpen } from '../courses/course-core';
-import { checkPermit, sendVideo, streamPermit } from './video-files';
+import { checkPermit, markVideoDevice, sendVideo, streamPermit, videoDevice, type Permit } from './video-files';
+import { needSeat, protectionOf } from './video-protection';
 import { controller, header, param, query } from '../../http/router';
 
 const MANAGE = 'events.manage';
@@ -21,14 +22,16 @@ const VideoInput = z.object({
   eventId: z.string().uuid().nullable().optional(), durationSec: z.number().int().min(1).max(86_400).nullable().optional(), position: z.number().int().min(0).max(10_000).optional(),
 });
 
+const Protection = z.object({ watermark: z.boolean(), oneScreen: z.boolean() }).strict();
+
 type VideoRow = NonNullable<Awaited<ReturnType<Tx['classVideo']['findUnique']>>>;
 const n = (v: bigint | number) => Number(v);
 
 /** How a video plays for one viewer: our stream (uploads, with a signed expiring address), an embed, or a link. */
-export function playable(v: VideoRow, org: string, viewer: string) {
+export function playable(v: VideoRow, org: string, { viewer, device }: Permit) {
   if (v.source === 'upload') {
     if (!(v.uploadStatus === 'ready' || (v.uploadStatus === 'review' && viewer.startsWith('staff:'))) || !v.fileKey) throw new BadRequestException({ code: 'VIDEO_NOT_READY', message: 'This video is still being uploaded' });
-    return { kind: 'file' as const, src: `${apiBase()}/media/v1/${org}/videos/${v.id}?p=${streamPermit(v.tenantId, v.id, viewer)}` };
+    return { kind: 'file' as const, src: `${apiBase()}/media/v1/${org}/videos/${v.id}?p=${streamPermit(v.tenantId, v.id, { viewer, device })}` };
   }
   const p = videoPlayer(v.source, v.url);
   if (!p) throw new BadRequestException({ code: 'VIDEO_LINK_INVALID', message: 'This video link no longer works' });
@@ -188,11 +191,29 @@ export class VideosController {
     });
   }
 
-  /** Staff preview, played the same way a customer sees it. */
-  preview(id: string) {
+  /** Staff preview, played the same way a customer sees it (with the staff member's own name over it). */
+  preview(id: string, req: Request, res: Response) {
     return this.db.tenant(async (tx) => {
       const v = await this.find(tx, id);
-      return playable(v, ctx().tenant!.slug, `staff:${auth().userId}`);
+      const how = playable(v, ctx().tenant!.slug, { viewer: `staff:${auth().userId}`, device: markVideoDevice(req, res, v.tenantId) });
+      const me = await tx.user.findUniqueOrThrow({ where: { id: auth().userId }, select: { name: true, mobile: true, email: true } });
+      return { ...how, mark: (await protectionOf(tx, v.workspaceId)).watermark ? watermarkText({ ...me, code: 'Staff' }) : null };
+    });
+  }
+
+  /** How this business line guards its videos, and how many play from a site where UBOS cannot guard them. */
+  protection() {
+    const ws = this.ws();
+    return this.db.tenant(async (tx) => ({ ...(await protectionOf(tx, ws)), outside: await tx.classVideo.count({ where: { workspaceId: ws, isArchived: false, source: { not: 'upload' } } }) }));
+  }
+
+  setProtection(body: unknown) {
+    const input = parsePatch(Protection.partial(), body), ws = this.ws();
+    return this.db.tenant(async (tx) => {
+      const old = await protectionOf(tx, ws), next = { ...old, ...input };
+      await tx.videoProtection.upsert({ where: { workspaceId: ws }, create: { ...next, tenantId: tenantId(), workspaceId: ws, updatedById: auth().userId }, update: { ...next, updatedById: auth().userId } });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'workspace', entityId: ws, action: 'class_video.protection_changed', oldValue: { ...old }, newValue: { ...next } });
+      return next;
     });
   }
 
@@ -210,13 +231,15 @@ export class VideosController {
 /** Routes of VideosController (Express). */
 export const VideosRoutes = controller({ prefix: 'api/v1', feature: 'module.events', create: (get) => new VideosController(get(DbService)) }, (r, c) => {
   r.get('videos/options', { perm: MANAGE }, () => c.options());
+  r.get('videos/protection', { perm: MANAGE }, () => c.protection());
+  r.patch('videos/protection', { perm: MANAGE }, (req) => c.setProtection(req.body));
   r.get('videos', { perm: MANAGE }, (req) => c.list(query(req, 'packageId')));
   r.post('videos', { perm: MANAGE }, (req) => c.create(req.body));
   r.patch('videos/:id', { perm: MANAGE }, (req) => c.update(param(req, 'id'), req.body));
   r.post('videos/:id/archive', { perm: MANAGE, status: 200 }, (req) => c.archive(param(req, 'id')));
   r.put('videos/:id/file', { perm: MANAGE }, (req) => c.upload(param(req, 'id'), header(req, 'content-range'), header(req, 'content-type'), req));
   r.get('videos/:id/file', { perm: MANAGE }, (req) => c.uploadState(param(req, 'id')));
-  r.post('videos/:id/preview', { perm: MANAGE, status: 200 }, (req) => c.preview(param(req, 'id')));
+  r.post('videos/:id/preview', { perm: MANAGE, status: 200 }, (req, res) => c.preview(param(req, 'id'), req, res));
   r.get('videos/:id/viewers', { perm: MANAGE }, (req) => c.viewers(param(req, 'id')));
 });
 
@@ -224,23 +247,25 @@ export const VideosRoutes = controller({ prefix: 'api/v1', feature: 'module.even
 export class VideoStreamController {
   constructor(private db: DbService) {}
 
-  stream(org: string, id: string, permit: string | undefined, range: string | undefined, res: Response) {
+  stream(org: string, id: string, permit: string | undefined, req: Request, res: Response) {
     return asTenantWith('module.events', this.db, org, async (t) => {
-      const viewer = checkPermit(t.id, id, permit);
+      const { viewer, device } = checkPermit(t.id, id, permit, videoDevice(req, t.id));
       const v = await this.db.tenant(async (tx) => {
         const v = await tx.classVideo.findUnique({ where: { id } });
         // A recording waiting for a check (8.16) plays for staff only.
         if (!v || !(v.uploadStatus === 'ready' || (v.uploadStatus === 'review' && viewer.startsWith('staff:'))) || !v.fileKey) throw new NotFoundException({ code: 'VIDEO_NOT_FOUND', message: 'Video not found' });
         // A customer's permit stops working the moment their access ends or the video is archived.
-        if (!viewer.startsWith('staff:')) await customerVideo(tx, viewer, id);
+        if (!viewer.startsWith('staff:')) { await customerVideo(tx, viewer, id); await needSeat(tx, v, viewer, device); }
         return v;
       });
-      await sendVideo(res, v.fileKey!, v.mimeType, range);
+      // Last, so that our page can ask an address why it stopped and get the reason above.
+      if (!isPlayerRequest(header(req, 'sec-fetch-dest'))) throw new ForbiddenException({ code: 'STREAM_ONLY_PLAYER', message: 'This video can only be watched, not downloaded' });
+      await sendVideo(res, v.fileKey!, v.mimeType, header(req, 'range'));
     });
   }
 }
 
 /** Routes of VideoStreamController (Express). */
 export const VideoStreamRoutes = controller({ prefix: 'media/v1', create: (get) => new VideoStreamController(get(DbService)) }, (r, c) => {
-  r.get(':org/videos/:id', { manual: true }, (req, res) => c.stream(param(req, 'org'), param(req, 'id'), query(req, 'p'), header(req, 'range'), res));
+  r.get(':org/videos/:id', { manual: true }, (req, res) => c.stream(param(req, 'org'), param(req, 'id'), query(req, 'p'), req, res));
 });

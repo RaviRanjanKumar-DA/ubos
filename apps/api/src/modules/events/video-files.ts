@@ -1,6 +1,6 @@
 import { ForbiddenException } from '../../http/exceptions';
-import { createHmac, timingSafeEqual } from 'crypto';
-import type { Response } from 'express';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import type { Request, Response } from 'express';
 import { storage } from '../../common/storage';
 
 const STREAM_HOURS = 6;
@@ -8,26 +8,51 @@ const MAX_PIECE = 4 * 1024 * 1024; // one range response at most 4 MB; players a
 
 const sign = (payload: string) => createHmac('sha256', Buffer.from(process.env.ENCRYPTION_KEY ?? '', 'hex')).update(`video-stream:${payload}`).digest('base64url');
 
-/**
- * A stream address for one viewer of one uploaded video, valid for a few hours. A <video> tag cannot send the
- * portal's sign-in header, so the address itself carries a signed, expiring permit.
- */
-export function streamPermit(tenantId: string, videoId: string, viewer: string) {
-  const exp = Math.floor(Date.now() / 1000) + STREAM_HOURS * 3600;
-  const v = Buffer.from(viewer).toString('base64url');
-  return `${v}.${exp}.${sign(`${tenantId}.${videoId}.${viewer}.${exp}`)}`;
+const DEVICE_COOKIES = ['uvd', 'uvp'] as const;
+const deviceHash = (tenantId: string, value: string) => createHash('sha256').update(`video-device:${tenantId}:${value}`).digest('base64url').slice(0, 27);
+const deviceValue = (req: Request) => DEVICE_COOKIES.map((k) => req.cookies?.[k]).find((v) => typeof v === 'string' && /^[\w-]{32}$/.test(v)) as string | undefined;
+
+/** This browser as the videos know it, or null for one that has not played anything yet. */
+export function videoDevice(req: Request, tenantId: string): string | null {
+  const v = deviceValue(req);
+  return v ? deviceHash(tenantId, v) : null;
 }
 
-/** The viewer named in a valid permit, or a 403. */
-export function checkPermit(tenantId: string, videoId: string, permit: string | undefined) {
-  const [v, exp, sig] = (permit ?? '').split('.');
+/**
+ * The same, giving the browser its mark first (8.17). The names do not start with "ubos_": they sign nobody in. The
+ * second cookie is for a portal shown inside a customer's own website, where the first one is not sent.
+ */
+export function markVideoDevice(req: Request, res: Response, tenantId: string): string {
+  const value = deviceValue(req) ?? randomBytes(24).toString('base64url');
+  const secure = process.env.COOKIE_SECURE === 'true', base = { httpOnly: true, secure, path: '/', maxAge: 180 * 86_400_000 };
+  res.cookie('uvd', value, { ...base, sameSite: 'lax' });
+  if (secure) res.cookie('uvp', value, { ...base, sameSite: 'none', partitioned: true });
+  return deviceHash(tenantId, value);
+}
+
+export interface Permit { viewer: string; device: string }
+/**
+ * A stream address for one viewer of one uploaded video in one browser, valid for a few hours. A <video> tag cannot send
+ * the portal's sign-in header, so the address itself carries a signed, expiring permit. Copied to another browser or a
+ * download program it does not work, because the browser's mark is missing there.
+ */
+export function streamPermit(tenantId: string, videoId: string, { viewer, device }: Permit) {
+  const exp = Math.floor(Date.now() / 1000) + STREAM_HOURS * 3600;
+  const v = Buffer.from(viewer).toString('base64url');
+  return `${v}.${exp}.${device}.${sign(`${tenantId}.${videoId}.${viewer}.${exp}.${device}`)}`;
+}
+
+/** Who a valid permit is for, or a 403. `device` is the browser that asks now. */
+export function checkPermit(tenantId: string, videoId: string, permit: string | undefined, device: string | null): Permit {
+  const [v, exp, dev, sig] = (permit ?? '').split('.');
   const bad = new ForbiddenException({ code: 'STREAM_EXPIRED', message: 'This video link has expired. Open the video again.' });
-  if (!v || !exp || !sig || Number(exp) * 1000 < Date.now()) throw bad;
+  if (!v || !exp || !dev || !sig || Number(exp) * 1000 < Date.now()) throw bad;
   const viewer = Buffer.from(v, 'base64url').toString();
-  const want = Buffer.from(sign(`${tenantId}.${videoId}.${viewer}.${exp}`));
+  const want = Buffer.from(sign(`${tenantId}.${videoId}.${viewer}.${exp}.${dev}`));
   const got = Buffer.from(sig);
   if (want.length !== got.length || !timingSafeEqual(want, got)) throw bad;
-  return viewer;
+  if (dev !== device) throw new ForbiddenException({ code: 'STREAM_DEVICE', message: 'This video plays only in the browser where it was opened' });
+  return { viewer, device: dev };
 }
 
 /** Sends a byte range of an uploaded video (206), so players can seek and start quickly. */
