@@ -83,6 +83,7 @@ __exportStar(require("./licence-modules"), exports);
 __exportStar(require("./site-stats"), exports);
 __exportStar(require("./managed-calling"), exports);
 __exportStar(require("./nav"), exports);
+__exportStar(require("./support-calls"), exports);
 __exportStar(require("./surveys"), exports);
 __exportStar(require("./business-setup"), exports);
 __exportStar(require("./class-recordings"), exports);
