@@ -93,6 +93,7 @@ export class PrivacyController {
       const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
       const lessons = (await tx.lessonProgress.findMany({ where: { customerId: c.id }, select: { firstAt: true, doneAt: true, lesson: { select: { title: true } } } })).map((l) => ({ lesson: l.lesson.title, openedAt: l.firstAt, finishedAt: l.doneAt }));
       const videos = (await tx.videoView.findMany({ where: { customerId: c.id }, select: { firstAt: true, percent: true, completedAt: true, video: { select: { title: true } } } })).map((v) => ({ video: v.video.title, openedAt: v.firstAt, percent: v.percent, finishedAt: v.completedAt }));
+      const tests = (await tx.assessmentAttempt.findMany({ where: { customerId: c.id }, select: { startedAt: true, submittedAt: true, score: true, maxScore: true, passed: true, remark: true, questions: true, answers: true, assessment: { select: { title: true } }, files: { select: { name: true } } } })).map(({ assessment, questions, answers, files, ...t }) => ({ test: assessment.title, ...t, answers: (questions as { id: string; text: string }[]).map((q) => ({ question: q.text, answer: (answers as Record<string, unknown>)[q.id] ?? null })), files: files.map((f) => f.name) }));
       const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: 'answered' }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
       const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
       const s = await privacySettings(tx);
@@ -102,7 +103,7 @@ export class PrivacyController {
         customer: { code: c.code, name: c.name, mobile: c.mobile, alternateMobiles: c.alternateMobiles, email: c.email, alternateEmails: c.alternateEmails, city: c.city, gstin: c.gstin, billingAddress: c.billingAddress, pan: c.panEncrypted ? decrypt(c.panEncrypted) : null, customFields: c.customFields, createdAt: c.createdAt },
         leads: leads.map((l) => ({ createdAt: l.createdAt, source: l.source, customFields: l.customFields, activities: l.activities, followUps: l.followUps })),
         conversations: convs.map((cv) => ({ channel: cv.channel, startedAt: cv.createdAt, messages: messages.filter((m) => m.conversationId === cv.id).map(({ conversationId, ...m }) => m) })),
-        calls, invoices, payments, tickets, bookings, packages, access, consents, loyaltyPoints, affiliate, certificates, lessons, videos, surveyAnswers,
+        calls, invoices, payments, tickets, bookings, packages, access, consents, loyaltyPoints, affiliate, certificates, lessons, videos, tests, surveyAnswers,
       }, null, 2);
     });
   }
@@ -170,12 +171,18 @@ export class PrivacyController {
       // The stars stay in the averages; what the person wrote goes, and links not used yet stop working.
       await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
       await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: 'queued' }, data: { status: 'skipped', problem: 'Customer data erased' } });
+      // Marks stay for the averages; what the student wrote and handed in goes.
+      const papers = (await tx.assessmentAttempt.findMany({ where: { customerId: c.id }, select: { id: true } })).map((x) => x.id);
+      const handedIn = await tx.assessmentFile.findMany({ where: { attemptId: { in: papers } }, select: { key: true } });
+      await tx.assessmentFile.deleteMany({ where: { attemptId: { in: papers } } });
+      await tx.assessmentAttempt.updateMany({ where: { id: { in: papers } }, data: { answers: {}, remark: null } });
       await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
       await tx.loyaltyEntry.updateMany({ where: { customerId: c.id, kind: 'adjust' }, data: { note: ERASED } });
       if (input.requestId) await tx.dataRequest.updateMany({ where: { id: input.requestId, status: 'open' }, data: { status: 'done', outcome: 'Personal data erased', handledById: auth().userId, completedAt: new Date(), customerId: c.id } });
       await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: 'customer.erased', newValue: { code: c.code, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length, requestId: input.requestId ?? null } });
       // Recording files go once the database change is safe to keep.
       for (const r of recordings) await storage.remove(r.recordingKey!).catch(() => undefined);
+      for (const f of handedIn) await storage.remove(f.key).catch(() => undefined);
       return { ok: true, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length };
     });
   }

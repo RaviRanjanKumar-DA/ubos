@@ -42,6 +42,7 @@ import { DeveloperRoutes } from './modules/developer.controller';
 import { CertificatesRoutes, PublicCertificatesRoutes } from './modules/certificates/certificates.controller';
 import { EventsRoutes, PublicEventsRoutes } from './modules/events/events.controller';
 import { CoursesRoutes } from './modules/courses/courses.controller';
+import { AssessmentsRoutes } from './modules/assessments/assessments.controller';
 import { VideoStreamRoutes, VideosRoutes } from './modules/events/videos.controller';
 import { FieldRoutes } from './modules/field/field.controller';
 import { AccountingRoutes } from './modules/finance/accounting/accounting.controller';
@@ -209,6 +210,7 @@ export const expressRoutes = [
   FieldRoutes,
   VideosRoutes,
   CoursesRoutes,
+  AssessmentsRoutes,
   CertificatesRoutes,
   VideoStreamRoutes,
   ContractsRoutes,

@@ -35,7 +35,7 @@ const DismissBody = z.object({ aId: z.string().uuid(), bId: z.string().uuid() })
 type Pair = { a: string; b: string; reason: string };
 
 /** Records that belong to a customer and follow it through a merge (and back on undo). */
-const FOLLOWERS = ['invoice', 'quote', 'payment', 'ticket', 'call', 'conversation', 'processRun', 'loyaltyEntry', 'partner', 'certificate', 'surveyResponse'] as const;
+const FOLLOWERS = ['invoice', 'quote', 'payment', 'ticket', 'call', 'conversation', 'processRun', 'loyaltyEntry', 'partner', 'certificate', 'surveyResponse', 'assessmentAttempt'] as const;
 /** Progress is kept once per person and lesson (or video): the main customer's own row wins, the rest moves. */
 const PROGRESS = { lessonProgress: 'lessonId', videoView: 'videoId' } as const;
 type Follower = (typeof FOLLOWERS)[number] | keyof typeof PROGRESS;

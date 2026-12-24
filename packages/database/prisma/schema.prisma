@@ -695,6 +695,7 @@ model Package {
   accessGrants    CustomerAccess[]
   videos          ClassVideo[]
   course          Course?
+  assessments     Assessment[]
   accessKind      String            @default("none") // none | course | software | service
   validityDays    Int?
   renewBeforeDays Int               @default(30)
@@ -5777,4 +5778,95 @@ model CourseStudent {
 
   @@unique([courseId, customerId])
   @@index([tenantId, customerId])
+}
+
+// ── Tests, quizzes and assignments (8.12) ──
+// Belongs to a course product: whoever has active access to it can take it in the customer portal.
+model Assessment {
+  id           String               @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  packageId    String
+  package      Package              @relation(fields: [packageId], references: [id])
+  kind         String               @default("test") // test | assignment
+  title        String
+  instructions String               @default("")
+  minutes      Int? // time limit
+  attempts     Int                  @default(1) // 0 = as many as they like
+  passPct      Int                  @default(40)
+  negativePct  Int                  @default(0)
+  shuffle      Boolean              @default(false)
+  showAnswers  String               @default("after") // never | after | closed
+  opensAt      DateTime?
+  closesAt     DateTime?
+  isPublished  Boolean              @default(false)
+  isArchived   Boolean              @default(false)
+  createdById  String
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @default(now()) @updatedAt
+  questions    AssessmentQuestion[]
+  tries        AssessmentAttempt[]
+
+  @@index([tenantId, workspaceId, isArchived])
+  @@index([packageId])
+}
+
+model AssessmentQuestion {
+  id           String     @id @default(uuid())
+  tenantId     String
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  type         String
+  text         String
+  marks        Int        @default(1)
+  data         Json       @default("{}") // choices, right answers, explanation (shared assessments.ts)
+  position     Int        @default(0)
+  isArchived   Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@index([assessmentId, isArchived, position])
+}
+
+/// One sitting. The questions are copied in, so changing the test later never changes a paper already begun.
+model AssessmentAttempt {
+  id           String           @id @default(uuid())
+  tenantId     String
+  assessmentId String
+  assessment   Assessment       @relation(fields: [assessmentId], references: [id])
+  customerId   String
+  number       Int              @default(1)
+  questions    Json
+  answers      Json             @default("{}")
+  marks        Json             @default("{}")
+  status       String           @default("open") // open | submitted (someone still has to check) | checked
+  startedAt    DateTime         @default(now())
+  dueAt        DateTime?
+  submittedAt  DateTime?
+  checkedAt    DateTime?
+  checkedById  String?
+  score        Float?
+  maxScore     Float?
+  percent      Float?
+  passed       Boolean?
+  remark       String?
+  files        AssessmentFile[]
+
+  @@index([assessmentId, customerId])
+  @@index([tenantId, customerId])
+  @@index([tenantId, status, dueAt])
+}
+
+model AssessmentFile {
+  id         String            @id @default(uuid())
+  tenantId   String
+  attemptId  String
+  attempt    AssessmentAttempt @relation(fields: [attemptId], references: [id])
+  questionId String
+  key        String
+  name       String
+  type       String
+  bytes      Int
+  createdAt  DateTime          @default(now())
+
+  @@index([attemptId])
 }

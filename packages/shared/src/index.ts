@@ -75,3 +75,4 @@ export * from './logo-icons';
 export * from './website';
 export * from './business-packs';
 export * from './courses';
+export * from './assessments';

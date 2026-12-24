@@ -88,6 +88,7 @@ export const NAV: NavGroup[] = [
     { href: '/app/events', label: 'Events & workshops', icon: 'calendar', perm: 'events.checkin', feature: 'module.events' },
     { href: '/app/courses', label: 'Courses', icon: 'list', perm: 'events.manage', feature: 'module.events' },
     { href: '/app/videos', label: 'Class videos', icon: 'play', perm: 'events.manage', feature: 'module.events' },
+    { href: '/app/tests', label: 'Tests & assignments', icon: 'check', perm: 'events.manage', feature: 'module.events' },
     { href: '/app/certificates', label: 'Certificates', icon: 'star', perm: 'events.manage', feature: 'module.events' },
     { href: '/app/partners', label: 'Partners & dealers', icon: 'share', perm: 'partner.view', feature: 'module.partners' },
   ] },
