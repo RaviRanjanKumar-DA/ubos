@@ -2,7 +2,6 @@ import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { checkHuman } from '../../common/bot-guard';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
-import { authFeatureCheck } from './feature';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
 import { parse, parsePatch } from '../../common/errors';
@@ -10,7 +9,7 @@ import { live } from '../../common/live';
 import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
 import { randomToken, sha256 } from '../../auth/crypto';
-import { asTenant, IntakeService, rateLimit } from '../integration-runtime';
+import { asTenantWith, IntakeService, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { linkVisitor } from '../../common/tracking';
 import { ChatbotService, type FlowStep } from './chatbot.service';
@@ -179,7 +178,7 @@ export class PublicChatController {
 
   /** The small script a business pastes on its website. */
   script(org: string, key: string) {
-    return asTenant(this.db, org, async () => {
+    return asTenantWith('module.whatsapp', this.db, org, async () => {
       const w = await this.db.tenant((tx) => this.widget(tx, key));
       const src = `${webBase()}/chat/${encodeURIComponent(org)}/${encodeURIComponent(key)}`;
       return `(function(){if(window.__ubosChat)return;window.__ubosChat=1;var o=false,c=${JSON.stringify(w.color)};var b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Chat with us');b.style.cssText='position:fixed;right:20px;bottom:20px;width:58px;height:58px;border:0;border-radius:50%;background:'+c+';color:#fff;font-size:24px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:2147483000';b.textContent='\\u2709';var f=document.createElement('iframe');f.title='Chat';f.src=${JSON.stringify(src)};f.style.cssText='position:fixed;right:20px;bottom:90px;width:min(370px,calc(100vw - 40px));height:min(540px,calc(100vh - 120px));border:0;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.3);display:none;z-index:2147483000;background:#fff';b.onclick=function(){o=!o;f.style.display=o?'block':'none';};document.body.appendChild(f);document.body.appendChild(b);})();`;
@@ -187,8 +186,7 @@ export class PublicChatController {
   }
 
   info(org: string, key: string) {
-    return asTenant(this.db, org, async (t) => this.db.tenant(async (tx) => {
-      await authFeatureCheck(tx);
+    return asTenantWith('module.whatsapp', this.db, org, async (t) => this.db.tenant(async (tx) => {
       const w = await this.widget(tx, key);
       return { organization: t.name, greeting: w.greeting, color: w.color };
     }));
@@ -196,10 +194,10 @@ export class PublicChatController {
 
   start(org: string, key: string, body: unknown, ip: string) {
     const input = parse(Start, body);
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.whatsapp', this.db, org, async (t) => {
       rateLimit(`chat-start:${t.id}:${ip}`, 5);
       if (input._hp || (await checkHuman(body, ip, `chat:${t.id}`)) === 'bot') return { token: randomToken(24) }; // a bot: hidden field filled or sent too fast
-      const w = await this.db.tenant(async (tx) => { await authFeatureCheck(tx); return this.widget(tx, key); });
+      const w = await this.db.tenant(async (tx) => { return this.widget(tx, key); });
       const first = input.message || 'Started a chat';
       const out = await this.intake.process({ tenantId: t.id, integrationKey: `webchat:${w.id}`, workspaceId: w.workspaceId, mode: 'add_remark', via: `website chat “${w.name}”`, record: { name: input.name, mobile: input.mobile, email: input.email }, externalId: null, input: { name: input.name, mobile: input.mobile, email: input.email || null, remark: `Website chat: ${first}`, source: 'website_chat' } });
       if (out.outcome === 'rejected' || !out.leadId) throw new BadRequestException({ code: 'INVALID', message: out.errors.join('. ') || 'Please check your details' });
@@ -220,7 +218,7 @@ export class PublicChatController {
   }
 
   messages(org: string, token: string | undefined, after?: string) {
-    return asTenant(this.db, org, async () => this.db.tenant(async (tx) => {
+    return asTenantWith('module.whatsapp', this.db, org, async () => this.db.tenant(async (tx) => {
       const conv = await this.mine(tx, token);
       const since = after && !Number.isNaN(Date.parse(after)) ? new Date(after) : undefined;
       const rows = await tx.message.findMany({ where: { conversationId: conv.id, ...(since ? { createdAt: { gt: since } } : {}) }, orderBy: { createdAt: 'asc' }, take: 200 });
@@ -230,7 +228,7 @@ export class PublicChatController {
 
   say(org: string, token: string | undefined, body: unknown) {
     const { text } = parse(Say, body);
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.whatsapp', this.db, org, async (t) => {
       const conv = await this.db.tenant(async (tx) => {
         const c = await this.mine(tx, token);
         rateLimit(`chat:${c.id}`, 30);

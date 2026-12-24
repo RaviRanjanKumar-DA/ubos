@@ -8,7 +8,7 @@ import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { assignmentAvailability, eligibleOwners } from '../../common/lead-ops';
 import { randomToken } from '../../auth/crypto';
-import { asTenant, rateLimit } from '../integration-runtime';
+import { asTenantWith, rateLimit } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
 import { controller, param, query } from '../../http/router';
 
@@ -147,7 +147,7 @@ export class IvrRoutingController {
     const digits = (val('digits', 'Digits', 'dtmf', 'key') ?? '').replace(/[^0-9]/g, '').slice(0, 1) || null;
     const callSid = val('CallSid', 'call_id', 'callid', 'uuid', 'call_uuid');
     const exotel = val('format') === 'exotel';
-    return asTenant(this.db, org, async (t) => {
+    return asTenantWith('module.telephony', this.db, org, async (t) => {
       rateLimit(`ivr:${t.id}:${token}`, 600);
       const out = await this.db.tenant(async (tx) => {
         const ivr = await tx.ivrNumber.findUnique({ where: { routingToken: token } });

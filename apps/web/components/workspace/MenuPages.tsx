@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { MENU_ALWAYS, NAV, isNavLink } from '@ubos/shared';
+import { MENU_ALWAYS, NAV, isNavLink, navSections } from '@ubos/shared';
 import { Button, Card, Message } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorText } from '@/lib/download';
@@ -25,10 +25,15 @@ export function MenuPages({ workspaceId, hidden, onSaved }: { workspaceId: strin
         {NAV.map((g) => (
           <fieldset key={g.id} className="m-0 min-w-0 border-0 p-0">
             <legend className="mb-1 p-0 text-sm font-semibold">{t(g.title ?? 'Work')}</legend>
-            {g.items.filter(isNavLink).map((i) => (
-              <label key={i.href} className="flex items-center gap-2 py-0.5 text-sm">
-                <input type="checkbox" disabled={MENU_ALWAYS.includes(i.href)} checked={!away.includes(i.href)} onChange={(e) => setAway(e.target.checked ? away.filter((h) => h !== i.href) : [...away, i.href])} /> {t(i.label)}
-              </label>
+            {navSections(g.items.filter(isNavLink)).map((p, n) => (
+              <div key={p.title ?? n}>
+                {p.title && <div className="mt-1.5 text-xs font-medium text-muted-foreground">{t(p.title)}</div>}
+                {p.items.map((i) => (
+                  <label key={i.href} className="flex items-center gap-2 py-0.5 text-sm">
+                    <input type="checkbox" disabled={MENU_ALWAYS.includes(i.href)} checked={!away.includes(i.href)} onChange={(e) => setAway(e.target.checked ? away.filter((h) => h !== i.href) : [...away, i.href])} /> {t(i.label)}
+                  </label>
+                ))}
+              </div>
             ))}
           </fieldset>
         ))}

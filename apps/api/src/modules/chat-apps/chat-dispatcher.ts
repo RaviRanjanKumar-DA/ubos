@@ -4,6 +4,8 @@ import { DbService } from '../../common/db.service';
 import { isDevMode } from '../../common/env';
 import { publicFetch } from '../../common/ssrf';
 import { decrypt } from '../../auth/crypto';
+import { licensed } from '../../common/auth-for';
+import { contextStore } from '../../common/context';
 
 const BACKOFF_MIN = [1, 5, 30, 120];
 const MAX_ATTEMPTS = 5;
@@ -53,6 +55,8 @@ export class ChatDispatcher {
     const app = d.app;
     const fail = (error: string) => p.chatDelivery.update({ where: { id }, data: { status: 'failed', error } });
     if (!app.isActive || !app.webhookUrlEnc) return void (await fail('The channel is switched off or has no address'));
+    const t = await p.tenant.findUnique({ where: { id: d.tenantId }, select: { id: true, slug: true, name: true, status: true } });
+    if (!t || !(await contextStore.run({ traceId: `chat-${id}`, ip: null, tenant: t }, () => licensed(this.db, 'module.integrations')))) return void (await fail('Slack and Teams are not part of the licence'));
     if (app.failureCount >= PAUSE_AFTER) return void (await fail(`Paused after ${PAUSE_AFTER} failures in a row. Save the channel address again to restart.`));
     let url: string;
     try { url = decrypt(app.webhookUrlEnc); } catch { return void (await fail('The saved address cannot be read')); }

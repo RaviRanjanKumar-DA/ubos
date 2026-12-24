@@ -1,7 +1,7 @@
 import { BadRequestException } from '../../http/exceptions';
 import { Logger } from '../../common/logger';
 import type { Response } from 'express';
-import { timingSafeEqual } from 'crypto';
+import { sameHash } from '../../auth/crypto';
 import { DbService } from '../../common/db.service';
 import { ctx } from '../../common/context';
 import { emitEvent } from '../../common/events';
@@ -14,7 +14,7 @@ import { controller, param, query } from '../../http/router';
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const page = (title: string, body: string) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="font-family:Arial,sans-serif;background:#f4f3f8;margin:0;padding:40px 16px"><div style="max-width:440px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;text-align:center"><h1 style="font-size:20px">${esc(title)}</h1>${body}</div></body></html>`;
-const sameSig = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const sameSig = sameHash;
 
 /** Opens (pixel), clicks (signed redirect) and unsubscribes from campaign emails: /t/v1/:org/... */
 export class CampaignTrackingController {

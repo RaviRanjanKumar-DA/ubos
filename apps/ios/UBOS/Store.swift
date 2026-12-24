@@ -24,7 +24,8 @@ final class Store: ObservableObject {
         token = Keychain.read("device-token")
         userName = d.string(forKey: "userName") ?? ""
         organization = d.string(forKey: "organization") ?? ""
-        if let data = d.data(forKey: "sync"), let obj = try? JSONSerialization.jsonObject(with: data) { sync = J(obj) }
+        d.removeObject(forKey: "sync") // where versions before 1.0.1 kept it
+        if let data = LocalFile.read(), let obj = try? JSONSerialization.jsonObject(with: data) { sync = J(obj) }
     }
 
     var signedIn: Bool { token != nil }
@@ -45,7 +46,7 @@ final class Store: ObservableObject {
     func signedOut(reason: String? = nil) {
         Keychain.delete("device-token")
         token = nil; sync = J(nil); lastSync = nil
-        d.removeObject(forKey: "sync")
+        LocalFile.delete()
         notice = reason
         Reminders.clearAll()
     }
@@ -56,7 +57,7 @@ final class Store: ObservableObject {
         do {
             let r = try await Api.device("/mobile/v1/sync")
             sync = r; lastSync = Date()
-            if let raw = r.raw, let data = try? JSONSerialization.data(withJSONObject: raw) { d.set(data, forKey: "sync") }
+            if let raw = r.raw, let data = try? JSONSerialization.data(withJSONObject: raw) { LocalFile.write(data) }
             Reminders.schedule(followUps: r["followUps"].array, leads: r["leads"].array)
             await CallQueue.shared.flush()
             _ = try? await Api.device("/mobile/v1/heartbeat", method: "POST", body: ["appVersion": Api.appVersion, "pending": CallQueue.shared.count])
@@ -76,6 +77,24 @@ final class Store: ObservableObject {
     func pipelines(_ workspaceId: String) -> [J] { sync["pipelines"].array.filter { $0["workspaceId"].str == workspaceId } }
     func fields(_ workspaceId: String?) -> [J] { sync["fields"].array.filter { $0["workspaceId"].str == workspaceId } }
     var dispositionRequired: Bool { sync["dispositionRequired"].bool }
+}
+
+/// The last sync on this phone: encrypted by iOS until the first unlock after a restart, and left out of iCloud and
+/// computer backups, because it holds customers' names and numbers.
+enum LocalFile {
+    private static var url: URL? {
+        guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
+        return dir.appendingPathComponent("sync.json")
+    }
+    static func write(_ data: Data) {
+        guard var file = url else { return }
+        try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? file.setResourceValues(values)
+    }
+    static func read() -> Data? { url.flatMap { try? Data(contentsOf: $0) } }
+    static func delete() { if let file = url { try? FileManager.default.removeItem(at: file) } }
 }
 
 /// Keychain items readable only on this device while it is unlocked once after boot (background sync).
