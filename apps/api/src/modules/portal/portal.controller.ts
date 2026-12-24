@@ -1,9 +1,15 @@
-import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
 import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { addWatch, amountInWords, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { addWatch, amountInWords, courseDone, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier, planDue } from '@ubos/shared';
+import { studentCourses } from '../courses/course-core';
+import { sendLessonFile } from '../courses/courses.controller';
+import * as tests from '../assessments/assessment-core';
+import { studentBatches } from '../batches/batch-core';
+import { customerMemberships } from '../memberships/memberships.controller';
+import { endMembership } from '../memberships/membership-core';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -21,16 +27,23 @@ import { PayTo } from '../partners/partner-portal.controller';
 import { managersOf } from '../orders/stock';
 import { tenantFeatures } from '../../common/auth-for';
 import { portalPaymentLink } from '../finance/payment-links';
+import { pointsOf } from '../finance/loyalty';
 import { printableCreditNote } from '../finance/credit-notes.controller';
 import { ticketStatusChange } from '../support/tickets.controller';
 import { raiseTicket, slaClock } from '../../common/support-clock';
-import { controller, header, param } from '../../http/router';
+import { controller, header, param, query } from '../../http/router';
 
 const Login = z.object({ identifier: z.string().trim().min(3).max(160) });
 const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), z.object({ token: z.string().min(20).max(100) })]);
 const NewTicket = z.object({ subject: z.string().trim().min(3).max(140), description: z.string().trim().min(3).max(5000), workspaceId: z.string().uuid().optional() });
 const Reply = z.object({ body: z.string().trim().min(1).max(5000) });
 const Progress = z.object({ watchedSeconds: z.number().min(0).max(100_000).optional(), position: z.number().min(0).max(1_000_000).optional(), duration: z.number().min(0).max(1_000_000).optional(), watched: z.boolean().optional() });
+
+/** On a bill paid in parts: what to pay now, when that is less than everything. */
+function partOf(i: { duePaise: number; paidPaise: number; creditedPaise: number; refundedPaise: number; instalments: { dueAt: Date; amountPaise: number }[] }) {
+  const part = planDue(i.instalments, i.paidPaise + i.creditedPaise - i.refundedPaise, new Date());
+  return part && part.amountPaise < i.duePaise ? part.amountPaise : undefined;
+}
 
 const MIN = 60_000;
 type Setting = NonNullable<Awaited<ReturnType<Tx['portalSetting']['findUnique']>>>;
@@ -177,8 +190,19 @@ export class PortalController {
   invoices(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
-      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
-      return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.duePaise) : 0, creditNotes: i.creditNotes }));
+      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { instalments: true, creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
+      return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.duePaise) : 0, partPaise: i.status === 'issued' ? partOf(i) ?? null : null, creditNotes: i.creditNotes }));
+    });
+  }
+
+  /** The customer's loyalty points (8.6); null when the business does not use them. */
+  points(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const s = await tx.loyaltySetting.findFirst({ where: { enabled: true }, select: { earnPer100: true, valuePaise: true, minRedeem: true } });
+      if (!s) return { points: null };
+      const { entries, ...p } = await pointsOf(tx, me.customerId);
+      return { points: { ...s, ...p, entries: entries.slice(0, 20).map(({ note: _n, ...e }) => e) } };
     });
   }
 
@@ -205,14 +229,15 @@ export class PortalController {
   }
 
   /** Opens a Razorpay payment page for what is due (an open link for the same amount is reused). */
-  async pay(org: string, id: string, authz?: string) {
+  async pay(org: string, id: string, body: unknown, authz?: string) {
+    const { part } = parse(z.object({ part: z.boolean().default(false) }), body ?? {});
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
-      const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: 'issued' }, select: { id: true } });
+      const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: 'issued' }, include: { instalments: true } });
       if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
-      return { id: inv.id };
+      return { id: inv.id, part: part ? partOf(inv) : undefined };
     }).then(async (r) => {
-      const link = await portalPaymentLink(this.db, r.id);
+      const link = await portalPaymentLink(this.db, r.id, { part: r.part });
       return { url: link.url, amountPaise: link.amountPaise };
     });
   }
@@ -391,6 +416,8 @@ export class PortalController {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'access');
       const v = await customerVideo(tx, me.customerId, id);
+      // Our own player reports what was really watched, so an uploaded video cannot simply be ticked off.
+      if (input.watched && v.source === 'upload') throw new BadRequestException({ code: 'WATCH_VIDEO', message: 'Watch the video to finish it' });
       const prev = await tx.videoView.findUnique({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } } });
       if (!prev) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the video first' });
       const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : addWatch({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
@@ -398,6 +425,104 @@ export class PortalController {
       if (v.source === 'upload' && !v.durationSec && input.duration && input.duration > 0) await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
       return { percent: next.percent, completed: next.completed };
     });
+  }
+
+  /** The published courses this customer can study now, with every lesson: open, finished, or when it opens. */
+  courses(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'access');
+      return (await studentCourses(tx, me.customerId)).map(({ course: c, lessons, states, steps, accessUntil }) => ({
+        id: c.id, name: c.package.name, about: c.about, accessUntil, ...courseDone(lessons.map((l) => l.id), steps.done),
+        chapters: c.chapters.map((ch) => ({ id: ch.id, title: ch.title, lessons: lessons.filter((l) => l.chapterId === ch.id).map((l) => ({ id: l.id, title: l.title, kind: l.kind, durationSec: l.video?.durationSec ?? null, seen: steps.seen.has(l.id), ...states.get(l.id)! })) })).filter((ch) => ch.lessons.length),
+      }));
+    });
+  }
+
+  /** Opens a lesson: its text, and what to play or show. A video then plays through /videos/<videoId>/play. */
+  lesson(org: string, id: string, lessonId: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      const l = await this.openLesson(tx, me, id, lessonId);
+      if (l.kind !== 'video') await tx.lessonProgress.createMany({ data: { tenantId: l.tenantId, lessonId: l.id, customerId: me.customerId }, skipDuplicates: true });
+      return { id: l.id, title: l.title, kind: l.kind, body: l.body, videoId: l.videoId, fileName: l.fileName, fileType: l.fileType, done: l.done };
+    });
+  }
+
+  /** A text or file lesson is finished when the student says so; a video lesson when the video was watched. */
+  finishLesson(org: string, id: string, lessonId: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      const l = await this.openLesson(tx, me, id, lessonId);
+      if (l.kind === 'video') throw new BadRequestException({ code: 'WATCH_VIDEO', message: 'Watch the video to finish this lesson' });
+      const r = await tx.lessonProgress.updateMany({ where: { lessonId: l.id, customerId: me.customerId, doneAt: null }, data: { doneAt: new Date() } });
+      if (!r.count && !l.done) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the lesson first' });
+      return { done: true };
+    });
+  }
+
+  async lessonFile(org: string, id: string, lessonId: string, res: Response, authz?: string) {
+    const l = await this.signedIn(org, authz, (tx, me) => this.openLesson(tx, me, id, lessonId));
+    if (l.kind !== 'file') throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found' });
+    return sendLessonFile(res, l);
+  }
+
+  private async openLesson(tx: Tx, me: Me, id: string, lessonId: string) {
+    this.need(me, 'access');
+    const [c] = await studentCourses(tx, me.customerId, { id });
+    const l = c?.lessons.find((x) => x.id === lessonId);
+    if (!l) throw new NotFoundException({ code: 'LESSON_NOT_FOUND', message: 'This lesson is not available to you' });
+    const s = c.states.get(l.id)!;
+    if (!s.open) throw new ForbiddenException({ code: 'LESSON_SHUT', message: s.needs ? 'Finish the lesson before this one first' : 'This lesson is not open yet' });
+    return { ...l, done: s.done };
+  }
+
+  // ── Tests and assignments (8.12): the rules live in assessments/assessment-core.ts ──
+  tests(org: string, authz?: string) { return this.studying(org, authz, (tx, id) => tests.studentTests(tx, id)); }
+  startTest(org: string, id: string, authz?: string) { return this.studying(org, authz, (tx, me) => tests.startTry(tx, me, id)); }
+  testPaper(org: string, id: string, authz?: string) { return this.studying(org, authz, (tx, me) => tests.studentPaper(tx, me, id)); }
+  saveAnswer(org: string, id: string, questionId: string, body: unknown, authz?: string) {
+    const input = parse(tests.parseAnswer, body);
+    return this.studying(org, authz, (tx, me) => tests.saveAnswer(tx, me, id, questionId, input));
+  }
+  handIn(org: string, id: string, authz?: string) { return this.studying(org, authz, (tx, me) => tests.handIn(tx, me, id)); }
+  async addTestFile(org: string, id: string, questionId: string, name: string | undefined, req: Request, authz?: string) {
+    await this.studying(org, authz, (tx, me) => { rateLimit(`portal-test-file:${me}`, 30); return tests.canAddFile(tx, me, id, questionId); });
+    const f = await tests.takeFile(req, name);
+    return this.studying(org, authz, (tx, me) => tests.addFile(tx, me, id, questionId, f));
+  }
+  async dropTestFile(org: string, id: string, fileId: string, authz?: string) {
+    await storage.remove(await this.studying(org, authz, (tx, me) => tests.dropFile(tx, me, id, fileId))).catch(() => undefined);
+    return { ok: true };
+  }
+  async testFile(org: string, id: string, fileId: string, res: Response, authz?: string) {
+    return tests.sendFile(res, await this.studying(org, authz, (tx, me) => tests.studentFile(tx, me, id, fileId)));
+  }
+  private studying<T>(org: string, authz: string | undefined, fn: (tx: Tx, customerId: string) => Promise<T>) {
+    return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return fn(tx, me.customerId); });
+  }
+
+  /** The student's own batches: timetable and attendance (8.13). */
+  batches(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return studentBatches(tx, me.customerId); });
+  }
+
+  /** What the customer pays by itself: membership, next payment, and the way out (8.14). */
+  memberships(org: string, authz?: string) {
+    return this.signedIn(org, authz, (tx, me) => customerMemberships(tx, me.customerId));
+  }
+
+  async cancelMembership(org: string, id: string, authz?: string) {
+    const name = await this.signedIn(org, authz, async (tx, me) => {
+      rateLimit(`portal-membership:${me.customerId}`, 5);
+      const m = await tx.membership.findFirst({ where: { id, customerId: me.customerId, startedAt: { not: null } }, select: { id: true } });
+      if (!m) throw new NotFoundException({ code: 'MEMBER_NOT_FOUND', message: 'Membership not found' });
+      return (await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { name: true } })).name;
+    });
+    const m = await endMembership(this.db, id, 'customer', null);
+    await this.db.tenant(async (tx) => {
+      const lead = await tx.lead.findUnique({ where: { id: m.leadId }, select: { ownerId: true } });
+      const plan = await tx.membershipPlan.findUniqueOrThrow({ where: { id: m.planId }, select: { name: true } });
+      await notify(tx, [...new Set([lead?.ownerId, m.createdById].filter(Boolean) as string[])], { type: 'reminder', title: `${name} cancelled: ${plan.name}`, body: 'They cancelled it in the customer portal.', link: `/app/memberships/${id}` });
+    });
+    return { ok: true, paidUntil: m.paidUntil };
   }
 
   /** Contracts sent to this customer (signing itself happens through the emailed link). */
@@ -484,8 +609,9 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.post('logout', { status: 200 }, (req) => c.logout(param(req, 'org'), header(req, 'authorization')));
   r.get('me', {}, (req) => c.me(param(req, 'org'), header(req, 'authorization')));
   r.get('invoices', {}, (req) => c.invoices(param(req, 'org'), header(req, 'authorization')));
+  r.get('points', {}, (req) => c.points(param(req, 'org'), header(req, 'authorization')));
   r.get('invoices/:id', {}, (req) => c.invoice(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
-  r.post('invoices/:id/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.post('invoices/:id/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
   r.get('credit-notes/:id', {}, (req) => c.creditNote(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('receipts', {}, (req) => c.receipts(param(req, 'org'), header(req, 'authorization')));
   r.get('receipts/:id', {}, (req) => c.receipt(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
@@ -501,6 +627,21 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
   r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
+  r.get('courses', {}, (req) => c.courses(param(req, 'org'), header(req, 'authorization')));
+  r.get('courses/:id/lessons/:lessonId', {}, (req) => c.lesson(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), header(req, 'authorization')));
+  r.post('courses/:id/lessons/:lessonId/done', { status: 200 }, (req) => c.finishLesson(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), header(req, 'authorization')));
+  r.get('courses/:id/lessons/:lessonId/file', {}, (req, res) => c.lessonFile(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), res, header(req, 'authorization')));
+  r.get('tests', {}, (req) => c.tests(param(req, 'org'), header(req, 'authorization')));
+  r.post('tests/:id/start', { status: 200 }, (req) => c.startTest(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.get('tries/:id', {}, (req) => c.testPaper(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.put('tries/:id/answers/:questionId', {}, (req) => c.saveAnswer(param(req, 'org'), param(req, 'id'), param(req, 'questionId'), req.body, header(req, 'authorization')));
+  r.post('tries/:id/hand-in', { status: 200 }, (req) => c.handIn(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.post('tries/:id/answers/:questionId/files', {}, (req) => c.addTestFile(param(req, 'org'), param(req, 'id'), param(req, 'questionId'), query(req, 'name'), req, header(req, 'authorization')));
+  r.delete('tries/:id/files/:fileId', {}, (req) => c.dropTestFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), header(req, 'authorization')));
+  r.get('tries/:id/files/:fileId', {}, (req, res) => c.testFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), res, header(req, 'authorization')));
+  r.get('batches', {}, (req) => c.batches(param(req, 'org'), header(req, 'authorization')));
+  r.get('memberships', {}, (req) => c.memberships(param(req, 'org'), header(req, 'authorization')));
+  r.post('memberships/:id/cancel', { status: 200 }, (req) => c.cancelMembership(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts/:id', {}, (req) => c.contract(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('documents', {}, (req) => c.documents(param(req, 'org'), header(req, 'authorization')));

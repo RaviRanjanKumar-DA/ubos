@@ -1,0 +1,21 @@
+/** Hindi texts of loyalty points (8.6). */
+export const hiLoyalty: Record<string, string> = {
+  'Loyalty points': 'लॉयल्टी पॉइंट', 'Customers earn points when they pay and use them on their next invoice.': 'ग्राहक पैसे देने पर पॉइंट पाते हैं और अगले बिल में इस्तेमाल करते हैं।',
+  'On': 'चालू', 'Off': 'बंद', 'Rules': 'नियम', 'Rules saved.': 'नियम सेव हो गए।', 'Save rules': 'नियम सेव करें', 'Switch off': 'बंद करें', 'Switch on loyalty points': 'लॉयल्टी पॉइंट चालू करें',
+  'Loyalty points are on. Every payment from now on earns points.': 'लॉयल्टी पॉइंट चालू हैं। अब से हर पेमेंट पर पॉइंट मिलेंगे।', 'Loyalty points are off. Points already given are kept.': 'लॉयल्टी पॉइंट बंद हैं। दिए हुए पॉइंट बने रहेंगे।',
+  'Points for every ₹100 received': 'हर ₹100 मिलने पर पॉइंट', 'One point is worth ₹': 'एक पॉइंट की क़ीमत ₹', 'Fewest points used at once': 'एक बार में कम से कम पॉइंट', 'Most of one invoice paid by points, %': 'एक बिल का कितना % तक पॉइंट से',
+  'Points expire after, months': 'पॉइंट कितने महीने चलेंगे', 'Leave empty if points never expire.': 'कभी ख़त्म न हों तो खाली छोड़ें।',
+  'A customer who pays ₹10,000 gets {points} points, worth {worth} next time.': '₹10,000 देने वाले ग्राहक को {points} पॉइंट मिलेंगे, यानी अगली बार {worth} की छूट।',
+  'Points customers hold': 'ग्राहकों के पास पॉइंट', 'worth {worth}': '{worth} के बराबर', 'Given in 30 days': '30 दिन में दिए', 'Used in 30 days': '30 दिन में इस्तेमाल हुए',
+  '{earn} points for every ₹100 received. One point is worth {worth}. Only an organization admin can change this.': 'हर ₹100 पर {earn} पॉइंट। एक पॉइंट {worth} के बराबर। इसे सिर्फ़ organization admin बदल सकते हैं।',
+  'Customers with points': 'पॉइंट वाले ग्राहक', 'Name, ID or mobile': 'नाम, ID या मोबाइल', 'No one has points yet.': 'अभी किसी के पास पॉइंट नहीं हैं।', 'Points': 'पॉइंट', 'Worth': 'क़ीमत', 'Customer': 'ग्राहक',
+  'Earned on a payment': 'पेमेंट पर मिले', 'Used on an invoice': 'बिल में इस्तेमाल हुए', 'Given back': 'वापस मिले', 'Taken back, payment cancelled': 'पेमेंट रद्द हुआ, वापस लिए', 'Taken back, money refunded': 'पैसे वापस हुए, वापस लिए', 'Changed by the team': 'टीम ने बदले',
+  '{n} expired on {day}': '{n} की तारीख़ {day} को निकल गई', '{n} left, use by {day}': '{n} बचे, {day} तक इस्तेमाल करें', '{n} expire soon, the first on {day}': '{n} जल्दी ख़त्म होंगे, पहले {day} को',
+  'Add or take away': 'जोड़ें या घटाएँ', 'Reason': 'कारण', 'Add points': 'पॉइंट जोड़ें', 'Take away points': 'पॉइंट घटाएँ',
+  '{n} points used: {value} less to pay (credit note {number}).': '{n} पॉइंट इस्तेमाल हुए: {value} कम देने हैं (credit note {number})।',
+  'The customer has {n} points, worth {worth}.': 'ग्राहक के पास {n} पॉइंट हैं, {worth} के बराबर।', 'Points to use': 'कितने पॉइंट इस्तेमाल करें', 'At most {n} on this invoice': 'इस बिल में ज़्यादा से ज़्यादा {n}',
+  'At most {n}, in steps of {step}': 'ज़्यादा से ज़्यादा {n}, {step} के गुणे में', 'Take {value} off': '{value} कम करें', 'Use points': 'पॉइंट इस्तेमाल करें',
+  'Points cannot be used here now: at least {min} at once, at most {pct}% of an invoice, and only on what is still due.': 'यहाँ अभी पॉइंट नहीं लगेंगे: एक बार में कम से कम {min}, बिल का ज़्यादा से ज़्यादा {pct}%, और सिर्फ़ बाकी रकम पर।',
+  'This makes a credit note without GST. Cancel that note to give the points back.': 'इससे बिना GST का credit note बनता है। पॉइंट लौटाने हों तो वह note रद्द करें।',
+  '{n} loyalty points': '{n} लॉयल्टी पॉइंट', 'You get {n} points for every ₹100 you pay. Ask us to use them on your next invoice, from {min} points.': 'हर ₹100 देने पर {n} पॉइंट मिलते हैं। अगले बिल में इस्तेमाल करने के लिए हमें कहें, कम से कम {min} पॉइंट।',
+};

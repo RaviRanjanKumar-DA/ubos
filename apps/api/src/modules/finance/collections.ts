@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
-import { ageBucket, AGE_BUCKETS, daysPastDue, nextInstalmentDue, reminderStageFor } from '@ubos/shared';
+import { ageBucket, AGE_BUCKETS, daysPastDue, nextInstalmentDue, planDue, reminderStageFor } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
@@ -8,6 +8,7 @@ import { parse } from '../../common/errors';
 import { istDate, istText } from '../../common/ist';
 import { activity } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
+import { holdOrderAccess, orderLinkFor } from '../checkout/order-access';
 import { scopeFilter } from '../../common/scope';
 import { Mailer } from '../../auth/mailer';
 import { controller, param } from '../../http/router';
@@ -23,18 +24,23 @@ const IST_TIME = 'Asia/Kolkata';
 export async function refreshInvoiceDue(tx: Tx, invoiceId: string) {
   const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, paidPaise: true, creditedPaise: true, refundedPaise: true } });
   const plan = await tx.invoiceInstalment.findMany({ where: { invoiceId } });
-  if (!plan.length) return;
   const next = nextInstalmentDue(plan, inv.paidPaise + inv.creditedPaise - inv.refundedPaise);
+  await holdOrderAccess(tx, invoiceId, next);
+  if (!plan.length) return;
   if (next && next.getTime() !== inv.dueAt?.getTime()) await tx.invoice.update({ where: { id: invoiceId }, data: { dueAt: next, reminderStage: 0 } });
 }
 
-async function reminderEmail(tx: Tx, inv: { id: string; number: string | null; duePaise: number; dueAt: Date | null; customerId: string; workspaceId: string }, org: string) {
+async function reminderEmail(tx: Tx, inv: { id: string; number: string | null; duePaise: number; paidPaise: number; creditedPaise: number; refundedPaise: number; dueAt: Date | null; customerId: string; workspaceId: string }, org: string) {
   const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { name: true, email: true, emailOptOut: true } });
   if (!c.email || c.emailOptOut) return null;
   const link = await tx.paymentLink.findFirst({ where: { invoiceId: inv.id, status: 'created' }, select: { url: true } });
-  const due = inv.duePaise;
+  // Paid in parts: only the part whose day has come (or comes next), not the whole bill.
+  const plan = await tx.invoiceInstalment.findMany({ where: { invoiceId: inv.id } });
+  const part = planDue(plan, inv.paidPaise + inv.creditedPaise - inv.refundedPaise, new Date());
+  const due = Math.min(inv.duePaise, part?.amountPaise ?? inv.duePaise);
+  const order = await orderLinkFor(tx, inv.id);
   const when = inv.dueAt ? inv.dueAt.toLocaleDateString('en-IN', { timeZone: IST_TIME, day: 'numeric', month: 'short', year: 'numeric' }) : null;
-  return { to: c.email, subject: `Payment reminder: invoice ${inv.number}`, text: [`Hello ${c.name},`, '', `This is a reminder that ${money(due)} is due on invoice ${inv.number}${when ? `, due ${when}` : ''}.`, link ? `You can pay here: ${link.url}` : '', '', `Thank you,`, org].filter((x, i, a) => x || a[i - 1]).join('\n') };
+  return { to: c.email, subject: `Payment reminder: invoice ${inv.number}`, text: [`Hello ${c.name},`, '', `This is a reminder that ${money(due)} is due on invoice ${inv.number}${when ? `, due ${when}` : ''}.`, order || link ? `You can pay here: ${order ?? link!.url}` : '', '', `Thank you,`, org].filter((x, i, a) => x || a[i - 1]).join('\n') };
 }
 
 export class CollectionsReminders {
@@ -61,8 +67,9 @@ export class CollectionsReminders {
         const due = inv.duePaise;
         await notify(tx, ids, { type: 'reminder', title: days > 0 ? `Invoice ${inv.number} is ${days} ${days === 1 ? 'day' : 'days'} overdue` : days === 0 ? `Invoice ${inv.number} is due today` : `Invoice ${inv.number} is due in ${-days} days`, body: `${inv.customerName}: ${money(due)} due`, link: `/app/invoices/${inv.id}` });
         const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { autoRemind: true, legalName: true } });
-        if (!profile?.autoRemind) return null;
-        const m = await reminderEmail(tx, inv, profile.legalName || tenantName);
+        // Whoever chose to pay in parts on a checkout page (8.15) is always reminded.
+        if (!profile?.autoRemind && !(await orderLinkFor(tx, inv.id))) return null;
+        const m = await reminderEmail(tx, inv, profile?.legalName || tenantName);
         if (m && lead) await tx.leadActivity.create({ data: activity(lead, null, { type: 'message', remark: `Payment reminder emailed for invoice ${inv.number}`, data: { invoiceId: inv.id, channel: 'email' } }) });
         return m;
       });

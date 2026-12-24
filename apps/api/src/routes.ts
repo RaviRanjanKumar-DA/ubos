@@ -40,8 +40,13 @@ import { DataToolsRoutes } from './modules/data-tools.controller';
 import { DealsRoutes } from './modules/deals.controller';
 import { DeveloperRoutes } from './modules/developer.controller';
 import { CertificatesRoutes, PublicCertificatesRoutes } from './modules/certificates/certificates.controller';
+import { BatchesRoutes } from './modules/batches/batches.controller';
+import { MembershipsRoutes, PublicMembershipsRoutes } from './modules/memberships/memberships.controller';
+import { CheckoutPagesRoutes, PublicCheckoutPagesRoutes } from './modules/checkout/checkout.controller';
 import { EventsRoutes, PublicEventsRoutes } from './modules/events/events.controller';
 import { RecordingsRoutes } from './modules/recordings/recordings.controller';
+import { CoursesRoutes } from './modules/courses/courses.controller';
+import { AssessmentsRoutes } from './modules/assessments/assessments.controller';
 import { VideoStreamRoutes, VideosRoutes } from './modules/events/videos.controller';
 import { FieldRoutes } from './modules/field/field.controller';
 import { AccountingRoutes } from './modules/finance/accounting/accounting.controller';
@@ -49,6 +54,7 @@ import { CollectionsRoutes } from './modules/finance/collections';
 import { CurrencyRoutes } from './modules/finance/currency.controller';
 import { ExpensesRoutes } from './modules/finance/expenses.controller';
 import { CreditNotesRoutes } from './modules/finance/credit-notes.controller';
+import { LoyaltyRoutes } from './modules/finance/loyalty.controller';
 import { InvoicesRoutes } from './modules/finance/invoices.controller';
 import { PaymentLinksRoutes } from './modules/finance/payment-links';
 import { GridRoutes } from './modules/grid.controller';
@@ -95,7 +101,14 @@ import { SalesRoutes } from './modules/sales.controller';
 import { IncentivesRoutes } from './modules/sales/incentives.controller';
 import { SandboxRoutes } from './modules/sandbox.controller';
 import { SecurityRoutes } from './modules/security.controller';
+import { PublicSiteRoutes, WebsiteRoutes } from './modules/website/website.controller';
+import { PlatformSiteDomainsRoutes } from './platform/site-domains.controller';
 import { BusinessRoutes } from './modules/business/business.controller';
+import { ServicesRoutes } from './modules/business/services.controller';
+import { SetupPartnerRoutes } from './modules/business/setup-partner.controller';
+import { SetupPartnersAdminRoutes } from './platform/setup-partners.controller';
+import { BrandKitRoutes } from './modules/brand/brand-kit.controller';
+import { ReadySetupRoutes } from './modules/ready-setup.controller';
 import { SetupGuideRoutes } from './modules/setup-guide.controller';
 import { PublicHelpRoutes } from './modules/support/help-centre.controller';
 import { KbRoutes } from './modules/support/kb.controller';
@@ -154,7 +167,7 @@ export const expressRoutes = [
   CollectionsRoutes,
   PaymentLinksRoutes,
   InvoicesRoutes,
-  CreditNotesRoutes,
+  CreditNotesRoutes, LoyaltyRoutes,
   ChatbotRoutes,
   PublicChatRoutes,
   ScheduledMessagesRoutes,
@@ -180,6 +193,7 @@ export const expressRoutes = [
   CustomersRoutes,
   LeadImportRoutes,
   SetupGuideRoutes,
+  ReadySetupRoutes,
   AnalyticsRoutes,
   LabelsScriptsRoutes,
   ViewsTasksRoutes,
@@ -200,6 +214,13 @@ export const expressRoutes = [
   FieldRoutes,
   VideosRoutes,
   RecordingsRoutes,
+  CoursesRoutes,
+  AssessmentsRoutes,
+  BatchesRoutes,
+  MembershipsRoutes,
+  PublicMembershipsRoutes,
+  CheckoutPagesRoutes,
+  PublicCheckoutPagesRoutes,
   CertificatesRoutes,
   VideoStreamRoutes,
   ContractsRoutes,
@@ -241,7 +262,14 @@ export const expressRoutes = [
   PayrollRoutes,
   MyPayslipsRoutes,
   IncentivesRoutes,
+  ServicesRoutes,
+  SetupPartnerRoutes,
+  SetupPartnersAdminRoutes,
   BusinessRoutes,
+  BrandKitRoutes,
+  WebsiteRoutes,
+  PublicSiteRoutes,
+  PlatformSiteDomainsRoutes,
   ComplianceRoutes,
   MyComplianceRoutes,
   SecurityCentreRoutes,

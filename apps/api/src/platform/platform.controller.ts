@@ -212,7 +212,7 @@ export class PlatformController {
           name: input.name, slug, industry: input.industry, planCode: input.planCode,
           admin: { name: input.adminName, email: input.adminEmail, password: input.adminPassword },
           workspaces: input.workspaces.map((w) => (typeof w === 'string' ? { name: w } : w)),
-          actor: { type: 'platform_user', id: ctx().platformUserId },
+          actor: { type: 'platform_user', id: ctx().platformUserId }, readySetup: true,
         }),
       );
       return { id: r.tenant.id, slug: r.tenant.slug, status: r.tenant.status, workspaces: r.workspaces.map((w) => w.name) };

@@ -18,6 +18,7 @@ export const NAV: NavGroup[] = [
     { href: '/app/goals', label: 'Goals', icon: 'flag', perm: 'dashboard.view' },
     { href: '/app/chat', label: 'Team chat', icon: 'forum', perm: '' },
     { href: '/app/business-setup', label: 'Start a business', icon: 'flag', perm: 'business.view' },
+    { href: '/app/brand-kit', label: 'Brand kit', icon: 'star', perm: 'business.view' },
     { href: '/app/calendar', label: 'Calendar & Tasks', icon: 'calendar', perm: 'crm.lead.view', feature: 'module.crm' },
   ] },
   { id: 'sales', title: 'Leads & Sales', feature: 'module.crm', items: [
@@ -49,6 +50,7 @@ export const NAV: NavGroup[] = [
   ] },
   { id: 'marketing', title: 'Marketing', feature: 'module.marketing', items: [
     { href: '/app/email-campaigns', label: 'Email campaigns', icon: 'megaphone', perm: 'marketing.manage' },
+    { href: '/app/website', label: 'Website', icon: 'dashboard', perm: 'marketing.manage' },
     { href: '/app/landing-pages', label: 'Landing pages', icon: 'form', perm: 'marketing.manage' },
     { href: '/app/tracking', label: 'Website visitors', icon: 'trend', perm: 'marketing.manage' },
     { href: '/app/roi', label: 'Source ROI', icon: 'finance', perm: 'marketing.manage' },
@@ -61,6 +63,9 @@ export const NAV: NavGroup[] = [
   ] },
   { id: 'finance', title: 'Accounts & Finance', feature: 'module.finance', items: [
     { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
+    { href: '/app/loyalty', label: 'Loyalty points', icon: 'star', perm: 'finance.invoice.view' },
+    { href: '/app/memberships', label: 'Memberships', icon: 'star', perm: 'finance.invoice.view', feature: 'svc.invoices' },
+    { href: '/app/checkout', label: 'Checkout & coupons', icon: 'tag', perm: 'finance.invoice.view', feature: 'svc.invoices' },
     { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
     { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },
     { href: '/app/pnl', label: 'Profit & loss', icon: 'trend', perm: 'finance.pnl.view' },
@@ -83,7 +88,10 @@ export const NAV: NavGroup[] = [
   { id: 'field', title: 'Field, events & partners', items: [
     { href: '/app/field', label: 'Field visits', icon: 'pin', perm: 'field.work', feature: 'module.field' },
     { href: '/app/events', label: 'Events & workshops', icon: 'calendar', perm: 'events.checkin', feature: 'module.events' },
+    { href: '/app/courses', label: 'Courses', icon: 'list', perm: 'events.manage', feature: 'module.events' },
     { href: '/app/videos', label: 'Class videos', icon: 'play', perm: 'events.manage', feature: 'module.events' },
+    { href: '/app/tests', label: 'Tests & assignments', icon: 'check', perm: 'events.manage', feature: 'module.events' },
+    { href: '/app/batches', label: 'Batches & attendance', icon: 'checklist', perm: 'events.checkin', feature: 'module.events' },
     { href: '/app/certificates', label: 'Certificates', icon: 'star', perm: 'events.manage', feature: 'module.events' },
     { href: '/app/partners', label: 'Partners & dealers', icon: 'share', perm: 'partner.view', feature: 'module.partners' },
   ] },
@@ -141,4 +149,26 @@ export function navPageOf(link: string): string | null {
 export function navClosed(features: Iterable<string>, can: (perm: string) => boolean): string[] {
   const open = new Set(navFor(NAV, features, can).flatMap((g) => g.items.filter(isNavLink).map((i) => i.href)));
   return PAGES.filter((h) => !open.has(h));
+}
+
+// ── A shorter menu per business line (8.10). Only the menu: rights and links stay as they are. ──
+/** Pages that fit some businesses and not others. Everything else always stays in the menu. */
+export const BUSINESS_PAGES = [
+  '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/incentives', '/app/my-incentives',
+  '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
+  '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
+];
+/** Pages that can never be put away: without them a person could not find the way back. */
+export const MENU_ALWAYS = ['/app/dashboard', '/app/leads', '/app/setup', '/app/workspaces', '/app/billing', '/app/users', '/app/roles'];
+/** Keeps only real menu pages that may be put away. */
+export const cleanHidden = (hrefs: string[]) => [...new Set(hrefs)].filter((h) => PAGES.includes(h) && !MENU_ALWAYS.includes(h));
+/** With "All business lines" open, a page is put away only when every line puts it away. */
+export function hiddenFor(lines: { id: string; menuHidden?: string[] }[], current: string | null): string[] {
+  const now = current ? lines.filter((l) => l.id === current) : lines;
+  return now.length ? (now[0].menuHidden ?? []).filter((h) => now.every((l) => l.menuHidden?.includes(h))) : [];
+}
+/** The menu without the pages put away (the open page always stays), and how many were left out. */
+export function shorterNav(nav: NavGroup[], hidden: string[], active?: string): { nav: NavGroup[]; left: number } {
+  const away = (i: NavLink | NavSoon) => isNavLink(i) && i.href !== active && hidden.includes(i.href);
+  return { nav: nav.map((g) => ({ ...g, items: g.items.filter((i) => !away(i)) })).filter((g) => g.items.length), left: nav.reduce((n, g) => n + g.items.filter(away).length, 0) };
 }

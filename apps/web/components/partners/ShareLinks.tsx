@@ -5,7 +5,7 @@ import { inr } from '@/lib/money';
 import { Badge, Button, Field, Input, Message } from '@/components/ui';
 
 export type Sharing = { on: false } | { on: true; linkDays: number; visits: number; payTo: string | null; links: { type: string; title: string; url: string; pricePaise: number | null; startsAt: string | null }[] };
-const TYPE: Record<string, string> = { event: 'Event', page: 'Page', form: 'Enquiry form', gallery: 'Products' };
+const TYPE: Record<string, string> = { event: 'Event', page: 'Page', form: 'Enquiry form', gallery: 'Products', checkout: 'Checkout page' };
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
 
 /** A partner's or affiliate's own links, ready to copy or send on WhatsApp, and where they want to be paid (8.5). */

@@ -8,7 +8,7 @@ import { notify } from '../../common/notify';
 import { publicFetch } from '../../common/ssrf';
 import { storage } from '../../common/storage';
 import type { IntegrationConfig } from '../integration-runtime';
-import { readSource, sealSource, videoKey, zoomConfig, type RecordingRow, type Source } from './recording-core';
+import { addAsLesson, readSource, sealSource, videoKey, zoomConfig, type RecordingRow, type Source } from './recording-core';
 import { meetingFiles, zoomFileUrl, ZoomError } from './zoom';
 
 const PIECE = 4 * 1024 * 1024;
@@ -156,6 +156,7 @@ export class RecordingCopier {
         id: row.videoId!, tenantId: row.tenantId, workspaceId: row.workspaceId!, packageId: row.packageId!, eventId: row.eventId, title: row.title, source: 'upload', uploadStatus: status,
         fileKey: key, fileBytes: bytes, fileTotal: bytes, mimeType: 'video/mp4', durationSec: row.durationSec || null, position: (last._max.position ?? -1) + 1, createdById: row.ownerId,
       } });
+      if (!row.review) await addAsLesson(tx, { id: row.videoId!, packageId: row.packageId!, title: row.title });
       const course = await tx.package.findUniqueOrThrow({ where: { id: row.packageId! }, select: { name: true } });
       await this.db.audit(tx, { workspaceId: row.workspaceId, entity: 'class_video', entityId: row.videoId!, action: 'class_video.recorded', newValue: { title: row.title, course: course.name, bytes, review: row.review } });
       if (row.ownerId) await notify(tx, [row.ownerId], { type: 'assignment', title: row.review ? `Check a class recording: ${row.title}` : `Class recording added: ${row.title}`, body: row.review ? `Students of ${course.name} see it after you approve it.` : `Students of ${course.name} can watch it now.`, link: '/app/videos?tab=recordings' });

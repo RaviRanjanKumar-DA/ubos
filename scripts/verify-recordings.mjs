@@ -187,7 +187,7 @@ try {
   check('a recording waiting for a check plays for staff', revVid?.uploadStatus === 'review' && staffSrc.status === 206, [revVid, staffSrc.status]);
   // A student of the course, in the customer portal
   const email = `student.${stamp}@example.com`;
-  const lead = (await call('/api/v1/leads', { ...A, method: 'POST', body: { name: 'Riya Student', mobile: `97${String(stamp).slice(-8)}`, email, source: 'walk_in' } })).body;
+  const lead = (await call('/api/v1/leads', { ...A, method: 'POST', body: { name: 'Riya Student', mobile: `97${String(stamp).slice(-8)}`, email, customFields: { property_type: 'Home' } } })).body;
   const customerId = (await call(`/api/v1/leads/${lead.id ?? lead.lead?.id}`, A)).body.customerId;
   await call('/api/v1/portal/settings', { token: admin, method: 'PUT', body: { isEnabled: true, title: 'Desk', welcome: null, brandColor: '#0A7F5C', supportEmail: null, supportPhone: null, showInvoices: true, showTickets: true, showAccess: true, showDocuments: true, smsTemplateId: null, ticketWorkspaceId: VASTU } });
   await call('/api/v1/access', { ...M, method: 'POST', body: { customerId, packageId: course.id } });
@@ -195,7 +195,6 @@ try {
   const l = await P('/login', { method: 'POST', body: { identifier: email } });
   const code = (await until(async () => ((await (await fetch(`${MAILPIT}/api/v1/messages`)).json()).messages ?? []).find((m) => m.To?.some((x) => x.Address === email))))?.Subject?.match(/\d{6}/)?.[0];
   const student = { token: (await P('/verify', { method: 'POST', body: { challenge: l.body.challenge, code } })).body.token };
-  if (!student.token) console.log('portal sign-in', lead, customerId, l.body, code);
   const sees = async () => ((await P('/videos', student)).body[0]?.videos ?? []).map((v) => v.id);
   const studentPlay = await P(`/videos/${rev.videoId}/play`, { ...student, method: 'POST' });
   const first = await sees();
@@ -215,6 +214,19 @@ try {
   await act(rev2.id, 'assign', { packageId: course.id, review: false });
   const back = await until(async () => { const r = (await list()).rows.find((x) => x.id === rev2.id); return r?.status === 'ready' ? r : null; });
   check('it can still be put back: Zoom is asked for it again with a new token', !!back && back.videoId !== rev2.videoId, [back, tokenCalls]);
+
+  // ── A course with chapters ──
+  const built = (await call('/api/v1/courses', { ...M, method: 'POST', body: { packageId: course.id, withVideos: false } })).body;
+  await done(meeting(num(2), 'Chapter one', [[-600, 30, small]], 'fresh-token'), 'fresh-token');
+  const r3 = await until(async () => { const r = await row('Chapter one'); return r?.status === 'review' ? r : null; });
+  const chapters = async () => (await call(`/api/v1/courses/${built.id}`, M)).body.chapters;
+  const waiting = JSON.stringify(await chapters());
+  await act(r3.id, 'publish', { title: 'First live lesson' });
+  const made = (await chapters()).at(-1);
+  await call(`/api/v1/courses/${built.id}/chapters/${made.id}`, { ...M, method: 'PATCH', body: { title: 'Doubt classes' } });
+  await done(meeting(num(1), 'Chapter two', [[-60, 30, small]], 'fresh-token'), 'fresh-token');
+  const lastCh = await until(async () => { const c = (await chapters()).at(-1); return c.lessons.length === 2 ? c : null; });
+  check('in a course with chapters the recording becomes a lesson, only after the check, and later ones follow into the same chapter', !waiting.includes('First live lesson') && made.lessons.length === 1 && made.title === 'Live classes' && made.lessons[0].title === 'First live lesson' && lastCh?.title === 'Doubt classes', [made, lastCh]);
 
   // ── Meetings without a course ──
   const secret = meeting(num(3), `Salary talk ${stamp}`, [[-50, 30, small]]);
@@ -250,7 +262,7 @@ try {
   accountAllowed = false;
   const sync = await call('/api/v1/recordings/sync', { ...M, method: 'POST' });
   const missed = await until(async () => { const r = await row('Missed class'); return r?.status === 'review' ? r : null; });
-  check('looking on Zoom finds the class whose message never came, and nothing twice', sync.body.matched === 1 && sync.body.unmatched === 0 && !!missed && (await videos(course.id)).filter((v) => v.title.includes('Lo Shu Grid')).length === 2, [sync.body, missed]);
+  check('looking on Zoom finds the class whose message never came, and nothing twice', sync.body.matched === 1 && sync.body.unmatched === 0 && !!missed && (await videos(course.id)).filter((v) => v.title.includes('Lo Shu Grid')).length === 3, [sync.body, missed]);
 
   // ── Changing and stopping ──
   await call(`/api/v1/recordings/rooms/${room.body.id}`, { ...M, method: 'PATCH', body: { name: `New name ${stamp}` } });

@@ -67,7 +67,7 @@ export class WorkspaceSettingsController {
       const counts = await tx.lead.groupBy({ by: ['stageId'], _count: true, where: { workspaceId: id } });
       const perStage = new Map(counts.map((c) => [c.stageId, c._count]));
       return {
-        id: ws.id, name: ws.name, template: ws.template, isArchived: ws.isArchived,
+        id: ws.id, name: ws.name, template: ws.template, menuHidden: ws.menuHidden, isArchived: ws.isArchived,
         canManage: this.canManage(id),
         pipelines: ws.pipelines.map((p) => ({
           id: p.id, name: p.name,

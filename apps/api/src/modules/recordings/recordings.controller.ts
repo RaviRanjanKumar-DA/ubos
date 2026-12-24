@@ -8,7 +8,7 @@ import { DbService } from '../../common/db.service';
 import { parse, parsePatch } from '../../common/errors';
 import { storage } from '../../common/storage';
 import { rateLimit } from '../integration-runtime';
-import { courseOf, noteMeeting, videoKey, zoomConfig, type RecordingRow } from './recording-core';
+import { addAsLesson, courseOf, noteMeeting, videoKey, zoomConfig, type RecordingRow } from './recording-core';
 import { recentMeetings } from './zoom';
 
 const MANAGE = 'events.manage';
@@ -122,6 +122,7 @@ export class RecordingsController {
       const done = await tx.classRecording.updateMany({ where: { id, status: 'review' }, data: { status: 'ready', ...(input.title ? { title: input.title } : {}) } });
       if (!done.count) throw this.wrong('This recording is not waiting for a check');
       await tx.classVideo.updateMany({ where: { id: r.videoId!, uploadStatus: 'review' }, data: { uploadStatus: 'ready', ...(input.title ? { title: input.title } : {}) } });
+      await addAsLesson(tx, { id: r.videoId!, packageId: r.packageId!, title: input.title ?? r.title });
       await this.db.audit(tx, { workspaceId: r.workspaceId, entity: 'class_video', entityId: r.videoId!, action: 'class_video.approved', newValue: { title: input.title ?? r.title } });
       return { ok: true };
     });

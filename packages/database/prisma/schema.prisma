@@ -247,6 +247,7 @@ model Workspace {
   valueFieldKey       String? // a number / amount lead field holding the deal value (for pipeline value and forecasts)
   quoteMaxDiscountPct Int               @default(10) // a quote with more discount than this needs approval
   quoteTerms          String? // default terms printed on quotes
+  menuHidden          String[]          @default([]) // menu pages this business line puts away (8.10); they still open by link and search
   pipelines           Pipeline[]
   leads               Lead[]
   packages            Package[]
@@ -511,6 +512,7 @@ model Customer {
   mergedIntoId     String? // set when this record was merged into another customer
   mergedAt         DateTime?
   leads            Lead[]
+  loyalty          LoyaltyEntry[]
   packages         CustomerPackage[]
   accessGrants     CustomerAccess[]
   createdAt        DateTime          @default(now())
@@ -693,6 +695,8 @@ model Package {
   accessGrants    CustomerAccess[]
   videos          ClassVideo[]
   recordingRooms  RecordingRoom[]
+  course          Course?
+  assessments     Assessment[]
   accessKind      String            @default("none") // none | course | software | service
   validityDays    Int?
   renewBeforeDays Int               @default(30)
@@ -707,6 +711,10 @@ model Package {
   trackStock      Boolean           @default(false) // stock is counted per location (6.11)
   reorderLevel    Int? // alert when what can be promised falls to this
   priceItems      PriceListItem[]
+  batches         Batch[]
+  memberPlans     MembershipPlan[]
+  checkoutPages   CheckoutPage[]    @relation("CheckoutProduct")
+  checkoutOffers  CheckoutPage[]    @relation("CheckoutOffer")
 }
 
 // A price list of a business line (e.g. "Standard", "Festive offer"); prices fall back to the product MRP.
@@ -3611,6 +3619,7 @@ model ClassVideo {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @default(now()) @updatedAt
   views        VideoView[]
+  lessons      CourseLesson[]
 
   @@index([tenantId, packageId])
 }
@@ -5465,4 +5474,800 @@ model BusinessFiling {
   createdAt DateTime @default(now())
 
   @@unique([tenantId, key])
+}
+
+// ═════════════════════════ Setup partners (8.7) ═════════════════════════
+// Partners, their sign-ins and offers belong to the platform: the tenant role cannot read them.
+
+model SetupPartner {
+  id            String   @id @default(uuid())
+  kind          String // firm | ca | cs | cma
+  name          String
+  contactName   String?
+  email         String   @unique
+  mobile        String?
+  city          String?
+  membershipNo  String?
+  payTo         String? // how the customer pays the partner's fee
+  commissionPct Int      @default(0) // firms only
+  status        String   @default("active") // active | paused
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
+
+model SetupPartnerLogin {
+  id        String    @id @default(uuid())
+  partnerId String
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?
+  createdAt DateTime  @default(now())
+
+  @@index([partnerId])
+}
+
+model SetupPartnerSession {
+  id        String    @id @default(uuid())
+  partnerId String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  @@index([partnerId])
+}
+
+model SetupOffer {
+  id          String   @id @default(uuid())
+  partnerId   String
+  stepKey     String // @ubos/shared SERVICE_KEYS
+  title       String
+  details     String?
+  papers      String? // what the customer keeps ready
+  feePaise    Int // the partner's fee, paid to the partner
+  chargePaise Int // UBOS service charge before GST, paid to UBOS
+  days        Int
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([partnerId])
+}
+
+model ServiceRequest {
+  id                String           @id @default(uuid())
+  tenantId          String
+  number            String           @unique
+  offerId           String
+  partnerId         String
+  partnerKind       String
+  partnerName       String
+  stepKey           String
+  title             String
+  feePaise          Int
+  chargePaise       Int
+  gstPaise          Int
+  commissionPaise   Int              @default(0)
+  orderId           String?          @unique // TenantOrder for the service charge
+  status            String // @ubos/shared SERVICE_STATUS
+  contactName       String
+  contactEmail      String
+  contactMobile     String?
+  note              String?
+  reference         String? // acknowledgement or registration number from the partner
+  createdById       String
+  createdAt         DateTime         @default(now())
+  partnerToldAt     DateTime?
+  startedAt         DateTime?
+  doneAt            DateTime?
+  closedAt          DateTime? // cancelled or declined
+  closedNote        String?
+  feePaidAt         DateTime?
+  feePaidBy         String? // customer | partner
+  commissionPaidAt  DateTime?
+  commissionPaidRef String?
+  refundedAt        DateTime?
+  refundRef         String?
+  messages          ServiceMessage[]
+  papers            ServicePaper[]
+
+  @@index([tenantId, createdAt])
+  @@index([partnerId, status])
+}
+
+model ServiceMessage {
+  id        String         @id @default(uuid())
+  tenantId  String
+  requestId String
+  request   ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  by        String // customer | partner
+  author    String
+  body      String
+  createdAt DateTime       @default(now())
+
+  @@index([tenantId, requestId, createdAt])
+}
+
+// A paper shared from the locker (documentId) or sent by the partner (its own file).
+model ServicePaper {
+  id         String         @id @default(uuid())
+  tenantId   String
+  requestId  String
+  request    ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  by         String // customer | partner
+  title      String
+  documentId String?
+  fileKey    String?
+  fileName   String?
+  mimeType   String?
+  sizeBytes  Int?
+  sha256     String?
+  savedAt    DateTime? // the customer saved the partner's file in the locker
+  createdAt  DateTime       @default(now())
+
+  @@unique([requestId, documentId])
+  @@index([tenantId, requestId])
+}
+
+// Loyalty points (8.6). One row of rules per organization; nothing is given until it is switched on.
+model LoyaltySetting {
+  tenantId     String    @id
+  enabled      Boolean   @default(false)
+  startedAt    DateTime? // payments received before this day earn nothing
+  earnPer100   Int       @default(1)
+  valuePaise   Int       @default(100)
+  minRedeem    Int       @default(50)
+  maxPct       Int       @default(20)
+  expiryMonths Int? // empty = points never expire
+  updatedById  String?
+  updatedAt    DateTime  @default(now()) @updatedAt
+}
+
+// The points book. `points` never changes; `left` is what can still be used of points given (below zero = owed).
+model LoyaltyEntry {
+  id          String    @id @default(uuid())
+  tenantId    String
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  kind        String // earn | redeem | return | reverse | refund | adjust
+  points      Int
+  left        Int       @default(0)
+  expiresAt   DateTime?
+  valuePaise  Int? // redeem: what the points paid
+  invoiceId   String?
+  sourceId    String? // the payment or credit note behind it
+  note        String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, customerId, createdAt])
+  @@index([tenantId, sourceId])
+  @@index([tenantId, invoiceId])
+}
+
+// Slice 8.8: brand kit, one per organization. The logo is kept as choices (spec) and as a picture for other pages.
+model BrandKit {
+  id          String   @id @default(uuid())
+  tenantId    String   @unique
+  name        String
+  tagline     String   @default("")
+  about       String   @default("") // what the business does, for ideas
+  color       String   @default("#0f5c4a")
+  accent      String   @default("#e08a1e")
+  spec        Json? // @ubos/shared LogoSpec; null when the organization uploaded its own logo
+  logoKey     String?
+  logoType    String?
+  contact     Json // @ubos/shared BrandContact
+  cardStyle   String   @default("clean")
+  letterStyle String   @default("line")
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+}
+
+// Slice 8.9: a full website for a business line, with pages, pictures and its own domain.
+model Website {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  slug        String // /w/<organization>/<slug>
+  name        String
+  color       String   @default("#0f5c4a")
+  language    String   @default("en")
+  info        Json     @default("{}") // SiteInfo in packages/shared/src/website.ts
+  trackingId  String? // TrackingSite whose visitor counter runs on the site
+  isPublished Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, workspaceId])
+  @@unique([tenantId, slug])
+}
+
+model WebsitePage {
+  id             String   @id @default(uuid())
+  tenantId       String
+  websiteId      String
+  slug           String // empty for the home page
+  title          String
+  inMenu         Boolean  @default(true)
+  isHidden       Boolean  @default(false)
+  sort           Int      @default(0)
+  seoTitle       String   @default("")
+  seoDescription String   @default("")
+  blocks         Json     @default("[]")
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@unique([websiteId, slug])
+  @@index([tenantId, websiteId])
+}
+
+model WebsiteImage {
+  id        String   @id @default(uuid())
+  tenantId  String
+  websiteId String
+  key       String
+  type      String
+  bytes     Int
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, websiteId])
+}
+
+// A customer's own domain for a website or a landing page. Several organizations may ask for the same name; only the one
+// that proves it with the TXT record gets verifiedAt, and only one row per name can hold it (partial index in the migration).
+model SiteDomain {
+  id            String    @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  host          String // without www
+  kind          String // website | landing
+  targetId      String
+  token         String
+  status        String    @default("dns") // dns | waiting | live | off
+  verifiedAt    DateTime?
+  liveAt        DateTime?
+  checkedAt     DateTime?
+  problem       String? // what the last check found, in words
+  hostRemovedAt DateTime? // the platform owner has taken the name off the server
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, kind, targetId])
+  @@index([host])
+  @@index([status, checkedAt])
+}
+
+// ── Course builder (8.11) ──
+// A course is the inside of a product with access type "course". Published: students see it in the portal in place of the plain video list.
+model Course {
+  id          String          @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  packageId   String          @unique
+  package     Package         @relation(fields: [packageId], references: [id])
+  about       String          @default("")
+  pace        String          @default("all") // all | steady (paceCount lessons every paceEvery days) | days (CourseLesson.openDay)
+  paceCount   Int             @default(1)
+  paceEvery   Int             @default(1)
+  inOrder     Boolean         @default(false) // the next lesson opens when the one before is finished
+  emailNew    Boolean         @default(false) // email a student the morning new lessons open
+  isPublished Boolean         @default(false)
+  createdById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @default(now()) @updatedAt
+  chapters    CourseChapter[]
+  lessons     CourseLesson[]
+  students    CourseStudent[]
+
+  @@index([tenantId, workspaceId])
+}
+
+model CourseChapter {
+  id         String         @id @default(uuid())
+  tenantId   String
+  courseId   String
+  course     Course         @relation(fields: [courseId], references: [id])
+  title      String
+  position   Int            @default(0)
+  isArchived Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  lessons    CourseLesson[]
+
+  @@index([courseId, position])
+}
+
+model CourseLesson {
+  id         String           @id @default(uuid())
+  tenantId   String
+  courseId   String
+  course     Course           @relation(fields: [courseId], references: [id])
+  chapterId  String
+  chapter    CourseChapter    @relation(fields: [chapterId], references: [id])
+  title      String
+  kind       String // video | text | file
+  body       String           @default("") // plain text: the lesson itself, or notes under a video or file
+  videoId    String?
+  video      ClassVideo?      @relation(fields: [videoId], references: [id])
+  fileKey    String?
+  fileName   String?
+  fileType   String?
+  fileBytes  Int?
+  openDay    Int? // pace "days": opens this many days after the student starts
+  position   Int              @default(0)
+  isArchived Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @default(now()) @updatedAt
+  progress   LessonProgress[]
+
+  @@index([courseId, isArchived, position])
+  @@index([videoId])
+}
+
+/// Text and file lessons are marked finished here; a video lesson is finished when its video is (VideoView).
+model LessonProgress {
+  id         String       @id @default(uuid())
+  tenantId   String
+  lessonId   String
+  lesson     CourseLesson @relation(fields: [lessonId], references: [id])
+  customerId String
+  firstAt    DateTime     @default(now())
+  doneAt     DateTime?
+
+  @@unique([lessonId, customerId])
+  @@index([tenantId, customerId])
+}
+
+/// Up to which day new-lesson emails went to a student.
+model CourseStudent {
+  id         String @id @default(uuid())
+  tenantId   String
+  courseId   String
+  course     Course @relation(fields: [courseId], references: [id])
+  customerId String
+  mailedDay  Int    @default(0)
+
+  @@unique([courseId, customerId])
+  @@index([tenantId, customerId])
+}
+
+// ── Tests, quizzes and assignments (8.12) ──
+// Belongs to a course product: whoever has active access to it can take it in the customer portal.
+model Assessment {
+  id           String               @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  packageId    String
+  package      Package              @relation(fields: [packageId], references: [id])
+  kind         String               @default("test") // test | assignment
+  title        String
+  instructions String               @default("")
+  minutes      Int? // time limit
+  attempts     Int                  @default(1) // 0 = as many as they like
+  passPct      Int                  @default(40)
+  negativePct  Int                  @default(0)
+  shuffle      Boolean              @default(false)
+  showAnswers  String               @default("after") // never | after | closed
+  opensAt      DateTime?
+  closesAt     DateTime?
+  isPublished  Boolean              @default(false)
+  isArchived   Boolean              @default(false)
+  createdById  String
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @default(now()) @updatedAt
+  questions    AssessmentQuestion[]
+  tries        AssessmentAttempt[]
+
+  @@index([tenantId, workspaceId, isArchived])
+  @@index([packageId])
+}
+
+model AssessmentQuestion {
+  id           String     @id @default(uuid())
+  tenantId     String
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  type         String
+  text         String
+  marks        Int        @default(1)
+  data         Json       @default("{}") // choices, right answers, explanation (shared assessments.ts)
+  position     Int        @default(0)
+  isArchived   Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@index([assessmentId, isArchived, position])
+}
+
+/// One sitting. The questions are copied in, so changing the test later never changes a paper already begun.
+model AssessmentAttempt {
+  id           String           @id @default(uuid())
+  tenantId     String
+  assessmentId String
+  assessment   Assessment       @relation(fields: [assessmentId], references: [id])
+  customerId   String
+  number       Int              @default(1)
+  questions    Json
+  answers      Json             @default("{}")
+  marks        Json             @default("{}")
+  status       String           @default("open") // open | submitted (someone still has to check) | checked
+  startedAt    DateTime         @default(now())
+  dueAt        DateTime?
+  submittedAt  DateTime?
+  checkedAt    DateTime?
+  checkedById  String?
+  score        Float?
+  maxScore     Float?
+  percent      Float?
+  passed       Boolean?
+  remark       String?
+  files        AssessmentFile[]
+
+  @@index([assessmentId, customerId])
+  @@index([tenantId, customerId])
+  @@index([tenantId, status, dueAt])
+}
+
+model AssessmentFile {
+  id         String            @id @default(uuid())
+  tenantId   String
+  attemptId  String
+  attempt    AssessmentAttempt @relation(fields: [attemptId], references: [id])
+  questionId String
+  key        String
+  name       String
+  type       String
+  bytes      Int
+  createdAt  DateTime          @default(now())
+
+  @@index([attemptId])
+}
+
+/// 8.13: a class group of one course product: timetable, teacher and fee.
+model Batch {
+  id             String         @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  packageId      String
+  package        Package        @relation(fields: [packageId], references: [id])
+  name           String
+  teacherId      String?
+  days           Int[]          @default([]) // 0 = Sunday
+  startTime      String? // HH:MM, IST
+  endTime        String?
+  room           String?
+  startsOn       DateTime       @db.Date
+  endsOn         DateTime?      @db.Date
+  capacity       Int?
+  feeKind        String         @default("none") // none | monthly | once
+  feePaise       Int            @default(0) // before GST
+  feeDay         Int            @default(5) // day of the month a monthly fee is due
+  autoBill       Boolean        @default(false)
+  autoBillById   String? // bills are made with this person's permissions
+  autoBillNote   String? // why the last automatic run left someone out
+  isArchived     Boolean        @default(false)
+  createdById    String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  students       BatchStudent[]
+  classes        BatchClass[]
+  parentMessages ParentMessage[]
+
+  @@index([tenantId, workspaceId, isArchived])
+  @@index([tenantId, autoBill])
+}
+
+model BatchStudent {
+  id         String           @id @default(uuid())
+  tenantId   String
+  batchId    String
+  batch      Batch            @relation(fields: [batchId], references: [id])
+  customerId String
+  leadId     String // the lead their fee bills hang on
+  rollNo     Int
+  joinedOn   DateTime         @db.Date
+  leftOn     DateTime?        @db.Date
+  feePaise   Int? // their own fee; empty = the batch's
+  createdAt  DateTime         @default(now())
+  marks      BatchMark[]
+  fees       BatchFee[]
+  messages   ParentMessage[]
+
+  @@unique([batchId, customerId])
+  @@unique([batchId, rollNo])
+  @@index([tenantId, customerId])
+}
+
+/// Who to tell about a student. One per customer, used by all their batches.
+model StudentParent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  customerId  String   @unique
+  name        String
+  relation    String?
+  mobile      String?
+  email       String?
+  canMessage  Boolean  @default(true)
+  agreedAt    DateTime // staff confirmed the parent agreed to get messages
+  agreedById  String
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, mobile])
+}
+
+model BatchClass {
+  id        String      @id @default(uuid())
+  tenantId  String
+  batchId   String
+  batch     Batch       @relation(fields: [batchId], references: [id])
+  date      DateTime    @db.Date
+  held      Boolean     @default(true)
+  note      String?
+  takenById String
+  updatedAt DateTime    @updatedAt
+  marks     BatchMark[]
+
+  @@unique([batchId, date])
+  @@index([tenantId, date])
+}
+
+model BatchMark {
+  id        String       @id @default(uuid())
+  tenantId  String
+  classId   String
+  class     BatchClass   @relation(fields: [classId], references: [id])
+  studentId String
+  student   BatchStudent @relation(fields: [studentId], references: [id])
+  mark      String // present | late | absent | leave
+
+  @@unique([classId, studentId])
+  @@index([tenantId, studentId])
+}
+
+/// Which invoice bills which month. The money itself lives on the invoice.
+model BatchFee {
+  id        String       @id @default(uuid())
+  tenantId  String
+  studentId String
+  student   BatchStudent @relation(fields: [studentId], references: [id])
+  period    String // YYYY-MM | once
+  invoiceId String       @unique
+  createdAt DateTime     @default(now())
+
+  @@unique([studentId, period])
+  @@index([tenantId, period])
+}
+
+/// How parents of a business line are told, per occasion.
+model BatchSetting {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String   @unique
+  occasions   Json     @default("{}")
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model ParentMessage {
+  id          String       @id @default(uuid())
+  tenantId    String
+  batchId     String
+  batch       Batch        @relation(fields: [batchId], references: [id])
+  studentId   String
+  student     BatchStudent @relation(fields: [studentId], references: [id])
+  occasion    String // absent | fee | notice
+  channel     String // email | sms | whatsapp
+  to          String
+  subject     String?
+  body        String
+  templateId  String?
+  params      String[]     @default([])
+  key         String // the same thing is never told twice
+  status      String       @default("queued") // queued | sent | failed
+  error       String?
+  sendAfter   DateTime     @default(now())
+  sentAt      DateTime?
+  createdById String?
+  createdAt   DateTime     @default(now())
+
+  @@unique([tenantId, key])
+  @@index([tenantId, status, sendAfter])
+  @@index([tenantId, batchId, createdAt])
+  @@index([tenantId, studentId])
+}
+
+/// A price that is collected by itself every week, month or year (8.14).
+model MembershipPlan {
+  id             String       @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  packageId      String
+  package        Package      @relation(fields: [packageId], references: [id])
+  name           String
+  slug           String
+  description    String?
+  pricePaise     Int // what the customer pays each time, GST included, whole rupees
+  every          String       @default("monthly") // weekly | monthly | quarterly | half_yearly | yearly
+  cycles         Int? // number of payments; empty = until cancelled
+  trialDays      Int          @default(0)
+  graceDays      Int          @default(3) // access stays open this long after the paid period
+  isOpen         Boolean      @default(false) // the public join page takes new members
+  providerPlanId String? // made at Razorpay with the first member; a new one after a price change
+  providerKeyId  String? // the Razorpay account it was made in
+  isArchived     Boolean      @default(false)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  members        Membership[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, workspaceId])
+}
+
+/// One customer on a plan. The price is the one agreed when joining.
+model Membership {
+  id           String             @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  planId       String
+  plan         MembershipPlan     @relation(fields: [planId], references: [id])
+  customerId   String
+  leadId       String
+  pricePaise   Int
+  every        String
+  cycles       Int?
+  trialDays    Int                @default(0)
+  graceDays    Int                @default(3)
+  status       String             @default("new")
+  provider     String             @default("razorpay")
+  providerId   String?
+  url          String?
+  source       String             @default("staff") // staff | page
+  consentAt    DateTime?
+  startedAt    DateTime?
+  paidUntil    DateTime?
+  nextChargeAt DateTime?
+  paidCount    Int                @default(0)
+  failedAt     DateTime?
+  endedAt      DateTime?
+  endedBy      String? // customer | staff | gateway
+  endReason    String?
+  accessId     String?
+  lastEventAt  DateTime?
+  checkedAt    DateTime?
+  createdById  String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  charges      MembershipCharge[]
+
+  @@unique([tenantId, provider, providerId])
+  @@index([tenantId, workspaceId, status])
+  @@index([tenantId, customerId])
+  @@index([tenantId, planId])
+}
+
+/// One payment that was collected. Kept even when its bill could not be made.
+model MembershipCharge {
+  id           String     @id @default(uuid())
+  tenantId     String
+  membershipId String
+  membership   Membership @relation(fields: [membershipId], references: [id])
+  paymentId    String
+  amountPaise  Int
+  periodStart  DateTime
+  periodEnd    DateTime
+  paidAt       DateTime
+  invoiceId    String?
+  problem      String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([tenantId, paymentId])
+  @@index([tenantId, membershipId])
+}
+
+/// A product on its own page to buy (8.15). Prices include GST and are whole rupees.
+model CheckoutPage {
+  id             String          @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  packageId      String
+  package        Package         @relation("CheckoutProduct", fields: [packageId], references: [id])
+  slug           String
+  title          String
+  description    String?
+  pricePaise     Int
+  wasPaise       Int? // the usual price, shown struck through
+  takesCoupons   Boolean         @default(true)
+  parts          Int? // also offer payment in this many parts
+  gapDays        Int             @default(30) // days between two parts
+  holdAccess     Boolean         @default(true) // access runs from part to part until all is paid
+  graceDays      Int             @default(3)
+  offerPackageId String? // the second offer
+  offerPackage   Package?        @relation("CheckoutOffer", fields: [offerPackageId], references: [id])
+  offerPaise     Int?
+  offerText      String?
+  isOpen         Boolean         @default(false)
+  isArchived     Boolean         @default(false)
+  createdById    String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  orders         CheckoutOrder[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, workspaceId])
+}
+
+model Coupon {
+  id            String          @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  code          String
+  kind          String          @default("percent") // percent | flat
+  value         Int // percent: 1 to 100; flat: paise
+  maxOffPaise   Int?
+  minOrderPaise Int             @default(0)
+  packageIds    String[]        @default([]) // empty = every product
+  startsAt      DateTime?
+  endsAt        DateTime?
+  maxUses       Int?
+  perCustomer   Int?            @default(1)
+  isActive      Boolean         @default(true)
+  isArchived    Boolean         @default(false)
+  createdById   String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  orders        CheckoutOrder[]
+
+  @@index([tenantId, workspaceId, code])
+}
+
+/// One purchase on a checkout page. The items and prices are the ones the buyer agreed to.
+model CheckoutOrder {
+  id           String       @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  pageId       String
+  page         CheckoutPage @relation(fields: [pageId], references: [id])
+  couponId     String?
+  coupon       Coupon?      @relation(fields: [couponId], references: [id])
+  customerId   String
+  leadId       String
+  partnerId    String? // whose link the buyer came through (8.5)
+  name         String
+  mobile       String?
+  email        String?
+  stateCode    String
+  gstin        String?
+  address      String?
+  items        Json // [{ packageId, name, pricePaise, offPaise }]
+  offPaise     Int          @default(0)
+  totalPaise   Int
+  parts        Int          @default(1)
+  gapDays      Int          @default(30)
+  status       String       @default("pending") // pending | paid | replaced
+  tokenHash    String       @unique
+  tokenEnc     String
+  payLinkId    String?
+  payUrl       String?
+  payExpiresAt DateTime?
+  paidPaise    Int          @default(0) // the first payment
+  paidAt       DateTime?
+  paymentRef   String?
+  settledAt    DateTime? // nothing more to pay
+  invoiceId    String?
+  problem      String? // why the bill could not be made
+  accesses     Json         @default("[]") // [{ id, until, floor }]
+  createdAt    DateTime     @default(now())
+
+  @@index([tenantId, workspaceId, createdAt])
+  @@index([tenantId, pageId, status])
+  @@index([tenantId, couponId, status])
+  @@index([tenantId, customerId])
+  @@index([tenantId, invoiceId])
+  @@index([payLinkId])
 }

@@ -1,4 +1,4 @@
-import { MIN_RECORDING_SEC, nearestEvent, recordingParts, recordingTitle, zoomMeetingId } from '@ubos/shared';
+import { COURSE_LIMITS, MIN_RECORDING_SEC, nearestEvent, recordingParts, recordingTitle, zoomMeetingId } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { tenantId } from '../../common/context';
 import { decrypt, encrypt } from '../../auth/crypto';
@@ -58,4 +58,18 @@ export async function noteMeeting(tx: Tx, m: ZoomMeeting, token: string | null) 
     } });
   }
   return { added: fresh.length, matched: place ? fresh.length : 0 };
+}
+
+/**
+ * In a course with chapters (8.11) students only see lessons, so the recording becomes one. It goes where the last
+ * recording is now (staff may have renamed that chapter or moved the lesson), or into a new chapter at the end.
+ */
+export async function addAsLesson(tx: Tx, v: { id: string; packageId: string; title: string }) {
+  const c = await tx.course.findUnique({ where: { packageId: v.packageId }, include: { chapters: { where: { isArchived: false } }, lessons: { where: { isArchived: false } } } });
+  if (!c || c.lessons.some((l) => l.videoId === v.id) || c.lessons.length >= COURSE_LIMITS.lessons) return;
+  const recorded = new Set((await tx.classRecording.findMany({ where: { packageId: v.packageId, status: 'ready', videoId: { in: c.lessons.flatMap((l) => l.videoId ?? []) } }, select: { videoId: true } })).map((r) => r.videoId));
+  const last = c.lessons.filter((l) => recorded.has(l.videoId)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  const chapterId = c.chapters.find((x) => x.id === last?.chapterId)?.id
+    ?? (await tx.courseChapter.create({ data: { tenantId: c.tenantId, courseId: c.id, title: 'Live classes', position: Math.max(-1, ...c.chapters.map((x) => x.position)) + 1 } })).id;
+  await tx.courseLesson.create({ data: { tenantId: c.tenantId, courseId: c.id, chapterId, title: v.title, kind: 'video', videoId: v.id, position: Math.max(-1, ...c.lessons.filter((l) => l.chapterId === chapterId).map((l) => l.position)) + 1 } });
 }

@@ -5,17 +5,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/AppShell';
 import { askConfirm } from '@/components/Dialogs';
 import { PickWorkspace } from '@/components/PickWorkspace';
-import { api, apiChunk, ApiError } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { istWhen } from '@/lib/ist';
 import { Recordings } from '@/components/recordings/Recordings';
 import { Tabs } from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
+import { uploadVideo } from '@/lib/video-upload';
 
 interface Opt { value: string; label: string }
 interface Options { courses: (Opt & { kind: string })[]; sources: Opt[]; maxBytes: number; events: Opt[] }
 interface Video { id: string; packageId: string; title: string; description: string | null; source: string; url: string | null; uploadStatus: string; fileBytes: number; fileTotal: number; durationSec: number | null; position: number; viewers: number; completed: number; avgPercent: number }
 interface Viewer { customer: { id: string; code: string; name: string; mobile: string | null } | null; opens: number; percent: number; secondsWatched: number; completedAt: string | null; lastAt: string }
-const PIECE = 4 * 1024 * 1024;
 const mins = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 
 /** Class videos of each course: customers with active access watch them in the customer portal. */
@@ -99,19 +99,6 @@ export default function VideosPage() {
   );
 }
 
-/** Sends a video in 4 MB pieces; an interrupted upload continues where it stopped. */
-async function uploadFile(id: string, file: File, onProgress: (pct: number) => void) {
-  const state = await api<{ status: string; received: number }>(`/api/v1/videos/${id}/file`);
-  let at = state.status === 'ready' ? file.size : state.received;
-  while (at < file.size) {
-    const end = Math.min(file.size, at + PIECE) - 1;
-    const r = await apiChunk<{ status: string; received: number }>(`/api/v1/videos/${id}/file`, file.slice(at, end + 1), file.type, `bytes ${at}-${end}/${file.size}`);
-    at = r.received;
-    onProgress(Math.floor((at / file.size) * 100));
-    if (r.status === 'ready') break;
-  }
-}
-
 function UploadButton({ video, max, onDone, label }: { video: Video; max: number; onDone: () => void; label: string }) {
   const [pct, setPct] = useState<number | null>(null);
   const [err, setErr] = useState('');
@@ -123,7 +110,7 @@ function UploadButton({ video, max, onDone, label }: { video: Video; max: number
         if (!file) return;
         if (file.size > max) { setErr('Too large'); return; }
         setErr(''); setPct(0);
-        try { await uploadFile(video.id, file, setPct); onDone(); } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); }
+        try { await uploadVideo(video.id, file, setPct); onDone(); } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); }
         setPct(null);
       }} />
     </label>
@@ -140,7 +127,7 @@ function AddVideo({ opts, course, onClose, onDone }: { opts: Options; course: st
     if (f.source === 'upload' && (!file || file.size > opts.maxBytes)) { setErr(file ? 'The file is larger than 2 GB' : 'Choose the video file'); return; }
     try {
       const v = await api<Video>('/api/v1/videos', { method: 'POST', body: { packageId: f.packageId, title: f.title, description: f.description || null, source: f.source, url: f.source === 'upload' ? null : f.url, eventId: f.eventId || null } });
-      if (f.source === 'upload') { setPct(0); await uploadFile(v.id, file!, setPct); }
+      if (f.source === 'upload') { setPct(0); await uploadVideo(v.id, file!, setPct); }
       onDone(`“${f.title}” added.`);
     } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); setPct(null); }
   };

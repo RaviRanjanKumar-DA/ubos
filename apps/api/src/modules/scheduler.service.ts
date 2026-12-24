@@ -1,9 +1,14 @@
 import { CollectionsReminders } from './finance/collections';
 import { AccessReminders } from './packages/access';
+import { CourseReminders } from './courses/course-reminders';
+import { BatchRunner } from './batches/batch-core';
+import { MembershipRunner } from './memberships/membership-core';
 import { EventReminders } from './events/events.controller';
 import { closeOverdueDuties } from './field/field.controller';
 import { HrReminders } from './hr/hr.controller';
+import { SiteDomains } from './website/site-domains';
 import { BusinessReminders } from './business/business.controller';
+import { tellSetupPartners } from './business/service-core';
 import { BillingLifecycle } from '../platform/billing-lifecycle';
 import { ReportScheduleRunner } from './automation/automations.controller';
 import { ChatbotService } from './chatbot/chatbot.service';
@@ -46,7 +51,7 @@ export class SchedulerService {
   private running = false;
 
   private lastPurge = 0;
-  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService, private business: BusinessReminders) {}
+  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService, private business: BusinessReminders, private domains: SiteDomains, private courses: CourseReminders, private batches: BatchRunner, private memberships: MembershipRunner) {}
 
   onModuleInit() {
     if (process.env.SCHEDULER_DISABLED === 'true') return;
@@ -74,11 +79,15 @@ export class SchedulerService {
           await this.chatbot.sendDue(t.id).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.collections.run(t.name, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.access.run(t.name, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await this.courses.run({ slug: t.slug, name: t.name }, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.events.run({ slug: t.slug, name: t.name }).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await this.batches.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await this.memberships.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await closeOverdueDuties(this.db).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await sendDueSurveys(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await tellSetupPartners(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.accounting.runDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
         });
@@ -86,6 +95,7 @@ export class SchedulerService {
       if (!onlyTenantId) await dueSheetSyncs(this.db, this.intake).catch((e) => this.log.error(e instanceof Error ? e.message : e));
       if (!onlyTenantId) await this.mail.syncDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
       if (!onlyTenantId) await this.calendar.syncDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
+      await this.domains.runDue(onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
       // Recordings past their retention, once an hour.
       if (!onlyTenantId && Date.now() - this.lastPurge > 3_600_000) { this.lastPurge = Date.now(); await this.calling.purge().catch((e) => this.log.error(e instanceof Error ? e.message : e)); }
       if (onlyTenantId) await this.calling.purge(onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));

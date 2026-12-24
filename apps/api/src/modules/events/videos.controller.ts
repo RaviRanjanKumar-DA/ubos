@@ -9,6 +9,7 @@ import { parse, parsePatch } from '../../common/errors';
 import { storage } from '../../common/storage';
 import { asTenantWith } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
+import { videoIsOpen } from '../courses/course-core';
 import { checkPermit, sendVideo, streamPermit } from './video-files';
 import { controller, header, param, query } from '../../http/router';
 
@@ -34,21 +35,21 @@ export function playable(v: VideoRow, org: string, viewer: string) {
   return p;
 }
 
-/** A customer's video, only while their access to its course is active (and the video is live). */
+/** A customer's video, only while their access to its course is active (and the video is live and, in a built course, its lesson is open). */
 export async function customerVideo(tx: Tx, customerId: string, id: string) {
   const v = await tx.classVideo.findUnique({ where: { id } });
   const now = new Date();
   const ok = v && !v.isArchived && (v.source !== 'upload' || v.uploadStatus === 'ready') && (await tx.customerAccess.findFirst({
     where: { customerId, packageId: v.packageId, status: 'active', startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true },
   }));
-  if (!ok) throw new NotFoundException({ code: 'VIDEO_NOT_FOUND', message: 'This video is not available to you' });
+  if (!ok || !(await videoIsOpen(tx, customerId, v!))) throw new NotFoundException({ code: 'VIDEO_NOT_FOUND', message: 'This video is not available to you' });
   return v!;
 }
 
-/** The packages a customer can watch now, with their videos and the customer's progress on each. */
+/** The packages a customer can watch now, with their videos and the customer's progress on each. A published course shows in its own place (8.11). */
 export async function customerLibrary(tx: Tx, customerId: string) {
   const now = new Date();
-  const access = await tx.customerAccess.findMany({ where: { customerId, status: 'active', startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { packageId: true, expiresAt: true, package: { select: { name: true } } } });
+  const access = await tx.customerAccess.findMany({ where: { customerId, status: 'active', startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }], package: { NOT: { course: { isPublished: true } } } }, select: { packageId: true, expiresAt: true, package: { select: { name: true } } } });
   const ids = [...new Set(access.map((a) => a.packageId))];
   if (!ids.length) return [];
   const videos = await tx.classVideo.findMany({ where: { packageId: { in: ids }, isArchived: false, OR: [{ source: { not: 'upload' } }, { uploadStatus: 'ready' }] }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] });

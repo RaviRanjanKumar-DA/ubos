@@ -12,14 +12,14 @@ import { Search, PageLink } from './Search';
 import { moduleIcon } from './custom/RecordField';
 import { setLanguage, t, language as currentLanguage } from '@/lib/i18n';
 import { signInTo } from '@/lib/sandbox';
-import { NAV, isNavLink as isLink, navFor, screenLanguage, sandboxTimeLeft, LANGUAGES, SCREEN_LANGUAGES, type NavGroup } from '@ubos/shared';
+import { NAV, hiddenFor, isNavLink as isLink, navFor, shorterNav, screenLanguage, sandboxTimeLeft, LANGUAGES, SCREEN_LANGUAGES, type NavGroup } from '@ubos/shared';
 import { LogoMark } from '@/components/Logo';
 
 export interface Me {
   user: { id: string; name: string; email: string; language?: string | null };
   tenant: { name: string; defaultLanguage?: string; slug: string; status: string; plan?: string; trialEndsAt?: string | null; billing?: { phase: string; endsAt: string; graceEndsAt: string; daysLeft: number } | null; sandbox?: { liveName: string; liveSlug: string; expiresAt: string } | null };
   roles: { role: string; workspaceId: string | null }[];
-  workspaces: { id: string; name: string; slug: string }[];
+  workspaces: { id: string; name: string; slug: string; menuHidden?: string[] }[];
   currentWorkspaceId: string | null;
   permissions: Record<string, string>;
   features: string[];
@@ -108,6 +108,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setNavHidden(next);
     try { localStorage.setItem('ubos.navHidden', next ? '1' : '0'); } catch { /* private window */ }
   };
+  // Pages a business line puts away (8.10): one click shows them all, remembered on this device.
+  const [allPages, setAllPages] = useState(false);
+  useEffect(() => { try { setAllPages(localStorage.getItem('ubos.navAll') === '1'); } catch { /* private window */ } }, []);
+  const toggleAllPages = () => { setAllPages(!allPages); try { localStorage.setItem('ubos.navAll', allPages ? '0' : '1'); } catch { /* private window */ } };
   const contentRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -209,6 +213,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const groups = navFor(nav, me.features, can);
   // The closest matching link is the active one, so /app/hr/assets does not also light up /app/hr.
   const activeHref = groups.flatMap((g) => g.items).filter(isLink).map((i) => i.href).filter((h) => pathname === h || pathname.startsWith(`${h}/`)).sort((x, y) => y.length - x.length)[0];
+  const shorter = shorterNav(groups, hiddenFor(me.workspaces, me.currentWorkspaceId), activeHref);
   const pages: PageLink[] = groups.flatMap((g) => g.items.filter(isLink).map((i) => (g.id === 'custom' ? i : { ...i, label: t(i.label) })));
   pages.push({ href: '/app/security', label: 'My Security', icon: 'lock' });
 
@@ -217,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className={`shell ${navHidden ? 'nav-hidden' : ''} ${inPhoneApp() ? 'in-app' : ''}`}>
         <aside className={`sidebar ${open ? 'open' : ''}`}>
           <div className="brand"><LogoMark tone="dark" size={32} className="logo" /> <span className="ubos-word">UBOS</span></div>
-          {groups.map((g) => {
+          {(allPages ? groups : shorter.nav).map((g) => {
             const hasActive = g.items.some((i) => isLink(i) && i.href === activeHref);
             const isOpen = !g.title || hasActive || (navOpen[g.id] ?? !g.startClosed);
             return (
@@ -241,6 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             );
           })}
+          {shorter.left > 0 && <button className="nav-item w-full cursor-pointer border-0 bg-transparent text-left" aria-expanded={allPages} onClick={toggleAllPages}><Icon name="list" /> {allPages ? t('Show fewer pages') : t('Show all pages ({n} more)', { n: shorter.left })}</button>}
         </aside>
         <div className="drawer-shade" onClick={() => setOpen(false)} />
         <div className="main">

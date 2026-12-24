@@ -198,6 +198,7 @@ failMode = false;
 // ── Pause, stale screens ──
 const paused = await post('/api/v1/dialer/pause', rm);
 check('a caller can pause', paused.body.paused === true && (await dialerMe(rm)).status === 'paused');
+await sleep(1500); // a round that chose its lead just before the pause may still ring it; count only what comes after
 await db.dialerAttempt.updateMany({ where: { campaignId: C, status: 'dialing' }, data: { status: 'failed', endedAt: new Date() } });
 const before = rung.length;
 await sleep(3000);

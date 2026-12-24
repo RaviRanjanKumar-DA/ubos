@@ -22,9 +22,17 @@ const baseline = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-DNS-Prefetch-Control', value: 'off' },
   { key: 'Permissions-Policy', value: 'geolocation=(self), microphone=(self), camera=(self), payment=(), browsing-topics=()' },
-  ...(prod ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
   // Public forms, booking, event and chat pages can be embedded on any website, so any site may frame them.
   ...(prod && process.env.CSP !== 'off' ? [{ key: 'Content-Security-Policy', value: csp('*') }] : []),
+];
+// HTTPS only. On our own address this covers its subdomains too; on a customer's own domain (8.9) only that name, as we
+// cannot know whether their other subdomains have certificates.
+const ownHost = (() => { try { return new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '').hostname.replace(/^www\./, ''); } catch { return ''; } })();
+const ours = [{ type: 'host', value: `(?:.*\\.)?${ownHost.replaceAll('.', '\\.')}` }];
+const hsts = (value) => [{ key: 'Strict-Transport-Security', value }];
+const https = !prod ? [] : !ownHost ? [{ source: '/:path*', headers: hsts('max-age=31536000; includeSubDomains') }] : [
+  { source: '/:path*', has: ours, headers: hsts('max-age=31536000; includeSubDomains') },
+  { source: '/:path*', missing: ours, headers: hsts('max-age=31536000') },
 ];
 // The signed-in app, sign-in and print views can never be shown inside another site (clickjacking).
 const noFraming = [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Content-Security-Policy', value: policy("'none'") }];
@@ -54,6 +62,7 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: baseline },
+      ...https,
       // Icons and logos in public/ have fixed names (no hash), so browsers keep them a week and refresh in the background.
       // Built JS/CSS under /_next/static already get a one-year immutable cache from Next.
       { source: '/:file(icon-192.png|icon-512.png|icon-maskable-512.png|logo.svg|email-logo.png)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }] },

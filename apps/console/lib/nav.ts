@@ -4,8 +4,8 @@
  * console's own address and inside the website, without a server route per page.
  */
 export type PageId =
-  | 'dashboard' | 'visitors' | 'leads' | 'orders' | 'invoices' | 'offers' | 'organizations' | 'licences'
-  | 'pricing' | 'apps' | 'selfhost' | 'settings' | 'profile';
+  | 'dashboard' | 'visitors' | 'leads' | 'orders' | 'invoices' | 'offers' | 'partners' | 'organizations' | 'licences'
+  | 'pricing' | 'apps' | 'domains' | 'selfhost' | 'settings' | 'profile';
 export type Tab = readonly [key: string, label: string];
 export interface Page { label: string; icon: string; title: string; note: string; tabs?: readonly Tab[] }
 
@@ -19,6 +19,10 @@ export const PAGES: Record<PageId, Page> = {
   orders: { label: 'Orders & payments', icon: 'finance', title: 'Orders & payments', note: 'Licence and service orders from every organization. Confirm a payment to apply it.' },
   invoices: { label: 'Invoices', icon: 'receipt', title: 'Invoices', note: 'Tax invoices UBOS issued to customers.' },
   offers: { label: 'Offers', icon: 'tag', title: 'Offers & special prices', note: 'Discount codes for the website and Billing, and special prices for one customer.' },
+  partners: {
+    label: 'Setup partners', icon: 'checklist', title: 'Setup partners', note: 'CAs and registration companies who do customers’ registrations. You earn a service charge, and commission from companies.',
+    tabs: [['orders', 'Orders'], ['partners', 'Partners'], ['offers', 'Services and prices']],
+  },
   organizations: { label: 'Organizations', icon: 'tenants', title: 'Organizations', note: 'Every company using UBOS, including your own. Open one to manage it.' },
   licences: { label: 'Licences & renewals', icon: 'calendar', title: 'Licences & renewals', note: 'Every customer licence with its end date. Follow up on renewals before they lapse.' },
   pricing: {
@@ -26,6 +30,7 @@ export const PAGES: Record<PageId, Page> = {
     tabs: [['plans', 'Plans'], ['products', 'Products on sale'], ['modules', 'Module prices']],
   },
   apps: { label: 'App marketplace', icon: 'board', title: 'App marketplace', note: 'Apps that partners and customers want to list for everyone. Check what they ask for before approving.' },
+  domains: { label: 'Customer domains', icon: 'integrations', title: 'Customer domains', note: "Customers' own domains for their websites and landing pages. Add them to the server when they are ready." },
   selfhost: { label: 'Self-hosted', icon: 'integrations', title: 'Self-hosted', note: "Licences for customers who run UBOS on their own server, and this server's own licence and version." },
   settings: {
     label: 'Settings', icon: 'settings', title: 'Settings', note: 'Each part of your setup has its own tab and its own Save button.',
@@ -41,8 +46,8 @@ export const PAGES: Record<PageId, Page> = {
 export const GROUPS: { title: string; pages: PageId[] }[] = [
   { title: 'Overview', pages: ['dashboard', 'visitors'] },
   { title: 'Customers', pages: ['organizations', 'licences'] },
-  { title: 'Sales & billing', pages: ['leads', 'orders', 'invoices', 'offers'] },
-  { title: 'Product', pages: ['pricing', 'apps', 'selfhost'] },
+  { title: 'Sales & billing', pages: ['leads', 'orders', 'invoices', 'offers', 'partners'] },
+  { title: 'Product', pages: ['pricing', 'apps', 'domains', 'selfhost'] },
   { title: 'System', pages: ['settings'] },
 ];
 

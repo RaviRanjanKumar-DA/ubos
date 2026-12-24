@@ -131,7 +131,7 @@ export class SignupController {
       const used = await tx.signupCode.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
       if (!used.count) throw bad();
       const made = await provisionTenant(tx, {
-        name: input.orgName, slug: input.slug, industry: input.industry, planCode: plan.code, signedUpVia: 'self_serve', trial: { days: s.trialDays, licences: s.trialLicences },
+        name: input.orgName, slug: input.slug, industry: input.industry, planCode: plan.code, signedUpVia: 'self_serve', readySetup: true, trial: { days: s.trialDays, licences: s.trialLicences },
         admin: { name: input.name, email: input.email, password: input.password }, workspaces: input.businessLines, actor: { type: 'system' },
       });
       const lead = { name: input.name, company: input.orgName, tenantId: made.tenant.id, lastSeenAt: new Date() };

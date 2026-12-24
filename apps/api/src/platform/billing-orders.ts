@@ -78,6 +78,8 @@ export async function applyOrderPaid(tx: PTx, orderId: string, pay: { paymentRef
   const inv = await issueInvoice(tx, o, subId, pay.paymentRef);
   if (o.offerId) await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
   await tx.tenantOrder.update({ where: { id: orderId }, data: { status: 'paid', paidAt: new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
+  // Service charge of work a partner does (8.7): the request goes to the partner, who is told by the scheduler.
+  if (o.purpose === 'service') await tx.serviceRequest.updateMany({ where: { orderId, status: 'awaiting_payment' }, data: { status: 'new' } });
   await appendAudit(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: 'order', entityId: orderId, action: 'platform.order_paid', newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
   await appendAudit(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: 'order', entityId: orderId, action: 'billing.order_paid', newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
   const admins = await billingAdmins(tx, o.tenantId);
