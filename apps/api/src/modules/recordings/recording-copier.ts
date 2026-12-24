@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { LIVE_TENANT_STATUSES, MAX_VIDEO_BYTES, recordingParts, retryAt } from '@ubos/shared';
 import { Logger } from '../../common/logger';
+import { needVideoSpace } from '../../common/video-space';
 import { tenantFeatures } from '../../common/auth-for';
 import { contextStore } from '../../common/context';
 import { DbService } from '../../common/db.service';
@@ -62,7 +63,7 @@ export class RecordingCopier {
   }
 
   private async copy(id: string) {
-    const { row, cfg, on } = await this.db.tenant(async (tx) => ({ row: await tx.classRecording.findUniqueOrThrow({ where: { id } }), cfg: await zoomConfig(tx), on: (await tenantFeatures(tx)).features.has('module.events') }));
+    const { row, cfg, on } = await this.db.tenant(async (tx) => ({ row: await tx.classRecording.findUniqueOrThrow({ where: { id } }), cfg: await zoomConfig(tx), on: (await tenantFeatures(tx)).features.has('svc.class_videos') }));
     const key = videoKey(row.tenantId, row.videoId!);
     try {
       if (!on) throw new Final('Events and class videos are not in this licence');
@@ -94,6 +95,7 @@ export class RecordingCopier {
     if (await storage.chunkedSize(key).catch(() => 0)) return;
     const tooBig = () => new Final('The recording is larger than 2 GB. Download it from Zoom, make it smaller and add it by hand.');
     if (Number(row.fileBytes) > MAX_VIDEO_BYTES) throw tooBig();
+    await needVideoSpace(this.db.platform, row.tenantId, Number(row.fileBytes), row.videoId ?? undefined).catch((e) => { throw new Final(e instanceof Error ? e.message : String(e)); });
     const free = await storage.freeBytes();
     if (free !== null && free < Number(row.fileBytes) * 2 + SPARE_BYTES) throw new Error('The server has no space left for this video');
     const stop = new AbortController();

@@ -28,7 +28,7 @@ export class PublicSurveyController {
   constructor(private db: DbService) {}
 
   view(org: string, key: string, ip: string) {
-    return asTenantWith('module.support', this.db, org, (t) => {
+    return asTenantWith('svc.surveys', this.db, org, (t) => {
       rateLimit(`survey-view:${t.id}:${ip}`, 60);
       return this.db.tenant(async (tx) => {
         const { survey: s, invite } = await this.find(tx, key);
@@ -40,7 +40,7 @@ export class PublicSurveyController {
   }
 
   async answer(org: string, key: string, raw: unknown, ip: string) {
-    return asTenantWith('module.support', this.db, org, async (t) => {
+    return asTenantWith('svc.surveys', this.db, org, async (t) => {
       rateLimit(`survey-answer:${t.id}:${ip}`, 30); // customers in one shop share its Wi-Fi address
       if ((await checkHuman(raw, ip, 'survey')) === 'bot') return { ok: true };
       const input = parse(Answer, withoutBotFields((raw ?? {}) as Record<string, unknown>));

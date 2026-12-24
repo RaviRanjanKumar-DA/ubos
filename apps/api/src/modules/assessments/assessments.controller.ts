@@ -234,7 +234,7 @@ export class AssessmentsController {
 }
 
 /** Routes of AssessmentsController (Express). */
-export const AssessmentsRoutes = controller({ prefix: 'api/v1/assessments', feature: 'module.events', create: (get) => new AssessmentsController(get(DbService), get(AiService), get(Mailer)) }, (r, c) => {
+export const AssessmentsRoutes = controller({ prefix: 'api/v1/assessments', feature: 'svc.tests', create: (get) => new AssessmentsController(get(DbService), get(AiService), get(Mailer)) }, (r, c) => {
   r.get('', { perm: MANAGE }, () => c.list());
   r.post('', { perm: MANAGE }, (req) => c.create(req.body));
   r.get(':id', { perm: MANAGE }, (req) => c.get(param(req, 'id')));

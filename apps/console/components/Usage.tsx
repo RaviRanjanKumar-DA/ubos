@@ -1,0 +1,88 @@
+'use client';
+
+import { useState } from 'react';
+import { NEARLY_FULL_PCT, sizeText } from '@ubos/shared';
+import { platformApi } from '@ubos/ui/api';
+import { Badge, Button, Card, DataTable, Field, Input, Message, Stat } from '@ubos/ui/kit';
+import { usePlatform } from '@ubos/ui/query';
+import { customerHref } from '../lib/nav';
+import { byRoom, readGb, totals, USAGE_PATH, USES, type UsageData, type UsageRow } from '../lib/usage';
+
+const Room = ({ r }: { r: UsageRow }) => (
+  <>{sizeText(r.videoBytes)}{r.limitGb !== null && <> of {r.limitGb} GB <Badge tone={(r.usedPct ?? 0) >= 100 ? 'bad' : (r.usedPct ?? 0) >= NEARLY_FULL_PCT ? 'warn' : 'ok'}>{r.usedPct}%</Badge></>}</>
+);
+
+/** A number of GB to save; empty means what `empty` says. */
+function LimitForm({ label, hint, value, path, onSaved }: { label: string; hint: string; value: number | null; path: string; onSaved: () => void }) {
+  const [text, setText] = useState(value === null ? '' : String(value));
+  const [msg, setMsg] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const gb = readGb(text);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    try { await platformApi(path, { method: 'PUT', body: { videoLimitGb: gb } }); setMsg({ kind: 'notice', text: 'Saved.' }); onSaved(); } catch (x) { setMsg({ kind: 'error', text: (x as Error).message }); }
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={save} className="max-w-md">
+      <Message kind={msg?.kind}>{msg?.text}</Message>
+      <div className="flex items-start gap-2">
+        <Field label={label} hint={hint} className="flex-1"><Input inputMode="numeric" value={text} onChange={(e) => setText(e.target.value)} /></Field>
+        <Button type="submit" className="mt-6" disabled={busy || gb === undefined || gb === value}>Save</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Every organization: what it uses and how much room its videos take (8.19). */
+export function Usage({ onChanged }: { onChanged: () => void }) {
+  const { data, error, refetch } = usePlatform<UsageData>(USAGE_PATH);
+  if (!data) return error ? <Message kind="error">{error.message}</Message> : <p className="muted">Loading…</p>;
+  const all = data.rows.reduce((n, r) => n + r.videoBytes + r.archivedBytes, 0), failed = data.rows.filter((r) => r.failedRecordings);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Stat label="Class videos on the server" value={sizeText(all)} note={`${sizeText(data.rows.reduce((n, r) => n + r.archivedBytes, 0))} of it archived`} />
+        <Stat label="Free on the server" value={data.freeBytes === null ? '—' : sizeText(data.freeBytes)} note="as the hosting reports it" />
+        <Stat label="Nearly full" value={data.rows.filter((r) => (r.usedPct ?? 0) >= NEARLY_FULL_PCT).length} note={`organizations above ${NEARLY_FULL_PCT}%`} />
+        <Stat label="Recordings not copied" value={failed.reduce((n, r) => n + r.failedRecordings, 0)} note={failed.length ? failed.slice(0, 3).map((r) => r.name).join(', ') : 'none waiting'} />
+      </div>
+      <Card title="Standard video space">
+        <LimitForm key={data.standardGb} label="GB for each organization" hint="Empty = no limit. Videos already uploaded always stay and play; only new ones stop when it is full. Set a different number for one organization on its own page." value={data.standardGb} path="/platform/v1/usage/video-limit" onSaved={() => { refetch(); onChanged(); }} />
+      </Card>
+      <Card title="Features in use">
+        <DataTable rows={totals(data.rows)} rowKey={(x) => x.key} columns={[
+          { key: 'f', label: 'Feature', render: (x) => x.label },
+          { key: 'o', label: 'Organizations', align: 'right', render: (x) => x.orgs },
+          { key: 'n', label: 'In total', align: 'right', render: (x) => x.all.toLocaleString('en-IN') },
+        ]} />
+      </Card>
+      <Card title="Organizations">
+        <DataTable rows={byRoom(data.rows)} rowKey={(r) => r.tenantId} empty="No organization yet." columns={[
+          { key: 'n', label: 'Organization', render: (r) => <a href={customerHref(r.tenantId, 'usage')}>{r.name}</a> },
+          { key: 'v', label: 'Video space', render: (r) => <Room r={r} /> },
+          { key: 'u', label: 'Uses', render: (r) => { const u = USES.filter(([k]) => r.uses[k]); return u.length ? <span className="small">{u.map(([k, l]) => `${l}: ${r.uses[k].toLocaleString('en-IN')}`).join(' · ')}</span> : <span className="small muted">None of the newer features yet</span>; } },
+        ]} />
+      </Card>
+    </div>
+  );
+}
+
+/** The same for one organization, on its page, with its own limit. */
+export function TenantUsage({ tenantId, onChanged }: { tenantId: string; onChanged: () => void }) {
+  const { data, error, refetch } = usePlatform<UsageData>(USAGE_PATH);
+  const r = data?.rows.find((x) => x.tenantId === tenantId);
+  if (!data || !r) return error || data ? <Message kind="error">{error?.message ?? 'Not found'}</Message> : <p className="muted">Loading…</p>;
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <Card title="Video space">
+        <p className="mt-0 mb-4"><Room r={r} />{r.archivedBytes > 0 && <span className="small muted block">and {sizeText(r.archivedBytes)} of archived videos, which do not count</span>}{r.failedRecordings > 0 && <span className="small block text-bad">{r.failedRecordings} Zoom recordings could not be copied</span>}</p>
+        <LimitForm key={r.ownGb} label="GB for this organization" hint={`Empty = the standard (${data.standardGb === null ? 'no limit' : `${data.standardGb} GB`}). 0 = no limit for them.`} value={r.ownGb} path={`/platform/v1/tenants/${tenantId}/video-limit`} onSaved={() => { refetch(); onChanged(); }} />
+      </Card>
+      <Card title="What they use">
+        <table className="table"><tbody>{USES.map(([k, l]) => <tr key={k}><td>{l}</td><td className="text-right tabular-nums">{r.uses[k].toLocaleString('en-IN')}</td></tr>)}</tbody></table>
+        <p className="small muted mb-0">Switch single features on or off for them under <a href={customerHref(tenantId, 'modules')}>Modules</a>.</p>
+      </Card>
+    </div>
+  );
+}

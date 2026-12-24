@@ -6,6 +6,7 @@ import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse, parsePatch } from '../../common/errors';
+import { needVideoSpace, videoSpace } from '../../common/video-space';
 import { storage } from '../../common/storage';
 import { asTenantWith } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
@@ -105,9 +106,10 @@ export class VideosController {
     return { id: v.id, packageId: v.packageId, eventId: v.eventId, title: v.title, description: v.description, source: v.source, url: v.url, uploadStatus: v.uploadStatus, fileBytes: n(v.fileBytes), fileTotal: n(v.fileTotal), durationSec: v.durationSec, position: v.position, createdAt: v.createdAt, ...(stats ?? { viewers: 0, completed: 0, avgPercent: 0 }) };
   }
 
-  options() {
-    const ws = this.ws();
+  async options() {
+    const ws = this.ws(), space = await videoSpace(this.db.platform, tenantId());
     return this.db.tenant(async (tx) => ({
+      space,
       courses: (await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: 'none' } }, orderBy: { name: 'asc' }, select: { id: true, name: true, accessKind: true } })).map((p) => ({ value: p.id, label: p.name, kind: p.accessKind })),
       sources: Object.entries(VIDEO_SOURCES).map(([value, label]) => ({ value, label })), maxBytes: MAX_VIDEO_BYTES,
       events: (await tx.event.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { startsAt: 'desc' }, take: 50, select: { id: true, title: true } })).map((e) => ({ value: e.id, label: e.title })),
@@ -168,6 +170,7 @@ export class VideosController {
     const v = await this.db.tenant((tx) => this.find(tx, id));
     if (v.source !== 'upload') throw new BadRequestException({ code: 'NOT_UPLOAD', message: 'This video plays from a link' });
     if (v.uploadStatus === 'ready' || v.uploadStatus === 'review') return { status: 'ready', received: n(v.fileBytes) };
+    if (start === 0 || n(v.fileTotal) !== total) await needVideoSpace(this.db.platform, v.tenantId, total, v.id);
     const chunk = await readBody(req, end - start + 1);
     if (chunk.length !== end - start + 1) throw new BadRequestException({ code: 'SIZE_MISMATCH', message: 'The piece size does not match Content-Range' });
     const k = `${v.tenantId}/videos/${v.id}`;
@@ -230,7 +233,7 @@ export class VideosController {
 }
 
 /** Routes of VideosController (Express). */
-export const VideosRoutes = controller({ prefix: 'api/v1', feature: 'module.events', create: (get) => new VideosController(get(DbService)) }, (r, c) => {
+export const VideosRoutes = controller({ prefix: 'api/v1', feature: 'svc.class_videos', create: (get) => new VideosController(get(DbService)) }, (r, c) => {
   r.get('videos/options', { perm: MANAGE }, () => c.options());
   r.get('videos/protection', { perm: MANAGE }, () => c.protection());
   r.patch('videos/protection', { perm: MANAGE }, (req) => c.setProtection(req.body));

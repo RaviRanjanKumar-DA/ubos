@@ -103,6 +103,7 @@ import { IncentivesRoutes } from './modules/sales/incentives.controller';
 import { SandboxRoutes } from './modules/sandbox.controller';
 import { SecurityRoutes } from './modules/security.controller';
 import { PublicSiteRoutes, WebsiteRoutes } from './modules/website/website.controller';
+import { PlatformUsageRoutes } from './platform/usage.controller';
 import { PlatformSiteDomainsRoutes } from './platform/site-domains.controller';
 import { BusinessRoutes } from './modules/business/business.controller';
 import { ServicesRoutes } from './modules/business/services.controller';
@@ -277,6 +278,7 @@ export const expressRoutes = [
   WebsiteRoutes,
   PublicSiteRoutes,
   PlatformSiteDomainsRoutes,
+  PlatformUsageRoutes,
   ComplianceRoutes,
   MyComplianceRoutes,
   SecurityCentreRoutes,
