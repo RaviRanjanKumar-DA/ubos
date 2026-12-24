@@ -81,6 +81,7 @@ import { OrgRoutes } from './modules/org.controller';
 import { AccessRoutes } from './modules/packages/access';
 import { GalleryRoutes, PublicGalleryRoutes } from './modules/packages/gallery';
 import { PartnerPortalRoutes } from './modules/partners/partner-portal.controller';
+import { AffiliatesRoutes, PublicAffiliateRoutes } from './modules/partners/affiliates.controller';
 import { PartnersRoutes } from './modules/partners/partners.controller';
 import { PortalAdminRoutes } from './modules/portal/portal-admin.controller';
 import { PortalRoutes } from './modules/portal/portal.controller';
@@ -216,6 +217,8 @@ export const expressRoutes = [
   LanguageRoutes,
   PartnersRoutes,
   PartnerPortalRoutes,
+  AffiliatesRoutes,
+  PublicAffiliateRoutes,
   WebsiteTrackingRoutes,
   PublicTrackingRoutes,
   CurrencyRoutes,

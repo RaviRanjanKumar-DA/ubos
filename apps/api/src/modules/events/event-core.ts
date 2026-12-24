@@ -1,3 +1,4 @@
+import { commissionOnTicket } from '../../common/affiliates';
 import { EVENT_MODES, PAYMENT_HOLD_MIN } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { decrypt } from '../../auth/crypto';
@@ -31,7 +32,8 @@ export function ticketMail(org: { slug: string; name: string }, e: Ev, r: Reg, l
 }
 
 /** A registration is confirmed: note it on the lead's journey and tell the lead owner. */
-export async function noteConfirmed(tx: Tx, e: { id: string; title: string; tenantId: string; workspaceId: string }, r: { leadId: string | null; name: string; amountPaise: number }, userId: string | null) {
+export async function noteConfirmed(tx: Tx, e: { id: string; title: string; tenantId: string; workspaceId: string }, r: { id: string; tenantId: string; partnerId: string | null; leadId: string | null; name: string; amountPaise: number }, userId: string | null) {
+  await commissionOnTicket(tx, e, r);
   if (!r.leadId) return;
   const lead = await tx.lead.findUnique({ where: { id: r.leadId }, select: { id: true, tenantId: true, workspaceId: true, ownerId: true } });
   if (!lead) return;

@@ -7,6 +7,7 @@ import { inr } from '@/lib/money';
 import { portalApi, PortalError, portalToken } from '@/lib/portal';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
+import { PortalAffiliate, type AffiliateState } from '@/components/portal/PortalAffiliate';
 import { PortalCertificates } from '@/components/portal/PortalCertificates';
 import { PortalVideos } from '@/components/portal/PortalVideos';
 
@@ -18,7 +19,7 @@ interface Ticket { id: string; number: number; subject: string; status: string; 
 interface TicketDetail { id: string; number: number; subject: string; description: string | null; status: string; createdAt: string; messages: { id: string; fromCustomer: boolean; body: string; createdAt: string }[] }
 interface Access { id: string; name: string; category: string | null; startsAt: string; expiresAt: string | null; state: string; daysLeft: number | null; licenceKey: string | null }
 interface Doc { id: string; name: string; contentType: string; size: number; createdAt: string }
-type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'videos' | 'documents';
+type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'videos' | 'earn' | 'documents';
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -138,6 +139,10 @@ function SignIn({ org, brand, onDone }: { org: string; brand: Branding; onDone: 
 function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me; reload: () => void }) {
   const tabs = ([['invoices', 'Invoices', brand.show.invoices], ['receipts', 'Receipts', brand.show.invoices], ['tickets', 'Support', brand.show.tickets], ['access', 'My access', brand.show.access], ['videos', 'Class videos', brand.show.access], ['documents', 'Documents', brand.show.documents]] as [Tab, string, boolean][]).filter((t) => t[2]);
   const [tab, setTab] = useState<Tab>(tabs[0]?.[0] ?? 'invoices');
+  const [aff, setAff] = useState<AffiliateState | null>(null);
+  const loadAff = useCallback(() => portalApi<AffiliateState>(org, '/affiliate').then(setAff).catch(() => setAff(null)), [org]);
+  useEffect(() => { loadAff(); }, [loadAff]);
+  if (aff && aff.status !== 'off') tabs.push(['earn', 'Earn with us', true]);
   const s = me.summary;
   return (
     <>
@@ -157,6 +162,7 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tab === 'tickets' && <Tickets org={org} me={me} onChange={reload} />}
         {tab === 'access' && <><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'videos' && <PortalVideos org={org} />}
+        {tab === 'earn' && aff && <PortalAffiliate org={org} state={aff} reload={loadAff} />}
         {tab === 'documents' && <><PortalContracts org={org} /><Docs org={org} /></>}
       </div>
     </>

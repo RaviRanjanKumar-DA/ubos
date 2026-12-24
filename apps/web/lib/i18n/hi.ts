@@ -1,3 +1,4 @@
+import { hiAffiliates } from './hi-affiliates';
 import { hiCertificates } from './hi-certificates';
 
 /**
@@ -251,4 +252,5 @@ export const hi: Record<string, string> = {
   'Nothing matches.': 'कुछ नहीं मिला।',
   'Group by': 'किसके हिसाब से',
   'Add up': 'जोड़ें',
+  ...hiAffiliates,
 };
