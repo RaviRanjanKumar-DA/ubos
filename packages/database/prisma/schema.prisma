@@ -509,9 +509,11 @@ model Customer {
   customFields     Json?
   erasedAt         DateTime? // personal data removed on an erasure request (DPDP); the record stays for counts and legal documents
   erasedById       String?
+  isWalkIn         Boolean           @default(false) // the one record that direct bills without contact details hang on (8.18)
   mergedIntoId     String? // set when this record was merged into another customer
   mergedAt         DateTime?
   leads            Lead[]
+  invoices         Invoice[]
   loyalty          LoyaltyEntry[]
   packages         CustomerPackage[]
   accessGrants     CustomerAccess[]
@@ -2254,9 +2256,10 @@ model Invoice {
   id              String              @id @default(uuid())
   tenantId        String
   workspaceId     String
-  leadId          String
-  lead            Lead                @relation(fields: [leadId], references: [id])
+  leadId          String? // empty = a direct bill (8.18): the customer simply bought something
+  lead            Lead?               @relation(fields: [leadId], references: [id], onDelete: Restrict)
   customerId      String
+  customer        Customer            @relation(fields: [customerId], references: [id])
   quoteId         String?
   number          String? // set when issued
   fy              String?
@@ -2299,6 +2302,7 @@ model Invoice {
   @@index([tenantId, workspaceId, status])
   @@index([tenantId, leadId])
   @@index([tenantId, quoteId])
+  @@index([tenantId, customerId])
 }
 
 model InvoiceItem {

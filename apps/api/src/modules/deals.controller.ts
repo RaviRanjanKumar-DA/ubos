@@ -7,7 +7,7 @@ import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
-import { scopeFilter } from '../common/scope';
+import { invoiceScope, scopeFilter } from '../common/scope';
 import { activity, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from '../common/lead-ops';
 import { findCustomer, nextCustomerCode } from '../common/customers';
 import { notify } from '../common/notify';
@@ -78,6 +78,7 @@ export class DealsController {
       const p = await tx.payment.findUnique({ where: { id } });
       if (!p) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND', message: 'Payment not found' });
       if (p.leadId) await this.lead(tx, p.leadId, 'process.payment');
+      else if (!p.invoiceId || !(await tx.invoice.findFirst({ where: { AND: [{ id: p.invoiceId }, await invoiceScope(tx, 'process.payment')] }, select: { id: true } }))) throw new NotFoundException({ code: 'PAYMENT_NOT_FOUND', message: 'Payment not found' });
       if (p.isVoided) throw new BadRequestException({ code: 'ALREADY_VOIDED', message: 'This payment is already voided' });
       await tx.payment.update({ where: { id }, data: { isVoided: true, voidReason: input.reason, voidedById: auth().userId } });
       if (p.invoiceId) { await tx.invoice.update({ where: { id: p.invoiceId }, data: { paidPaise: { decrement: p.amountPaise } } }); await refreshInvoiceDue(tx, p.invoiceId); }

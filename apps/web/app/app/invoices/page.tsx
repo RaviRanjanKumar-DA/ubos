@@ -27,7 +27,7 @@ function statusOf(r: { status: string; totalPaise: number; paidPaise: number; cr
 }
 
 export default function InvoicesPage() {
-  const { me, version } = useShell();
+  const { me, version, can } = useShell();
   const ws = me.currentWorkspaceId;
   const [view, setView] = useState('all');
   const [q, setQ] = useState('');
@@ -69,9 +69,10 @@ export default function InvoicesPage() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Invoices</h1><div className="muted small">Create an invoice from the Quotes tab of a lead, then issue it here.</div></div>
+        <div><h1>Invoices</h1><div className="muted small">Bill anybody here, or create an invoice from the Quotes tab of a lead.</div></div>
         <div className="row">
           <button className="btn outline" onClick={() => setReg({ from: `${today().slice(0, 8)}01`, to: today() })}>Sales register</button>
+          {setup?.profile && can('finance.invoice.manage') && <Link className="btn" href="/app/invoices/new">New bill</Link>}
           {setup && <button className={`btn${setup.profile ? ' outline' : ''}`} disabled={!setup.canEdit} onClick={open}>Billing details</button>}
         </div>
       </div>

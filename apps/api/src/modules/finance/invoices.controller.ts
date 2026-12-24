@@ -1,14 +1,14 @@
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
-import { BASE_CURRENCY, formatMoney, toInrPaise, computeInvoice, financialYear, GST_RATES_BP, GST_STATES, validGstin } from '@ubos/shared';
+import { BASE_CURRENCY, formatMoney, toInrPaise, buyerGap, computeInvoice, financialYear, GST_RATES_BP, GST_STATES, validGstin } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
 import { parse } from '../../common/errors';
 import { istDate } from '../../common/ist';
-import { activity } from '../../common/lead-ops';
+import { noteOnLead } from '../../common/lead-ops';
 import { recordInvoicePayment } from './invoice-payments';
-import { scopeFilter } from '../../common/scope';
+import { invoiceScope, scopeFilter } from '../../common/scope';
 import { controller, param, query } from '../../http/router';
 
 const VIEW = 'finance.invoice.view', WORK = 'finance.invoice.manage', ISSUE = 'finance.invoice.issue', SETUP = 'finance.settings';
@@ -20,8 +20,8 @@ const Profile = z.object({
 }).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: 'The GSTIN belongs to a different state', path: ['gstin'] }).refine((p) => new Set([p.invoicePrefix, p.creditPrefix, p.debitPrefix]).size === 3, { message: 'Invoices, credit notes and debit notes each need their own prefix', path: ['creditPrefix'] });
 const Item = z.object({ description: z.string().trim().min(1).max(300), hsnSac: z.string().trim().regex(/^\d{4,8}$/, 'HSN or SAC is 4 to 8 digits').nullable().optional(), qty: z.number().int().min(1).max(100_000), unitPaise: z.number().int().min(0).max(1_000_000_000), discountPaise: z.number().int().min(0).default(0), gstBp: z.number().int().refine((n) => (GST_RATES_BP as readonly number[]).includes(n), 'Choose a GST rate') })
   .refine((i) => i.discountPaise <= i.qty * i.unitPaise, 'A discount cannot be more than the amount');
-const Details = z.object({ items: z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: z.string().trim().max(500).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(), terms: z.string().trim().max(2000).nullable().optional() });
-const Pay = z.object({ amountPaise: z.number().int().min(1), mode: z.enum(['cash', 'upi', 'card', 'bank', 'cheque', 'online']).default('upi'), reference: z.string().trim().max(80).nullable().optional(), receivedAt: z.coerce.date().optional() });
+export const BillDetails = z.object({ items: z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: z.string().trim().max(500).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(), terms: z.string().trim().max(2000).nullable().optional() });
+export const BillPayment = z.object({ amountPaise: z.number().int().min(1), mode: z.enum(['cash', 'upi', 'card', 'bank', 'cheque', 'online']).default('upi'), reference: z.string().trim().max(80).nullable().optional(), receivedAt: z.coerce.date().optional() });
 const Reason = z.object({ reason: z.string().trim().min(3).max(500) });
 const ListQ = z.object({ view: z.enum(['all', 'draft', 'unpaid', 'overdue', 'paid', 'cancelled']).default('all'), q: z.string().trim().max(80).optional() });
 const RegQ = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
@@ -30,11 +30,11 @@ const money = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFr
 const cell = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const rupees = (p: number) => (p / 100).toFixed(2);
 
-export type InvoiceDraftInput = z.infer<typeof Details>;
+export type InvoiceDraftInput = z.infer<typeof BillDetails>;
 
-/** A draft GST invoice for a lead (also used by sales orders, 6.11). Needs the business line's billing details. */
-export async function draftInvoice(db: DbService, tx: Tx, lead: { id: string; workspaceId: string; customerId: string }, raw: InvoiceDraftInput, quoteId: string | null) {
-  const input = parse(Details, raw);
+/** A draft GST invoice for a lead (also used by sales orders, 6.11) or a direct bill without one (8.18, `name` is what is printed). Needs the business line's billing details. */
+export async function draftInvoice(db: DbService, tx: Tx, lead: { id: string | null; workspaceId: string; customerId: string; name?: string }, raw: InvoiceDraftInput, quoteId: string | null) {
+  const input = parse(BillDetails, raw);
   const seller = await tx.billingProfile.findUnique({ where: { workspaceId: lead.workspaceId } });
   if (!seller) throw new BadRequestException({ code: 'NO_BILLING_PROFILE', message: 'Add your billing details first (Invoices → Billing details)' });
   const c = await tx.customer.findUniqueOrThrow({ where: { id: lead.customerId } });
@@ -43,7 +43,7 @@ export async function draftInvoice(db: DbService, tx: Tx, lead: { id: string; wo
   const calc = computeInvoice(input.items, { intraState: placeOfSupply === seller.stateCode, registered: !!seller.gstin });
   const { lines, ...head } = calc;
   const inv = await tx.invoice.create({
-    data: { tenantId: tenantId(), workspaceId: lead.workspaceId, leadId: lead.id, customerId: lead.customerId, quoteId, placeOfSupply, customerName: c.name, customerGstin: gstin ?? null, customerAddress: input.customerAddress ?? c.billingAddress, dueAt: input.dueAt ?? null, notes: input.notes ?? null, terms: input.terms ?? seller.terms, createdById: auth().userId, ...head,
+    data: { tenantId: tenantId(), workspaceId: lead.workspaceId, leadId: lead.id, customerId: lead.customerId, quoteId, placeOfSupply, customerName: lead.name ?? c.name, customerGstin: gstin ?? null, customerAddress: input.customerAddress ?? c.billingAddress, dueAt: input.dueAt ?? null, notes: input.notes ?? null, terms: input.terms ?? seller.terms, createdById: auth().userId, ...head,
       items: { create: input.items.map((i, position) => ({ tenantId: tenantId(), position, description: i.description, hsnSac: i.hsnSac ?? null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp, ...lines[position] })) } },
     include: { items: true },
   });
@@ -57,6 +57,9 @@ export async function issueInvoice(db: DbService, tx: Tx, inv: Prisma.InvoiceGet
   if (inv.totalPaise <= 0) throw new BadRequestException({ code: 'ZERO_TOTAL', message: 'An invoice needs an amount' });
   const seller = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId } });
   if (!seller) throw new BadRequestException({ code: 'NO_BILLING_PROFILE', message: 'Add your billing details first (Invoices → Billing details)' });
+  const direct = !inv.leadId;
+  const gap = direct ? buyerGap({ registered: !!seller.gstin, name: inv.customerName, address: inv.customerAddress, gstin: inv.customerGstin, taxablePaise: inv.taxablePaise }) : null;
+  if (gap) throw new BadRequestException({ code: 'BUYER_DETAILS', message: gap });
   const now = new Date();
   const fy = financialYear(now);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${tenantId()}:${seller.invoicePrefix}:${fy}`}))`;
@@ -68,9 +71,10 @@ export async function issueInvoice(db: DbService, tx: Tx, inv: Prisma.InvoiceGet
   for (const [k, it] of inv.items.entries()) await tx.invoiceItem.update({ where: { id: it.id }, data: lines[k] });
   const sellerSnapshot = { legalName: seller.legalName, gstin: seller.gstin, stateCode: seller.stateCode, address: seller.address, email: seller.email, phone: seller.phone, bankDetails: seller.bankDetails };
   const out = await tx.invoice.update({ where: { id: inv.id }, data: { status: 'issued', number, fy, issuedAt: now, seller: sellerSnapshot, ...head }, include: { items: { orderBy: { position: 'asc' } } } });
-  if (inv.customerGstin || inv.customerAddress) await tx.customer.update({ where: { id: inv.customerId }, data: { gstin: inv.customerGstin, billingAddress: inv.customerAddress, stateCode: inv.placeOfSupply } });
-  const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
-  await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'payment', remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: inv.id } }) });
+  // A direct bill only adds to what is known about the customer, and nothing to the shared walk-in record.
+  if (direct) await tx.customer.updateMany({ where: { id: inv.customerId, isWalkIn: false }, data: { ...(inv.customerGstin ? { gstin: inv.customerGstin, stateCode: inv.placeOfSupply } : {}), ...(inv.customerAddress ? { billingAddress: inv.customerAddress } : {}) } });
+  else if (inv.customerGstin || inv.customerAddress) await tx.customer.update({ where: { id: inv.customerId }, data: { gstin: inv.customerGstin, billingAddress: inv.customerAddress, stateCode: inv.placeOfSupply } });
+  await noteOnLead(tx, inv.leadId, auth().userId, { type: 'payment', remark: `Invoice ${number} issued: ${money(out.totalPaise)}`, data: { invoiceId: inv.id } });
   await db.audit(tx, { workspaceId: inv.workspaceId, entity: 'invoice', entityId: inv.id, action: 'invoice.issued', newValue: { number, totalPaise: out.totalPaise, cgst: out.cgstPaise, sgst: out.sgstPaise, igst: out.igstPaise } });
   return out;
 }
@@ -91,7 +95,7 @@ export class InvoicesController {
     return p;
   }
   private async find(tx: Tx, id: string, perm: string) {
-    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await scopeFilter(tx, perm as never) }] }, include: { items: { orderBy: { position: 'asc' } } } });
+    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await invoiceScope(tx, perm as never)] }, include: { items: { orderBy: { position: 'asc' } } } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return inv;
   }
@@ -126,12 +130,12 @@ export class InvoicesController {
     return t;
   }
 
-  private buildDraft(tx: Tx, lead: { id: string; workspaceId: string; customerId: string }, input: z.infer<typeof Details>, quoteId: string | null) {
+  private buildDraft(tx: Tx, lead: { id: string; workspaceId: string; customerId: string }, input: z.infer<typeof BillDetails>, quoteId: string | null) {
     return draftInvoice(this.db, tx, lead, input, quoteId);
   }
 
   create(body: unknown) {
-    const { leadId, ...rest } = parse(z.object({ leadId: z.string().uuid() }).merge(Details), body);
+    const { leadId, ...rest } = parse(z.object({ leadId: z.string().uuid() }).merge(BillDetails), body);
     return this.db.tenant(async (tx) => {
       const lead = await tx.lead.findFirst({ where: { AND: [{ id: leadId }, await scopeFilter(tx, WORK as never)] } });
       if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
@@ -152,12 +156,12 @@ export class InvoicesController {
       const foreign = q.currency !== BASE_CURRENCY;
       const items = q.items.map((i) => ({ description: i.name, hsnSac: null, qty: i.qty, unitPaise: foreign ? toInrPaise(i.pricePaise, q.currency, q.fxRate) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
       const fxNote = foreign ? `Quoted as ${formatMoney(q.totalPaise, q.currency)} at ₹${q.fxRate} per ${q.currency} (quote ${q.number}). Export of goods / services: zero-rated.` : null;
-      return this.buildDraft(tx, lead, { items, notes: [fxNote, q.notes].filter(Boolean).join('\n') || null, terms: q.terms } as z.infer<typeof Details>, q.id);
+      return this.buildDraft(tx, lead, { items, notes: [fxNote, q.notes].filter(Boolean).join('\n') || null, terms: q.terms } as z.infer<typeof BillDetails>, q.id);
     });
   }
 
   update(id: string, body: unknown) {
-    const input = parse(Details, body);
+    const input = parse(BillDetails, body);
     return this.db.tenant(async (tx) => {
       const inv = await this.find(tx, id, WORK);
       if (inv.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'An issued invoice cannot be changed' });
@@ -196,7 +200,7 @@ export class InvoicesController {
 
   /** Records money against an issued invoice. It also counts towards any process running on the lead. */
   pay(id: string, body: unknown) {
-    const input = parse(Pay, body);
+    const input = parse(BillPayment, body);
     return this.db.tenant(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
       const inv = await this.find(tx, id, WORK);
@@ -222,7 +226,7 @@ export class InvoicesController {
   list(query: unknown) {
     const q = parse(ListQ, query);
     return this.db.tenant(async (tx) => {
-      const scope = { lead: await scopeFilter(tx, VIEW as never) };
+      const scope = await invoiceScope(tx, VIEW as never);
       const search: Prisma.InvoiceWhereInput = q.q ? { OR: [{ number: { contains: q.q, mode: 'insensitive' } }, { customerName: { contains: q.q, mode: 'insensitive' } }] } : {};
       const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: 'desc' }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, duePaise: true, createdAt: true } });
       const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: 'issued' }] }, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, refundedPaise: true }, _count: true });
@@ -235,11 +239,11 @@ export class InvoicesController {
     const q = parse(RegQ, query);
     return this.db.tenant(async (tx) => {
       const from = new Date(`${q.from}T00:00:00+05:30`), to = new Date(new Date(`${q.to}T00:00:00+05:30`).getTime() + 86_400_000);
-      const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: { in: ['issued', 'cancelled'] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
+      const rows = await tx.invoice.findMany({ where: { AND: [await invoiceScope(tx, VIEW as never), { status: { in: ['issued', 'cancelled'] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
       const head = ['Invoice no', 'Date (IST)', 'Customer', 'Customer GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Status', 'Type', 'Against invoice'];
       const lines = rows.map((r) => { const off = r.status === 'cancelled'; const a = (p: number) => rupees(off ? 0 : p); return [r.number, istDate(r.issuedAt!), r.customerName, r.customerGstin, `${r.placeOfSupply}-${GST_STATES[r.placeOfSupply] ?? ''}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? 'Cancelled' : 'Issued', 'Invoice', ''].map(cell).join(','); });
       // Credit notes (minus figures) and debit notes come after the invoices, by their own date.
-      const notes = await tx.creditNote.findMany({ where: { invoice: { lead: await scopeFilter(tx, VIEW as never) }, issuedAt: { gte: from, lt: to } }, include: { invoice: { select: { number: true, customerName: true, customerGstin: true, placeOfSupply: true } } }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
+      const notes = await tx.creditNote.findMany({ where: { invoice: await invoiceScope(tx, VIEW as never), issuedAt: { gte: from, lt: to } }, include: { invoice: { select: { number: true, customerName: true, customerGstin: true, placeOfSupply: true } } }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
       const credits = notes.map((r) => { const off = r.status === 'cancelled', i = r.invoice; const a = (p: number) => rupees(off || !p ? 0 : r.kind === 'debit' ? p : -p); return [...[r.number, istDate(r.issuedAt), i.customerName, i.customerGstin, `${i.placeOfSupply}-${GST_STATES[i.placeOfSupply] ?? ''}`].map(cell), ...[r.taxablePaise, r.cgstPaise, r.sgstPaise, r.igstPaise, r.roundOffPaise, r.totalPaise].map(a), ...[off ? 'Cancelled' : 'Issued', r.kind === 'debit' ? 'Debit note' : 'Credit note', i.number].map(cell)].join(','); });
       return [head.join(','), ...lines, ...credits].join('\n');
     });
@@ -251,7 +255,7 @@ export class InvoicesController {
       const [draftSeller, payments, c, creditNotes] = await Promise.all([
         this.profile(tx, inv.workspaceId),
         tx.payment.findMany({ where: { invoiceId: id }, orderBy: { receivedAt: 'asc' }, select: { id: true, amountPaise: true, mode: true, reference: true, receivedAt: true, isVoided: true, voidReason: true, receiptNumber: true } }),
-        tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { code: true, mobile: true, email: true, stateCode: true } }),
+        tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { id: true, code: true, mobile: true, email: true, stateCode: true, isWalkIn: true } }),
         tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: 'asc' }, include: { items: { orderBy: { position: 'asc' } } } }),
       ]);
       return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, customer: c, organization: ctx().tenant?.name, states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
@@ -259,7 +263,7 @@ export class InvoicesController {
   }
 
   forLead(id: string) {
-    return this.db.tenant(async (tx) => tx.invoice.findMany({ where: { AND: [{ leadId: id }, { lead: await scopeFilter(tx, VIEW as never) }] }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, totalPaise: true, paidPaise: true, quoteId: true } }));
+    return this.db.tenant(async (tx) => tx.invoice.findMany({ where: { AND: [{ leadId: id }, await invoiceScope(tx, VIEW as never)] }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, totalPaise: true, paidPaise: true, quoteId: true } }));
   }
 }
 

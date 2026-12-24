@@ -46,8 +46,8 @@ export async function earnPoints(tx: Tx, p: { id: string; tenantId: string; cust
   if (!rules?.enabled || !rules.startedAt || istDate(p.receivedAt) < istDate(rules.startedAt)) return;
   const points = Math.min(LOYALTY.maxPoints, pointsFor(p.amountPaise, rules.earnPer100));
   if (!points) return;
-  const c = await tx.customer.findUnique({ where: { id: p.customerId }, select: { erasedAt: true } });
-  if (!c || c.erasedAt) return;
+  const c = await tx.customer.findUnique({ where: { id: p.customerId }, select: { erasedAt: true, isWalkIn: true } });
+  if (!c || c.erasedAt || c.isWalkIn) return; // the walk-in record is many people
   await give(tx, { tenantId: p.tenantId, customerId: p.customerId, kind: 'earn', points, sourceId: p.id, invoiceId: p.invoiceId });
 }
 
