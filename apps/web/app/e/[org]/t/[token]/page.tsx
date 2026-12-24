@@ -8,7 +8,7 @@ import { istWhen } from '@/lib/ist';
 interface Ticket {
   organization: string; name: string; status: 'confirmed' | 'pending' | 'expired' | 'cancelled'; amountPaise: number; paidAt: string | null; checkedInAt: string | null; code: string;
   qrSvg: string | null; joinUrl: string | null; payUrl: string | null;
-  event: { title: string; kindLabel: string; mode: string; venue: string | null; startsAt: string; endsAt: string | null; brandColor: string; state: string; message: string | null };
+  event: { title: string; kindLabel: string; mode: string; venue: string | null; startsAt: string; endsAt: string | null; brandColor: string; state: string; message: string | null; recorded: boolean };
 }
 
 /** An attendee's ticket (the private link from their email): QR for the door, join link, or the payment step. */
@@ -52,6 +52,7 @@ export default function TicketPage() {
                 {t.qrSvg && <div className="ev-qr" role="img" aria-label="Ticket QR code" dangerouslySetInnerHTML={{ __html: t.qrSvg }} />}
                 <p className="ev-code">{t.code}</p>
                 {t.joinUrl && <a className="lp-btn" href={t.joinUrl} target="_blank" rel="noopener">Join online</a>}
+                {e.recorded && <p className="ev-dim small">This class is recorded. The recording is shown to students of the course.</p>}
                 {e.mode === 'online' && !t.joinUrl && <p className="ev-dim small">The join link will appear here and in your reminder email before it starts.</p>}
               </>
             ) : t.status === 'pending' ? (

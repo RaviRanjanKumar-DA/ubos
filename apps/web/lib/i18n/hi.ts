@@ -1,3 +1,4 @@
+import { hiRecordings } from './hi-recordings';
 import { hiAffiliates } from './hi-affiliates';
 import { hiCertificates } from './hi-certificates';
 
@@ -253,4 +254,5 @@ export const hi: Record<string, string> = {
   'Group by': 'किसके हिसाब से',
   'Add up': 'जोड़ें',
   ...hiAffiliates,
+  ...hiRecordings,
 };

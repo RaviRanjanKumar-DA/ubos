@@ -6,7 +6,10 @@ import { useShell } from '@/components/AppShell';
 import { askConfirm } from '@/components/Dialogs';
 import { PickWorkspace } from '@/components/PickWorkspace';
 import { api, apiChunk, ApiError } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { istWhen } from '@/lib/ist';
+import { Recordings } from '@/components/recordings/Recordings';
+import { Tabs } from '@/components/ui';
 
 interface Opt { value: string; label: string }
 interface Options { courses: (Opt & { kind: string })[]; sources: Opt[]; maxBytes: number; events: Opt[] }
@@ -19,6 +22,8 @@ const mins = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).
 export default function VideosPage() {
   const { me, version } = useShell();
   const [opts, setOpts] = useState<Options | null>(null);
+  const [tab, setTab] = useState<'videos' | 'recordings'>('videos');
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'recordings') setTab('recordings'); }, []);
   const [course, setCourse] = useState('');
   const [rows, setRows] = useState<Video[] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -27,7 +32,7 @@ export default function VideosPage() {
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
   const load = useCallback(() => api<Video[]>(`/api/v1/videos${course ? `?packageId=${course}` : ''}`).then(setRows).catch((e) => { setRows([]); setMsg({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }), [course]);
   useEffect(() => { if (me.currentWorkspaceId) api<Options>('/api/v1/videos/options').then(setOpts).catch(() => undefined); }, [me.currentWorkspaceId, version]);
-  useEffect(() => { if (me.currentWorkspaceId) load(); }, [load, version, me.currentWorkspaceId]);
+  useEffect(() => { if (me.currentWorkspaceId) load(); }, [load, version, me.currentWorkspaceId, tab]);
   if (!me.currentWorkspaceId) return <><div className="page-head"><h1>Class videos</h1></div><PickWorkspace text="Class videos belong to a business line." /></>;
   const courseName = (id: string) => opts?.courses.find((c) => c.value === id)?.label ?? 'Course';
   const preview = async (v: Video) => {
@@ -39,8 +44,10 @@ export default function VideosPage() {
     <>
       <div className="page-head">
         <div><h1>Class videos</h1><p className="muted small page-note">Recordings and lessons for each course. Customers see them in the customer portal only while their access to that course is active (Access & renewals), and you see who watched how much.</p></div>
-        {!!opts?.courses.length && <button className="btn" onClick={() => setAdding(true)}>+ Add video</button>}
+        {tab === 'videos' && !!opts?.courses.length && <button className="btn" onClick={() => setAdding(true)}>+ Add video</button>}
       </div>
+      <Tabs value={tab} onChange={setTab} items={[['videos', t('Videos')], ['recordings', t('Zoom recordings')]]} />
+      {tab === 'recordings' ? <Recordings /> : <>
       {msg && <div className={msg.type}>{msg.text}</div>}
       {opts && !opts.courses.length && <div className="card empty">No courses yet. In <Link href="/app/products">Products & prices</Link>, set a package’s access type to Course, then add its videos here.</div>}
       {!!opts?.courses.length && (
@@ -57,7 +64,7 @@ export default function VideosPage() {
               <tbody>
                 {rows.map((v) => (
                   <tr key={v.id}>
-                    <td data-label="Video"><b>{v.title}</b><div className="small muted">{opts?.sources.find((s) => s.value === v.source)?.label}{v.durationSec ? ` · ${mins(v.durationSec)}` : ''}{v.source === 'upload' && v.uploadStatus !== 'ready' ? ` · upload ${v.fileTotal ? Math.floor((v.fileBytes / v.fileTotal) * 100) : 0}% (not visible yet)` : ''}</div></td>
+                    <td data-label="Video"><b>{v.title}</b><div className="small muted">{opts?.sources.find((s) => s.value === v.source)?.label}{v.durationSec ? ` · ${mins(v.durationSec)}` : ''}{v.uploadStatus === 'review' ? ` · ${t('Waiting for your check')} (${t('Zoom recordings')})` : v.source === 'upload' && v.uploadStatus !== 'ready' ? ` · upload ${v.fileTotal ? Math.floor((v.fileBytes / v.fileTotal) * 100) : 0}% (not visible yet)` : ''}</div></td>
                     <td data-label="Course">{courseName(v.packageId)}</td>
                     <td data-label="Watched by" className="num"><button className="link-btn" onClick={() => setViewers(v)}>{v.viewers}</button></td>
                     <td data-label="Finished" className="num">{v.completed}</td>
@@ -65,8 +72,8 @@ export default function VideosPage() {
                     <td className="row end ev-actions">
                       <button className="btn ghost sm" aria-label={`Move ${v.title} up`} onClick={() => move(v, -1)}>↑</button>
                       <button className="btn ghost sm" aria-label={`Move ${v.title} down`} onClick={() => move(v, 1)}>↓</button>
-                      {(v.source !== 'upload' || v.uploadStatus === 'ready') && <button className="btn outline sm" onClick={() => preview(v)}>Play</button>}
-                      {v.source === 'upload' && v.uploadStatus !== 'ready' && <UploadButton video={v} max={opts?.maxBytes ?? 0} onDone={load} label="Resume upload" />}
+                      {(v.source !== 'upload' || v.uploadStatus === 'ready' || v.uploadStatus === 'review') && <button className="btn outline sm" onClick={() => preview(v)}>Play</button>}
+                      {v.source === 'upload' && v.uploadStatus !== 'ready' && v.uploadStatus !== 'review' && <UploadButton video={v} max={opts?.maxBytes ?? 0} onDone={load} label="Resume upload" />}
                       <button className="btn ghost sm" onClick={async () => { if (await askConfirm(`Archive “${v.title}”? Customers stop seeing it; the record is kept.`)) { await api(`/api/v1/videos/${v.id}/archive`, { method: 'POST' }); load(); } }}>Archive</button>
                     </td>
                   </tr>
@@ -76,6 +83,7 @@ export default function VideosPage() {
           </div>
         </div>
       )}
+      </>}
       {adding && opts && <AddVideo opts={opts} course={course} onClose={() => setAdding(false)} onDone={(t) => { setAdding(false); setMsg({ type: 'notice', text: t }); load(); }} />}
       {viewers && <Viewers video={viewers} onClose={() => setViewers(null)} />}
       {playing && (

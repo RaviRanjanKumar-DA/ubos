@@ -26,7 +26,7 @@ const n = (v: bigint | number) => Number(v);
 /** How a video plays for one viewer: our stream (uploads, with a signed expiring address), an embed, or a link. */
 export function playable(v: VideoRow, org: string, viewer: string) {
   if (v.source === 'upload') {
-    if (v.uploadStatus !== 'ready' || !v.fileKey) throw new BadRequestException({ code: 'VIDEO_NOT_READY', message: 'This video is still being uploaded' });
+    if (!(v.uploadStatus === 'ready' || (v.uploadStatus === 'review' && viewer.startsWith('staff:'))) || !v.fileKey) throw new BadRequestException({ code: 'VIDEO_NOT_READY', message: 'This video is still being uploaded' });
     return { kind: 'file' as const, src: `${apiBase()}/media/v1/${org}/videos/${v.id}?p=${streamPermit(v.tenantId, v.id, viewer)}` };
   }
   const p = videoPlayer(v.source, v.url);
@@ -162,7 +162,7 @@ export class VideosController {
     if (!/^video\/(mp4|webm|quicktime|x-m4v|ogg)$/i.test(type ?? '')) throw new BadRequestException({ code: 'VIDEO_REQUIRED', message: 'Upload an MP4, WebM or MOV video' });
     const v = await this.db.tenant((tx) => this.find(tx, id));
     if (v.source !== 'upload') throw new BadRequestException({ code: 'NOT_UPLOAD', message: 'This video plays from a link' });
-    if (v.uploadStatus === 'ready') return { status: 'ready', received: n(v.fileBytes) };
+    if (v.uploadStatus === 'ready' || v.uploadStatus === 'review') return { status: 'ready', received: n(v.fileBytes) };
     const chunk = await readBody(req, end - start + 1);
     if (chunk.length !== end - start + 1) throw new BadRequestException({ code: 'SIZE_MISMATCH', message: 'The piece size does not match Content-Range' });
     const k = `${v.tenantId}/videos/${v.id}`;
@@ -228,7 +228,8 @@ export class VideoStreamController {
       const viewer = checkPermit(t.id, id, permit);
       const v = await this.db.tenant(async (tx) => {
         const v = await tx.classVideo.findUnique({ where: { id } });
-        if (!v || v.uploadStatus !== 'ready' || !v.fileKey) throw new NotFoundException({ code: 'VIDEO_NOT_FOUND', message: 'Video not found' });
+        // A recording waiting for a check (8.16) plays for staff only.
+        if (!v || !(v.uploadStatus === 'ready' || (v.uploadStatus === 'review' && viewer.startsWith('staff:'))) || !v.fileKey) throw new NotFoundException({ code: 'VIDEO_NOT_FOUND', message: 'Video not found' });
         // A customer's permit stops working the moment their access ends or the video is archived.
         if (!viewer.startsWith('staff:')) await customerVideo(tx, viewer, id);
         return v;
