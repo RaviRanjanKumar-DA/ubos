@@ -150,7 +150,7 @@ await call(`/api/v1/leads/${arjunLead.id}/activities`, { token: rm, workspace: V
 const nehaN = (await call('/api/v1/notifications', { token: manager, workspace: VASTU })).body;
 const arjunN = (await call('/api/v1/notifications', { token: rm, workspace: VASTU })).body;
 check('mentions notify the person with a link to the lead', nehaN.items.some((n) => n.type === 'mention' && n.link === `/app/leads/${arjunLead.id}`) && nehaN.unread >= 1, nehaN.items.map((n) => n.title));
-check('being given a task notifies the assignee', arjunN.items.some((n) => n.type === 'assignment' && /Send audit report/.test(n.title)), arjunN.items.map((n) => n.title));
+check('being given a task notifies the assignee', arjunN.items.some((n) => n.type === 'task' && /Send audit report/.test(n.title)), arjunN.items.map((n) => n.title));
 const remarkMention = (await call(`/api/v1/leads/${arjunLead.id}`, { token: rm, workspace: VASTU })).body.activities.find((a) => a.type === 'remark' && /join the visit/.test(a.remark ?? ''));
 check('the remark shows who was mentioned (unknown people are dropped)', remarkMention?.mentions?.length === 1 && /Neha/.test(remarkMention.mentions[0]), remarkMention?.mentions);
 await call('/api/v1/notifications/read', { token: manager, workspace: VASTU, method: 'POST', body: { all: true } });
