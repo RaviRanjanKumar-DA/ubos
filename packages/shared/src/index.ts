@@ -69,3 +69,4 @@ export * from './managed-calling';
 export * from './nav';
 export * from './surveys';
 export * from './business-setup';
+export * from './setup-partners';

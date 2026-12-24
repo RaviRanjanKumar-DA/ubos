@@ -1,6 +1,7 @@
 import type { BusinessDocType, BusinessProfileInput, BusinessStep, DueDate, Repeat, StepState } from '@ubos/shared';
 import { api, apiUpload } from '@/lib/api';
 import { language } from '@/lib/i18n';
+import { saveBlob } from '@/lib/services';
 
 export interface Overview {
   profile: BusinessProfileInput | null;
@@ -19,12 +20,7 @@ export const uploadPaper = (f: File, docType: string, title: string) =>
   apiUpload<{ id: string }>(`/api/v1/business/documents?${new URLSearchParams({ docType, title, fileName: f.name })}`, raw(f));
 export const replacePaper = (id: string, f: File) => apiUpload(`/api/v1/business/documents/${id}/file?${new URLSearchParams({ fileName: f.name })}`, raw(f));
 
-export async function openPaper(p: Paper) {
-  const url = URL.createObjectURL(await biz<Blob>(`/documents/${p.id}/file`));
-  const a = document.createElement('a');
-  a.href = url; a.download = p.fileName; a.click();
-  URL.revokeObjectURL(url);
-}
+export const openPaper = async (p: Paper) => saveBlob(await biz<Blob>(`/documents/${p.id}/file`), p.fileName);
 
 /** "20 Jan 2027" from "2027-01-20", in the screen language. */
 export const dayText = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(language() === 'hi' ? 'hi-IN' : 'en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
