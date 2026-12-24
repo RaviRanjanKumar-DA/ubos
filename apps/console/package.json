@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start -p 3040",
     "typecheck": "tsc --noEmit",
-    "test": "node --test lib/nav.test.mjs"
+    "test": "node --test lib/nav.test.mjs lib/security.test.mjs"
   },
   "dependencies": {
     "@ubos/shared": "0.1.0",

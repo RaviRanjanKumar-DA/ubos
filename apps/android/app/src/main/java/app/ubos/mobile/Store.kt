@@ -93,22 +93,26 @@ class Store(private val ctx: Context) {
         return g.generateKey()
     }
 
+    private fun lock(v: ByteArray): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, key())
+        return Base64.encodeToString(c.iv + c.doFinal(v), Base64.NO_WRAP)
+    }
+    private fun unlock(blob: String): ByteArray? = try {
+        val raw = Base64.decode(blob, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw, 0, 12))
+        c.doFinal(raw, 12, raw.size - 12)
+    } catch (_: Exception) { null }
+
     var token: String?
-        get() {
-            val blob = p.getString("token", null) ?: return null
-            return try {
-                val raw = Base64.decode(blob, Base64.NO_WRAP)
-                val c = Cipher.getInstance("AES/GCM/NoPadding")
-                c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw, 0, 12))
-                String(c.doFinal(raw, 12, raw.size - 12))
-            } catch (_: Exception) { null }
-        }
-        set(v) {
-            if (v == null) { p.edit().remove("token").apply(); return }
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.ENCRYPT_MODE, key())
-            p.edit().putString("token", Base64.encodeToString(c.iv + c.doFinal(v.toByteArray()), Base64.NO_WRAP)).apply()
-        }
+        get() = p.getString("token", null)?.let(::unlock)?.let { String(it) }
+        set(v) { if (v == null) p.edit().remove("token").apply() else p.edit().putString("token", lock(v.toByteArray())).apply() }
+
+    /** The key of the files below: made on this phone, kept locked with the Keystore key (which is too slow for whole files). */
+    private fun fileKey(): ByteArray = synchronized(KEY_LOCK) {
+        fileKey ?: (p.getString("fileKey", null)?.let(::unlock) ?: Vault.newKey().also { p.edit().putString("fileKey", lock(it)).apply() }).also { fileKey = it }
+    }
 
     private val cache get() = File(ctx.filesDir, "sync.json")
     /** Written beside the old copy and then swapped, so a phone that dies half way never leaves a broken file. */
@@ -116,16 +120,17 @@ class Store(private val ctx: Context) {
     fun saveSync(j: JSONObject) {
         val text = j.toString()
         val part = File(ctx.filesDir, "sync.json.part")
-        part.writeText(text)
-        if (!part.renameTo(cache)) cache.writeText(text)
+        val sealed = Vault.seal(text, fileKey())
+        part.writeBytes(sealed)
+        if (!part.renameTo(cache)) cache.writeBytes(sealed)
         latest = j; stamp = text.replace(j.optString("serverTime", "-"), "").hashCode()
     }
     /** What the last sync brought. Kept in memory: screens ask for it often, and reading it from the file takes time. */
-    fun loadSync(): JSONObject? = latest ?: try { if (cache.exists()) JSONObject(cache.readText()).also { latest = it } else null } catch (_: Exception) { null }
+    fun loadSync(): JSONObject? = latest ?: try { if (cache.exists()) Vault.open(cache.readBytes(), fileKey())?.let(::JSONObject)?.also { latest = it } else null } catch (_: Exception) { null }
 
     /** The last answer of a screen (my numbers, my calls), shown at once and when there is no connection. */
-    fun keep(name: String, json: String) { runCatching { File(ctx.filesDir, "last-$name.json").writeText(json) } }
-    fun kept(name: String): String? = File(ctx.filesDir, "last-$name.json").let { f -> runCatching { if (f.exists()) f.readText() else null }.getOrNull() }
+    fun keep(name: String, json: String) { runCatching { File(ctx.filesDir, "last-$name.json").writeBytes(Vault.seal(json, fileKey())) } }
+    fun kept(name: String): String? = File(ctx.filesDir, "last-$name.json").let { f -> runCatching { if (f.exists()) Vault.open(f.readBytes(), fileKey()) else null }.getOrNull() }
 
     fun unpair() {
         signedInUntil = 0; token = null; deviceId = ""; lastSync = 0; dialLead = ""; dialNumber = ""; dialerIds = emptyList(); dialerPos = 0; dialerWaiting = 0; noticesFrom = 0; pushReady = false; pushTried = 0; p.edit().remove("noticesSeen").remove("matches").remove("planned").remove("workspaceId").remove("pins").remove("access").apply(); cache.delete(); latest = null; stamp = 0
@@ -134,6 +139,8 @@ class Store(private val ctx: Context) {
     }
 
     companion object {
+        private val KEY_LOCK = Any()
+        @Volatile private var fileKey: ByteArray? = null
         @Volatile private var latest: JSONObject? = null
         /** Changes when a sync brought something new, so a screen is redrawn only then. */
         @Volatile var stamp = 0

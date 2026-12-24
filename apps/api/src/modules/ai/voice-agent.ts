@@ -2,11 +2,12 @@ import { BadRequestException, NotFoundException, UnauthorizedException } from '.
 import { Logger } from '../../common/logger';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { AGENT_LIMITS, VOICE_LANGUAGES, agentDayStart, cleanAnswers, inCallingHours, nextCallingTime, type AgentVoice } from '@ubos/shared';
+import { AGENT_LIMITS, LIVE_TENANT_STATUSES, VOICE_LANGUAGES, agentDayStart, cleanAnswers, inCallingHours, nextCallingTime, type AgentVoice } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { isDevMode } from '../../common/env';
 import { contextStore, ctx, type TenantInfo } from '../../common/context';
+import { licensed } from '../../common/auth-for';
 import { decrypt } from '../../auth/crypto';
 import { currentConsent, recordConsent } from '../../common/consent';
 import { activity } from '../../common/lead-ops';
@@ -85,7 +86,7 @@ export class VoiceDialer {
         const claimed = await this.db.platform.aiVoiceCall.updateMany({ where: { id: d.id, status: 'queued' }, data: { status: 'dialing', notBefore: new Date(), attempts: { increment: 1 } } });
         if (!claimed.count) continue;
         const t = await this.db.platform.tenant.findUnique({ where: { id: d.tenantId }, select: { id: true, slug: true, name: true, status: true } });
-        if (!t) continue;
+        if (!t || !LIVE_TENANT_STATUSES.includes(t.status)) { await this.db.platform.aiVoiceCall.update({ where: { id: d.id }, data: { status: 'failed', error: 'The organization is not active', endedAt: new Date() } }); continue; }
         await contextStore.run({ traceId: `voice-${d.id}`, ip: null, tenant: t }, () => this.dial(t, d.id)).catch((e) => this.log.error(e instanceof Error ? e.message : e));
       }
     } finally { this.busy = false; }
@@ -103,6 +104,7 @@ export class VoiceDialer {
     });
     const { call, agent, s } = job;
     const end = (status: string, error: string | null, more: { notBefore?: Date } = {}) => this.db.tenant((tx) => tx.aiVoiceCall.update({ where: { id }, data: { status, error, ...(status === 'queued' ? more : { endedAt: new Date() }) } }));
+    if (!(await licensed(this.db, 'svc.ai_agents'))) return void (await end('failed', 'AI agents are not part of the licence'));
     if (!agent?.isActive || !s?.voiceUrl || !s.voiceKeyEnc) return end('cancelled', 'The agent or the voice account was switched off');
     if (!openNow(agent.callFrom, agent.callTo)) return end('queued', null, { notBefore: nextOpen(agent.callFrom, agent.callTo) });
     const voice = agent.voice as unknown as AgentVoice;

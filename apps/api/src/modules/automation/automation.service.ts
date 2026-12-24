@@ -4,6 +4,7 @@ import { Logger } from '../../common/logger';
 import { firstStep, locate, matchesConditions, nextStep, type FlowGraph, type RuleCondition, LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { contextStore } from '../../common/context';
+import { licensed } from '../../common/auth-for';
 import { activity, applyStageChange, assignmentAvailability, eligibleOwners, makeAssigner } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
 import { callApiTemplate } from '../../common/api-templates';
@@ -37,10 +38,13 @@ export class AutomationService {
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
-  private async asTenant<T>(tenantId: string, depth: number, fn: () => Promise<T>): Promise<T | null> {
+  private async asTenant<T>(tenantId: string, depth: number, fn: () => Promise<T>, anyLicence = false): Promise<T | null> {
     const t = await this.db.platform.tenant.findUnique({ where: { id: tenantId } });
     if (!t || !LIVE_TENANT_STATUSES.includes(t.status)) return null;
-    return contextStore.run({ traceId: `automation-${Date.now()}`, ip: null, tenant: { id: t.id, slug: t.slug, name: t.name, status: t.status }, automationDepth: depth }, fn);
+    return contextStore.run({ traceId: `automation-${Date.now()}`, ip: null, tenant: { id: t.id, slug: t.slug, name: t.name, status: t.status }, automationDepth: depth }, async () => {
+      if (!anyLicence && !(await licensed(this.db, 'module.workflows'))) return null;
+      return fn();
+    });
   }
 
   async run() {
@@ -49,13 +53,23 @@ export class AutomationService {
     try {
       const events = await this.db.platform.automationEvent.findMany({ where: { status: 'pending' }, orderBy: { createdAt: 'asc' }, take: 50 });
       for (const ev of events) {
-        await this.asTenant(ev.tenantId, ev.depth + 1, () => this.handle(ev)).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+        await this.asTenant(ev.tenantId, ev.depth + 1, () => this.handle(ev), true).catch((e) => this.log.error(e instanceof Error ? e.message : e));
         await this.db.platform.automationEvent.update({ where: { id: ev.id }, data: { status: 'done', processedAt: new Date() } });
       }
       const due = await this.db.platform.sequenceEnrollment.findMany({ where: { status: 'active', nextAt: { lte: new Date() } }, orderBy: { nextAt: 'asc' }, take: 50 });
-      for (const en of due) await this.asTenant(en.tenantId, 1, () => this.step(en.id)).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+      // An organization that is closed or without this module waits: its rows go to the back, so they never hold up others.
+      const later = () => new Date(Date.now() + 6 * HOUR_MS);
+      for (const en of due) {
+        await this.asTenant(en.tenantId, 1, async () => { await this.step(en.id); return true; })
+          .then(async (ran) => { if (!ran) await this.db.platform.sequenceEnrollment.updateMany({ where: { id: en.id, status: 'active' }, data: { nextAt: later() } }); })
+          .catch((e) => this.log.error(e instanceof Error ? e.message : e));
+      }
       const waking = await this.db.platform.automationFlowRun.findMany({ where: { status: 'waiting', nextAt: { lte: new Date() } }, orderBy: { nextAt: 'asc' }, take: 50 });
-      for (const r of waking) await this.asTenant(r.tenantId, 1, () => this.advance(r.id, {})).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+      for (const r of waking) {
+        await this.asTenant(r.tenantId, 1, async () => { await this.advance(r.id, {}); return true; })
+          .then(async (ran) => { if (!ran) await this.db.platform.automationFlowRun.updateMany({ where: { id: r.id, status: 'waiting' }, data: { nextAt: later() } }); })
+          .catch((e) => this.log.error(e instanceof Error ? e.message : e));
+      }
       if (Date.now() - this.lastIdle > Number(process.env.AUTOMATION_IDLE_MS ?? 60_000)) { this.lastIdle = Date.now(); await this.idle(); await this.idleFlows(); }
     } finally { this.busy = false; }
   }
@@ -65,6 +79,7 @@ export class AutomationService {
     if (typeof data.leadId !== 'string' || !ev.workspaceId) return;
     const leadId = data.leadId;
     await this.db.tenant((tx) => rescoreLead(tx, leadId)); // first, so rules can test the new score
+    if (!(await licensed(this.db, 'module.workflows'))) return;
     const rules = await this.db.tenant((tx) => tx.automationRule.findMany({ where: { trigger: ev.event, isActive: true, isArchived: false, workspaceId: ev.workspaceId! }, orderBy: { createdAt: 'asc' } }));
     for (const r of rules) await this.apply(r, data.leadId, ev.event, data);
     const flows = await this.db.tenant((tx) => tx.automationFlow.findMany({ where: { trigger: ev.event, isActive: true, isArchived: false, workspaceId: ev.workspaceId! }, orderBy: { createdAt: 'asc' } }));

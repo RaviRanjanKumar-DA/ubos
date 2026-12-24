@@ -6,14 +6,14 @@ import { isDevMode } from './env';
  * One shared implementation for public intake endpoints, auth endpoints and the global flood guard.
  * For several API instances behind a load balancer, back this with Redis.
  */
-const windows = new Map<string, { start: number; count: number }>();
+const windows = new Map<string, { start: number; count: number; ms?: number }>();
 
 // Keep the map from growing without bound on a long-running process: sweep stale windows now and then.
 let lastSweep = Date.now();
 function sweep(now: number) {
   if (now - lastSweep < 60_000) return;
   lastSweep = now;
-  for (const [k, w] of windows) if (now - w.start > 120_000) windows.delete(k);
+  for (const [k, w] of windows) if (now - w.start > (w.ms ?? 60_000) * 2) windows.delete(k);
 }
 
 export function rateLimit(key: string, perMinute: number) {
@@ -22,6 +22,17 @@ export function rateLimit(key: string, perMinute: number) {
   const w = windows.get(key);
   if (!w || now - w.start > 60_000) { windows.set(key, { start: now, count: 1 }); return; }
   if (++w.count > perMinute) throw new HttpException({ code: 'RATE_LIMITED', message: `Too many requests — at most ${perMinute} a minute` }, 429);
+}
+
+/**
+ * For one-time codes sent to one person: 3 a minute and 10 an hour. Each new code brings 5 new guesses, so without
+ * the hourly limit someone could keep asking and guessing all day.
+ */
+export function codeLimit(key: string) {
+  rateLimit(key, 3);
+  const now = Date.now(), hour = `hour:${key}`, w = windows.get(hour);
+  if (!w || now - w.start > 3_600_000) { windows.set(hour, { start: now, count: 1, ms: 3_600_000 }); return; }
+  if (++w.count > 10) throw new HttpException({ code: 'RATE_LIMITED', message: 'Too many codes were asked for. Please try again in an hour.' }, 429);
 }
 
 /** True (without throwing) when the key is over its per-minute budget — for middleware that writes its own response. */
