@@ -17,7 +17,7 @@ export const DEBIT_REASONS = {
   other: 'Other',
 } as const;
 /** The words for a saved reason, whichever kind of note it is. */
-export const noteReason = (r: string) => ({ ...CREDIT_REASONS, ...DEBIT_REASONS } as Record<string, string>)[r] ?? r;
+export const noteReason = (r: string) => ({ ...CREDIT_REASONS, ...DEBIT_REASONS, points: 'Loyalty points used' } as Record<string, string>)[r] ?? r;
 
 /** Section 34(2): the last day a credit note may still reduce GST is 30 November after the year of the invoice (sooner if the annual return is filed). */
 export function creditNoteLastDay(invoiceDay: string) {

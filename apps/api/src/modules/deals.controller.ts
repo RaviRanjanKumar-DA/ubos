@@ -1,4 +1,5 @@
 import { refreshInvoiceDue } from './finance/collections';
+import { earnPoints, takePointsBack } from './finance/loyalty';
 import { BadRequestException, ForbiddenException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { normalizeMobile } from '@ubos/shared';
@@ -62,6 +63,7 @@ export class DealsController {
           kind: input.kind, mode: input.mode, reference: input.reference ?? null, receivedAt: input.receivedAt ?? new Date(), note: input.note ?? null, createdById: auth().userId,
         },
       });
+      await earnPoints(tx, p);
       await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'payment', remark: `${rupees(p.amountPaise)} received (${p.kind}, ${p.mode})`, data: { paymentId: p.id, runId } }) });
       await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'payment', entityId: p.id, action: 'payment.recorded', newValue: { leadId, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference } });
       await emitEvent(tx, tenantId(), lead.workspaceId, 'payment.received', { paymentId: p.id, leadId, customerId: p.customerId, runId, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference });
@@ -79,6 +81,7 @@ export class DealsController {
       if (p.isVoided) throw new BadRequestException({ code: 'ALREADY_VOIDED', message: 'This payment is already voided' });
       await tx.payment.update({ where: { id }, data: { isVoided: true, voidReason: input.reason, voidedById: auth().userId } });
       if (p.invoiceId) { await tx.invoice.update({ where: { id: p.invoiceId }, data: { paidPaise: { decrement: p.amountPaise } } }); await refreshInvoiceDue(tx, p.invoiceId); }
+      await takePointsBack(tx, id);
       const lead = p.leadId ? await tx.lead.findUnique({ where: { id: p.leadId } }) : null;
       if (lead) await tx.leadActivity.create({ data: activity(lead, auth().userId, { type: 'payment', remark: `Payment of ${rupees(p.amountPaise)} voided: ${input.reason}`, data: { paymentId: id } }) });
       await this.db.audit(tx, { workspaceId: p.workspaceId, entity: 'payment', entityId: id, action: 'payment.voided', oldValue: { amountPaise: p.amountPaise }, newValue: input });
@@ -136,6 +139,7 @@ export class DealsController {
       const base = { tenantId: tenantId(), workspaceId: ws, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null, packageId: input.packageId ?? null, source: rule ? 'rule' : 'manual', createdById: a.userId };
       if (action === 'instalment' && running && match) {
         const p = await tx.payment.create({ data: { ...base, customerId: match.customer.id, leadId: running.leadId, runId: running.id, kind: 'instalment' } });
+        await earnPoints(tx, p);
         const lead = await tx.lead.findUniqueOrThrow({ where: { id: running.leadId } });
         await tx.leadActivity.create({ data: activity(lead, a.userId, { type: 'payment', remark: `${rupees(p.amountPaise)} received as an instalment${rule ? ` (rule: ${rule.name})` : ''}`, data: { paymentId: p.id, runId: running.id } }) });
         if (lead.ownerId) await notify(tx, [lead.ownerId], { type: 'payment', title: `Payment received: ${rupees(p.amountPaise)} from ${match.customer.name}`, link: `/app/leads/${lead.id}?tab=process` });
@@ -166,6 +170,7 @@ export class DealsController {
       });
       if (!customer.primaryRmId) await tx.customer.update({ where: { id: customer.id }, data: { primaryRmId: ownerId } });
       const p = await tx.payment.create({ data: { ...base, customerId: customer.id, leadId: lead.id, kind: 'token' } });
+      await earnPoints(tx, p);
       await tx.leadActivity.create({ data: activity(lead, a.userId, { type: 'payment', remark: `New sale from a payment of ${rupees(p.amountPaise)}${rule ? ` (rule: ${rule.name})` : ''}`, data: { paymentId: p.id } }) });
       const runs = await startProcessesOnWin(tx, lead.id, a.userId);
       if (ownerId) await notify(tx, [ownerId], { type: 'payment', title: `New sale: ${rupees(p.amountPaise)} from ${customer.name}`, link: `/app/leads/${lead.id}?tab=process` });
