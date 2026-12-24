@@ -90,6 +90,8 @@ export class WhatsAppService {
         await emitEvent(tx, tenantId, conv.workspaceId, 'whatsapp.received', { leadId: conv.leadId, customerId: conv.customerId, conversationId: conv.id, text });
       }
       // Opt-out / opt-in words (also required by WhatsApp's business policy).
+      // A parent who replies STOP gets no more messages about their child (8.13).
+      if (text && (STOP.test(text) || START.test(text))) await tx.studentParent.updateMany({ where: { mobile }, data: { canMessage: START.test(text) } });
       if (text && conv.customerId && (STOP.test(text) || START.test(text))) {
         const optOut = STOP.test(text);
         await tx.customer.update({ where: { id: conv.customerId }, data: { whatsappOptOut: optOut } });
@@ -142,6 +144,13 @@ export class WhatsAppService {
         { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
       ] },
     });
+  }
+
+  /** An approved template to a number that is not a lead's (parents of a student). The caller keeps its own log. */
+  async sendTemplateTo(templateId: string, to: string, params: string[]) {
+    const { cfg, t } = await this.db.tenant(async (tx) => ({ cfg: await this.config(tx), t: await tx.messageTemplate.findFirst({ where: { id: templateId, isArchived: false, channel: 'whatsapp' } }) }));
+    if (!cfg || !t) throw new BadRequestException({ code: 'WHATSAPP_OFF', message: 'WhatsApp is not connected, or the template was removed' });
+    return this.graph(cfg, { to: toWaId(to), type: 'template', template: { name: t.name, language: { code: t.language }, ...(params.length ? { components: [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text })) }] } : {}) } });
   }
 
   /** A free-text reply: only inside the 24-hour window after the customer's last message (WhatsApp rule). */

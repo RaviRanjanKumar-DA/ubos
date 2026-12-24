@@ -9,18 +9,22 @@ import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
 import { PortalPoints } from '@/components/portal/PortalPoints';
 import { PortalAffiliate, type AffiliateState } from '@/components/portal/PortalAffiliate';
+import { PortalBatches } from '@/components/portal/PortalBatches';
+import { PortalMemberships } from '@/components/portal/PortalMemberships';
 import { PortalCertificates } from '@/components/portal/PortalCertificates';
+import { PortalCourses, type StudentCourse } from '@/components/portal/PortalCourses';
+import { PortalTests, type StudentTest } from '@/components/portal/PortalTests';
 import { PortalVideos } from '@/components/portal/PortalVideos';
 
 interface Branding { organization: string; title: string; welcome: string | null; brandColor: string; hasLogo: boolean; supportEmail: string | null; supportPhone: string | null; smsCodes: boolean; show: { invoices: boolean; tickets: boolean; access: boolean; documents: boolean } }
 interface Me { name: string; code: string; email: string | null; mobile: string | null; workspaces: { id: string; name: string }[]; summary: { duePaise: number; openTickets: number; activeAccess: number; documents: number } }
-interface Invoice { id: string; number: string; status: string; issuedAt: string; dueAt: string | null; totalPaise: number; paidPaise: number; duePaise: number; creditNotes: { id: string; kind: string; number: string; issuedAt: string; totalPaise: number }[] }
+interface Invoice { id: string; number: string; status: string; issuedAt: string; dueAt: string | null; totalPaise: number; paidPaise: number; duePaise: number; partPaise: number | null; creditNotes: { id: string; kind: string; number: string; issuedAt: string; totalPaise: number }[] }
 interface Receipt { id: string; receiptNumber: string; amountPaise: number; mode: string; receivedAt: string; isVoided: boolean; invoiceNumber: string | null }
 interface Ticket { id: string; number: number; subject: string; status: string; createdAt: string; updatedAt: string }
 interface TicketDetail { id: string; number: number; subject: string; description: string | null; status: string; createdAt: string; messages: { id: string; fromCustomer: boolean; body: string; createdAt: string }[] }
 interface Access { id: string; name: string; category: string | null; startsAt: string; expiresAt: string | null; state: string; daysLeft: number | null; licenceKey: string | null }
 interface Doc { id: string; name: string; contentType: string; size: number; createdAt: string }
-type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'videos' | 'earn' | 'documents';
+type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'courses' | 'videos' | 'earn' | 'documents' | 'tests';
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -144,6 +148,16 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
   const loadAff = useCallback(() => portalApi<AffiliateState>(org, '/affiliate').then(setAff).catch(() => setAff(null)), [org]);
   useEffect(() => { loadAff(); }, [loadAff]);
   if (aff && aff.status !== 'off') tabs.push(['earn', 'Earn with us', true]);
+  // Built courses (8.11) get their own tab, first in the row so that phones show it.
+  const [courses, setCourses] = useState<StudentCourse[]>([]);
+  const loadCourses = useCallback(() => (brand.show.access ? portalApi<StudentCourse[]>(org, '/courses').then(setCourses).catch(() => setCourses([])) : Promise.resolve()), [org, brand.show.access]);
+  useEffect(() => { loadCourses().then(() => { if (new URLSearchParams(window.location.search).get('tab') === 'courses') setTab('courses'); }); }, [loadCourses]);
+  if (courses.length) tabs.unshift(['courses', 'My courses', true]);
+  // Tests and assignments (8.12) get their own tab when there are any.
+  const [tests, setTests] = useState<StudentTest[]>([]);
+  const loadTests = useCallback(() => (brand.show.access ? portalApi<StudentTest[]>(org, '/tests').then(setTests).catch(() => setTests([])) : Promise.resolve()), [org, brand.show.access]);
+  useEffect(() => { loadTests().then(() => { if (new URLSearchParams(window.location.search).get('tab') === 'tests') setTab('tests'); }); }, [loadTests]);
+  if (tests.length) tabs.unshift(['tests', 'Tests', true]);
   const s = me.summary;
   return (
     <>
@@ -158,10 +172,12 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`portal-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       <div className="portal-card">
-        {tab === 'invoices' && <><PortalPoints org={org} /><Invoices org={org} onPaid={reload} /></>}
+        {tab === 'invoices' && <><PortalPoints org={org} /><PortalMemberships org={org} /><Invoices org={org} onPaid={reload} /></>}
         {tab === 'receipts' && <Receipts org={org} />}
         {tab === 'tickets' && <Tickets org={org} me={me} onChange={reload} />}
-        {tab === 'access' && <><PortalCertificates org={org} /><AccessList org={org} /></>}
+        {tab === 'access' && <>{!brand.show.invoices && <PortalMemberships org={org} />}<PortalBatches org={org} /><PortalCertificates org={org} /><AccessList org={org} /></>}
+        {tab === 'courses' && <PortalCourses org={org} courses={courses} reload={loadCourses} />}
+        {tab === 'tests' && <PortalTests org={org} tests={tests} reload={loadTests} />}
         {tab === 'videos' && <PortalVideos org={org} />}
         {tab === 'earn' && aff && <PortalAffiliate org={org} state={aff} reload={loadAff} />}
         {tab === 'documents' && <><PortalContracts org={org} /><Docs org={org} /></>}
@@ -182,9 +198,9 @@ function Invoices({ org }: { org: string; onPaid: () => void }) {
   const { rows, err } = useList<Invoice>(org, '/invoices');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
-  const pay = async (i: Invoice) => {
+  const pay = async (i: Invoice, part = false) => {
     setBusy(i.id); setMsg('');
-    try { const r = await portalApi<{ url: string }>(org, `/invoices/${i.id}/pay`, { method: 'POST' }); window.location.href = r.url; }
+    try { const r = await portalApi<{ url: string }>(org, `/invoices/${i.id}/pay`, { method: 'POST', body: { part } }); window.location.href = r.url; }
     catch (e) { setMsg(e instanceof Error ? e.message : 'Failed'); setBusy(''); }
   };
   if (!rows) return <div className="muted">Loading…</div>;
@@ -206,7 +222,8 @@ function Invoices({ org }: { org: string; onPaid: () => void }) {
               </div>
               <div className="portal-li-act">
                 <a className="btn sm outline" href={`/print/invoice/${i.id}?portal=${encodeURIComponent(org)}`} target="_blank" rel="noopener">View</a>
-                {i.duePaise > 0 && <button className="btn sm" disabled={busy === i.id} onClick={() => pay(i)}>{busy === i.id ? 'Opening…' : 'Pay now'}</button>}
+                {i.partPaise && <button className="btn sm" disabled={busy === i.id} onClick={() => pay(i, true)}>{busy === i.id ? 'Opening…' : `Pay ${inr(i.partPaise)}`}</button>}
+                {i.duePaise > 0 && <button className={`btn sm ${i.partPaise ? 'outline' : ''}`} disabled={busy === i.id} onClick={() => pay(i)}>{busy === i.id ? 'Opening…' : i.partPaise ? 'Pay all' : 'Pay now'}</button>}
               </div>
             </li>
           ))}

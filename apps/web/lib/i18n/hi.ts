@@ -1,6 +1,11 @@
 import { hiLoyalty } from './hi-loyalty';
 import { hiAffiliates } from './hi-affiliates';
+import { hiBatches } from './hi-batches';
+import { hiMemberships } from './hi-memberships';
 import { hiCertificates } from './hi-certificates';
+import { hiCourses } from './hi-courses';
+import { hiTests } from './hi-tests';
+import { hiCheckout } from './hi-checkout';
 
 /**
  * Hindi screen texts (6.2), looked up by the English text. Simple everyday Hindi, keeping common business words
@@ -8,7 +13,12 @@ import { hiCertificates } from './hi-certificates';
  */
 export const hi: Record<string, string> = {
   ...hiLoyalty,
+  ...hiBatches,
+  ...hiMemberships,
   ...hiCertificates,
+  ...hiCourses,
+  ...hiTests,
+  ...hiCheckout,
   // Menu groups
   'Communication': 'बातचीत',
   'Help desk': 'हेल्प डेस्क',

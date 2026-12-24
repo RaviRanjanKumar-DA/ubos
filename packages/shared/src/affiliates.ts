@@ -11,8 +11,8 @@ export function cleanRef(raw: unknown): string | null {
   return c.length === AFFILIATE.codeLength && [...c].every((x) => LETTERS.includes(x)) ? c : null;
 }
 
-/** The first part of the address of each public page that can be shared: event, landing page, form, gallery, booking, chat. */
-const PAGES = ['e', 'lp', 'f', 'g', 'b', 'chat'];
+/** The first part of the address of each public page that can be shared: event, landing page, form, gallery, booking, chat, checkout. */
+const PAGES = ['e', 'lp', 'f', 'g', 'b', 'chat', 'pay'];
 /** The organization in the address of a shareable page (/e/<org>/<page>), or null for any other page. */
 export function affiliateOrg(path: string): string | null {
   const [, kind, org, page, more] = path.split('/');

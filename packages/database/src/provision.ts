@@ -1,11 +1,10 @@
 import bcrypt from 'bcryptjs';
-import { ADMIN_ROLE, PERMISSION_KEYS, ROLE_TEMPLATES } from '@ubos/shared';
+import { ADMIN_ROLE, PACK_PART_KEYS, PERMISSION_KEYS, ROLE_TEMPLATES, STAGE_COLORS, packByKey, type PackLanguage } from '@ubos/shared';
 import type { PrismaClient } from '@prisma/client';
 import type { Tx } from './tenant-context';
 import { appendAudit } from './audit';
+import { DEFAULT_STAGES, applySetup } from './ready-setup';
 
-export const STAGE_COLORS = ['#e4e2ec', '#d6e6fb', '#f9e7c5', '#f7d3dc', '#e3d9f7', '#d5efe9', '#fbe0cf', '#dfe8d2'];
-export const DEFAULT_STAGES = ['New', 'Contacted', 'Interested', 'Follow-up', 'Demo', 'Negotiation', 'Won', 'Lost'];
 
 // Integrations listed in every tenant's hub; all start inactive so the tenant admin decides what to switch on.
 export const INTEGRATION_CATALOGUE = [
@@ -31,6 +30,8 @@ export interface ProvisionInput {
   /** Trial length and user licences (default 14 days, 5 licences). */
   trial?: { days: number; licences: number };
   signedUpVia?: 'console' | 'self_serve' | 'seed';
+  /** Fill each business line with the ready setup of its type (8.10). */
+  readySetup?: boolean;
 }
 
 /**
@@ -107,8 +108,11 @@ export async function workspaceNameTaken(tx: Tx, tenantId: string, name: string,
   return !!hit;
 }
 
-/** Creates a workspace with its pipelines, stages, lead sources and lost reasons inside an existing tenant. */
-export async function createWorkspace(tx: Tx, tenantId: string, w: WorkspaceInput) {
+/**
+ * Creates a workspace with its pipelines, stages, lead sources and lost reasons inside an existing tenant. With `ready`,
+ * the ready setup of its business type (template) is added on top.
+ */
+export async function createWorkspace(tx: Tx, tenantId: string, w: WorkspaceInput, ready?: { userId: string; language: PackLanguage }) {
   const workspace = await tx.workspace.create({
     data: { tenantId, name: w.name.trim(), slug: await freeWorkspaceSlug(tx, tenantId, w.name), template: w.template },
   });
@@ -136,6 +140,8 @@ export async function createWorkspace(tx: Tx, tenantId: string, w: WorkspaceInpu
       },
     });
   }
+  const pack = ready && !w.pipelines ? packByKey(w.template) : null;
+  if (pack) await applySetup(tx, { tenantId, workspaceId: workspace.id, userId: ready!.userId }, pack, ready!.language, PACK_PART_KEYS);
   return workspace;
 }
 
@@ -208,7 +214,7 @@ export async function provisionTenant(tx: Tx, input: ProvisionInput) {
   });
 
   const workspaces = [];
-  for (const w of input.workspaces) workspaces.push(await createWorkspace(tx, tenant.id, w));
+  for (const w of input.workspaces) workspaces.push(await createWorkspace(tx, tenant.id, w, input.readySetup ? { userId: admin.id, language: 'en' } : undefined));
 
   await tx.integrationConnection.createMany({
     data: INTEGRATION_CATALOGUE.map((key) => ({ tenantId: tenant.id, key, status: 'inactive' })),

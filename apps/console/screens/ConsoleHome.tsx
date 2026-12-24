@@ -9,6 +9,7 @@ import { PageHeader } from '@ubos/ui/kit';
 import { platformKey, usePlatform, useQueryClient } from '@ubos/ui/query';
 import { AppReviews } from '../components/AppReviews';
 import { ConsoleShell } from '../components/ConsoleShell';
+import { CustomerDomains } from '../components/CustomerDomains';
 import { CustomerProfile } from '../components/CustomerProfile';
 import { Dashboard } from '../components/Dashboard';
 import { Invoices } from '../components/Invoices';
@@ -100,6 +101,7 @@ export default function ConsolePage() {
       {page === 'licences' && <Licences />}
       {page === 'pricing' && <Pricing tab={tab} onChanged={refresh} />}
       {page === 'apps' && <AppReviews />}
+      {page === 'domains' && <CustomerDomains />}
       {page === 'selfhost' && <SelfHosted />}
       {page === 'settings' && <SettingsPage tab={tab} plans={plans} />}
       {page === 'profile' && <OwnerProfile tab={tab} onName={setName} />}

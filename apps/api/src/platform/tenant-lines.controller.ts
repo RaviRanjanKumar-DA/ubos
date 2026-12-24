@@ -26,7 +26,7 @@ export class TenantLinesController {
   private async org(tx: Tx, tenantId: string) {
     const t = await tx.tenant.findUnique({
       where: { id: parse(Id, tenantId) },
-      select: { id: true, name: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 } },
+      select: { id: true, name: true, defaultLanguage: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 } },
     });
     if (!t) throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Organization not found' });
     const used = await tx.workspace.count({ where: { tenantId: t.id, isArchived: false } });
@@ -63,7 +63,8 @@ export class TenantLinesController {
       if (room.full) throw this.full(plan);
       // A ready business line keeps its industry template; a custom name gets none.
       const template = input.template ?? BUSINESS_LINES.find((l) => l.name.toLowerCase() === input.name.toLowerCase())?.template;
-      const ws = await createWorkspace(tx, tenant.id, { name: input.name, template });
+      const user = await tx.user.findFirst({ where: { tenantId: tenant.id, isActive: true }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+      const ws = await createWorkspace(tx, tenant.id, { name: input.name, template }, user ? { userId: user.id, language: tenant.defaultLanguage === 'hi' ? 'hi' : 'en' } : undefined);
       await this.audit(tx, tenant.id, ws.id, 'workspace.created', null, { name: ws.name, template: ws.template, by: 'platform' });
       return { id: ws.id, name: ws.name };
     });
