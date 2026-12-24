@@ -13,6 +13,7 @@ import { assertPublicUrl, publicFetch, readConfig, type IntegrationConfig } from
 import { recordInvoicePayment } from './invoice-payments';
 import { Mailer } from '../../auth/mailer';
 import { eventPaymentReceived, ticketMail } from '../events/event-core';
+import { membershipNews, type GatewaySubscription } from '../memberships/membership-core';
 import { controller, param } from '../../http/router';
 
 const WORK = 'finance.invoice.manage';
@@ -22,10 +23,10 @@ const MakeLink = z.object({ amountPaise: z.number().int().min(100).optional(), e
 const base = (cfg: IntegrationConfig) => (cfg.values.apiBase || 'https://api.razorpay.com').replace(/\/$/, '');
 const authHeader = (cfg: IntegrationConfig) => `Basic ${Buffer.from(`${cfg.values.keyId}:${cfg.values.apiSecret}`).toString('base64')}`;
 
-export async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown): Promise<T> {
+export async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown, method: 'POST' | 'GET' = 'POST'): Promise<T> {
   const url = `${base(cfg)}${path}`;
   await assertPublicUrl(url);
-  const res = await publicFetch(url, { method: 'POST', signal: AbortSignal.timeout(15_000), headers: { Authorization: authHeader(cfg), 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  const res = await publicFetch(url, { method, signal: AbortSignal.timeout(15_000), headers: { Authorization: authHeader(cfg), 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}) })
     .catch((e) => { throw new HttpException({ code: 'GATEWAY_UNREACHABLE', message: `Razorpay could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
   const out = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
   if (!res.ok) throw new HttpException({ code: 'GATEWAY_REFUSED', message: `Razorpay refused this: ${out.error?.description ?? `HTTP ${res.status}`}` }, 502);
@@ -66,7 +67,7 @@ export async function portalPaymentLink(db: DbService, invoiceId: string) {
   });
 }
 
-interface RzpEvent { event?: string; payload?: { payment_link?: { entity?: { id?: string; amount_paid?: number; status?: string } }; payment?: { entity?: { id?: string; amount?: number; method?: string; captured?: boolean } } } }
+interface RzpEvent { event?: string; created_at?: number; payload?: { subscription?: { entity?: GatewaySubscription }; payment_link?: { entity?: { id?: string; amount_paid?: number; status?: string } }; payment?: { entity?: { id?: string; amount?: number; method?: string; captured?: boolean } } } }
 
 /** Receives Razorpay's webhooks. A repeated webhook changes nothing. */
 export class RazorpayWebhooks {
@@ -81,6 +82,7 @@ export class RazorpayWebhooks {
   }
 
   async receive(body: RzpEvent) {
+    if (body.payload?.subscription?.entity) return membershipNews(this.db, this.mailer, { subscription: body.payload.subscription.entity, payment: body.event === 'subscription.charged' ? body.payload.payment?.entity : undefined, at: body.created_at ? new Date(body.created_at * 1000) : new Date() });
     const linkId = body.payload?.payment_link?.entity?.id;
     if (!linkId) return { ok: true, ignored: true };
     if (body.event === 'payment_link.cancelled' || body.event === 'payment_link.expired') {

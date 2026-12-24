@@ -1,6 +1,7 @@
 import { hiLoyalty } from './hi-loyalty';
 import { hiAffiliates } from './hi-affiliates';
 import { hiBatches } from './hi-batches';
+import { hiMemberships } from './hi-memberships';
 import { hiCertificates } from './hi-certificates';
 import { hiCourses } from './hi-courses';
 import { hiTests } from './hi-tests';
@@ -12,6 +13,7 @@ import { hiTests } from './hi-tests';
 export const hi: Record<string, string> = {
   ...hiLoyalty,
   ...hiBatches,
+  ...hiMemberships,
   ...hiCertificates,
   ...hiCourses,
   ...hiTests,

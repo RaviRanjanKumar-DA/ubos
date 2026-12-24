@@ -8,6 +8,8 @@ import { studentCourses } from '../courses/course-core';
 import { sendLessonFile } from '../courses/courses.controller';
 import * as tests from '../assessments/assessment-core';
 import { studentBatches } from '../batches/batch-core';
+import { customerMemberships } from '../memberships/memberships.controller';
+import { endMembership } from '../memberships/membership-core';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -495,6 +497,27 @@ export class PortalController {
     return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return studentBatches(tx, me.customerId); });
   }
 
+  /** What the customer pays by itself: membership, next payment, and the way out (8.14). */
+  memberships(org: string, authz?: string) {
+    return this.signedIn(org, authz, (tx, me) => customerMemberships(tx, me.customerId));
+  }
+
+  async cancelMembership(org: string, id: string, authz?: string) {
+    const name = await this.signedIn(org, authz, async (tx, me) => {
+      rateLimit(`portal-membership:${me.customerId}`, 5);
+      const m = await tx.membership.findFirst({ where: { id, customerId: me.customerId, startedAt: { not: null } }, select: { id: true } });
+      if (!m) throw new NotFoundException({ code: 'MEMBER_NOT_FOUND', message: 'Membership not found' });
+      return (await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { name: true } })).name;
+    });
+    const m = await endMembership(this.db, id, 'customer', null);
+    await this.db.tenant(async (tx) => {
+      const lead = await tx.lead.findUnique({ where: { id: m.leadId }, select: { ownerId: true } });
+      const plan = await tx.membershipPlan.findUniqueOrThrow({ where: { id: m.planId }, select: { name: true } });
+      await notify(tx, [...new Set([lead?.ownerId, m.createdById].filter(Boolean) as string[])], { type: 'reminder', title: `${name} cancelled: ${plan.name}`, body: 'They cancelled it in the customer portal.', link: `/app/memberships/${id}` });
+    });
+    return { ok: true, paidUntil: m.paidUntil };
+  }
+
   /** Contracts sent to this customer (signing itself happens through the emailed link). */
   contracts(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
@@ -610,6 +633,8 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.delete('tries/:id/files/:fileId', {}, (req) => c.dropTestFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), header(req, 'authorization')));
   r.get('tries/:id/files/:fileId', {}, (req, res) => c.testFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), res, header(req, 'authorization')));
   r.get('batches', {}, (req) => c.batches(param(req, 'org'), header(req, 'authorization')));
+  r.get('memberships', {}, (req) => c.memberships(param(req, 'org'), header(req, 'authorization')));
+  r.post('memberships/:id/cancel', { status: 200 }, (req) => c.cancelMembership(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts/:id', {}, (req) => c.contract(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('documents', {}, (req) => c.documents(param(req, 'org'), header(req, 'authorization')));
