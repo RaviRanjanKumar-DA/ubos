@@ -194,8 +194,10 @@ check('the menu says which role the person has', a1.menu.body.role === `Accounts
 check('accounts cannot open sales numbers or a lead', (await call('/mobile/v1/stats?range=today', { device: acc.phone })).status === 403 && (await call(`/mobile/v1/leads/${owned.body.id}`, { device: acc.phone })).status === 403 && (await call('/mobile/v1/leads', { device: acc.phone })).body.length === 0);
 const m1 = await call('/mobile/v1/numbers/match', { device: acc.phone, method: 'POST', body: { numbers: ['9876512399'] } });
 check('a customer’s number is not matched for accounts, so the call stays on the phone', m1.status === 200 && m1.body.matches.length === 0, m1.body);
-const typesOf = (x) => x.sync.notices.map((n) => n.type).sort().join();
-check('a notice about a lead leaves the phone of accounts; a task given to them stays, without the lead', typesOf(a0) === 'mention,task' && typesOf(a1) === 'task' && !a1.sync.notices.some((n) => n.leadId || n.url) && a1.sync.tasks.length === 1 && !a1.sync.tasks[0].leadId && a1.menu.body.closed.includes('/app/leads'), [typesOf(a0), a1.sync.notices, a1.sync.tasks]);
+// Security notices (the password was just changed) come whenever the alert job runs, so they are left out here.
+const noticesOf = (x) => x.sync.notices.filter((n) => n.type !== 'security');
+const typesOf = (x) => noticesOf(x).map((n) => n.type).sort().join();
+check('a notice about a lead leaves the phone of accounts; a task given to them stays, without the lead', typesOf(a0) === 'mention,task' && typesOf(a1) === 'task' && !noticesOf(a1).some((n) => n.leadId || n.url) && a1.sync.tasks.length === 1 && !a1.sync.tasks[0].leadId && a1.menu.body.closed.includes('/app/leads'), [typesOf(a0), a1.sync.notices, a1.sync.tasks]);
 
 const ops = await hire('Operations');
 const o1 = await look(ops);
