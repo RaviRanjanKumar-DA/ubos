@@ -91,6 +91,7 @@ import { MessagingRoutes, UnsubscribeRoutes } from './modules/messaging/messagin
 import { NotificationsSettingsRoutes } from './modules/notifications-settings.controller';
 import { ShipmentsRoutes } from './modules/orders/shipments.controller';
 import { CatalogueFeedRoutes } from './modules/whatsapp-shop/catalogue-feed';
+import { SocialPhotoRoutes, SocialRoutes } from './modules/social/social.controller';
 import { WhatsAppShopRoutes } from './modules/whatsapp-shop/shop.controller';
 import { LotsRoutes } from './modules/orders/lots.controller';
 import { InventoryRoutes } from './modules/orders/inventory.controller';
@@ -285,6 +286,8 @@ export const expressRoutes = [
   LotsRoutes,
   ShipmentsRoutes,
   WhatsAppShopRoutes,
+  SocialRoutes,
+  SocialPhotoRoutes,
   CatalogueFeedRoutes,
   ProjectsRoutes,
   PayrollRoutes,

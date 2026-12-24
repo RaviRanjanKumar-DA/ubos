@@ -20,6 +20,7 @@ import { connectCallback, graph, isCalProvider, isMailProvider, MAIL, mailConfig
 import { LIVE_TENANT_STATUSES } from '@ubos/shared';
 import { AccountingService } from '../finance/accounting/accounting.service';
 import { CalendarService } from './calendar.service';
+import { connectSocial } from '../social/social.controller';
 import { connectCalendar } from './calendar.controller';
 import { controller, header, param, query } from '../../http/router';
 
@@ -47,9 +48,9 @@ export function leadFromAnswers(a: Record<string, string>, defs: { key: string; 
 }
 
 /** Starting a connection: the signed state travels through the provider; a cookie ties it to this browser, so someone else's link cannot attach an account. */
-export async function startState(jwt: JwtService, res: Response, provider: string, verifier: string | null) {
+export async function startState(jwt: JwtService, res: Response, provider: string, verifier: string | null, more: { posting?: string } = {}) {
   const nonce = randomToken(16);
-  const state = await jwt.signAsync({ nonce, tenant: ctx().tenant!.slug, userId: auth().userId, provider, verifier, typ: 'connect' }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
+  const state = await jwt.signAsync({ nonce, tenant: ctx().tenant!.slug, userId: auth().userId, provider, verifier, ...more, typ: 'connect' }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
   res.cookie(COOKIE, nonce, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', path: '/connect', maxAge: 600_000 });
   return state;
 }
@@ -229,18 +230,21 @@ export class ConnectCallbackController {
   constructor(private db: DbService, private jwt: JwtService, private intake: IntakeService, private accounting: AccountingService, private social: SocialInboxService, private cal: CalendarService) {}
 
   async callback(provider: string, q: Record<string, string>, req: Request, res: Response) {
-    const done = (outcome: string) => res.redirect(`${webBase()}/app/${provider === 'zoho' ? 'accounting' : isCalProvider(provider) ? 'calendar' : 'connected'}?result=${encodeURIComponent(outcome)}`);
+    let social = provider === 'linkedin';
+    const done = (outcome: string) => res.redirect(`${webBase()}/app/${social ? 'social' : provider === 'zoho' ? 'accounting' : isCalProvider(provider) ? 'calendar' : 'connected'}?result=${encodeURIComponent(outcome)}`);
     try {
       const cookie = req.cookies?.[COOKIE] as string | undefined;
       res.clearCookie(COOKIE, { path: '/connect' });
       const st = q.state ? await this.jwt.verifyAsync(q.state, { secret: process.env.JWT_ACCESS_SECRET }).catch(() => null) : null;
       if (!st || st.typ !== 'connect' || st.provider !== provider || !cookie || !safeEq(String(st.nonce), cookie)) return done('STATE_INVALID');
+      social = social || !!st.posting;
       if (q.error || !q.code) return done('CANCELLED');
       const t = await this.db.app.tenant.findUnique({ where: { slug: st.tenant } });
       if (!t || !LIVE_TENANT_STATUSES.includes(t.status)) return done('STATE_INVALID');
       const info: TenantInfo = { id: t.id, slug: t.slug, name: t.name, status: t.status };
       ctx().tenant = info;
       ctx().auth = await authFor(this.db, info, st.userId, 'connect');
+      if (st.posting) return done(await connectSocial(this.db, provider, q.code, String(st.posting)));
       if (provider === 'facebook') return done(await this.connectFacebook(q.code));
       if (isMailProvider(provider)) return done(await this.connectMail(provider, q.code, st.verifier));
       if (isCalProvider(provider)) return done(await connectCalendar(this.db, this.cal, provider, q.code, String(st.verifier)));

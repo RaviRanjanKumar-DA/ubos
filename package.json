@@ -87,6 +87,7 @@
     "verify:taxdocs": "node scripts/verify-taxdocs.mjs",
     "verify:lots": "node scripts/verify-lots.mjs",
     "verify:washop": "node scripts/verify-wa-shop.mjs",
+    "verify:social": "node scripts/verify-social.mjs",
     "verify:courier": "node scripts/verify-courier.mjs",
     "verify:gstreturns": "node scripts/verify-gstreturns.mjs",
     "verify:directbills": "node scripts/verify-directbills.mjs",

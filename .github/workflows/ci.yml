@@ -51,6 +51,11 @@ jobs:
       PUSH_TICK_MS: 1000 # verify:push: phones are woken within a second (default 3 s)
       ZOOM_STANDIN_URL: http://localhost:4597 # verify:recordings: Zoom stand-in (used in development mode only)
       SHIPROCKET_STANDIN_URL: http://localhost:4597 # verify:courier: Shiprocket stand-in (development mode only)
+      CONNECT_STANDIN_URL: http://localhost:4597 # verify:social: Facebook, Instagram and LinkedIn stand-ins (development mode only)
+      META_APP_ID: ci-meta-id
+      META_APP_SECRET: ci-meta-secret
+      LINKEDIN_CLIENT_ID: ci-linkedin-id
+      LINKEDIN_CLIENT_SECRET: ci-linkedin-secret
       RECORDING_TICK_MS: 1000 # verify:recordings: copies start within a second (default 15 s)
       STORAGE_DIR: /tmp/ubos-storage # verify:events looks at the stored video
     steps:
@@ -127,6 +132,8 @@ jobs:
           yarn verify:courier
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:washop
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:social
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:productivity
           yarn tsx packages/database/prisma/seed.ts
