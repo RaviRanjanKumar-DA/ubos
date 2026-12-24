@@ -27,6 +27,7 @@
     "check:speed": "node scripts/lighthouse-check.mjs",
     "verify:isolation": "node scripts/verify-isolation.mjs",
     "verify:auth": "node scripts/verify-auth.mjs",
+    "verify:hardening": "node scripts/verify-hardening.mjs",
     "verify:users": "node scripts/verify-users.mjs",
     "verify:settings": "node scripts/verify-workspace-settings.mjs",
     "verify:lines": "node scripts/verify-business-lines.mjs",
