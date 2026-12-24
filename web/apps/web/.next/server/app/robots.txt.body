@@ -7,6 +7,7 @@ Disallow: /api/
 Disallow: /login/callback
 Disallow: /portal/
 Disallow: /sign/
+Disallow: /certificate/
 Disallow: /survey/
 Disallow: /chat/
 Disallow: /b/*/cancel/

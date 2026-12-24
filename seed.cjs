@@ -1868,7 +1868,7 @@ var require_permissions = __commonJS({
       "ai.manage": "AI assistant settings (the organization\u2019s Claude key, model, monthly limit)",
       "ai.agent.manage": "Set up AI agents (goal, tools, limits) and the AI voice calling account",
       "ai.agent.use": "Start AI agents on leads and approve or reject what they want to do",
-      "events.manage": "Workshops and events (registration pages, paid tickets, reminders) and class videos of courses",
+      "events.manage": "Workshops and events (registration pages, paid tickets, reminders), class videos of courses and certificates",
       "events.checkin": "See event registrations and check people in at the door",
       "field.work": "Field visits: go on duty, check in and out at customers, nearby customers, own beat plan. Wider scopes also see the team\u2019s visits, routes and field report",
       "field.manage": "Create and assign beat plans and set customer locations on the map",
@@ -8639,6 +8639,43 @@ ${textToHtmlBlocks(o.text)}
   }
 });
 
+// packages/shared/dist/certificates.js
+var require_certificates = __commonJS({
+  "packages/shared/dist/certificates.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.showCertificateCode = exports2.CODE_LETTERS = exports2.certificateNumber = exports2.DEFAULT_LOOK = exports2.CERTIFICATE_STYLES = void 0;
+    exports2.cleanCertificateCode = cleanCertificateCode;
+    exports2.courseProgress = courseProgress;
+    exports2.CERTIFICATE_STYLES = { classic: "Classic (double border)", modern: "Modern (colour band)", simple: "Simple (thin border)" };
+    exports2.DEFAULT_LOOK = {
+      style: "classic",
+      color: "#0f5c4c",
+      showLogo: true,
+      heading: "Certificate of Completion",
+      intro: "This is to certify that",
+      line: "has successfully completed",
+      signer1: null,
+      signer1Title: null,
+      signer2: null,
+      signer2Title: null
+    };
+    var certificateNumber = (seq) => `C-${String(seq).padStart(5, "0")}`;
+    exports2.certificateNumber = certificateNumber;
+    exports2.CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    function cleanCertificateCode(raw) {
+      const c = raw.toUpperCase().replace(/[\s-]/g, "");
+      return c.length === 12 && [...c].every((x) => exports2.CODE_LETTERS.includes(x)) ? c : null;
+    }
+    var showCertificateCode = (c) => c.replace(/(.{4})(?=.)/g, "$1-");
+    exports2.showCertificateCode = showCertificateCode;
+    function courseProgress(videoIds, completed) {
+      const done = videoIds.filter((id) => completed.includes(id)).length;
+      return { done, of: videoIds.length, finished: videoIds.length > 0 && done === videoIds.length };
+    }
+  }
+});
+
 // packages/shared/dist/licence-modules.js
 var require_licence_modules = __commonJS({
   "packages/shared/dist/licence-modules.js"(exports2) {
@@ -9063,6 +9100,7 @@ var require_nav = __commonJS({
         { href: "/app/field", label: "Field visits", icon: "pin", perm: "field.work", feature: "module.field" },
         { href: "/app/events", label: "Events & workshops", icon: "calendar", perm: "events.checkin", feature: "module.events" },
         { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage", feature: "module.events" },
+        { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage", feature: "module.events" },
         { href: "/app/partners", label: "Partners & dealers", icon: "share", perm: "partner.view", feature: "module.partners" }
       ] },
       { id: "automations", title: "Automation & Apps", startClosed: true, items: [
@@ -9486,6 +9524,7 @@ var require_dist = __commonJS({
     __exportStar(require_dialer(), exports2);
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
+    __exportStar(require_certificates(), exports2);
     __exportStar(require_licence_modules(), exports2);
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);

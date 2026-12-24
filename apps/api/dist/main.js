@@ -2304,7 +2304,7 @@ var require_permissions = __commonJS({
       "ai.manage": "AI assistant settings (the organization\u2019s Claude key, model, monthly limit)",
       "ai.agent.manage": "Set up AI agents (goal, tools, limits) and the AI voice calling account",
       "ai.agent.use": "Start AI agents on leads and approve or reject what they want to do",
-      "events.manage": "Workshops and events (registration pages, paid tickets, reminders) and class videos of courses",
+      "events.manage": "Workshops and events (registration pages, paid tickets, reminders), class videos of courses and certificates",
       "events.checkin": "See event registrations and check people in at the door",
       "field.work": "Field visits: go on duty, check in and out at customers, nearby customers, own beat plan. Wider scopes also see the team\u2019s visits, routes and field report",
       "field.manage": "Create and assign beat plans and set customer locations on the map",
@@ -9075,6 +9075,43 @@ ${textToHtmlBlocks(o.text)}
   }
 });
 
+// packages/shared/dist/certificates.js
+var require_certificates = __commonJS({
+  "packages/shared/dist/certificates.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.showCertificateCode = exports2.CODE_LETTERS = exports2.certificateNumber = exports2.DEFAULT_LOOK = exports2.CERTIFICATE_STYLES = void 0;
+    exports2.cleanCertificateCode = cleanCertificateCode;
+    exports2.courseProgress = courseProgress;
+    exports2.CERTIFICATE_STYLES = { classic: "Classic (double border)", modern: "Modern (colour band)", simple: "Simple (thin border)" };
+    exports2.DEFAULT_LOOK = {
+      style: "classic",
+      color: "#0f5c4c",
+      showLogo: true,
+      heading: "Certificate of Completion",
+      intro: "This is to certify that",
+      line: "has successfully completed",
+      signer1: null,
+      signer1Title: null,
+      signer2: null,
+      signer2Title: null
+    };
+    var certificateNumber = (seq) => `C-${String(seq).padStart(5, "0")}`;
+    exports2.certificateNumber = certificateNumber;
+    exports2.CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    function cleanCertificateCode(raw) {
+      const c = raw.toUpperCase().replace(/[\s-]/g, "");
+      return c.length === 12 && [...c].every((x) => exports2.CODE_LETTERS.includes(x)) ? c : null;
+    }
+    var showCertificateCode = (c) => c.replace(/(.{4})(?=.)/g, "$1-");
+    exports2.showCertificateCode = showCertificateCode;
+    function courseProgress(videoIds, completed) {
+      const done = videoIds.filter((id) => completed.includes(id)).length;
+      return { done, of: videoIds.length, finished: videoIds.length > 0 && done === videoIds.length };
+    }
+  }
+});
+
 // packages/shared/dist/licence-modules.js
 var require_licence_modules = __commonJS({
   "packages/shared/dist/licence-modules.js"(exports2) {
@@ -9499,6 +9536,7 @@ var require_nav = __commonJS({
         { href: "/app/field", label: "Field visits", icon: "pin", perm: "field.work", feature: "module.field" },
         { href: "/app/events", label: "Events & workshops", icon: "calendar", perm: "events.checkin", feature: "module.events" },
         { href: "/app/videos", label: "Class videos", icon: "play", perm: "events.manage", feature: "module.events" },
+        { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage", feature: "module.events" },
         { href: "/app/partners", label: "Partners & dealers", icon: "share", perm: "partner.view", feature: "module.partners" }
       ] },
       { id: "automations", title: "Automation & Apps", startClosed: true, items: [
@@ -9922,6 +9960,7 @@ var require_dist = __commonJS({
     __exportStar(require_dialer(), exports2);
     __exportStar(require_selfhost(), exports2);
     __exportStar(require_mail_layout(), exports2);
+    __exportStar(require_certificates(), exports2);
     __exportStar(require_licence_modules(), exports2);
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);
@@ -97295,7 +97334,7 @@ var require_skills4 = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/beta/tunnels/certificates.js
-var require_certificates = __commonJS({
+var require_certificates2 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/beta/tunnels/certificates.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -97470,8 +97509,8 @@ var require_tunnels = __commonJS({
     exports2.Tunnels = void 0;
     var tslib_1 = require_tslib();
     var resource_1 = require_resource();
-    var CertificatesAPI = tslib_1.__importStar(require_certificates());
-    var certificates_1 = require_certificates();
+    var CertificatesAPI = tslib_1.__importStar(require_certificates2());
+    var certificates_1 = require_certificates2();
     var pagination_1 = require_pagination();
     var headers_1 = require_headers();
     var tracing_1 = require_tracing2();
@@ -97709,7 +97748,7 @@ var require_tunnels2 = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.Tunnels = exports2.Certificates = void 0;
-    var certificates_1 = require_certificates();
+    var certificates_1 = require_certificates2();
     Object.defineProperty(exports2, "Certificates", { enumerable: true, get: function() {
       return certificates_1.Certificates;
     } });
@@ -149307,7 +149346,7 @@ var require_customers_controller = __commonJS({
     });
     var MergeBody = zod_1.z.object({ primaryId: zod_1.z.string().uuid(), duplicateId: zod_1.z.string().uuid(), reason: zod_1.z.string().trim().max(300).optional() });
     var DismissBody = zod_1.z.object({ aId: zod_1.z.string().uuid(), bId: zod_1.z.string().uuid() });
-    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "surveyResponse"];
+    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "certificate", "surveyResponse"];
     var mover = (tx, k) => tx[k];
     var CustomersController = class {
       db;
@@ -150934,6 +150973,342 @@ var require_developer_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/certificates/certificate-core.js
+var require_certificate_core = __commonJS({
+  "apps/api/dist/modules/certificates/certificate-core.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.certificateUrl = exports2.newCode = void 0;
+    exports2.certificateSheet = certificateSheet;
+    exports2.sendDueCertificates = sendDueCertificates;
+    var node_crypto_1 = require("node:crypto");
+    var qrcode_1 = __importDefault(require_lib4());
+    var shared_1 = require_dist();
+    var providers_1 = require_providers();
+    var PER_RUN = 50;
+    var newCode = () => Array.from({ length: 12 }, () => shared_1.CODE_LETTERS[(0, node_crypto_1.randomInt)(shared_1.CODE_LETTERS.length)]).join("");
+    exports2.newCode = newCode;
+    var certificateUrl = (org, code) => `${(0, providers_1.webBase)()}/certificate/${encodeURIComponent(org)}/${code}`;
+    exports2.certificateUrl = certificateUrl;
+    async function certificateSheet(org, c, hasLogo) {
+      const url = (0, exports2.certificateUrl)(org.slug, c.code);
+      return { organization: org.name, number: (0, shared_1.certificateNumber)(c.seq), code: (0, shared_1.showCertificateCode)(c.code), name: c.name, course: c.course, issuedOn: c.issuedOn.toISOString().slice(0, 10), look: c.look, hasLogo, url, qrSvg: await qrcode_1.default.toString(url, { type: "svg", margin: 0 }) };
+    }
+    async function sendDueCertificates(db, mailer, org) {
+      const rows = await db.tenant((tx) => tx.certificate.findMany({ where: { emailStatus: "queued" }, orderBy: { seq: "asc" }, take: PER_RUN }));
+      let sent = 0;
+      for (const c of rows) {
+        const claimed = await db.tenant((tx) => tx.certificate.updateMany({ where: { id: c.id, emailStatus: "queued", status: "valid" }, data: { emailStatus: "sent" } }));
+        if (!claimed.count)
+          continue;
+        const text = `Hello ${c.name},
+
+Congratulations! Your certificate for ${c.course} is ready.
+
+Open it here to print it or save it as PDF:
+${(0, exports2.certificateUrl)(org.slug, c.code)}
+
+Anyone you show it to can check it with the QR code on it, or with the code ${(0, shared_1.showCertificateCode)(c.code)}.
+
+Thank you,
+${org.name}`;
+        try {
+          await mailer.send(c.email, `Your certificate: ${c.course}`, text, void 0, { fromName: org.name });
+          sent++;
+        } catch {
+          await db.tenant((tx) => tx.certificate.updateMany({ where: { id: c.id, emailStatus: "sent" }, data: { emailStatus: "failed" } }));
+        }
+      }
+      return sent;
+    }
+  }
+});
+
+// apps/api/dist/modules/certificates/certificates.controller.js
+var require_certificates_controller = __commonJS({
+  "apps/api/dist/modules/certificates/certificates.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicCertificatesRoutes = exports2.PublicCertificatesController = exports2.CertificatesRoutes = exports2.CertificatesController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var streamable_1 = require_streamable();
+    var integration_runtime_1 = require_integration_runtime();
+    var certificate_core_1 = require_certificate_core();
+    var MANAGE = "events.manage";
+    var Text = (max) => zod_1.z.string().trim().max(max).nullable().default(null).transform((v) => v || null);
+    var Design = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      look: zod_1.z.object({
+        style: zod_1.z.enum(Object.keys(shared_1.CERTIFICATE_STYLES)),
+        color: zod_1.z.string().regex(/^#[0-9a-fA-F]{6}$/),
+        showLogo: zod_1.z.boolean(),
+        heading: zod_1.z.string().trim().min(2).max(60),
+        intro: zod_1.z.string().trim().max(120),
+        line: zod_1.z.string().trim().max(160),
+        signer1: Text(60),
+        signer1Title: Text(60),
+        signer2: Text(60),
+        signer2Title: Text(60)
+      }).strict()
+    }).strict();
+    var Give = zod_1.z.object({
+      designId: zod_1.z.string().uuid(),
+      issuedOn: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), "Choose a real date"),
+      email: zod_1.z.boolean().default(false),
+      course: zod_1.z.string().trim().min(2).max(160).optional(),
+      eventId: zod_1.z.string().uuid().optional(),
+      packageId: zod_1.z.string().uuid().optional(),
+      people: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(500).optional(),
+      person: zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), email: zod_1.z.string().trim().toLowerCase().email().max(160).nullable().default(null) }).strict().optional()
+    }).strict().refine((v) => [v.eventId, v.packageId, v.person].filter(Boolean).length === 1, "Choose an event, a course or one person").refine((v) => v.person ? !!v.course : !!v.people?.length, "Choose at least one person");
+    var List = zod_1.z.object({ q: zod_1.z.string().trim().max(100).optional(), page: zod_1.z.coerce.number().int().min(1).max(1e4).default(1) });
+    var PAGE = 50;
+    var CertificatesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      options() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const [designs, events, courses, logo] = await Promise.all([
+            tx.certificateDesign.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, look: true } }),
+            tx.event.findMany({ where: { workspaceId: ws, isArchived: false, status: { in: ["published", "completed"] }, startsAt: { lte: /* @__PURE__ */ new Date() } }, orderBy: { startsAt: "desc" }, take: 200, select: { id: true, title: true, startsAt: true } }),
+            tx.package.findMany({ where: { workspaceId: ws, isArchived: false, OR: [{ videos: { some: { isArchived: false } } }, { accessGrants: { some: {} } }] }, orderBy: { name: "asc" }, take: 500, select: { id: true, name: true } }),
+            this.logo(tx)
+          ]);
+          return { designs, events, courses, hasLogo: !!logo, organization: (0, context_1.ctx)().tenant.name };
+        });
+      }
+      createDesign(body) {
+        const input = (0, errors_12.parse)(Design, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          if (await tx.certificateDesign.count({ where: { workspaceId: ws, isArchived: false } }) >= 50)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "Remove a design you no longer use first" });
+          const d = await tx.certificateDesign.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: ws, name: input.name, look: input.look, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "certificate_design", entityId: d.id, action: "certificate_design.created", newValue: { name: d.name } });
+          return { id: d.id };
+        });
+      }
+      /** Changes a design for certificates given from now on. */
+      saveDesign(id, body) {
+        const input = (0, errors_12.parse)(Design, body);
+        return this.db.tenant(async (tx) => {
+          const d = await this.design(tx, id);
+          await tx.certificateDesign.update({ where: { id }, data: { name: input.name, look: input.look } });
+          await this.db.audit(tx, { workspaceId: d.workspaceId, entity: "certificate_design", entityId: id, action: "certificate_design.updated", oldValue: { name: d.name }, newValue: { name: input.name } });
+          return { ok: true };
+        });
+      }
+      archiveDesign(id) {
+        return this.db.tenant(async (tx) => {
+          const d = await this.design(tx, id);
+          await tx.certificateDesign.update({ where: { id }, data: { isArchived: true } });
+          await this.db.audit(tx, { workspaceId: d.workspaceId, entity: "certificate_design", entityId: id, action: "certificate_design.archived", newValue: { name: d.name } });
+          return { ok: true };
+        });
+      }
+      people(q) {
+        const input = (0, errors_12.parse)(zod_1.z.object({ eventId: zod_1.z.string().uuid().optional(), packageId: zod_1.z.string().uuid().optional() }).refine((v) => !!v.eventId !== !!v.packageId, "Choose an event or a course"), q);
+        return this.db.tenant(async (tx) => input.eventId ? (await this.ofEvent(tx, input.eventId)).people : (await this.ofCourse(tx, input.packageId)).people);
+      }
+      give(body) {
+        const input = (0, errors_12.parse)(Give, body);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const d = await this.design(tx, input.designId);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('certificate:' || current_setting('app.tenant_id')))`;
+          const from = input.eventId ? await this.ofEvent(tx, input.eventId) : input.packageId ? await this.ofCourse(tx, input.packageId) : null;
+          const chosen = from ? from.people.filter((p) => input.people.includes(p.id)) : [{ id: "", name: input.person.name, email: input.person.email, customerId: null, ready: true, note: "", certificate: null }];
+          if (from && chosen.length !== new Set(input.people).size)
+            throw new exceptions_12.NotFoundException({ code: "PERSON_NOT_FOUND", message: "Someone you chose is no longer on this list. Open it again." });
+          const todo = chosen.filter((p) => !p.certificate);
+          let seq = (await tx.certificate.aggregate({ _max: { seq: true } }))._max.seq ?? 0;
+          const course = input.course ?? from.title;
+          const rows = todo.map((p) => ({
+            tenantId: (0, context_1.tenantId)(),
+            workspaceId: ws,
+            designId: d.id,
+            seq: ++seq,
+            code: (0, certificate_core_1.newCode)(),
+            name: p.name,
+            course,
+            issuedOn: new Date(input.issuedOn),
+            look: d.look,
+            email: p.email,
+            emailStatus: input.email && p.email ? "queued" : "none",
+            customerId: p.customerId,
+            eventId: input.eventId ?? null,
+            registrationId: input.eventId ? p.id : null,
+            packageId: input.packageId ?? null,
+            createdById: (0, context_1.auth)().userId
+          }));
+          if (rows.length) {
+            await tx.certificate.createMany({ data: rows });
+            await this.db.audit(tx, { workspaceId: ws, entity: "certificate", entityId: input.eventId ?? input.packageId ?? d.id, action: "certificate.given", newValue: { course, count: rows.length, first: (0, shared_1.certificateNumber)(rows[0].seq), last: (0, shared_1.certificateNumber)(seq), emailed: rows.filter((r) => r.emailStatus === "queued").length } });
+          }
+          return { given: rows.length, already: chosen.length - todo.length, emails: rows.filter((r) => r.emailStatus === "queued").length, url: rows.length === 1 ? (0, certificate_core_1.certificateUrl)((0, context_1.ctx)().tenant.slug, rows[0].code) : null };
+        });
+      }
+      list(q) {
+        const { q: text, page } = (0, errors_12.parse)(List, q);
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const code = text ? (0, shared_1.cleanCertificateCode)(text) : null;
+          const seq = text?.match(/^c-?0*(\d{1,9})$/i)?.[1];
+          const where = { workspaceId: ws, ...text ? { OR: [{ name: { contains: text, mode: "insensitive" } }, { course: { contains: text, mode: "insensitive" } }, ...code ? [{ code }] : [], ...seq ? [{ seq: Number(seq) }] : []] } : {} };
+          const [total, rows] = await Promise.all([tx.certificate.count({ where }), tx.certificate.findMany({ where, orderBy: { seq: "desc" }, skip: (page - 1) * PAGE, take: PAGE })]);
+          return { total, pages: Math.max(1, Math.ceil(total / PAGE)), rows: rows.map((c) => ({ id: c.id, number: (0, shared_1.certificateNumber)(c.seq), code: (0, shared_1.showCertificateCode)(c.code), name: c.name, course: c.course, issuedOn: c.issuedOn.toISOString().slice(0, 10), status: c.status, revokeReason: c.revokeReason, email: c.email, emailStatus: c.emailStatus, customerId: c.customerId, url: (0, certificate_core_1.certificateUrl)((0, context_1.ctx)().tenant.slug, c.code) })) };
+        });
+      }
+      /** Sends the email (again). */
+      resend(id) {
+        return this.db.tenant(async (tx) => {
+          const c = await this.certificate(tx, id);
+          if (c.status !== "valid")
+            throw new exceptions_12.BadRequestException({ code: "CANCELLED", message: "This certificate was cancelled" });
+          if (!c.email)
+            throw new exceptions_12.BadRequestException({ code: "NO_EMAIL", message: "There is no email address for this person" });
+          (0, integration_runtime_1.rateLimit)(`certificate-mail:${id}`, 3);
+          await tx.certificate.update({ where: { id }, data: { emailStatus: "queued" } });
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "certificate", entityId: id, action: "certificate.emailed", newValue: { number: (0, shared_1.certificateNumber)(c.seq) } });
+          return { ok: true };
+        });
+      }
+      /** A wrong certificate is cancelled, never deleted: its QR then says it is not valid. */
+      revoke(id, body) {
+        const { reason } = (0, errors_12.parse)(zod_1.z.object({ reason: zod_1.z.string().trim().min(3, "Write the reason").max(300) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const c = await this.certificate(tx, id);
+          const done = await tx.certificate.updateMany({ where: { id, status: "valid" }, data: { status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedById: (0, context_1.auth)().userId, revokeReason: reason, ...c.emailStatus === "queued" ? { emailStatus: "none" } : {} } });
+          if (!done.count)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_CANCELLED", message: "This certificate is already cancelled" });
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "certificate", entityId: id, action: "certificate.cancelled", newValue: { number: (0, shared_1.certificateNumber)(c.seq), reason } });
+          return { ok: true };
+        });
+      }
+      // ── Helpers ──
+      /** Everyone with a confirmed place. Ready = they were checked in. */
+      async ofEvent(tx, eventId) {
+        const e = await tx.event.findFirst({ where: { id: eventId, workspaceId: this.ws(), isArchived: false } });
+        if (!e)
+          throw new exceptions_12.NotFoundException({ code: "EVENT_NOT_FOUND", message: "Event not found" });
+        const regs = await tx.eventRegistration.findMany({ where: { eventId, status: "confirmed" }, orderBy: { name: "asc" }, take: 5e3 });
+        const [leads, given] = await Promise.all([
+          tx.lead.findMany({ where: { id: { in: regs.map((r) => r.leadId).filter((x) => !!x) } }, select: { id: true, customerId: true } }),
+          tx.certificate.findMany({ where: { eventId, status: "valid" }, select: { registrationId: true, seq: true } })
+        ]);
+        const customer = new Map(leads.map((l) => [l.id, l.customerId]));
+        const has = new Map(given.map((g) => [g.registrationId, (0, shared_1.certificateNumber)(g.seq)]));
+        return { title: e.title, people: regs.map((r) => ({ id: r.id, name: r.name, email: r.email, customerId: r.leadId ? customer.get(r.leadId) ?? null : null, ready: !!r.checkedInAt, note: r.checkedInAt ? "Came" : "Not checked in", certificate: has.get(r.id) ?? null })) };
+      }
+      /** Everyone who has or had access to the course. Ready = every class video watched to the end. */
+      async ofCourse(tx, packageId) {
+        const p = await tx.package.findFirst({ where: { id: packageId, workspaceId: this.ws() }, select: { name: true } });
+        if (!p)
+          throw new exceptions_12.NotFoundException({ code: "COURSE_NOT_FOUND", message: "Course not found" });
+        const access = await tx.customerAccess.findMany({ where: { packageId, status: "active", customer: { erasedAt: null } }, distinct: ["customerId"], take: 5e3, select: { customer: { select: { id: true, name: true, email: true } } } });
+        const videos = (await tx.classVideo.findMany({ where: { packageId, isArchived: false, OR: [{ source: { not: "upload" } }, { uploadStatus: "ready" }] }, select: { id: true } })).map((v) => v.id);
+        const [views, given] = await Promise.all([
+          tx.videoView.findMany({ where: { videoId: { in: videos }, completedAt: { not: null } }, select: { videoId: true, customerId: true } }),
+          tx.certificate.findMany({ where: { packageId, status: "valid" }, select: { customerId: true, seq: true } })
+        ]);
+        const watched = /* @__PURE__ */ new Map();
+        for (const v of views)
+          watched.set(v.customerId, [...watched.get(v.customerId) ?? [], v.videoId]);
+        const has = new Map(given.map((g) => [g.customerId, (0, shared_1.certificateNumber)(g.seq)]));
+        return {
+          title: p.name,
+          people: access.map(({ customer: c }) => {
+            const pr = (0, shared_1.courseProgress)(videos, watched.get(c.id) ?? []);
+            return { id: c.id, name: c.name, email: c.email, customerId: c.id, ready: pr.finished, note: pr.of ? "Watched {done} of {of} videos" : "No videos in this course", done: pr.done, of: pr.of, certificate: has.get(c.id) ?? null };
+          }).sort((a, b) => a.name.localeCompare(b.name))
+        };
+      }
+      logo(tx) {
+        return tx.portalSetting.findFirst({ where: { logoKey: { not: null } }, select: { id: true } });
+      }
+      async design(tx, id) {
+        const d = await tx.certificateDesign.findFirst({ where: { id, workspaceId: this.ws(), isArchived: false } });
+        if (!d)
+          throw new exceptions_12.NotFoundException({ code: "DESIGN_NOT_FOUND", message: "Certificate design not found" });
+        return d;
+      }
+      async certificate(tx, id) {
+        const c = await tx.certificate.findFirst({ where: { id, workspaceId: this.ws() } });
+        if (!c)
+          throw new exceptions_12.NotFoundException({ code: "CERTIFICATE_NOT_FOUND", message: "Certificate not found" });
+        return c;
+      }
+      ws() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return ws;
+      }
+    };
+    exports2.CertificatesController = CertificatesController;
+    exports2.CertificatesRoutes = (0, router_12.controller)({ prefix: "api/v1/certificates", feature: "module.events", create: (get) => new CertificatesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("options", { perm: MANAGE }, () => c.options());
+      r.post("designs", { perm: MANAGE }, (req) => c.createDesign(req.body));
+      r.put("designs/:id", { perm: MANAGE }, (req) => c.saveDesign((0, router_12.param)(req, "id"), req.body));
+      r.delete("designs/:id", { perm: MANAGE }, (req) => c.archiveDesign((0, router_12.param)(req, "id")));
+      r.get("people", { perm: MANAGE }, (req) => c.people((0, router_12.query)(req)));
+      r.post("give", { perm: MANAGE, status: 200 }, (req) => c.give(req.body));
+      r.get("", { perm: MANAGE }, (req) => c.list((0, router_12.query)(req)));
+      r.post(":id/email", { perm: MANAGE, status: 200 }, (req) => c.resend((0, router_12.param)(req, "id")));
+      r.post(":id/cancel", { perm: MANAGE, status: 200 }, (req) => c.revoke((0, router_12.param)(req, "id"), req.body));
+    });
+    var PublicCertificatesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      view(org, raw, ip) {
+        return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, (t) => {
+          (0, integration_runtime_1.rateLimit)(`certificate:${t.id}:${ip}`, 60);
+          return this.db.tenant(async (tx) => {
+            const code = (0, shared_1.cleanCertificateCode)(raw);
+            const c = code ? await tx.certificate.findUnique({ where: { code } }) : null;
+            if (!c)
+              throw new exceptions_12.NotFoundException({ code: "CERTIFICATE_NOT_FOUND", message: "No certificate has this code" });
+            if (c.status !== "valid")
+              return { status: "revoked", organization: t.name, number: (0, shared_1.certificateNumber)(c.seq) };
+            const s = await tx.portalSetting.findFirst({ select: { logoKey: true } });
+            return { status: "valid", ...await (0, certificate_core_1.certificateSheet)(t, c, !!s?.logoKey) };
+          });
+        });
+      }
+      logo(org, res) {
+        return (0, integration_runtime_1.asTenantWith)("module.events", this.db, org, async () => {
+          const s = await this.db.tenant((tx) => tx.portalSetting.findFirst({ select: { logoKey: true, logoType: true } }));
+          if (!s?.logoKey || !s.logoType)
+            throw new exceptions_12.NotFoundException({ code: "NO_LOGO", message: "No logo" });
+          res.setHeader("Content-Type", s.logoType);
+          res.setHeader("Cache-Control", "public, max-age=300");
+          return new streamable_1.StreamableFile(await storage_1.storage.get(s.logoKey));
+        });
+      }
+    };
+    exports2.PublicCertificatesController = PublicCertificatesController;
+    exports2.PublicCertificatesRoutes = (0, router_12.controller)({ prefix: "public/certificates/:org", create: (get) => new PublicCertificatesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("logo", {}, (req, res) => c.logo((0, router_12.param)(req, "org"), res));
+      r.get(":code", {}, (req) => c.view((0, router_12.param)(req, "org"), (0, router_12.param)(req, "code"), req.ip));
+    });
+  }
+});
+
 // apps/api/dist/modules/events/event-core.js
 var require_event_core = __commonJS({
   "apps/api/dist/modules/events/event-core.js"(exports2) {
@@ -151257,6 +151632,7 @@ var require_events_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var integration_runtime_1 = require_integration_runtime();
     var payment_links_1 = require_payment_links();
+    var certificate_core_1 = require_certificate_core();
     var event_core_1 = require_event_core();
     var router_12 = require_router2();
     var MANAGE = "events.manage";
@@ -151799,6 +152175,7 @@ var require_events_controller = __commonJS({
         this.mailer = mailer;
       }
       async run(org) {
+        await (0, certificate_core_1.sendDueCertificates)(this.db, this.mailer, org);
         const now = /* @__PURE__ */ new Date();
         const rows = await this.db.tenant((tx) => tx.eventRegistration.findMany({
           where: { status: "confirmed", reminderStage: { lt: 2 }, email: { not: null }, event: { status: "published", isArchived: false, remindAttendees: true, startsAt: { gt: now, lte: new Date(now.getTime() + 864e5) } } },
@@ -163359,6 +163736,14 @@ ${t.name}`);
           });
         });
       }
+      /** Certificates given to this customer. */
+      certificates(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "access");
+          const rows = await tx.certificate.findMany({ where: { customerId: me.customerId, status: "valid" }, orderBy: { seq: "desc" }, take: 200, select: { id: true, seq: true, code: true, course: true, issuedOn: true } });
+          return rows.map((c) => ({ id: c.id, number: (0, shared_1.certificateNumber)(c.seq), course: c.course, issuedOn: c.issuedOn, code: c.code }));
+        });
+      }
       /** Class videos of the courses this customer can watch now, with how far they got in each. */
       videos(org, authz) {
         return this.signedIn(org, authz, async (tx, me) => {
@@ -163486,6 +163871,7 @@ ${t.name}`);
       r.post("tickets", {}, (req) => c.createTicket((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "authorization")));
       r.post("tickets/:id/messages", {}, (req) => c.reply((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
       r.get("access", {}, (req) => c.access((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("certificates", {}, (req) => c.certificates((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("videos", {}, (req) => c.videos((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.post("videos/:id/play", { status: 200 }, (req) => c.play((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
       r.post("videos/:id/progress", { status: 200 }, (req) => c.progress((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
@@ -163596,6 +163982,7 @@ var require_privacy_controller = __commonJS({
             tx.customerAccess.findMany({ where: { customerId: c.id }, select: { id: true, status: true, startsAt: true, expiresAt: true } }),
             tx.booking.findMany({ where: { leadId: { in: leads.map((l) => l.id) } }, select: { name: true, mobile: true, email: true, startAt: true, status: true } })
           ]);
+          const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
           const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: "answered" }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
           const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
           const s = await (0, consent_1.privacySettings)(tx);
@@ -163614,6 +164001,7 @@ var require_privacy_controller = __commonJS({
             packages,
             access,
             consents,
+            certificates,
             surveyAnswers
           }, null, 2);
         });
@@ -163677,6 +164065,7 @@ var require_privacy_controller = __commonJS({
           await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: "deleted" } });
           await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });
           await tx.ticketMessage.updateMany({ where: { ticketId: { in: ticketIds } }, data: { body: ERASED } });
+          await tx.certificate.updateMany({ where: { customerId: c.id }, data: { name: ERASED, email: null, emailStatus: "none", status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokeReason: "Personal data erased" } });
           await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
           await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: "queued" }, data: { status: "skipped", problem: "Customer data erased" } });
           await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
@@ -170551,6 +170940,7 @@ var require_routes = __commonJS({
     var data_tools_controller_1 = require_data_tools_controller();
     var deals_controller_1 = require_deals_controller();
     var developer_controller_1 = require_developer_controller();
+    var certificates_controller_1 = require_certificates_controller();
     var events_controller_1 = require_events_controller();
     var videos_controller_1 = require_videos_controller();
     var field_controller_1 = require_field_controller();
@@ -170700,8 +171090,10 @@ var require_routes = __commonJS({
       landing_controller_1.PublicLandingRoutes,
       events_controller_1.EventsRoutes,
       events_controller_1.PublicEventsRoutes,
+      certificates_controller_1.PublicCertificatesRoutes,
       field_controller_1.FieldRoutes,
       videos_controller_1.VideosRoutes,
+      certificates_controller_1.CertificatesRoutes,
       videos_controller_1.VideoStreamRoutes,
       contracts_controller_1.ContractsRoutes,
       signing_controller_1.SigningRoutes,

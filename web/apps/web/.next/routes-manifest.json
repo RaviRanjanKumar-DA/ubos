@@ -530,6 +530,23 @@
       "namedRegex": "^/b/(?<nxtPorg>[^/]+?)/(?<nxtPlink>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/certificate/[org]",
+      "regex": "^/certificate/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg"
+      },
+      "namedRegex": "^/certificate/(?<nxtPorg>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/certificate/[org]/[code]",
+      "regex": "^/certificate/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPcode": "nxtPcode"
+      },
+      "namedRegex": "^/certificate/(?<nxtPorg>[^/]+?)/(?<nxtPcode>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/chat/[org]/[key]",
       "regex": "^/chat/([^/]+?)/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -825,6 +842,12 @@
       "regex": "^/app/campaigns(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/campaigns(?:/)?$"
+    },
+    {
+      "page": "/app/certificates",
+      "regex": "^/app/certificates(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/certificates(?:/)?$"
     },
     {
       "page": "/app/chat",
