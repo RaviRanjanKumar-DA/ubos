@@ -164242,6 +164242,237 @@ var require_invoices_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/batches/batch-core.js
+var require_batch_core = __commonJS({
+  "apps/api/dist/modules/batches/batch-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.allowed = exports2.BatchRunner = exports2.feeOf = exports2.OCCASIONS = exports2.stay = exports2.timetable = exports2.longDay = exports2.money = exports2.today = exports2.optDay = exports2.dayOf = void 0;
+    exports2.occasionsOf = occasionsOf;
+    exports2.tellParents = tellParents;
+    exports2.billFee = billFee;
+    exports2.billBatch = billBatch;
+    exports2.studentBatches = studentBatches;
+    var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var notify_1 = require_notify();
+    var per_workspace_1 = require_per_workspace();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var invoices_controller_1 = require_invoices_controller();
+    var dayOf = (d) => d.toISOString().slice(0, 10);
+    exports2.dayOf = dayOf;
+    var optDay = (d) => d ? (0, exports2.dayOf)(d) : null;
+    exports2.optDay = optDay;
+    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+    exports2.today = today;
+    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    exports2.money = money;
+    var longDay = (day) => (/* @__PURE__ */ new Date(`${day}T00:00:00Z`)).toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+    exports2.longDay = longDay;
+    var timetable = (b) => ({ days: b.days, startsOn: (0, exports2.dayOf)(b.startsOn), endsOn: (0, exports2.optDay)(b.endsOn) });
+    exports2.timetable = timetable;
+    var stay = (s) => ({ joinedOn: (0, exports2.dayOf)(s.joinedOn), leftOn: (0, exports2.optDay)(s.leftOn) });
+    exports2.stay = stay;
+    exports2.OCCASIONS = Object.keys(shared_1.PARENT_OCCASIONS);
+    async function occasionsOf(tx, workspaceId) {
+      const saved = (await tx.batchSetting.findUnique({ where: { workspaceId } }))?.occasions ?? {};
+      return Object.fromEntries(exports2.OCCASIONS.map((o) => [o, { email: o === "notice", templateId: null, fill: [], ...saved[o] }]));
+    }
+    async function tellParents(tx, b, occasion, people, o = {}) {
+      const how = (await occasionsOf(tx, b.workspaceId))[occasion];
+      const template = how.templateId ? await tx.messageTemplate.findFirst({ where: { id: how.templateId, isArchived: false, channel: { in: ["sms", "whatsapp"] } } }) : null;
+      if (!people.length || !how.email && !template)
+        return { queued: 0, noContact: people.length };
+      const ids = people.map((p) => p.student.customerId);
+      const parents = new Map((await tx.studentParent.findMany({ where: { customerId: { in: ids }, canMessage: true } })).map((p) => [p.customerId, p]));
+      const names = new Map((await tx.customer.findMany({ where: { id: { in: ids }, erasedAt: null }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+      const rows = [];
+      const reached = /* @__PURE__ */ new Set();
+      for (const { student, values, key } of people) {
+        const p = parents.get(student.customerId), name = names.get(student.customerId);
+        if (!p || !name)
+          continue;
+        const v = { ...values, student: name, parent: p.name, batch: b.name, organization: (0, context_1.ctx)().tenant.name };
+        const base = { tenantId: (0, context_1.tenantId)(), batchId: b.id, studentId: student.id, occasion, sendAfter: o.sendAfter ?? /* @__PURE__ */ new Date(), createdById: o.userId ?? null };
+        if (how.email && p.email) {
+          rows.push({ ...base, channel: "email", to: p.email, ...(0, shared_1.parentEmail)(occasion, v, o.subject), key: `${key}:email` });
+          reached.add(student.id);
+        }
+        if (template && p.mobile) {
+          const params = (0, shared_1.fillParentBlanks)(how.fill, v);
+          let i = 0;
+          const body = template.channel === "sms" ? template.body.replace(/\{#var#\}/gi, () => params[i++] ?? "") : template.body.replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] ?? "");
+          rows.push({ ...base, channel: template.channel, to: p.mobile, body, templateId: template.id, params, key: `${key}:phone` });
+          reached.add(student.id);
+        }
+      }
+      const made = rows.length ? (await tx.parentMessage.createMany({ data: rows, skipDuplicates: true })).count : 0;
+      return { queued: made, noContact: people.length - reached.size };
+    }
+    var PER_RUN = 50;
+    async function sendDue(db, mailer, sms, wa, org) {
+      const rows = await db.tenant((tx) => tx.parentMessage.findMany({ where: { status: "queued", sendAfter: { lte: /* @__PURE__ */ new Date() } }, orderBy: { sendAfter: "asc" }, take: PER_RUN, include: { student: { select: { customerId: true } } } }));
+      for (const m of rows) {
+        const go = await db.tenant(async (tx) => {
+          const claimed = await tx.parentMessage.updateMany({ where: { id: m.id, status: "queued" }, data: { status: "sent", sentAt: /* @__PURE__ */ new Date() } });
+          if (!claimed.count)
+            return false;
+          if (await tx.studentParent.count({ where: { customerId: m.student.customerId, canMessage: true } }))
+            return true;
+          await tx.parentMessage.update({ where: { id: m.id }, data: { status: "failed", sentAt: null, error: "Messages to this parent are switched off" } });
+          return false;
+        });
+        if (!go)
+          continue;
+        try {
+          if (m.channel === "email")
+            await mailer.send(m.to, m.subject, m.body, void 0, { fromName: org.name });
+          else if (m.channel === "sms")
+            await sms.sendSmsTo(m.templateId, m.to, m.params);
+          else
+            await wa.sendTemplateTo(m.templateId, m.to, m.params);
+        } catch (e) {
+          await db.tenant((tx) => tx.parentMessage.update({ where: { id: m.id }, data: { status: "failed", sentAt: null, error: (e instanceof Error ? e.message : "Failed").slice(0, 300) } }));
+        }
+      }
+    }
+    var feeOf = (b, s) => s.feePaise ?? b.feePaise;
+    exports2.feeOf = feeOf;
+    async function billFee(db, tx, b, s, month) {
+      const kind = b.feeKind, paise = (0, exports2.feeOf)(b, s);
+      if (kind === "none" || paise <= 0)
+        return null;
+      if (kind === "monthly" ? !(0, shared_1.feeApplies)((0, exports2.timetable)(b), (0, exports2.stay)(s), month) : !!s.leftOn)
+        return null;
+      const period = (0, shared_1.feePeriod)(kind, month);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`batch-fee:${s.id}:${period}`}))`;
+      const had = await tx.batchFee.findUnique({ where: { studentId_period: { studentId: s.id, period } } });
+      if (had && await tx.invoice.count({ where: { id: had.invoiceId, status: { not: "cancelled" } } }))
+        return null;
+      const lead = await tx.lead.findFirst({ where: { AND: [{ id: s.leadId, workspaceId: b.workspaceId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.issue")] } });
+      if (!lead)
+        return { why: "Their lead was deleted, or you may not bill it" };
+      const gstBp = Math.round(Number(b.package.gstRate) * 100);
+      if (!shared_1.GST_RATES_BP.includes(gstBp))
+        return { why: "The GST rate of the course is not a valid rate" };
+      const description = `${b.package.name}: ${b.name} fee${kind === "monthly" ? `, ${(0, shared_1.monthName)(month)}` : ""}`.slice(0, 300);
+      const due = kind === "monthly" ? (0, shared_1.feeDueOn)(month, b.feeDay, (0, exports2.today)()) : [(0, exports2.today)(), (0, exports2.dayOf)(b.startsOn)].sort()[1];
+      const draft = await (0, invoices_controller_1.draftInvoice)(db, tx, lead, { items: [{ description, hsnSac: null, qty: 1, unitPaise: paise, discountPaise: 0, gstBp }], dueAt: /* @__PURE__ */ new Date(`${due}T18:29:00Z`) }, null);
+      const inv = await (0, invoices_controller_1.issueInvoice)(db, tx, draft);
+      await tx.batchFee.upsert({ where: { studentId_period: { studentId: s.id, period } }, create: { tenantId: (0, context_1.tenantId)(), studentId: s.id, period, invoiceId: inv.id }, update: { invoiceId: inv.id } });
+      return { invoiceId: inv.id };
+    }
+    async function billBatch(db, batchId, month, only) {
+      const { b, students, names } = await db.tenant(async (tx) => {
+        const b2 = await tx.batch.findUniqueOrThrow({ where: { id: batchId }, include: { package: true } });
+        const students2 = await tx.batchStudent.findMany({ where: { batchId, ...only ? { id: { in: only } } : {} }, orderBy: { rollNo: "asc" } });
+        return { b: b2, students: students2, names: new Map((await tx.customer.findMany({ where: { id: { in: students2.map((s) => s.customerId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name])) };
+      });
+      let billed = 0;
+      const problems = [];
+      for (const s of students) {
+        const name = names.get(s.customerId) ?? "";
+        try {
+          const r = await db.tenant((tx) => billFee(db, tx, b, s, month));
+          if (r && "why" in r)
+            problems.push({ name, why: r.why });
+          else if (r)
+            billed++;
+        } catch (e) {
+          if (!(e instanceof exceptions_12.HttpException))
+            throw e;
+          problems.push({ name, why: e.message });
+          if (e.getResponse().code === "NO_BILLING_PROFILE")
+            break;
+        }
+      }
+      return { billed, problems };
+    }
+    var BatchRunner = class {
+      db;
+      mailer;
+      sms;
+      wa;
+      /** Billing and reminders need a look only once an hour. */
+      looked = /* @__PURE__ */ new Map();
+      constructor(db, mailer, sms, wa) {
+        this.db = db;
+        this.mailer = mailer;
+        this.sms = sms;
+        this.wa = wa;
+      }
+      async run(org, force) {
+        const hour = Number((/* @__PURE__ */ new Date()).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }));
+        if (force || hour >= 9 && hour < 21 && Date.now() - (this.looked.get(org.id) ?? 0) > 36e5) {
+          this.looked.set(org.id, Date.now());
+          const { features } = await this.db.tenant((tx) => (0, auth_for_1.tenantFeatures)(tx));
+          if (features.has("svc.batches") && features.has("svc.invoices")) {
+            await this.autoBill(org);
+            await this.feeReminders();
+          }
+        }
+        await sendDue(this.db, this.mailer, this.sms, this.wa, org);
+      }
+      async autoBill(org) {
+        const month = (0, shared_1.monthOf)((0, exports2.today)());
+        const batches = await this.db.tenant((tx) => tx.batch.findMany({ where: { autoBill: true, isArchived: false, feeKind: "monthly" } }));
+        for (const b of batches) {
+          let note = null;
+          const active = b.autoBillById ? await this.db.tenant((tx) => tx.user.count({ where: { id: b.autoBillById, isActive: true } })) : 0;
+          const who = active ? (0, per_workspace_1.asWorkspace)(await (0, auth_for_1.authFor)(this.db, org, b.autoBillById), b.workspaceId) : null;
+          if (!who?.permissions["finance.invoice.issue"])
+            note = "The person who switched on automatic bills can no longer issue invoices. Switch it on again.";
+          else {
+            const { problems } = await context_1.contextStore.run({ traceId: `batch-bills-${Date.now()}`, ip: null, tenant: org, auth: who }, () => billBatch(this.db, b.id, month));
+            if (problems.length)
+              note = problems.slice(0, 5).map((p) => `${p.name}: ${p.why}`).join(". ").slice(0, 500);
+          }
+          if (note !== b.autoBillNote)
+            await this.db.tenant(async (tx) => {
+              await tx.batch.update({ where: { id: b.id }, data: { autoBillNote: note } });
+              if (note)
+                await (0, notify_1.notify)(tx, [...new Set([b.autoBillById, b.createdById].filter(Boolean))], { type: "reminder", title: `Some fee bills were not made: ${b.name}`, body: note, link: `/app/batches/${b.id}?tab=fees` });
+            });
+        }
+      }
+      async feeReminders() {
+        const now = (0, exports2.today)();
+        await this.db.tenant(async (tx) => {
+          const batches = await tx.batch.findMany({ where: { isArchived: false, feeKind: { not: "none" } }, select: { id: true, name: true, workspaceId: true } });
+          for (const b of batches) {
+            const how = (await occasionsOf(tx, b.workspaceId)).fee;
+            if (!how.email && !how.templateId)
+              continue;
+            const fees = await tx.batchFee.findMany({ where: { student: { batchId: b.id } }, orderBy: { createdAt: "desc" }, take: 5e3, select: { invoiceId: true, student: { select: { id: true, customerId: true } } } });
+            const bills = new Map((await tx.invoice.findMany({ where: { id: { in: fees.map((f) => f.invoiceId) }, status: "issued", duePaise: { gt: 0 }, dueAt: { gte: new Date(Date.now() - 32 * 864e5), lte: new Date(Date.now() + 5 * 864e5) } }, select: { id: true, duePaise: true, dueAt: true } })).map((i) => [i.id, i]));
+            const links = new Map((await tx.paymentLink.findMany({ where: { invoiceId: { in: [...bills.keys()] }, status: "created" }, select: { invoiceId: true, url: true } })).map((l) => [l.invoiceId, l.url]));
+            const people = fees.flatMap((f) => {
+              const i = bills.get(f.invoiceId), due = i && (0, ist_1.istDate)(i.dueAt), stage = due && (0, shared_1.feeReminderStage)(due, now);
+              return i && due && stage ? [{ student: f.student, key: `fee:${i.id}:${due}:${stage}`, values: { amount: (0, exports2.money)(i.duePaise), due: (0, exports2.longDay)(due), link: links.get(i.id) ?? void 0 } }] : [];
+            });
+            await tellParents(tx, b, "fee", people);
+          }
+        }, { timeoutMs: 6e4 });
+      }
+    };
+    exports2.BatchRunner = BatchRunner;
+    async function studentBatches(tx, customerId) {
+      const now = (0, exports2.today)();
+      const rows = await tx.batchStudent.findMany({ where: { customerId, leftOn: null, batch: { isArchived: false } }, include: { batch: { include: { package: { select: { name: true } } } }, marks: { include: { class: { select: { date: true, held: true } } } } } });
+      const teachers = new Map((await tx.user.findMany({ where: { id: { in: rows.map((r) => r.batch.teacherId).filter(Boolean) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      return rows.map(({ batch: b, marks, rollNo }) => {
+        const held = marks.filter((m) => m.class.held).sort((x, y) => y.class.date.getTime() - x.class.date.getTime());
+        return { id: b.id, name: b.name, course: b.package.name, rollNo, days: b.days, startTime: b.startTime, endTime: b.endTime, room: b.room, teacher: b.teacherId ? teachers.get(b.teacherId) ?? null : null, next: (0, shared_1.nextClass)((0, exports2.timetable)(b), marks.some((m) => (0, exports2.dayOf)(m.class.date) === now) ? (0, shared_1.addDays)(now, 1) : now), attendance: (0, shared_1.countMarks)(held.map((m) => m.mark)), recent: held.slice(0, 10).map((m) => ({ date: (0, exports2.dayOf)(m.class.date), mark: m.mark })) };
+      });
+    }
+    var allowed = (o, fill) => fill.every((f) => shared_1.OCCASION_FIELDS[o].includes(f));
+    exports2.allowed = allowed;
+  }
+});
+
 // apps/api/dist/http/streamable.js
 var require_streamable = __commonJS({
   "apps/api/dist/http/streamable.js"(exports2) {
@@ -165276,6 +165507,555 @@ var require_projects_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/support/support-calls.controller.js
+var require_support_calls_controller = __commonJS({
+  "apps/api/dist/modules/support/support-calls.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SupportCallsRoutes = exports2.SupportCallsController = void 0;
+    exports2.supportCall = supportCall;
+    exports2.putOnTicket = putOnTicket;
+    exports2.ticketCalls = ticketCalls;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var field_access_1 = require_field_access();
+    var live_1 = require_live();
+    var router_12 = require_router2();
+    var DAY = 864e5;
+    var LOOKED_AT = 5e3;
+    var SHOWN = 200;
+    var ListQuery = zod_1.z.object({ view: zod_1.z.enum(shared_1.SUPPORT_CALL_VIEWS).default("waiting"), days: zod_1.z.coerce.number().int().min(1).max(90).default(30) });
+    async function callScope(tx, perm) {
+      const a = (0, context_1.auth)();
+      if (!a.permissions[perm])
+        return { id: "__none__" };
+      const lines = a.workspaceId ? [a.workspaceId] : a.accessibleWorkspaceIds;
+      const people = await (0, scope_1.scopedPeople)(tx, a.permissions[perm]);
+      if (!people)
+        return { workspaceId: { in: lines } };
+      const tickets = await tx.ticket.findMany({ where: await (0, scope_1.ticketScope)(tx, perm), select: { id: true }, orderBy: { createdAt: "desc" }, take: LOOKED_AT });
+      return { workspaceId: { in: lines }, OR: [{ userId: { in: people } }, { ticketId: { in: tickets.map((t) => t.id) } }] };
+    }
+    async function callers(tx, customerIds) {
+      const ids = [...new Set(customerIds)];
+      const wonStages = await tx.leadStage.findMany({ where: { isWon: true }, select: { id: true } });
+      const [won, tickets] = await Promise.all([
+        tx.lead.findMany({ where: { customerId: { in: ids }, deletedAt: null, stageId: { in: wonStages.map((s) => s.id) } }, select: { customerId: true }, distinct: ["customerId"] }),
+        tx.ticket.findMany({ where: { customerId: { in: ids } }, select: { customerId: true, status: true, assigneeId: true } })
+      ]);
+      const out = /* @__PURE__ */ new Map();
+      const of = (id) => {
+        const c = out.get(id) ?? { bought: false, tickets: [] };
+        out.set(id, c);
+        return c;
+      };
+      for (const w of won)
+        of(w.customerId).bought = true;
+      for (const t of tickets)
+        of(t.customerId).tickets.push({ open: t.status === "open" || t.status === "pending", assigneeId: t.assigneeId });
+      return out;
+    }
+    var talked = (c) => c.answered ? `${Math.floor(c.talkSec / 60)} min ${c.talkSec % 60} s` : "not answered";
+    var row = (c, fa, userName) => ({
+      id: c.id,
+      direction: c.direction,
+      phone: (0, field_access_1.contact)(fa, "mobile", c.phone),
+      startedAt: c.startedAt,
+      talkSec: c.talkSec,
+      answered: c.answered,
+      isVoicemail: c.isVoicemail,
+      remark: c.remark,
+      aiSummary: c.aiSummary,
+      userName,
+      canListen: !!(0, context_1.auth)().permissions["crm.call.recording"] && ["ready", "link"].includes(c.recordingStatus)
+    });
+    async function userNames(tx, calls) {
+      const users = await tx.user.findMany({ where: { id: { in: [...new Set(calls.flatMap((c) => c.userId ?? []))] } }, select: { id: true, name: true } });
+      return new Map(users.map((u) => [u.id, u.name]));
+    }
+    async function supportCall(tx, id) {
+      const c = await tx.call.findFirst({ where: { AND: [await callScope(tx, "support.ticket.work"), { id, customerId: { not: null } }] } });
+      if (!c || !(0, shared_1.isSupportCall)(c, (await callers(tx, [c.customerId])).get(c.customerId)))
+        throw new exceptions_12.NotFoundException({ code: "CALL_NOT_FOUND", message: "Call not found" });
+      if (c.ticketId)
+        throw new exceptions_12.BadRequestException({ code: "ALREADY_ON_TICKET", message: "This call is already on a ticket" });
+      return c;
+    }
+    async function putOnTicket(tx, c, t) {
+      const { count } = await tx.call.updateMany({ where: { id: c.id, ticketId: null }, data: { ticketId: t.id } });
+      if (!count)
+        throw new exceptions_12.BadRequestException({ code: "ALREADY_ON_TICKET", message: "This call is already on a ticket" });
+      if (c.answered && !t.firstRespondedAt)
+        await tx.ticket.update({ where: { id: t.id }, data: { firstRespondedAt: c.startedAt > t.createdAt ? c.startedAt : t.createdAt } });
+      await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: t.id, authorId: (0, context_1.auth)().userId, kind: "event", body: `${c.direction === "inbound" ? "Call from the customer" : "Call to the customer"} added (${talked(c)})` } });
+    }
+    async function ticketCalls(tx, t, fa) {
+      if (!(0, context_1.auth)().features.has("module.followups"))
+        return { calls: [], callLeadId: null };
+      const calls = await tx.call.findMany({ where: { ticketId: t.id }, orderBy: { startedAt: "desc" }, take: 50 });
+      const names = await userNames(tx, calls);
+      const leads = await tx.lead.findMany({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.update"), { customerId: t.customerId }] }, select: { id: true }, orderBy: { updatedAt: "desc" }, take: 50 });
+      return { calls: calls.map((c) => row(c, fa, c.userId ? names.get(c.userId) ?? null : null)), callLeadId: (leads.find((l) => l.id === t.leadId) ?? leads[0])?.id ?? null };
+    }
+    var SupportCallsController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      list(q) {
+        const { view, days } = (0, errors_12.parse)(ListQuery, q);
+        this.assertCalling();
+        return this.db.tenant(async (tx) => {
+          const found = await tx.call.findMany({
+            where: { AND: [await callScope(tx, "support.ticket.view"), { startedAt: { gte: new Date(Date.now() - days * DAY) }, customerId: { not: null }, OR: [{ support: null }, { support: true }, { ticketId: { not: null } }] }] },
+            orderBy: { startedAt: "desc" },
+            take: LOOKED_AT
+          });
+          const who = await callers(tx, found.map((c) => c.customerId));
+          const calls = found.filter((c) => (0, shared_1.isSupportCall)(c, who.get(c.customerId)));
+          const rows = calls.filter((c) => (0, shared_1.inSupportView)(c, view)).slice(0, SHOWN);
+          const ids = [...new Set(rows.map((c) => c.customerId))];
+          const [fa, names, customers, tickets] = await Promise.all([
+            (0, field_access_1.fieldAccess)(tx),
+            userNames(tx, rows),
+            tx.customer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+            // The tickets of these calls, and open ones a call could go on; only those this person sees.
+            tx.ticket.findMany({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.view"), { OR: [{ id: { in: rows.flatMap((c) => c.ticketId ?? []) } }, { customerId: { in: ids }, status: { in: ["open", "pending"] } }] }] }, select: { id: true, number: true, subject: true, status: true, customerId: true }, orderBy: { createdAt: "desc" } })
+          ]);
+          const brief = (t) => ({ id: t.id, number: t.number, subject: t.subject, status: t.status });
+          return {
+            canWork: !!(0, context_1.auth)().permissions["support.ticket.work"],
+            canOpenCustomer: !!(0, context_1.auth)().permissions["crm.customer.view"],
+            counts: (0, shared_1.supportCallCounts)(calls),
+            rows: rows.map((c) => ({
+              ...row(c, fa, c.userId ? names.get(c.userId) ?? null : null),
+              customerId: c.customerId,
+              customerName: customers.find((x) => x.id === c.customerId)?.name ?? "",
+              onTicket: !!c.ticketId,
+              ticket: tickets.filter((t) => t.id === c.ticketId).map(brief)[0] ?? null,
+              openTickets: c.ticketId ? [] : tickets.filter((t) => t.customerId === c.customerId && (t.status === "open" || t.status === "pending")).slice(0, 5).map(brief)
+            }))
+          };
+        });
+      }
+      /** Puts the call on one of the customer's tickets. */
+      link(id, body) {
+        const { ticketId } = (0, errors_12.parse)(zod_1.z.object({ ticketId: zod_1.z.string().uuid() }), body);
+        this.assertCalling();
+        return this.db.tenant(async (tx) => {
+          const c = await supportCall(tx, id);
+          const t = await tx.ticket.findFirst({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.work"), { id: ticketId, customerId: c.customerId }] } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found for this customer" });
+          if (t.status === "closed")
+            throw new exceptions_12.BadRequestException({ code: "TICKET_CLOSED", message: "This ticket is closed. Reopen it to add to it." });
+          await putOnTicket(tx, c, t);
+          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: t.id, action: "ticket.call_added", newValue: { callId: id } });
+          return { ok: true };
+        });
+      }
+      /** "Not a support call": leaves this list. It stays in Calls and on the lead. */
+      dismiss(id) {
+        this.assertCalling();
+        return this.db.tenant(async (tx) => {
+          const c = await supportCall(tx, id);
+          await tx.call.update({ where: { id }, data: { support: false } });
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call", entityId: id, action: "call.support_removed" });
+          return { ok: true };
+        });
+      }
+      /** From the Calls page: this caller had a query, so the support team should see the call. */
+      send(id) {
+        this.assertCalling();
+        return this.db.tenant(async (tx) => {
+          const c = await tx.call.findUnique({ where: { id } });
+          const lead = c?.leadId ? await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view"), { id: c.leadId }] }, select: { id: true } }) : null;
+          if (!c || !lead && (c.leadId || c.userId !== (0, context_1.auth)().userId))
+            throw new exceptions_12.NotFoundException({ code: "CALL_NOT_FOUND", message: "Call not found" });
+          if (!c.customerId)
+            throw new exceptions_12.BadRequestException({ code: "NO_CUSTOMER", message: "Put this call on a lead first" });
+          await tx.call.update({ where: { id }, data: { support: true } });
+          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call", entityId: id, action: "call.sent_to_support" });
+          live_1.live.publish((0, context_1.tenantId)(), { type: "call.updated", leadId: c.leadId, userId: c.userId, callId: id });
+          return { ok: true };
+        });
+      }
+      /** Calls come with Follow-ups & Calling; the help desk alone has none. */
+      assertCalling() {
+        if (!(0, context_1.auth)().features.has("module.followups"))
+          throw new exceptions_12.ForbiddenException({ code: "FEATURE_DISABLED", message: "Support calls need the Follow-ups & Calling module" });
+      }
+    };
+    exports2.SupportCallsController = SupportCallsController;
+    exports2.SupportCallsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.support", create: (get) => new SupportCallsController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("support-calls", { perm: "support.ticket.view" }, (req) => c.list((0, router_12.query)(req)));
+      r.post("support-calls/:id/ticket", { perm: "support.ticket.work" }, (req) => c.link((0, router_12.param)(req, "id"), req.body));
+      r.post("support-calls/:id/dismiss", { perm: "support.ticket.work" }, (req) => c.dismiss((0, router_12.param)(req, "id")));
+      r.post("calls/:id/support", { perm: "crm.lead.view" }, (req) => c.send((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/surveys/survey-sender.js
+var require_survey_sender = __commonJS({
+  "apps/api/dist/modules/surveys/survey-sender.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.surveyUrl = void 0;
+    exports2.newLink = newLink;
+    exports2.sendSurveyMail = sendSurveyMail;
+    exports2.sendDueSurveys = sendDueSurveys;
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var auth_for_1 = require_auth_for();
+    var providers_1 = require_providers();
+    var PER_RUN = 50;
+    var surveyUrl = (org, key) => `${(0, providers_1.webBase)()}/survey/${encodeURIComponent(org)}/${key}`;
+    exports2.surveyUrl = surveyUrl;
+    function newLink() {
+      const token = (0, crypto_12.randomToken)(24);
+      return { token, data: { status: "sent", tokenHash: (0, crypto_12.sha256)(token), sentAt: /* @__PURE__ */ new Date(), expiresAt: new Date(Date.now() + shared_1.SURVEY_LINK_DAYS * 864e5) } };
+    }
+    function sendSurveyMail(mailer, org, to, name, s, token) {
+      const text = `Hello ${name},
+
+${s.intro ? `${s.intro}
+
+` : ""}${s.question}
+
+Please tell us here, it takes less than a minute:
+${(0, exports2.surveyUrl)(org.slug, token)}
+
+This link is only for you and works for ${shared_1.SURVEY_LINK_DAYS} days.
+
+Thank you,
+${org.name}`;
+      return mailer.send(to, `${org.name}: how did we do?`, text, void 0, { fromName: org.name });
+    }
+    async function sendDueSurveys(db, mailer, org) {
+      const due = await db.tenant(async (tx) => {
+        const rows = await tx.surveyResponse.findMany({ where: { status: "queued", sendAt: { lte: /* @__PURE__ */ new Date() } }, orderBy: { sendAt: "asc" }, take: PER_RUN, include: { survey: true, customer: true, ticket: { select: { status: true } } } });
+        if (!rows.length)
+          return [];
+        const on = (await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.surveys");
+        const out = [];
+        for (const r of rows) {
+          const c = r.customer;
+          const problem = !on || !r.survey.isActive || r.survey.isArchived ? "The survey was switched off" : !c || c.erasedAt || c.mergedIntoId ? "The customer record is no longer in use" : !c.email ? "No email address" : c.emailOptOut ? "The customer does not want emails" : r.ticket && r.ticket.status !== "resolved" && r.ticket.status !== "closed" ? "The ticket was opened again" : null;
+          const link = newLink();
+          const claimed = await tx.surveyResponse.updateMany({ where: { id: r.id, status: "queued" }, data: problem ? { status: "skipped", problem } : link.data });
+          if (!problem && claimed.count)
+            out.push({ id: r.id, to: c.email, name: c.name, token: link.token, survey: r.survey });
+        }
+        return out;
+      });
+      for (const d of due) {
+        try {
+          await sendSurveyMail(mailer, org, d.to, d.name, d.survey, d.token);
+        } catch {
+          await db.tenant((tx) => tx.surveyResponse.updateMany({ where: { id: d.id, status: "sent" }, data: { status: "failed", problem: "The email could not be sent" } }));
+        }
+      }
+      return due.length;
+    }
+  }
+});
+
+// apps/api/dist/modules/surveys/surveys.controller.js
+var require_surveys_controller = __commonJS({
+  "apps/api/dist/modules/surveys/surveys.controller.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SurveysRoutes = exports2.SurveysController = void 0;
+    exports2.surveyScope = surveyScope;
+    var qrcode_1 = __importDefault(require_lib4());
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var field_access_1 = require_field_access();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var survey_sender_1 = require_survey_sender();
+    var Question = zod_1.z.object({
+      id: zod_1.z.string().regex(/^[a-z0-9]{1,20}$/),
+      type: zod_1.z.enum(Object.keys(shared_1.QUESTION_TYPES)),
+      label: zod_1.z.string().trim().min(2, "Write the question").max(200),
+      required: zod_1.z.boolean().default(false),
+      options: zod_1.z.array(zod_1.z.string().trim().min(1).max(80)).max(10).optional()
+    }).strict().superRefine((q, c) => {
+      if (q.type === "choice" && new Set(q.options ?? []).size < 2)
+        c.addIssue({ code: "custom", message: "Give at least two different choices", path: ["options"] });
+    });
+    var Save = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      question: zod_1.z.string().trim().min(3).max(200),
+      intro: zod_1.z.string().trim().max(500).nullable().default(null),
+      thanks: zod_1.z.string().trim().max(300).nullable().default(null),
+      questions: zod_1.z.array(Question).max(shared_1.MAX_QUESTIONS).default([]).refine((q) => new Set(q.map((x) => x.id)).size === q.length, "Two questions have the same id"),
+      isActive: zod_1.z.boolean().default(true),
+      onTicketResolved: zod_1.z.boolean().default(false),
+      onProcessCompleted: zod_1.z.boolean().default(false),
+      delayHours: zod_1.z.number().int().min(0).max(168).default(0),
+      lowRating: zod_1.z.number().int().min(1).max(4).default(2),
+      openLink: zod_1.z.boolean().default(false)
+    }).strict();
+    var Send = zod_1.z.object({ customerId: zod_1.z.string().uuid(), ticketId: zod_1.z.string().uuid().optional(), how: zod_1.z.enum(["email", "link"]) }).strict();
+    var Answers = zod_1.z.object({ show: zod_1.z.enum(["all", "low", "open"]).default("all"), page: zod_1.z.coerce.number().int().min(1).max(1e3).default(1) });
+    var PAGE = 50;
+    var istDate = (d) => new Date(d.getTime() + 330 * 6e4).toISOString().slice(0, 10);
+    function surveyLines() {
+      const a = (0, context_1.auth)();
+      return { workspaceId: a.workspaceId ? a.workspaceId : { in: a.accessibleWorkspaceIds } };
+    }
+    async function surveyScope(tx) {
+      const s = (0, context_1.auth)().permissions["support.ticket.view"];
+      if (s === "WORKSPACE" || s === "ORGANIZATION")
+        return surveyLines();
+      return { ...surveyLines(), OR: [{ ticket: await (0, scope_1.ticketScope)(tx, "support.ticket.view") }, { lead: await (0, scope_1.scopeFilter)(tx, "crm.lead.view") }, { createdById: (0, context_1.auth)().userId }] };
+    }
+    var SurveysController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      list() {
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.survey.findMany({ where: { isArchived: false, ...surveyLines() }, orderBy: { createdAt: "asc" }, take: 100 });
+          const seen = await surveyScope(tx);
+          const by = await tx.surveyResponse.groupBy({ by: ["surveyId"], where: { AND: [seen, { status: "answered" }] }, _avg: { rating: true }, _count: true });
+          const low = await tx.surveyResponse.groupBy({ by: ["surveyId"], where: { AND: [seen, { status: "answered", isLow: true, handledAt: null }] }, _count: true });
+          return {
+            canManage: this.canManage(),
+            canSend: !!(0, context_1.auth)().permissions["support.ticket.work"],
+            rows: rows.map((s) => {
+              const r = by.find((x) => x.surveyId === s.id);
+              return { id: s.id, name: s.name, question: s.question, isActive: s.isActive, openLink: s.openLink, automatic: s.onTicketResolved || s.onProcessCompleted, answers: r?._count ?? 0, average: r?._avg.rating ? Math.round(r._avg.rating * 10) / 10 : null, toFollowUp: low.find((x) => x.surveyId === s.id)?._count ?? 0 };
+            })
+          };
+        });
+      }
+      detail(id) {
+        return this.db.tenant(async (tx) => {
+          const { tenantId: _t, openKey, ...s } = await this.survey(tx, id);
+          const url = s.openLink ? (0, survey_sender_1.surveyUrl)((0, context_1.ctx)().tenant.slug, openKey) : null;
+          return { ...s, openUrl: url, openQr: url ? await qrcode_1.default.toDataURL(url, { margin: 2, width: 480 }) : null, canManage: this.canManage() };
+        });
+      }
+      create(body) {
+        const input = (0, errors_12.parse)(Save, body);
+        const ws = this.manageLine();
+        return this.db.tenant(async (tx) => {
+          if (await tx.survey.count({ where: { workspaceId: ws, isArchived: false } }) >= 100)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "Remove a survey you no longer use first" });
+          const s = await tx.survey.create({ data: { ...this.data(input), tenantId: (0, context_1.tenantId)(), workspaceId: ws, openKey: (0, crypto_12.randomToken)(12), createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "survey", entityId: s.id, action: "survey.created", newValue: { name: s.name } });
+          return { id: s.id };
+        });
+      }
+      save(id, body) {
+        const input = (0, errors_12.parse)(Save, body);
+        this.manageLine();
+        return this.db.tenant(async (tx) => {
+          const old = await this.survey(tx, id);
+          await tx.survey.update({ where: { id }, data: this.data(input) });
+          await this.db.audit(tx, { workspaceId: old.workspaceId, entity: "survey", entityId: id, action: "survey.updated", oldValue: { name: old.name, isActive: old.isActive, openLink: old.openLink, onTicketResolved: old.onTicketResolved, onProcessCompleted: old.onProcessCompleted }, newValue: input });
+          return { ok: true };
+        });
+      }
+      /** Removes a survey from the list. Its answers are kept, and links already sent stop working. */
+      archive(id) {
+        this.manageLine();
+        return this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          await tx.survey.update({ where: { id }, data: { isArchived: true, isActive: false } });
+          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey", entityId: id, action: "survey.archived", newValue: { name: s.name } });
+          return { ok: true };
+        });
+      }
+      /** Asks one customer now: by email, or with a link the person sends themselves (WhatsApp, SMS). */
+      async send(id, body) {
+        const input = (0, errors_12.parse)(Send, body);
+        const org = (0, context_1.ctx)().tenant;
+        const link = (0, survey_sender_1.newLink)();
+        const out = await this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          if (!s.isActive)
+            throw new exceptions_12.BadRequestException({ code: "SURVEY_OFF", message: "This survey is switched off" });
+          const c = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, erasedAt: null, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true, name: true, email: true, emailOptOut: true } });
+          if (!c)
+            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          const ticket = input.ticketId ? await tx.ticket.findFirst({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.work"), { id: input.ticketId, customerId: c.id, workspaceId: s.workspaceId }] }, select: { id: true, leadId: true } }) : null;
+          if (input.ticketId && !ticket)
+            throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
+          if (input.how === "email") {
+            if (!c.email)
+              throw new exceptions_12.BadRequestException({ code: "NO_EMAIL", message: "This customer has no email address. Send a link instead." });
+            if (c.emailOptOut)
+              throw new exceptions_12.BadRequestException({ code: "OPTED_OUT", message: "This customer does not want emails" });
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`survey:${s.id}:${c.id}`}))`;
+            if (await tx.surveyResponse.count({ where: { surveyId: s.id, customerId: c.id, channel: "email", status: { in: ["sent", "answered"] }, createdAt: { gt: new Date(Date.now() - 864e5) } } }))
+              throw new exceptions_12.ConflictException({ code: "ASKED_TODAY", message: "This customer was already emailed this survey today" });
+          }
+          const lead = ticket?.leadId ? { id: ticket.leadId } : await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view"), { customerId: c.id, workspaceId: s.workspaceId }] }, orderBy: { createdAt: "desc" }, select: { id: true } });
+          const r = await tx.surveyResponse.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: s.workspaceId, surveyId: s.id, channel: input.how, customerId: c.id, leadId: lead?.id ?? null, ticketId: ticket?.id ?? null, createdById: (0, context_1.auth)().userId, ...link.data } });
+          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey_response", entityId: r.id, action: "survey.sent", newValue: { surveyId: s.id, customerId: c.id, how: input.how } });
+          return { id: r.id, survey: s, customer: c };
+        });
+        if (input.how === "link")
+          return { ok: true, url: (0, survey_sender_1.surveyUrl)(org.slug, link.token), question: out.survey.question };
+        try {
+          await (0, survey_sender_1.sendSurveyMail)(this.mailer, org, out.customer.email, out.customer.name, out.survey, link.token);
+          return { ok: true };
+        } catch {
+          await this.db.tenant((tx) => tx.surveyResponse.updateMany({ where: { id: out.id, status: "sent" }, data: { status: "failed", problem: "The email could not be sent" } }));
+          throw new exceptions_12.BadRequestException({ code: "EMAIL_FAILED", message: "The email could not be sent. Try again, or send a link." });
+        }
+      }
+      results(id) {
+        return this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          const where = { AND: [await surveyScope(tx), { surveyId: id }] };
+          const [answered, asked, waiting, notSent] = await Promise.all([
+            tx.surveyResponse.findMany({ where: { AND: [where, { status: "answered" }] }, orderBy: { answeredAt: "desc" }, take: 1e4, select: { rating: true, kind: true, answers: true } }),
+            tx.surveyResponse.count({ where: { AND: [where, { kind: "invite", status: { in: ["sent", "answered"] } }] } }),
+            tx.surveyResponse.count({ where: { AND: [where, { status: "queued" }] } }),
+            tx.surveyResponse.count({ where: { AND: [where, { status: { in: ["failed", "skipped"] } }] } })
+          ]);
+          const all = answered.map((r) => r.answers);
+          return { ...(0, shared_1.ratingStats)(answered.map((r) => r.rating), asked, answered.filter((r) => r.kind === "invite").length), waiting, notSent, questions: s.questions.map((q) => (0, shared_1.questionStats)(q, all)) };
+        });
+      }
+      answers(id, q) {
+        const { show, page } = (0, errors_12.parse)(Answers, q);
+        return this.db.tenant(async (tx) => {
+          await this.survey(tx, id);
+          const where = { AND: [await surveyScope(tx), { surveyId: id, status: "answered", ...show === "all" ? {} : { isLow: true }, ...show === "open" ? { handledAt: null } : {} }] };
+          const [total, rows] = await Promise.all([tx.surveyResponse.count({ where }), this.rows(tx, where, (page - 1) * PAGE, PAGE)]);
+          return { total, pages: Math.max(1, Math.ceil(total / PAGE)), canWork: !!(0, context_1.auth)().permissions["support.ticket.work"], rows };
+        });
+      }
+      csv(id) {
+        if (!(0, context_1.auth)().permissions["support.ticket.view"])
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You cannot see surveys" });
+        return this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          const rows = await this.rows(tx, { AND: [await surveyScope(tx), { surveyId: id, status: "answered" }] }, 0, 1e4);
+          const qs = s.questions;
+          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey", entityId: id, action: "survey.exported", newValue: { rows: rows.length } });
+          return (0, shared_1.toCsv)([["Date (IST)", "Customer", "Customer code", "Stars", "Comment", ...qs.map((q) => q.label), "Follow-up"], ...rows.map((r) => [
+            istDate(r.answeredAt),
+            r.customer?.name ?? r.contactName ?? "",
+            r.customer?.code ?? "",
+            r.rating,
+            r.comment,
+            ...qs.map((q) => {
+              const a = r.answers.find((x) => x.id === q.id);
+              return a ? (0, shared_1.answerText)(a.value) : "";
+            }),
+            r.isLow ? r.handledAt ? `Done: ${r.handledNote ?? ""}` : "Open" : ""
+          ])]);
+        });
+      }
+      /** Marks a low rating as followed up, with what was done. */
+      handle(responseId, body) {
+        const { note } = (0, errors_12.parse)(zod_1.z.object({ note: zod_1.z.string().trim().min(2, "Write what you did").max(500) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const r = await tx.surveyResponse.findFirst({ where: { AND: [await surveyScope(tx), { id: responseId, status: "answered", isLow: true }] } });
+          if (!r)
+            throw new exceptions_12.NotFoundException({ code: "ANSWER_NOT_FOUND", message: "Answer not found" });
+          const done = await tx.surveyResponse.updateMany({ where: { id: r.id, handledAt: null }, data: { handledAt: /* @__PURE__ */ new Date(), handledById: (0, context_1.auth)().userId, handledNote: note } });
+          if (!done.count)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_DONE", message: "Someone has already followed this up" });
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "survey_response", entityId: r.id, action: "survey.followed_up", newValue: { note } });
+          return { ok: true };
+        });
+      }
+      /** One customer's ratings, for the customer page. */
+      forCustomer(customerId) {
+        return this.db.tenant(async (tx) => {
+          const seen = await tx.customer.findFirst({ where: { id: customerId, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } });
+          if (!seen)
+            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          const rows = await tx.surveyResponse.findMany({ where: { AND: [await surveyScope(tx), { customerId, status: { in: ["sent", "answered"] } }] }, orderBy: { createdAt: "desc" }, take: 20, include: { survey: { select: { name: true } } } });
+          const surveys = (0, context_1.auth)().permissions["support.ticket.work"] ? await tx.survey.findMany({ where: { isActive: true, isArchived: false, ...surveyLines() }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } }) : [];
+          return { surveys, rows: rows.map((r) => ({ id: r.id, survey: r.survey.name, status: r.status, rating: r.rating, comment: r.comment, sentAt: r.sentAt, answeredAt: r.answeredAt })) };
+        });
+      }
+      // ── Helpers ──
+      async rows(tx, where, skip, take) {
+        const rows = await tx.surveyResponse.findMany({ where, orderBy: [{ answeredAt: "desc" }, { id: "asc" }], skip, take, include: { customer: { select: { id: true, code: true, name: true } }, ticket: { select: { id: true, number: true } } } });
+        const people = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.handledById).filter((x) => !!x))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+        const fa = await (0, field_access_1.fieldAccess)(tx);
+        return rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          rating: r.rating,
+          comment: r.comment,
+          answers: r.answers,
+          answeredAt: r.answeredAt,
+          isLow: r.isLow,
+          customer: r.customer,
+          ticket: r.ticket,
+          contactName: r.contactName,
+          contactPhone: (0, field_access_1.contact)(fa, "mobile", r.contactPhone),
+          handledAt: r.handledAt,
+          handledNote: r.handledNote,
+          handledBy: r.handledById ? people.get(r.handledById) ?? "" : null
+        }));
+      }
+      async survey(tx, id) {
+        const s = await tx.survey.findFirst({ where: { id, isArchived: false, ...surveyLines() } });
+        if (!s)
+          throw new exceptions_12.NotFoundException({ code: "SURVEY_NOT_FOUND", message: "Survey not found" });
+        return s;
+      }
+      data(i) {
+        return { ...i, intro: i.intro || null, thanks: i.thanks || null, questions: i.questions.map(({ options, ...q }) => q.type === "choice" ? { ...q, options } : q) };
+      }
+      canManage() {
+        return !!(0, context_1.auth)().permissions["support.manage"] && !!(0, context_1.auth)().workspaceId;
+      }
+      manageLine() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        if (!this.canManage())
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can change this" });
+        return ws;
+      }
+    };
+    exports2.SurveysController = SurveysController;
+    exports2.SurveysRoutes = (0, router_12.controller)({ prefix: "api/v1/surveys", feature: "svc.surveys", create: (get) => new SurveysController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", { perm: "support.ticket.view" }, () => c.list());
+      r.post("", { perm: "support.manage" }, (req) => c.create(req.body));
+      r.get("customers/:id", { perm: "support.ticket.view" }, (req) => c.forCustomer((0, router_12.param)(req, "id")));
+      r.post("answers/:id/follow-up", { perm: "support.ticket.work", status: 200 }, (req) => c.handle((0, router_12.param)(req, "id"), req.body));
+      r.get(":id", { perm: "support.ticket.view" }, (req) => c.detail((0, router_12.param)(req, "id")));
+      r.put(":id", { perm: "support.manage" }, (req) => c.save((0, router_12.param)(req, "id"), req.body));
+      r.delete(":id", { perm: "support.manage" }, (req) => c.archive((0, router_12.param)(req, "id")));
+      r.get(":id/results", { perm: "support.ticket.view" }, (req) => c.results((0, router_12.param)(req, "id")));
+      r.get(":id/answers", { perm: "support.ticket.view" }, (req) => c.answers((0, router_12.param)(req, "id"), (0, router_12.query)(req)));
+      r.get(":id/answers.csv", { perm: "crm.lead.export", headers: { "Content-Type": "text/csv; charset=utf-8" } }, (req) => c.csv((0, router_12.param)(req, "id")));
+      r.post(":id/send", { perm: "support.ticket.work", status: 200 }, (req) => c.send((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
 // apps/api/dist/modules/calling/mobile-home.js
 var require_mobile_home = __commonJS({
   "apps/api/dist/modules/calling/mobile-home.js"(exports2) {
@@ -165283,12 +166063,16 @@ var require_mobile_home = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.shortRupees = shortRupees;
     exports2.homeCards = homeCards;
+    var shared_1 = require_dist();
     var context_1 = require_context();
     var logger_12 = require_logger();
     var scope_1 = require_scope();
+    var batch_core_1 = require_batch_core();
     var invoices_controller_1 = require_invoices_controller();
     var hr_controller_1 = require_hr_controller();
     var projects_controller_1 = require_projects_controller();
+    var support_calls_controller_1 = require_support_calls_controller();
+    var surveys_controller_1 = require_surveys_controller();
     var mobile_crm_1 = require_mobile_crm();
     var log = new logger_12.Logger("MobileHome");
     var ROWS = 3;
@@ -165395,6 +166179,88 @@ var require_mobile_home = __commonJS({
         rows: rows.map((t) => ({ title: t.subject, sub: `#${t.number} \xB7 ${t.customer.name}`, right: t.resolutionDueAt < now ? "Late" : day(t.resolutionDueAt), tone: t.resolutionDueAt < now ? "bad" : null, href: `/app/tickets/${t.id}` }))
       };
     }
+    async function reachedLeads(tx, ids) {
+      return new Set((await tx.lead.findMany({ where: { AND: [{ id: { in: [...new Set(ids)] } }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.view")] }, select: { id: true } })).map((l) => l.id));
+    }
+    async function online(tx) {
+      const where = { workspaceId: { in: lines() } };
+      const [allMembers, allOrders] = await Promise.all([
+        tx.membership.findMany({ where: { ...where, status: { in: shared_1.MEMBERSHIP_LIVE } }, orderBy: { failedAt: "asc" }, select: { id: true, leadId: true, customerId: true, status: true, pricePaise: true, failedAt: true, workspaceId: true, plan: { select: { name: true } } } }),
+        tx.checkoutOrder.findMany({ where: { ...where, status: { not: "replaced" }, createdAt: { gte: monthStart() } }, select: { leadId: true, status: true, paidPaise: true, payExpiresAt: true } })
+      ]);
+      const reached = await reachedLeads(tx, [...allMembers, ...allOrders].map((x) => x.leadId));
+      const members = allMembers.filter((m) => reached.has(m.leadId)), orders2 = allOrders.filter((o) => reached.has(o.leadId));
+      if (!members.length && !orders2.length)
+        return null;
+      const now = /* @__PURE__ */ new Date();
+      const failing = members.filter((m) => m.status === "pending" || m.status === "halted");
+      const left = orders2.filter((o) => o.status === "pending" && !(o.payExpiresAt && o.payExpiresAt > now)).length;
+      const first = failing.slice(0, ROWS);
+      const names = new Map((await tx.customer.findMany({ where: { id: { in: first.map((m) => m.customerId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+      return {
+        id: "online",
+        title: "Online sales",
+        href: members.length ? "/app/memberships" : "/app/checkout",
+        icon: "star",
+        tiles: [tile("Members", members.length), bad("Payments failing", failing.length), tile("Sold online this month", shortRupees(orders2.reduce((n, o) => n + (o.status === "paid" ? o.paidPaise : 0), 0)), "good"), tile("Left without paying", left, left ? "warn" : null)],
+        rowsTitle: "Membership payments to fix",
+        rows: first.map((m) => ({ title: names.get(m.customerId) ?? "Customer", sub: [m.plan.name, m.failedAt ? `failed ${day(m.failedAt)}` : null].filter(Boolean).join(" \xB7 "), right: shortRupees(m.pricePaise), tone: "bad", href: "/app/memberships", workspaceId: m.workspaceId }))
+      };
+    }
+    async function feedback(db) {
+      const calls = (0, context_1.auth)().features.has("module.followups") ? await new support_calls_controller_1.SupportCallsController(db).list({ view: "waiting" }) : null;
+      return db.tenant(async (tx) => {
+        const answered = { AND: [await (0, surveys_controller_1.surveyScope)(tx), { status: "answered" }] };
+        const low = { AND: [answered, { isLow: true, handledAt: null }] };
+        const [stars, lowN, rows] = await Promise.all([
+          tx.surveyResponse.aggregate({ where: { AND: [answered, { answeredAt: { gte: new Date(Date.now() - 30 * 864e5) } }] }, _avg: { rating: true } }),
+          tx.surveyResponse.count({ where: low }),
+          tx.surveyResponse.findMany({ where: low, orderBy: { answeredAt: "asc" }, take: ROWS, select: { rating: true, comment: true, contactName: true, surveyId: true, workspaceId: true, customer: { select: { name: true } } } })
+        ]);
+        if (!calls?.counts.all && stars._avg.rating === null && !lowN)
+          return null;
+        const waiting = (calls?.rows ?? []).slice(0, ROWS - rows.length).map((c) => ({ title: c.customerName, sub: c.answered ? "Call without a ticket" : "Missed call", right: day(c.startedAt), tone: c.answered ? null : "bad", href: "/app/support-calls" }));
+        return {
+          id: "feedback",
+          title: "Calls & ratings",
+          href: lowN || !calls?.counts.all ? "/app/surveys" : "/app/support-calls",
+          icon: "star",
+          tiles: [
+            ...calls ? [tile("Calls without a ticket", calls.counts.waiting, calls.counts.waiting ? "warn" : null), bad("Missed support calls", calls.counts.missed)] : [],
+            bad("Low ratings to follow up", lowN),
+            tile("Average rating", stars._avg.rating === null ? "\u2013" : `${stars._avg.rating.toFixed(1)} of 5`)
+          ],
+          rowsTitle: "Get back to them",
+          rows: [...rows.map((r) => ({ title: r.customer?.name ?? r.contactName ?? "Someone", sub: r.comment || "Low rating", right: `${r.rating} of 5`, tone: "bad", href: `/app/surveys/${r.surveyId}`, workspaceId: r.workspaceId })), ...waiting]
+        };
+      });
+    }
+    var clock = (t) => {
+      const h = Number(t.slice(0, 2));
+      return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? "am" : "pm"}`;
+    };
+    async function classes(tx) {
+      const now = (0, batch_core_1.today)(), date = /* @__PURE__ */ new Date(`${now}T00:00:00Z`);
+      const batches = await tx.batch.findMany({
+        where: { workspaceId: { in: lines() }, isArchived: false, ...can("events.manage") ? {} : { teacherId: (0, context_1.auth)().userId } },
+        take: 500,
+        include: { package: { select: { name: true } }, _count: { select: { students: { where: { leftOn: null } } } }, classes: { where: { date }, select: { held: true, marks: { select: { mark: true } } } } }
+      });
+      if (!batches.length)
+        return null;
+      const today = batches.filter((b) => (0, shared_1.isClassDay)((0, batch_core_1.timetable)(b), now) || b.classes.length).sort((x, y) => x.classes.length - y.classes.length || (x.startTime ?? "99").localeCompare(y.startTime ?? "99"));
+      const toTake = today.filter((b) => !b.classes.length).length;
+      const marks = today.flatMap((b) => b.classes.filter((c) => c.held).flatMap((c) => c.marks.map((m) => m.mark)));
+      return {
+        id: "events",
+        title: "Classes",
+        href: "/app/batches",
+        icon: "calendar",
+        tiles: [tile("Classes today", today.length), tile("Attendance to take", toTake, toTake ? "warn" : null), tile("Present today", marks.length ? `${marks.filter((m) => m === "present" || m === "late").length}/${marks.length}` : "\u2013"), tile("Students", batches.reduce((n, b) => n + b._count.students, 0))],
+        rowsTitle: "Today's classes",
+        rows: today.slice(0, ROWS).map((b) => ({ title: b.name, sub: [b.package.name, b.room].filter(Boolean).join(" \xB7 "), right: b.classes.length ? b.classes[0].held ? "Taken" : "No class" : b.startTime ? clock(b.startTime) : "Today", tone: b.classes.length ? "good" : null, href: `/app/batches/${b.id}`, workspaceId: b.workspaceId }))
+      };
+    }
     async function projects(tx) {
       const scope = await (0, projects_controller_1.projectScope)(tx, "project.view");
       const live = { AND: [scope, { status: { in: ["planning", "active"] } }] };
@@ -165452,8 +166318,11 @@ var require_mobile_home = __commonJS({
       const wanted = [
         [can("dashboard.view") && can("crm.lead.view") && a.permissions["crm.lead.view"] !== "OWN", () => db.tenant(team)],
         [can("finance.invoice.view") && !seller, () => finance(db)],
+        [can("finance.invoice.view") && !seller && a.features.has("svc.invoices"), () => db.tenant(online)],
         [can("crm.order.view") && !seller, () => db.tenant(orders)],
         [can("support.ticket.view") && !seller, () => db.tenant(tickets)],
+        [can("support.ticket.view") && !seller, () => feedback(db)],
+        [can("events.checkin"), () => db.tenant(classes)],
         [can("project.view") && !seller, () => db.tenant(projects)],
         [can("hr.attendance.view"), () => db.tenant(people)]
       ];
@@ -165462,7 +166331,9 @@ var require_mobile_home = __commonJS({
         if (!on)
           continue;
         try {
-          cards.push(await make());
+          const card = await make();
+          if (card)
+            cards.push(card);
         } catch (e) {
           log.error(e instanceof Error ? e.message : e);
         }
@@ -165498,7 +166369,7 @@ var require_mobile_web = __commonJS({
       const alone = groups.filter((g) => g.items.every((i) => i.href === "/app/orders" || i.href === "/app/inventory"));
       if (!alone.length)
         return groups;
-      const own = { id: "orders", title: "Orders & Stock", items: alone.flatMap((g) => g.items) };
+      const own = { id: "orders", title: "Orders & Stock", icon: "receipt", items: alone.flatMap((g) => g.items.map((i) => ({ ...i, section: null }))) };
       return groups.flatMap((g) => g === alone[0] ? [own] : alone.includes(g) ? [] : [g]);
     }
     var MobileWebController = class {
@@ -165514,7 +166385,7 @@ var require_mobile_web = __commonJS({
       async enter(workspace) {
         const a = (0, context_1.auth)();
         const organizationView = a.assignments.some((r) => r.workspaceId === null);
-        const workspaces = await this.db.tenant((tx) => tx.workspace.findMany({ where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: "asc" }, select: { id: true, name: true } }));
+        const workspaces = await this.db.tenant((tx) => tx.workspace.findMany({ where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: "asc" }, select: { id: true, name: true, menuHidden: true } }));
         const workspaceId = workspaces.find((w) => w.id === workspace)?.id ?? (organizationView ? null : workspaces[0]?.id ?? null);
         const closed = (0, push_1.closedPages)(a);
         (0, context_1.ctx)().auth = { ...a, workspaceId, permissions: (0, shared_1.resolvePermissions)(a.assignments, { workspaceId, features: a.features }) };
@@ -165527,15 +166398,17 @@ var require_mobile_web = __commonJS({
           const a = (0, context_1.auth)();
           const { permissions } = a;
           const modules = permissions["custom.record.view"] && a.features.has("svc.custom_modules") ? await this.db.tenant((tx) => this.custom.visibleObjects(tx)) : [];
-          const own = modules.length ? [{ id: "custom", title: "My modules", items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: "custom.record.view" })) }] : [];
+          const own = modules.length ? [{ id: "custom", title: "My modules", icon: "board", items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: "custom.record.view" })) }] : [];
           const groups = (0, shared_1.navFor)([shared_1.NAV[0], ...own, ...shared_1.NAV.slice(1)], a.features, (p) => !!permissions[p]);
           return {
             web: web(),
             workspaceId,
             organizationView,
-            workspaces,
+            workspaces: workspaces.map(({ id, name }) => ({ id, name })),
             role: roleName(a, workspaceId),
-            groups: ordersApart(groups.map((g) => ({ id: g.id, title: g.title ?? null, items: g.items.filter(shared_1.isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon })) })).filter((g) => g.items.length)),
+            groups: ordersApart(groups.map((g) => ({ id: g.id, title: g.title ?? null, icon: g.icon ?? null, items: g.items.filter(shared_1.isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon, section: i.section ?? null })) })).filter((g) => g.items.length)),
+            // Pages this business line put away (8.10): the app shows them behind "Show all pages".
+            hidden: (0, shared_1.hiddenFor)(workspaces, workspaceId),
             canCustomers: a.features.has("module.crm") && !!permissions["crm.customer.view"],
             // Pages closed in every business line: the app leaves out notifications that lead to them.
             closed
@@ -172930,237 +173803,6 @@ var require_certificates_controller = __commonJS({
       r.get("logo", {}, (req, res) => c.logo((0, router_12.param)(req, "org"), res));
       r.get(":code", {}, (req) => c.view((0, router_12.param)(req, "org"), (0, router_12.param)(req, "code"), req.ip));
     });
-  }
-});
-
-// apps/api/dist/modules/batches/batch-core.js
-var require_batch_core = __commonJS({
-  "apps/api/dist/modules/batches/batch-core.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.allowed = exports2.BatchRunner = exports2.feeOf = exports2.OCCASIONS = exports2.stay = exports2.timetable = exports2.longDay = exports2.money = exports2.today = exports2.optDay = exports2.dayOf = void 0;
-    exports2.occasionsOf = occasionsOf;
-    exports2.tellParents = tellParents;
-    exports2.billFee = billFee;
-    exports2.billBatch = billBatch;
-    exports2.studentBatches = studentBatches;
-    var shared_1 = require_dist();
-    var auth_for_1 = require_auth_for();
-    var context_1 = require_context();
-    var ist_1 = require_ist();
-    var notify_1 = require_notify();
-    var per_workspace_1 = require_per_workspace();
-    var scope_1 = require_scope();
-    var exceptions_12 = require_exceptions();
-    var invoices_controller_1 = require_invoices_controller();
-    var dayOf = (d) => d.toISOString().slice(0, 10);
-    exports2.dayOf = dayOf;
-    var optDay = (d) => d ? (0, exports2.dayOf)(d) : null;
-    exports2.optDay = optDay;
-    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
-    exports2.today = today;
-    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-    exports2.money = money;
-    var longDay = (day) => (/* @__PURE__ */ new Date(`${day}T00:00:00Z`)).toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-    exports2.longDay = longDay;
-    var timetable = (b) => ({ days: b.days, startsOn: (0, exports2.dayOf)(b.startsOn), endsOn: (0, exports2.optDay)(b.endsOn) });
-    exports2.timetable = timetable;
-    var stay = (s) => ({ joinedOn: (0, exports2.dayOf)(s.joinedOn), leftOn: (0, exports2.optDay)(s.leftOn) });
-    exports2.stay = stay;
-    exports2.OCCASIONS = Object.keys(shared_1.PARENT_OCCASIONS);
-    async function occasionsOf(tx, workspaceId) {
-      const saved = (await tx.batchSetting.findUnique({ where: { workspaceId } }))?.occasions ?? {};
-      return Object.fromEntries(exports2.OCCASIONS.map((o) => [o, { email: o === "notice", templateId: null, fill: [], ...saved[o] }]));
-    }
-    async function tellParents(tx, b, occasion, people, o = {}) {
-      const how = (await occasionsOf(tx, b.workspaceId))[occasion];
-      const template = how.templateId ? await tx.messageTemplate.findFirst({ where: { id: how.templateId, isArchived: false, channel: { in: ["sms", "whatsapp"] } } }) : null;
-      if (!people.length || !how.email && !template)
-        return { queued: 0, noContact: people.length };
-      const ids = people.map((p) => p.student.customerId);
-      const parents = new Map((await tx.studentParent.findMany({ where: { customerId: { in: ids }, canMessage: true } })).map((p) => [p.customerId, p]));
-      const names = new Map((await tx.customer.findMany({ where: { id: { in: ids }, erasedAt: null }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
-      const rows = [];
-      const reached = /* @__PURE__ */ new Set();
-      for (const { student, values, key } of people) {
-        const p = parents.get(student.customerId), name = names.get(student.customerId);
-        if (!p || !name)
-          continue;
-        const v = { ...values, student: name, parent: p.name, batch: b.name, organization: (0, context_1.ctx)().tenant.name };
-        const base = { tenantId: (0, context_1.tenantId)(), batchId: b.id, studentId: student.id, occasion, sendAfter: o.sendAfter ?? /* @__PURE__ */ new Date(), createdById: o.userId ?? null };
-        if (how.email && p.email) {
-          rows.push({ ...base, channel: "email", to: p.email, ...(0, shared_1.parentEmail)(occasion, v, o.subject), key: `${key}:email` });
-          reached.add(student.id);
-        }
-        if (template && p.mobile) {
-          const params = (0, shared_1.fillParentBlanks)(how.fill, v);
-          let i = 0;
-          const body = template.channel === "sms" ? template.body.replace(/\{#var#\}/gi, () => params[i++] ?? "") : template.body.replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] ?? "");
-          rows.push({ ...base, channel: template.channel, to: p.mobile, body, templateId: template.id, params, key: `${key}:phone` });
-          reached.add(student.id);
-        }
-      }
-      const made = rows.length ? (await tx.parentMessage.createMany({ data: rows, skipDuplicates: true })).count : 0;
-      return { queued: made, noContact: people.length - reached.size };
-    }
-    var PER_RUN = 50;
-    async function sendDue(db, mailer, sms, wa, org) {
-      const rows = await db.tenant((tx) => tx.parentMessage.findMany({ where: { status: "queued", sendAfter: { lte: /* @__PURE__ */ new Date() } }, orderBy: { sendAfter: "asc" }, take: PER_RUN, include: { student: { select: { customerId: true } } } }));
-      for (const m of rows) {
-        const go = await db.tenant(async (tx) => {
-          const claimed = await tx.parentMessage.updateMany({ where: { id: m.id, status: "queued" }, data: { status: "sent", sentAt: /* @__PURE__ */ new Date() } });
-          if (!claimed.count)
-            return false;
-          if (await tx.studentParent.count({ where: { customerId: m.student.customerId, canMessage: true } }))
-            return true;
-          await tx.parentMessage.update({ where: { id: m.id }, data: { status: "failed", sentAt: null, error: "Messages to this parent are switched off" } });
-          return false;
-        });
-        if (!go)
-          continue;
-        try {
-          if (m.channel === "email")
-            await mailer.send(m.to, m.subject, m.body, void 0, { fromName: org.name });
-          else if (m.channel === "sms")
-            await sms.sendSmsTo(m.templateId, m.to, m.params);
-          else
-            await wa.sendTemplateTo(m.templateId, m.to, m.params);
-        } catch (e) {
-          await db.tenant((tx) => tx.parentMessage.update({ where: { id: m.id }, data: { status: "failed", sentAt: null, error: (e instanceof Error ? e.message : "Failed").slice(0, 300) } }));
-        }
-      }
-    }
-    var feeOf = (b, s) => s.feePaise ?? b.feePaise;
-    exports2.feeOf = feeOf;
-    async function billFee(db, tx, b, s, month) {
-      const kind = b.feeKind, paise = (0, exports2.feeOf)(b, s);
-      if (kind === "none" || paise <= 0)
-        return null;
-      if (kind === "monthly" ? !(0, shared_1.feeApplies)((0, exports2.timetable)(b), (0, exports2.stay)(s), month) : !!s.leftOn)
-        return null;
-      const period = (0, shared_1.feePeriod)(kind, month);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`batch-fee:${s.id}:${period}`}))`;
-      const had = await tx.batchFee.findUnique({ where: { studentId_period: { studentId: s.id, period } } });
-      if (had && await tx.invoice.count({ where: { id: had.invoiceId, status: { not: "cancelled" } } }))
-        return null;
-      const lead = await tx.lead.findFirst({ where: { AND: [{ id: s.leadId, workspaceId: b.workspaceId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.issue")] } });
-      if (!lead)
-        return { why: "Their lead was deleted, or you may not bill it" };
-      const gstBp = Math.round(Number(b.package.gstRate) * 100);
-      if (!shared_1.GST_RATES_BP.includes(gstBp))
-        return { why: "The GST rate of the course is not a valid rate" };
-      const description = `${b.package.name}: ${b.name} fee${kind === "monthly" ? `, ${(0, shared_1.monthName)(month)}` : ""}`.slice(0, 300);
-      const due = kind === "monthly" ? (0, shared_1.feeDueOn)(month, b.feeDay, (0, exports2.today)()) : [(0, exports2.today)(), (0, exports2.dayOf)(b.startsOn)].sort()[1];
-      const draft = await (0, invoices_controller_1.draftInvoice)(db, tx, lead, { items: [{ description, hsnSac: null, qty: 1, unitPaise: paise, discountPaise: 0, gstBp }], dueAt: /* @__PURE__ */ new Date(`${due}T18:29:00Z`) }, null);
-      const inv = await (0, invoices_controller_1.issueInvoice)(db, tx, draft);
-      await tx.batchFee.upsert({ where: { studentId_period: { studentId: s.id, period } }, create: { tenantId: (0, context_1.tenantId)(), studentId: s.id, period, invoiceId: inv.id }, update: { invoiceId: inv.id } });
-      return { invoiceId: inv.id };
-    }
-    async function billBatch(db, batchId, month, only) {
-      const { b, students, names } = await db.tenant(async (tx) => {
-        const b2 = await tx.batch.findUniqueOrThrow({ where: { id: batchId }, include: { package: true } });
-        const students2 = await tx.batchStudent.findMany({ where: { batchId, ...only ? { id: { in: only } } : {} }, orderBy: { rollNo: "asc" } });
-        return { b: b2, students: students2, names: new Map((await tx.customer.findMany({ where: { id: { in: students2.map((s) => s.customerId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name])) };
-      });
-      let billed = 0;
-      const problems = [];
-      for (const s of students) {
-        const name = names.get(s.customerId) ?? "";
-        try {
-          const r = await db.tenant((tx) => billFee(db, tx, b, s, month));
-          if (r && "why" in r)
-            problems.push({ name, why: r.why });
-          else if (r)
-            billed++;
-        } catch (e) {
-          if (!(e instanceof exceptions_12.HttpException))
-            throw e;
-          problems.push({ name, why: e.message });
-          if (e.getResponse().code === "NO_BILLING_PROFILE")
-            break;
-        }
-      }
-      return { billed, problems };
-    }
-    var BatchRunner = class {
-      db;
-      mailer;
-      sms;
-      wa;
-      /** Billing and reminders need a look only once an hour. */
-      looked = /* @__PURE__ */ new Map();
-      constructor(db, mailer, sms, wa) {
-        this.db = db;
-        this.mailer = mailer;
-        this.sms = sms;
-        this.wa = wa;
-      }
-      async run(org, force) {
-        const hour = Number((/* @__PURE__ */ new Date()).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }));
-        if (force || hour >= 9 && hour < 21 && Date.now() - (this.looked.get(org.id) ?? 0) > 36e5) {
-          this.looked.set(org.id, Date.now());
-          const { features } = await this.db.tenant((tx) => (0, auth_for_1.tenantFeatures)(tx));
-          if (features.has("svc.batches") && features.has("svc.invoices")) {
-            await this.autoBill(org);
-            await this.feeReminders();
-          }
-        }
-        await sendDue(this.db, this.mailer, this.sms, this.wa, org);
-      }
-      async autoBill(org) {
-        const month = (0, shared_1.monthOf)((0, exports2.today)());
-        const batches = await this.db.tenant((tx) => tx.batch.findMany({ where: { autoBill: true, isArchived: false, feeKind: "monthly" } }));
-        for (const b of batches) {
-          let note = null;
-          const active = b.autoBillById ? await this.db.tenant((tx) => tx.user.count({ where: { id: b.autoBillById, isActive: true } })) : 0;
-          const who = active ? (0, per_workspace_1.asWorkspace)(await (0, auth_for_1.authFor)(this.db, org, b.autoBillById), b.workspaceId) : null;
-          if (!who?.permissions["finance.invoice.issue"])
-            note = "The person who switched on automatic bills can no longer issue invoices. Switch it on again.";
-          else {
-            const { problems } = await context_1.contextStore.run({ traceId: `batch-bills-${Date.now()}`, ip: null, tenant: org, auth: who }, () => billBatch(this.db, b.id, month));
-            if (problems.length)
-              note = problems.slice(0, 5).map((p) => `${p.name}: ${p.why}`).join(". ").slice(0, 500);
-          }
-          if (note !== b.autoBillNote)
-            await this.db.tenant(async (tx) => {
-              await tx.batch.update({ where: { id: b.id }, data: { autoBillNote: note } });
-              if (note)
-                await (0, notify_1.notify)(tx, [...new Set([b.autoBillById, b.createdById].filter(Boolean))], { type: "reminder", title: `Some fee bills were not made: ${b.name}`, body: note, link: `/app/batches/${b.id}?tab=fees` });
-            });
-        }
-      }
-      async feeReminders() {
-        const now = (0, exports2.today)();
-        await this.db.tenant(async (tx) => {
-          const batches = await tx.batch.findMany({ where: { isArchived: false, feeKind: { not: "none" } }, select: { id: true, name: true, workspaceId: true } });
-          for (const b of batches) {
-            const how = (await occasionsOf(tx, b.workspaceId)).fee;
-            if (!how.email && !how.templateId)
-              continue;
-            const fees = await tx.batchFee.findMany({ where: { student: { batchId: b.id } }, orderBy: { createdAt: "desc" }, take: 5e3, select: { invoiceId: true, student: { select: { id: true, customerId: true } } } });
-            const bills = new Map((await tx.invoice.findMany({ where: { id: { in: fees.map((f) => f.invoiceId) }, status: "issued", duePaise: { gt: 0 }, dueAt: { gte: new Date(Date.now() - 32 * 864e5), lte: new Date(Date.now() + 5 * 864e5) } }, select: { id: true, duePaise: true, dueAt: true } })).map((i) => [i.id, i]));
-            const links = new Map((await tx.paymentLink.findMany({ where: { invoiceId: { in: [...bills.keys()] }, status: "created" }, select: { invoiceId: true, url: true } })).map((l) => [l.invoiceId, l.url]));
-            const people = fees.flatMap((f) => {
-              const i = bills.get(f.invoiceId), due = i && (0, ist_1.istDate)(i.dueAt), stage = due && (0, shared_1.feeReminderStage)(due, now);
-              return i && due && stage ? [{ student: f.student, key: `fee:${i.id}:${due}:${stage}`, values: { amount: (0, exports2.money)(i.duePaise), due: (0, exports2.longDay)(due), link: links.get(i.id) ?? void 0 } }] : [];
-            });
-            await tellParents(tx, b, "fee", people);
-          }
-        }, { timeoutMs: 6e4 });
-      }
-    };
-    exports2.BatchRunner = BatchRunner;
-    async function studentBatches(tx, customerId) {
-      const now = (0, exports2.today)();
-      const rows = await tx.batchStudent.findMany({ where: { customerId, leftOn: null, batch: { isArchived: false } }, include: { batch: { include: { package: { select: { name: true } } } }, marks: { include: { class: { select: { date: true, held: true } } } } } });
-      const teachers = new Map((await tx.user.findMany({ where: { id: { in: rows.map((r) => r.batch.teacherId).filter(Boolean) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
-      return rows.map(({ batch: b, marks, rollNo }) => {
-        const held = marks.filter((m) => m.class.held).sort((x, y) => y.class.date.getTime() - x.class.date.getTime());
-        return { id: b.id, name: b.name, course: b.package.name, rollNo, days: b.days, startTime: b.startTime, endTime: b.endTime, room: b.room, teacher: b.teacherId ? teachers.get(b.teacherId) ?? null : null, next: (0, shared_1.nextClass)((0, exports2.timetable)(b), marks.some((m) => (0, exports2.dayOf)(m.class.date) === now) ? (0, shared_1.addDays)(now, 1) : now), attendance: (0, shared_1.countMarks)(held.map((m) => m.mark)), recent: held.slice(0, 10).map((m) => ({ date: (0, exports2.dayOf)(m.class.date), mark: m.mark })) };
-      });
-    }
-    var allowed = (o, fill) => fill.every((f) => shared_1.OCCASION_FIELDS[o].includes(f));
-    exports2.allowed = allowed;
   }
 });
 
@@ -185944,200 +186586,6 @@ var require_support_clock = __commonJS({
   }
 });
 
-// apps/api/dist/modules/support/support-calls.controller.js
-var require_support_calls_controller = __commonJS({
-  "apps/api/dist/modules/support/support-calls.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.SupportCallsRoutes = exports2.SupportCallsController = void 0;
-    exports2.supportCall = supportCall;
-    exports2.putOnTicket = putOnTicket;
-    exports2.ticketCalls = ticketCalls;
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var exceptions_12 = require_exceptions();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var scope_1 = require_scope();
-    var field_access_1 = require_field_access();
-    var live_1 = require_live();
-    var router_12 = require_router2();
-    var DAY = 864e5;
-    var LOOKED_AT = 5e3;
-    var SHOWN = 200;
-    var ListQuery = zod_1.z.object({ view: zod_1.z.enum(shared_1.SUPPORT_CALL_VIEWS).default("waiting"), days: zod_1.z.coerce.number().int().min(1).max(90).default(30) });
-    async function callScope(tx, perm) {
-      const a = (0, context_1.auth)();
-      if (!a.permissions[perm])
-        return { id: "__none__" };
-      const lines = a.workspaceId ? [a.workspaceId] : a.accessibleWorkspaceIds;
-      const people = await (0, scope_1.scopedPeople)(tx, a.permissions[perm]);
-      if (!people)
-        return { workspaceId: { in: lines } };
-      const tickets = await tx.ticket.findMany({ where: await (0, scope_1.ticketScope)(tx, perm), select: { id: true }, orderBy: { createdAt: "desc" }, take: LOOKED_AT });
-      return { workspaceId: { in: lines }, OR: [{ userId: { in: people } }, { ticketId: { in: tickets.map((t) => t.id) } }] };
-    }
-    async function callers(tx, customerIds) {
-      const ids = [...new Set(customerIds)];
-      const wonStages = await tx.leadStage.findMany({ where: { isWon: true }, select: { id: true } });
-      const [won, tickets] = await Promise.all([
-        tx.lead.findMany({ where: { customerId: { in: ids }, deletedAt: null, stageId: { in: wonStages.map((s) => s.id) } }, select: { customerId: true }, distinct: ["customerId"] }),
-        tx.ticket.findMany({ where: { customerId: { in: ids } }, select: { customerId: true, status: true, assigneeId: true } })
-      ]);
-      const out = /* @__PURE__ */ new Map();
-      const of = (id) => {
-        const c = out.get(id) ?? { bought: false, tickets: [] };
-        out.set(id, c);
-        return c;
-      };
-      for (const w of won)
-        of(w.customerId).bought = true;
-      for (const t of tickets)
-        of(t.customerId).tickets.push({ open: t.status === "open" || t.status === "pending", assigneeId: t.assigneeId });
-      return out;
-    }
-    var talked = (c) => c.answered ? `${Math.floor(c.talkSec / 60)} min ${c.talkSec % 60} s` : "not answered";
-    var row = (c, fa, userName) => ({
-      id: c.id,
-      direction: c.direction,
-      phone: (0, field_access_1.contact)(fa, "mobile", c.phone),
-      startedAt: c.startedAt,
-      talkSec: c.talkSec,
-      answered: c.answered,
-      isVoicemail: c.isVoicemail,
-      remark: c.remark,
-      aiSummary: c.aiSummary,
-      userName,
-      canListen: !!(0, context_1.auth)().permissions["crm.call.recording"] && ["ready", "link"].includes(c.recordingStatus)
-    });
-    async function userNames(tx, calls) {
-      const users = await tx.user.findMany({ where: { id: { in: [...new Set(calls.flatMap((c) => c.userId ?? []))] } }, select: { id: true, name: true } });
-      return new Map(users.map((u) => [u.id, u.name]));
-    }
-    async function supportCall(tx, id) {
-      const c = await tx.call.findFirst({ where: { AND: [await callScope(tx, "support.ticket.work"), { id, customerId: { not: null } }] } });
-      if (!c || !(0, shared_1.isSupportCall)(c, (await callers(tx, [c.customerId])).get(c.customerId)))
-        throw new exceptions_12.NotFoundException({ code: "CALL_NOT_FOUND", message: "Call not found" });
-      if (c.ticketId)
-        throw new exceptions_12.BadRequestException({ code: "ALREADY_ON_TICKET", message: "This call is already on a ticket" });
-      return c;
-    }
-    async function putOnTicket(tx, c, t) {
-      const { count } = await tx.call.updateMany({ where: { id: c.id, ticketId: null }, data: { ticketId: t.id } });
-      if (!count)
-        throw new exceptions_12.BadRequestException({ code: "ALREADY_ON_TICKET", message: "This call is already on a ticket" });
-      if (c.answered && !t.firstRespondedAt)
-        await tx.ticket.update({ where: { id: t.id }, data: { firstRespondedAt: c.startedAt > t.createdAt ? c.startedAt : t.createdAt } });
-      await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: t.id, authorId: (0, context_1.auth)().userId, kind: "event", body: `${c.direction === "inbound" ? "Call from the customer" : "Call to the customer"} added (${talked(c)})` } });
-    }
-    async function ticketCalls(tx, t, fa) {
-      if (!(0, context_1.auth)().features.has("module.followups"))
-        return { calls: [], callLeadId: null };
-      const calls = await tx.call.findMany({ where: { ticketId: t.id }, orderBy: { startedAt: "desc" }, take: 50 });
-      const names = await userNames(tx, calls);
-      const leads = await tx.lead.findMany({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.update"), { customerId: t.customerId }] }, select: { id: true }, orderBy: { updatedAt: "desc" }, take: 50 });
-      return { calls: calls.map((c) => row(c, fa, c.userId ? names.get(c.userId) ?? null : null)), callLeadId: (leads.find((l) => l.id === t.leadId) ?? leads[0])?.id ?? null };
-    }
-    var SupportCallsController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      list(q) {
-        const { view, days } = (0, errors_12.parse)(ListQuery, q);
-        this.assertCalling();
-        return this.db.tenant(async (tx) => {
-          const found = await tx.call.findMany({
-            where: { AND: [await callScope(tx, "support.ticket.view"), { startedAt: { gte: new Date(Date.now() - days * DAY) }, customerId: { not: null }, OR: [{ support: null }, { support: true }, { ticketId: { not: null } }] }] },
-            orderBy: { startedAt: "desc" },
-            take: LOOKED_AT
-          });
-          const who = await callers(tx, found.map((c) => c.customerId));
-          const calls = found.filter((c) => (0, shared_1.isSupportCall)(c, who.get(c.customerId)));
-          const rows = calls.filter((c) => (0, shared_1.inSupportView)(c, view)).slice(0, SHOWN);
-          const ids = [...new Set(rows.map((c) => c.customerId))];
-          const [fa, names, customers, tickets] = await Promise.all([
-            (0, field_access_1.fieldAccess)(tx),
-            userNames(tx, rows),
-            tx.customer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
-            // The tickets of these calls, and open ones a call could go on; only those this person sees.
-            tx.ticket.findMany({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.view"), { OR: [{ id: { in: rows.flatMap((c) => c.ticketId ?? []) } }, { customerId: { in: ids }, status: { in: ["open", "pending"] } }] }] }, select: { id: true, number: true, subject: true, status: true, customerId: true }, orderBy: { createdAt: "desc" } })
-          ]);
-          const brief = (t) => ({ id: t.id, number: t.number, subject: t.subject, status: t.status });
-          return {
-            canWork: !!(0, context_1.auth)().permissions["support.ticket.work"],
-            canOpenCustomer: !!(0, context_1.auth)().permissions["crm.customer.view"],
-            counts: (0, shared_1.supportCallCounts)(calls),
-            rows: rows.map((c) => ({
-              ...row(c, fa, c.userId ? names.get(c.userId) ?? null : null),
-              customerId: c.customerId,
-              customerName: customers.find((x) => x.id === c.customerId)?.name ?? "",
-              onTicket: !!c.ticketId,
-              ticket: tickets.filter((t) => t.id === c.ticketId).map(brief)[0] ?? null,
-              openTickets: c.ticketId ? [] : tickets.filter((t) => t.customerId === c.customerId && (t.status === "open" || t.status === "pending")).slice(0, 5).map(brief)
-            }))
-          };
-        });
-      }
-      /** Puts the call on one of the customer's tickets. */
-      link(id, body) {
-        const { ticketId } = (0, errors_12.parse)(zod_1.z.object({ ticketId: zod_1.z.string().uuid() }), body);
-        this.assertCalling();
-        return this.db.tenant(async (tx) => {
-          const c = await supportCall(tx, id);
-          const t = await tx.ticket.findFirst({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.work"), { id: ticketId, customerId: c.customerId }] } });
-          if (!t)
-            throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found for this customer" });
-          if (t.status === "closed")
-            throw new exceptions_12.BadRequestException({ code: "TICKET_CLOSED", message: "This ticket is closed. Reopen it to add to it." });
-          await putOnTicket(tx, c, t);
-          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: t.id, action: "ticket.call_added", newValue: { callId: id } });
-          return { ok: true };
-        });
-      }
-      /** "Not a support call": leaves this list. It stays in Calls and on the lead. */
-      dismiss(id) {
-        this.assertCalling();
-        return this.db.tenant(async (tx) => {
-          const c = await supportCall(tx, id);
-          await tx.call.update({ where: { id }, data: { support: false } });
-          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call", entityId: id, action: "call.support_removed" });
-          return { ok: true };
-        });
-      }
-      /** From the Calls page: this caller had a query, so the support team should see the call. */
-      send(id) {
-        this.assertCalling();
-        return this.db.tenant(async (tx) => {
-          const c = await tx.call.findUnique({ where: { id } });
-          const lead = c?.leadId ? await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view"), { id: c.leadId }] }, select: { id: true } }) : null;
-          if (!c || !lead && (c.leadId || c.userId !== (0, context_1.auth)().userId))
-            throw new exceptions_12.NotFoundException({ code: "CALL_NOT_FOUND", message: "Call not found" });
-          if (!c.customerId)
-            throw new exceptions_12.BadRequestException({ code: "NO_CUSTOMER", message: "Put this call on a lead first" });
-          await tx.call.update({ where: { id }, data: { support: true } });
-          await this.db.audit(tx, { workspaceId: c.workspaceId, entity: "call", entityId: id, action: "call.sent_to_support" });
-          live_1.live.publish((0, context_1.tenantId)(), { type: "call.updated", leadId: c.leadId, userId: c.userId, callId: id });
-          return { ok: true };
-        });
-      }
-      /** Calls come with Follow-ups & Calling; the help desk alone has none. */
-      assertCalling() {
-        if (!(0, context_1.auth)().features.has("module.followups"))
-          throw new exceptions_12.ForbiddenException({ code: "FEATURE_DISABLED", message: "Support calls need the Follow-ups & Calling module" });
-      }
-    };
-    exports2.SupportCallsController = SupportCallsController;
-    exports2.SupportCallsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.support", create: (get) => new SupportCallsController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("support-calls", { perm: "support.ticket.view" }, (req) => c.list((0, router_12.query)(req)));
-      r.post("support-calls/:id/ticket", { perm: "support.ticket.work" }, (req) => c.link((0, router_12.param)(req, "id"), req.body));
-      r.post("support-calls/:id/dismiss", { perm: "support.ticket.work" }, (req) => c.dismiss((0, router_12.param)(req, "id")));
-      r.post("calls/:id/support", { perm: "crm.lead.view" }, (req) => c.send((0, router_12.param)(req, "id")));
-    });
-  }
-});
-
 // apps/api/dist/modules/support/tickets.controller.js
 var require_tickets_controller = __commonJS({
   "apps/api/dist/modules/support/tickets.controller.js"(exports2) {
@@ -186634,71 +187082,6 @@ ${org} support`);
       r.post("tickets/:id/messages", { perm: "support.ticket.work" }, (req) => c.addMessage((0, router_12.param)(req, "id"), req.body));
       r.post("tickets/:id/handoff", { perm: "support.ticket.work" }, (req) => c.handoff((0, router_12.param)(req, "id"), req.body));
     });
-  }
-});
-
-// apps/api/dist/modules/surveys/survey-sender.js
-var require_survey_sender = __commonJS({
-  "apps/api/dist/modules/surveys/survey-sender.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.surveyUrl = void 0;
-    exports2.newLink = newLink;
-    exports2.sendSurveyMail = sendSurveyMail;
-    exports2.sendDueSurveys = sendDueSurveys;
-    var shared_1 = require_dist();
-    var crypto_12 = require_crypto();
-    var auth_for_1 = require_auth_for();
-    var providers_1 = require_providers();
-    var PER_RUN = 50;
-    var surveyUrl = (org, key) => `${(0, providers_1.webBase)()}/survey/${encodeURIComponent(org)}/${key}`;
-    exports2.surveyUrl = surveyUrl;
-    function newLink() {
-      const token = (0, crypto_12.randomToken)(24);
-      return { token, data: { status: "sent", tokenHash: (0, crypto_12.sha256)(token), sentAt: /* @__PURE__ */ new Date(), expiresAt: new Date(Date.now() + shared_1.SURVEY_LINK_DAYS * 864e5) } };
-    }
-    function sendSurveyMail(mailer, org, to, name, s, token) {
-      const text = `Hello ${name},
-
-${s.intro ? `${s.intro}
-
-` : ""}${s.question}
-
-Please tell us here, it takes less than a minute:
-${(0, exports2.surveyUrl)(org.slug, token)}
-
-This link is only for you and works for ${shared_1.SURVEY_LINK_DAYS} days.
-
-Thank you,
-${org.name}`;
-      return mailer.send(to, `${org.name}: how did we do?`, text, void 0, { fromName: org.name });
-    }
-    async function sendDueSurveys(db, mailer, org) {
-      const due = await db.tenant(async (tx) => {
-        const rows = await tx.surveyResponse.findMany({ where: { status: "queued", sendAt: { lte: /* @__PURE__ */ new Date() } }, orderBy: { sendAt: "asc" }, take: PER_RUN, include: { survey: true, customer: true, ticket: { select: { status: true } } } });
-        if (!rows.length)
-          return [];
-        const on = (await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.surveys");
-        const out = [];
-        for (const r of rows) {
-          const c = r.customer;
-          const problem = !on || !r.survey.isActive || r.survey.isArchived ? "The survey was switched off" : !c || c.erasedAt || c.mergedIntoId ? "The customer record is no longer in use" : !c.email ? "No email address" : c.emailOptOut ? "The customer does not want emails" : r.ticket && r.ticket.status !== "resolved" && r.ticket.status !== "closed" ? "The ticket was opened again" : null;
-          const link = newLink();
-          const claimed = await tx.surveyResponse.updateMany({ where: { id: r.id, status: "queued" }, data: problem ? { status: "skipped", problem } : link.data });
-          if (!problem && claimed.count)
-            out.push({ id: r.id, to: c.email, name: c.name, token: link.token, survey: r.survey });
-        }
-        return out;
-      });
-      for (const d of due) {
-        try {
-          await sendSurveyMail(mailer, org, d.to, d.name, d.survey, d.token);
-        } catch {
-          await db.tenant((tx) => tx.surveyResponse.updateMany({ where: { id: d.id, status: "sent" }, data: { status: "failed", problem: "The email could not be sent" } }));
-        }
-      }
-      return due.length;
-    }
   }
 });
 
@@ -195215,296 +195598,6 @@ var require_public_survey_controller = __commonJS({
     exports2.PublicSurveyRoutes = (0, router_12.controller)({ prefix: "public/surveys/:org/:key", create: (get) => new PublicSurveyController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("", {}, (req) => c.view((0, router_12.param)(req, "org"), (0, router_12.param)(req, "key"), req.ip));
       r.post("", { status: 200 }, (req) => c.answer((0, router_12.param)(req, "org"), (0, router_12.param)(req, "key"), req.body, req.ip));
-    });
-  }
-});
-
-// apps/api/dist/modules/surveys/surveys.controller.js
-var require_surveys_controller = __commonJS({
-  "apps/api/dist/modules/surveys/surveys.controller.js"(exports2) {
-    "use strict";
-    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
-      return mod && mod.__esModule ? mod : { "default": mod };
-    };
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.SurveysRoutes = exports2.SurveysController = void 0;
-    var qrcode_1 = __importDefault(require_lib4());
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var crypto_12 = require_crypto();
-    var mailer_1 = require_mailer2();
-    var context_1 = require_context();
-    var db_service_12 = require_db_service();
-    var errors_12 = require_errors4();
-    var field_access_1 = require_field_access();
-    var scope_1 = require_scope();
-    var exceptions_12 = require_exceptions();
-    var router_12 = require_router2();
-    var survey_sender_1 = require_survey_sender();
-    var Question = zod_1.z.object({
-      id: zod_1.z.string().regex(/^[a-z0-9]{1,20}$/),
-      type: zod_1.z.enum(Object.keys(shared_1.QUESTION_TYPES)),
-      label: zod_1.z.string().trim().min(2, "Write the question").max(200),
-      required: zod_1.z.boolean().default(false),
-      options: zod_1.z.array(zod_1.z.string().trim().min(1).max(80)).max(10).optional()
-    }).strict().superRefine((q, c) => {
-      if (q.type === "choice" && new Set(q.options ?? []).size < 2)
-        c.addIssue({ code: "custom", message: "Give at least two different choices", path: ["options"] });
-    });
-    var Save = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(80),
-      question: zod_1.z.string().trim().min(3).max(200),
-      intro: zod_1.z.string().trim().max(500).nullable().default(null),
-      thanks: zod_1.z.string().trim().max(300).nullable().default(null),
-      questions: zod_1.z.array(Question).max(shared_1.MAX_QUESTIONS).default([]).refine((q) => new Set(q.map((x) => x.id)).size === q.length, "Two questions have the same id"),
-      isActive: zod_1.z.boolean().default(true),
-      onTicketResolved: zod_1.z.boolean().default(false),
-      onProcessCompleted: zod_1.z.boolean().default(false),
-      delayHours: zod_1.z.number().int().min(0).max(168).default(0),
-      lowRating: zod_1.z.number().int().min(1).max(4).default(2),
-      openLink: zod_1.z.boolean().default(false)
-    }).strict();
-    var Send = zod_1.z.object({ customerId: zod_1.z.string().uuid(), ticketId: zod_1.z.string().uuid().optional(), how: zod_1.z.enum(["email", "link"]) }).strict();
-    var Answers = zod_1.z.object({ show: zod_1.z.enum(["all", "low", "open"]).default("all"), page: zod_1.z.coerce.number().int().min(1).max(1e3).default(1) });
-    var PAGE = 50;
-    var istDate = (d) => new Date(d.getTime() + 330 * 6e4).toISOString().slice(0, 10);
-    var SurveysController = class {
-      db;
-      mailer;
-      constructor(db, mailer) {
-        this.db = db;
-        this.mailer = mailer;
-      }
-      list() {
-        return this.db.tenant(async (tx) => {
-          const rows = await tx.survey.findMany({ where: { isArchived: false, ...this.lines() }, orderBy: { createdAt: "asc" }, take: 100 });
-          const seen = await this.visible(tx);
-          const by = await tx.surveyResponse.groupBy({ by: ["surveyId"], where: { AND: [seen, { status: "answered" }] }, _avg: { rating: true }, _count: true });
-          const low = await tx.surveyResponse.groupBy({ by: ["surveyId"], where: { AND: [seen, { status: "answered", isLow: true, handledAt: null }] }, _count: true });
-          return {
-            canManage: this.canManage(),
-            canSend: !!(0, context_1.auth)().permissions["support.ticket.work"],
-            rows: rows.map((s) => {
-              const r = by.find((x) => x.surveyId === s.id);
-              return { id: s.id, name: s.name, question: s.question, isActive: s.isActive, openLink: s.openLink, automatic: s.onTicketResolved || s.onProcessCompleted, answers: r?._count ?? 0, average: r?._avg.rating ? Math.round(r._avg.rating * 10) / 10 : null, toFollowUp: low.find((x) => x.surveyId === s.id)?._count ?? 0 };
-            })
-          };
-        });
-      }
-      detail(id) {
-        return this.db.tenant(async (tx) => {
-          const { tenantId: _t, openKey, ...s } = await this.survey(tx, id);
-          const url = s.openLink ? (0, survey_sender_1.surveyUrl)((0, context_1.ctx)().tenant.slug, openKey) : null;
-          return { ...s, openUrl: url, openQr: url ? await qrcode_1.default.toDataURL(url, { margin: 2, width: 480 }) : null, canManage: this.canManage() };
-        });
-      }
-      create(body) {
-        const input = (0, errors_12.parse)(Save, body);
-        const ws = this.manageLine();
-        return this.db.tenant(async (tx) => {
-          if (await tx.survey.count({ where: { workspaceId: ws, isArchived: false } }) >= 100)
-            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "Remove a survey you no longer use first" });
-          const s = await tx.survey.create({ data: { ...this.data(input), tenantId: (0, context_1.tenantId)(), workspaceId: ws, openKey: (0, crypto_12.randomToken)(12), createdById: (0, context_1.auth)().userId } });
-          await this.db.audit(tx, { workspaceId: ws, entity: "survey", entityId: s.id, action: "survey.created", newValue: { name: s.name } });
-          return { id: s.id };
-        });
-      }
-      save(id, body) {
-        const input = (0, errors_12.parse)(Save, body);
-        this.manageLine();
-        return this.db.tenant(async (tx) => {
-          const old = await this.survey(tx, id);
-          await tx.survey.update({ where: { id }, data: this.data(input) });
-          await this.db.audit(tx, { workspaceId: old.workspaceId, entity: "survey", entityId: id, action: "survey.updated", oldValue: { name: old.name, isActive: old.isActive, openLink: old.openLink, onTicketResolved: old.onTicketResolved, onProcessCompleted: old.onProcessCompleted }, newValue: input });
-          return { ok: true };
-        });
-      }
-      /** Removes a survey from the list. Its answers are kept, and links already sent stop working. */
-      archive(id) {
-        this.manageLine();
-        return this.db.tenant(async (tx) => {
-          const s = await this.survey(tx, id);
-          await tx.survey.update({ where: { id }, data: { isArchived: true, isActive: false } });
-          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey", entityId: id, action: "survey.archived", newValue: { name: s.name } });
-          return { ok: true };
-        });
-      }
-      /** Asks one customer now: by email, or with a link the person sends themselves (WhatsApp, SMS). */
-      async send(id, body) {
-        const input = (0, errors_12.parse)(Send, body);
-        const org = (0, context_1.ctx)().tenant;
-        const link = (0, survey_sender_1.newLink)();
-        const out = await this.db.tenant(async (tx) => {
-          const s = await this.survey(tx, id);
-          if (!s.isActive)
-            throw new exceptions_12.BadRequestException({ code: "SURVEY_OFF", message: "This survey is switched off" });
-          const c = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, erasedAt: null, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true, name: true, email: true, emailOptOut: true } });
-          if (!c)
-            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
-          const ticket = input.ticketId ? await tx.ticket.findFirst({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.work"), { id: input.ticketId, customerId: c.id, workspaceId: s.workspaceId }] }, select: { id: true, leadId: true } }) : null;
-          if (input.ticketId && !ticket)
-            throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
-          if (input.how === "email") {
-            if (!c.email)
-              throw new exceptions_12.BadRequestException({ code: "NO_EMAIL", message: "This customer has no email address. Send a link instead." });
-            if (c.emailOptOut)
-              throw new exceptions_12.BadRequestException({ code: "OPTED_OUT", message: "This customer does not want emails" });
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`survey:${s.id}:${c.id}`}))`;
-            if (await tx.surveyResponse.count({ where: { surveyId: s.id, customerId: c.id, channel: "email", status: { in: ["sent", "answered"] }, createdAt: { gt: new Date(Date.now() - 864e5) } } }))
-              throw new exceptions_12.ConflictException({ code: "ASKED_TODAY", message: "This customer was already emailed this survey today" });
-          }
-          const lead = ticket?.leadId ? { id: ticket.leadId } : await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view"), { customerId: c.id, workspaceId: s.workspaceId }] }, orderBy: { createdAt: "desc" }, select: { id: true } });
-          const r = await tx.surveyResponse.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: s.workspaceId, surveyId: s.id, channel: input.how, customerId: c.id, leadId: lead?.id ?? null, ticketId: ticket?.id ?? null, createdById: (0, context_1.auth)().userId, ...link.data } });
-          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey_response", entityId: r.id, action: "survey.sent", newValue: { surveyId: s.id, customerId: c.id, how: input.how } });
-          return { id: r.id, survey: s, customer: c };
-        });
-        if (input.how === "link")
-          return { ok: true, url: (0, survey_sender_1.surveyUrl)(org.slug, link.token), question: out.survey.question };
-        try {
-          await (0, survey_sender_1.sendSurveyMail)(this.mailer, org, out.customer.email, out.customer.name, out.survey, link.token);
-          return { ok: true };
-        } catch {
-          await this.db.tenant((tx) => tx.surveyResponse.updateMany({ where: { id: out.id, status: "sent" }, data: { status: "failed", problem: "The email could not be sent" } }));
-          throw new exceptions_12.BadRequestException({ code: "EMAIL_FAILED", message: "The email could not be sent. Try again, or send a link." });
-        }
-      }
-      results(id) {
-        return this.db.tenant(async (tx) => {
-          const s = await this.survey(tx, id);
-          const where = { AND: [await this.visible(tx), { surveyId: id }] };
-          const [answered, asked, waiting, notSent] = await Promise.all([
-            tx.surveyResponse.findMany({ where: { AND: [where, { status: "answered" }] }, orderBy: { answeredAt: "desc" }, take: 1e4, select: { rating: true, kind: true, answers: true } }),
-            tx.surveyResponse.count({ where: { AND: [where, { kind: "invite", status: { in: ["sent", "answered"] } }] } }),
-            tx.surveyResponse.count({ where: { AND: [where, { status: "queued" }] } }),
-            tx.surveyResponse.count({ where: { AND: [where, { status: { in: ["failed", "skipped"] } }] } })
-          ]);
-          const all = answered.map((r) => r.answers);
-          return { ...(0, shared_1.ratingStats)(answered.map((r) => r.rating), asked, answered.filter((r) => r.kind === "invite").length), waiting, notSent, questions: s.questions.map((q) => (0, shared_1.questionStats)(q, all)) };
-        });
-      }
-      answers(id, q) {
-        const { show, page } = (0, errors_12.parse)(Answers, q);
-        return this.db.tenant(async (tx) => {
-          await this.survey(tx, id);
-          const where = { AND: [await this.visible(tx), { surveyId: id, status: "answered", ...show === "all" ? {} : { isLow: true }, ...show === "open" ? { handledAt: null } : {} }] };
-          const [total, rows] = await Promise.all([tx.surveyResponse.count({ where }), this.rows(tx, where, (page - 1) * PAGE, PAGE)]);
-          return { total, pages: Math.max(1, Math.ceil(total / PAGE)), canWork: !!(0, context_1.auth)().permissions["support.ticket.work"], rows };
-        });
-      }
-      csv(id) {
-        if (!(0, context_1.auth)().permissions["support.ticket.view"])
-          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You cannot see surveys" });
-        return this.db.tenant(async (tx) => {
-          const s = await this.survey(tx, id);
-          const rows = await this.rows(tx, { AND: [await this.visible(tx), { surveyId: id, status: "answered" }] }, 0, 1e4);
-          const qs = s.questions;
-          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey", entityId: id, action: "survey.exported", newValue: { rows: rows.length } });
-          return (0, shared_1.toCsv)([["Date (IST)", "Customer", "Customer code", "Stars", "Comment", ...qs.map((q) => q.label), "Follow-up"], ...rows.map((r) => [
-            istDate(r.answeredAt),
-            r.customer?.name ?? r.contactName ?? "",
-            r.customer?.code ?? "",
-            r.rating,
-            r.comment,
-            ...qs.map((q) => {
-              const a = r.answers.find((x) => x.id === q.id);
-              return a ? (0, shared_1.answerText)(a.value) : "";
-            }),
-            r.isLow ? r.handledAt ? `Done: ${r.handledNote ?? ""}` : "Open" : ""
-          ])]);
-        });
-      }
-      /** Marks a low rating as followed up, with what was done. */
-      handle(responseId, body) {
-        const { note } = (0, errors_12.parse)(zod_1.z.object({ note: zod_1.z.string().trim().min(2, "Write what you did").max(500) }).strict(), body);
-        return this.db.tenant(async (tx) => {
-          const r = await tx.surveyResponse.findFirst({ where: { AND: [await this.visible(tx), { id: responseId, status: "answered", isLow: true }] } });
-          if (!r)
-            throw new exceptions_12.NotFoundException({ code: "ANSWER_NOT_FOUND", message: "Answer not found" });
-          const done = await tx.surveyResponse.updateMany({ where: { id: r.id, handledAt: null }, data: { handledAt: /* @__PURE__ */ new Date(), handledById: (0, context_1.auth)().userId, handledNote: note } });
-          if (!done.count)
-            throw new exceptions_12.ConflictException({ code: "ALREADY_DONE", message: "Someone has already followed this up" });
-          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "survey_response", entityId: r.id, action: "survey.followed_up", newValue: { note } });
-          return { ok: true };
-        });
-      }
-      /** One customer's ratings, for the customer page. */
-      forCustomer(customerId) {
-        return this.db.tenant(async (tx) => {
-          const seen = await tx.customer.findFirst({ where: { id: customerId, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } });
-          if (!seen)
-            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
-          const rows = await tx.surveyResponse.findMany({ where: { AND: [await this.visible(tx), { customerId, status: { in: ["sent", "answered"] } }] }, orderBy: { createdAt: "desc" }, take: 20, include: { survey: { select: { name: true } } } });
-          const surveys = (0, context_1.auth)().permissions["support.ticket.work"] ? await tx.survey.findMany({ where: { isActive: true, isArchived: false, ...this.lines() }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } }) : [];
-          return { surveys, rows: rows.map((r) => ({ id: r.id, survey: r.survey.name, status: r.status, rating: r.rating, comment: r.comment, sentAt: r.sentAt, answeredAt: r.answeredAt })) };
-        });
-      }
-      // ── Helpers ──
-      async rows(tx, where, skip, take) {
-        const rows = await tx.surveyResponse.findMany({ where, orderBy: [{ answeredAt: "desc" }, { id: "asc" }], skip, take, include: { customer: { select: { id: true, code: true, name: true } }, ticket: { select: { id: true, number: true } } } });
-        const people = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.handledById).filter((x) => !!x))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
-        const fa = await (0, field_access_1.fieldAccess)(tx);
-        return rows.map((r) => ({
-          id: r.id,
-          kind: r.kind,
-          rating: r.rating,
-          comment: r.comment,
-          answers: r.answers,
-          answeredAt: r.answeredAt,
-          isLow: r.isLow,
-          customer: r.customer,
-          ticket: r.ticket,
-          contactName: r.contactName,
-          contactPhone: (0, field_access_1.contact)(fa, "mobile", r.contactPhone),
-          handledAt: r.handledAt,
-          handledNote: r.handledNote,
-          handledBy: r.handledById ? people.get(r.handledById) ?? "" : null
-        }));
-      }
-      lines() {
-        const a = (0, context_1.auth)();
-        return { workspaceId: a.workspaceId ? a.workspaceId : { in: a.accessibleWorkspaceIds } };
-      }
-      /** Whole business line for managers; others see answers about their own tickets and leads, or that they asked for. */
-      async visible(tx) {
-        const s = (0, context_1.auth)().permissions["support.ticket.view"];
-        if (s === "WORKSPACE" || s === "ORGANIZATION")
-          return this.lines();
-        return { ...this.lines(), OR: [{ ticket: await (0, scope_1.ticketScope)(tx, "support.ticket.view") }, { lead: await (0, scope_1.scopeFilter)(tx, "crm.lead.view") }, { createdById: (0, context_1.auth)().userId }] };
-      }
-      async survey(tx, id) {
-        const s = await tx.survey.findFirst({ where: { id, isArchived: false, ...this.lines() } });
-        if (!s)
-          throw new exceptions_12.NotFoundException({ code: "SURVEY_NOT_FOUND", message: "Survey not found" });
-        return s;
-      }
-      data(i) {
-        return { ...i, intro: i.intro || null, thanks: i.thanks || null, questions: i.questions.map(({ options, ...q }) => q.type === "choice" ? { ...q, options } : q) };
-      }
-      canManage() {
-        return !!(0, context_1.auth)().permissions["support.manage"] && !!(0, context_1.auth)().workspaceId;
-      }
-      manageLine() {
-        const ws = (0, context_1.auth)().workspaceId;
-        if (!ws)
-          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-        if (!this.canManage())
-          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can change this" });
-        return ws;
-      }
-    };
-    exports2.SurveysController = SurveysController;
-    exports2.SurveysRoutes = (0, router_12.controller)({ prefix: "api/v1/surveys", feature: "svc.surveys", create: (get) => new SurveysController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
-      r.get("", { perm: "support.ticket.view" }, () => c.list());
-      r.post("", { perm: "support.manage" }, (req) => c.create(req.body));
-      r.get("customers/:id", { perm: "support.ticket.view" }, (req) => c.forCustomer((0, router_12.param)(req, "id")));
-      r.post("answers/:id/follow-up", { perm: "support.ticket.work", status: 200 }, (req) => c.handle((0, router_12.param)(req, "id"), req.body));
-      r.get(":id", { perm: "support.ticket.view" }, (req) => c.detail((0, router_12.param)(req, "id")));
-      r.put(":id", { perm: "support.manage" }, (req) => c.save((0, router_12.param)(req, "id"), req.body));
-      r.delete(":id", { perm: "support.manage" }, (req) => c.archive((0, router_12.param)(req, "id")));
-      r.get(":id/results", { perm: "support.ticket.view" }, (req) => c.results((0, router_12.param)(req, "id")));
-      r.get(":id/answers", { perm: "support.ticket.view" }, (req) => c.answers((0, router_12.param)(req, "id"), (0, router_12.query)(req)));
-      r.get(":id/answers.csv", { perm: "crm.lead.export", headers: { "Content-Type": "text/csv; charset=utf-8" } }, (req) => c.csv((0, router_12.param)(req, "id")));
-      r.post(":id/send", { perm: "support.ticket.work", status: 200 }, (req) => c.send((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
