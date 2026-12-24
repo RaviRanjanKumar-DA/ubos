@@ -18,7 +18,7 @@ import { PortalVideos } from '@/components/portal/PortalVideos';
 
 interface Branding { organization: string; title: string; welcome: string | null; brandColor: string; hasLogo: boolean; supportEmail: string | null; supportPhone: string | null; smsCodes: boolean; show: { invoices: boolean; tickets: boolean; access: boolean; documents: boolean } }
 interface Me { name: string; code: string; email: string | null; mobile: string | null; workspaces: { id: string; name: string }[]; summary: { duePaise: number; openTickets: number; activeAccess: number; documents: number } }
-interface Invoice { id: string; number: string; status: string; issuedAt: string; dueAt: string | null; totalPaise: number; paidPaise: number; duePaise: number; creditNotes: { id: string; kind: string; number: string; issuedAt: string; totalPaise: number }[] }
+interface Invoice { id: string; number: string; status: string; issuedAt: string; dueAt: string | null; totalPaise: number; paidPaise: number; duePaise: number; partPaise: number | null; creditNotes: { id: string; kind: string; number: string; issuedAt: string; totalPaise: number }[] }
 interface Receipt { id: string; receiptNumber: string; amountPaise: number; mode: string; receivedAt: string; isVoided: boolean; invoiceNumber: string | null }
 interface Ticket { id: string; number: number; subject: string; status: string; createdAt: string; updatedAt: string }
 interface TicketDetail { id: string; number: number; subject: string; description: string | null; status: string; createdAt: string; messages: { id: string; fromCustomer: boolean; body: string; createdAt: string }[] }
@@ -198,9 +198,9 @@ function Invoices({ org }: { org: string; onPaid: () => void }) {
   const { rows, err } = useList<Invoice>(org, '/invoices');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
-  const pay = async (i: Invoice) => {
+  const pay = async (i: Invoice, part = false) => {
     setBusy(i.id); setMsg('');
-    try { const r = await portalApi<{ url: string }>(org, `/invoices/${i.id}/pay`, { method: 'POST' }); window.location.href = r.url; }
+    try { const r = await portalApi<{ url: string }>(org, `/invoices/${i.id}/pay`, { method: 'POST', body: { part } }); window.location.href = r.url; }
     catch (e) { setMsg(e instanceof Error ? e.message : 'Failed'); setBusy(''); }
   };
   if (!rows) return <div className="muted">Loading…</div>;
@@ -222,7 +222,8 @@ function Invoices({ org }: { org: string; onPaid: () => void }) {
               </div>
               <div className="portal-li-act">
                 <a className="btn sm outline" href={`/print/invoice/${i.id}?portal=${encodeURIComponent(org)}`} target="_blank" rel="noopener">View</a>
-                {i.duePaise > 0 && <button className="btn sm" disabled={busy === i.id} onClick={() => pay(i)}>{busy === i.id ? 'Opening…' : 'Pay now'}</button>}
+                {i.partPaise && <button className="btn sm" disabled={busy === i.id} onClick={() => pay(i, true)}>{busy === i.id ? 'Opening…' : `Pay ${inr(i.partPaise)}`}</button>}
+                {i.duePaise > 0 && <button className={`btn sm ${i.partPaise ? 'outline' : ''}`} disabled={busy === i.id} onClick={() => pay(i)}>{busy === i.id ? 'Opening…' : i.partPaise ? 'Pay all' : 'Pay now'}</button>}
               </div>
             </li>
           ))}

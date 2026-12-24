@@ -78,3 +78,4 @@ export * from './courses';
 export * from './assessments';
 export * from './batches';
 export * from './memberships';
+export * from './checkout-pages';

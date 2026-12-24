@@ -96,6 +96,7 @@
     "verify:helpcentre": "node scripts/verify-helpcentre.mjs",
     "verify:batches": "node scripts/verify-batches.mjs",
     "verify:memberships": "node scripts/verify-memberships.mjs",
+    "verify:checkoutpages": "node scripts/verify-checkoutpages.mjs",
     "verify:certificates": "node scripts/verify-certificates.mjs",
     "verify:brandkit": "node scripts/verify-brandkit.mjs",
     "verify:website": "node scripts/verify-website.mjs",

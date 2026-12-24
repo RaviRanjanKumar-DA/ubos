@@ -10,7 +10,7 @@ import { Button, Card, Field, Input, Message } from '@/components/ui';
 
 interface Settings { isEnabled: boolean; selfJoin: boolean; review: boolean; commissionPct: number; commissionFlatPaise: number; linkDays: number; terms: string | null; allEvents: boolean; targets: string[] }
 interface Data { settings: Settings; pages: { target: string; type: string; title: string }[]; portalOn: boolean }
-const TYPE: Record<string, string> = { page: 'Landing page', form: 'Lead form', gallery: 'Product gallery' };
+const TYPE: Record<string, string> = { page: 'Landing page', form: 'Lead form', gallery: 'Product gallery', checkout: 'Checkout page' };
 
 /** Partners → Affiliate links (8.5): the rules of the program and which pages can be shared. */
 export function AffiliateProgram({ canManage }: { canManage: boolean }) {

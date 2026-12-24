@@ -33,13 +33,13 @@ export async function creditLead(tx: Tx, lead: { id: string; tenantId: string; w
 }
 
 /** A paid ticket bought through a partner's link: a commission to approve, once per ticket. */
-export async function commissionOnTicket(tx: Tx, e: { title: string; workspaceId: string }, r: { id: string; tenantId: string; leadId: string | null; partnerId: string | null; amountPaise: number }) {
+export async function commissionOnTicket(tx: Tx, e: { title: string; workspaceId: string }, r: { id: string; tenantId: string; leadId: string | null; partnerId: string | null; amountPaise: number }, what = 'Ticket') {
   if (!r.partnerId || !r.leadId || r.amountPaise <= 0) return;
   if (await tx.partnerCommission.findFirst({ where: { kind: 'ticket', sourceId: r.id, status: { not: 'cancelled' } }, select: { id: true } })) return;
   const p = await tx.partner.findUnique({ where: { id: r.partnerId } });
   if (!p) return;
   await tx.partnerCommission.create({ data: {
-    tenantId: r.tenantId, partnerId: p.id, leadId: r.leadId, workspaceId: e.workspaceId, kind: 'ticket', sourceId: r.id, note: `Ticket: ${e.title}`.slice(0, 300),
+    tenantId: r.tenantId, partnerId: p.id, leadId: r.leadId, workspaceId: e.workspaceId, kind: 'ticket', sourceId: r.id, note: `${what}: ${e.title}`.slice(0, 300),
     basePaise: r.amountPaise, pct: p.commissionPct, flatPaise: p.commissionFlatPaise, amountPaise: commissionFor(r.amountPaise, p.commissionPct, p.commissionFlatPaise),
   } });
   if (p.managerId) await notify(tx, [p.managerId], { type: 'reminder', title: `Commission to approve for ${p.name}`, link: '/app/partners?tab=commissions' });

@@ -712,6 +712,8 @@ model Package {
   priceItems      PriceListItem[]
   batches         Batch[]
   memberPlans     MembershipPlan[]
+  checkoutPages   CheckoutPage[]    @relation("CheckoutProduct")
+  checkoutOffers  CheckoutPage[]    @relation("CheckoutOffer")
 }
 
 // A price list of a business line (e.g. "Standard", "Festive offer"); prices fall back to the product MRP.
@@ -6114,4 +6116,106 @@ model MembershipCharge {
 
   @@unique([tenantId, paymentId])
   @@index([tenantId, membershipId])
+}
+
+/// A product on its own page to buy (8.15). Prices include GST and are whole rupees.
+model CheckoutPage {
+  id             String          @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  packageId      String
+  package        Package         @relation("CheckoutProduct", fields: [packageId], references: [id])
+  slug           String
+  title          String
+  description    String?
+  pricePaise     Int
+  wasPaise       Int? // the usual price, shown struck through
+  takesCoupons   Boolean         @default(true)
+  parts          Int? // also offer payment in this many parts
+  gapDays        Int             @default(30) // days between two parts
+  holdAccess     Boolean         @default(true) // access runs from part to part until all is paid
+  graceDays      Int             @default(3)
+  offerPackageId String? // the second offer
+  offerPackage   Package?        @relation("CheckoutOffer", fields: [offerPackageId], references: [id])
+  offerPaise     Int?
+  offerText      String?
+  isOpen         Boolean         @default(false)
+  isArchived     Boolean         @default(false)
+  createdById    String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  orders         CheckoutOrder[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, workspaceId])
+}
+
+model Coupon {
+  id            String          @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  code          String
+  kind          String          @default("percent") // percent | flat
+  value         Int // percent: 1 to 100; flat: paise
+  maxOffPaise   Int?
+  minOrderPaise Int             @default(0)
+  packageIds    String[]        @default([]) // empty = every product
+  startsAt      DateTime?
+  endsAt        DateTime?
+  maxUses       Int?
+  perCustomer   Int?            @default(1)
+  isActive      Boolean         @default(true)
+  isArchived    Boolean         @default(false)
+  createdById   String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  orders        CheckoutOrder[]
+
+  @@index([tenantId, workspaceId, code])
+}
+
+/// One purchase on a checkout page. The items and prices are the ones the buyer agreed to.
+model CheckoutOrder {
+  id           String       @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  pageId       String
+  page         CheckoutPage @relation(fields: [pageId], references: [id])
+  couponId     String?
+  coupon       Coupon?      @relation(fields: [couponId], references: [id])
+  customerId   String
+  leadId       String
+  partnerId    String? // whose link the buyer came through (8.5)
+  name         String
+  mobile       String?
+  email        String?
+  stateCode    String
+  gstin        String?
+  address      String?
+  items        Json // [{ packageId, name, pricePaise, offPaise }]
+  offPaise     Int          @default(0)
+  totalPaise   Int
+  parts        Int          @default(1)
+  gapDays      Int          @default(30)
+  status       String       @default("pending") // pending | paid | replaced
+  tokenHash    String       @unique
+  tokenEnc     String
+  payLinkId    String?
+  payUrl       String?
+  payExpiresAt DateTime?
+  paidPaise    Int          @default(0) // the first payment
+  paidAt       DateTime?
+  paymentRef   String?
+  settledAt    DateTime? // nothing more to pay
+  invoiceId    String?
+  problem      String? // why the bill could not be made
+  accesses     Json         @default("[]") // [{ id, until, floor }]
+  createdAt    DateTime     @default(now())
+
+  @@index([tenantId, workspaceId, createdAt])
+  @@index([tenantId, pageId, status])
+  @@index([tenantId, couponId, status])
+  @@index([tenantId, customerId])
+  @@index([tenantId, invoiceId])
+  @@index([payLinkId])
 }

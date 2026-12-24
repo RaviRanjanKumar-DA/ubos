@@ -44,7 +44,7 @@ export const BUSINESS_PACKS: BusinessPack[] = [
     ],
     email: { name: 'admission_details', subject: ['Admission details', 'Admission की जानकारी'], body: ['Hello {{1}},\n\nThank you for your interest. To complete the admission please bring:\n- Two passport photos\n- Last marksheet\n- ID proof of the student\n\nWrite back if you have any question.', 'नमस्ते {{1}},\n\nआपकी रुचि के लिए धन्यवाद। Admission पूरा करने के लिए कृपया ये लाएँ:\n- दो passport photo\n- पिछली marksheet\n- छात्र का ID proof\n\nकोई सवाल हो तो जवाब लिखें।'] },
     process: { name: 'New admission', steps: [{ name: 'Collect form, photos and marksheet', days: 1 }, { name: 'Take the first instalment', days: 1 }, { name: 'Add to batch and group', days: 2 }, { name: 'Give books and timetable', days: 3 }, { name: 'Call the parent after one week', days: 7, how: 'Ask how the classes are going and note any problem.' }] },
-    pages: ['/app/booking', '/app/access', '/app/campaigns', '/app/events', '/app/videos', '/app/certificates', '/app/gallery'],
+    pages: ['/app/booking', '/app/access', '/app/campaigns', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/gallery'],
   },
   {
     key: 'healthcare', label: 'Clinic / Healthcare', example: 'Doctor, dentist, physiotherapy, diagnostics, wellness', pipeline: 'Appointments',
@@ -173,7 +173,7 @@ export const BUSINESS_PACKS: BusinessPack[] = [
     ],
     email: { name: 'demo_follow_up', subject: ['Thank you for the demo call', 'Demo के लिए धन्यवाद'], body: ['Hello {{1}},\n\nThank you for your time. Reply with your questions and we will answer them the same day.\n\nTell us when you want to start and how many people will use it.', 'नमस्ते {{1}},\n\nसमय देने के लिए धन्यवाद। अपने सवाल जवाब में लिखें, हम उसी दिन उत्तर देंगे।\n\nबताएँ कि कब शुरू करना है और कितने लोग इस्तेमाल करेंगे।'] },
     process: { name: 'New customer', steps: [{ name: 'Take the payment and make the bill', days: 1 }, { name: 'Create the account', days: 1 }, { name: 'Bring in their data', days: 5 }, { name: 'Train the team', days: 7 }, { name: 'Check after two weeks', days: 14 }] },
-    pages: ['/app/booking', '/app/contracts', '/app/access', '/app/projects', '/app/timesheet', '/app/partners', '/app/videos', '/app/developer', '/app/automation/api-templates'],
+    pages: ['/app/booking', '/app/contracts', '/app/access', '/app/projects', '/app/timesheet', '/app/partners', '/app/videos', '/app/courses', '/app/developer', '/app/automation/api-templates'],
   },
 ];
 export const packByKey = (key: string | null | undefined): BusinessPack | null => BUSINESS_PACKS.find((p) => p.key === key) ?? null;

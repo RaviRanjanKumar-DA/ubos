@@ -65,6 +65,7 @@ export const NAV: NavGroup[] = [
     { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
     { href: '/app/loyalty', label: 'Loyalty points', icon: 'star', perm: 'finance.invoice.view' },
     { href: '/app/memberships', label: 'Memberships', icon: 'star', perm: 'finance.invoice.view', feature: 'svc.invoices' },
+    { href: '/app/checkout', label: 'Checkout & coupons', icon: 'tag', perm: 'finance.invoice.view', feature: 'svc.invoices' },
     { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
     { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },
     { href: '/app/pnl', label: 'Profit & loss', icon: 'trend', perm: 'finance.pnl.view' },
@@ -154,7 +155,7 @@ export function navClosed(features: Iterable<string>, can: (perm: string) => boo
 /** Pages that fit some businesses and not others. Everything else always stays in the menu. */
 export const BUSINESS_PAGES = [
   '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/incentives', '/app/my-incentives',
-  '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/certificates', '/app/partners',
+  '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
   '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
 ];
 /** Pages that can never be put away: without them a person could not find the way back. */
