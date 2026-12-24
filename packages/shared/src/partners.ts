@@ -1,6 +1,6 @@
 /** Partner and dealer portal (slice 6.3): who partners are, how their commission is worked out, and its states. */
 
-export const PARTNER_KINDS = { partner: 'Partner', dealer: 'Dealer', referral: 'Referral partner' } as const;
+export const PARTNER_KINDS = { partner: 'Partner', dealer: 'Dealer', referral: 'Referral partner', affiliate: 'Affiliate' } as const;
 export type PartnerKind = keyof typeof PARTNER_KINDS;
 export const COMMISSION_STATUSES = { pending: 'Waiting for approval', approved: 'Approved', paid: 'Paid', cancelled: 'Cancelled' } as const;
 export type CommissionStatus = keyof typeof COMMISSION_STATUSES;

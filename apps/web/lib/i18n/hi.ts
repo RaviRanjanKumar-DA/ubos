@@ -1,4 +1,6 @@
 import { hiLoyalty } from './hi-loyalty';
+import { hiAffiliates } from './hi-affiliates';
+import { hiCertificates } from './hi-certificates';
 
 /**
  * Hindi screen texts (6.2), looked up by the English text. Simple everyday Hindi, keeping common business words
@@ -6,6 +8,7 @@ import { hiLoyalty } from './hi-loyalty';
  */
 export const hi: Record<string, string> = {
   ...hiLoyalty,
+  ...hiCertificates,
   // Menu groups
   'Communication': 'बातचीत',
   'Help desk': 'हेल्प डेस्क',
@@ -251,4 +254,5 @@ export const hi: Record<string, string> = {
   'Nothing matches.': 'कुछ नहीं मिला।',
   'Group by': 'किसके हिसाब से',
   'Add up': 'जोड़ें',
+  ...hiAffiliates,
 };

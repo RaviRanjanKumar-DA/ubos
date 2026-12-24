@@ -7,12 +7,14 @@ import { JsonLd } from '@/components/JsonLd';
 import { orgSchema, websiteSchema } from '@/lib/seo';
 import { LogoMark } from '@/components/Logo';
 import { SiteVisit } from '@/components/SiteVisit';
+import { GoogleTag } from '@/components/GoogleTag';
 
 /** The public website: header with Features and Industries menus, and the footer. Sign-in lives on the app address. */
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   const top = FEATURE_GROUPS.flatMap((g) => g.features).slice(0, 10);
   return (
     <div className="s-root">
+      <GoogleTag />
       <JsonLd data={[orgSchema(), websiteSchema()]} />
       <SiteVisit />
       <header className="s-head">

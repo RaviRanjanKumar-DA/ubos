@@ -6,6 +6,8 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { askText } from '@/components/Dialogs';
 import { useShell } from '@/components/AppShell';
 import { api, ApiError } from '@/lib/api';
+import { AffiliateProgram } from '@/components/partners/AffiliateProgram';
+import { t } from '@/lib/i18n';
 import { inr, toPaise } from '@/lib/money';
 
 interface Partner {
@@ -16,7 +18,7 @@ interface Partner {
 interface Commission { id: string; partnerId: string; partnerName: string; partnerCode: string; leadId: string; leadName: string; basePaise: number; pct: number; flatPaise: number; amountPaise: number; status: string; note: string | null; paidRef: string | null; paidAt: string | null; createdAt: string }
 interface ReportRow { id: string; code: string; name: string; kind: string; leads: number; open: number; won: number; lost: number; conversionPct: number; dealPaise: number; commissionPaise: number; paidPaise: number }
 interface Report { rows: ReportRow[]; byKind: { kind: string; leads: number; won: number; dealPaise: number; commissionPaise: number }[]; totals: { leads: number; allLeads: number; sharePct: number; won: number; dealPaise: number; commissionPaise: number } }
-const KINDS: Record<string, string> = { partner: 'Partner', dealer: 'Dealer', referral: 'Referral partner' };
+const KINDS: Record<string, string> = { partner: 'Partner', dealer: 'Dealer', referral: 'Referral partner', affiliate: 'Affiliate' };
 const STATUS: Record<string, [string, string]> = { pending: ['Waiting for approval', 'warn'], approved: ['Approved', 'ok'], paid: ['Paid', 'ok'], cancelled: ['Cancelled', 'grey'] };
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -28,7 +30,7 @@ export default function PartnersRoute() {
 function PartnersPage() {
   const params = useSearchParams();
   const { version } = useShell();
-  const [tab, setTab] = useState<'partners' | 'commissions' | 'report'>((params.get('tab') as 'commissions') ?? 'partners');
+  const [tab, setTab] = useState<'partners' | 'commissions' | 'report' | 'affiliates'>((params.get('tab') as 'commissions') ?? 'partners');
   const [data, setData] = useState<{ canManage: boolean; portalUrl: string; partners: Partner[] } | null>(null);
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
   const [edit, setEdit] = useState<Partner | 'new' | null>(null);
@@ -53,6 +55,7 @@ function PartnersPage() {
         <button className={`chip ${tab === 'partners' ? 'on' : ''}`} onClick={() => setTab('partners')}>Partners <span className="count">{data.partners.length}</span></button>
         <button className={`chip ${tab === 'commissions' ? 'on' : ''}`} onClick={() => setTab('commissions')}>Commissions</button>
         <button className={`chip ${tab === 'report' ? 'on' : ''}`} onClick={() => setTab('report')}>Channel sales report</button>
+        <button className={`chip ${tab === 'affiliates' ? 'on' : ''}`} onClick={() => setTab('affiliates')}>{t('Affiliate links')}</button>
       </div>
       {tab === 'partners' && (!data.partners.length ? <div className="card empty">No partners yet.{data.canManage ? ' Add a partner or dealer, then send them the portal invitation.' : ''}</div> : (
         <div className="card table-wrap">
@@ -60,13 +63,14 @@ function PartnersPage() {
             <thead><tr><th>Partner</th><th>Commission</th><th>Leads</th><th>Won</th><th>Pending</th><th>Paid</th><th /></tr></thead>
             <tbody>{data.partners.map((p) => (
               <tr key={p.id} style={p.status === 'paused' ? { opacity: 0.6 } : undefined}>
-                <td><button className="link-btn" onClick={() => setOpen(open === p.id ? null : p.id)}><b>{p.name}</b></button> <span className="small muted">{p.code}</span> {p.status === 'paused' && <span className="badge grey">Paused</span>}
+                <td><button className="link-btn" onClick={() => setOpen(open === p.id ? null : p.id)}><b>{p.name}</b></button> <span className="small muted">{p.code}</span> {p.status === 'paused' && <span className="badge grey">Paused</span>}{p.status === 'requested' && <span className="badge warn">{t('Wants to join')}</span>}{p.status === 'declined' && <span className="badge grey">{t('Declined')}</span>}
                   <div className="small muted">{KINDS[p.kind] ?? p.kind}{p.city ? ` · ${p.city}` : ''}{p.managerName ? ` · manager ${p.managerName}` : ''}</div></td>
                 <td className="small">{[p.commissionPct ? `${p.commissionPct}%` : '', p.commissionFlatPaise ? `${inr(p.commissionFlatPaise)} / win` : ''].filter(Boolean).join(' + ') || '—'}</td>
                 <td>{p.leads}</td><td>{p.won}</td>
                 <td className="small">{inr(p.pendingPaise + p.approvedPaise)}</td><td className="small">{inr(p.paidPaise)}</td>
                 <td><div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
-                  {data.canManage && <button className="btn sm ghost" onClick={() => setEdit(p)}>Edit</button>}
+                  {data.canManage && p.status === 'requested' && <><button className="btn sm" onClick={() => run(async () => { await api(`/api/v1/affiliates/requests/${p.id}`, { method: 'POST', body: { approve: true } }); return t('{name} can share links now. We emailed them.', { name: p.name }); })}>{t('Accept')}</button><button className="btn sm ghost" onClick={() => run(async () => { await api(`/api/v1/affiliates/requests/${p.id}`, { method: 'POST', body: { approve: false } }); return t('Request declined.'); })}>{t('Decline')}</button></>}
+                  {data.canManage && p.status !== 'requested' && <button className="btn sm ghost" onClick={() => setEdit(p)}>Edit</button>}
                   {data.canManage && p.email && p.status === 'active' && <button className="btn sm ghost" onClick={() => run(async () => { await api(`/api/v1/partners/${p.id}/invite`, { method: 'POST' }); return `Portal invitation sent to ${p.email}.`; })}>Invite</button>}
                 </div></td>
               </tr>
@@ -77,19 +81,21 @@ function PartnersPage() {
       {tab === 'partners' && open && <PartnerDetail id={open} />}
       {tab === 'commissions' && <Commissions canManage={data.canManage} partners={data.partners} />}
       {tab === 'report' && <ReportView />}
+      {tab === 'affiliates' && <AffiliateProgram canManage={data.canManage} />}
       {edit && <PartnerDialog p={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: 'notice', text: t }); load(); }} />}
     </>
   );
 }
 
 function PartnerDetail({ id }: { id: string }) {
-  const [d, setD] = useState<{ partner: Partner; lastSeenAt: string | null; leads: { id: string; name: string; workspace: string; stage: string; isWon: boolean; isLost: boolean; createdAt: string }[] } | null>(null);
+  const [d, setD] = useState<{ partner: Partner & { refCode: string; payTo: string | null }; visits: number; lastSeenAt: string | null; leads: { id: string; name: string; workspace: string; stage: string; isWon: boolean; isLost: boolean; createdAt: string }[] } | null>(null);
   useEffect(() => { setD(null); api<typeof d>(`/api/v1/partners/${id}`).then(setD).catch(() => setD(null)); }, [id]);
   if (!d) return <div className="card muted small">Loading…</div>;
   return (
     <div className="card">
       <h2 style={{ marginTop: 0 }}>{d.partner.name} <span className="small muted">{d.partner.code}</span></h2>
       <div className="small muted">{[d.partner.contactName, d.partner.email, d.partner.mobile, d.partner.gstin ? `GSTIN ${d.partner.gstin}` : ''].filter(Boolean).join(' · ')}{d.lastSeenAt ? ` · last in the portal ${day(d.lastSeenAt)}` : ' · not signed in yet'}</div>
+      <div className="small muted">{t('Link code')}: <b>{d.partner.refCode}</b> · {t('{n} visits through their links', { n: d.visits })}{d.partner.payTo && <> · {t('Pay to')}: <b>{d.partner.payTo}</b></>}</div>
       {d.partner.notes && <p className="small">{d.partner.notes}</p>}
       {!d.leads.length ? <div className="small muted" style={{ marginTop: 8 }}>No leads you can see.</div> : (
         <table className="table" style={{ marginTop: 8 }}>

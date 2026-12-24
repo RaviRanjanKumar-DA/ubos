@@ -1,5 +1,5 @@
 import { BadRequestException } from '../../http/exceptions';
-import { availableQty, isLowStock, resolvePermissions, type DataScope, type RoleAssignment, type StockMoveKind } from '@ubos/shared';
+import { availableQty, isLowStock, resolvePermissions, type DataScope, type RoleAssignment, type StockMoveKind, type PermissionKey } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { auth, tenantId } from '../../common/context';
 import { notify } from '../../common/notify';
@@ -48,14 +48,14 @@ async function lowStockAlert(tx: Tx, workspaceId: string, packageId: string, loc
   await notify(tx, await managersOf(tx, workspaceId), { type: 'low_stock', title: `Low stock: ${p.name}`, body: `${availableQty(after)} available at ${loc?.name ?? 'a location'} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
 }
 
-/** Active people who may manage stock in a business line (their roles resolved for that business line). */
-export async function managersOf(tx: Tx, workspaceId: string) {
+/** Active people who may manage stock (or have another permission) in a business line, their roles resolved for it. null = the whole organization. */
+export async function managersOf(tx: Tx, workspaceId: string | null, perm: PermissionKey = 'inventory.manage') {
   const users = await tx.user.findMany({
     where: { isActive: true }, take: 5000,
     select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } },
   });
   return users.filter((u) => {
     const a: RoleAssignment[] = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope as DataScope, isDeny: p.isDeny })) }));
-    return !!resolvePermissions(a, { workspaceId })['inventory.manage'];
+    return !!resolvePermissions(a, { workspaceId })[perm];
   }).map((u) => u.id);
 }

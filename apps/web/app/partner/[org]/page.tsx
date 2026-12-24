@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { inr } from '@/lib/money';
 import { partnerApi, PartnerError, partnerToken } from '@/lib/partner';
+import { ShareLinks, type Sharing } from '@/components/partners/ShareLinks';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 
 interface Me { organization: string; name: string; code: string; kind: string; contactName: string | null; email: string | null; commissionPct: number; commissionFlatPaise: number; workspaces: { id: string; name: string }[]; leads: number; commission: { pendingPaise: number; approvedPaise: number; paidPaise: number } }
@@ -107,7 +108,10 @@ function SignIn({ org, onDone }: { org: string; onDone: () => void }) {
 }
 
 function Home({ org, me, reload }: { org: string; me: Me; reload: () => void }) {
-  const [tab, setTab] = useState<'leads' | 'commissions'>('leads');
+  const [tab, setTab] = useState<'leads' | 'commissions' | 'links'>('leads');
+  const [sharing, setSharing] = useState<Sharing | null>(null);
+  const loadSharing = useCallback(() => partnerApi<Sharing>(org, '/sharing').then(setSharing).catch(() => setSharing(null)), [org]);
+  useEffect(() => { loadSharing(); }, [loadSharing]);
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [comms, setComms] = useState<Commission[] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -130,10 +134,11 @@ function Home({ org, me, reload }: { org: string; me: Me; reload: () => void }) 
         <div className="chips">
           <button className={`chip ${tab === 'leads' ? 'on' : ''}`} onClick={() => setTab('leads')}>My leads</button>
           <button className={`chip ${tab === 'commissions' ? 'on' : ''}`} onClick={() => setTab('commissions')}>Commissions</button>
+          {sharing?.on && <button className={`chip ${tab === 'links' ? 'on' : ''}`} onClick={() => setTab('links')}>My links</button>}
         </div>
         <button className="btn" onClick={() => setAdding(true)} disabled={!me.workspaces.length}>+ Register a lead</button>
       </div>
-      {tab === 'leads' ? (
+      {tab === 'links' && sharing?.on ? <div className="portal-card"><ShareLinks sharing={sharing} onPayTo={(payTo) => partnerApi(org, '/pay-to', { method: 'PUT', body: { payTo } }).then(loadSharing)} /></div> : tab === 'leads' ? (
         !leads ? <div className="portal-card muted">Loading…</div> : !leads.length ? <div className="portal-card muted">No leads yet. Register your first one.</div> : (
           <div className="portal-card table-wrap">
             <table className="table">

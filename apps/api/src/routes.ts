@@ -39,6 +39,7 @@ import { DashboardRoutes } from './modules/dashboard.controller';
 import { DataToolsRoutes } from './modules/data-tools.controller';
 import { DealsRoutes } from './modules/deals.controller';
 import { DeveloperRoutes } from './modules/developer.controller';
+import { CertificatesRoutes, PublicCertificatesRoutes } from './modules/certificates/certificates.controller';
 import { EventsRoutes, PublicEventsRoutes } from './modules/events/events.controller';
 import { VideoStreamRoutes, VideosRoutes } from './modules/events/videos.controller';
 import { FieldRoutes } from './modules/field/field.controller';
@@ -81,6 +82,7 @@ import { OrgRoutes } from './modules/org.controller';
 import { AccessRoutes } from './modules/packages/access';
 import { GalleryRoutes, PublicGalleryRoutes } from './modules/packages/gallery';
 import { PartnerPortalRoutes } from './modules/partners/partner-portal.controller';
+import { AffiliatesRoutes, PublicAffiliateRoutes } from './modules/partners/affiliates.controller';
 import { PartnersRoutes } from './modules/partners/partners.controller';
 import { PortalAdminRoutes } from './modules/portal/portal-admin.controller';
 import { PortalRoutes } from './modules/portal/portal.controller';
@@ -194,8 +196,10 @@ export const expressRoutes = [
   PublicLandingRoutes,
   EventsRoutes,
   PublicEventsRoutes,
+  PublicCertificatesRoutes,
   FieldRoutes,
   VideosRoutes,
+  CertificatesRoutes,
   VideoStreamRoutes,
   ContractsRoutes,
   SigningRoutes,
@@ -214,6 +218,8 @@ export const expressRoutes = [
   LanguageRoutes,
   PartnersRoutes,
   PartnerPortalRoutes,
+  AffiliatesRoutes,
+  PublicAffiliateRoutes,
   WebsiteTrackingRoutes,
   PublicTrackingRoutes,
   CurrencyRoutes,
