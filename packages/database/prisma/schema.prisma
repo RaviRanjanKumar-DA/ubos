@@ -710,6 +710,7 @@ model Package {
   trackStock      Boolean           @default(false) // stock is counted per location (6.11)
   reorderLevel    Int? // alert when what can be promised falls to this
   priceItems      PriceListItem[]
+  batches         Batch[]
 }
 
 // A price list of a business line (e.g. "Standard", "Festive offer"); prices fall back to the product MRP.
@@ -5869,4 +5870,158 @@ model AssessmentFile {
   createdAt  DateTime          @default(now())
 
   @@index([attemptId])
+}
+
+/// 8.13: a class group of one course product: timetable, teacher and fee.
+model Batch {
+  id             String         @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  packageId      String
+  package        Package        @relation(fields: [packageId], references: [id])
+  name           String
+  teacherId      String?
+  days           Int[]          @default([]) // 0 = Sunday
+  startTime      String? // HH:MM, IST
+  endTime        String?
+  room           String?
+  startsOn       DateTime       @db.Date
+  endsOn         DateTime?      @db.Date
+  capacity       Int?
+  feeKind        String         @default("none") // none | monthly | once
+  feePaise       Int            @default(0) // before GST
+  feeDay         Int            @default(5) // day of the month a monthly fee is due
+  autoBill       Boolean        @default(false)
+  autoBillById   String? // bills are made with this person's permissions
+  autoBillNote   String? // why the last automatic run left someone out
+  isArchived     Boolean        @default(false)
+  createdById    String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  students       BatchStudent[]
+  classes        BatchClass[]
+  parentMessages ParentMessage[]
+
+  @@index([tenantId, workspaceId, isArchived])
+  @@index([tenantId, autoBill])
+}
+
+model BatchStudent {
+  id         String           @id @default(uuid())
+  tenantId   String
+  batchId    String
+  batch      Batch            @relation(fields: [batchId], references: [id])
+  customerId String
+  leadId     String // the lead their fee bills hang on
+  rollNo     Int
+  joinedOn   DateTime         @db.Date
+  leftOn     DateTime?        @db.Date
+  feePaise   Int? // their own fee; empty = the batch's
+  createdAt  DateTime         @default(now())
+  marks      BatchMark[]
+  fees       BatchFee[]
+  messages   ParentMessage[]
+
+  @@unique([batchId, customerId])
+  @@unique([batchId, rollNo])
+  @@index([tenantId, customerId])
+}
+
+/// Who to tell about a student. One per customer, used by all their batches.
+model StudentParent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  customerId  String   @unique
+  name        String
+  relation    String?
+  mobile      String?
+  email       String?
+  canMessage  Boolean  @default(true)
+  agreedAt    DateTime // staff confirmed the parent agreed to get messages
+  agreedById  String
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, mobile])
+}
+
+model BatchClass {
+  id        String      @id @default(uuid())
+  tenantId  String
+  batchId   String
+  batch     Batch       @relation(fields: [batchId], references: [id])
+  date      DateTime    @db.Date
+  held      Boolean     @default(true)
+  note      String?
+  takenById String
+  updatedAt DateTime    @updatedAt
+  marks     BatchMark[]
+
+  @@unique([batchId, date])
+  @@index([tenantId, date])
+}
+
+model BatchMark {
+  id        String       @id @default(uuid())
+  tenantId  String
+  classId   String
+  class     BatchClass   @relation(fields: [classId], references: [id])
+  studentId String
+  student   BatchStudent @relation(fields: [studentId], references: [id])
+  mark      String // present | late | absent | leave
+
+  @@unique([classId, studentId])
+  @@index([tenantId, studentId])
+}
+
+/// Which invoice bills which month. The money itself lives on the invoice.
+model BatchFee {
+  id        String       @id @default(uuid())
+  tenantId  String
+  studentId String
+  student   BatchStudent @relation(fields: [studentId], references: [id])
+  period    String // YYYY-MM | once
+  invoiceId String       @unique
+  createdAt DateTime     @default(now())
+
+  @@unique([studentId, period])
+  @@index([tenantId, period])
+}
+
+/// How parents of a business line are told, per occasion.
+model BatchSetting {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String   @unique
+  occasions   Json     @default("{}")
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model ParentMessage {
+  id          String       @id @default(uuid())
+  tenantId    String
+  batchId     String
+  batch       Batch        @relation(fields: [batchId], references: [id])
+  studentId   String
+  student     BatchStudent @relation(fields: [studentId], references: [id])
+  occasion    String // absent | fee | notice
+  channel     String // email | sms | whatsapp
+  to          String
+  subject     String?
+  body        String
+  templateId  String?
+  params      String[]     @default([])
+  key         String // the same thing is never told twice
+  status      String       @default("queued") // queued | sent | failed
+  error       String?
+  sendAfter   DateTime     @default(now())
+  sentAt      DateTime?
+  createdById String?
+  createdAt   DateTime     @default(now())
+
+  @@unique([tenantId, key])
+  @@index([tenantId, status, sendAfter])
+  @@index([tenantId, batchId, createdAt])
+  @@index([tenantId, studentId])
 }

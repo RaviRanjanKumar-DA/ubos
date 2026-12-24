@@ -40,6 +40,7 @@ import { DataToolsRoutes } from './modules/data-tools.controller';
 import { DealsRoutes } from './modules/deals.controller';
 import { DeveloperRoutes } from './modules/developer.controller';
 import { CertificatesRoutes, PublicCertificatesRoutes } from './modules/certificates/certificates.controller';
+import { BatchesRoutes } from './modules/batches/batches.controller';
 import { EventsRoutes, PublicEventsRoutes } from './modules/events/events.controller';
 import { CoursesRoutes } from './modules/courses/courses.controller';
 import { AssessmentsRoutes } from './modules/assessments/assessments.controller';
@@ -211,6 +212,7 @@ export const expressRoutes = [
   VideosRoutes,
   CoursesRoutes,
   AssessmentsRoutes,
+  BatchesRoutes,
   CertificatesRoutes,
   VideoStreamRoutes,
   ContractsRoutes,

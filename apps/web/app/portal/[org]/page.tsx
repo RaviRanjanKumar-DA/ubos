@@ -9,6 +9,7 @@ import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
 import { PortalPoints } from '@/components/portal/PortalPoints';
 import { PortalAffiliate, type AffiliateState } from '@/components/portal/PortalAffiliate';
+import { PortalBatches } from '@/components/portal/PortalBatches';
 import { PortalCertificates } from '@/components/portal/PortalCertificates';
 import { PortalCourses, type StudentCourse } from '@/components/portal/PortalCourses';
 import { PortalTests, type StudentTest } from '@/components/portal/PortalTests';
@@ -173,9 +174,9 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tab === 'invoices' && <><PortalPoints org={org} /><Invoices org={org} onPaid={reload} /></>}
         {tab === 'receipts' && <Receipts org={org} />}
         {tab === 'tickets' && <Tickets org={org} me={me} onChange={reload} />}
-        {tab === 'access' && <><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'courses' && <PortalCourses org={org} courses={courses} reload={loadCourses} />}
         {tab === 'tests' && <PortalTests org={org} tests={tests} reload={loadTests} />}
+        {tab === 'access' && <><PortalBatches org={org} /><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'videos' && <PortalVideos org={org} />}
         {tab === 'earn' && aff && <PortalAffiliate org={org} state={aff} reload={loadAff} />}
         {tab === 'documents' && <><PortalContracts org={org} /><Docs org={org} /></>}

@@ -7,6 +7,7 @@ import { addWatch, amountInWords, courseDone, certificateNumber, GST_STATES, nex
 import { studentCourses } from '../courses/course-core';
 import { sendLessonFile } from '../courses/courses.controller';
 import * as tests from '../assessments/assessment-core';
+import { studentBatches } from '../batches/batch-core';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -489,6 +490,11 @@ export class PortalController {
     return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return fn(tx, me.customerId); });
   }
 
+  /** The student's own batches: timetable and attendance (8.13). */
+  batches(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return studentBatches(tx, me.customerId); });
+  }
+
   /** Contracts sent to this customer (signing itself happens through the emailed link). */
   contracts(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
@@ -603,6 +609,7 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.post('tries/:id/answers/:questionId/files', {}, (req) => c.addTestFile(param(req, 'org'), param(req, 'id'), param(req, 'questionId'), query(req, 'name'), req, header(req, 'authorization')));
   r.delete('tries/:id/files/:fileId', {}, (req) => c.dropTestFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), header(req, 'authorization')));
   r.get('tries/:id/files/:fileId', {}, (req, res) => c.testFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), res, header(req, 'authorization')));
+  r.get('batches', {}, (req) => c.batches(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts/:id', {}, (req) => c.contract(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('documents', {}, (req) => c.documents(param(req, 'org'), header(req, 'authorization')));

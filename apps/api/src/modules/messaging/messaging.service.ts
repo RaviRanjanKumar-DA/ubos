@@ -81,14 +81,17 @@ export class MessagingService {
   }
 
   /** A one-time sign-in code by SMS (customer portal): an SMS template with one {#var#} filled with the code. */
-  async sendCodeSms(templateId: string, to: string, code: string) {
+  sendCodeSms(templateId: string, to: string, code: string) { return this.sendSmsTo(templateId, to, [code]); }
+
+  /** An SMS template to a number that is not a lead's: sign-in codes, parents of a student. */
+  async sendSmsTo(templateId: string, to: string, params: string[]) {
     const { t, cfg } = await this.db.tenant(async (tx) => {
       const t = await tx.messageTemplate.findFirst({ where: { id: templateId, isArchived: false, channel: 'sms' } });
       const conn = await tx.integrationConnection.findFirst({ where: { key: 'sms_dlt', workspaceId: null, status: 'active' } });
-      if (!t || !conn) throw new BadRequestException({ code: 'SMS_OFF', message: 'SMS codes are not set up' });
+      if (!t || !conn) throw new BadRequestException({ code: 'SMS_OFF', message: 'SMS is not set up' });
       return { t, cfg: readConfig(conn.configEncrypted) };
     });
-    return this.sms(cfg, t, to.replace(/\D/g, ''), fill('sms', t.body, [code]), [code]);
+    return this.sms(cfg, t, to.replace(/\D/g, ''), fill('sms', t.body, params), params);
   }
 
   private async email(tenantId: string, customerId: string, to: string, subject: string, body: string) {

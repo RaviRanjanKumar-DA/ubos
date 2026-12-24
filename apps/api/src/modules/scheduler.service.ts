@@ -1,6 +1,7 @@
 import { CollectionsReminders } from './finance/collections';
 import { AccessReminders } from './packages/access';
 import { CourseReminders } from './courses/course-reminders';
+import { BatchRunner } from './batches/batch-core';
 import { EventReminders } from './events/events.controller';
 import { closeOverdueDuties } from './field/field.controller';
 import { HrReminders } from './hr/hr.controller';
@@ -49,7 +50,7 @@ export class SchedulerService {
   private running = false;
 
   private lastPurge = 0;
-  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService, private business: BusinessReminders, private domains: SiteDomains, private courses: CourseReminders) {}
+  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService, private business: BusinessReminders, private domains: SiteDomains, private courses: CourseReminders, private batches: BatchRunner) {}
 
   onModuleInit() {
     if (process.env.SCHEDULER_DISABLED === 'true') return;
@@ -79,6 +80,7 @@ export class SchedulerService {
           await this.access.run(t.name, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.courses.run({ slug: t.slug, name: t.name }, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.events.run({ slug: t.slug, name: t.name }).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await this.batches.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await closeOverdueDuties(this.db).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await sendDueSurveys(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));

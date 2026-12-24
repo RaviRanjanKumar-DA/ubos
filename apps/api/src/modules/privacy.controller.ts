@@ -94,6 +94,8 @@ export class PrivacyController {
       const lessons = (await tx.lessonProgress.findMany({ where: { customerId: c.id }, select: { firstAt: true, doneAt: true, lesson: { select: { title: true } } } })).map((l) => ({ lesson: l.lesson.title, openedAt: l.firstAt, finishedAt: l.doneAt }));
       const videos = (await tx.videoView.findMany({ where: { customerId: c.id }, select: { firstAt: true, percent: true, completedAt: true, video: { select: { title: true } } } })).map((v) => ({ video: v.video.title, openedAt: v.firstAt, percent: v.percent, finishedAt: v.completedAt }));
       const tests = (await tx.assessmentAttempt.findMany({ where: { customerId: c.id }, select: { startedAt: true, submittedAt: true, score: true, maxScore: true, passed: true, remark: true, questions: true, answers: true, assessment: { select: { title: true } }, files: { select: { name: true } } } })).map(({ assessment, questions, answers, files, ...t }) => ({ test: assessment.title, ...t, answers: (questions as { id: string; text: string }[]).map((q) => ({ question: q.text, answer: (answers as Record<string, unknown>)[q.id] ?? null })), files: files.map((f) => f.name) }));
+      const batches = (await tx.batchStudent.findMany({ where: { customerId: c.id }, select: { rollNo: true, joinedOn: true, leftOn: true, batch: { select: { name: true } }, marks: { select: { mark: true, class: { select: { date: true } } } } } })).map(({ batch, marks, ...b }) => ({ batch: batch.name, ...b, attendance: marks.map((m) => ({ date: m.class.date, mark: m.mark })) }));
+      const parent = await tx.studentParent.findUnique({ where: { customerId: c.id }, select: { name: true, relation: true, mobile: true, email: true, canMessage: true, agreedAt: true } });
       const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: 'answered' }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
       const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
       const s = await privacySettings(tx);
@@ -103,7 +105,7 @@ export class PrivacyController {
         customer: { code: c.code, name: c.name, mobile: c.mobile, alternateMobiles: c.alternateMobiles, email: c.email, alternateEmails: c.alternateEmails, city: c.city, gstin: c.gstin, billingAddress: c.billingAddress, pan: c.panEncrypted ? decrypt(c.panEncrypted) : null, customFields: c.customFields, createdAt: c.createdAt },
         leads: leads.map((l) => ({ createdAt: l.createdAt, source: l.source, customFields: l.customFields, activities: l.activities, followUps: l.followUps })),
         conversations: convs.map((cv) => ({ channel: cv.channel, startedAt: cv.createdAt, messages: messages.filter((m) => m.conversationId === cv.id).map(({ conversationId, ...m }) => m) })),
-        calls, invoices, payments, tickets, bookings, packages, access, consents, loyaltyPoints, affiliate, certificates, lessons, videos, tests, surveyAnswers,
+        calls, invoices, payments, tickets, bookings, packages, access, consents, loyaltyPoints, affiliate, certificates, lessons, videos, tests, batches, parent, surveyAnswers,
       }, null, 2);
     });
   }
@@ -176,6 +178,10 @@ export class PrivacyController {
       const handedIn = await tx.assessmentFile.findMany({ where: { attemptId: { in: papers } }, select: { key: true } });
       await tx.assessmentFile.deleteMany({ where: { attemptId: { in: papers } } });
       await tx.assessmentAttempt.updateMany({ where: { id: { in: papers } }, data: { answers: {}, remark: null } });
+      // The parent's contact and what was written to them go; attendance stays as numbers without a name.
+      await tx.studentParent.deleteMany({ where: { customerId: c.id } });
+      await tx.parentMessage.deleteMany({ where: { student: { customerId: c.id } } });
+      await tx.batchStudent.updateMany({ where: { customerId: c.id, leftOn: null }, data: { leftOn: new Date(new Date().toISOString().slice(0, 10)) } });
       await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
       await tx.loyaltyEntry.updateMany({ where: { customerId: c.id, kind: 'adjust' }, data: { note: ERASED } });
       if (input.requestId) await tx.dataRequest.updateMany({ where: { id: input.requestId, status: 'open' }, data: { status: 'done', outcome: 'Personal data erased', handledById: auth().userId, completedAt: new Date(), customerId: c.id } });
