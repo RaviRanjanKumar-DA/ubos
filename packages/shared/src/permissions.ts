@@ -18,7 +18,7 @@ export const PERMISSIONS = {
   'ai.manage': 'AI assistant settings (the organization’s Claude key, model, monthly limit)',
   'ai.agent.manage': 'Set up AI agents (goal, tools, limits) and the AI voice calling account',
   'ai.agent.use': 'Start AI agents on leads and approve or reject what they want to do',
-  'events.manage': 'Workshops and events (registration pages, paid tickets, reminders) and class videos of courses',
+  'events.manage': 'Workshops and events (registration pages, paid tickets, reminders), class videos of courses and certificates',
   'events.checkin': 'See event registrations and check people in at the door',
   'field.work': 'Field visits: go on duty, check in and out at customers, nearby customers, own beat plan. Wider scopes also see the team’s visits, routes and field report',
   'field.manage': 'Create and assign beat plans and set customer locations on the map',
