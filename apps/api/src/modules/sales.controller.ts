@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { auth, ctx, tenantId } from '../common/context';
-import { parse } from '../common/errors';
+import { parse, parsePatch } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { activity, applyStageChange } from '../common/lead-ops';
 import { notify } from '../common/notify';
@@ -91,7 +91,7 @@ export class SalesController {
   }
 
   updateProduct(id: string, body: unknown) {
-    const input = parse(ProductPatch, body);
+    const input = parsePatch(ProductPatch, body);
     return this.db.tenant(async (tx) => {
       const p = await tx.package.findUnique({ where: { id } });
       if (!p) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found' });
@@ -136,7 +136,7 @@ export class SalesController {
   }
 
   updatePriceList(id: string, body: unknown) {
-    const input = parse(PriceListPatch, body);
+    const input = parsePatch(PriceListPatch, body);
     return this.db.tenant(async (tx) => {
       const pl = await tx.priceList.findUnique({ where: { id }, include: { items: true } });
       if (!pl) throw new NotFoundException({ code: 'PRICE_LIST_NOT_FOUND', message: 'Price list not found' });
@@ -180,7 +180,7 @@ export class SalesController {
   }
 
   updateBundle(id: string, body: unknown) {
-    const input = parse(BundlePatch, body);
+    const input = parsePatch(BundlePatch, body);
     return this.db.tenant(async (tx) => {
       const b = await tx.bundle.findUnique({ where: { id } });
       if (!b) throw new NotFoundException({ code: 'BUNDLE_NOT_FOUND', message: 'Bundle not found' });

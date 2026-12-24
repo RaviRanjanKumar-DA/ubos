@@ -6,6 +6,7 @@ import { LedgerLink } from '@/components/finance/LedgerLink';
 import { AccessPanel } from '@/components/access/AccessPanel';
 import { askConfirm } from '@/components/Dialogs';
 import { CustomerTickets } from '@/components/support/CustomerTickets';
+import { AskRating } from '@/components/surveys/AskRating';
 import { PrivacyPanel } from '@/components/privacy/PrivacyPanel';
 import { PortalPanel } from '@/components/portal/PortalPanel';
 import { useShell } from '@/components/AppShell';
@@ -165,6 +166,7 @@ export default function Customer360Page() {
       <CustomerPoints customerId={c.id} />
       <AccessPanel customerId={c.id} mobile={c.mobile} name={c.name} />
       <CustomerTickets customerId={c.id} customerName={c.name} />
+      <AskRating customerId={c.id} />
       <PortalPanel customerId={c.id} />
       {can('custom.record.view') && <RelatedRecords kind="customer" id={c.id} />}
       <PrivacyPanel customerId={c.id} code={c.code} orgWide={orgWide} onErased={load} />

@@ -7,7 +7,7 @@ import { keyedHash } from '../../auth/crypto';
 import { asJson, cleanLandingVariants, cryptoRand, LandingAb, landingVariants, stableJson } from './ab';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { asTenantWith, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { controller, param, query } from '../../http/router';
@@ -96,7 +96,7 @@ export class LandingPagesController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(Page.partial(), body);
+    const input = parsePatch(Page.partial(), body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, id);
       const data: Prisma.LandingPageUpdateInput = { title: input.title, brandColor: input.brandColor, seoTitle: input.seoTitle, seoDescription: input.seoDescription, isPublished: input.isPublished };

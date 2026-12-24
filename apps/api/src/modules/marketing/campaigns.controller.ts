@@ -4,7 +4,7 @@ import { bestHour, EMAIL_BLOCK_TYPES, istHour, MERGE_TAGS, nextAtHour, renderEma
 import { Prisma, type Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { listWhere } from '../../common/lead-filter';
 import { randomToken } from '../../auth/crypto';
@@ -110,7 +110,7 @@ export class EmailCampaignsController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(Base.partial(), body);
+    const input = parsePatch(Base.partial(), body);
     return this.db.tenant(async (tx) => {
       const c = await this.find(tx, id);
       if (c.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'Only a draft can be changed (duplicate it to send again)' });

@@ -1,18 +1,20 @@
 import { fileURLToPath } from 'node:url';
 import { contentSecurityPolicy, cspReportUri } from '../../packages/ui/csp.mjs';
+import { TAG_CSP, TAG_PAGES, gtmId } from '../../packages/ui/google-tag.mjs';
 
 /** @type {import('next').NextConfig} */
 const prod = process.env.NODE_ENV === 'production';
 
 // Full Content-Security-Policy (packages/ui/csp.mjs) on production builds; `next dev` needs eval and its own socket.
 // The API address is fixed at build time (NEXT_PUBLIC_API_URL), like the rest of the NEXT_PUBLIC_* settings.
-const csp = (frameAncestors) => contentSecurityPolicy({
+const csp = (frameAncestors, extraSources) => contentSecurityPolicy({
   apiUrl: process.env.NEXT_PUBLIC_API_URL,
   extraOrigins: [process.env.NEXT_PUBLIC_SITE_TRACKING_URL],
   frameAncestors,
+  extraSources,
   reportUri: cspReportUri(process.env.NEXT_PUBLIC_API_URL),
 });
-const policy = (frameAncestors) => (prod && process.env.CSP !== 'off' ? csp(frameAncestors) : `frame-ancestors ${frameAncestors}`);
+const policy = (frameAncestors, extraSources) => (prod && process.env.CSP !== 'off' ? csp(frameAncestors, extraSources) : `frame-ancestors ${frameAncestors}`);
 
 // Applied to every route. Does not restrict framing (public forms must stay embeddable) — framing is handled below.
 const baseline = [
@@ -28,6 +30,8 @@ const baseline = [
 const noFraming = [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Content-Security-Policy', value: policy("'none'") }];
 // Public marketing and sign-up pages: allow only same-origin framing. Public forms (/f, /e, /lp, /sign, /portal, /b, /g, /chat) are intentionally left embeddable.
 const sameOrigin = [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: policy("'self'") }];
+// Marketing pages with Google Tag Manager (NEXT_PUBLIC_GTM_ID): the same, plus Google's addresses. No other page allows them.
+const tagged = gtmId(process.env.NEXT_PUBLIC_GTM_ID) ? [{ key: 'Content-Security-Policy', value: policy("'self'", TAG_CSP) }] : null;
 
 const nextConfig = {
   // NEXT_OUTPUT=standalone: self-contained server for hosts without npm install (cPanel Node.js App, see docs/DEPLOY_CPANEL.md).
@@ -56,6 +60,7 @@ const nextConfig = {
       { source: '/downloads/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600' }] },
       ...['/app/:path*', '/login', '/oauth/:path*', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
       ...['/', '/pricing', '/features', '/features/:path*', '/industries', '/industries/:path*', '/legal/:path*', '/signup'].map((source) => ({ source, headers: sameOrigin })),
+      ...(tagged ? TAG_PAGES.map((source) => ({ source, headers: tagged })) : []),
     ];
   },
 };

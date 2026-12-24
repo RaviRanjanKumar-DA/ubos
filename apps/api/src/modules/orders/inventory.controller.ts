@@ -4,7 +4,7 @@ import { availableQty, isLowStock, toCsv } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { changeStock } from './stock';
 import { controller, param, query } from '../../http/router';
 
@@ -60,7 +60,7 @@ export class InventoryController {
   }
 
   editLocation(locationId: string, body: unknown) {
-    const input = parse(Location.partial(), body);
+    const input = parsePatch(Location.partial(), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const l = id.safeParse(locationId).success ? await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId: ws } }) : null;
