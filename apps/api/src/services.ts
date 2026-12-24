@@ -1,5 +1,6 @@
 import { LotReminders } from './modules/orders/lot-reminders';
 import { ShipmentTracker } from './modules/orders/shipment-tracker';
+import { WhatsAppShopService } from './modules/whatsapp-shop/shop.service';
 import { TaxDocReminders } from './modules/tax-docs/tax-doc-reminders';
 import { PurchaseReminders } from './modules/purchases/purchase-reminders';
 import type { Container } from './http/container';
@@ -59,7 +60,7 @@ export function registerServices(c: Container): void {
   c.provide(WebhookDispatcher, (get) => new WebhookDispatcher(get(DbService)));
   c.provide(RecordingCopier, (get) => new RecordingCopier(get(DbService)));
   c.provide(SandboxSweeper, (get) => new SandboxSweeper(get(DbService)));
-  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders), get(SiteDomains), get(CourseReminders), get(BatchRunner), get(MembershipRunner), get(PurchaseReminders), get(TaxDocReminders), get(LotReminders), get(ShipmentTracker)));
+  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders), get(SiteDomains), get(CourseReminders), get(BatchRunner), get(MembershipRunner), get(PurchaseReminders), get(TaxDocReminders), get(LotReminders), get(ShipmentTracker), get(WhatsAppShopService)));
   c.provide(BillingLifecycle, (get) => new BillingLifecycle(get(DbService), get(Mailer)));
   c.provide(PlatformGuard, (get) => new PlatformGuard(get(SessionService), get(DbService)));
   c.provide(UpdateChecker, () => new UpdateChecker());
@@ -78,6 +79,7 @@ export function registerServices(c: Container): void {
   c.provide(MailService, (get) => new MailService(get(DbService)));
   c.provide(CustomService, (get) => new CustomService(get(DbService)));
   c.provide(EventReminders, (get) => new EventReminders(get(DbService), get(Mailer)));
+  c.provide(WhatsAppShopService, (get) => new WhatsAppShopService(get(DbService), get(WhatsAppService)));
   c.provide(ShipmentTracker, (get) => new ShipmentTracker(get(DbService)));
   c.provide(LotReminders, (get) => new LotReminders(get(DbService)));
   c.provide(TaxDocReminders, (get) => new TaxDocReminders(get(DbService)));

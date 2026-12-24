@@ -171,6 +171,7 @@ export class PrivacyController {
       await tx.followUp.updateMany({ where: { leadId: { in: leadIds }, note: { not: null } }, data: { note: null } });
       await tx.task.updateMany({ where: { leadId: { in: leadIds }, notes: { not: null } }, data: { notes: null } });
       await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null } });
+      await tx.whatsAppOrder.updateMany({ where: { conversationId: { in: convIds } }, data: { note: null } });
       for (const cv of convIds) await tx.conversation.update({ where: { id: cv }, data: { waId: `erased-${cv}` } });
       await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: 'deleted' } });
       await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });

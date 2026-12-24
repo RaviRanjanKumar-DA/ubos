@@ -90,6 +90,8 @@ import { McpOAuthRoutes, OAuthConsentRoutes } from './modules/mcp/oauth.controll
 import { MessagingRoutes, UnsubscribeRoutes } from './modules/messaging/messaging.controller';
 import { NotificationsSettingsRoutes } from './modules/notifications-settings.controller';
 import { ShipmentsRoutes } from './modules/orders/shipments.controller';
+import { CatalogueFeedRoutes } from './modules/whatsapp-shop/catalogue-feed';
+import { WhatsAppShopRoutes } from './modules/whatsapp-shop/shop.controller';
 import { LotsRoutes } from './modules/orders/lots.controller';
 import { InventoryRoutes } from './modules/orders/inventory.controller';
 import { OrdersRoutes } from './modules/orders/orders.controller';
@@ -282,6 +284,8 @@ export const expressRoutes = [
   InventoryRoutes,
   LotsRoutes,
   ShipmentsRoutes,
+  WhatsAppShopRoutes,
+  CatalogueFeedRoutes,
   ProjectsRoutes,
   PayrollRoutes,
   MyPayslipsRoutes,

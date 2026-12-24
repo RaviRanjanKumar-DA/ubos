@@ -72,6 +72,7 @@ export const NAV: NavGroup[] = [
     ...section('Messages', [
       { href: '/app/outreach', label: 'SMS & Email', icon: 'mail', perm: 'crm.message.send' },
       { href: '/app/inbox', label: 'Inbox', icon: 'forum', perm: 'crm.whatsapp.chat', feature: 'module.whatsapp' },
+      { href: '/app/whatsapp-shop', label: 'WhatsApp shop', icon: 'share', perm: 'crm.whatsapp.chat', feature: 'svc.whatsapp_shop' },
       { href: '/app/chatbot', label: 'Chatbot & web chat', icon: 'ai', perm: 'crm.chatbot.manage', feature: 'module.whatsapp' },
     ]),
   ] },

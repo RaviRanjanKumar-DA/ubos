@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useLive } from '@/lib/live';
+import { ChatShop } from '@/components/whatsapp-shop/ChatShop';
 
 export interface Template { id: string; name: string; language: string; category: string; body: string; variables: string[] }
 interface Msg { id: string; options?: string[]; direction: string; type: string; body: string | null; templateName: string | null; status: string; error: string | null; at: string; by: string | null }
@@ -51,6 +52,7 @@ export function ChatThread({ id, workspace, onChange }: { id: string; workspace?
         <div ref={end} />
       </div>
       {err && <div className="error" style={{ marginBottom: 6 }}>{err}</div>}
+      {(!t.channel || t.channel === 'whatsapp') && <ChatShop key={id} id={id} open={t.windowOpen && !t.optedOut} tick={t.messages.length} onChange={() => { void load(); onChange?.(); }} />}
       {t.windowOpen ? (
         <>
           {t.replyMode === 'human_agent' && <div className="notice small" style={{ marginBottom: 6 }}>More than 24 hours since the customer’s last message: replies now go with Meta’s “human agent” tag (allowed for 7 days). Answer personally — no offers.</div>}

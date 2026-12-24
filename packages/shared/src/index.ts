@@ -90,3 +90,4 @@ export * from './gst-returns';
 export * from './tax-docs';
 export * from './lots';
 export * from './courier';
+export * from './whatsapp-shop';
