@@ -41,21 +41,21 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
                 </div>
               </div>
             </div>
-            <Link href="/login" className="s-nav-link">Login</Link>
+            <a href="/login" className="s-nav-link">Login</a>
             <a href={DEMO_URL} className="s-btn">Request a demo</a>
           </nav>
         </div>
       </header>
       <main>{children}</main>
       <section className="s-try">
-        <div className="s-try-card"><h2>Try it now!</h2><a href={DEMO_URL} className="s-btn">Request a demo</a><Link href="/signup" className="s-btn ghost">Start a free trial</Link></div>
+        <div className="s-try-card"><h2>Try it now!</h2><a href={DEMO_URL} className="s-btn">Request a demo</a><a href="/signup" className="s-btn ghost">Start a free trial</a></div>
       </section>
       <footer className="s-foot">
         <div className="s-wrap s-foot-grid">
           <div><h3>UBOS</h3><p>One system for leads, calls, WhatsApp, sales, field teams, HR and reports.</p><a href={DEMO_URL} className="s-btn">Request a demo</a></div>
           <div><h3>Features</h3>{top.slice(0, 8).map((f) => <Link key={f.id} href={`/features#${f.id}`}>{f.title}</Link>)}</div>
           <div><h3>Industries</h3>{INDUSTRIES.filter((i) => !i.more).map((i) => <Link key={i.slug} href={`/industries/${i.slug}`}>{i.name}</Link>)}<Link href="/industries">All industries →</Link></div>
-          <div><h3>Resources</h3><Link href="/pricing">Pricing</Link><Link href="/features">All features</Link><Link href="/signup">Start a free trial</Link><Link href="/login">Login</Link></div>
+          <div><h3>Resources</h3><Link href="/pricing">Pricing</Link><Link href="/features">All features</Link><a href="/signup">Start a free trial</a><a href="/login">Login</a></div>
           <div><h3>Legal</h3><Link href="/legal/terms">Terms of Service</Link><Link href="/legal/privacy">Privacy Policy</Link><Link href="/legal/disclaimer">Disclaimer</Link><Link href="/legal/refunds">Refund and Cancellation</Link></div>
         </div>
         <div className="s-wrap s-copy">© {new Date().getFullYear()} UBOS. All rights reserved.</div>
