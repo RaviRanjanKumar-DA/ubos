@@ -1,11 +1,11 @@
 {
   "version": 4,
   "routes": {
-    "/favicon.ico": {
+    "/apple-icon.png": {
       "initialHeaders": {
-        "cache-control": "public, max-age=0, must-revalidate",
-        "content-type": "image/x-icon",
-        "x-next-cache-tags": "_N_T_/layout,_N_T_/favicon.ico/layout,_N_T_/favicon.ico/route,_N_T_/favicon.ico"
+        "cache-control": "public, immutable, no-transform, max-age=31536000",
+        "content-type": "image/png",
+        "x-next-cache-tags": "_N_T_/layout,_N_T_/apple-icon.png/layout,_N_T_/apple-icon.png/route,_N_T_/apple-icon.png"
       },
       "experimentalBypassFor": [
         {
@@ -19,7 +19,7 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/favicon.ico",
+      "srcRoute": "/apple-icon.png",
       "dataRoute": null,
       "allowHeader": [
         "host",
@@ -46,6 +46,35 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/_not-found",
       "dataRoute": "/_not-found.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/manifest.webmanifest": {
+      "initialHeaders": {
+        "cache-control": "public, max-age=0, must-revalidate",
+        "content-type": "application/manifest+json",
+        "x-next-cache-tags": "_N_T_/layout,_N_T_/manifest.webmanifest/layout,_N_T_/manifest.webmanifest/route,_N_T_/manifest.webmanifest"
+      },
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/manifest.webmanifest",
+      "dataRoute": null,
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -103,35 +132,6 @@
       ],
       "initialRevalidateSeconds": false,
       "srcRoute": "/icon.svg",
-      "dataRoute": null,
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/manifest.webmanifest": {
-      "initialHeaders": {
-        "cache-control": "public, max-age=0, must-revalidate",
-        "content-type": "application/manifest+json",
-        "x-next-cache-tags": "_N_T_/layout,_N_T_/manifest.webmanifest/layout,_N_T_/manifest.webmanifest/route,_N_T_/manifest.webmanifest"
-      },
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/manifest.webmanifest",
       "dataRoute": null,
       "allowHeader": [
         "host",
@@ -215,174 +215,6 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/features",
       "dataRoute": "/features.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/industries": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/industries",
-      "dataRoute": "/industries.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/legal/disclaimer": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/legal/[doc]",
-      "dataRoute": "/legal/disclaimer.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/legal/privacy": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/legal/[doc]",
-      "dataRoute": "/legal/privacy.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/legal/refunds": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/legal/[doc]",
-      "dataRoute": "/legal/refunds.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/legal/terms": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/legal/[doc]",
-      "dataRoute": "/legal/terms.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/",
-      "dataRoute": "/index.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/buy": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/buy",
-      "dataRoute": "/buy.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -800,6 +632,174 @@
         "x-next-revalidate-tag-token"
       ]
     },
+    "/industries": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/industries",
+      "dataRoute": "/industries.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/legal/disclaimer": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/legal/[doc]",
+      "dataRoute": "/legal/disclaimer.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/legal/privacy": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/legal/[doc]",
+      "dataRoute": "/legal/privacy.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/legal/refunds": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/legal/[doc]",
+      "dataRoute": "/legal/refunds.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/legal/terms": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/legal/[doc]",
+      "dataRoute": "/legal/terms.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/",
+      "dataRoute": "/index.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/buy": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/buy",
+      "dataRoute": "/buy.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
     "/console": {
       "experimentalBypassFor": [
         {
@@ -872,31 +872,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/pricing": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": 300,
-      "initialExpireSeconds": 31536000,
-      "srcRoute": "/pricing",
-      "dataRoute": "/pricing.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/signup": {
       "experimentalBypassFor": [
         {
@@ -921,12 +896,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/apple-icon.png": {
-      "initialHeaders": {
-        "cache-control": "public, immutable, no-transform, max-age=31536000",
-        "content-type": "image/png",
-        "x-next-cache-tags": "_N_T_/layout,_N_T_/apple-icon.png/layout,_N_T_/apple-icon.png/route,_N_T_/apple-icon.png"
-      },
+    "/pricing": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -938,9 +908,10 @@
           "value": "multipart/form-data;.*"
         }
       ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/apple-icon.png",
-      "dataRoute": null,
+      "initialRevalidateSeconds": 300,
+      "initialExpireSeconds": 31536000,
+      "srcRoute": "/pricing",
+      "dataRoute": "/pricing.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -974,30 +945,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/accounting": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/accounting",
-      "dataRoute": "/app/accounting.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/ai-connections": {
       "experimentalBypassFor": [
         {
@@ -1022,7 +969,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/approvals": {
+    "/app/ai-agents": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1035,8 +982,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/approvals",
-      "dataRoute": "/app/approvals.rsc",
+      "srcRoute": "/app/ai-agents",
+      "dataRoute": "/app/ai-agents.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1046,7 +993,12 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/audit": {
+    "/favicon.ico": {
+      "initialHeaders": {
+        "cache-control": "public, max-age=0, must-revalidate",
+        "content-type": "image/x-icon",
+        "x-next-cache-tags": "_N_T_/layout,_N_T_/favicon.ico/layout,_N_T_/favicon.ico/route,_N_T_/favicon.ico"
+      },
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1059,8 +1011,32 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/audit",
-      "dataRoute": "/app/audit.rsc",
+      "srcRoute": "/favicon.ico",
+      "dataRoute": null,
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/accounting": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/accounting",
+      "dataRoute": "/app/accounting.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1118,7 +1094,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/booking": {
+    "/app/audit": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1131,8 +1107,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/booking",
-      "dataRoute": "/app/booking.rsc",
+      "srcRoute": "/app/audit",
+      "dataRoute": "/app/audit.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1166,30 +1142,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/calendar": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/calendar",
-      "dataRoute": "/app/calendar.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/bulk": {
       "experimentalBypassFor": [
         {
@@ -1214,7 +1166,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/ai-agents": {
+    "/app/booking": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1227,8 +1179,32 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/ai-agents",
-      "dataRoute": "/app/ai-agents.rsc",
+      "srcRoute": "/app/booking",
+      "dataRoute": "/app/booking.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/calendar": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/calendar",
+      "dataRoute": "/app/calendar.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1262,7 +1238,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/chatbot": {
+    "/app/business-setup": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1275,8 +1251,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/chatbot",
-      "dataRoute": "/app/chatbot.rsc",
+      "srcRoute": "/app/business-setup",
+      "dataRoute": "/app/business-setup.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1310,7 +1286,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/chat": {
+    "/app/chat-apps": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1323,8 +1299,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/chat",
-      "dataRoute": "/app/chat.rsc",
+      "srcRoute": "/app/chat-apps",
+      "dataRoute": "/app/chat-apps.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1358,30 +1334,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/chat-apps": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/chat-apps",
-      "dataRoute": "/app/chat-apps.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/compliance": {
       "experimentalBypassFor": [
         {
@@ -1406,30 +1358,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/contracts": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/contracts",
-      "dataRoute": "/app/contracts.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/connected": {
       "experimentalBypassFor": [
         {
@@ -1445,6 +1373,102 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/connected",
       "dataRoute": "/app/connected.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/chatbot": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/chatbot",
+      "dataRoute": "/app/chatbot.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/chat": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/chat",
+      "dataRoute": "/app/chat.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/approvals": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/approvals",
+      "dataRoute": "/app/approvals.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/contracts": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/contracts",
+      "dataRoute": "/app/contracts.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1502,30 +1526,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/developer": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/developer",
-      "dataRoute": "/app/developer.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/email-campaigns": {
       "experimentalBypassFor": [
         {
@@ -1550,7 +1550,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/dashboard": {
+    "/app/developer": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1563,32 +1563,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/dashboard",
-      "dataRoute": "/app/dashboard.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/app/events": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/events",
-      "dataRoute": "/app/events.rsc",
+      "srcRoute": "/app/developer",
+      "dataRoute": "/app/developer.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1646,6 +1622,30 @@
         "x-next-revalidate-tag-token"
       ]
     },
+    "/app/events": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/events",
+      "dataRoute": "/app/events.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
     "/app/field": {
       "experimentalBypassFor": [
         {
@@ -1670,7 +1670,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/forecast": {
+    "/app/dashboard": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1683,8 +1683,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/forecast",
-      "dataRoute": "/app/forecast.rsc",
+      "srcRoute": "/app/dashboard",
+      "dataRoute": "/app/dashboard.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1718,7 +1718,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/gallery": {
+    "/app/forecast": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1731,8 +1731,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/gallery",
-      "dataRoute": "/app/gallery.rsc",
+      "srcRoute": "/app/forecast",
+      "dataRoute": "/app/forecast.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1766,7 +1766,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/grid": {
+    "/app/gallery": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1779,8 +1779,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/grid",
-      "dataRoute": "/app/grid.rsc",
+      "srcRoute": "/app/gallery",
+      "dataRoute": "/app/gallery.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1814,7 +1814,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/inbox": {
+    "/app/grid": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -1827,8 +1827,56 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/inbox",
-      "dataRoute": "/app/inbox.rsc",
+      "srcRoute": "/app/grid",
+      "dataRoute": "/app/grid.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/integrations": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/integrations",
+      "dataRoute": "/app/integrations.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/invoices": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/invoices",
+      "dataRoute": "/app/invoices.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -1886,54 +1934,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/invoices": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/invoices",
-      "dataRoute": "/app/invoices.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/app/integrations": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/integrations",
-      "dataRoute": "/app/integrations.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/ivr": {
       "experimentalBypassFor": [
         {
@@ -1973,6 +1973,30 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/knowledge",
       "dataRoute": "/app/knowledge.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/landing-pages": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/landing-pages",
+      "dataRoute": "/app/landing-pages.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2054,30 +2078,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/landing-pages": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/landing-pages",
-      "dataRoute": "/app/landing-pages.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/lists": {
       "experimentalBypassFor": [
         {
@@ -2117,6 +2117,30 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/marketplace",
       "dataRoute": "/app/marketplace.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/me/attendance": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/me/attendance",
+      "dataRoute": "/app/me/attendance.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2246,30 +2270,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/payroll": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/payroll",
-      "dataRoute": "/app/payroll.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/partners": {
       "experimentalBypassFor": [
         {
@@ -2294,7 +2294,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/pnl": {
+    "/app/payroll": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -2307,8 +2307,32 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/pnl",
-      "dataRoute": "/app/pnl.rsc",
+      "srcRoute": "/app/payroll",
+      "dataRoute": "/app/payroll.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/inbox": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/inbox",
+      "dataRoute": "/app/inbox.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2342,7 +2366,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/privacy": {
+    "/app/pnl": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -2355,8 +2379,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/privacy",
-      "dataRoute": "/app/privacy.rsc",
+      "srcRoute": "/app/pnl",
+      "dataRoute": "/app/pnl.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2390,7 +2414,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/projects": {
+    "/app/privacy": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -2403,8 +2427,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/app/projects",
-      "dataRoute": "/app/projects.rsc",
+      "srcRoute": "/app/privacy",
+      "dataRoute": "/app/privacy.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2438,6 +2462,30 @@
         "x-next-revalidate-tag-token"
       ]
     },
+    "/app/projects": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/projects",
+      "dataRoute": "/app/projects.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
     "/app/reports": {
       "experimentalBypassFor": [
         {
@@ -2453,6 +2501,30 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/reports",
       "dataRoute": "/app/reports.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/roi": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/roi",
+      "dataRoute": "/app/roi.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2501,30 +2573,6 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/sandbox",
       "dataRoute": "/app/sandbox.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/app/roi": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/roi",
-      "dataRoute": "/app/roi.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2606,30 +2654,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/setup": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/setup",
-      "dataRoute": "/app/setup.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/tickets": {
       "experimentalBypassFor": [
         {
@@ -2678,6 +2702,30 @@
         "x-next-revalidate-tag-token"
       ]
     },
+    "/app/setup": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/setup",
+      "dataRoute": "/app/setup.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
     "/app/tracking": {
       "experimentalBypassFor": [
         {
@@ -2693,6 +2741,30 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/tracking",
       "dataRoute": "/app/tracking.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/workspaces": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/workspaces",
+      "dataRoute": "/app/workspaces.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2750,30 +2822,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/workspaces": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/workspaces",
-      "dataRoute": "/app/workspaces.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/console/login": {
       "experimentalBypassFor": [
         {
@@ -2822,30 +2870,6 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/app/me/attendance": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/me/attendance",
-      "dataRoute": "/app/me/attendance.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/app/automation/api-templates": {
       "experimentalBypassFor": [
         {
@@ -2861,6 +2885,30 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/automation/api-templates",
       "dataRoute": "/app/automation/api-templates.rsc",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
+    },
+    "/app/automation/schedules": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "initialRevalidateSeconds": false,
+      "srcRoute": "/app/automation/schedules",
+      "dataRoute": "/app/automation/schedules.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -2909,30 +2957,6 @@
       "initialRevalidateSeconds": false,
       "srcRoute": "/app/bulk/tasks",
       "dataRoute": "/app/bulk/tasks.rsc",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
-    "/app/automation/schedules": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "initialRevalidateSeconds": false,
-      "srcRoute": "/app/automation/schedules",
-      "dataRoute": "/app/automation/schedules.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -3088,31 +3112,6 @@
     }
   },
   "dynamicRoutes": {
-    "/legal/[doc]": {
-      "experimentalBypassFor": [
-        {
-          "type": "header",
-          "key": "next-action"
-        },
-        {
-          "type": "header",
-          "key": "content-type",
-          "value": "multipart/form-data;.*"
-        }
-      ],
-      "routeRegex": "^/legal/([^/]+?)(?:/)?$",
-      "dataRoute": "/legal/[doc].rsc",
-      "fallback": null,
-      "dataRouteRegex": "^/legal/([^/]+?)\\.rsc$",
-      "allowHeader": [
-        "host",
-        "x-matched-path",
-        "x-prerender-revalidate",
-        "x-prerender-revalidate-if-generated",
-        "x-next-revalidated-tags",
-        "x-next-revalidate-tag-token"
-      ]
-    },
     "/industries/[slug]": {
       "experimentalBypassFor": [
         {
@@ -3137,12 +3136,37 @@
         "x-next-revalidated-tags",
         "x-next-revalidate-tag-token"
       ]
+    },
+    "/legal/[doc]": {
+      "experimentalBypassFor": [
+        {
+          "type": "header",
+          "key": "next-action"
+        },
+        {
+          "type": "header",
+          "key": "content-type",
+          "value": "multipart/form-data;.*"
+        }
+      ],
+      "routeRegex": "^/legal/([^/]+?)(?:/)?$",
+      "dataRoute": "/legal/[doc].rsc",
+      "fallback": null,
+      "dataRouteRegex": "^/legal/([^/]+?)\\.rsc$",
+      "allowHeader": [
+        "host",
+        "x-matched-path",
+        "x-prerender-revalidate",
+        "x-prerender-revalidate-if-generated",
+        "x-next-revalidated-tags",
+        "x-next-revalidate-tag-token"
+      ]
     }
   },
   "notFoundRoutes": [],
   "preview": {
-    "previewModeId": "ffa250fcd28fa505a799bc331060ec6c",
-    "previewModeSigningKey": "dcb7ed73f3b94f1f2fa716f7b09f6fee407f2ded227c6e16710b16a2be9676e4",
-    "previewModeEncryptionKey": "f9c83a96777bfa221b98c677b9d3634e913433a69f2a2be2131cf3d306f03efc"
+    "previewModeId": "2eb106670d27ee6d0def49a82e3262ba",
+    "previewModeSigningKey": "06ae2401de7c4ef7bd27b26d379fba0f9135a779430ec4b909276dc2c0f16801",
+    "previewModeEncryptionKey": "ee197661d1536f506e9065d68a62192ceea25f18d814797ffc6d7c229e3cd7b2"
   }
 }

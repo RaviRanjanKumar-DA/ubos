@@ -2392,6 +2392,8 @@ var require_permissions = __commonJS({
       "custom.record.delete": "Delete records of custom modules",
       "partner.view": "See partners and dealers, their leads, commissions and channel sales reports",
       "partner.manage": "Add and edit partners and dealers; approve and pay their commissions",
+      "business.view": "See the start-a-business guide, the document locker and filing dates (GST, TDS, licences)",
+      "business.manage": "Change business details, add and remove business documents, tick off registrations and filings",
       "compliance.view": "See the ISO 27001 controls, policies, risks, incidents and restore drills",
       "compliance.manage": "Edit controls, publish policies, upload evidence, handle security incidents and risks"
     };
@@ -2408,6 +2410,7 @@ var require_permissions = __commonJS({
       { label: "Audit", prefix: "audit." },
       { label: "Custom modules", prefix: "custom." },
       { label: "Partners & dealers", prefix: "partner." },
+      { label: "Business setup & papers", prefix: "business." },
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
       { label: "Projects & time", prefix: "project." },
@@ -9335,6 +9338,7 @@ var require_nav = __commonJS({
         { href: "/app/journeys", label: "Journeys", icon: "trend", perm: "dashboard.view" },
         { href: "/app/goals", label: "Goals", icon: "flag", perm: "dashboard.view" },
         { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" },
+        { href: "/app/business-setup", label: "Start a business", icon: "flag", perm: "business.view" },
         { href: "/app/calendar", label: "Calendar & Tasks", icon: "calendar", perm: "crm.lead.view", feature: "module.crm" }
       ] },
       { id: "sales", title: "Leads & Sales", feature: "module.crm", items: [
@@ -9457,6 +9461,234 @@ var require_nav = __commonJS({
   }
 });
 
+// packages/shared/dist/business-setup.js
+var require_business_setup = __commonJS({
+  "packages/shared/dist/business-setup.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.BUSINESS_DOC_TYPES = exports2.dayGap = exports2.REPEATS = exports2.DUE_KINDS = exports2.STEP_STATES = exports2.GST_SCHEMES = exports2.SUPPLY_KINDS = exports2.BUSINESS_ENTITIES = void 0;
+    exports2.gstLimitLakh = gstLimitLakh;
+    exports2.gstRequired = gstRequired;
+    exports2.businessSteps = businessSteps;
+    exports2.setupProgress = setupProgress;
+    exports2.dueDates = dueDates;
+    exports2.ownDueDates = ownDueDates;
+    exports2.dueStage = dueStage;
+    exports2.expiryStage = expiryStage;
+    exports2.BUSINESS_ENTITIES = {
+      proprietorship: "Sole proprietorship (one owner)",
+      partnership: "Partnership firm",
+      llp: "LLP",
+      private_limited: "Private limited company",
+      opc: "One person company (OPC)"
+    };
+    exports2.SUPPLY_KINDS = { goods: "Goods only", services: "Services only", both: "Goods and services" };
+    exports2.GST_SCHEMES = {
+      none: "Not registered for GST",
+      monthly: "Registered, monthly returns",
+      quarterly: "Registered, quarterly returns (QRMP)",
+      composition: "Registered, composition scheme"
+    };
+    var TEN_LAKH_STATES = /* @__PURE__ */ new Set(["13", "14", "15", "16"]);
+    var NO_FORTY_LAKH = /* @__PURE__ */ new Set(["05", "11", "12", "13", "14", "15", "16", "17", "34", "36"]);
+    function gstLimitLakh(supply, stateCode) {
+      if (TEN_LAKH_STATES.has(stateCode))
+        return 10;
+      return supply === "goods" && !NO_FORTY_LAKH.has(stateCode) ? 40 : 20;
+    }
+    function gstRequired(p) {
+      if (p.turnoverLakh > gstLimitLakh(p.supply, p.stateCode))
+        return true;
+      return p.supply !== "services" && (p.interstate || p.marketplace);
+    }
+    var isCompany = (e) => e === "private_limited" || e === "opc";
+    function businessSteps(p) {
+      const out = [];
+      const add = (key, title, why, level, documents, url, vars) => {
+        out.push({ key, title, why, level, documents, url, ...vars ? { vars } : {} });
+      };
+      const company = isCompany(p.entity);
+      if (company)
+        add("incorporation", "Company incorporation (SPICe+)", "The company exists only after the Registrar issues its certificate. PAN and TAN come with it.", "must", ["PAN, photo and address proof of directors", "Digital signature (DSC)", "Registered office proof", "MoA and AoA"], "https://www.mca.gov.in");
+      if (p.entity === "llp")
+        add("incorporation", "LLP incorporation (FiLLiP)", "The LLP exists only after the Registrar issues its certificate.", "must", ["ID and address proof of partners", "Digital signature (DSC)", "Registered office proof"], "https://www.mca.gov.in");
+      if (p.entity === "llp")
+        add("llp_agreement", "LLP agreement (Form 3)", "File it within 30 days of incorporation.", "must", ["Signed LLP agreement on stamp paper"], "https://www.mca.gov.in");
+      if (p.entity === "partnership")
+        add("partnership_deed", "Partnership deed", "Banks and GST ask for it, and it settles shares and duties in writing.", "must", ["Deed on stamp paper signed by all partners", "PAN and address proof of partners"], null);
+      add("pan", p.entity === "proprietorship" ? "PAN of the owner" : "PAN of the business", p.entity === "proprietorship" ? "A proprietorship uses the owner\u2019s own PAN for tax." : "Needed for the bank account, GST and tax returns.", "must", p.entity === "proprietorship" ? ["Aadhaar of the owner"] : ["Registration certificate or deed"], "https://www.incometax.gov.in");
+      add("bank", p.entity === "proprietorship" ? "Bank account for the business" : "Current account in the business name", "Keeps business money apart from personal money.", "must", ["PAN", "Address proof", "Registration proof (Udyam, GST or certificate)"], null);
+      if (company)
+        add("commencement", "Declaration of commencement (INC-20A)", "File within 180 days of incorporation, before starting business or borrowing.", "must", ["Bank statement showing the share money received"], "https://www.mca.gov.in");
+      if (company)
+        add("first_auditor", "Appoint the first auditor", "The board appoints an auditor within 30 days of incorporation.", "must", ["Auditor\u2019s consent letter", "Board resolution"], "https://www.mca.gov.in");
+      const limit = gstLimitLakh(p.supply, p.stateCode);
+      const gstMust = gstRequired(p);
+      add("gst", "GST registration", gstMust ? p.turnoverLakh > limit ? "Your turnover is above the \u20B9{limit} lakh limit for your state." : "Selling goods to other states or on online marketplaces generally needs GST at any turnover." : "Not compulsory yet: your limit is \u20B9{limit} lakh a year. Useful if your customers want GST bills.", gstMust ? "must" : "suggested", ["PAN", "Photo", "Address proof of the place of business", "Bank details"], "https://www.gst.gov.in", { limit });
+      add("udyam", "Udyam (MSME) registration", "Free on the government website. Helps with loans, tenders and late payments. Do not pay an agent for it.", "suggested", ["Aadhaar", "PAN", "GSTIN, if you have one"], "https://udyamregistration.gov.in");
+      if (p.deductsTds || company)
+        add("tan", "TAN (tax deduction number)", "Needed before you deduct tax from salary, rent or contractor payments.", p.deductsTds ? "must" : "suggested", ["PAN"], "https://www.incometax.gov.in");
+      if (p.premises)
+        add("shop_act", "Shops and Establishments registration", "Most states ask for it for a shop or office. The time limit and fee differ by state: check your state\u2019s labour department.", "must", ["Address proof", "PAN", "Owner\u2019s ID"], null);
+      if (p.premises)
+        add("trade_licence", "Trade licence from the municipality", "Many cities need it for shops, workshops and food outlets. Ask your municipal office.", "suggested", ["Address proof", "Rent agreement or property tax receipt"], null);
+      if (p.food)
+        add("fssai", p.turnoverLakh <= 150 ? "FSSAI registration" : p.turnoverLakh <= 5e3 ? "FSSAI state licence" : "FSSAI central licence", "Every food business needs it before it starts. From April 2026: registration up to \u20B91.5 crore, state licence up to \u20B950 crore, central above that.", "must", ["Photo", "ID proof", "Address proof of the premises"], "https://foscos.fssai.gov.in");
+      if (p.importExport)
+        add("iec", "Import Export Code (IEC)", "Needed to import or export goods.", "must", ["PAN", "Bank certificate or cancelled cheque", "Address proof"], "https://www.dgft.gov.in");
+      if (p.employees >= 20)
+        add("epf", "Provident Fund (EPFO) registration", "Compulsory from 20 employees.", "must", ["PAN", "Employee list", "Bank details"], "https://registration.shramsuvidha.gov.in");
+      if (p.employees >= 10)
+        add("esi", "ESI registration", "Compulsory from 10 employees in most states. Register within 15 days.", "must", ["PAN", "Employee list", "Bank details"], "https://registration.shramsuvidha.gov.in");
+      if (p.employees >= 1)
+        add("professional_tax", "Professional tax", "Some states charge it on salaries. Check whether yours does.", "suggested", ["PAN", "Employee list"], null);
+      add("trademark", "Trademark for your brand name", "Search first, so you do not build a name someone else owns.", "suggested", ["Logo or brand name", "Owner\u2019s ID"], "https://ipindia.gov.in");
+      if (p.entity !== "proprietorship")
+        add("startup_india", "Startup India recognition (DPIIT)", "For innovative young businesses: tax and tender benefits.", "suggested", ["Registration certificate", "Short note about the business"], "https://www.startupindia.gov.in");
+      return out;
+    }
+    exports2.STEP_STATES = { todo: "To do", doing: "In progress", done: "Done", not_needed: "Not needed" };
+    function setupProgress(steps, states) {
+      const must = steps.filter((s) => s.level === "must");
+      const done = must.filter((s) => states[s.key] === "done" || states[s.key] === "not_needed").length;
+      return { done, total: must.length, pct: must.length ? Math.round(done / must.length * 100) : 100 };
+    }
+    exports2.DUE_KINDS = { gst: "GST", tds: "TDS", payroll: "PF and ESI", income_tax: "Income tax", company: "Company or LLP", own: "Your own" };
+    var QRMP_22 = /* @__PURE__ */ new Set(["22", "23", "24", "25", "26", "27", "29", "30", "31", "32", "33", "34", "35", "36", "37"]);
+    var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var pad = (n) => String(n).padStart(2, "0");
+    var ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+    var lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+    var fyLabel = (startYear) => `FY ${startYear}-${pad((startYear + 1) % 100)}`;
+    function dueDates(p, from, to) {
+      const out = [];
+      const add = (key, title, period, periodEnd, dueOn, kind) => {
+        if (dueOn < from || dueOn > to || p.startedOn && periodEnd < p.startedOn)
+          return;
+        out.push({ key: `${key}:${periodEnd.slice(0, 7)}`, title, period, dueOn, kind });
+      };
+      const company = isCompany(p.entity);
+      const corporate = company || p.entity === "llp";
+      const [fy, fm] = from.split("-").map(Number);
+      const [ty, tm] = to.split("-").map(Number);
+      for (let i = fy * 12 + fm - 1 - 12; i <= ty * 12 + tm - 1 + 1; i++) {
+        const y = Math.floor(i / 12), m = i % 12 + 1;
+        const end = ymd(y, m, lastDay(y, m));
+        const label = `${MONTHS[m - 1]} ${y}`;
+        const next = (day, ahead = 1) => {
+          const j = i + ahead;
+          const yy = Math.floor(j / 12), mm = j % 12 + 1;
+          return ymd(yy, mm, Math.min(day, lastDay(yy, mm)));
+        };
+        const quarterEnd = m % 3 === 0;
+        const quarter = `${MONTHS[(m + 9) % 12]}\u2013${label}`;
+        const fyEnd = m === 3;
+        const year = fyLabel(y - 1);
+        if (p.gstScheme === "monthly") {
+          add("gstr1", "GSTR-1 (sales return)", label, end, next(11), "gst");
+          add("gstr3b", "GSTR-3B (summary return and tax)", label, end, next(20), "gst");
+        }
+        if (p.gstScheme === "quarterly") {
+          if (quarterEnd) {
+            add("gstr1", "GSTR-1 (quarterly sales return)", quarter, end, next(13), "gst");
+            add("gstr3b", "GSTR-3B (quarterly return and tax)", quarter, end, next(QRMP_22.has(p.stateCode) ? 22 : 24), "gst");
+          } else
+            add("pmt06", "GST payment (PMT-06)", label, end, next(25), "gst");
+        }
+        if (p.gstScheme === "composition") {
+          if (quarterEnd)
+            add("cmp08", "CMP-08 (composition tax)", quarter, end, next(18), "gst");
+          if (fyEnd)
+            add("gstr4", "GSTR-4 (composition yearly return)", year, end, next(30, 3), "gst");
+        }
+        if ((p.gstScheme === "monthly" || p.gstScheme === "quarterly") && fyEnd && p.turnoverLakh > 200)
+          add("gstr9", "GSTR-9 (yearly GST return)", year, end, next(31, 9), "gst");
+        if (p.deductsTds) {
+          add("tds_pay", "Deposit TDS", label, end, m === 3 ? next(30) : next(7), "tds");
+          if (quarterEnd)
+            add("tds_return", "Quarterly TDS return", quarter, end, m === 3 ? next(31, 2) : next(31), "tds");
+        }
+        if (p.employees >= 20)
+          add("pf", "PF payment and return (ECR)", label, end, next(15), "payroll");
+        if (p.employees >= 10)
+          add("esi", "ESI payment", label, end, next(15), "payroll");
+        const share = { 6: 15, 9: 45, 12: 75, 3: 100 }[m];
+        if (share)
+          add("advance_tax", `Advance tax (${share}% of the year\u2019s tax)`, fyLabel(m === 3 ? y - 1 : y), end, ymd(y, m, 15), "income_tax");
+        if (fyEnd)
+          add("itr", "Income tax return", year, end, company || p.taxAudit ? next(31, 7) : next(31, 5), "income_tax");
+        if (fyEnd && p.taxAudit)
+          add("tax_audit", "Tax audit report", year, end, next(30, 6), "income_tax");
+        if (fyEnd && p.entity === "llp") {
+          add("llp11", "LLP Form 11 (yearly return)", year, end, next(30, 2), "company");
+          add("llp8", "LLP Form 8 (accounts)", year, end, next(30, 7), "company");
+        }
+        if (fyEnd && p.entity === "private_limited") {
+          add("agm", "Annual general meeting", year, end, next(30, 6), "company");
+          add("aoc4", "AOC-4 (accounts), if the AGM was on 30 Sep", year, end, next(30, 7), "company");
+          add("mgt7", "MGT-7 or MGT-7A (yearly return), if the AGM was on 30 Sep", year, end, next(29, 8), "company");
+        }
+        if (fyEnd && p.entity === "opc") {
+          add("aoc4", "AOC-4 (accounts)", year, end, next(27, 6), "company");
+          add("mgt7", "MGT-7A (yearly return)", year, end, next(29, 8), "company");
+        }
+        if (fyEnd && corporate && p.entity !== "llp")
+          add("dpt3", "DPT-3 (loans and deposits), if you have any", year, end, next(30, 3), "company");
+      }
+      return out.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.title.localeCompare(b.title));
+    }
+    exports2.REPEATS = { none: "Once", monthly: "Every month", quarterly: "Every 3 months", yearly: "Every year" };
+    var REPEAT_MONTHS = { none: 0, monthly: 1, quarterly: 3, yearly: 12 };
+    function ownDueDates(o, from, to) {
+      const [y, m, d] = o.firstOn.split("-").map(Number);
+      const step = REPEAT_MONTHS[o.repeat];
+      const out = [];
+      for (let n = 0; n < 1200; n++) {
+        const i = y * 12 + m - 1 + n * step;
+        const yy = Math.floor(i / 12), mm = i % 12 + 1;
+        const dueOn = ymd(yy, mm, Math.min(d, lastDay(yy, mm)));
+        if (dueOn > to)
+          break;
+        if (dueOn >= from)
+          out.push({ key: `own:${o.id}:${dueOn}`, title: o.title, period: step ? exports2.REPEATS[o.repeat] : "", dueOn, kind: "own" });
+        if (!step)
+          break;
+      }
+      return out;
+    }
+    var dayGap = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
+    exports2.dayGap = dayGap;
+    function dueStage(left) {
+      if (left < -3 || left > 7)
+        return null;
+      return left < 0 ? "missed" : left === 0 ? "today" : left === 1 ? "tomorrow" : "week";
+    }
+    function expiryStage(left) {
+      if (left > 30)
+        return null;
+      return left < 0 ? "expired" : left === 0 ? "today" : left <= 7 ? "week" : "month";
+    }
+    exports2.BUSINESS_DOC_TYPES = {
+      pan: "PAN",
+      tan: "TAN",
+      gst: "GST certificate",
+      udyam: "Udyam certificate",
+      incorporation: "Incorporation certificate",
+      deed: "Partnership deed or LLP agreement",
+      shop_act: "Shops and Establishments",
+      trade_licence: "Trade licence",
+      fssai: "FSSAI",
+      iec: "Import Export Code",
+      labour: "PF or ESI",
+      bank: "Bank papers",
+      rent: "Rent agreement",
+      insurance: "Insurance",
+      trademark: "Trademark",
+      other: "Other"
+    };
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -9543,6 +9775,7 @@ var require_dist = __commonJS({
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);
     __exportStar(require_nav(), exports2);
+    __exportStar(require_business_setup(), exports2);
   }
 });
 
@@ -159916,11 +160149,12 @@ var require_scheduler_service = __commonJS({
       reports;
       accounting;
       calendar;
+      business;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -159935,6 +160169,7 @@ var require_scheduler_service = __commonJS({
         this.reports = reports;
         this.accounting = accounting;
         this.calendar = calendar;
+        this.business = business;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -159972,6 +160207,7 @@ var require_scheduler_service = __commonJS({
               await this.events.run({ slug: t.slug, name: t.name }).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, field_controller_1.closeOverdueDuties)(this.db).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.accounting.runDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
             });
@@ -165151,6 +165387,367 @@ var require_sandbox_controller = __commonJS({
   }
 });
 
+// apps/api/dist/common/read-body.js
+var require_read_body = __commonJS({
+  "apps/api/dist/common/read-body.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.readBody = readBody;
+    var exceptions_12 = require_exceptions();
+    function readBody(req, max) {
+      return new Promise((resolve, reject) => {
+        const parts = [];
+        let size = 0;
+        req.on("data", (c) => {
+          size += c.length;
+          if (size <= max)
+            parts.push(c);
+          else
+            parts.length = 0;
+        });
+        req.on("end", () => size > max ? reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: `Choose a file under ${Math.round(max / 1024 / 1024)} MB` })) : resolve(Buffer.concat(parts)));
+        req.on("error", reject);
+      });
+    }
+  }
+});
+
+// apps/api/dist/modules/business/business.controller.js
+var require_business_controller = __commonJS({
+  "apps/api/dist/modules/business/business.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.BusinessRoutes = exports2.BusinessController = exports2.BusinessReminders = void 0;
+    var node_crypto_1 = require("node:crypto");
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var ist_1 = require_ist();
+    var notify_1 = require_notify();
+    var rate_limit_1 = require_rate_limit();
+    var read_body_1 = require_read_body();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var streamable_1 = require_streamable();
+    var holders_1 = require_holders();
+    var VIEW = "business.view";
+    var MANAGE = "business.manage";
+    var AHEAD_DAYS = 120;
+    var BACK_DAYS = 60;
+    var keysOf = (o) => Object.keys(o);
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
+      const t = /* @__PURE__ */ new Date(`${d}T00:00:00Z`);
+      return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d >= "1900-01-01" && d <= "2100-12-31";
+    }, "Not a real date");
+    var Profile = zod_1.z.object({
+      entity: zod_1.z.enum(keysOf(shared_1.BUSINESS_ENTITIES)),
+      stateCode: zod_1.z.string().refine((s) => !!shared_1.GST_STATES[s], "Choose a state"),
+      supply: zod_1.z.enum(keysOf(shared_1.SUPPLY_KINDS)),
+      turnoverLakh: zod_1.z.number().int().min(0).max(1e7),
+      employees: zod_1.z.number().int().min(0).max(1e6),
+      interstate: zod_1.z.boolean(),
+      marketplace: zod_1.z.boolean(),
+      food: zod_1.z.boolean(),
+      importExport: zod_1.z.boolean(),
+      premises: zod_1.z.boolean(),
+      gstScheme: zod_1.z.enum(keysOf(shared_1.GST_SCHEMES)),
+      deductsTds: zod_1.z.boolean(),
+      taxAudit: zod_1.z.boolean(),
+      startedOn: Day.nullable()
+    }).strict();
+    var Step = zod_1.z.object({ state: zod_1.z.enum(keysOf(shared_1.STEP_STATES)), note: zod_1.z.string().trim().max(500).nullable().optional() }).strict();
+    var DocMeta = zod_1.z.object({
+      docType: zod_1.z.enum(keysOf(shared_1.BUSINESS_DOC_TYPES)),
+      title: zod_1.z.string().trim().min(2).max(120),
+      number: zod_1.z.string().trim().max(60).nullable().optional(),
+      expiresOn: Day.nullable().optional()
+    }).strict();
+    var Upload = zod_1.z.object({ docType: zod_1.z.enum(keysOf(shared_1.BUSINESS_DOC_TYPES)), title: zod_1.z.string().trim().min(2).max(120), fileName: zod_1.z.string().min(1).max(200) });
+    var Own = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(120), firstOn: Day, repeat: zod_1.z.enum(keysOf(shared_1.REPEATS)).default("none") }).strict();
+    var Filed = zod_1.z.object({ key: zod_1.z.string().max(120), doneOn: Day, reference: zod_1.z.string().trim().max(80).nullable().optional() }).strict();
+    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+    var asInput = (p) => p;
+    async function datesBetween(tx, from, to) {
+      const [profile, own] = await Promise.all([tx.businessProfile.findUnique({ where: { tenantId: (0, context_1.tenantId)() } }), tx.businessDue.findMany()]);
+      const legal = profile ? (0, shared_1.dueDates)(asInput(profile), from > profile.trackFrom ? from : profile.trackFrom, to) : [];
+      const mine = own.flatMap((o) => (0, shared_1.ownDueDates)({ id: o.id, title: o.title, firstOn: o.firstOn, repeat: o.repeat }, from, to));
+      return [...legal, ...mine].sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+    }
+    var BusinessReminders = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run(force) {
+        const now = /* @__PURE__ */ new Date();
+        if (!force && Number(now.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })) < 9)
+          return 0;
+        const day = (0, ist_1.istDate)(now);
+        return this.db.tenant(async (tx) => {
+          const docs = await tx.businessDocument.findMany({ where: { expiresOn: { not: null, lte: (0, shared_1.addDays)(day, 30) } }, select: { id: true, title: true, expiresOn: true } });
+          const dates = await datesBetween(tx, (0, shared_1.addDays)(day, -3), (0, shared_1.addDays)(day, 7));
+          const filed = dates.length ? new Set((await tx.businessFiling.findMany({ where: { key: { in: dates.map((d) => d.key) } }, select: { key: true } })).map((f) => f.key)) : /* @__PURE__ */ new Set();
+          const items = [];
+          for (const d of dates) {
+            const stage = filed.has(d.key) ? null : (0, shared_1.dueStage)((0, shared_1.dayGap)(day, d.dueOn));
+            if (!stage)
+              continue;
+            const what = d.period && d.kind !== "own" ? `${d.title}, ${d.period}` : d.title;
+            const when = stage === "missed" ? `was due on ${d.dueOn}` : stage === "today" ? "is due today" : stage === "tomorrow" ? "is due tomorrow" : `is due on ${d.dueOn}`;
+            items.push({ key: `biz:${d.key}:${d.dueOn}:${stage}`, title: `${what} ${when}`, link: "/app/business-setup?tab=dates" });
+          }
+          for (const d of docs) {
+            const stage = (0, shared_1.expiryStage)((0, shared_1.dayGap)(day, d.expiresOn));
+            if (!stage)
+              continue;
+            items.push({ key: `bizdoc:${d.id}:${d.expiresOn}:${stage}`, title: stage === "expired" ? `${d.title} has expired` : stage === "today" ? `${d.title} expires today` : `${d.title} expires on ${d.expiresOn}`, link: "/app/business-setup?tab=documents" });
+          }
+          const fresh = [];
+          for (const i of items)
+            if ((await tx.reminderMark.createMany({ data: [{ tenantId: (0, context_1.tenantId)(), key: i.key }], skipDuplicates: true })).count)
+              fresh.push(i);
+          if (!fresh.length)
+            return 0;
+          const people = (0, holders_1.holdersOf)(await (0, holders_1.activePeople)(tx), [MANAGE]).map((p) => p.id);
+          for (const i of fresh)
+            await (0, notify_1.notify)(tx, people, { type: "reminder", title: i.title, link: i.link });
+          return fresh.length;
+        });
+      }
+    };
+    exports2.BusinessReminders = BusinessReminders;
+    var BusinessController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      overview() {
+        return this.db.tenant(async (tx) => {
+          const [profile, states] = await Promise.all([tx.businessProfile.findUnique({ where: { tenantId: (0, context_1.tenantId)() } }), tx.businessStepState.findMany()]);
+          if (!profile)
+            return { profile: null, steps: [], progress: null };
+          const by = new Map(states.map((s) => [s.key, s]));
+          const steps = (0, shared_1.businessSteps)(asInput(profile));
+          return {
+            profile: (0, errors_12.parse)(Profile.strip(), profile),
+            steps: steps.map((s) => ({ ...s, state: by.get(s.key)?.state ?? "todo", note: by.get(s.key)?.note ?? null })),
+            progress: (0, shared_1.setupProgress)(steps, Object.fromEntries(states.map((s) => [s.key, s.state])))
+          };
+        });
+      }
+      saveProfile(body) {
+        const input = (0, errors_12.parse)(Profile, body);
+        return this.db.tenant(async (tx) => {
+          const before = await tx.businessProfile.findUnique({ where: { tenantId: (0, context_1.tenantId)() } });
+          const data = { ...input, updatedById: (0, context_1.auth)().userId };
+          const p = await tx.businessProfile.upsert({ where: { tenantId: (0, context_1.tenantId)() }, update: data, create: { ...data, tenantId: (0, context_1.tenantId)(), trackFrom: today() } });
+          await this.db.audit(tx, { entity: "business_profile", entityId: p.id, action: "business.profile_saved", oldValue: before ? { entity: before.entity, gstScheme: before.gstScheme } : void 0, newValue: { entity: p.entity, gstScheme: p.gstScheme, stateCode: p.stateCode } });
+          return { ok: true };
+        });
+      }
+      setStep(key, body) {
+        const input = (0, errors_12.parse)(Step, body);
+        return this.db.tenant(async (tx) => {
+          const profile = await tx.businessProfile.findUnique({ where: { tenantId: (0, context_1.tenantId)() } });
+          if (!profile || !(0, shared_1.businessSteps)(asInput(profile)).some((s) => s.key === key))
+            throw new exceptions_12.NotFoundException({ code: "STEP_NOT_FOUND", message: "That step is not on your list" });
+          const data = { state: input.state, ...input.note !== void 0 ? { note: input.note || null } : {}, updatedById: (0, context_1.auth)().userId };
+          await tx.businessStepState.upsert({ where: { tenantId_key: { tenantId: (0, context_1.tenantId)(), key } }, update: data, create: { ...data, tenantId: (0, context_1.tenantId)(), key } });
+          await this.db.audit(tx, { entity: "business_step", entityId: key, action: "business.step_changed", newValue: { state: input.state } });
+          return { ok: true };
+        });
+      }
+      // ── Document locker ──
+      documents() {
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.businessDocument.findMany({ orderBy: [{ docType: "asc" }, { createdAt: "desc" }], take: 500, select: { id: true, docType: true, title: true, numberLast4: true, fileName: true, sizeBytes: true, expiresOn: true, createdAt: true } });
+          const now = today();
+          return rows.map((d) => ({ ...d, daysLeft: d.expiresOn ? (0, shared_1.dayGap)(now, d.expiresOn) : null }));
+        });
+      }
+      async store(req, fileName) {
+        (0, rate_limit_1.rateLimit)(`business-doc:${(0, context_1.tenantId)()}`, 30);
+        const data = await (0, read_body_1.readBody)(req, shared_1.EVIDENCE_MAX_BYTES);
+        if (!data.length)
+          throw new exceptions_12.BadRequestException({ code: "EMPTY_FILE", message: "The file is empty" });
+        const ext = (0, shared_1.evidenceType)(fileName, data.subarray(0, 512));
+        if (!ext)
+          throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, PNG, JPG, Word, Excel, CSV or text file (its contents must match its type)" });
+        const fileKey = `${(0, context_1.tenantId)()}/business/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+        await storage_1.storage.put(fileKey, data);
+        return { fileKey, fileName: `${(0, shared_1.safeFileName)(fileName).replace(/\.[A-Za-z0-9]{2,5}$/, "")}.${ext}`, mimeType: shared_1.EVIDENCE_TYPES[ext].mime, sizeBytes: data.length, sha256: (0, node_crypto_1.createHash)("sha256").update(data).digest("hex") };
+      }
+      /** Raw file body; the type and title come in the address, the number never does (addresses end up in server logs). */
+      async addDocument(q, req) {
+        const input = (0, errors_12.parse)(Upload, q);
+        const file = await this.store(req, input.fileName);
+        try {
+          return await this.db.tenant(async (tx) => {
+            const d = await tx.businessDocument.create({ data: { ...file, tenantId: (0, context_1.tenantId)(), docType: input.docType, title: input.title, uploadedById: (0, context_1.auth)().userId } });
+            await this.db.audit(tx, { entity: "business_document", entityId: d.id, action: "business.document_added", newValue: { docType: d.docType, title: d.title, fileName: d.fileName, sha256: d.sha256 } });
+            return { id: d.id };
+          });
+        } catch (e) {
+          await storage_1.storage.remove(file.fileKey);
+          throw e;
+        }
+      }
+      async doc(tx, id) {
+        const d = await tx.businessDocument.findUnique({ where: { id } });
+        if (!d)
+          throw new exceptions_12.NotFoundException({ code: "DOCUMENT_NOT_FOUND", message: "Document not found" });
+        return d;
+      }
+      /** `number` left out keeps the saved one; null clears it. */
+      updateDocument(id, body) {
+        const input = (0, errors_12.parse)(DocMeta, body);
+        return this.db.tenant(async (tx) => {
+          const before = await this.doc(tx, id);
+          const number = input.number === void 0 ? {} : input.number ? { numberEnc: (0, crypto_12.encrypt)(input.number), numberLast4: input.number.length > 4 ? input.number.slice(-4) : null } : { numberEnc: null, numberLast4: null };
+          await tx.businessDocument.update({ where: { id }, data: { docType: input.docType, title: input.title, ...input.expiresOn !== void 0 ? { expiresOn: input.expiresOn } : {}, ...number } });
+          await this.db.audit(tx, { entity: "business_document", entityId: id, action: "business.document_changed", oldValue: { title: before.title, expiresOn: before.expiresOn }, newValue: { title: input.title, expiresOn: input.expiresOn ?? before.expiresOn, numberChanged: input.number !== void 0 } });
+          return { ok: true };
+        });
+      }
+      /** A renewed paper takes the old one's place; the old file is removed. */
+      async replaceFile(id, q, req) {
+        const { fileName } = (0, errors_12.parse)(zod_1.z.object({ fileName: zod_1.z.string().min(1).max(200) }), q);
+        await this.db.tenant((tx) => this.doc(tx, id));
+        const file = await this.store(req, fileName);
+        let old;
+        try {
+          old = await this.db.tenant(async (tx) => {
+            const before = await this.doc(tx, id);
+            await tx.businessDocument.update({ where: { id }, data: file });
+            await this.db.audit(tx, { entity: "business_document", entityId: id, action: "business.document_replaced", oldValue: { fileName: before.fileName, sha256: before.sha256 }, newValue: { fileName: file.fileName, sha256: file.sha256 } });
+            return before.fileKey;
+          });
+        } catch (e) {
+          await storage_1.storage.remove(file.fileKey);
+          throw e;
+        }
+        await storage_1.storage.remove(old);
+        return { ok: true };
+      }
+      number(id) {
+        return this.db.tenant(async (tx) => {
+          const d = await this.doc(tx, id);
+          await this.db.audit(tx, { entity: "business_document", entityId: id, action: "business.document_number_seen", newValue: { title: d.title } });
+          return { number: d.numberEnc ? (0, crypto_12.decrypt)(d.numberEnc) : null };
+        });
+      }
+      async file(id, res) {
+        const d = await this.db.tenant(async (tx) => {
+          const x = await this.doc(tx, id);
+          await this.db.audit(tx, { entity: "business_document", entityId: id, action: "business.document_opened", newValue: { fileName: x.fileName } });
+          return x;
+        });
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+        return new streamable_1.StreamableFile(await storage_1.storage.get(d.fileKey), { type: d.mimeType, disposition: `attachment; filename="${(0, shared_1.safeFileName)(d.fileName)}"` });
+      }
+      async removeDocument(id) {
+        const d = await this.db.tenant(async (tx) => {
+          const x = await this.doc(tx, id);
+          await tx.businessDocument.delete({ where: { id } });
+          await this.db.audit(tx, { entity: "business_document", entityId: id, action: "business.document_removed", oldValue: { title: x.title, docType: x.docType, fileName: x.fileName, sha256: x.sha256 } });
+          return x;
+        });
+        await storage_1.storage.remove(d.fileKey);
+        return { ok: true };
+      }
+      // ── Filing dates ──
+      dates() {
+        return this.db.tenant(async (tx) => {
+          const now = today();
+          const all = await datesBetween(tx, (0, shared_1.addDays)(now, -BACK_DAYS), (0, shared_1.addDays)(now, AHEAD_DAYS));
+          const filed = new Map((await tx.businessFiling.findMany({ where: { key: { in: all.map((d) => d.key) } } })).map((f) => [f.key, f]));
+          return {
+            today: now,
+            dates: all.map((d) => {
+              const f = filed.get(d.key);
+              return { ...d, daysLeft: (0, shared_1.dayGap)(now, d.dueOn), done: f ? { on: f.doneOn, reference: f.reference } : null };
+            }),
+            own: await tx.businessDue.findMany({ orderBy: { firstOn: "asc" }, select: { id: true, title: true, firstOn: true, repeat: true } })
+          };
+        });
+      }
+      addOwn(body) {
+        const input = (0, errors_12.parse)(Own, body);
+        return this.db.tenant(async (tx) => {
+          if (await tx.businessDue.count() >= 200)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "At most 200 own dates" });
+          const d = await tx.businessDue.create({ data: { ...input, tenantId: (0, context_1.tenantId)(), createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "business_due", entityId: d.id, action: "business.date_added", newValue: input });
+          return { id: d.id };
+        });
+      }
+      removeOwn(id) {
+        return this.db.tenant(async (tx) => {
+          const d = await tx.businessDue.findUnique({ where: { id } });
+          if (!d)
+            throw new exceptions_12.NotFoundException({ code: "DATE_NOT_FOUND", message: "Date not found" });
+          await tx.businessDue.delete({ where: { id } });
+          await this.db.audit(tx, { entity: "business_due", entityId: id, action: "business.date_removed", oldValue: { title: d.title, firstOn: d.firstOn, repeat: d.repeat } });
+          return { ok: true };
+        });
+      }
+      /** Marks one date as filed. Only a date that is on the list can be marked. */
+      markFiled(body) {
+        const input = (0, errors_12.parse)(Filed, body);
+        if (input.doneOn > today())
+          throw new exceptions_12.BadRequestException({ code: "FUTURE_DATE", message: "The filing date cannot be in the future" });
+        return this.db.tenant(async (tx) => {
+          const now = today();
+          const due = (await datesBetween(tx, (0, shared_1.addDays)(now, -BACK_DAYS), (0, shared_1.addDays)(now, AHEAD_DAYS))).find((d) => d.key === input.key);
+          if (!due)
+            throw new exceptions_12.NotFoundException({ code: "DATE_NOT_FOUND", message: "That date is not on your list" });
+          const data = { title: due.title, dueOn: due.dueOn, doneOn: input.doneOn, reference: input.reference || null, doneById: (0, context_1.auth)().userId };
+          const f = await tx.businessFiling.upsert({ where: { tenantId_key: { tenantId: (0, context_1.tenantId)(), key: due.key } }, update: data, create: { ...data, tenantId: (0, context_1.tenantId)(), key: due.key } });
+          await this.db.audit(tx, { entity: "business_filing", entityId: f.id, action: "business.filed", newValue: { key: due.key, doneOn: f.doneOn, reference: f.reference } });
+          return { ok: true };
+        });
+      }
+      unmarkFiled(body) {
+        const { key } = (0, errors_12.parse)(zod_1.z.object({ key: zod_1.z.string().max(120) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const f = await tx.businessFiling.findUnique({ where: { tenantId_key: { tenantId: (0, context_1.tenantId)(), key } } });
+          if (!f)
+            throw new exceptions_12.NotFoundException({ code: "DATE_NOT_FOUND", message: "That date is not marked as filed" });
+          await tx.businessFiling.delete({ where: { id: f.id } });
+          await this.db.audit(tx, { entity: "business_filing", entityId: f.id, action: "business.filing_undone", oldValue: { key, doneOn: f.doneOn, reference: f.reference } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.BusinessController = BusinessController;
+    exports2.BusinessRoutes = (0, router_12.controller)({ prefix: "api/v1/business", create: (get) => new BusinessController(get(db_service_12.DbService)) }, (r, c) => {
+      const see = { perm: VIEW, minScope: "ORGANIZATION" };
+      const edit = { perm: MANAGE, minScope: "ORGANIZATION" };
+      r.get("", see, () => c.overview());
+      r.put("profile", edit, (req) => c.saveProfile(req.body));
+      r.put("steps/:key", edit, (req) => c.setStep((0, router_12.param)(req, "key"), req.body));
+      r.get("documents", see, () => c.documents());
+      r.post("documents", edit, (req) => c.addDocument((0, router_12.query)(req), req));
+      r.put("documents/:id", edit, (req) => c.updateDocument((0, router_12.param)(req, "id"), req.body));
+      r.post("documents/:id/file", { ...edit, status: 200 }, (req) => c.replaceFile((0, router_12.param)(req, "id"), (0, router_12.query)(req), req));
+      r.get("documents/:id/number", edit, (req) => c.number((0, router_12.param)(req, "id")));
+      r.get("documents/:id/file", see, (req, res) => c.file((0, router_12.param)(req, "id"), res));
+      r.delete("documents/:id", edit, (req) => c.removeDocument((0, router_12.param)(req, "id")));
+      r.get("dates", see, () => c.dates());
+      r.post("dates", edit, (req) => c.addOwn(req.body));
+      r.delete("dates/:id", edit, (req) => c.removeOwn((0, router_12.param)(req, "id")));
+      r.post("filings", { ...edit, status: 200 }, (req) => c.markFiled(req.body));
+      r.post("filings/undo", { ...edit, status: 200 }, (req) => c.unmarkFiled(req.body));
+    });
+  }
+});
+
 // apps/api/dist/modules/setup-guide.controller.js
 var require_setup_guide_controller = __commonJS({
   "apps/api/dist/modules/setup-guide.controller.js"(exports2) {
@@ -169053,6 +169650,7 @@ var require_routes = __commonJS({
     var incentives_controller_1 = require_incentives_controller();
     var sandbox_controller_1 = require_sandbox_controller();
     var security_controller_1 = require_security_controller();
+    var business_controller_1 = require_business_controller();
     var setup_guide_controller_1 = require_setup_guide_controller();
     var help_centre_controller_1 = require_help_centre_controller();
     var kb_controller_1 = require_kb_controller();
@@ -169184,6 +169782,7 @@ var require_routes = __commonJS({
       payroll_controller_1.PayrollRoutes,
       payroll_controller_1.MyPayslipsRoutes,
       incentives_controller_1.IncentivesRoutes,
+      business_controller_1.BusinessRoutes,
       compliance_controller_1.ComplianceRoutes,
       compliance_controller_1.MyComplianceRoutes,
       security_centre_controller_1.SecurityCentreRoutes,
@@ -169712,6 +170311,7 @@ var require_services2 = __commonJS({
     var collections_1 = require_collections2();
     var payment_links_1 = require_payment_links();
     var hr_controller_1 = require_hr_controller();
+    var business_controller_1 = require_business_controller();
     var integration_runtime_1 = require_integration_runtime();
     var campaign_sender_1 = require_campaign_sender();
     var messaging_service_1 = require_messaging_service();
@@ -169732,7 +170332,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.IntakeService, (get) => new integration_runtime_1.IntakeService(get(db_service_12.DbService)));
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -169754,6 +170354,7 @@ var require_services2 = __commonJS({
       c.provide(collections_1.CollectionsReminders, (get) => new collections_1.CollectionsReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(payment_links_1.RazorpayWebhooks, (get) => new payment_links_1.RazorpayWebhooks(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(hr_controller_1.HrReminders, (get) => new hr_controller_1.HrReminders(get(db_service_12.DbService)));
+      c.provide(business_controller_1.BusinessReminders, (get) => new business_controller_1.BusinessReminders(get(db_service_12.DbService)));
       c.provide(campaign_sender_1.CampaignSender, (get) => new campaign_sender_1.CampaignSender(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(messaging_service_1.MessagingService, (get) => new messaging_service_1.MessagingService(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(access_1.AccessReminders, (get) => new access_1.AccessReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));

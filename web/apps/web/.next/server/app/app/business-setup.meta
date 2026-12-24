@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/business-setup/layout,_N_T_/app/business-setup/page,_N_T_/app/business-setup"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/6e55f67e32b7aaa0eb1df41af0de4a396bf5b265645badf4958c86e1f0f471b8/$/app/business-setup",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/business-setup/page"
+    },
+    "isFallback": false
+  }
+}

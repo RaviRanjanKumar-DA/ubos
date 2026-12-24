@@ -728,6 +728,12 @@
       "namedRegex": "^/app/bulk/tasks(?:/)?$"
     },
     {
+      "page": "/app/business-setup",
+      "regex": "^/app/business\\-setup(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/business\\-setup(?:/)?$"
+    },
+    {
       "page": "/app/calendar",
       "regex": "^/app/calendar(?:/)?$",
       "routeKeys": {},
