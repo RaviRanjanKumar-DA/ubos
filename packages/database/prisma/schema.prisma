@@ -694,6 +694,7 @@ model Package {
   sales           CustomerPackage[]
   accessGrants    CustomerAccess[]
   videos          ClassVideo[]
+  recordingRooms  RecordingRoom[]
   course          Course?
   assessments     Assessment[]
   accessKind      String            @default("none") // none | course | software | service
@@ -3553,6 +3554,8 @@ model Event {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @default(now()) @updatedAt
   registrations   EventRegistration[]
+  recordingPackageId String? // 8.16: the Zoom recording goes into this course
+  recordingReview    Boolean @default(false) // staff check the recording before students see it
 
   @@unique([tenantId, slug])
   @@index([tenantId, workspaceId, startsAt])
@@ -3608,7 +3611,7 @@ model ClassVideo {
   fileBytes    BigInt      @default(0)
   fileTotal    BigInt      @default(0)
   mimeType     String?
-  uploadStatus String      @default("none") // none | uploading | ready
+  uploadStatus String      @default("none") // none | uploading | review (staff check it first) | ready
   durationSec  Int?
   position     Int         @default(0)
   isArchived   Boolean     @default(false)
@@ -3637,6 +3640,55 @@ model VideoView {
 
   @@unique([videoId, customerId])
   @@index([tenantId, customerId])
+}
+
+/// A Zoom meeting that is used again and again for classes of one course (8.16), so its recordings need no event.
+model RecordingRoom {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  packageId   String
+  package     Package  @relation(fields: [packageId], references: [id])
+  meetingId   String
+  name        String
+  review      Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, meetingId])
+}
+
+/// One stretch of a class recorded on Zoom: told by Zoom, copied by us, then a class video (8.16).
+model ClassRecording {
+  id            String    @id @default(uuid())
+  tenantId      String
+  ownerId       String? // who is told when it is ready or has failed
+  workspaceId   String? // null until a course is known
+  packageId     String?
+  eventId       String?
+  videoId       String? // set when the copy starts; the class video itself appears when the copy is complete
+  externalId    String // Zoom's meeting instance and the time the stretch started
+  meetingUuid   String
+  meetingId     String
+  topic         String
+  title         String
+  startedAt     DateTime
+  durationSec   Int       @default(0)
+  fileBytes     BigInt    @default(0)
+  copiedBytes   BigInt    @default(0)
+  sourceEnc     String? // address of the file and its short-lived token, encrypted; removed after copying
+  review        Boolean   @default(false)
+  status        String    @default("waiting") // unmatched | waiting | copying | review | ready | failed | skipped
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  heartbeatAt   DateTime?
+  error         String?
+  createdAt     DateTime  @default(now())
+  doneAt        DateTime?
+
+  @@unique([tenantId, externalId])
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, workspaceId, startedAt])
 }
 
 /// How the certificates of a business line look (8.4). Each certificate keeps a copy, so changing a design never changes one already given.

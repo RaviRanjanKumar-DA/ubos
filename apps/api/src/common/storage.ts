@@ -53,6 +53,13 @@ export const storage = {
     await fs.appendFile(file, chunk);
     return size + chunk.length;
   },
+  /** Forgets an unfinished upload. */
+  async dropPart(k: string) { await fs.rm(`${safe(k)}.part`, { force: true }); },
+  /** Free space where files are kept, in bytes (null when the system does not say). */
+  async freeBytes() {
+    await fs.mkdir(ROOT(), { recursive: true });
+    return fs.statfs(ROOT()).then((s) => s.bavail * s.bsize).catch(() => null);
+  },
   async partSize(k: string) { return fs.stat(`${safe(k)}.part`).then((s) => s.size).catch(() => 0); },
   /**
    * Large files (class videos): the finished part file is encrypted in 1 MB chunks, each with its own IV and tag

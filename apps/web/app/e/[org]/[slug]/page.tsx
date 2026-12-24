@@ -8,7 +8,7 @@ import { istWhen } from '@/lib/ist';
 
 interface Pub {
   organization: string; title: string; kindLabel: string; mode: string; description: string | null; venue: string | null; startsAt: string; endsAt: string | null;
-  pricePaise: number; brandColor: string; state: string; message: string | null; seatsLeft: number | null;
+  pricePaise: number; brandColor: string; state: string; message: string | null; seatsLeft: number | null; recorded: boolean;
 }
 const price = (p: number) => (p ? `₹${(p / 100).toLocaleString('en-IN')}` : 'Free');
 
@@ -67,6 +67,7 @@ export default function EventRegistrationPage() {
             <div className="field"><label htmlFor="r-e">Email * (your ticket is sent here)</label><input id="r-e" className="input" type="email" required maxLength={160} autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
             <input className="ev-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} />
             <HumanCheck check={human} />
+            {ev.recorded && <p className="ev-dim small">This class is recorded. The recording is shown to students of the course.</p>}
             <button className="lp-btn" disabled={state.kind === 'sending'}>{state.kind === 'sending' ? 'Please wait…' : ev.pricePaise ? `Pay ${price(ev.pricePaise)} and register` : 'Register'}</button>
           </form>
         )}

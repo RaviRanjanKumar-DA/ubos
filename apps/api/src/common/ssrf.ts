@@ -53,7 +53,7 @@ export const publicLookup: LookupFunction = (host, options, done) => {
 let guarded: Agent | null = null;
 
 /** Headers that may follow a redirect to another site. Keys and tokens stay with the site they were meant for. */
-const HARMLESS = ['accept', 'content-type', 'user-agent'];
+const HARMLESS = ['accept', 'content-type', 'range', 'user-agent'];
 
 /** Private addresses are allowed only on a development machine or when ALLOW_PRIVATE_WEBHOOKS=true. */
 export async function assertPublicUrl(url: string, opts: { allowPrivate?: boolean } = {}) {

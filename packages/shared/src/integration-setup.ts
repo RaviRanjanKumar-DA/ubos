@@ -289,8 +289,16 @@ const MORE: Record<string, SetupDef> = {
     fields: [{ key: 'apiKey', label: 'Personal access token', type: 'secret', required: true }, workspaceField], webhook: true,
   },
   zoom: {
-    steps: ['In the Zoom App Marketplace, create a Server-to-Server OAuth app.', 'Paste the account ID, client ID and client secret.'],
-    fields: [{ key: 'accountId', label: 'Account ID', type: 'text', required: true }, { key: 'apiKey', label: 'Client ID', type: 'secret', required: true }, { key: 'apiSecret', label: 'Client secret', type: 'secret', required: true }],
+    steps: [
+      'In the Zoom App Marketplace → Develop → Build App, create a Server-to-Server OAuth app. Copy its account ID, client ID and client secret here.',
+      'In the app → Feature, copy the Secret Token here, then press Save & activate. Your webhook URL appears above.',
+      'Back in Feature → Event Subscriptions, add that webhook URL, press Validate, and add the event “All Recordings have completed”.',
+      'In the app → Scopes, add the scopes for viewing a meeting’s recording files and the account’s recordings (names start with cloud_recording:read). Then activate the app.',
+      'In Zoom → Settings → Recording, switch on Cloud recording and Automatic recording “in the cloud”. Cloud recording needs a paid Zoom plan.',
+      'In UBOS, choose the course on the event (Details) or under Class videos → Zoom recordings.',
+    ],
+    fields: [{ key: 'accountId', label: 'Account ID', type: 'text', required: true }, { key: 'apiKey', label: 'Client ID', type: 'secret', required: true }, { key: 'apiSecret', label: 'Client secret', type: 'secret', required: true }, { key: 'webhookSecret', label: 'Secret Token', type: 'secret', required: true, help: 'In the Zoom app under Feature. It proves that a message really came from Zoom.' }],
+    webhook: true,
   },
   slack: {
     steps: ['In Slack → Apps → Incoming Webhooks, add a webhook to the channel for alerts.', 'Paste the webhook URL; choose which alerts to send (new lead, won, approvals).'],
