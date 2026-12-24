@@ -1,6 +1,6 @@
 import { ForbiddenException, UnauthorizedException } from '../../http/exceptions';
 import type { Request, Response } from 'express';
-import { NAV, isNavLink, navFor, resolvePermissions, type NavGroup } from '@ubos/shared';
+import { NAV, hiddenFor, isNavLink, navFor, resolvePermissions, type NavGroup } from '@ubos/shared';
 import { SessionService } from '../../auth/sessions';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, type AuthInfo } from '../../common/context';
@@ -19,13 +19,13 @@ function roleName(a: AuthInfo, workspaceId: string | null) {
   return [...new Set(here.map((r) => r.roleName))].slice(0, 2).join(', ') || null;
 }
 
-type MenuGroup = { id: string; title: string | null; items: { href: string; label: string; icon: string }[] };
+type MenuGroup = { id: string; title: string | null; icon: string | null; items: { href: string; label: string; icon: string; section: string | null }[] };
 
 /** Orders and stock under one title of their own for people in operations, who have nothing else of Sales or Accounts. */
 function ordersApart(groups: MenuGroup[]): MenuGroup[] {
   const alone = groups.filter((g) => g.items.every((i) => i.href === '/app/orders' || i.href === '/app/inventory'));
   if (!alone.length) return groups;
-  const own = { id: 'orders', title: 'Orders & Stock', items: alone.flatMap((g) => g.items) };
+  const own = { id: 'orders', title: 'Orders & Stock', icon: 'receipt', items: alone.flatMap((g) => g.items.map((i) => ({ ...i, section: null }))) };
   return groups.flatMap((g) => (g === alone[0] ? [own] : alone.includes(g) ? [] : [g]));
 }
 
@@ -40,7 +40,7 @@ export class MobileWebController {
   private async enter(workspace: string | undefined) {
     const a = auth();
     const organizationView = a.assignments.some((r) => r.workspaceId === null);
-    const workspaces = await this.db.tenant((tx) => tx.workspace.findMany({ where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: 'asc' }, select: { id: true, name: true } }));
+    const workspaces = await this.db.tenant((tx) => tx.workspace.findMany({ where: { id: { in: a.accessibleWorkspaceIds } }, orderBy: { name: 'asc' }, select: { id: true, name: true, menuHidden: true } }));
     const workspaceId = workspaces.find((w) => w.id === workspace)?.id ?? (organizationView ? null : workspaces[0]?.id ?? null);
     const closed = closedPages(a);
     ctx().auth = { ...a, workspaceId, permissions: resolvePermissions(a.assignments, { workspaceId, features: a.features }) };
@@ -54,11 +54,13 @@ export class MobileWebController {
       const a = auth();
       const { permissions } = a;
       const modules = permissions['custom.record.view'] && a.features.has('svc.custom_modules') ? await this.db.tenant((tx) => this.custom.visibleObjects(tx)) : [];
-      const own: NavGroup[] = modules.length ? [{ id: 'custom', title: 'My modules', items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: 'custom.record.view' })) }] : [];
+      const own: NavGroup[] = modules.length ? [{ id: 'custom', title: 'My modules', icon: 'board', items: modules.map((m) => ({ href: `/app/records/${m.key}`, label: m.pluralName, icon: m.icon, perm: 'custom.record.view' })) }] : [];
       const groups = navFor([NAV[0], ...own, ...NAV.slice(1)], a.features, (p) => !!permissions[p as keyof typeof permissions]);
       return {
-        web: web(), workspaceId, organizationView, workspaces, role: roleName(a, workspaceId),
-        groups: ordersApart(groups.map((g) => ({ id: g.id as string, title: g.title ?? null, items: g.items.filter(isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon })) })).filter((g) => g.items.length)),
+        web: web(), workspaceId, organizationView, workspaces: workspaces.map(({ id, name }) => ({ id, name })), role: roleName(a, workspaceId),
+        groups: ordersApart(groups.map((g) => ({ id: g.id as string, title: g.title ?? null, icon: g.icon ?? null, items: g.items.filter(isNavLink).map((i) => ({ href: i.href, label: i.label, icon: i.icon, section: i.section ?? null })) })).filter((g) => g.items.length)),
+        // Pages this business line put away (8.10): the app shows them behind "Show all pages".
+        hidden: hiddenFor(workspaces, workspaceId),
         canCustomers: a.features.has('module.crm') && !!permissions['crm.customer.view'],
         // Pages closed in every business line: the app leaves out notifications that lead to them.
         closed,

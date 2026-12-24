@@ -9,7 +9,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One page of the website's menu. */
-data class Page(val href: String, val label: String, val icon: String, val group: String)
+data class Page(val href: String, val label: String, val icon: String, val group: String, val section: String? = null)
+
+/** One module of the menu, with its pages in menu order. */
+data class Module(val id: String, val title: String, val icon: String?, val pages: List<Page>) {
+    /** The pages in their sections. One section alone needs no heading. */
+    val sections: List<Pair<String?, List<Page>>> get() = pages.groupBy { it.section }.toList().let { if (it.size == 1) listOf(null to pages) else it }
+}
 
 /** The website's menu for this person, as UBOS sent it. Pure, so it can be tested. */
 class SiteMenu(private val j: JSONObject) {
@@ -25,25 +31,31 @@ class SiteMenu(private val j: JSONObject) {
     /** Whether a link leads to a page this person's role does not open: `/app/hr/leave/5` belongs to `/app/hr/leave`. */
     fun shut(link: String?): Boolean = shut(link, web, closed, pages.mapTo(HashSet()) { it.href })
     val canCustomers: Boolean get() = j.optBoolean("canCustomers")
-    /** Titles with their pages; the first group has no title on the website. */
-    val groups: List<Pair<String, List<Page>>> = j.optJSONArray("groups").objects().map { g ->
-        val title = g.str("title") ?: "Overview"
-        title to g.optJSONArray("items").objects().map { Page(it.optString("href"), it.optString("label"), it.optString("icon"), g.optString("id")) }
+    /** The modules with their pages; the first one has no title on the website. */
+    val modules: List<Module> = j.optJSONArray("groups").objects().map { g ->
+        Module(g.optString("id"), g.str("title") ?: "Overview", g.str("icon"), g.optJSONArray("items").objects().map { Page(it.optString("href"), it.optString("label"), it.optString("icon"), g.optString("id"), it.str("section")) })
     }
-    val pages: List<Page> = groups.flatMap { it.second }
+    val pages: List<Page> = modules.flatMap { it.pages }
+    /** Pages this business line put away because they do not fit its business. They stay open to the person. */
+    private val hidden: Set<String> = j.optJSONArray("hidden").strings().toSet()
+    /** The menu without the pages put away, and how many those are. */
+    val shorter: List<Module> = modules.map { m -> m.copy(pages = m.pages.filter { it.href !in hidden }) }.filter { it.pages.isNotEmpty() }
+    val away: Int = pages.count { it.href in hidden }
+    /** The module a page is in, as a note beside its name. */
+    fun moduleOf(p: Page): String = modules.firstOrNull { it.id == p.group }?.title.orEmpty()
 
     /** The pages on Home: the ones this person put there, else the most used ones their role opens. */
     fun home(pinned: List<String>?, room: Int): List<Page> {
         val by = pages.associateBy { it.href }
-        return (pinned ?: USUAL).mapNotNull { by[it] }.take(room)
+        return (pinned ?: USUAL.filter { it !in hidden }).mapNotNull { by[it] }.take(room)
     }
 
     /** The two pages beside Home in the bar at the bottom, for people without leads: the main pages of their work. */
-    fun main(): List<Page> = main(pages)
+    fun main(): List<Page> = main(shorter.flatMap { it.pages })
 
     companion object {
-        private val MAIN = listOf("/app/invoices", "/app/orders", "/app/tickets", "/app/hr/attendance", "/app/projects", "/app/field", "/app/events", "/app/collections", "/app/inventory", "/app/knowledge", "/app/hr/leave", "/app/payroll", "/app/timesheet", "/app/email-campaigns", "/app/partners", "/app/expenses", "/app/dashboard", "/app/chat", "/app/me/attendance")
-        private val USUAL = listOf("/app/dashboard", "/app/inbox", "/app/customers", "/app/calendar", "/app/me/attendance", "/app/reports", "/app/orders", "/app/invoices", "/app/collections", "/app/tickets", "/app/inventory", "/app/projects", "/app/hr", "/app/hr/leave", "/app/chat", "/app/expenses", "/app/pnl", "/app/goals", "/app/my-payslips")
+        private val MAIN = listOf("/app/invoices", "/app/orders", "/app/tickets", "/app/hr/attendance", "/app/projects", "/app/field", "/app/batches", "/app/events", "/app/collections", "/app/inventory", "/app/knowledge", "/app/hr/leave", "/app/payroll", "/app/timesheet", "/app/email-campaigns", "/app/partners", "/app/expenses", "/app/dashboard", "/app/chat", "/app/me/attendance")
+        private val USUAL = listOf("/app/dashboard", "/app/inbox", "/app/customers", "/app/calendar", "/app/me/attendance", "/app/reports", "/app/orders", "/app/invoices", "/app/collections", "/app/tickets", "/app/batches", "/app/support-calls", "/app/inventory", "/app/projects", "/app/hr", "/app/hr/leave", "/app/chat", "/app/expenses", "/app/pnl", "/app/goals", "/app/my-payslips")
         fun main(pages: List<Page>): List<Page> {
             val by = pages.associateBy { it.href }
             val first = MAIN.mapNotNull { by[it] }

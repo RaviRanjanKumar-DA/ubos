@@ -53,3 +53,13 @@
   :where(button[data-slot], input[data-slot], textarea[data-slot]) { margin: 0; font: inherit; color: inherit; background-color: transparent; }
   :where(button[data-slot]) { padding: 0; }
 }
+
+/* DataTable lists as cards on a phone (AppShell stamps data-cards and the labels). Outside the layers, so it wins over the table's own utilities. */
+@media (max-width: 640px) {
+  table[data-slot="table"][data-cards] tbody tr { border: 1px solid var(--line); }
+  table[data-slot="table"][data-cards] tbody tr:last-child { margin-bottom: 0; }
+  table[data-slot="table"][data-cards] td { padding: 6px 0; white-space: normal; }
+  /* The first column is the title of the card. */
+  table[data-slot="table"][data-cards] td:first-child { display: block; text-align: left; }
+  table[data-slot="table"][data-cards] td:first-child::before { display: none; }
+}

@@ -80,6 +80,11 @@ adb('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1')
 adb('logcat', '-c')
 
 
+def open_module(title, page):
+    """In a long menu the pages are inside their module; a short menu shows them at once."""
+    if find(page) is None: tap(title, scroll=True)
+
+
 def pair(token, picture=None):
     adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity'); time.sleep(4)
     if picture: shot(picture)
@@ -97,6 +102,7 @@ tap('All mine', exact=False); shot('04-leads-all')
 tap('Follow-ups'); shot('05-follow-ups')
 tap('Calls'); time.sleep(3); shot('06-calls')
 tap('Menu'); time.sleep(3); shot('07-menu')
+open_module('Leads & Sales', 'Customers'); time.sleep(1); shot('07a-menu-module')
 tap('Customers', scroll=True); time.sleep(9); shot('07b-customers-page')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
 tap('Home'); tap('Calendar & Tasks', scroll=True); time.sleep(8); shot('07c-calendar-page')
@@ -130,14 +136,15 @@ for i, l in enumerate(some):
     if i == 0: api(f'/api/v1/invoices/{inv["id"]}/payments', manager, {'mode': 'upi', 'amountPaise': 1770000}, vastu)
 
 
-def sign_in_as(name, role):
-    made = api('/api/v1/roles', admin, {'name': role, 'grants': PRESETS[role]['grants']})
+def sign_in_as(name, role, grants=None, before=None):
+    made = api('/api/v1/roles', admin, {'name': role, 'grants': grants or PRESETS[role]['grants']})
     email = f'{role.lower()}@mycompany.local'
     user = api('/api/v1/users', admin, {'name': name, 'email': email, 'sendInvite': False, 'roles': [{'roleId': made['id'], 'workspaceId': None}]})
     first = api('/api/v1/auth/login', body={'identifier': email, 'password': user['temporaryPassword']})['accessToken']
     api('/api/v1/auth/password', first, {'currentPassword': user['temporaryPassword'], 'newPassword': PASSWORD + '-9'})
     mine = api('/api/v1/auth/login', body={'identifier': email, 'password': PASSWORD + '-9'})['accessToken']
     api('/api/v1/tasks', admin, {'type': 'task', 'title': 'Send the monthly report', 'dueAt': due, 'assigneeId': user['id']}, vastu)
+    if before: before(user['id'])
     adb('uninstall', PKG); print(adb('install', '-g', APK))
     pair(mine)
 
@@ -150,6 +157,21 @@ tap('Home'); tap('Invoices'); time.sleep(9); shot('16-accounts-invoices')
 sign_in_as('Imran Shaikh', 'Operations'); shot('17-operations-home')
 if find('Leads') is not None or find('Invoices') is not None: raise SystemExit('Operations sees sales or accounts')
 tap('Menu'); time.sleep(3); shot('18-operations-menu')
+
+
+def classes(teacher):
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    course = api('/api/v1/products', admin, {'name': 'Vastu basics', 'mrpPaise': 500000, 'gstRate': 18, 'accessKind': 'course', 'validityDays': 365}, vastu)
+    start = (today - timedelta(days=10)).strftime('%Y-%m-%d')
+    batch = api('/api/v1/batches', admin, {'packageId': course['id'], 'startsOn': start, 'days': list(range(7)), 'name': 'Morning batch', 'startTime': '07:00', 'endTime': '08:30', 'room': 'Room 2', 'teacherId': teacher}, vastu)
+    student = api(f'/api/v1/leads/{lead["id"]}', admin, workspace=vastu)['customerId']
+    api(f'/api/v1/batches/{batch["id"]}/students', admin, {'customerIds': [student], 'joinedOn': start}, vastu)
+
+
+# A teacher sees only their own classes, and takes attendance on the phone.
+sign_in_as('Meera Joshi', 'Teacher', [{'key': 'events.checkin', 'scope': 'WORKSPACE'}], classes); shot('19-teacher-home')
+if find('Leads') is not None or find('Invoices') is not None: raise SystemExit('A teacher sees sales or accounts')
+tap('Morning batch', exact=False, scroll=True); time.sleep(9); shot('20-batch-attendance')
 
 crash = [l for l in adb('logcat', '-d', '-s', 'AndroidRuntime:E').splitlines() if 'AndroidRuntime' in l]
 if crash:

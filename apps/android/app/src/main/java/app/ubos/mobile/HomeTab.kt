@@ -127,7 +127,7 @@ class HomeTab(a: MainActivity) : Tab(a) {
     private fun tone(t: String?, usual: Int) = when (t) { "bad" -> Ui.bad; "warn" -> Ui.warn; "good" -> Ui.ok; else -> usual }
 
     private fun row(l: JSONObject, color: Int) = a.row().apply {
-        background = a.pressable(Color.WHITE, 0); minimumHeight = a.dp(62); setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10)); setOnClickListener { WebActivity.open(a, l.optString("href"), l.optString("title")) }
+        background = a.pressable(Color.WHITE, 0); minimumHeight = a.dp(62); setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10)); setOnClickListener { WebActivity.open(a, l.optString("href"), l.optString("title"), l.str("workspaceId")) }
         addView(a.label(Ui.initials(l.optString("title")), 14f, color, true).apply { gravity = Gravity.CENTER; background = a.round(Look.pale(color), 12) }, LinearLayout.LayoutParams(a.dp(40), a.dp(40)))
         val t = a.vertical().apply { setPadding(a.dp(12), 0, a.dp(10), 0) }
         t.addView(a.label(l.optString("title"), 15f, Ui.ink, true).oneLine())

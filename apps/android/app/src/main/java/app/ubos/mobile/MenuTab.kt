@@ -7,10 +7,10 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import app.ubos.mobile.Ask.pick
 import app.ubos.mobile.Ui.avatar
 import app.ubos.mobile.Ui.card
-import app.ubos.mobile.Ui.chip
 import app.ubos.mobile.Ui.dp
 import app.ubos.mobile.Ui.empty
 import app.ubos.mobile.Ui.gap
@@ -20,6 +20,7 @@ import app.ubos.mobile.Ui.loading
 import app.ubos.mobile.Ui.notice
 import app.ubos.mobile.Ui.oneLine
 import app.ubos.mobile.Ui.pressable
+import app.ubos.mobile.Ui.quiet
 import app.ubos.mobile.Ui.round
 import app.ubos.mobile.Ui.row
 import app.ubos.mobile.Ui.scroll
@@ -32,6 +33,9 @@ object Look {
     private val byPage = mapOf(
         "/app/dashboard" to R.drawable.ic_dashboard, "/app/reports" to R.drawable.ic_bar_chart, "/app/journeys" to R.drawable.ic_timeline, "/app/inbox" to R.drawable.ic_inbox, "/app/tickets" to R.drawable.ic_confirmation_number,
         "/app/inventory" to R.drawable.ic_inventory_2, "/app/me/attendance" to R.drawable.ic_fingerprint, "/app/customers" to R.drawable.ic_people, "/app/my-payslips" to R.drawable.ic_account_balance_wallet, "/app/marketplace" to R.drawable.ic_workspaces,
+        "/app/business-setup" to R.drawable.ic_rocket_launch, "/app/brand-kit" to R.drawable.ic_palette, "/app/website" to R.drawable.ic_language, "/app/support-calls" to R.drawable.ic_support_agent, "/app/surveys" to R.drawable.ic_reviews,
+        "/app/checkout" to R.drawable.ic_shopping_cart, "/app/memberships" to R.drawable.ic_card_membership, "/app/loyalty" to R.drawable.ic_loyalty, "/app/courses" to R.drawable.ic_school, "/app/batches" to R.drawable.ic_groups,
+        "/app/tests" to R.drawable.ic_quiz, "/app/certificates" to R.drawable.ic_workspace_premium, "/app/partners" to R.drawable.ic_handshake, "/app/ai-agents" to R.drawable.ic_smart_toy, "/app/ai" to R.drawable.ic_auto_awesome,
     )
     private val byName = mapOf(
         "dashboard" to R.drawable.ic_dashboard, "trend" to R.drawable.ic_trending_up, "flag" to R.drawable.ic_flag, "forum" to R.drawable.ic_forum, "calendar" to R.drawable.ic_calendar_month, "funnel" to R.drawable.ic_filter_alt, "list" to R.drawable.ic_list,
@@ -40,8 +44,11 @@ object Look {
         "ai" to R.drawable.ic_auto_awesome, "megaphone" to R.drawable.ic_campaign, "finance" to R.drawable.ic_account_balance_wallet, "chat" to R.drawable.ic_chat, "refresh" to R.drawable.ic_sync, "integrations" to R.drawable.ic_link, "code" to R.drawable.ic_code,
         "workspaces" to R.drawable.ic_workspaces, "leads" to R.drawable.ic_people, "audit" to R.drawable.ic_verified_user, "tenants" to R.drawable.ic_apartment, "lock" to R.drawable.ic_lock, "history" to R.drawable.ic_history, "pin" to R.drawable.ic_location_on, "play" to R.drawable.ic_play_circle, "bolt" to R.drawable.ic_bolt,
     )
-    private val colours = mapOf("work" to "#0F5C4C", "sales" to "#24589E", "comm" to "#14753F", "marketing" to "#A32E5B", "support" to "#1B6575", "finance" to "#B45309", "people" to "#6A3FA0", "projects" to "#3A55B4", "field" to "#A6401B", "automations" to "#4C5A6B", "ai" to "#7A3E9D", "org" to "#4C5A55", "custom" to "#1B6575", "orders" to "#A6401B").mapValues { Color.parseColor(it.value) }
+    private val colours = mapOf("work" to "#0F5C4C", "sales" to "#24589E", "comm" to "#14753F", "marketing" to "#A32E5B", "support" to "#1B6575", "finance" to "#B45309", "people" to "#6A3FA0", "projects" to "#3A55B4", "field" to "#A6401B", "automations" to "#4C5A6B", "ai" to "#7A3E9D", "org" to "#4C5A55", "custom" to "#1B6575", "orders" to "#A6401B", "reports" to "#24589E", "business" to "#8A5200", "events" to "#0B6E99", "partners" to "#14753F", "online" to "#A32E5B", "feedback" to "#1B6575").mapValues { Color.parseColor(it.value) }
 
+    private val byModule = mapOf("work" to R.drawable.ic_dashboard, "business" to R.drawable.ic_rocket_launch, "support" to R.drawable.ic_support_agent, "events" to R.drawable.ic_school, "partners" to R.drawable.ic_handshake, "org" to R.drawable.ic_settings)
+
+    fun icon(m: Module) = byModule[m.id] ?: byName[m.icon] ?: R.drawable.ic_grid_view
     fun icon(p: Page) = byPage[p.href] ?: byName[p.icon] ?: R.drawable.ic_grid_view
     fun colour(group: String) = colours[group] ?: Ui.brand
     /** The same colour, very light, for the tile behind the picture. */
@@ -74,7 +81,7 @@ object Look {
     }
 }
 
-/** Everything UBOS offers this person: the website's menu, page by page, with search and the business line switch. */
+/** Everything UBOS offers this person: the website's menu in modules and sections, with search and the business line switch. */
 class MenuTab(a: MainActivity) : Tab(a) {
     private val box = a.vertical().apply { setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(24)) }
     override val view: View = a.scroll(box)
@@ -120,18 +127,61 @@ class MenuTab(a: MainActivity) : Tab(a) {
             addView(r)
         }, 12))
         a.menuProblem?.let { box.addView(a.gap(a.notice(R.drawable.ic_cloud_off, "The menu may be out of date. $it", "Retry") { a.loadMenu(true) }, 12)) }
-        // Straight to a department, when there are many.
-        val heads = HashMap<String, View>()
-        if (m.groups.size > 3) box.addView(a.gap(android.widget.HorizontalScrollView(a).apply {
-            isHorizontalScrollBarEnabled = false; clipToPadding = false
-            addView(a.row().apply { m.groups.forEach { (title, _) -> addView(a.chip(title, false) { heads[title]?.let { (view as android.widget.ScrollView).smoothScrollTo(0, it.top) } }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = a.dp(8) }) } })
-        }, 14))
-        for ((title, pages) in m.groups) {
-            box.addView(a.section(title).also { heads[title] = it })
-            box.addView(Look.grid(a, pages.map { p -> Look.tile(a, p.label, Look.icon(p), Look.colour(p.group), if (p.href == "/app/chat") a.chatUnread() else 0, hold = { pin(p, m) }) { WebActivity.open(a, p.href, p.label) } }))
+        val modules = if (all) m.modules else m.shorter
+        val overview = modules.filter { it.id == "work" }
+        overview.forEach { box.addView(a.section(it.title)); box.addView(tiles(it.pages, m)) }
+        val rest = modules - overview.toSet()
+        // A short menu is shown as it is; in a long one, one module is open at a time, as on the website.
+        if (rest.sumOf { it.pages.size } <= FEW) rest.forEach { x -> box.addView(a.section(x.title)); box.addView(tiles(x.pages, m)) }
+        else {
+            box.addView(a.section("Modules", rest.size))
+            rest.forEach { x -> box.addView(module(x, m), Ui.lp().apply { bottomMargin = a.dp(10) }) }
         }
+        if (m.away > 0) box.addView(a.gap(a.quiet(if (all) "Show fewer pages" else "Show all pages (${m.away} more)", R.drawable.ic_list) { all = !all; draw() }, 6))
         box.addView(a.gap(a.label("Tip: press and hold a feature to put it on Home, or to take it off.", 13f, Ui.muted), 16))
     }
+
+    /** The module whose pages are shown, and whether the pages this business line put away are shown too. */
+    private var open: String? = null
+    private var all = false
+
+    private fun tiles(pages: List<Page>, m: SiteMenu) = Look.grid(a, pages.map { p -> Look.tile(a, p.label, Look.icon(p), Look.colour(p.group), if (p.href == "/app/chat") a.chatUnread() else 0, hold = { pin(p, m) }) { WebActivity.open(a, p.href, p.label) } })
+
+    /** The pages of a module, section by section. */
+    private fun inside(x: Module, m: SiteMenu): List<View> = x.sections.flatMap { (name, pages) ->
+        listOfNotNull(name?.let { a.label(it, 13f, Ui.muted, true).apply { setPadding(a.dp(4), a.dp(12), 0, a.dp(8)) } }, tiles(pages, m))
+    }
+
+    /** One module as a line that opens and closes. A module with one page is that page. */
+    private fun module(x: Module, m: SiteMenu): View {
+        val only = x.pages.singleOrNull()
+        val on = only == null && open == x.id
+        val c = a.vertical()
+        val head = a.row().apply {
+            background = a.pressable(Color.WHITE, 16, if (on) Look.colour(x.id) else Ui.hair); minimumHeight = a.dp(64); setPadding(a.dp(12), a.dp(8), a.dp(14), a.dp(8))
+            contentDescription = x.title + if (only != null) "" else if (on) ", open" else ", closed"
+            with(Ui) { lift(1) }
+            addView(a.icon(Look.icon(x), Look.colour(x.id)).apply { background = a.round(Look.pale(Look.colour(x.id)), 13); setPadding(a.dp(10), a.dp(10), a.dp(10), a.dp(10)) }, LinearLayout.LayoutParams(a.dp(44), a.dp(44)))
+            val t = a.vertical().apply { setPadding(a.dp(14), 0, a.dp(8), 0) }
+            t.addView(a.label(x.title, 16f, Ui.ink, true).oneLine())
+            // What is inside, so nobody has to open every module to find a page.
+            if (only == null) t.addView(a.label(x.pages.joinToString(", ") { it.label }, 13f, Ui.muted).oneLine())
+            addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(a.icon(if (only != null) R.drawable.ic_chevron_right else R.drawable.ic_expand_more, Ui.muted).apply { if (on) rotation = 180f }, LinearLayout.LayoutParams(a.dp(24), a.dp(24)))
+            setOnClickListener {
+                if (only != null) { WebActivity.open(a, only.href, only.label); return@setOnClickListener }
+                open = if (on) null else x.id
+                draw()
+                // The module above closed and everything moved up: the opened one stays in view.
+                if (!on) view.post { opened?.let { v -> (view as ScrollView).smoothScrollTo(0, (v.top - a.dp(12)).coerceAtLeast(0)) } }
+            }
+            if (only != null) setOnLongClickListener { pin(only, m); true }
+        }
+        c.addView(head)
+        if (on) { opened = c; inside(x, m).forEachIndexed { i, v -> c.addView(if (i == 0 && x.sections.size == 1) a.gap(v, 8) else v) } }
+        return c
+    }
+    private var opened: View? = null
 
     private fun chooseLine(m: SiteMenu) {
         val ids = (if (m.organizationView) listOf<String?>(null) else emptyList()) + m.workspaces.map { it.getString("id") }
@@ -146,5 +196,5 @@ class MenuTab(a: MainActivity) : Tab(a) {
         a.toast("${p.label} is on Home now.")
     }
 
-    companion object { const val HOME = 6 }
+    companion object { const val HOME = 6; private const val FEW = 16 }
 }
