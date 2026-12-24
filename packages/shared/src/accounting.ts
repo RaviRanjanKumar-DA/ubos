@@ -9,7 +9,7 @@ export interface TallyMapping {
   company: string; // empty = the company open in Tally
   partyGroup: string; partyName: 'name' | 'name_code';
   salesLedger: string; cgstLedger: string; sgstLedger: string; igstLedger: string; roundOffLedger: string; inputGstLedger: string;
-  salesType: string; receiptType: string; paymentType: string;
+  salesType: string; creditType: string; receiptType: string; paymentType: string;
   modeLedgers: Record<string, string>; // payment mode → cash or bank ledger
   expenseLedgers: Record<string, string>; // expense category id → ledger (default: the category name)
   includeExpenses: boolean;
@@ -18,7 +18,7 @@ export interface TallyMapping {
 export const DEFAULT_TALLY_MAPPING: TallyMapping = {
   company: '', partyGroup: 'Sundry Debtors', partyName: 'name_code',
   salesLedger: 'Sales', cgstLedger: 'Output CGST', sgstLedger: 'Output SGST', igstLedger: 'Output IGST', roundOffLedger: 'Round Off', inputGstLedger: 'Input GST',
-  salesType: 'Sales', receiptType: 'Receipt', paymentType: 'Payment',
+  salesType: 'Sales', creditType: 'Credit Note', receiptType: 'Receipt', paymentType: 'Payment',
   modeLedgers: { cash: 'Cash', upi: 'Bank', card: 'Bank', bank: 'Bank', cheque: 'Bank', online: 'Bank' },
   expenseLedgers: {}, includeExpenses: true,
 };
@@ -71,7 +71,7 @@ export const isoDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'As
 export const xml = (s: string | number | null | undefined) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 export interface TallyParty { ledger: string; gstin?: string | null; stateCode?: string | null; address?: string | null; email?: string | null; mobile?: string | null }
-export interface TallyInvoice { remoteId: string; number: string; date: Date; party: string; gstin?: string | null; placeOfSupply: string; taxable: number; cgst: number; sgst: number; igst: number; roundOff: number; total: number; narration?: string | null; cancel?: boolean }
+export interface TallyInvoice { remoteId: string; number: string; date: Date; party: string; gstin?: string | null; placeOfSupply: string; taxable: number; cgst: number; sgst: number; igst: number; roundOff: number; total: number; narration?: string | null; cancel?: boolean; against?: string | null; extra?: boolean }
 export interface TallyReceipt { remoteId: string; number: string; date: Date; party: string; amount: number; mode: string; againstInvoice?: string | null; narration?: string | null; cancel?: boolean }
 export interface TallyExpense { remoteId: string; number: string; date: Date; ledger: string; amount: number; gst: number; mode: string; narration?: string | null; cancel?: boolean }
 
@@ -125,19 +125,26 @@ export function expenseLines(m: TallyMapping, e: TallyExpense) {
   return lines;
 }
 
-export function tallyVouchersXml(m: TallyMapping, v: { invoices?: TallyInvoice[]; receipts?: TallyReceipt[]; expenses?: TallyExpense[] }) {
+export function tallyVouchersXml(m: TallyMapping, v: { invoices?: TallyInvoice[]; creditNotes?: TallyInvoice[]; refunds?: TallyReceipt[]; receipts?: TallyReceipt[]; expenses?: TallyExpense[] }) {
   const out: string[] = [];
-  for (const i of v.invoices ?? []) {
-    if (i.cancel) { out.push(cancelXml(i.remoteId, m.salesType, i.number, i.date)); continue; }
+  // A credit note is a sale the other way round, set against the invoice it corrects. A debit note (extra) is one more sale on it:
+  // Tally's own Debit Note voucher is for purchase returns.
+  for (const [i, back] of [...(v.invoices ?? []).map((x) => [x, false] as const), ...(v.creditNotes ?? []).map((x) => [x, !x.extra] as const)]) {
+    const type = back ? m.creditType : m.salesType;
+    if (i.cancel) { out.push(cancelXml(i.remoteId, type, i.number, i.date)); continue; }
     const state = GST_STATES[i.placeOfSupply] ?? '';
-    const head = `<PARTYLEDGERNAME>${xml(i.party)}</PARTYLEDGERNAME>${i.gstin ? `<PARTYGSTIN>${xml(i.gstin)}</PARTYGSTIN>` : ''}${state ? `<PLACEOFSUPPLY>${xml(state)}</PLACEOFSUPPLY><STATENAME>${xml(state)}</STATENAME>` : ''}<REFERENCE>${xml(i.number)}</REFERENCE>${i.narration ? `<NARRATION>${xml(i.narration)}</NARRATION>` : ''}`;
-    out.push(voucher(i.remoteId, m.salesType, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, p, n === 0 ? { name: i.number, type: 'New Ref' } : undefined))));
+    const head = `<PARTYLEDGERNAME>${xml(i.party)}</PARTYLEDGERNAME>${i.gstin ? `<PARTYGSTIN>${xml(i.gstin)}</PARTYGSTIN>` : ''}${state ? `<PLACEOFSUPPLY>${xml(state)}</PLACEOFSUPPLY><STATENAME>${xml(state)}</STATENAME>` : ''}<REFERENCE>${xml(i.against ?? i.number)}</REFERENCE>${i.narration ? `<NARRATION>${xml(i.narration)}</NARRATION>` : ''}`;
+    out.push(voucher(i.remoteId, type, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, back ? -p : p, n === 0 ? { name: i.against ?? i.number, type: i.against ? 'Agst Ref' : 'New Ref' } : undefined))));
   }
   for (const r of v.receipts ?? []) {
     if (r.cancel) { out.push(cancelXml(r.remoteId, m.receiptType, r.number, r.date)); continue; }
     const bank = m.modeLedgers[r.mode] ?? m.modeLedgers.bank ?? 'Bank';
     const head = `<PARTYLEDGERNAME>${xml(r.party)}</PARTYLEDGERNAME>${r.narration ? `<NARRATION>${xml(r.narration)}</NARRATION>` : ''}`;
     out.push(voucher(r.remoteId, m.receiptType, r.number, r.date, head, [entry(r.party, r.amount, r.againstInvoice ? { name: r.againstInvoice, type: 'Agst Ref' } : { name: r.number, type: 'On Account' }), entry(bank, -r.amount)]));
+  }
+  for (const r of v.refunds ?? []) {
+    const head = `<PARTYLEDGERNAME>${xml(r.party)}</PARTYLEDGERNAME>${r.narration ? `<NARRATION>${xml(r.narration)}</NARRATION>` : ''}`;
+    out.push(voucher(r.remoteId, m.paymentType, r.number, r.date, head, [entry(r.party, -r.amount, { name: r.againstInvoice ?? r.number, type: r.againstInvoice ? 'Agst Ref' : 'On Account' }), entry(m.modeLedgers[r.mode] ?? m.modeLedgers.bank ?? 'Bank', r.amount)]));
   }
   for (const e of v.expenses ?? []) {
     if (e.cancel) { out.push(cancelXml(e.remoteId, m.paymentType, e.number, e.date)); continue; }

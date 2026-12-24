@@ -3,6 +3,7 @@ import { AccessReminders } from './packages/access';
 import { EventReminders } from './events/events.controller';
 import { closeOverdueDuties } from './field/field.controller';
 import { HrReminders } from './hr/hr.controller';
+import { BusinessReminders } from './business/business.controller';
 import { BillingLifecycle } from '../platform/billing-lifecycle';
 import { ReportScheduleRunner } from './automation/automations.controller';
 import { ChatbotService } from './chatbot/chatbot.service';
@@ -45,7 +46,7 @@ export class SchedulerService {
   private running = false;
 
   private lastPurge = 0;
-  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService) {}
+  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService, private business: BusinessReminders) {}
 
   onModuleInit() {
     if (process.env.SCHEDULER_DISABLED === 'true') return;
@@ -77,6 +78,7 @@ export class SchedulerService {
           await closeOverdueDuties(this.db).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await sendDueSurveys(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.accounting.runDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
         });

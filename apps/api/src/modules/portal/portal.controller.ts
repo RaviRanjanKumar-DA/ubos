@@ -17,6 +17,7 @@ import { asTenant, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { MessagingService } from '../messaging/messaging.service';
 import { portalPaymentLink } from '../finance/payment-links';
+import { printableCreditNote } from '../finance/credit-notes.controller';
 import { ticketStatusChange } from '../support/tickets.controller';
 import { raiseTicket, slaClock } from '../../common/support-clock';
 import { controller, header, param } from '../../http/router';
@@ -156,7 +157,7 @@ export class PortalController {
       const workspaces = await tx.workspace.findMany({ where: { id: { in: wsIds } }, select: { id: true, name: true } });
       const s = me.settings;
       const [due, openTickets, active, docs] = await Promise.all([
-        s.showInvoices ? tx.invoice.findMany({ where: { customerId: me.customerId, status: 'issued' }, select: { totalPaise: true, paidPaise: true } }) : [],
+        s.showInvoices ? tx.invoice.findMany({ where: { customerId: me.customerId, status: 'issued', duePaise: { gt: 0 } }, select: { duePaise: true } }) : [],
         s.showTickets ? tx.ticket.count({ where: { customerId: me.customerId, status: { in: ['open', 'pending'] } } }) : 0,
         s.showAccess ? tx.customerAccess.count({ where: { customerId: me.customerId, status: 'active', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }) : 0,
         s.showDocuments ? tx.portalDocument.count({ where: { customerId: me.customerId, isArchived: false } }) : 0,
@@ -164,7 +165,7 @@ export class PortalController {
       return {
         name: c.name, code: c.code, email: c.email, mobile: c.mobile,
         workspaces: wsIds.map((id) => workspaces.find((w) => w.id === id)).filter(Boolean),
-        summary: { duePaise: due.reduce((n, i) => n + Math.max(0, i.totalPaise - i.paidPaise), 0), openTickets, activeAccess: active, documents: docs },
+        summary: { duePaise: due.reduce((n, i) => n + i.duePaise, 0), openTickets, activeAccess: active, documents: docs },
       };
     });
   }
@@ -172,8 +173,8 @@ export class PortalController {
   invoices(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
-      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200 });
-      return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.totalPaise - i.paidPaise) : 0 }));
+      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
+      return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.duePaise) : 0, creditNotes: i.creditNotes }));
     });
   }
 
@@ -186,6 +187,16 @@ export class PortalController {
       const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
       const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
       return { ...safe, customer: c };
+    });
+  }
+
+  /** One credit note, in the same shape as the printable one. */
+  creditNote(org: string, id: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const n = await printableCreditNote(tx, { id, invoice: { customerId: me.customerId } });
+      if (!n) throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND', message: 'Credit note not found' });
+      return n;
     });
   }
 
@@ -414,6 +425,7 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.get('invoices', {}, (req) => c.invoices(param(req, 'org'), header(req, 'authorization')));
   r.get('invoices/:id', {}, (req) => c.invoice(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('invoices/:id/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.get('credit-notes/:id', {}, (req) => c.creditNote(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('receipts', {}, (req) => c.receipts(param(req, 'org'), header(req, 'authorization')));
   r.get('receipts/:id', {}, (req) => c.receipt(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('tickets', {}, (req) => c.tickets(param(req, 'org'), header(req, 'authorization')));
