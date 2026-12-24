@@ -4,7 +4,7 @@ import { formatMoney, CONTRACT_FIELDS, CONTRACT_KINDS, fillContract, SIGNER_ROLE
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
 import { Mailer } from '../../auth/mailer';
@@ -61,7 +61,7 @@ export class ContractsController {
   }
 
   updateTemplate(id: string, body: unknown) {
-    const input = parse(TemplateBody.partial().extend({ isArchived: z.boolean().optional() }), body);
+    const input = parsePatch(TemplateBody.partial().extend({ isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const t = await tx.contractTemplate.findUnique({ where: { id } });
       if (!t) throw new NotFoundException({ code: 'TEMPLATE_NOT_FOUND', message: 'Template not found' });

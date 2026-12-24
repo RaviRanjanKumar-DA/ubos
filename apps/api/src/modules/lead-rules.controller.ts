@@ -4,7 +4,7 @@ import { CONDITION_OPS, type ConditionOp } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
-import { parse } from '../common/errors';
+import { parse, parsePatch } from '../common/errors';
 import { emitEvent } from '../common/events';
 import { activity, assignmentAvailability, defaultStatus, eligibleOwners, makeAssigner } from '../common/lead-ops';
 import { queueRescore, rescoreLead, routedOwner, routingValues } from '../common/lead-rules';
@@ -89,7 +89,7 @@ export class LeadRulesController {
   }
 
   editRouting(id: string, body: unknown) {
-    const input = parse(Routing.partial().merge(Flags), body);
+    const input = parsePatch(Routing.partial().merge(Flags), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       if (!(await tx.routingRule.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Rule not found' });
@@ -116,7 +116,7 @@ export class LeadRulesController {
   }
 
   editScoring(id: string, body: unknown) {
-    const input = parse(Scoring.partial().merge(Flags), body);
+    const input = parsePatch(Scoring.partial().merge(Flags), body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       if (!(await tx.scoreRule.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Rule not found' });

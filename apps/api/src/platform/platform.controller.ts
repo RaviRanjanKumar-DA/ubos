@@ -8,7 +8,7 @@ import type { Tx } from '@ubos/database';
 import { FEATURES, FeatureKey, withServices } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
-import { parse } from '../common/errors';
+import { parse, parsePatch } from '../common/errors';
 import { decrypt } from '../auth/crypto';
 import { normalizeIp } from '../auth/ip';
 import { codeAlreadyUsed, totpCheck } from '../auth/totp';
@@ -279,7 +279,7 @@ export class PlatformController {
   }
 
   updatePlan(code: string, body: unknown) {
-    const input = parse(PlanBody.partial(), body);
+    const input = parsePatch(PlanBody.partial(), body);
     return this.db.platform.$transaction(async (tx) => {
       const old = await tx.plan.findUnique({ where: { code }, include: { features: true } });
       if (!old) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Plan not found' });
@@ -325,7 +325,7 @@ export class PlatformController {
   }
 
   updateProduct(id: string, body: unknown) {
-    const input = parse(ProductBody, body);
+    const input = parsePatch(ProductBody, body);
     return this.db.platform.$transaction(async (tx) => {
       const old = await tx.platformProduct.findUnique({ where: { id } });
       if (!old) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found' });

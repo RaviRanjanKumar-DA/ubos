@@ -6,7 +6,7 @@ import { DEFAULT_DOC_TYPES, DEFAULT_EXIT, DEFAULT_ONBOARDING, daysUntil, normali
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { storage } from '../../common/storage';
 import { decrypt, encrypt, randomToken } from '../../auth/crypto';
@@ -222,7 +222,7 @@ export class HrController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(Person.partial(), body);
+    const input = parsePatch(Person.partial(), body);
     return this.db.tenant(async (tx) => {
       await this.employee(tx, id, WORK);
       await this.checkLinks(tx, input, id);
@@ -367,7 +367,7 @@ export class HrController {
   }
 
   editAsset(id: string, body: unknown) {
-    const input = parse(AssetBody.partial().extend({ status: z.enum(['available', 'repair', 'retired']).optional() }), body);
+    const input = parsePatch(AssetBody.partial().extend({ status: z.enum(['available', 'repair', 'retired']).optional() }), body);
     return this.db.tenant(async (tx) => {
       const a = await tx.asset.findUnique({ where: { id }, include: { assignments: { where: { returnedAt: null } } } });
       if (!a) throw new NotFoundException({ code: 'ASSET_NOT_FOUND', message: 'Asset not found' });
