@@ -76,6 +76,7 @@
     "verify:social": "node scripts/verify-social.mjs",
     "verify:ivr": "node scripts/verify-ivr.mjs",
     "verify:ai": "node scripts/verify-ai.mjs",
+    "verify:edits": "node scripts/verify-edits.mjs",
     "verify:events": "node scripts/verify-events.mjs",
     "verify:field": "node scripts/verify-field.mjs",
     "verify:automations": "node scripts/verify-automations.mjs",

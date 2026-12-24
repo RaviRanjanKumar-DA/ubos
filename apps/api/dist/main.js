@@ -64730,6 +64730,7 @@ var require_errors4 = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.parse = parse;
+    exports2.parsePatch = parsePatch;
     var exceptions_12 = require_exceptions();
     function parse(schema, value) {
       const r = schema.safeParse(value);
@@ -64737,6 +64738,11 @@ var require_errors4 = __commonJS({
         throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "Invalid input", details: r.error.flatten() });
       }
       return r.data;
+    }
+    function parsePatch(schema, value) {
+      const out = parse(schema, value);
+      const sent = Object.keys(value ?? {});
+      return Object.fromEntries(Object.entries(out).filter(([k]) => sent.includes(k)));
     }
   }
 });
@@ -112238,7 +112244,7 @@ var require_analytics_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(DashboardBody.partial(), body);
+        const input = (0, errors_12.parsePatch)(DashboardBody.partial(), body);
         return this.db.tenant(async (tx) => {
           const me = await this.viewer(tx);
           const d = await this.visible(tx, id, me);
@@ -113118,7 +113124,7 @@ var require_roi_controller = __commonJS({
         });
       }
       edit(id, body) {
-        const input = (0, errors_12.parse)(Spend.partial(), body);
+        const input = (0, errors_12.parsePatch)(Spend.partial(), body);
         return this.db.tenant(async (tx) => {
           const r = await this.find(tx, id);
           const next = await tx.adSpend.update({ where: { id }, data: { day: input.day, channel: input.channel ? normChannel(input.channel) : void 0, campaign: input.campaign, amountPaise: input.amountPaise, clicks: input.clicks, impressions: input.impressions, note: input.note } });
@@ -136047,7 +136053,7 @@ var require_platform_controller = __commonJS({
         });
       }
       updatePlan(code, body) {
-        const input = (0, errors_12.parse)(PlanBody.partial(), body);
+        const input = (0, errors_12.parsePatch)(PlanBody.partial(), body);
         return this.db.platform.$transaction(async (tx) => {
           const old = await tx.plan.findUnique({ where: { code }, include: { features: true } });
           if (!old)
@@ -136096,7 +136102,7 @@ var require_platform_controller = __commonJS({
         });
       }
       updateProduct(id, body) {
-        const input = (0, errors_12.parse)(ProductBody, body);
+        const input = (0, errors_12.parsePatch)(ProductBody, body);
         return this.db.platform.$transaction(async (tx) => {
           const old = await tx.platformProduct.findUnique({ where: { id } });
           if (!old)
@@ -142995,7 +143001,7 @@ var require_hr_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(Person.partial(), body);
+        const input = (0, errors_12.parsePatch)(Person.partial(), body);
         return this.db.tenant(async (tx) => {
           await this.employee(tx, id, WORK);
           await this.checkLinks(tx, input, id);
@@ -143146,7 +143152,7 @@ var require_hr_controller = __commonJS({
         });
       }
       editAsset(id, body) {
-        const input = (0, errors_12.parse)(AssetBody.partial().extend({ status: zod_1.z.enum(["available", "repair", "retired"]).optional() }), body);
+        const input = (0, errors_12.parsePatch)(AssetBody.partial().extend({ status: zod_1.z.enum(["available", "repair", "retired"]).optional() }), body);
         return this.db.tenant(async (tx) => {
           const a = await tx.asset.findUnique({ where: { id }, include: { assignments: { where: { returnedAt: null } } } });
           if (!a)
@@ -143418,7 +143424,7 @@ var require_projects_controller = __commonJS({
         });
       }
       update(projectId, body) {
-        const input = (0, errors_12.parse)(ProjectEdit, body);
+        const input = (0, errors_12.parsePatch)(ProjectEdit, body);
         return this.db.tenant(async (tx) => {
           const p = await this.find(tx, projectId, MANAGE);
           if (input.ownerId)
@@ -143465,7 +143471,7 @@ var require_projects_controller = __commonJS({
         });
       }
       editMilestone(milestoneId, body) {
-        const input = (0, errors_12.parse)(MilestoneIn.partial(), body);
+        const input = (0, errors_12.parsePatch)(MilestoneIn.partial(), body);
         return this.db.tenant(async (tx) => {
           const m = id.safeParse(milestoneId).success ? await tx.projectMilestone.findUnique({ where: { id: milestoneId } }) : null;
           if (!m)
@@ -143497,7 +143503,7 @@ var require_projects_controller = __commonJS({
       }
       /** Managers change anything; the person a task is assigned to may move its status. */
       editTask(taskId, body) {
-        const input = (0, errors_12.parse)(TaskIn.partial(), body);
+        const input = (0, errors_12.parsePatch)(TaskIn.partial(), body);
         return this.db.tenant(async (tx) => {
           const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
           if (!t)
@@ -143576,7 +143582,7 @@ var require_projects_controller = __commonJS({
         return e;
       }
       editTime(entryId, body) {
-        const input = (0, errors_12.parse)(TimeEdit, body);
+        const input = (0, errors_12.parsePatch)(TimeEdit, body);
         return this.db.tenant(async (tx) => {
           const e = await this.mine(tx, entryId);
           const workDate = input.workDate ?? e.workDate, minutes = input.minutes ?? e.minutes;
@@ -144992,7 +144998,7 @@ var require_chatbot_controller = __commonJS({
         });
       }
       editFlow(id, body) {
-        const input = (0, errors_12.parse)(EditFlow, body);
+        const input = (0, errors_12.parsePatch)(EditFlow, body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           if (!await tx.chatFlow.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))
@@ -145016,7 +145022,7 @@ var require_chatbot_controller = __commonJS({
         });
       }
       editWidget(id, body) {
-        const input = (0, errors_12.parse)(WidgetBody.partial().extend({ isActive: zod_1.z.boolean().optional(), isArchived: zod_1.z.boolean().optional() }), body);
+        const input = (0, errors_12.parsePatch)(WidgetBody.partial().extend({ isActive: zod_1.z.boolean().optional(), isArchived: zod_1.z.boolean().optional() }), body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           if (!await tx.chatWidget.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))
@@ -146108,7 +146114,7 @@ var require_booking_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(LinkPatch, body);
+        const input = (0, errors_12.parsePatch)(LinkPatch, body);
         return this.db.tenant(async (tx) => {
           const before = await this.mine(tx, id);
           if (input.hostId && input.hostId !== before.hostId)
@@ -148119,7 +148125,7 @@ var require_contracts_controller = __commonJS({
         });
       }
       updateTemplate(id, body) {
-        const input = (0, errors_12.parse)(TemplateBody.partial().extend({ isArchived: zod_1.z.boolean().optional() }), body);
+        const input = (0, errors_12.parsePatch)(TemplateBody.partial().extend({ isArchived: zod_1.z.boolean().optional() }), body);
         return this.db.tenant(async (tx) => {
           const t = await tx.contractTemplate.findUnique({ where: { id } });
           if (!t)
@@ -148669,7 +148675,7 @@ var require_custom_actions_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(ActionBody.partial().extend({ isArchived: zod_1.z.boolean().optional() }), body);
+        const input = (0, errors_12.parsePatch)(ActionBody.partial().extend({ isArchived: zod_1.z.boolean().optional() }), body);
         return this.db.tenant(async (tx) => {
           const x = await this.get(tx, id);
           this.assertManage(x.workspaceId);
@@ -148883,7 +148889,7 @@ var require_custom_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(ObjectPatch, body);
+        const input = (0, errors_12.parsePatch)(ObjectPatch, body);
         return this.db.tenant(async (tx) => {
           const o = await this.own(tx, id);
           if (input.workspaceIds || input.roleIds)
@@ -148923,7 +148929,7 @@ var require_custom_controller = __commonJS({
         });
       }
       updateField(id, fieldId, body) {
-        const input = (0, errors_12.parse)(FieldPatch, body);
+        const input = (0, errors_12.parsePatch)(FieldPatch, body);
         return this.db.tenant(async (tx) => {
           const o = await this.own(tx, id);
           const f = o.fields.find((x) => x.id === fieldId);
@@ -148955,7 +148961,7 @@ var require_custom_controller = __commonJS({
         });
       }
       updateRule(id, ruleId, body) {
-        const input = (0, errors_12.parse)(RuleBody.partial(), body);
+        const input = (0, errors_12.parsePatch)(RuleBody.partial(), body);
         return this.db.tenant(async (tx) => {
           const o = await this.own(tx, id);
           const r = await tx.customRule.findFirst({ where: { id: ruleId, objectId: id } });
@@ -150753,7 +150759,7 @@ var require_developer_controller = __commonJS({
         });
       }
       async updateHook(id, body) {
-        const input = (0, errors_12.parse)(HookPatch, body);
+        const input = (0, errors_12.parsePatch)(HookPatch, body);
         if (input.url)
           await (0, integration_runtime_1.assertPublicUrl)(input.url);
         return this.db.tenant(async (tx) => {
@@ -151446,7 +151452,7 @@ var require_events_controller = __commonJS({
         });
       }
       async update(id, body) {
-        const input = (0, errors_12.parse)(EventInput.partial(), body);
+        const input = (0, errors_12.parsePatch)(EventInput.partial(), body);
         const out = await this.db.tenant(async (tx) => {
           const e = await this.find(tx, id);
           const next = { startsAt: input.startsAt ?? e.startsAt, endsAt: input.endsAt === void 0 ? e.endsAt : input.endsAt, closesAt: input.closesAt === void 0 ? e.closesAt : input.closesAt };
@@ -152044,7 +152050,7 @@ var require_videos_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(VideoInput.omit({ source: true }).partial(), body);
+        const input = (0, errors_12.parsePatch)(VideoInput.omit({ source: true }).partial(), body);
         return this.db.tenant(async (tx) => {
           const v = await this.find(tx, id);
           if (input.packageId)
@@ -154523,7 +154529,7 @@ var require_attendance_controller = __commonJS({
         });
       }
       editType(id, body) {
-        const input = (0, errors_12.parse)(TypeBody.partial().extend({ isArchived: zod_1.z.boolean().optional() }), body);
+        const input = (0, errors_12.parsePatch)(TypeBody.partial().extend({ isArchived: zod_1.z.boolean().optional() }), body);
         return this.db.tenant(async (tx) => {
           const old = await tx.leaveType.findFirst({ where: { id } });
           if (!old)
@@ -154703,7 +154709,7 @@ var require_payroll_controller = __commonJS({
         return this.db.tenant(async (tx) => ({ settings: await settingsOf(tx), ptStates: Object.entries(shared_1.PT_STATES).map(([code, s]) => ({ code, name: s.name })), defaults: shared_1.DEFAULT_PAYROLL_RATES }));
       }
       saveSettings(body) {
-        const input = (0, errors_12.parse)(Settings, body);
+        const input = (0, errors_12.parsePatch)(Settings, body);
         if (input.ptState && !(input.ptState in shared_1.PT_STATES))
           throw bad("BAD_STATE", "Unknown professional tax state");
         return this.db.tenant(async (tx) => {
@@ -156635,7 +156641,7 @@ var require_lead_rules_controller = __commonJS({
         });
       }
       editRouting(id, body) {
-        const input = (0, errors_12.parse)(Routing.partial().merge(Flags), body);
+        const input = (0, errors_12.parsePatch)(Routing.partial().merge(Flags), body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           if (!await tx.routingRule.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))
@@ -156661,7 +156667,7 @@ var require_lead_rules_controller = __commonJS({
         });
       }
       editScoring(id, body) {
-        const input = (0, errors_12.parse)(Scoring.partial().merge(Flags), body);
+        const input = (0, errors_12.parsePatch)(Scoring.partial().merge(Flags), body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           if (!await tx.scoreRule.findFirst({ where: { id, workspaceId: ws, isArchived: false } }))
@@ -157341,7 +157347,7 @@ var require_campaigns_controller2 = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(Base.partial(), body);
+        const input = (0, errors_12.parsePatch)(Base.partial(), body);
         return this.db.tenant(async (tx) => {
           const c = await this.find(tx, id);
           if (c.status !== "draft")
@@ -157670,7 +157676,7 @@ var require_landing_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = (0, errors_12.parse)(Page.partial(), body);
+        const input = (0, errors_12.parsePatch)(Page.partial(), body);
         return this.db.tenant(async (tx) => {
           const p = await this.find(tx, id);
           const data = { title: input.title, brandColor: input.brandColor, seoTitle: input.seoTitle, seoDescription: input.seoDescription, isPublished: input.isPublished };
@@ -161143,7 +161149,7 @@ var require_inventory_controller = __commonJS({
         });
       }
       editLocation(locationId, body) {
-        const input = (0, errors_12.parse)(Location.partial(), body);
+        const input = (0, errors_12.parsePatch)(Location.partial(), body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           const l = id.safeParse(locationId).success ? await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId: ws } }) : null;
@@ -162589,7 +162595,7 @@ var require_partners_controller = __commonJS({
         });
       }
       update(id, body) {
-        const input = this.clean((0, errors_12.parse)(PartnerBody.partial(), body));
+        const input = this.clean((0, errors_12.parsePatch)(PartnerBody.partial(), body));
         return this.db.tenant(async (tx) => {
           const p = await this.own(tx, id);
           await this.check(tx, { ...p, ...input }, id);
@@ -164661,7 +164667,7 @@ var require_sales_controller = __commonJS({
         });
       }
       updateProduct(id, body) {
-        const input = (0, errors_12.parse)(ProductPatch, body);
+        const input = (0, errors_12.parsePatch)(ProductPatch, body);
         return this.db.tenant(async (tx) => {
           const p = await tx.package.findUnique({ where: { id } });
           if (!p)
@@ -164714,7 +164720,7 @@ var require_sales_controller = __commonJS({
         });
       }
       updatePriceList(id, body) {
-        const input = (0, errors_12.parse)(PriceListPatch, body);
+        const input = (0, errors_12.parsePatch)(PriceListPatch, body);
         return this.db.tenant(async (tx) => {
           const pl = await tx.priceList.findUnique({ where: { id }, include: { items: true } });
           if (!pl)
@@ -164760,7 +164766,7 @@ var require_sales_controller = __commonJS({
         });
       }
       updateBundle(id, body) {
-        const input = (0, errors_12.parse)(BundlePatch, body);
+        const input = (0, errors_12.parsePatch)(BundlePatch, body);
         return this.db.tenant(async (tx) => {
           const b = await tx.bundle.findUnique({ where: { id } });
           if (!b)
@@ -167652,7 +167658,7 @@ var require_views_tasks_controller = __commonJS({
         });
       }
       updateTask(id, body) {
-        const input = (0, errors_12.parse)(TaskPatch, body);
+        const input = (0, errors_12.parsePatch)(TaskPatch, body);
         return this.db.tenant(async (tx) => {
           const t = await tx.task.findFirst({ where: { AND: [await this.taskScope(tx), { id }] } });
           if (!t)
