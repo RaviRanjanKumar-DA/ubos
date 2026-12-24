@@ -17,23 +17,25 @@ export async function ensureRefCode(tx: Tx, p: { id: string; refCode: string | n
   return (await tx.partner.findUniqueOrThrow({ where: { id: p.id }, select: { refCode: true } })).refCode!;
 }
 
-export interface SharePage { target: string; type: 'event' | 'page' | 'form' | 'gallery'; title: string; url: string; pricePaise: number | null; startsAt: Date | null }
+export interface SharePage { target: string; type: 'event' | 'page' | 'form' | 'gallery' | 'checkout'; title: string; url: string; pricePaise: number | null; startsAt: Date | null }
 
 /** Public pages that are open now, per kind. `workspaceIds` empty = every business line. */
 export async function sharePages(tx: Tx, org: string, workspaceIds: string[]): Promise<SharePage[]> {
   const ws = workspaceIds.length ? { workspaceId: { in: workspaceIds } } : {};
   const base = (kind: string, slug: string) => `${webBase()}/${kind}/${org}/${slug}`;
-  const [events, pages, forms, galleries] = await Promise.all([
+  const [events, pages, forms, galleries, checkouts] = await Promise.all([
     tx.event.findMany({ where: { ...ws, status: 'published', isArchived: false, startsAt: { gt: new Date() } }, orderBy: { startsAt: 'asc' }, take: 100, select: { id: true, title: true, slug: true, pricePaise: true, startsAt: true } }),
     tx.landingPage.findMany({ where: { ...ws, isPublished: true, isArchived: false }, orderBy: { title: 'asc' }, take: 200, select: { id: true, title: true, slug: true } }),
     tx.leadForm.findMany({ where: { ...ws, isActive: true, isArchived: false }, orderBy: { title: 'asc' }, take: 200, select: { id: true, title: true, slug: true } }),
     tx.workspaceGallery.findMany({ where: { ...ws, isActive: true }, orderBy: { title: 'asc' }, select: { id: true, title: true, slug: true } }),
+    tx.checkoutPage.findMany({ where: { ...ws, isOpen: true, isArchived: false }, orderBy: { title: 'asc' }, take: 200, select: { id: true, title: true, slug: true, pricePaise: true } }),
   ]);
   return [
     ...events.map((e) => ({ target: `event:${e.id}`, type: 'event' as const, title: e.title, url: base('e', e.slug), pricePaise: e.pricePaise, startsAt: e.startsAt })),
     ...pages.map((p) => ({ target: `page:${p.id}`, type: 'page' as const, title: p.title, url: base('lp', p.slug), pricePaise: null, startsAt: null })),
     ...forms.map((f) => ({ target: `form:${f.id}`, type: 'form' as const, title: f.title, url: base('f', f.slug), pricePaise: null, startsAt: null })),
     ...galleries.map((g) => ({ target: `gallery:${g.id}`, type: 'gallery' as const, title: g.title, url: base('g', g.slug), pricePaise: null, startsAt: null })),
+    ...checkouts.map((c) => ({ target: `checkout:${c.id}`, type: 'checkout' as const, title: c.title, url: base('pay', c.slug), pricePaise: c.pricePaise, startsAt: null })),
   ];
 }
 

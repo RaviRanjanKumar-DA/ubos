@@ -14,7 +14,7 @@ import { ensureRefCode, program, sharePages } from './affiliate-core';
 const Program = z.object({
   isEnabled: z.boolean(), selfJoin: z.boolean(), review: z.boolean(), commissionPct: z.number().min(0).max(PARTNER.maxPct), commissionFlatPaise: z.number().int().min(0).max(100_000_000),
   linkDays: z.number().int().min(1).max(AFFILIATE.maxLinkDays), terms: z.string().trim().max(5000).nullable(), allEvents: z.boolean(),
-  targets: z.array(z.string().regex(/^(page|form|gallery):[0-9a-f-]{36}$/)).max(200),
+  targets: z.array(z.string().regex(/^(page|form|gallery|checkout):[0-9a-f-]{36}$/)).max(200),
 }).strict();
 const Visit = z.object({ ref: z.string().max(20), page: z.string().max(200) }).strict();
 /** Different pages counted per partner and day; more than this is someone playing with addresses. */

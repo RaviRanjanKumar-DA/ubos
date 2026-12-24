@@ -3,7 +3,7 @@ import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { addWatch, amountInWords, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { addWatch, amountInWords, certificateNumber, GST_STATES, nextPartnerCode, planDue, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -31,6 +31,12 @@ const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string(
 const NewTicket = z.object({ subject: z.string().trim().min(3).max(140), description: z.string().trim().min(3).max(5000), workspaceId: z.string().uuid().optional() });
 const Reply = z.object({ body: z.string().trim().min(1).max(5000) });
 const Progress = z.object({ watchedSeconds: z.number().min(0).max(100_000).optional(), position: z.number().min(0).max(1_000_000).optional(), duration: z.number().min(0).max(1_000_000).optional(), watched: z.boolean().optional() });
+
+/** On a bill paid in parts: what to pay now, when that is less than everything. */
+function partOf(i: { duePaise: number; paidPaise: number; creditedPaise: number; refundedPaise: number; instalments: { dueAt: Date; amountPaise: number }[] }) {
+  const part = planDue(i.instalments, i.paidPaise + i.creditedPaise - i.refundedPaise, new Date());
+  return part && part.amountPaise < i.duePaise ? part.amountPaise : undefined;
+}
 
 const MIN = 60_000;
 type Setting = NonNullable<Awaited<ReturnType<Tx['portalSetting']['findUnique']>>>;
@@ -177,8 +183,8 @@ export class PortalController {
   invoices(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
-      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
-      return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.duePaise) : 0, creditNotes: i.creditNotes }));
+      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { instalments: true, creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
+      return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.duePaise) : 0, partPaise: i.status === 'issued' ? partOf(i) ?? null : null, creditNotes: i.creditNotes }));
     });
   }
 
@@ -205,14 +211,15 @@ export class PortalController {
   }
 
   /** Opens a Razorpay payment page for what is due (an open link for the same amount is reused). */
-  async pay(org: string, id: string, authz?: string) {
+  async pay(org: string, id: string, body: unknown, authz?: string) {
+    const { part } = parse(z.object({ part: z.boolean().default(false) }), body ?? {});
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
-      const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: 'issued' }, select: { id: true } });
+      const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: 'issued' }, include: { instalments: true } });
       if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
-      return { id: inv.id };
+      return { id: inv.id, part: part ? partOf(inv) : undefined };
     }).then(async (r) => {
-      const link = await portalPaymentLink(this.db, r.id);
+      const link = await portalPaymentLink(this.db, r.id, { part: r.part });
       return { url: link.url, amountPaise: link.amountPaise };
     });
   }
@@ -485,7 +492,7 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.get('me', {}, (req) => c.me(param(req, 'org'), header(req, 'authorization')));
   r.get('invoices', {}, (req) => c.invoices(param(req, 'org'), header(req, 'authorization')));
   r.get('invoices/:id', {}, (req) => c.invoice(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
-  r.post('invoices/:id/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.post('invoices/:id/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
   r.get('credit-notes/:id', {}, (req) => c.creditNote(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('receipts', {}, (req) => c.receipts(param(req, 'org'), header(req, 'authorization')));
   r.get('receipts/:id', {}, (req) => c.receipt(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));

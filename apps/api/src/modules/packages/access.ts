@@ -12,6 +12,7 @@ import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
+import { heldAccessIds } from '../checkout/order-access';
 import { controller, param, query } from '../../http/router';
 
 const VIEW = 'crm.access.view', WORK = 'crm.access.manage';
@@ -46,8 +47,11 @@ export class AccessReminders {
     const hour = Number(now.toLocaleString('en-GB', { timeZone: IST_TIME, hour: '2-digit', hour12: false }));
     if (!force && hour < 9) return 0;
     const rows = await this.db.tenant((tx) => tx.customerAccess.findMany({ where: { status: 'active', expiresAt: { not: null, lte: new Date(now.getTime() + 190 * 86_400_000) }, reminderStage: { lt: 3 } }, include: { package: true, customer: true }, take: 3000 }));
+    // Access that runs from one part payment to the next is not "due for renewal".
+    const inParts = await this.db.tenant(heldAccessIds);
     let done = 0;
     for (const r of rows) {
+      if (inParts.has(r.id)) continue;
       const left = accessDaysLeft(r.expiresAt!, now);
       const stage = accessReminderStage(left, r.package.renewBeforeDays);
       if (stage <= r.reminderStage) continue;

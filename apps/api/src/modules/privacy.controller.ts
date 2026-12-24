@@ -90,6 +90,7 @@ export class PrivacyController {
       ]);
       const affiliate = await tx.partner.findMany({ where: { customerId: c.id }, select: { code: true, name: true, email: true, mobile: true, status: true, createdAt: true } });
       const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
+      const orders = await tx.checkoutOrder.findMany({ where: { customerId: c.id }, select: { page: { select: { title: true } }, name: true, mobile: true, email: true, stateCode: true, gstin: true, address: true, items: true, totalPaise: true, status: true, paidAt: true, createdAt: true } });
       const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: 'answered' }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
       const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
       const s = await privacySettings(tx);
@@ -99,7 +100,7 @@ export class PrivacyController {
         customer: { code: c.code, name: c.name, mobile: c.mobile, alternateMobiles: c.alternateMobiles, email: c.email, alternateEmails: c.alternateEmails, city: c.city, gstin: c.gstin, billingAddress: c.billingAddress, pan: c.panEncrypted ? decrypt(c.panEncrypted) : null, customFields: c.customFields, createdAt: c.createdAt },
         leads: leads.map((l) => ({ createdAt: l.createdAt, source: l.source, customFields: l.customFields, activities: l.activities, followUps: l.followUps })),
         conversations: convs.map((cv) => ({ channel: cv.channel, startedAt: cv.createdAt, messages: messages.filter((m) => m.conversationId === cv.id).map(({ conversationId, ...m }) => m) })),
-        calls, invoices, payments, tickets, bookings, packages, access, consents, affiliate, certificates, surveyAnswers,
+        calls, invoices, payments, tickets, bookings, packages, access, consents, affiliate, certificates, orders, surveyAnswers,
       }, null, 2);
     });
   }
@@ -165,6 +166,7 @@ export class PrivacyController {
       // The public check page of a certificate shows the name, so it is erased there too and the certificate stops being valid.
       await tx.certificate.updateMany({ where: { customerId: c.id }, data: { name: ERASED, email: null, emailStatus: 'none', status: 'revoked', revokedAt: new Date(), revokeReason: 'Personal data erased' } });
       // The stars stay in the averages; what the person wrote goes, and links not used yet stop working.
+      await tx.checkoutOrder.updateMany({ where: { customerId: c.id }, data: { name: ERASED, mobile: null, email: null, gstin: null, address: null } });
       await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
       await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: 'queued' }, data: { status: 'skipped', problem: 'Customer data erased' } });
       await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
