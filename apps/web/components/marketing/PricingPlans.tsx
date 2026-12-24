@@ -42,8 +42,8 @@ export function PricingPlans({ initial }: { initial: Pricing | null }) {
                       {l.recordingRetentionDays > 0 && <li>Call recordings kept {l.recordingRetentionDays} days</li>}
                       <li>{l.maxBusinessLines ? `Up to ${l.maxBusinessLines} business lines` : 'Unlimited business lines'}</li>
                     </ul>
-                    {p.signupEnabled && per ? <Link href={`/buy?plan=${encodeURIComponent(l.code)}&cycle=${yearly ? 'annual' : 'quarterly'}`} className="s-btn">Buy now</Link> : null}
-                    {p.signupEnabled ? <Link href="/signup" className={per ? 's-btn ghost' : 's-btn'} style={per ? { marginTop: 8 } : undefined}>Start {p.trialDays}-day free trial</Link> : <a href={DEMO_URL} className="s-btn">Request a demo</a>}
+                    {p.signupEnabled && per ? <a href={`/buy?plan=${encodeURIComponent(l.code)}&cycle=${yearly ? 'annual' : 'quarterly'}`} className="s-btn">Buy now</a> : null}
+                    {p.signupEnabled ? <a href="/signup" className={per ? 's-btn ghost' : 's-btn'} style={per ? { marginTop: 8 } : undefined}>Start {p.trialDays}-day free trial</a> : <a href={DEMO_URL} className="s-btn">Request a demo</a>}
                   </div>
                 );
               })}

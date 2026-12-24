@@ -28,7 +28,8 @@ export function originOf(url) {
 
 /**
  * Builds the policy string.
- * @param {{ apiUrl?: string, extraOrigins?: (string|undefined)[], frameAncestors?: string, reportUri?: string }} o
+ * @param {{ apiUrl?: string, extraOrigins?: (string|undefined)[], frameAncestors?: string, reportUri?: string, extraSources?: Record<string, string[]> }} o
+ * extraSources adds addresses to single directives (Google Tag Manager on the marketing pages, google-tag.mjs).
  */
 export function contentSecurityPolicy(o = {}) {
   const api = originOf(o.apiUrl);
@@ -51,6 +52,10 @@ export function contentSecurityPolicy(o = {}) {
     'form-action': "'self'",
     'frame-ancestors': o.frameAncestors ?? "'none'",
   };
+  for (const [k, v] of Object.entries(o.extraSources ?? {})) {
+    if (!d[k]) throw new Error(`Unknown CSP directive: ${k}`);
+    d[k] = list(d[k].split(' '), v);
+  }
   const parts = Object.entries(d).map(([k, v]) => `${k} ${v}`);
   // Only over HTTPS: on a plain-http test address it would break every request.
   if (api?.startsWith('https:')) parts.push('upgrade-insecure-requests');

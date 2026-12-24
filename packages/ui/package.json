@@ -16,11 +16,15 @@
     "./BusinessLinePicker": "./src/BusinessLinePicker.tsx",
     "./BusinessLinesEditor": "./src/BusinessLinesEditor.tsx",
     "./styles/*": "./styles/*",
-    "./Logo": "./src/Logo.tsx"
+    "./Logo": "./src/Logo.tsx",
+    "./google-tag": {
+      "types": "./google-tag.d.mts",
+      "default": "./google-tag.mjs"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test csp.test.mjs"
+    "test": "node --test csp.test.mjs google-tag.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",

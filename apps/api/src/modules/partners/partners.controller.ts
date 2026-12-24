@@ -4,7 +4,7 @@ import type { Prisma, Tx } from '@ubos/database';
 import { COMMISSION_STATUSES, commissionMove, nextPartnerCode, normalizeMobile, PARTNER, PARTNER_KINDS } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
 import { Mailer } from '../../auth/mailer';
@@ -63,7 +63,7 @@ export class PartnersController {
   }
 
   update(id: string, body: unknown) {
-    const input = this.clean(parse(PartnerBody.partial(), body));
+    const input = this.clean(parsePatch(PartnerBody.partial(), body));
     return this.db.tenant(async (tx) => {
       const p = await this.own(tx, id);
       await this.check(tx, { ...p, ...input }, id);

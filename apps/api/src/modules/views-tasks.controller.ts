@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
-import { parse } from '../common/errors';
+import { parse, parsePatch } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { visibleUserIds } from '../common/people';
 import { notify, validMentions } from '../common/notify';
@@ -162,7 +162,7 @@ export class ViewsTasksController {
   }
 
   updateTask(id: string, body: unknown) {
-    const input = parse(TaskPatch, body);
+    const input = parsePatch(TaskPatch, body);
     return this.db.tenant(async (tx) => {
       const t = await tx.task.findFirst({ where: { AND: [await this.taskScope(tx), { id }] } });
       if (!t) throw new NotFoundException({ code: 'TASK_NOT_FOUND', message: 'Task not found' });

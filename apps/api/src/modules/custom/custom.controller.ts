@@ -4,7 +4,7 @@ import { Prisma } from '@ubos/database';
 import { checkKey, cleanRecordData, CONDITION_OPS, CUSTOM_FIELD_TYPES, displayValue, groupRecords, keyFromLabel, MAX_CUSTOM_FIELDS, MAX_CUSTOM_OBJECTS, MAX_OPTIONS, recordTitle, toCsv } from '@ubos/shared';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { emitEvent } from '../../common/events';
 import { scopeFilter } from '../../common/scope';
 import { CustomService, defs, type ObjectRow } from './custom.service';
@@ -68,7 +68,7 @@ export class CustomObjectsController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(ObjectPatch, body);
+    const input = parsePatch(ObjectPatch, body);
     return this.db.tenant(async (tx) => {
       const o = await this.own(tx, id);
       if (input.workspaceIds || input.roleIds) await this.checkScopes(tx, input.workspaceIds ?? [], input.roleIds ?? []);
@@ -101,7 +101,7 @@ export class CustomObjectsController {
   }
 
   updateField(id: string, fieldId: string, body: unknown) {
-    const input = parse(FieldPatch, body);
+    const input = parsePatch(FieldPatch, body);
     return this.db.tenant(async (tx) => {
       const o = await this.own(tx, id);
       const f = o.fields.find((x) => x.id === fieldId);
@@ -131,7 +131,7 @@ export class CustomObjectsController {
   }
 
   updateRule(id: string, ruleId: string, body: unknown) {
-    const input = parse(RuleBody.partial(), body);
+    const input = parsePatch(RuleBody.partial(), body);
     return this.db.tenant(async (tx) => {
       const o = await this.own(tx, id);
       const r = await tx.customRule.findFirst({ where: { id: ruleId, objectId: id } });

@@ -4,7 +4,7 @@ import { billingLines, budgetUsedPct, GST_RATES_BP, validDay, weekDays, weekStar
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
-import { parse } from '../../common/errors';
+import { parse, parsePatch } from '../../common/errors';
 import { coveredUserIds, scopeFilter } from '../../common/scope';
 import { notify } from '../../common/notify';
 import { activity } from '../../common/lead-ops';
@@ -167,7 +167,7 @@ export class ProjectsController {
   }
 
   update(projectId: string, body: unknown) {
-    const input = parse(ProjectEdit, body);
+    const input = parsePatch(ProjectEdit, body);
     return this.db.tenant(async (tx) => {
       const p = await this.find(tx, projectId, MANAGE);
       if (input.ownerId) await this.people(tx, p.workspaceId, [input.ownerId]);
@@ -213,7 +213,7 @@ export class ProjectsController {
   }
 
   editMilestone(milestoneId: string, body: unknown) {
-    const input = parse(MilestoneIn.partial(), body);
+    const input = parsePatch(MilestoneIn.partial(), body);
     return this.db.tenant(async (tx) => {
       const m = id.safeParse(milestoneId).success ? await tx.projectMilestone.findUnique({ where: { id: milestoneId } }) : null;
       if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Milestone not found' });
@@ -243,7 +243,7 @@ export class ProjectsController {
 
   /** Managers change anything; the person a task is assigned to may move its status. */
   editTask(taskId: string, body: unknown) {
-    const input = parse(TaskIn.partial(), body);
+    const input = parsePatch(TaskIn.partial(), body);
     return this.db.tenant(async (tx) => {
       const t = id.safeParse(taskId).success ? await tx.projectTask.findUnique({ where: { id: taskId } }) : null;
       if (!t) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Task not found' });
@@ -316,7 +316,7 @@ export class ProjectsController {
   }
 
   editTime(entryId: string, body: unknown) {
-    const input = parse(TimeEdit, body);
+    const input = parsePatch(TimeEdit, body);
     return this.db.tenant(async (tx) => {
       const e = await this.mine(tx, entryId);
       const workDate = input.workDate ?? e.workDate, minutes = input.minutes ?? e.minutes;

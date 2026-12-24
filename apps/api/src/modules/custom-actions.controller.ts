@@ -5,7 +5,7 @@ import type { Tx } from '@ubos/database';
 import { FIELD_TYPE_KEYS, fieldKey, FieldDef, validateCustomFields } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
-import { parse } from '../common/errors';
+import { parse, parsePatch } from '../common/errors';
 import { scopeFilter } from '../common/scope';
 import { activity } from '../common/lead-ops';
 import { controller, param, query } from '../http/router';
@@ -69,7 +69,7 @@ export class CustomActionsController {
   }
 
   update(id: string, body: unknown) {
-    const input = parse(ActionBody.partial().extend({ isArchived: z.boolean().optional() }), body);
+    const input = parsePatch(ActionBody.partial().extend({ isArchived: z.boolean().optional() }), body);
     return this.db.tenant(async (tx) => {
       const x = await this.get(tx, id);
       this.assertManage(x.workspaceId);

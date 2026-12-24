@@ -35,7 +35,7 @@ export default function Home() {
             <p className="s-eyebrow">Unified Business Operating System</p>
             <h1>Every lead, call and rupee — <em>in one place.</em></h1>
             <p className="s-lead">UBOS runs your sales and your business: leads, calling, WhatsApp, quotes and invoices, field visits, HR and reports, with a separate space for every business line.</p>
-            <div className="s-hero-cta"><a href={DEMO_URL} className="s-btn big">Request a demo</a><Link href="/signup" className="s-btn big ghost">Start a free trial</Link></div>
+            <div className="s-hero-cta"><a href={DEMO_URL} className="s-btn big">Request a demo</a><a href="/signup" className="s-btn big ghost">Start a free trial</a></div>
             <div className="s-pills">
               {HERO_CHIPS.map((c) => <Link key={c.id} href={`/features#${c.id}`} className="s-pill"><Icon name={c.icon} className="s-ic" />{c.label}</Link>)}
             </div>
