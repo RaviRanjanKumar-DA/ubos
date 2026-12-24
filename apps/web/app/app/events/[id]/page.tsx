@@ -6,15 +6,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShell } from '@/components/AppShell';
 import { askConfirm } from '@/components/Dialogs';
 import { api, ApiError, rupees } from '@/lib/api';
+import { RecordingChoice } from '@/components/recordings/RecordingChoice';
 import { fromIstInput, istWhen, toIstInput } from '@/lib/ist';
 
 interface Ev {
   id: string; title: string; slug: string; kind: string; mode: string; description: string | null; venue: string | null; joinUrl: string | null; startsAt: string; endsAt: string | null; closesAt: string | null;
-  capacity: number | null; pricePaise: number; status: string; brandColor: string; remindAttendees: boolean; url: string; state: string; registered: number; confirmed: number; pending: number; checkedIn: number; revenuePaise: number;
+  capacity: number | null; pricePaise: number; status: string; brandColor: string; remindAttendees: boolean; recordingPackageId: string | null; recordingReview: boolean; url: string; state: string; registered: number; confirmed: number; pending: number; checkedIn: number; revenuePaise: number;
 }
 interface Reg { id: string; name: string; mobile: string | null; email: string | null; status: string; source: string; amountPaise: number; paidAt: string | null; paymentMode: string | null; checkedInAt: string | null; createdAt: string; leadId: string | null; holdActive: boolean }
 interface Opt { value: string; label: string }
-interface Options { kinds: Opt[]; modes: Opt[]; statuses: Opt[]; gatewayConnected: boolean }
+interface Options { kinds: Opt[]; modes: Opt[]; statuses: Opt[]; gatewayConnected: boolean; courses: Opt[]; zoomConnected: boolean }
 type Tab = 'people' | 'door' | 'details';
 const BADGE: Record<string, string> = { draft: 'grey', published: 'ok', completed: 'brand', cancelled: 'bad' };
 const STATE: Record<string, string> = { open: 'Registration open', full: 'Full', closed: 'Registration closed', ended: 'Over', draft: 'Draft', cancelled: 'Cancelled' };
@@ -199,7 +200,7 @@ function Details({ ev, opts, onSaved }: { ev: Ev; opts: Options; onSaved: (t: st
   const [f, setF] = useState({
     title: ev.title, slug: ev.slug, kind: ev.kind, mode: ev.mode, description: ev.description ?? '', venue: ev.venue ?? '', joinUrl: ev.joinUrl ?? '',
     startsAt: toIstInput(new Date(ev.startsAt)), endsAt: ev.endsAt ? toIstInput(new Date(ev.endsAt)) : '', closesAt: ev.closesAt ? toIstInput(new Date(ev.closesAt)) : '',
-    capacity: ev.capacity ? String(ev.capacity) : '', price: String(ev.pricePaise / 100), brandColor: ev.brandColor, remindAttendees: ev.remindAttendees,
+    capacity: ev.capacity ? String(ev.capacity) : '', price: String(ev.pricePaise / 100), brandColor: ev.brandColor, remindAttendees: ev.remindAttendees, recordingPackageId: ev.recordingPackageId ?? '', recordingReview: ev.recordingReview,
   });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -209,7 +210,7 @@ function Details({ ev, opts, onSaved }: { ev: Ev; opts: Options; onSaved: (t: st
       await api(`/api/v1/events/${ev.id}`, { method: 'PATCH', body: {
         title: f.title, slug: f.slug, kind: f.kind, mode: f.mode, description: f.description || null, venue: f.venue || null, joinUrl: f.joinUrl || '',
         startsAt: fromIstInput(f.startsAt).toISOString(), endsAt: f.endsAt ? fromIstInput(f.endsAt).toISOString() : null, closesAt: f.closesAt ? fromIstInput(f.closesAt).toISOString() : null,
-        capacity: f.capacity ? Number(f.capacity) : null, pricePaise: Math.round(Number(f.price || 0) * 100), brandColor: f.brandColor, remindAttendees: f.remindAttendees,
+        capacity: f.capacity ? Number(f.capacity) : null, pricePaise: Math.round(Number(f.price || 0) * 100), brandColor: f.brandColor, remindAttendees: f.remindAttendees, recordingPackageId: f.mode === 'online' ? f.recordingPackageId || null : null, recordingReview: f.recordingReview,
       } });
       onSaved('Details saved.');
     } catch (x) { setErr(x instanceof ApiError ? x.message : 'Failed'); }
@@ -230,6 +231,7 @@ function Details({ ev, opts, onSaved }: { ev: Ev; opts: Options; onSaved: (t: st
       {f.mode === 'online'
         ? <div className="field"><label htmlFor="ed-j">Join link (Zoom, Meet …)</label><input id="ed-j" className="input" type="url" maxLength={500} placeholder="https://zoom.us/j/…" value={f.joinUrl} onChange={(e) => setF({ ...f, joinUrl: e.target.value })} /><span className="small muted">Shown only on confirmed tickets and in reminders, never on the public page.</span></div>
         : <div className="field"><label htmlFor="ed-v">Venue</label><input id="ed-v" className="input" maxLength={300} value={f.venue} onChange={(e) => setF({ ...f, venue: e.target.value })} /></div>}
+      {f.mode === 'online' && !!opts.courses.length && <RecordingChoice courses={opts.courses} connected={opts.zoomConnected} course={f.recordingPackageId} review={f.recordingReview} onChange={(recordingPackageId, recordingReview) => setF({ ...f, recordingPackageId, recordingReview })} />}
       <div className="field"><label htmlFor="ed-d">Description (shown on the registration page)</label><textarea id="ed-d" className="input" rows={6} maxLength={5000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></div>
       <div className="form-two">
         <div className="field"><label htmlFor="ed-st">Starts (India time)</label><input id="ed-st" className="input" type="datetime-local" required value={f.startsAt} onChange={(e) => setF({ ...f, startsAt: e.target.value })} /></div>

@@ -2,7 +2,7 @@ import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { checkHuman } from '../../common/bot-guard';
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { EVENT_KINDS, EVENT_MODES, EVENT_STATUSES, eventReminderStage, REGISTRATION_MESSAGES, registrationState, slugify } from '@ubos/shared';
+import { EVENT_KINDS, EVENT_MODES, EVENT_STATUSES, eventReminderStage, REGISTRATION_MESSAGES, registrationState, slugify, zoomMeetingId } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, ctx, tenantId } from '../../common/context';
@@ -15,6 +15,7 @@ import { asTenantWith, rateLimit, readConfig } from '../integration-runtime';
 import { razorpay } from '../finance/payment-links';
 import { cancelTicketCommissions, linkPartner } from '../../common/affiliates';
 import { sendDueCertificates } from '../certificates/certificate-core';
+import { courseOf, zoomConfig } from '../recordings/recording-core';
 import { eventUrl, holdUntil, noteConfirmed, rupees, seatsTaken, ticketMail, ticketUrl } from './event-core';
 import { controller, param, query } from '../../http/router';
 
@@ -29,6 +30,7 @@ const EventInput = z.object({
   capacity: z.number().int().min(1).max(100_000).nullable().optional(), pricePaise: z.number().int().min(0).max(10_000_000).default(0),
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), remindAttendees: z.boolean().optional(),
   status: z.enum(Object.keys(EVENT_STATUSES) as [string, ...string[]]).optional(),
+  recordingPackageId: z.string().uuid().nullable().optional(), recordingReview: z.boolean().optional(),
 });
 const Person = z.object({
   name: z.string().trim().min(2).max(120), mobile: z.string().trim().min(8).max(20),
@@ -108,8 +110,17 @@ export class EventsController {
     if (i.startsAt && i.closesAt && i.closesAt > i.startsAt) throw new BadRequestException({ code: 'BAD_TIMES', message: 'Registration must close before the event starts' });
   }
 
+  /** The recording of an online class can go into a course by itself (8.16): that needs the meeting number in the link. */
+  private async checkRecording(tx: Tx, ws: string, packageId: string | null | undefined, joinUrl: string | null | undefined) {
+    if (!packageId) return;
+    if (!(await courseOf(tx, packageId, ws))) throw new BadRequestException({ code: 'PACKAGE_NOT_FOUND', message: 'That course is not in this business line' });
+    if (joinUrl && !zoomMeetingId(joinUrl)) throw new BadRequestException({ code: 'NO_MEETING_NUMBER', message: 'For the recording, the join link must be a Zoom link with a meeting number (like https://zoom.us/j/123456789)' });
+  }
+
   options() {
+    const ws = auth().workspaceId;
     return this.db.tenant(async (tx) => ({
+      courses: ws ? (await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: 'none' } }, orderBy: { name: 'asc' }, select: { id: true, name: true } })).map((p) => ({ value: p.id, label: p.name })) : [], zoomConnected: !!(await zoomConfig(tx)),
       kinds: Object.entries(EVENT_KINDS).map(([value, label]) => ({ value, label })), modes: Object.entries(EVENT_MODES).map(([value, label]) => ({ value, label })),
       statuses: Object.entries(EVENT_STATUSES).map(([value, label]) => ({ value, label })), gatewayConnected: !!(await gatewayConfig(tx)), urlBase: eventUrl(ctx().tenant!.slug, ''),
     }));
@@ -131,13 +142,14 @@ export class EventsController {
     const ws = this.ws();
     this.validate(input);
     return this.db.tenant(async (tx) => {
+      await this.checkRecording(tx, ws, input.recordingPackageId, input.joinUrl);
       const base = slugify(input.slug || input.title) || 'event';
       let slug = base;
       for (let i = 2; await tx.event.findFirst({ where: { slug }, select: { id: true } }); i++) slug = `${base.slice(0, 54)}-${i}`;
       const e = await tx.event.create({ data: {
         tenantId: tenantId(), workspaceId: ws, slug, title: input.title, kind: input.kind, mode: input.mode, description: input.description ?? null, venue: input.venue ?? null, joinUrl: input.joinUrl || null,
         startsAt: input.startsAt, endsAt: input.endsAt ?? null, closesAt: input.closesAt ?? null, capacity: input.capacity ?? null, pricePaise: input.pricePaise, brandColor: input.brandColor ?? '#5b3fd6',
-        remindAttendees: input.remindAttendees ?? true, status: 'draft', createdById: auth().userId,
+        remindAttendees: input.remindAttendees ?? true, status: 'draft', recordingPackageId: input.recordingPackageId ?? null, recordingReview: input.recordingReview ?? false, createdById: auth().userId,
       } });
       await this.db.audit(tx, { workspaceId: ws, entity: 'event', entityId: e.id, action: 'event.created', newValue: { title: e.title, startsAt: e.startsAt, pricePaise: e.pricePaise } });
       return { id: e.id, slug, url: eventUrl(ctx().tenant!.slug, slug) };
@@ -162,7 +174,10 @@ export class EventsController {
       const status = input.status ?? e.status;
       if (status === 'published' && price > 0 && !(await gatewayConfig(tx))) throw new BadRequestException({ code: 'GATEWAY_OFF', message: 'Connect Razorpay (Integrations → Razorpay) before opening a paid event' });
       if (e.status === 'cancelled' && status !== 'cancelled') throw new BadRequestException({ code: 'EVENT_CANCELLED', message: 'A cancelled event cannot be reopened; make a new one' });
+      const course = input.recordingPackageId === undefined ? e.recordingPackageId : input.recordingPackageId;
+      if (input.recordingPackageId || (input.joinUrl && course)) await this.checkRecording(tx, e.workspaceId, course, input.joinUrl === undefined ? e.joinUrl : input.joinUrl);
       const data: Prisma.EventUpdateInput = {
+        recordingPackageId: input.recordingPackageId, recordingReview: input.recordingReview,
         title: input.title, kind: input.kind, mode: input.mode, description: input.description, venue: input.venue, joinUrl: input.joinUrl === '' ? null : input.joinUrl,
         startsAt: input.startsAt, endsAt: input.endsAt, closesAt: input.closesAt, capacity: input.capacity, pricePaise: input.pricePaise, brandColor: input.brandColor, remindAttendees: input.remindAttendees, status: input.status,
       };
@@ -317,6 +332,7 @@ export class PublicEventsController {
     return {
       title: e.title, slug: e.slug, kind: e.kind, kindLabel: EVENT_KINDS[e.kind as keyof typeof EVENT_KINDS] ?? e.kind, mode: e.mode, description: e.description, venue: e.mode === 'in_person' ? e.venue : null,
       startsAt: e.startsAt, endsAt: e.endsAt, pricePaise: e.pricePaise, brandColor: e.brandColor, state, message: state === 'open' ? null : REGISTRATION_MESSAGES[state],
+      recorded: e.mode === 'online' && !!e.recordingPackageId, // people are told before they join
       seatsLeft: e.capacity === null ? null : Math.max(0, e.capacity - taken),
     };
   }

@@ -106,7 +106,7 @@ const CATALOGUE: Record<string, Entry> = {
   pabbly: { name: 'Pabbly Connect', description: 'Automations with other apps', category: 'AI & automation', phase: 'Phase 2' },
   // Productivity
   google_meet: { name: 'Google Meet & Calendar', description: 'Meeting links and calendar sync on tasks', category: 'Productivity', phase: 'Phase 2' },
-  zoom: { name: 'Zoom', description: 'Meeting links, webinars and class recordings', category: 'Productivity', phase: 'Phase 5' },
+  zoom: { name: 'Zoom', description: 'Class recordings go into the course by themselves', category: 'Productivity', phase: 'Phase 5' },
   ms_teams: { name: 'Microsoft Teams & Outlook', description: 'Meeting links and calendar sync', category: 'Productivity', phase: 'Phase 5' },
   calendly: { name: 'Calendly', description: 'Booked meetings become leads and follow-ups', category: 'Productivity', phase: 'Phase 2' },
   google_drive: { name: 'Google Drive', description: 'Attach and store documents on leads and customers', category: 'Productivity', phase: 'Phase 5' },
@@ -131,7 +131,7 @@ const CATALOGUE: Record<string, Entry> = {
 };
 export const INTEGRATION_KEYS = Object.keys(CATALOGUE);
 /** Lead sources whose live connection works now (webhook receiver or Google Sheets sync). */
-export const LIVE_NOW = new Set(['razorpay', 'acres99', 'magicbricks', 'housing', 'sulekha', 'facebook_leads', 'website_api', 'google_sheets', 'indiamart', 'justdial', 'google_forms', 'google_ads', 'wordpress', 'shopify', 'woocommerce', 'calendly', 'zapier', 'make', 'n8n', 'pabbly', 'callerdesk', 'exotel', 'knowlarity', 'twilio', 'whatsapp', 'sms_dlt']);
+export const LIVE_NOW = new Set(['razorpay', 'acres99', 'magicbricks', 'housing', 'sulekha', 'facebook_leads', 'website_api', 'google_sheets', 'indiamart', 'justdial', 'google_forms', 'google_ads', 'wordpress', 'shopify', 'woocommerce', 'calendly', 'zapier', 'make', 'n8n', 'pabbly', 'callerdesk', 'exotel', 'knowlarity', 'twilio', 'whatsapp', 'sms_dlt', 'zoom']);
 for (const k of LIVE_NOW) CATALOGUE[k].phase = 'Live';
 registerCallProviders(Object.entries(CATALOGUE).filter(([, c]) => c.category === 'Calling').map(([k]) => k));
 registerIntegrationNames(Object.fromEntries(Object.entries(CATALOGUE).map(([k, e]) => [k, e.name])));
