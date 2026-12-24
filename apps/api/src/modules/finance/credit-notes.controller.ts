@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { amountInWords, computeCredit, computeDebit, CREDIT_REASONS, creditNoteLastDay, DEBIT_REASONS, financialYear, GST_STATES, noteReason } from '@ubos/shared';
+import type { PermissionKey } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { auth, tenantId } from '../../common/context';
 import { DbService } from '../../common/db.service';
@@ -10,6 +11,7 @@ import { scopeFilter } from '../../common/scope';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { refreshInvoiceDue } from './collections';
+import { givePointsBack, takePointsForRefund, undoPointsForRefund } from './loyalty';
 
 const VIEW = 'finance.invoice.view', ISSUE = 'finance.invoice.issue';
 const Make = z.object({
@@ -41,10 +43,10 @@ export async function printableCreditNote(tx: Tx, where: Prisma.CreditNoteWhereI
 export class CreditNotesController {
   constructor(private db: DbService) {}
 
-  private lock(tx: Tx, invoiceId: string) { return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`; }
+  lock(tx: Tx, invoiceId: string) { return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`; }
 
-  private async invoice(tx: Tx, id: string) {
-    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await scopeFilter(tx, ISSUE as never) }] }, include: { items: { orderBy: { position: 'asc' } } } });
+  private async invoice(tx: Tx, id: string, perm: PermissionKey) {
+    const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await scopeFilter(tx, perm) }] }, include: { items: { orderBy: { position: 'asc' } } } });
     if (!inv) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' });
     return inv;
   }
@@ -65,45 +67,48 @@ export class CreditNotesController {
 
   create(invoiceId: string, body: unknown) {
     const input = parse(Make, body);
-    return this.db.tenant(async (tx) => {
-      await this.lock(tx, invoiceId);
-      const inv = await this.invoice(tx, invoiceId);
-      if (inv.status !== 'issued') throw new BadRequestException({ code: 'NOT_ISSUED', message: 'A credit or debit note can only be made on an issued invoice' });
-      const seller = await tx.billingProfile.findUniqueOrThrow({ where: { workspaceId: inv.workspaceId } });
-      const now = new Date();
-      const debit = input.kind === 'debit';
-      const lastDay = creditNoteLastDay(istDate(inv.issuedAt!));
-      const hasGst = inv.cgstPaise + inv.sgstPaise + inv.igstPaise > 0;
-      const withGst = hasGst && (debit || input.withGst); // a debit note always charges the line's GST
-      if (!debit && withGst && istDate(now) > lastDay) throw new BadRequestException({ code: 'GST_TOO_LATE', message: `GST on this invoice could be reduced only until ${lastDay}. Make the credit note without GST.` });
-      const before = await tx.creditNoteItem.findMany({ where: { creditNote: { invoiceId, status: 'issued', kind: 'credit' } } });
-      const calc = debit ? computeDebit(inv.items, input.lines, { intraState: !inv.igstPaise, registered: hasGst }) : computeCredit(inv, before, input.lines, withGst);
-      if (!calc.ok) {
-        const over = calc.code === 'TOO_MUCH' ? calc : null;
-        const item = inv.items.find((i) => i.id === over?.itemId);
-        throw new BadRequestException({ code: calc.code, message: over ? `Only ${money(over.leftPaise ?? 0)} is left to credit on "${item?.description}"` : calc.code === 'NOTHING' ? 'Enter an amount' : 'That line is not on this invoice' });
-      }
-      if (calc.totalPaise <= 0) throw new BadRequestException({ code: 'NOTHING', message: 'The amount is too small' });
-      if (debit && inv.totalPaise + inv.debitedPaise + calc.totalPaise > 2_000_000_000) throw new BadRequestException({ code: 'TOO_MUCH', message: 'That is more than one invoice can hold' });
-      if (!debit) for (const l of input.lines) if (l.qty && l.qty > inv.items.find((i) => i.id === l.itemId)!.qty) throw new BadRequestException({ code: 'TOO_MANY', message: 'More pieces than were on the invoice' });
-      const newDue = inv.duePaise - calc.totalPaise;
-      if (!debit && await tx.paymentLink.count({ where: { invoiceId, status: 'created', amountPaise: { gt: Math.max(0, newDue) } } })) throw new BadRequestException({ code: 'OPEN_LINK', message: 'Cancel the open payment link first: it asks for more than will be due' });
+    return this.db.tenant((tx) => this.issue(tx, invoiceId, input, ISSUE));
+  }
 
-      const fy = financialYear(now), prefix = debit ? seller.debitPrefix : seller.creditPrefix;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${tenantId()}:${prefix}:${fy}`}))`;
-      const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: tenantId(), prefix, fy } }, create: { tenantId: tenantId(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
-      const number = `${prefix}/${fy}/${String(series.next - 1).padStart(4, '0')}`;
-      const { ok: _ok, lines, ...head } = calc;
-      const n = await tx.creditNote.create({
-        data: { tenantId: tenantId(), workspaceId: inv.workspaceId, invoiceId, kind: input.kind, number, reason: input.reason, note: input.note || null, withGst, issuedAt: now, createdById: auth().userId, ...head,
-          items: { create: lines.map((l, position) => { const i = inv.items.find((x) => x.id === l.itemId)!; return { tenantId: tenantId(), position, description: i.description, hsnSac: i.hsnSac, qty: input.lines.find((x) => x.itemId === l.itemId)?.qty ?? null, gstBp: i.gstBp, ...l }; }) } },
-      });
-      const after = await tx.invoice.update({ where: { id: invoiceId }, data: debit ? { debitedPaise: { increment: n.totalPaise } } : { creditedPaise: { increment: n.totalPaise } }, select: { duePaise: true } });
-      await refreshInvoiceDue(tx, invoiceId);
-      await this.log(tx, inv, n.id, `${debit ? 'Debit' : 'Credit'} note ${number} of ${money(n.totalPaise)} on invoice ${inv.number}`);
-      await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: 'credit_note', entityId: n.id, action: `${input.kind}_note.issued`, newValue: { number, invoice: inv.number, reason: n.reason, totalPaise: n.totalPaise, cgst: n.cgstPaise, sgst: n.sgstPaise, igst: n.igstPaise } });
-      return { id: n.id, number, totalPaise: n.totalPaise, duePaise: after.duePaise };
+  /** Makes the note inside the caller's transaction. Loyalty points come through here too, with their own reason. */
+  async issue(tx: Tx, invoiceId: string, input: z.infer<typeof Make>, perm: PermissionKey) {
+    await this.lock(tx, invoiceId);
+    const inv = await this.invoice(tx, invoiceId, perm);
+    if (inv.status !== 'issued') throw new BadRequestException({ code: 'NOT_ISSUED', message: 'A credit or debit note can only be made on an issued invoice' });
+    const seller = await tx.billingProfile.findUniqueOrThrow({ where: { workspaceId: inv.workspaceId } });
+    const now = new Date();
+    const debit = input.kind === 'debit';
+    const lastDay = creditNoteLastDay(istDate(inv.issuedAt!));
+    const hasGst = inv.cgstPaise + inv.sgstPaise + inv.igstPaise > 0;
+    const withGst = hasGst && (debit || input.withGst); // a debit note always charges the line's GST
+    if (!debit && withGst && istDate(now) > lastDay) throw new BadRequestException({ code: 'GST_TOO_LATE', message: `GST on this invoice could be reduced only until ${lastDay}. Make the credit note without GST.` });
+    const before = await tx.creditNoteItem.findMany({ where: { creditNote: { invoiceId, status: 'issued', kind: 'credit' } } });
+    const calc = debit ? computeDebit(inv.items, input.lines, { intraState: !inv.igstPaise, registered: hasGst }) : computeCredit(inv, before, input.lines, withGst);
+    if (!calc.ok) {
+      const over = calc.code === 'TOO_MUCH' ? calc : null;
+      const item = inv.items.find((i) => i.id === over?.itemId);
+      throw new BadRequestException({ code: calc.code, message: over ? `Only ${money(over.leftPaise ?? 0)} is left to credit on "${item?.description}"` : calc.code === 'NOTHING' ? 'Enter an amount' : 'That line is not on this invoice' });
+    }
+    if (calc.totalPaise <= 0) throw new BadRequestException({ code: 'NOTHING', message: 'The amount is too small' });
+    if (debit && inv.totalPaise + inv.debitedPaise + calc.totalPaise > 2_000_000_000) throw new BadRequestException({ code: 'TOO_MUCH', message: 'That is more than one invoice can hold' });
+    if (!debit) for (const l of input.lines) if (l.qty && l.qty > inv.items.find((i) => i.id === l.itemId)!.qty) throw new BadRequestException({ code: 'TOO_MANY', message: 'More pieces than were on the invoice' });
+    const newDue = inv.duePaise - calc.totalPaise;
+    if (!debit && await tx.paymentLink.count({ where: { invoiceId, status: 'created', amountPaise: { gt: Math.max(0, newDue) } } })) throw new BadRequestException({ code: 'OPEN_LINK', message: 'Cancel the open payment link first: it asks for more than will be due' });
+
+    const fy = financialYear(now), prefix = debit ? seller.debitPrefix : seller.creditPrefix;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${tenantId()}:${prefix}:${fy}`}))`;
+    const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: tenantId(), prefix, fy } }, create: { tenantId: tenantId(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
+    const number = `${prefix}/${fy}/${String(series.next - 1).padStart(4, '0')}`;
+    const { ok: _ok, lines, ...head } = calc;
+    const n = await tx.creditNote.create({
+      data: { tenantId: tenantId(), workspaceId: inv.workspaceId, invoiceId, kind: input.kind, number, reason: input.reason, note: input.note || null, withGst, issuedAt: now, createdById: auth().userId, ...head,
+        items: { create: lines.map((l, position) => { const i = inv.items.find((x) => x.id === l.itemId)!; return { tenantId: tenantId(), position, description: i.description, hsnSac: i.hsnSac, qty: input.lines.find((x) => x.itemId === l.itemId)?.qty ?? null, gstBp: i.gstBp, ...l }; }) } },
     });
+    const after = await tx.invoice.update({ where: { id: invoiceId }, data: debit ? { debitedPaise: { increment: n.totalPaise } } : { creditedPaise: { increment: n.totalPaise } }, select: { duePaise: true } });
+    await refreshInvoiceDue(tx, invoiceId);
+    await this.log(tx, inv, n.id, `${debit ? 'Debit' : 'Credit'} note ${number} of ${money(n.totalPaise)} on invoice ${inv.number}`);
+    await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: 'credit_note', entityId: n.id, action: `${input.kind}_note.issued`, newValue: { number, invoice: inv.number, reason: n.reason, totalPaise: n.totalPaise, cgst: n.cgstPaise, sgst: n.sgstPaise, igst: n.igstPaise } });
+    return { id: n.id, number, totalPaise: n.totalPaise, duePaise: after.duePaise };
   }
 
   /** A wrong note is cancelled, never deleted, and its number is not used again. */
@@ -120,6 +125,7 @@ export class CreditNotesController {
       await tx.creditNote.update({ where: { id }, data: { status: 'cancelled', cancelReason: reason, cancelledAt: new Date() } });
       await tx.invoice.update({ where: { id: n.invoiceId }, data: debit ? { debitedPaise: { decrement: n.totalPaise } } : { creditedPaise: { decrement: n.totalPaise } } });
       await refreshInvoiceDue(tx, n.invoiceId);
+      if (n.reason === 'points') await givePointsBack(tx, id);
       await this.log(tx, n.invoice, id, `${debit ? 'Debit' : 'Credit'} note ${n.number} cancelled: ${reason}`);
       await this.db.audit(tx, { workspaceId: n.workspaceId, entity: 'credit_note', entityId: id, action: `${n.kind}_note.cancelled`, newValue: { number: n.number, reason } });
       return { ok: true };
@@ -140,6 +146,7 @@ export class CreditNotesController {
       if (input.amountPaise > most) throw new BadRequestException({ code: 'TOO_MUCH', message: most ? `At most ${money(most)} can be paid back` : 'Nothing is owed to the customer on this invoice' });
       await tx.creditNote.update({ where: { id }, data: { refundPaise: input.amountPaise, refundMode: input.mode, refundReference: input.reference || null, refundedAt: at } });
       await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { increment: input.amountPaise } } });
+      await takePointsForRefund(tx, n.invoice, id, input.amountPaise);
       await this.log(tx, n.invoice, id, `${money(input.amountPaise)} paid back on credit note ${n.number} (${input.mode})`);
       await this.db.audit(tx, { workspaceId: n.workspaceId, entity: 'credit_note', entityId: id, action: 'credit_note.refunded', newValue: { number: n.number, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null } });
       return { ok: true };
@@ -154,6 +161,7 @@ export class CreditNotesController {
       if (await tx.accountingRecord.count({ where: { entity: 'refund', entityId: id, state: 'synced' } })) throw new BadRequestException({ code: 'IN_ACCOUNTS', message: 'This refund is already in Tally. Correct it there.' });
       await tx.creditNote.update({ where: { id }, data: { refundPaise: 0, refundMode: null, refundReference: null, refundedAt: null } });
       await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { decrement: n.refundPaise } } });
+      await undoPointsForRefund(tx, id);
       await this.log(tx, n.invoice, id, `Refund of ${money(n.refundPaise)} on credit note ${n.number} removed: ${reason}`);
       await this.db.audit(tx, { workspaceId: n.workspaceId, entity: 'credit_note', entityId: id, action: 'credit_note.refund_removed', oldValue: { amountPaise: n.refundPaise, mode: n.refundMode, reference: n.refundReference }, newValue: { reason } });
       return { ok: true };

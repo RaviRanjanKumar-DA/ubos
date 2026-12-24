@@ -511,6 +511,7 @@ model Customer {
   mergedIntoId     String? // set when this record was merged into another customer
   mergedAt         DateTime?
   leads            Lead[]
+  loyalty          LoyaltyEntry[]
   packages         CustomerPackage[]
   accessGrants     CustomerAccess[]
   createdAt        DateTime          @default(now())
@@ -5258,4 +5259,40 @@ model BusinessFiling {
   createdAt DateTime @default(now())
 
   @@unique([tenantId, key])
+}
+
+// Loyalty points (8.6). One row of rules per organization; nothing is given until it is switched on.
+model LoyaltySetting {
+  tenantId     String    @id
+  enabled      Boolean   @default(false)
+  startedAt    DateTime? // payments received before this day earn nothing
+  earnPer100   Int       @default(1)
+  valuePaise   Int       @default(100)
+  minRedeem    Int       @default(50)
+  maxPct       Int       @default(20)
+  expiryMonths Int? // empty = points never expire
+  updatedById  String?
+  updatedAt    DateTime  @default(now()) @updatedAt
+}
+
+// The points book. `points` never changes; `left` is what can still be used of points given (below zero = owed).
+model LoyaltyEntry {
+  id          String    @id @default(uuid())
+  tenantId    String
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  kind        String // earn | redeem | return | reverse | refund | adjust
+  points      Int
+  left        Int       @default(0)
+  expiresAt   DateTime?
+  valuePaise  Int? // redeem: what the points paid
+  invoiceId   String?
+  sourceId    String? // the payment or credit note behind it
+  note        String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, customerId, createdAt])
+  @@index([tenantId, sourceId])
+  @@index([tenantId, invoiceId])
 }

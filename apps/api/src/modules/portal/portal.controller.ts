@@ -17,6 +17,7 @@ import { asTenant, rateLimit } from '../integration-runtime';
 import { webBase } from '../connected/providers';
 import { MessagingService } from '../messaging/messaging.service';
 import { portalPaymentLink } from '../finance/payment-links';
+import { pointsOf } from '../finance/loyalty';
 import { printableCreditNote } from '../finance/credit-notes.controller';
 import { ticketStatusChange } from '../support/tickets.controller';
 import { raiseTicket, slaClock } from '../../common/support-clock';
@@ -175,6 +176,17 @@ export class PortalController {
       this.need(me, 'invoices');
       const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
       return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.duePaise) : 0, creditNotes: i.creditNotes }));
+    });
+  }
+
+  /** The customer's loyalty points (8.6); null when the business does not use them. */
+  points(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'invoices');
+      const s = await tx.loyaltySetting.findFirst({ where: { enabled: true }, select: { earnPer100: true, valuePaise: true, minRedeem: true } });
+      if (!s) return { points: null };
+      const { entries, ...p } = await pointsOf(tx, me.customerId);
+      return { points: { ...s, ...p, entries: entries.slice(0, 20).map(({ note: _n, ...e }) => e) } };
     });
   }
 
@@ -423,6 +435,7 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.post('logout', { status: 200 }, (req) => c.logout(param(req, 'org'), header(req, 'authorization')));
   r.get('me', {}, (req) => c.me(param(req, 'org'), header(req, 'authorization')));
   r.get('invoices', {}, (req) => c.invoices(param(req, 'org'), header(req, 'authorization')));
+  r.get('points', {}, (req) => c.points(param(req, 'org'), header(req, 'authorization')));
   r.get('invoices/:id', {}, (req) => c.invoice(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('invoices/:id/pay', { status: 200 }, (req) => c.pay(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('credit-notes/:id', {}, (req) => c.creditNote(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));

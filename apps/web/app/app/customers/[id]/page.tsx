@@ -1,6 +1,7 @@
 'use client';
 
 import { DiscussButton } from '@/components/chat/DiscussButton';
+import { CustomerPoints } from '@/components/loyalty/CustomerPoints';
 import { LedgerLink } from '@/components/finance/LedgerLink';
 import { AccessPanel } from '@/components/access/AccessPanel';
 import { askConfirm } from '@/components/Dialogs';
@@ -161,6 +162,7 @@ export default function Customer360Page() {
       </div>
 
       <LedgerLink customerId={c.id} />
+      <CustomerPoints customerId={c.id} />
       <AccessPanel customerId={c.id} mobile={c.mobile} name={c.name} />
       <CustomerTickets customerId={c.id} customerName={c.name} />
       <PortalPanel customerId={c.id} />
