@@ -10,12 +10,15 @@ function check(name, cond, detail) {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && detail !== undefined ? `  → ${JSON.stringify(detail).slice(0, 500)}` : ''}`);
   if (!cond) failures++;
 }
+let watching = ''; // the browser's mark that videos are tied to (8.17)
 async function call(path, { tenant = 'mycompany', token, workspace, method = 'GET', body, raw, headers } = {}) {
   const h = { ...(raw ? {} : { 'Content-Type': 'application/json' }), ...headers };
   if (tenant) h['X-Tenant'] = tenant;
   if (token) h.Authorization = `Bearer ${token}`;
   if (workspace) h['X-Workspace'] = workspace;
+  if (watching) h.Cookie = watching;
   const res = await fetch(path.startsWith('http') ? path : API + path, { method, headers: h, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
+  watching = res.headers.get('set-cookie')?.match(/uvd=[^;]+/)?.[0] ?? watching;
   const buf = Buffer.from(await res.arrayBuffer());
   let json; try { json = JSON.parse(buf.toString()); } catch { json = buf.toString(); }
   return { status: res.status, body: json, buf, headers: res.headers };

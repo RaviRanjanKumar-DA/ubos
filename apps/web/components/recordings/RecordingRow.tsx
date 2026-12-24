@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { RECORDING_STATUSES, type RecordingStatus } from '@ubos/shared';
 import { api, ApiError } from '@/lib/api';
+import { SafeVideo } from '@/components/video/SafeVideo';
 import { t } from '@/lib/i18n';
 import { istWhen } from '@/lib/ist';
 import { askConfirm } from '@/components/Dialogs';
@@ -16,7 +17,7 @@ const TONE: Record<RecordingStatus, 'grey' | 'warn' | 'brand' | 'ok' | 'bad'> = 
 export function RecordingRow({ r, courses, onChange }: { r: Recording; courses: Course[]; onChange: () => void }) {
   const [course, setCourse] = useState(r.packageId ?? courses[0]?.id ?? '');
   const [title, setTitle] = useState(r.title);
-  const [video, setVideo] = useState<string | null>(null);
+  const [video, setVideo] = useState<{ src: string; mark: string | null } | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const act = async (path: string, body?: unknown) => {
@@ -27,7 +28,7 @@ export function RecordingRow({ r, courses, onChange }: { r: Recording; courses: 
   };
   const watch = async () => {
     setErr('');
-    try { setVideo((await api<{ src: string }>(`/api/v1/videos/${r.videoId}/preview`, { method: 'POST' })).src); }
+    try { setVideo(await api<{ src: string; mark: string | null }>(`/api/v1/videos/${r.videoId}/preview`, { method: 'POST' })); }
     catch (x) { setErr(x instanceof ApiError ? x.message : t('Could not play the video')); }
   };
   const canPlace = ['unmatched', 'skipped', 'failed'].includes(r.status) && !!courses.length;
@@ -59,7 +60,7 @@ export function RecordingRow({ r, courses, onChange }: { r: Recording; courses: 
         </div>
       )}
       <Message kind="error">{err}</Message>
-      {video && <video className="ev-player" src={video} controls autoPlay />}
+      {video && <SafeVideo kind="file" title={r.title} {...video} />}
     </li>
   );
 }
