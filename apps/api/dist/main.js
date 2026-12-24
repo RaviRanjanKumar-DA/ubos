@@ -4002,6 +4002,93 @@ var require_gst = __commonJS({
   }
 });
 
+// packages/shared/dist/credit-notes.js
+var require_credit_notes = __commonJS({
+  "packages/shared/dist/credit-notes.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.noteReason = exports2.DEBIT_REASONS = exports2.CREDIT_REASONS = void 0;
+    exports2.creditNoteLastDay = creditNoteLastDay;
+    exports2.creditedByItem = creditedByItem;
+    exports2.computeCredit = computeCredit;
+    exports2.computeDebit = computeDebit;
+    var gst_1 = require_gst();
+    exports2.CREDIT_REASONS = {
+      return: "Goods returned",
+      discount: "Discount given after the sale",
+      deficiency: "Problem with the goods or service",
+      excess: "Charged too much on the invoice",
+      other: "Other"
+    };
+    exports2.DEBIT_REASONS = {
+      short: "Charged too little on the invoice",
+      extra: "More goods or work than billed",
+      rate: "Price or GST rate was higher",
+      other: "Other"
+    };
+    var noteReason = (r) => ({ ...exports2.CREDIT_REASONS, ...exports2.DEBIT_REASONS })[r] ?? r;
+    exports2.noteReason = noteReason;
+    function creditNoteLastDay(invoiceDay) {
+      const [y, m] = invoiceDay.split("-").map(Number);
+      return `${m >= 4 ? y + 1 : y}-11-30`;
+    }
+    var KEYS = ["taxablePaise", "cgstPaise", "sgstPaise", "igstPaise"];
+    var add = (a, b) => ({ taxablePaise: a.taxablePaise + b.taxablePaise, cgstPaise: a.cgstPaise + b.cgstPaise, sgstPaise: a.sgstPaise + b.sgstPaise, igstPaise: a.igstPaise + b.igstPaise });
+    var NONE = { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0 };
+    function creditedByItem(lines) {
+      const by = /* @__PURE__ */ new Map();
+      for (const l of lines)
+        by.set(l.itemId, add(by.get(l.itemId) ?? NONE, l));
+      return by;
+    }
+    function computeCredit(invoice, before, want, withGst) {
+      const done = creditedByItem(before);
+      const amounts = /* @__PURE__ */ new Map();
+      for (const w of want)
+        amounts.set(w.itemId, (amounts.get(w.itemId) ?? 0) + w.taxablePaise);
+      const lines = [];
+      for (const [itemId, taxablePaise] of amounts) {
+        if (!taxablePaise)
+          continue;
+        const item = invoice.items.find((i) => i.id === itemId);
+        if (!item)
+          return { ok: false, code: "NOT_ON_INVOICE", itemId };
+        const had = done.get(itemId) ?? NONE;
+        const leftPaise = item.taxablePaise - had.taxablePaise;
+        if (taxablePaise < 0 || taxablePaise > leftPaise)
+          return { ok: false, code: "TOO_MUCH", itemId, leftPaise };
+        const tax = (k) => {
+          if (!withGst)
+            return 0;
+          const left2 = item[k] - had[k];
+          return taxablePaise === leftPaise ? left2 : Math.min(left2, Math.round(item[k] * taxablePaise / item.taxablePaise));
+        };
+        const l = { taxablePaise, cgstPaise: tax("cgstPaise"), sgstPaise: tax("sgstPaise"), igstPaise: tax("igstPaise") };
+        lines.push({ itemId, ...l, totalPaise: l.taxablePaise + l.cgstPaise + l.sgstPaise + l.igstPaise });
+      }
+      if (!lines.length)
+        return { ok: false, code: "NOTHING" };
+      const sum = lines.reduce(add, NONE);
+      const exact = KEYS.reduce((s, k) => s + sum[k], 0);
+      const after = creditedByItem([...before, ...lines]);
+      const clears = invoice.items.every((i) => KEYS.every((k) => (after.get(i.id) ?? NONE)[k] === i[k]));
+      const left = invoice.totalPaise - invoice.creditedPaise;
+      const totalPaise = clears ? left : Math.min(left, Math.round(exact / 100) * 100);
+      return { ok: true, lines, ...sum, roundOffPaise: totalPaise - exact, totalPaise };
+    }
+    function computeDebit(items, want, o) {
+      const rows = want.filter((w) => w.taxablePaise > 0);
+      const input = rows.map((w) => ({ qty: 1, unitPaise: w.taxablePaise, discountPaise: 0, gstBp: items.find((i) => i.id === w.itemId)?.gstBp ?? -1 }));
+      if (!rows.length)
+        return { ok: false, code: "NOTHING" };
+      if (input.some((i) => i.gstBp < 0))
+        return { ok: false, code: "NOT_ON_INVOICE" };
+      const { lines, subtotalPaise: _s, discountPaise: _d, ...head } = (0, gst_1.computeInvoice)(input, o);
+      return { ok: true, lines: lines.map((l, n) => ({ itemId: rows[n].itemId, ...l })), ...head };
+    }
+  }
+});
+
 // packages/shared/dist/collections.js
 var require_collections = __commonJS({
   "packages/shared/dist/collections.js"(exports2) {
@@ -4525,6 +4612,7 @@ var require_accounting = __commonJS({
       roundOffLedger: "Round Off",
       inputGstLedger: "Input GST",
       salesType: "Sales",
+      creditType: "Credit Note",
       receiptType: "Receipt",
       paymentType: "Payment",
       modeLedgers: { cash: "Cash", upi: "Bank", card: "Bank", bank: "Bank", cheque: "Bank", online: "Bank" },
@@ -4663,14 +4751,15 @@ var require_accounting = __commonJS({
     }
     function tallyVouchersXml(m, v) {
       const out = [];
-      for (const i of v.invoices ?? []) {
+      for (const [i, back] of [...(v.invoices ?? []).map((x) => [x, false]), ...(v.creditNotes ?? []).map((x) => [x, !x.extra])]) {
+        const type = back ? m.creditType : m.salesType;
         if (i.cancel) {
-          out.push(cancelXml(i.remoteId, m.salesType, i.number, i.date));
+          out.push(cancelXml(i.remoteId, type, i.number, i.date));
           continue;
         }
         const state = gst_1.GST_STATES[i.placeOfSupply] ?? "";
-        const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(i.party)}</PARTYLEDGERNAME>${i.gstin ? `<PARTYGSTIN>${(0, exports2.xml)(i.gstin)}</PARTYGSTIN>` : ""}${state ? `<PLACEOFSUPPLY>${(0, exports2.xml)(state)}</PLACEOFSUPPLY><STATENAME>${(0, exports2.xml)(state)}</STATENAME>` : ""}<REFERENCE>${(0, exports2.xml)(i.number)}</REFERENCE>${i.narration ? `<NARRATION>${(0, exports2.xml)(i.narration)}</NARRATION>` : ""}`;
-        out.push(voucher(i.remoteId, m.salesType, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, p, n === 0 ? { name: i.number, type: "New Ref" } : void 0))));
+        const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(i.party)}</PARTYLEDGERNAME>${i.gstin ? `<PARTYGSTIN>${(0, exports2.xml)(i.gstin)}</PARTYGSTIN>` : ""}${state ? `<PLACEOFSUPPLY>${(0, exports2.xml)(state)}</PLACEOFSUPPLY><STATENAME>${(0, exports2.xml)(state)}</STATENAME>` : ""}<REFERENCE>${(0, exports2.xml)(i.against ?? i.number)}</REFERENCE>${i.narration ? `<NARRATION>${(0, exports2.xml)(i.narration)}</NARRATION>` : ""}`;
+        out.push(voucher(i.remoteId, type, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, back ? -p : p, n === 0 ? { name: i.against ?? i.number, type: i.against ? "Agst Ref" : "New Ref" } : void 0))));
       }
       for (const r of v.receipts ?? []) {
         if (r.cancel) {
@@ -4680,6 +4769,10 @@ var require_accounting = __commonJS({
         const bank = m.modeLedgers[r.mode] ?? m.modeLedgers.bank ?? "Bank";
         const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(r.party)}</PARTYLEDGERNAME>${r.narration ? `<NARRATION>${(0, exports2.xml)(r.narration)}</NARRATION>` : ""}`;
         out.push(voucher(r.remoteId, m.receiptType, r.number, r.date, head, [entry(r.party, r.amount, r.againstInvoice ? { name: r.againstInvoice, type: "Agst Ref" } : { name: r.number, type: "On Account" }), entry(bank, -r.amount)]));
+      }
+      for (const r of v.refunds ?? []) {
+        const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(r.party)}</PARTYLEDGERNAME>${r.narration ? `<NARRATION>${(0, exports2.xml)(r.narration)}</NARRATION>` : ""}`;
+        out.push(voucher(r.remoteId, m.paymentType, r.number, r.date, head, [entry(r.party, -r.amount, { name: r.againstInvoice ?? r.number, type: r.againstInvoice ? "Agst Ref" : "On Account" }), entry(m.modeLedgers[r.mode] ?? m.modeLedgers.bank ?? "Bank", r.amount)]));
       }
       for (const e of v.expenses ?? []) {
         if (e.cancel) {
@@ -9722,6 +9815,7 @@ var require_dist = __commonJS({
     __exportStar(require_developer(), exports2);
     __exportStar(require_automation(), exports2);
     __exportStar(require_gst(), exports2);
+    __exportStar(require_credit_notes(), exports2);
     __exportStar(require_collections(), exports2);
     __exportStar(require_access(), exports2);
     __exportStar(require_hr(), exports2);
@@ -141967,11 +142061,11 @@ var require_collections2 = __commonJS({
     };
     var IST_TIME = "Asia/Kolkata";
     async function refreshInvoiceDue(tx, invoiceId) {
-      const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, paidPaise: true } });
+      const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, paidPaise: true, creditedPaise: true, refundedPaise: true } });
       const plan = await tx.invoiceInstalment.findMany({ where: { invoiceId } });
       if (!plan.length)
         return;
-      const next = (0, shared_1.nextInstalmentDue)(plan, inv.paidPaise);
+      const next = (0, shared_1.nextInstalmentDue)(plan, inv.paidPaise + inv.creditedPaise - inv.refundedPaise);
       if (next && next.getTime() !== inv.dueAt?.getTime())
         await tx.invoice.update({ where: { id: invoiceId }, data: { dueAt: next, reminderStage: 0 } });
     }
@@ -141980,7 +142074,7 @@ var require_collections2 = __commonJS({
       if (!c.email || c.emailOptOut)
         return null;
       const link = await tx.paymentLink.findFirst({ where: { invoiceId: inv.id, status: "created" }, select: { url: true } });
-      const due = inv.totalPaise - inv.paidPaise;
+      const due = inv.duePaise;
       const when = inv.dueAt ? inv.dueAt.toLocaleDateString("en-IN", { timeZone: IST_TIME, day: "numeric", month: "short", year: "numeric" }) : null;
       return { to: c.email, subject: `Payment reminder: invoice ${inv.number}`, text: [`Hello ${c.name},`, "", `This is a reminder that ${money(due)} is due on invoice ${inv.number}${when ? `, due ${when}` : ""}.`, link ? `You can pay here: ${link.url}` : "", "", `Thank you,`, org].filter((x, i, a) => x || a[i - 1]).join("\n") };
     }
@@ -141997,10 +142091,10 @@ var require_collections2 = __commonJS({
         const hour = Number(now.toLocaleString("en-GB", { timeZone: IST_TIME, hour: "2-digit", hour12: false }));
         if (!force && hour < 9)
           return 0;
-        const open = await this.db.tenant((tx) => tx.invoice.findMany({ where: { status: "issued", dueAt: { not: null } }, take: 2e3 }));
+        const open = await this.db.tenant((tx) => tx.invoice.findMany({ where: { status: "issued", dueAt: { not: null }, duePaise: { gt: 0 } }, take: 2e3 }));
         let sent = 0;
         for (const inv of open) {
-          if (inv.paidPaise >= inv.totalPaise || !inv.dueAt)
+          if (!inv.dueAt)
             continue;
           const days = (0, shared_1.daysPastDue)(inv.dueAt, now);
           const stage = (0, shared_1.reminderStageFor)(days);
@@ -142012,7 +142106,7 @@ var require_collections2 = __commonJS({
               return null;
             const lead = await tx.lead.findUnique({ where: { id: inv.leadId } });
             const ids = [...new Set([lead?.ownerId, inv.createdById].filter(Boolean))];
-            const due = inv.totalPaise - inv.paidPaise;
+            const due = inv.duePaise;
             await (0, notify_1.notify)(tx, ids, { type: "reminder", title: days > 0 ? `Invoice ${inv.number} is ${days} ${days === 1 ? "day" : "days"} overdue` : days === 0 ? `Invoice ${inv.number} is due today` : `Invoice ${inv.number} is due in ${-days} days`, body: `${inv.customerName}: ${money(due)} due`, link: `/app/invoices/${inv.id}` });
             const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { autoRemind: true, legalName: true } });
             if (!profile?.autoRemind)
@@ -142044,8 +142138,7 @@ var require_collections2 = __commonJS({
         return inv;
       }
       async open(tx) {
-        const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: "issued" }] }, orderBy: [{ dueAt: "asc" }], take: 5e3, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, lastReminderAt: true } });
-        return rows.filter((r) => r.paidPaise < r.totalPaise);
+        return tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: "issued", duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: "asc" }], take: 5e3, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, duePaise: true, lastReminderAt: true } });
       }
       collections() {
         return this.db.tenant(async (tx) => {
@@ -142053,7 +142146,7 @@ var require_collections2 = __commonJS({
           const rows = await this.open(tx);
           const ageing = Object.fromEntries(shared_1.AGE_BUCKETS.map((b) => [b, 0]));
           const out = rows.map((r) => {
-            const due = r.totalPaise - r.paidPaise;
+            const due = r.duePaise;
             const bucket = (0, shared_1.ageBucket)(r.dueAt, now);
             ageing[bucket] += due;
             return { ...r, duePaise: due, bucket, daysPast: r.dueAt ? (0, shared_1.daysPastDue)(r.dueAt, now) : null };
@@ -142070,8 +142163,8 @@ var require_collections2 = __commonJS({
       csv() {
         return this.db.tenant(async (tx) => {
           const now = /* @__PURE__ */ new Date();
-          const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? (0, ist_1.istDate)(r.issuedAt) : "", r.dueAt ? (0, ist_1.istDate)(r.dueAt) : "", r.dueAt ? Math.max(0, (0, shared_1.daysPastDue)(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.totalPaise - r.paidPaise)].map(cell).join(","));
-          return [["Invoice no", "Customer", "Invoice date (IST)", "Due date (IST)", "Days overdue", "Invoice total", "Paid", "Due"].join(","), ...lines].join("\n");
+          const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? (0, ist_1.istDate)(r.issuedAt) : "", r.dueAt ? (0, ist_1.istDate)(r.dueAt) : "", r.dueAt ? Math.max(0, (0, shared_1.daysPastDue)(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.creditedPaise - r.debitedPaise), rupees(r.duePaise)].map(cell).join(","));
+          return [["Invoice no", "Customer", "Invoice date (IST)", "Due date (IST)", "Days overdue", "Invoice total", "Paid", "Credit less debit notes", "Due"].join(","), ...lines].join("\n");
         });
       }
       plan(id) {
@@ -142098,7 +142191,7 @@ var require_collections2 = __commonJS({
       async remind(id) {
         const mail = await this.db.tenant(async (tx) => {
           const inv = await this.invoice(tx, id, WORK);
-          if (inv.status !== "issued" || inv.paidPaise >= inv.totalPaise)
+          if (inv.status !== "issued" || inv.duePaise <= 0)
             throw new exceptions_12.BadRequestException({ code: "NOTHING_DUE", message: "Nothing is due on this invoice" });
           const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { email: true, emailOptOut: true, name: true } });
           if (!c.email)
@@ -142125,20 +142218,23 @@ var require_collections2 = __commonJS({
           if (!c || !leads.length)
             throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
           const leadIds = leads.map((l) => l.id);
-          const [invoices, payments] = await Promise.all([
+          const [invoices, payments, notes] = await Promise.all([
             tx.invoice.findMany({ where: { leadId: { in: leadIds }, status: "issued" }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
-            tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } })
+            tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } }),
+            tx.creditNote.findMany({ where: { invoice: { leadId: { in: leadIds } }, status: "issued" }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } })
           ]);
           const entries = [
             ...invoices.map((i) => ({ at: i.issuedAt, kind: "invoice", ref: i.number, id: i.id, debitPaise: i.totalPaise, creditPaise: 0, note: "Invoice" })),
-            ...payments.map((p) => ({ at: p.receivedAt, kind: "payment", ref: p.receiptNumber ?? p.reference, id: p.id, debitPaise: 0, creditPaise: p.amountPaise, note: `Payment (${p.mode})${p.invoiceId ? "" : " not on an invoice"}` }))
+            ...payments.map((p) => ({ at: p.receivedAt, kind: "payment", ref: p.receiptNumber ?? p.reference, id: p.id, debitPaise: 0, creditPaise: p.amountPaise, note: `Payment (${p.mode})${p.invoiceId ? "" : " not on an invoice"}` })),
+            ...notes.map((c2) => ({ at: c2.issuedAt, kind: c2.kind === "debit" ? "debit_note" : "credit_note", ref: c2.number, id: c2.id, debitPaise: c2.kind === "debit" ? c2.totalPaise : 0, creditPaise: c2.kind === "debit" ? 0 : c2.totalPaise, note: `${c2.kind === "debit" ? "Debit" : "Credit"} note on ${c2.invoice.number}` })),
+            ...notes.filter((c2) => c2.refundPaise > 0).map((c2) => ({ at: c2.refundedAt, kind: "refund", ref: c2.number, id: c2.id, debitPaise: c2.refundPaise, creditPaise: 0, note: `Refund paid (${c2.refundMode})` }))
           ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "invoice" ? -1 : 1));
           let balance = 0;
           const rows = entries.map((e) => {
             balance += e.debitPaise - e.creditPaise;
             return { ...e, balancePaise: balance };
           });
-          return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) };
+          return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0) - notes.reduce((s, c2) => s + (c2.kind === "debit" ? -c2.totalPaise : c2.totalPaise), 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) - notes.reduce((s, c2) => s + c2.refundPaise, 0) };
         });
       }
     };
@@ -142174,7 +142270,7 @@ var require_invoice_payments = __commonJS({
     async function recordInvoicePayment(tx, inv, o) {
       const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
       const run = await tx.processRun.findFirst({ where: { leadId: lead.id, status: "active" }, orderBy: { startedAt: "desc" }, select: { id: true } });
-      const due = inv.totalPaise - inv.paidPaise;
+      const due = inv.duePaise;
       const receiptNumber = await nextReceipt(tx, inv.tenantId, o.receivedAt);
       const p = await tx.payment.create({ data: { tenantId: inv.tenantId, workspaceId: inv.workspaceId, customerId: inv.customerId, leadId: lead.id, runId: run?.id ?? null, invoiceId: inv.id, amountPaise: o.amountPaise, kind: o.amountPaise >= due && !inv.paidPaise ? "full" : o.amountPaise >= due ? "balance" : "instalment", mode: o.mode, reference: o.reference, receivedAt: o.receivedAt, createdById: o.userId, source: o.source, receiptNumber } });
       await tx.invoice.update({ where: { id: inv.id }, data: { paidPaise: { increment: o.amountPaise } } });
@@ -142218,10 +142314,12 @@ var require_invoices_controller = __commonJS({
       email: zod_1.z.string().trim().email().max(160).nullable().optional(),
       phone: zod_1.z.string().trim().max(30).nullable().optional(),
       invoicePrefix: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, "Use up to 6 letters or digits").default("INV"),
+      creditPrefix: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, "Use up to 6 letters or digits").default("CN"),
+      debitPrefix: zod_1.z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, "Use up to 6 letters or digits").default("DN"),
       autoRemind: zod_1.z.boolean().default(false),
       terms: zod_1.z.string().trim().max(2e3).nullable().optional(),
       bankDetails: zod_1.z.string().trim().max(1e3).nullable().optional()
-    }).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: "The GSTIN belongs to a different state", path: ["gstin"] });
+    }).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: "The GSTIN belongs to a different state", path: ["gstin"] }).refine((p) => (/* @__PURE__ */ new Set([p.invoicePrefix, p.creditPrefix, p.debitPrefix])).size === 3, { message: "Invoices, credit notes and debit notes each need their own prefix", path: ["creditPrefix"] });
     var Item = zod_1.z.object({ description: zod_1.z.string().trim().min(1).max(300), hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/, "HSN or SAC is 4 to 8 digits").nullable().optional(), qty: zod_1.z.number().int().min(1).max(1e5), unitPaise: zod_1.z.number().int().min(0).max(1e9), discountPaise: zod_1.z.number().int().min(0).default(0), gstBp: zod_1.z.number().int().refine((n) => shared_1.GST_RATES_BP.includes(n), "Choose a GST rate") }).refine((i) => i.discountPaise <= i.qty * i.unitPaise, "A discount cannot be more than the amount");
     var Details = zod_1.z.object({ items: zod_1.z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: zod_1.z.string().trim().max(500).nullable().optional(), dueAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional(), terms: zod_1.z.string().trim().max(2e3).nullable().optional() });
     var Pay = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]).default("upi"), reference: zod_1.z.string().trim().max(80).nullable().optional(), receivedAt: zod_1.z.coerce.date().optional() });
@@ -142303,7 +142401,7 @@ var require_invoices_controller = __commonJS({
         const input = (0, errors_12.parse)(Profile, body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
-          const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
+          const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, creditPrefix: input.creditPrefix, debitPrefix: input.debitPrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
           const p = await tx.billingProfile.upsert({ where: { workspaceId: ws }, create: { ...data, tenantId: (0, context_1.tenantId)(), workspaceId: ws }, update: data });
           await this.db.audit(tx, { workspaceId: ws, entity: "billing_profile", entityId: p.id, action: "billing_profile.saved", newValue: { legalName: p.legalName, gstin: p.gstin, stateCode: p.stateCode } });
           return p;
@@ -142397,9 +142495,12 @@ var require_invoices_controller = __commonJS({
       cancel(id, body) {
         const { reason } = (0, errors_12.parse)(Reason, body);
         return this.db.tenant(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
           const inv = await this.find(tx, id, ISSUE);
           if (inv.status === "cancelled")
             throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This invoice is already cancelled" });
+          if (await tx.creditNote.count({ where: { invoiceId: id, status: "issued" } }))
+            throw new exceptions_12.BadRequestException({ code: "HAS_CREDIT_NOTES", message: "Cancel the credit and debit notes on this invoice first" });
           if (inv.paidPaise > 0)
             throw new exceptions_12.BadRequestException({ code: "HAS_PAYMENTS", message: "Void the payments on this invoice first" });
           if (await tx.paymentLink.count({ where: { invoiceId: id, status: "created" } }))
@@ -142417,7 +142518,7 @@ var require_invoices_controller = __commonJS({
           const inv = await this.find(tx, id, WORK);
           if (inv.status !== "issued")
             throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "Payments can only be recorded on an issued invoice" });
-          const due = inv.totalPaise - inv.paidPaise;
+          const due = Math.max(0, inv.duePaise);
           if (input.amountPaise > due)
             throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: `Only ${money(due)} is due on this invoice` });
           const p = await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null, receivedAt: input.receivedAt ?? /* @__PURE__ */ new Date(), userId: (0, context_1.auth)().userId, source: "invoice" });
@@ -142432,11 +142533,11 @@ var require_invoices_controller = __commonJS({
         if (view === "cancelled")
           return { status: "cancelled" };
         if (view === "unpaid")
-          return { ...open, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
+          return { ...open, duePaise: { gt: 0 } };
         if (view === "overdue")
-          return { ...open, dueAt: { lt: /* @__PURE__ */ new Date() }, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
+          return { ...open, dueAt: { lt: /* @__PURE__ */ new Date() }, duePaise: { gt: 0 } };
         if (view === "paid")
-          return { ...open, paidPaise: { equals: this.db.app.invoice.fields.totalPaise } };
+          return { ...open, duePaise: { lte: 0 } };
         return {};
       }
       list(query) {
@@ -142444,10 +142545,10 @@ var require_invoices_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const scope = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
           const search = q.q ? { OR: [{ number: { contains: q.q, mode: "insensitive" } }, { customerName: { contains: q.q, mode: "insensitive" } }] } : {};
-          const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: "desc" }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, createdAt: true } });
-          const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: "issued" }] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
-          const overdue = await tx.invoice.aggregate({ where: { AND: [scope, this.filter("overdue")] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
-          return { rows, summary: { billedPaise: open._sum.totalPaise ?? 0, collectedPaise: open._sum.paidPaise ?? 0, overduePaise: (overdue._sum.totalPaise ?? 0) - (overdue._sum.paidPaise ?? 0), overdueCount: overdue._count }, canCreate: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
+          const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: "desc" }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, duePaise: true, createdAt: true } });
+          const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: "issued" }] }, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, refundedPaise: true }, _count: true });
+          const overdue = await tx.invoice.aggregate({ where: { AND: [scope, this.filter("overdue")] }, _sum: { duePaise: true }, _count: true });
+          return { rows, summary: { billedPaise: (open._sum.totalPaise ?? 0) + (open._sum.debitedPaise ?? 0) - (open._sum.creditedPaise ?? 0), collectedPaise: (open._sum.paidPaise ?? 0) - (open._sum.refundedPaise ?? 0), overduePaise: overdue._sum.duePaise ?? 0, overdueCount: overdue._count }, canCreate: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
         });
       }
       register(query) {
@@ -142455,24 +142556,31 @@ var require_invoices_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const from = /* @__PURE__ */ new Date(`${q.from}T00:00:00+05:30`), to = new Date((/* @__PURE__ */ new Date(`${q.to}T00:00:00+05:30`)).getTime() + 864e5);
           const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, { status: { in: ["issued", "cancelled"] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: "asc" }, take: 5e4 });
-          const head = ["Invoice no", "Date (IST)", "Customer", "Customer GSTIN", "Place of supply", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Invoice total", "Status"];
+          const head = ["Invoice no", "Date (IST)", "Customer", "Customer GSTIN", "Place of supply", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Invoice total", "Status", "Type", "Against invoice"];
           const lines = rows.map((r) => {
             const off = r.status === "cancelled";
             const a = (p) => rupees(off ? 0 : p);
-            return [r.number, (0, ist_1.istDate)(r.issuedAt), r.customerName, r.customerGstin, `${r.placeOfSupply}-${shared_1.GST_STATES[r.placeOfSupply] ?? ""}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? "Cancelled" : "Issued"].map(cell).join(",");
+            return [r.number, (0, ist_1.istDate)(r.issuedAt), r.customerName, r.customerGstin, `${r.placeOfSupply}-${shared_1.GST_STATES[r.placeOfSupply] ?? ""}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? "Cancelled" : "Issued", "Invoice", ""].map(cell).join(",");
           });
-          return [head.join(","), ...lines].join("\n");
+          const notes = await tx.creditNote.findMany({ where: { invoice: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, issuedAt: { gte: from, lt: to } }, include: { invoice: { select: { number: true, customerName: true, customerGstin: true, placeOfSupply: true } } }, orderBy: { issuedAt: "asc" }, take: 5e4 });
+          const credits = notes.map((r) => {
+            const off = r.status === "cancelled", i = r.invoice;
+            const a = (p) => rupees(off || !p ? 0 : r.kind === "debit" ? p : -p);
+            return [...[r.number, (0, ist_1.istDate)(r.issuedAt), i.customerName, i.customerGstin, `${i.placeOfSupply}-${shared_1.GST_STATES[i.placeOfSupply] ?? ""}`].map(cell), ...[r.taxablePaise, r.cgstPaise, r.sgstPaise, r.igstPaise, r.roundOffPaise, r.totalPaise].map(a), ...[off ? "Cancelled" : "Issued", r.kind === "debit" ? "Debit note" : "Credit note", i.number].map(cell)].join(",");
+          });
+          return [head.join(","), ...lines, ...credits].join("\n");
         });
       }
       one(id) {
         return this.db.tenant(async (tx) => {
           const inv = await this.find(tx, id, VIEW);
-          const [draftSeller, payments, c] = await Promise.all([
+          const [draftSeller, payments, c, creditNotes] = await Promise.all([
             this.profile(tx, inv.workspaceId),
             tx.payment.findMany({ where: { invoiceId: id }, orderBy: { receivedAt: "asc" }, select: { id: true, amountPaise: true, mode: true, reference: true, receivedAt: true, isVoided: true, voidReason: true, receiptNumber: true } }),
-            tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { code: true, mobile: true, email: true, stateCode: true } })
+            tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { code: true, mobile: true, email: true, stateCode: true } }),
+            tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: "asc" }, include: { items: { orderBy: { position: "asc" } } } })
           ]);
-          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
+          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
         });
       }
       forLead(id) {
@@ -146568,7 +146676,7 @@ var require_accounting_service = __commonJS({
           const link = await this.link(tx, "tally");
           const m = (0, exports2.tallyMapping)(link?.settings ?? {});
           const src = await this.tallySource(tx, m, { from, to, incremental: false });
-          return part === "masters" ? { xml: (0, shared_1.tallyMastersXml)(m, src.parties, { fixed, expenseLedgers: src.expenseLedgerNames }), n: src.parties.length } : { xml: (0, shared_1.tallyVouchersXml)(m, src), n: src.invoices.length + src.receipts.length + src.expenses.length };
+          return part === "masters" ? { xml: (0, shared_1.tallyMastersXml)(m, src.parties, { fixed, expenseLedgers: src.expenseLedgerNames }), n: src.parties.length } : { xml: (0, shared_1.tallyVouchersXml)(m, src), n: src.invoices.length + src.creditNotes.length + src.receipts.length + src.refunds.length + src.expenses.length };
         });
         await this.finishRun(run.id, { [part]: data.n }, []);
         return data.xml;
@@ -146594,7 +146702,11 @@ var require_accounting_service = __commonJS({
         const wi = want(invs, recI, (i) => i.status === "cancelled");
         const wp = want(pays, recP, (p) => p.isVoided);
         const we = want(exps, recE, (e) => e.isVoided);
-        const customers = await tx.customer.findMany({ where: { id: { in: [.../* @__PURE__ */ new Set([...wi.map((x) => x.r.customerId), ...wp.map((x) => x.r.customerId)])] } } });
+        const notes = await tx.creditNote.findMany({ where: { ...o.incremental ? {} : { status: "issued" }, issuedAt: range }, include: { invoice: true }, orderBy: { issuedAt: "asc" }, take });
+        const paidBack = await tx.creditNote.findMany({ where: { refundedAt: range, ...o.incremental ? {} : { status: "issued" } }, include: { invoice: true }, orderBy: { refundedAt: "asc" }, take });
+        const wc = want(notes, o.incremental ? await this.records(tx, "tally", "credit_note", notes.map((c) => c.id)) : /* @__PURE__ */ new Map(), (c) => c.status === "cancelled");
+        const wr = want(paidBack, o.incremental ? await this.records(tx, "tally", "refund", paidBack.map((c) => c.id)) : /* @__PURE__ */ new Map(), () => false);
+        const customers = await tx.customer.findMany({ where: { id: { in: [.../* @__PURE__ */ new Set([...wc.map((x) => x.r.invoice.customerId), ...wr.map((x) => x.r.invoice.customerId), ...wi.map((x) => x.r.customerId), ...wp.map((x) => x.r.customerId)])] } } });
         const cust = new Map(customers.map((c) => [c.id, c]));
         const ledgerOf = (id) => {
           const c = cust.get(id);
@@ -146604,9 +146716,11 @@ var require_accounting_service = __commonJS({
         const parties = customers.map((c) => ({ ledger: partyLedger(m, c), gstin: c.gstin, stateCode: c.stateCode ?? c.gstin?.slice(0, 2) ?? null, address: c.billingAddress, email: c.email, mobile: c.mobile }));
         const invoices = wi.map(({ r: i, cancel }) => ({ id: i.id, remoteId: `ubos-inv-${i.id}`, number: i.number, date: i.issuedAt, party: ledgerOf(i.customerId), gstin: i.customerGstin, placeOfSupply: i.placeOfSupply, taxable: i.taxablePaise, cgst: i.cgstPaise, sgst: i.sgstPaise, igst: i.igstPaise, roundOff: i.roundOffPaise, total: i.totalPaise, narration: i.notes, cancel }));
         const receipts = wp.map(({ r: p, cancel }) => ({ id: p.id, remoteId: `ubos-pay-${p.id}`, number: p.receiptNumber ?? `PAY-${p.id.slice(0, 8)}`, date: p.receivedAt, party: ledgerOf(p.customerId), amount: p.amountPaise, mode: p.mode, againstInvoice: p.invoiceId ? invNo.get(p.invoiceId) ?? null : null, narration: [p.reference, p.note].filter(Boolean).join(" \xB7 ") || null, cancel }));
+        const creditNotes = wc.map(({ r: c, cancel }) => ({ id: c.id, remoteId: `ubos-crn-${c.id}`, number: c.number, date: c.issuedAt, party: ledgerOf(c.invoice.customerId), gstin: c.invoice.customerGstin, placeOfSupply: c.invoice.placeOfSupply, taxable: c.taxablePaise, cgst: c.cgstPaise, sgst: c.sgstPaise, igst: c.igstPaise, roundOff: c.roundOffPaise, total: c.totalPaise, against: c.invoice.number, extra: c.kind === "debit", narration: [(0, shared_1.noteReason)(c.reason), c.note].filter(Boolean).join(" \xB7 "), cancel }));
+        const refunds = wr.map(({ r: c }) => ({ id: c.id, remoteId: `ubos-ref-${c.id}`, number: `REF-${c.number}`, date: c.refundedAt, party: ledgerOf(c.invoice.customerId), amount: c.refundPaise, mode: c.refundMode ?? "bank", againstInvoice: c.invoice.number, narration: [`Refund on ${c.number}`, c.refundReference].filter(Boolean).join(" \xB7 ") }));
         const expLedger = (e) => m.expenseLedgers[e.categoryId] || e.category.name;
         const expenses = we.map(({ r: e, cancel }) => ({ id: e.id, remoteId: `ubos-exp-${e.id}`, number: `EXP-${e.id.slice(0, 8)}`, date: e.spentAt, ledger: expLedger(e), amount: e.amountPaise, gst: e.gstPaise, mode: e.mode, narration: [e.description, e.vendor].filter(Boolean).join(" \xB7 "), cancel }));
-        return { parties, invoices, receipts, expenses, expenseLedgerNames: [...new Set(we.map(({ r }) => expLedger(r)))] };
+        return { parties, invoices, creditNotes, receipts, refunds, expenses, expenseLedgerNames: [...new Set(we.map(({ r }) => expLedger(r)))] };
       }
       async tallyPost(url, body) {
         const res = await fetch(url, { method: "POST", body, redirect: "manual", headers: { "Content-Type": "text/xml; charset=utf-8" }, signal: AbortSignal.timeout(6e4) });
@@ -146645,7 +146759,7 @@ var require_accounting_service = __commonJS({
             return { m, url: s.url, from: link.syncFrom ?? (0, exports2.fyStart)(), src: await this.tallySource(tx, m, { from: link.syncFrom ?? (0, exports2.fyStart)(), incremental: true, cap: 300 }) };
           });
           const run = await this.startRun("tally", "push", trigger, userId, prep.from);
-          const counts = { invoices: 0, receipts: 0, expenses: 0, cancelled: 0, failed: 0 };
+          const counts = { invoices: 0, creditNotes: 0, receipts: 0, refunds: 0, expenses: 0, cancelled: 0, failed: 0 };
           const errors = [];
           try {
             const url = await checkTallyUrl(prep.url);
@@ -146658,15 +146772,17 @@ var require_accounting_service = __commonJS({
             }
             const items = [
               ...src.invoices.map((v) => ({ entity: "invoice", kind: "invoices", id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => (0, shared_1.tallyVouchersXml)(m, { invoices: [v] }) })),
+              ...src.creditNotes.map((v) => ({ entity: "credit_note", kind: "creditNotes", id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => (0, shared_1.tallyVouchersXml)(m, { creditNotes: [v] }) })),
+              ...src.refunds.map((v) => ({ entity: "refund", kind: "refunds", id: v.id, ref: v.number, cancel: false, xml: () => (0, shared_1.tallyVouchersXml)(m, { refunds: [v] }) })),
               ...src.receipts.map((v) => ({ entity: "payment", kind: "receipts", id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => (0, shared_1.tallyVouchersXml)(m, { receipts: [v] }) })),
               ...src.expenses.map((v) => ({ entity: "expense", kind: "expenses", id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => (0, shared_1.tallyVouchersXml)(m, { expenses: [v] }) }))
             ];
             const ok = async (it) => {
-              await this.db.tenant((tx) => this.mark(tx, "tally", it.entity, it.id, { externalId: `ubos-${it.entity === "invoice" ? "inv" : it.entity === "payment" ? "pay" : "exp"}-${it.id}`, state: it.cancel ? "cancelled" : "synced", error: null }));
+              await this.db.tenant((tx) => this.mark(tx, "tally", it.entity, it.id, { externalId: `ubos-${{ invoice: "inv", payment: "pay", credit_note: "crn", refund: "ref" }[it.entity] ?? "exp"}-${it.id}`, state: it.cancel ? "cancelled" : "synced", error: null }));
               counts[it.cancel ? "cancelled" : it.kind]++;
             };
             if (items.length) {
-              const batch = await this.tallyPost(url, (0, shared_1.tallyVouchersXml)(m, { invoices: src.invoices, receipts: src.receipts, expenses: src.expenses }));
+              const batch = await this.tallyPost(url, (0, shared_1.tallyVouchersXml)(m, src));
               if (!batch.errors)
                 for (const it of items)
                   await ok(it);
@@ -146931,7 +147047,7 @@ var require_accounting_service = __commonJS({
           const recs = await tx.accountingRecord.findMany({ where: { provider: "zoho", entity: "invoice", state: "synced" }, select: { entityId: true, externalId: true } });
           const invs = await tx.invoice.findMany({ where: { id: { in: recs.map((r) => r.entityId) }, status: "issued" }, orderBy: { issuedAt: "desc" } });
           const ext = new Map(recs.map((r) => [r.entityId, r.externalId]));
-          return invs.filter((i) => i.paidPaise < i.totalPaise).slice(0, 40).map((i) => ({ inv: i, zid: ext.get(i.id) }));
+          return invs.filter((i) => i.duePaise > 0).slice(0, 40).map((i) => ({ inv: i, zid: ext.get(i.id) }));
         });
         let pulled = 0;
         for (const { inv, zid } of open) {
@@ -146956,7 +147072,7 @@ var require_accounting_service = __commonJS({
                 const fresh = await tx.invoice.findUniqueOrThrow({ where: { id: inv.id } });
                 if (fresh.status !== "issued")
                   throw new Error("The invoice is cancelled in UBOS");
-                if (amountPaise <= 0 || amountPaise > fresh.totalPaise - fresh.paidPaise)
+                if (amountPaise <= 0 || amountPaise > fresh.duePaise)
                   throw new Error(`\u20B9${money(amountPaise)} is more than what is due in UBOS`);
                 const pay = await (0, invoice_payments_1.recordInvoicePayment)(tx, fresh, { amountPaise, mode: (0, shared_1.modeFromZoho)(p.payment_mode), reference: (p.reference_number || `Zoho ${p.payment_number ?? pid}`).slice(0, 100), receivedAt: /* @__PURE__ */ new Date(`${p.date}T12:00:00+05:30`), userId: null, source: "zoho" });
                 await this.mark(tx, "zoho", "payment", pay.id, { externalId: pid, state: "synced", error: null });
@@ -150835,7 +150951,7 @@ var require_payment_links = __commonJS({
     async function portalPaymentLink(db, invoiceId) {
       const prep = await db.tenant(async (tx) => {
         const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
-        const due = inv.totalPaise - inv.paidPaise;
+        const due = inv.duePaise;
         if (inv.status !== "issued" || due <= 0)
           throw new exceptions_12.BadRequestException({ code: "NOTHING_DUE", message: "Nothing is due on this invoice" });
         const open = await tx.paymentLink.findFirst({ where: { invoiceId, status: "created" }, orderBy: { createdAt: "desc" } });
@@ -150923,7 +151039,7 @@ var require_payment_links = __commonJS({
           const p = await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: pay.amount, mode: "online", reference: pay.id, receivedAt: /* @__PURE__ */ new Date(), userId: null, source: "gateway" });
           await tx.paymentLink.update({ where: { id: link.id }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date() } });
           const lead = await tx.lead.findUnique({ where: { id: inv.leadId }, select: { ownerId: true } });
-          const odd = inv.status !== "issued" ? " The invoice was cancelled; check this payment." : inv.paidPaise + pay.amount > inv.totalPaise ? " This is more than was due; check this payment." : "";
+          const odd = inv.status !== "issued" ? " The invoice was cancelled; check this payment." : pay.amount > inv.duePaise ? " This is more than was due; check this payment." : "";
           await (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([link.createdById, ...lead?.ownerId ? [lead.ownerId] : []])], { type: "assignment", title: `Payment received on invoice ${inv.number}`, body: `\u20B9${(pay.amount / 100).toLocaleString("en-IN")} paid online.${odd}`, link: `/app/invoices/${inv.id}` });
           await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "payment", entityId: p.id, action: "payment.gateway_received", newValue: { invoice: inv.number, amountPaise: p.amountPaise, reference: p.reference } });
           return { ok: true };
@@ -150962,7 +151078,7 @@ var require_payment_links = __commonJS({
           const inv = await this.invoice(tx, id, WORK);
           if (inv.status !== "issued")
             throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "Issue the invoice first" });
-          const due = inv.totalPaise - inv.paidPaise;
+          const due = inv.duePaise;
           if (due <= 0)
             throw new exceptions_12.BadRequestException({ code: "NOTHING_DUE", message: "Nothing is due on this invoice" });
           const amount = input.amountPaise ?? due;
@@ -152619,6 +152735,7 @@ var require_accounting_controller = __commonJS({
         roundOffLedger: Ledger,
         inputGstLedger: Ledger,
         salesType: Ledger,
+        creditType: Ledger.default("Credit Note"),
         receiptType: Ledger,
         paymentType: Ledger,
         modeLedgers: modes(Ledger),
@@ -152755,17 +152872,19 @@ var require_accounting_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const rows = await tx.accountingRecord.findMany({ where: { provider, state }, orderBy: { updatedAt: "desc" }, take: 200 });
           const ids = (e) => rows.filter((r) => r.entity === e).map((r) => r.entityId);
-          const [inv, pay, cust, exp] = await Promise.all([
+          const [inv, pay, cust, exp, notes] = await Promise.all([
             tx.invoice.findMany({ where: { id: { in: ids("invoice") } }, select: { id: true, number: true, customerName: true } }),
             tx.payment.findMany({ where: { id: { in: ids("payment") } }, select: { id: true, receiptNumber: true, amountPaise: true } }),
             tx.customer.findMany({ where: { id: { in: ids("customer") } }, select: { id: true, code: true, name: true } }),
-            tx.expense.findMany({ where: { id: { in: ids("expense") } }, select: { id: true, description: true } })
+            tx.expense.findMany({ where: { id: { in: ids("expense") } }, select: { id: true, description: true } }),
+            tx.creditNote.findMany({ where: { id: { in: [...ids("credit_note"), ...ids("refund")] } }, select: { id: true, number: true } })
           ]);
           const label = new Map([
             ...inv.map((i) => [i.id, `${i.number} \xB7 ${i.customerName}`]),
             ...pay.map((p) => [p.id, `${p.receiptNumber ?? "Payment"} \xB7 \u20B9${(p.amountPaise / 100).toLocaleString("en-IN")}`]),
             ...cust.map((c) => [c.id, `${c.code} \xB7 ${c.name}`]),
-            ...exp.map((e) => [e.id, e.description])
+            ...exp.map((e) => [e.id, e.description]),
+            ...notes.map((c) => [c.id, c.number])
           ]);
           return rows.map((r) => ({ id: r.id, entity: r.entity, entityId: r.entityId, label: label.get(r.entityId) ?? r.entityId, error: r.error, updatedAt: r.updatedAt }));
         });
@@ -153093,6 +153212,7 @@ var require_expenses_controller = __commonJS({
         const r = reach(PNL);
         const span = { gte: start(q.from), lt: endExcl(q.to) };
         const income = q.basis === "invoiced" ? (await tx.invoice.findMany({ where: { workspaceId: { in: r.workspaces }, status: "issued", issuedAt: span }, select: { issuedAt: true, workspaceId: true, taxablePaise: true } })).map((i) => ({ at: i.issuedAt, workspaceId: i.workspaceId, paise: i.taxablePaise })) : (await tx.payment.findMany({ where: { workspaceId: { in: r.workspaces }, isVoided: false, receivedAt: span }, select: { receivedAt: true, workspaceId: true, amountPaise: true } })).map((p) => ({ at: p.receivedAt, workspaceId: p.workspaceId, paise: p.amountPaise }));
+        income.push(...q.basis === "invoiced" ? (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: "issued", issuedAt: span }, select: { kind: true, issuedAt: true, workspaceId: true, taxablePaise: true } })).map((c) => ({ at: c.issuedAt, workspaceId: c.workspaceId, paise: c.kind === "debit" ? c.taxablePaise : -c.taxablePaise })) : (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: "issued", refundedAt: span }, select: { refundedAt: true, workspaceId: true, refundPaise: true } })).map((c) => ({ at: c.refundedAt, workspaceId: c.workspaceId, paise: -c.refundPaise })));
         const costs = await tx.expense.findMany({ where: { isVoided: false, spentAt: span, OR: [{ workspaceId: { in: r.workspaces } }, ...r.orgWide ? [{ workspaceId: null }] : []] }, include: { category: { select: { name: true } } } });
         const net = (e) => e.amountPaise - e.gstPaise;
         const months = /* @__PURE__ */ new Map();
@@ -153158,6 +153278,246 @@ var require_expenses_controller = __commonJS({
       r.get("expenses.csv", { perm: WORK, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="expenses.csv"' } }, (req) => c.csv((0, router_12.query)(req)));
       r.get("pnl", { perm: PNL }, (req) => c.profit((0, router_12.query)(req)));
       r.get("pnl.csv", { perm: PNL, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="profit-and-loss.csv"' } }, (req) => c.profitCsv((0, router_12.query)(req)));
+    });
+  }
+});
+
+// apps/api/dist/modules/finance/credit-notes.controller.js
+var require_credit_notes_controller = __commonJS({
+  "apps/api/dist/modules/finance/credit-notes.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CreditNotesRoutes = exports2.CreditNotesController = void 0;
+    exports2.printableCreditNote = printableCreditNote;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var ist_1 = require_ist();
+    var lead_ops_1 = require_lead_ops();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var collections_1 = require_collections2();
+    var VIEW = "finance.invoice.view";
+    var ISSUE = "finance.invoice.issue";
+    var Make = zod_1.z.object({
+      kind: zod_1.z.enum(["credit", "debit"]).default("credit"),
+      reason: zod_1.z.string(),
+      note: zod_1.z.string().trim().max(500).nullable().optional(),
+      withGst: zod_1.z.boolean().default(true),
+      lines: zod_1.z.array(zod_1.z.object({ itemId: zod_1.z.string().uuid(), taxablePaise: zod_1.z.number().int().min(1).max(2e9), qty: zod_1.z.number().int().min(1).max(1e5).nullable().optional() }).strict()).min(1).max(100)
+    }).strict().refine((v) => v.reason in (v.kind === "debit" ? shared_1.DEBIT_REASONS : shared_1.CREDIT_REASONS), { message: "Choose a reason", path: ["reason"] }).refine((v) => v.reason !== "other" || (v.note ?? "").length >= 3, { message: "Write the reason", path: ["note"] });
+    var Refund = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1).max(2e9), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]), reference: zod_1.z.string().trim().max(80).nullable().optional(), refundedAt: zod_1.z.coerce.date().optional() }).strict();
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var ListQ = zod_1.z.object({ q: zod_1.z.string().trim().max(80).optional() });
+    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    async function printableCreditNote(tx, where) {
+      const n = await tx.creditNote.findFirst({ where, include: { items: { orderBy: { position: "asc" } }, invoice: true } });
+      if (!n)
+        return null;
+      const i = n.invoice;
+      const customer = await tx.customer.findUniqueOrThrow({ where: { id: i.customerId }, select: { code: true, mobile: true, email: true } });
+      const { invoice: _i, createdById: _c, tenantId: _t, workspaceId: _w, ...safe } = n;
+      return {
+        ...safe,
+        words: (0, shared_1.amountInWords)(n.totalPaise),
+        reasonText: (0, shared_1.noteReason)(n.reason),
+        seller: i.seller,
+        placeOfSupply: i.placeOfSupply,
+        stateName: shared_1.GST_STATES[i.placeOfSupply] ?? "",
+        customerName: i.customerName,
+        customerGstin: i.customerGstin,
+        customerAddress: i.customerAddress,
+        customer,
+        invoice: { id: i.id, number: i.number, issuedAt: i.issuedAt }
+      };
+    }
+    var CreditNotesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      lock(tx, invoiceId) {
+        return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`;
+      }
+      async invoice(tx, id) {
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, ISSUE) }] }, include: { items: { orderBy: { position: "asc" } } } });
+        if (!inv)
+          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
+        return inv;
+      }
+      /** Finds the note, waits for its invoice's lock, then reads both again. */
+      async locked(tx, id) {
+        const where = { AND: [{ id }, { invoice: { lead: await (0, scope_1.scopeFilter)(tx, ISSUE) } }] };
+        const first = await tx.creditNote.findFirst({ where, select: { invoiceId: true } });
+        if (!first)
+          throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
+        await this.lock(tx, first.invoiceId);
+        return tx.creditNote.findUniqueOrThrow({ where: { id }, include: { invoice: true } });
+      }
+      async log(tx, inv, noteId, remark) {
+        const lead = await tx.lead.findUniqueOrThrow({ where: { id: inv.leadId } });
+        await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "payment", remark, data: { invoiceId: inv.id, creditNoteId: noteId } }) });
+      }
+      create(invoiceId, body) {
+        const input = (0, errors_12.parse)(Make, body);
+        return this.db.tenant(async (tx) => {
+          await this.lock(tx, invoiceId);
+          const inv = await this.invoice(tx, invoiceId);
+          if (inv.status !== "issued")
+            throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "A credit or debit note can only be made on an issued invoice" });
+          const seller = await tx.billingProfile.findUniqueOrThrow({ where: { workspaceId: inv.workspaceId } });
+          const now = /* @__PURE__ */ new Date();
+          const debit = input.kind === "debit";
+          const lastDay = (0, shared_1.creditNoteLastDay)((0, ist_1.istDate)(inv.issuedAt));
+          const hasGst = inv.cgstPaise + inv.sgstPaise + inv.igstPaise > 0;
+          const withGst = hasGst && (debit || input.withGst);
+          if (!debit && withGst && (0, ist_1.istDate)(now) > lastDay)
+            throw new exceptions_12.BadRequestException({ code: "GST_TOO_LATE", message: `GST on this invoice could be reduced only until ${lastDay}. Make the credit note without GST.` });
+          const before = await tx.creditNoteItem.findMany({ where: { creditNote: { invoiceId, status: "issued", kind: "credit" } } });
+          const calc = debit ? (0, shared_1.computeDebit)(inv.items, input.lines, { intraState: !inv.igstPaise, registered: hasGst }) : (0, shared_1.computeCredit)(inv, before, input.lines, withGst);
+          if (!calc.ok) {
+            const over = calc.code === "TOO_MUCH" ? calc : null;
+            const item = inv.items.find((i) => i.id === over?.itemId);
+            throw new exceptions_12.BadRequestException({ code: calc.code, message: over ? `Only ${money(over.leftPaise ?? 0)} is left to credit on "${item?.description}"` : calc.code === "NOTHING" ? "Enter an amount" : "That line is not on this invoice" });
+          }
+          if (calc.totalPaise <= 0)
+            throw new exceptions_12.BadRequestException({ code: "NOTHING", message: "The amount is too small" });
+          if (debit && inv.totalPaise + inv.debitedPaise + calc.totalPaise > 2e9)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: "That is more than one invoice can hold" });
+          if (!debit) {
+            for (const l of input.lines)
+              if (l.qty && l.qty > inv.items.find((i) => i.id === l.itemId).qty)
+                throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "More pieces than were on the invoice" });
+          }
+          const newDue = inv.duePaise - calc.totalPaise;
+          if (!debit && await tx.paymentLink.count({ where: { invoiceId, status: "created", amountPaise: { gt: Math.max(0, newDue) } } }))
+            throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
+          const fy = (0, shared_1.financialYear)(now), prefix = debit ? seller.debitPrefix : seller.creditPrefix;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${prefix}:${fy}`}))`;
+          const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
+          const number = `${prefix}/${fy}/${String(series.next - 1).padStart(4, "0")}`;
+          const { ok: _ok, lines, ...head } = calc;
+          const n = await tx.creditNote.create({
+            data: {
+              tenantId: (0, context_1.tenantId)(),
+              workspaceId: inv.workspaceId,
+              invoiceId,
+              kind: input.kind,
+              number,
+              reason: input.reason,
+              note: input.note || null,
+              withGst,
+              issuedAt: now,
+              createdById: (0, context_1.auth)().userId,
+              ...head,
+              items: { create: lines.map((l, position) => {
+                const i = inv.items.find((x) => x.id === l.itemId);
+                return { tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac, qty: input.lines.find((x) => x.itemId === l.itemId)?.qty ?? null, gstBp: i.gstBp, ...l };
+              }) }
+            }
+          });
+          const after = await tx.invoice.update({ where: { id: invoiceId }, data: debit ? { debitedPaise: { increment: n.totalPaise } } : { creditedPaise: { increment: n.totalPaise } }, select: { duePaise: true } });
+          await (0, collections_1.refreshInvoiceDue)(tx, invoiceId);
+          await this.log(tx, inv, n.id, `${debit ? "Debit" : "Credit"} note ${number} of ${money(n.totalPaise)} on invoice ${inv.number}`);
+          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "credit_note", entityId: n.id, action: `${input.kind}_note.issued`, newValue: { number, invoice: inv.number, reason: n.reason, totalPaise: n.totalPaise, cgst: n.cgstPaise, sgst: n.sgstPaise, igst: n.igstPaise } });
+          return { id: n.id, number, totalPaise: n.totalPaise, duePaise: after.duePaise };
+        });
+      }
+      /** A wrong note is cancelled, never deleted, and its number is not used again. */
+      cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const n = await this.locked(tx, id);
+          if (n.status !== "issued")
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This note is already cancelled" });
+          if (n.refundPaise > 0)
+            throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "Remove the refund on this credit note first" });
+          const debit = n.kind === "debit";
+          const others = debit ? null : await tx.invoice.findUniqueOrThrow({ where: { id: n.invoiceId }, select: { refundedPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, totalPaise: true } });
+          if (others && others.refundedPaise > Math.max(0, others.paidPaise + others.creditedPaise - n.totalPaise - others.totalPaise - others.debitedPaise))
+            throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "Money was already paid back because of this credit note. Remove that refund first." });
+          if (debit && await tx.paymentLink.count({ where: { invoiceId: n.invoiceId, status: "created", amountPaise: { gt: Math.max(0, n.invoice.duePaise - n.totalPaise) } } }))
+            throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
+          await tx.creditNote.update({ where: { id }, data: { status: "cancelled", cancelReason: reason, cancelledAt: /* @__PURE__ */ new Date() } });
+          await tx.invoice.update({ where: { id: n.invoiceId }, data: debit ? { debitedPaise: { decrement: n.totalPaise } } : { creditedPaise: { decrement: n.totalPaise } } });
+          await (0, collections_1.refreshInvoiceDue)(tx, n.invoiceId);
+          await this.log(tx, n.invoice, id, `${debit ? "Debit" : "Credit"} note ${n.number} cancelled: ${reason}`);
+          await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: `${n.kind}_note.cancelled`, newValue: { number: n.number, reason } });
+          return { ok: true };
+        });
+      }
+      /** Notes that money was paid back (UBOS does not send the money). Never more than is owed to the customer. */
+      refund(id, body) {
+        const input = (0, errors_12.parse)(Refund, body);
+        const at = input.refundedAt ?? /* @__PURE__ */ new Date();
+        if ((0, ist_1.istDate)(at) > (0, ist_1.istDate)(/* @__PURE__ */ new Date()))
+          throw new exceptions_12.BadRequestException({ code: "FUTURE_DATE", message: "The refund date cannot be in the future" });
+        return this.db.tenant(async (tx) => {
+          const n = await this.locked(tx, id);
+          if (n.status !== "issued")
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This credit note is cancelled" });
+          if (n.kind === "debit")
+            throw new exceptions_12.BadRequestException({ code: "DEBIT_NOTE", message: "Money is paid back on a credit note, not a debit note" });
+          if (n.refundPaise > 0)
+            throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "A refund is already recorded on this credit note" });
+          const most = Math.min(n.totalPaise, Math.max(0, -n.invoice.duePaise));
+          if (input.amountPaise > most)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: most ? `At most ${money(most)} can be paid back` : "Nothing is owed to the customer on this invoice" });
+          await tx.creditNote.update({ where: { id }, data: { refundPaise: input.amountPaise, refundMode: input.mode, refundReference: input.reference || null, refundedAt: at } });
+          await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { increment: input.amountPaise } } });
+          await this.log(tx, n.invoice, id, `${money(input.amountPaise)} paid back on credit note ${n.number} (${input.mode})`);
+          await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refunded", newValue: { number: n.number, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null } });
+          return { ok: true };
+        });
+      }
+      undoRefund(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const n = await this.locked(tx, id);
+          if (!n.refundPaise)
+            throw new exceptions_12.BadRequestException({ code: "NO_REFUND", message: "No refund is recorded on this credit note" });
+          if (await tx.accountingRecord.count({ where: { entity: "refund", entityId: id, state: "synced" } }))
+            throw new exceptions_12.BadRequestException({ code: "IN_ACCOUNTS", message: "This refund is already in Tally. Correct it there." });
+          await tx.creditNote.update({ where: { id }, data: { refundPaise: 0, refundMode: null, refundReference: null, refundedAt: null } });
+          await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { decrement: n.refundPaise } } });
+          await this.log(tx, n.invoice, id, `Refund of ${money(n.refundPaise)} on credit note ${n.number} removed: ${reason}`);
+          await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refund_removed", oldValue: { amountPaise: n.refundPaise, mode: n.refundMode, reference: n.refundReference }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+      list(q) {
+        const { q: text } = (0, errors_12.parse)(ListQ, q);
+        return this.db.tenant(async (tx) => {
+          const has = text ? { contains: text, mode: "insensitive" } : void 0;
+          const rows = await tx.creditNote.findMany({
+            where: { AND: [{ invoice: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) } }, has ? { OR: [{ number: has }, { invoice: { number: has } }, { invoice: { customerName: has } }] } : {}] },
+            orderBy: { issuedAt: "desc" },
+            take: 300,
+            select: { id: true, kind: true, number: true, status: true, reason: true, issuedAt: true, totalPaise: true, refundPaise: true, invoice: { select: { id: true, number: true, customerName: true } } }
+          });
+          return { rows };
+        });
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const n = await printableCreditNote(tx, { AND: [{ id }, { invoice: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) } }] });
+          if (!n)
+            throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
+          return n;
+        });
+      }
+    };
+    exports2.CreditNotesController = CreditNotesController;
+    exports2.CreditNotesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new CreditNotesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.post("invoices/:id/credit-notes", { perm: ISSUE }, (req) => c.create((0, router_12.param)(req, "id"), req.body));
+      r.get("credit-notes", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("credit-notes/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.post("credit-notes/:id/cancel", { perm: ISSUE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post("credit-notes/:id/refund", { perm: ISSUE, status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
+      r.post("credit-notes/:id/refund/undo", { perm: ISSUE, status: 200 }, (req) => c.undoRefund((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -162535,6 +162895,7 @@ var require_portal_controller = __commonJS({
     var providers_1 = require_providers();
     var messaging_service_1 = require_messaging_service();
     var payment_links_1 = require_payment_links();
+    var credit_notes_controller_1 = require_credit_notes_controller();
     var tickets_controller_1 = require_tickets_controller();
     var support_clock_1 = require_support_clock();
     var router_12 = require_router2();
@@ -162684,7 +163045,7 @@ ${t.name}`);
           const workspaces = await tx.workspace.findMany({ where: { id: { in: wsIds } }, select: { id: true, name: true } });
           const s = me.settings;
           const [due, openTickets, active, docs] = await Promise.all([
-            s.showInvoices ? tx.invoice.findMany({ where: { customerId: me.customerId, status: "issued" }, select: { totalPaise: true, paidPaise: true } }) : [],
+            s.showInvoices ? tx.invoice.findMany({ where: { customerId: me.customerId, status: "issued", duePaise: { gt: 0 } }, select: { duePaise: true } }) : [],
             s.showTickets ? tx.ticket.count({ where: { customerId: me.customerId, status: { in: ["open", "pending"] } } }) : 0,
             s.showAccess ? tx.customerAccess.count({ where: { customerId: me.customerId, status: "active", OR: [{ expiresAt: null }, { expiresAt: { gt: /* @__PURE__ */ new Date() } }] } }) : 0,
             s.showDocuments ? tx.portalDocument.count({ where: { customerId: me.customerId, isArchived: false } }) : 0
@@ -162695,15 +163056,15 @@ ${t.name}`);
             email: c.email,
             mobile: c.mobile,
             workspaces: wsIds.map((id) => workspaces.find((w) => w.id === id)).filter(Boolean),
-            summary: { duePaise: due.reduce((n, i) => n + Math.max(0, i.totalPaise - i.paidPaise), 0), openTickets, activeAccess: active, documents: docs }
+            summary: { duePaise: due.reduce((n, i) => n + i.duePaise, 0), openTickets, activeAccess: active, documents: docs }
           };
         });
       }
       invoices(org, authz) {
         return this.signedIn(org, authz, async (tx, me) => {
           this.need(me, "invoices");
-          const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ["issued", "cancelled"] } }, orderBy: { issuedAt: "desc" }, take: 200 });
-          return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === "issued" ? Math.max(0, i.totalPaise - i.paidPaise) : 0 }));
+          const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ["issued", "cancelled"] } }, orderBy: { issuedAt: "desc" }, take: 200, include: { creditNotes: { where: { status: "issued" }, orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
+          return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === "issued" ? Math.max(0, i.duePaise) : 0, creditNotes: i.creditNotes }));
         });
       }
       /** One invoice, in the same shape as the printable invoice. */
@@ -162716,6 +163077,16 @@ ${t.name}`);
           const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
           const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
           return { ...safe, customer: c };
+        });
+      }
+      /** One credit note, in the same shape as the printable one. */
+      creditNote(org, id, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const n = await (0, credit_notes_controller_1.printableCreditNote)(tx, { id, invoice: { customerId: me.customerId } });
+          if (!n)
+            throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
+          return n;
         });
       }
       /** Opens a Razorpay payment page for what is due (an open link for the same amount is reused). */
@@ -162949,6 +163320,7 @@ ${t.name}`);
       r.get("invoices", {}, (req) => c.invoices((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("invoices/:id", {}, (req) => c.invoice((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
       r.post("invoices/:id/pay", { status: 200 }, (req) => c.pay((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.get("credit-notes/:id", {}, (req) => c.creditNote((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
       r.get("receipts", {}, (req) => c.receipts((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("receipts/:id", {}, (req) => c.receipt((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
       r.get("tickets", {}, (req) => c.tickets((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
@@ -163058,7 +163430,7 @@ var require_privacy_controller = __commonJS({
           const [convs, calls, invoices, payments, tickets, consents, packages, access, bookings] = await Promise.all([
             tx.conversation.findMany({ where: { customerId: c.id }, select: { channel: true, createdAt: true, id: true } }),
             tx.call.findMany({ where: { customerId: c.id }, select: { startedAt: true, direction: true, talkSec: true, disposition: true, phone: true } }),
-            tx.invoice.findMany({ where: { customerId: c.id }, select: { number: true, issuedAt: true, totalPaise: true, paidPaise: true, status: true } }),
+            tx.invoice.findMany({ where: { customerId: c.id }, select: { number: true, issuedAt: true, totalPaise: true, paidPaise: true, status: true, creditNotes: { select: { kind: true, number: true, issuedAt: true, reason: true, totalPaise: true, refundPaise: true, refundedAt: true, status: true } } } }),
             tx.payment.findMany({ where: { customerId: c.id }, select: { amountPaise: true, receivedAt: true, mode: true, receiptNumber: true } }),
             tx.ticket.findMany({ where: { customerId: c.id }, select: { number: true, subject: true, status: true, createdAt: true, messages: { select: { body: true, kind: true, createdAt: true } } } }),
             tx.customerConsent.findMany({ where: { customerId: c.id }, orderBy: { createdAt: "asc" }, select: { channel: true, granted: true, source: true, noticeVersion: true, createdAt: true } }),
@@ -169605,6 +169977,7 @@ var require_routes = __commonJS({
     var collections_1 = require_collections2();
     var currency_controller_1 = require_currency_controller();
     var expenses_controller_1 = require_expenses_controller();
+    var credit_notes_controller_1 = require_credit_notes_controller();
     var invoices_controller_1 = require_invoices_controller();
     var payment_links_1 = require_payment_links();
     var grid_controller_1 = require_grid_controller();
@@ -169702,6 +170075,7 @@ var require_routes = __commonJS({
       collections_1.CollectionsRoutes,
       payment_links_1.PaymentLinksRoutes,
       invoices_controller_1.InvoicesRoutes,
+      credit_notes_controller_1.CreditNotesRoutes,
       chatbot_controller_1.ChatbotRoutes,
       chatbot_controller_1.PublicChatRoutes,
       chatbot_controller_1.ScheduledMessagesRoutes,

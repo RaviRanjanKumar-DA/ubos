@@ -3566,6 +3566,93 @@ var require_gst = __commonJS({
   }
 });
 
+// packages/shared/dist/credit-notes.js
+var require_credit_notes = __commonJS({
+  "packages/shared/dist/credit-notes.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.noteReason = exports2.DEBIT_REASONS = exports2.CREDIT_REASONS = void 0;
+    exports2.creditNoteLastDay = creditNoteLastDay;
+    exports2.creditedByItem = creditedByItem;
+    exports2.computeCredit = computeCredit;
+    exports2.computeDebit = computeDebit;
+    var gst_1 = require_gst();
+    exports2.CREDIT_REASONS = {
+      return: "Goods returned",
+      discount: "Discount given after the sale",
+      deficiency: "Problem with the goods or service",
+      excess: "Charged too much on the invoice",
+      other: "Other"
+    };
+    exports2.DEBIT_REASONS = {
+      short: "Charged too little on the invoice",
+      extra: "More goods or work than billed",
+      rate: "Price or GST rate was higher",
+      other: "Other"
+    };
+    var noteReason = (r) => ({ ...exports2.CREDIT_REASONS, ...exports2.DEBIT_REASONS })[r] ?? r;
+    exports2.noteReason = noteReason;
+    function creditNoteLastDay(invoiceDay) {
+      const [y, m] = invoiceDay.split("-").map(Number);
+      return `${m >= 4 ? y + 1 : y}-11-30`;
+    }
+    var KEYS = ["taxablePaise", "cgstPaise", "sgstPaise", "igstPaise"];
+    var add = (a, b) => ({ taxablePaise: a.taxablePaise + b.taxablePaise, cgstPaise: a.cgstPaise + b.cgstPaise, sgstPaise: a.sgstPaise + b.sgstPaise, igstPaise: a.igstPaise + b.igstPaise });
+    var NONE = { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0 };
+    function creditedByItem(lines) {
+      const by = /* @__PURE__ */ new Map();
+      for (const l of lines)
+        by.set(l.itemId, add(by.get(l.itemId) ?? NONE, l));
+      return by;
+    }
+    function computeCredit(invoice, before, want, withGst) {
+      const done = creditedByItem(before);
+      const amounts = /* @__PURE__ */ new Map();
+      for (const w of want)
+        amounts.set(w.itemId, (amounts.get(w.itemId) ?? 0) + w.taxablePaise);
+      const lines = [];
+      for (const [itemId, taxablePaise] of amounts) {
+        if (!taxablePaise)
+          continue;
+        const item = invoice.items.find((i) => i.id === itemId);
+        if (!item)
+          return { ok: false, code: "NOT_ON_INVOICE", itemId };
+        const had = done.get(itemId) ?? NONE;
+        const leftPaise = item.taxablePaise - had.taxablePaise;
+        if (taxablePaise < 0 || taxablePaise > leftPaise)
+          return { ok: false, code: "TOO_MUCH", itemId, leftPaise };
+        const tax = (k) => {
+          if (!withGst)
+            return 0;
+          const left2 = item[k] - had[k];
+          return taxablePaise === leftPaise ? left2 : Math.min(left2, Math.round(item[k] * taxablePaise / item.taxablePaise));
+        };
+        const l = { taxablePaise, cgstPaise: tax("cgstPaise"), sgstPaise: tax("sgstPaise"), igstPaise: tax("igstPaise") };
+        lines.push({ itemId, ...l, totalPaise: l.taxablePaise + l.cgstPaise + l.sgstPaise + l.igstPaise });
+      }
+      if (!lines.length)
+        return { ok: false, code: "NOTHING" };
+      const sum = lines.reduce(add, NONE);
+      const exact = KEYS.reduce((s, k) => s + sum[k], 0);
+      const after = creditedByItem([...before, ...lines]);
+      const clears = invoice.items.every((i) => KEYS.every((k) => (after.get(i.id) ?? NONE)[k] === i[k]));
+      const left = invoice.totalPaise - invoice.creditedPaise;
+      const totalPaise = clears ? left : Math.min(left, Math.round(exact / 100) * 100);
+      return { ok: true, lines, ...sum, roundOffPaise: totalPaise - exact, totalPaise };
+    }
+    function computeDebit(items, want, o) {
+      const rows = want.filter((w) => w.taxablePaise > 0);
+      const input = rows.map((w) => ({ qty: 1, unitPaise: w.taxablePaise, discountPaise: 0, gstBp: items.find((i) => i.id === w.itemId)?.gstBp ?? -1 }));
+      if (!rows.length)
+        return { ok: false, code: "NOTHING" };
+      if (input.some((i) => i.gstBp < 0))
+        return { ok: false, code: "NOT_ON_INVOICE" };
+      const { lines, subtotalPaise: _s, discountPaise: _d, ...head } = (0, gst_1.computeInvoice)(input, o);
+      return { ok: true, lines: lines.map((l, n) => ({ itemId: rows[n].itemId, ...l })), ...head };
+    }
+  }
+});
+
 // packages/shared/dist/collections.js
 var require_collections = __commonJS({
   "packages/shared/dist/collections.js"(exports2) {
@@ -4089,6 +4176,7 @@ var require_accounting = __commonJS({
       roundOffLedger: "Round Off",
       inputGstLedger: "Input GST",
       salesType: "Sales",
+      creditType: "Credit Note",
       receiptType: "Receipt",
       paymentType: "Payment",
       modeLedgers: { cash: "Cash", upi: "Bank", card: "Bank", bank: "Bank", cheque: "Bank", online: "Bank" },
@@ -4227,14 +4315,15 @@ var require_accounting = __commonJS({
     }
     function tallyVouchersXml(m, v) {
       const out = [];
-      for (const i of v.invoices ?? []) {
+      for (const [i, back] of [...(v.invoices ?? []).map((x) => [x, false]), ...(v.creditNotes ?? []).map((x) => [x, !x.extra])]) {
+        const type = back ? m.creditType : m.salesType;
         if (i.cancel) {
-          out.push(cancelXml(i.remoteId, m.salesType, i.number, i.date));
+          out.push(cancelXml(i.remoteId, type, i.number, i.date));
           continue;
         }
         const state = gst_1.GST_STATES[i.placeOfSupply] ?? "";
-        const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(i.party)}</PARTYLEDGERNAME>${i.gstin ? `<PARTYGSTIN>${(0, exports2.xml)(i.gstin)}</PARTYGSTIN>` : ""}${state ? `<PLACEOFSUPPLY>${(0, exports2.xml)(state)}</PLACEOFSUPPLY><STATENAME>${(0, exports2.xml)(state)}</STATENAME>` : ""}<REFERENCE>${(0, exports2.xml)(i.number)}</REFERENCE>${i.narration ? `<NARRATION>${(0, exports2.xml)(i.narration)}</NARRATION>` : ""}`;
-        out.push(voucher(i.remoteId, m.salesType, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, p, n === 0 ? { name: i.number, type: "New Ref" } : void 0))));
+        const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(i.party)}</PARTYLEDGERNAME>${i.gstin ? `<PARTYGSTIN>${(0, exports2.xml)(i.gstin)}</PARTYGSTIN>` : ""}${state ? `<PLACEOFSUPPLY>${(0, exports2.xml)(state)}</PLACEOFSUPPLY><STATENAME>${(0, exports2.xml)(state)}</STATENAME>` : ""}<REFERENCE>${(0, exports2.xml)(i.against ?? i.number)}</REFERENCE>${i.narration ? `<NARRATION>${(0, exports2.xml)(i.narration)}</NARRATION>` : ""}`;
+        out.push(voucher(i.remoteId, type, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, back ? -p : p, n === 0 ? { name: i.against ?? i.number, type: i.against ? "Agst Ref" : "New Ref" } : void 0))));
       }
       for (const r of v.receipts ?? []) {
         if (r.cancel) {
@@ -4244,6 +4333,10 @@ var require_accounting = __commonJS({
         const bank = m.modeLedgers[r.mode] ?? m.modeLedgers.bank ?? "Bank";
         const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(r.party)}</PARTYLEDGERNAME>${r.narration ? `<NARRATION>${(0, exports2.xml)(r.narration)}</NARRATION>` : ""}`;
         out.push(voucher(r.remoteId, m.receiptType, r.number, r.date, head, [entry(r.party, r.amount, r.againstInvoice ? { name: r.againstInvoice, type: "Agst Ref" } : { name: r.number, type: "On Account" }), entry(bank, -r.amount)]));
+      }
+      for (const r of v.refunds ?? []) {
+        const head = `<PARTYLEDGERNAME>${(0, exports2.xml)(r.party)}</PARTYLEDGERNAME>${r.narration ? `<NARRATION>${(0, exports2.xml)(r.narration)}</NARRATION>` : ""}`;
+        out.push(voucher(r.remoteId, m.paymentType, r.number, r.date, head, [entry(r.party, -r.amount, { name: r.againstInvoice ?? r.number, type: r.againstInvoice ? "Agst Ref" : "On Account" }), entry(m.modeLedgers[r.mode] ?? m.modeLedgers.bank ?? "Bank", r.amount)]));
       }
       for (const e of v.expenses ?? []) {
         if (e.cancel) {
@@ -9286,6 +9379,7 @@ var require_dist = __commonJS({
     __exportStar(require_developer(), exports2);
     __exportStar(require_automation(), exports2);
     __exportStar(require_gst(), exports2);
+    __exportStar(require_credit_notes(), exports2);
     __exportStar(require_collections(), exports2);
     __exportStar(require_access(), exports2);
     __exportStar(require_hr(), exports2);
