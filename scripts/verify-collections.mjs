@@ -63,7 +63,7 @@ check('a paid invoice leaves the list', !c2.rows.some((r) => r.id === notDue.id)
 check('a part payment reduces what is due', c2.rows.find((r) => r.id === age5.id).duePaise === 600_000 && c2.ageing.d1to30 === 600_000, c2.ageing);
 const csv = String((await get('/api/v1/collections.csv', manager)).body).split('\n');
 check('the list can be downloaded', csv[0].startsWith('Invoice no,Customer') && csv.length === 6, csv.length);
-check('a download shows days overdue and rupees', csv.find((l) => l.startsWith(age5.number)).endsWith(',5,10000.00,4000.00,6000.00'), csv.find((l) => l.startsWith(age5.number)));
+check('a download shows days overdue and rupees', csv.find((l) => l.startsWith(age5.number)).endsWith(',5,10000.00,4000.00,0.00,6000.00'), csv.find((l) => l.startsWith(age5.number)));
 
 // Instalments
 const leadB = await mkLead();

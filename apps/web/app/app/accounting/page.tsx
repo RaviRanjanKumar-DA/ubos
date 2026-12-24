@@ -15,7 +15,7 @@ const istDay = (d: string | Date) => new Date(d).toLocaleDateString('en-CA', { t
 const when = (d: string | null) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Failed');
 
-interface TallyMap { company: string; partyGroup: string; partyName: 'name' | 'name_code'; salesLedger: string; cgstLedger: string; sgstLedger: string; igstLedger: string; roundOffLedger: string; inputGstLedger: string; salesType: string; receiptType: string; paymentType: string; modeLedgers: Record<string, string>; expenseLedgers: Record<string, string>; includeExpenses: boolean }
+interface TallyMap { company: string; partyGroup: string; partyName: 'name' | 'name_code'; salesLedger: string; cgstLedger: string; sgstLedger: string; igstLedger: string; roundOffLedger: string; inputGstLedger: string; salesType: string; creditType: string; receiptType: string; paymentType: string; modeLedgers: Record<string, string>; expenseLedgers: Record<string, string>; includeExpenses: boolean }
 interface ZohoMap { taxes: Record<string, { intra?: string; inter?: string }>; modes: Record<string, string>; depositAccountId: string; pullPayments: boolean }
 interface Overview {
   defaultFrom: string; categories: { id: string; name: string }[]; dcs: string[];
@@ -265,7 +265,7 @@ function Tally({ o, reload, setMsg }: { o: Overview; reload: () => void; setMsg:
               {L('salesLedger', 'Sales ledger')}
               {L('cgstLedger', 'CGST ledger')}{L('sgstLedger', 'SGST ledger')}{L('igstLedger', 'IGST ledger')}
               {L('roundOffLedger', 'Round-off ledger')}{L('inputGstLedger', 'Input GST ledger (expenses)')}
-              {L('salesType', 'Sales voucher type')}{L('receiptType', 'Receipt voucher type')}{L('paymentType', 'Payment voucher type')}
+              {L('salesType', 'Sales voucher type')}{L('creditType', 'Credit note voucher type')}{L('receiptType', 'Receipt voucher type')}{L('paymentType', 'Payment voucher type')}
             </div>
             <h3 style={{ margin: '12px 0 6px', fontSize: 14 }}>Cash and bank ledgers</h3>
             <div className="grid cols-3">{MODES.map((k) => <div key={k} className="field"><label>{MODE_LABEL[k]}</label><input className="input" value={m.modeLedgers[k] ?? ''} onChange={(e) => setMap({ modeLedgers: { ...m.modeLedgers, [k]: e.target.value } })} /></div>)}</div>

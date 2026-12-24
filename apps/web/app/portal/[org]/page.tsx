@@ -12,7 +12,7 @@ import { PortalVideos } from '@/components/portal/PortalVideos';
 
 interface Branding { organization: string; title: string; welcome: string | null; brandColor: string; hasLogo: boolean; supportEmail: string | null; supportPhone: string | null; smsCodes: boolean; show: { invoices: boolean; tickets: boolean; access: boolean; documents: boolean } }
 interface Me { name: string; code: string; email: string | null; mobile: string | null; workspaces: { id: string; name: string }[]; summary: { duePaise: number; openTickets: number; activeAccess: number; documents: number } }
-interface Invoice { id: string; number: string; status: string; issuedAt: string; dueAt: string | null; totalPaise: number; paidPaise: number; duePaise: number }
+interface Invoice { id: string; number: string; status: string; issuedAt: string; dueAt: string | null; totalPaise: number; paidPaise: number; duePaise: number; creditNotes: { id: string; kind: string; number: string; issuedAt: string; totalPaise: number }[] }
 interface Receipt { id: string; receiptNumber: string; amountPaise: number; mode: string; receivedAt: string; isVoided: boolean; invoiceNumber: string | null }
 interface Ticket { id: string; number: number; subject: string; status: string; createdAt: string; updatedAt: string }
 interface TicketDetail { id: string; number: number; subject: string; description: string | null; status: string; createdAt: string; messages: { id: string; fromCustomer: boolean; body: string; createdAt: string }[] }
@@ -191,10 +191,11 @@ function Invoices({ org }: { org: string; onPaid: () => void }) {
               <div className="portal-li-main">
                 <b>{i.number}</b>
                 <span className="small muted">{day(i.issuedAt)}{i.dueAt && i.duePaise ? ` · due ${day(i.dueAt)}` : ''}</span>
+                {i.creditNotes.map((n) => <a key={n.id} className="small" href={`/print/credit-note/${n.id}?portal=${encodeURIComponent(org)}`} target="_blank" rel="noopener">{n.kind === 'debit' ? 'Debit note' : 'Credit note'} {n.number}: {inr(n.totalPaise)}</a>)}
               </div>
               <div className="portal-li-amt">
                 <b>{inr(i.totalPaise)}</b>
-                {i.status === 'cancelled' ? <span className="badge grey">Cancelled</span> : i.duePaise ? <span className="badge warn">{inr(i.duePaise)} due</span> : <span className="badge ok">Paid</span>}
+                {i.status === 'cancelled' ? <span className="badge grey">Cancelled</span> : i.duePaise ? <span className="badge warn">{inr(i.duePaise)} due</span> : <span className="badge ok">{i.paidPaise ? 'Paid' : 'Nothing due'}</span>}
               </div>
               <div className="portal-li-act">
                 <a className="btn sm outline" href={`/print/invoice/${i.id}?portal=${encodeURIComponent(org)}`} target="_blank" rel="noopener">View</a>

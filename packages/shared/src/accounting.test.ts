@@ -64,4 +64,14 @@ describe('Zoho codes', () => {
   it('maps payment modes back', () => {
     expect(['Cash', 'Check', 'Credit Card', 'Bank Transfer', 'UPI', 'Others'].map(modeFromZoho)).toEqual(['cash', 'cheque', 'card', 'bank', 'upi', 'online']);
   });
+
+  it('writes a credit note and its refund against the invoice, and both balance', () => {
+    const cn = { remoteId: 'c1', number: 'CN/26-27/0001', against: 'VA/26-27/0001', date: new Date('2026-12-24T06:00:00Z'), party: 'Asha', placeOfSupply: '27', taxable: 250_000, cgst: 22_500, sgst: 22_500, igst: 0, roundOff: 0, total: 295_000 };
+    const refund = { remoteId: 'r1', number: 'REF-CN/26-27/0001', date: cn.date, party: 'Asha', amount: 295_000, mode: 'upi', againstInvoice: cn.against };
+    const out = tallyVouchersXml(M, { creditNotes: [cn], refunds: [refund] });
+    expect(out).toContain('VCHTYPE="Credit Note"');
+    expect(out).toContain('<NAME>VA/26-27/0001</NAME><BILLTYPE>Agst Ref</BILLTYPE><AMOUNT>2950.00</AMOUNT>');
+    expect(out).toContain('VCHTYPE="Payment"');
+    for (const v of out.split('<VOUCHER ').slice(1)) expect([...v.matchAll(/<ISPARTYLEDGER>\w+<\/ISPARTYLEDGER><AMOUNT>(-?[\d.]+)</g)].reduce((t, x) => t + Math.round(Number(x[1]) * 100), 0)).toBe(0);
+  });
 });

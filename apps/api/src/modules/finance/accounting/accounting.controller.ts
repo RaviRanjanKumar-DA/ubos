@@ -23,7 +23,7 @@ const TallyBody = z.object({
   mapping: z.object({
     company: z.string().trim().max(200).default(''), partyGroup: Ledger, partyName: z.enum(['name', 'name_code']),
     salesLedger: Ledger, cgstLedger: Ledger, sgstLedger: Ledger, igstLedger: Ledger, roundOffLedger: Ledger, inputGstLedger: Ledger,
-    salesType: Ledger, receiptType: Ledger, paymentType: Ledger, modeLedgers: modes(Ledger),
+    salesType: Ledger, creditType: Ledger.default('Credit Note'), receiptType: Ledger, paymentType: Ledger, modeLedgers: modes(Ledger),
     expenseLedgers: z.record(z.string().uuid(), z.string().trim().max(200)).default({}), includeExpenses: z.boolean(),
   }),
 });
@@ -132,15 +132,16 @@ export class AccountingController {
     return this.db.tenant(async (tx) => {
       const rows = await tx.accountingRecord.findMany({ where: { provider, state }, orderBy: { updatedAt: 'desc' }, take: 200 });
       const ids = (e: string) => rows.filter((r) => r.entity === e).map((r) => r.entityId);
-      const [inv, pay, cust, exp] = await Promise.all([
+      const [inv, pay, cust, exp, notes] = await Promise.all([
         tx.invoice.findMany({ where: { id: { in: ids('invoice') } }, select: { id: true, number: true, customerName: true } }),
         tx.payment.findMany({ where: { id: { in: ids('payment') } }, select: { id: true, receiptNumber: true, amountPaise: true } }),
         tx.customer.findMany({ where: { id: { in: ids('customer') } }, select: { id: true, code: true, name: true } }),
         tx.expense.findMany({ where: { id: { in: ids('expense') } }, select: { id: true, description: true } }),
+        tx.creditNote.findMany({ where: { id: { in: [...ids('credit_note'), ...ids('refund')] } }, select: { id: true, number: true } }),
       ]);
       const label = new Map<string, string>([
         ...inv.map((i) => [i.id, `${i.number} · ${i.customerName}`] as [string, string]), ...pay.map((p) => [p.id, `${p.receiptNumber ?? 'Payment'} · ₹${(p.amountPaise / 100).toLocaleString('en-IN')}`] as [string, string]),
-        ...cust.map((c) => [c.id, `${c.code} · ${c.name}`] as [string, string]), ...exp.map((e) => [e.id, e.description] as [string, string]),
+        ...cust.map((c) => [c.id, `${c.code} · ${c.name}`] as [string, string]), ...exp.map((e) => [e.id, e.description] as [string, string]), ...notes.map((c) => [c.id, c.number] as [string, string]),
       ]);
       return rows.map((r) => ({ id: r.id, entity: r.entity, entityId: r.entityId, label: label.get(r.entityId) ?? r.entityId, error: r.error, updatedAt: r.updatedAt }));
     });
