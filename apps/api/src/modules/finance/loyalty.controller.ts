@@ -155,7 +155,7 @@ export class LoyaltyController {
 }
 
 /** Routes of LoyaltyController (Express). */
-export const LoyaltyRoutes = controller({ prefix: 'api/v1', feature: 'svc.invoices', create: (get) => new LoyaltyController(get(DbService), new CreditNotesController(get(DbService))) }, (r, c) => {
+export const LoyaltyRoutes = controller({ prefix: 'api/v1', feature: 'svc.loyalty', create: (get) => new LoyaltyController(get(DbService), new CreditNotesController(get(DbService))) }, (r, c) => {
   r.get('loyalty', { perm: VIEW }, (req) => c.overview(query(req)));
   r.put('loyalty', { perm: 'finance.settings', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
   r.get('customers/:id/loyalty', { perm: VIEW }, (req) => c.ofCustomer(param(req, 'id')));

@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@ubos/database';
 import { billingState, istClock, ownerDashboard, renewalBucket, renewalValuePaise, salesSource, salesStage, type Attribution, type RenewalBucket, type SalesStage } from '@ubos/shared';
+import { nearlyFull } from '../common/video-space';
 import { platformSettings } from './billing-lifecycle';
 
 export interface LicenceRow {
@@ -35,15 +36,16 @@ export async function licenceRows(p: PrismaClient, now = new Date()): Promise<Li
 /** Sales dashboard numbers (see ownerDashboard in @ubos/shared). */
 export async function dashboardData(p: PrismaClient, now = new Date()) {
   const s = await platformSettings(p);
-  const [invoices, tenants, pendingOrders] = await Promise.all([
+  const [invoices, tenants, pendingOrders, videoFull] = await Promise.all([
     p.platformInvoice.findMany({ where: { status: { not: 'void' } }, select: { tenantId: true, issuedAt: true, taxablePaise: true, gstPaise: true, totalPaise: true, items: true } }),
     p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, name: true, createdAt: true, isInternal: true, subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' }, take: 1 } } }),
     p.tenantOrder.findMany({ where: { status: 'pending' }, select: { totalPaise: true } }),
+    nearlyFull(p),
   ]);
   const subs = tenants.flatMap((t) => t.subscriptions.map((x) => ({
     tenantId: t.id, tenantName: t.name, isInternal: t.isInternal, status: x.status, licences: x.licences, pricePerUserPaise: x.plan.pricePerUserPaise, planName: x.plan.name, period: x.period, trialEndsAt: x.trialEndsAt, currentPeriodEnd: x.currentPeriodEnd,
   })));
-  return { asOf: now, today: istClock(now).day, ...ownerDashboard({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
+  return { asOf: now, today: istClock(now).day, videoFull, ...ownerDashboard({ invoices, subs, tenants, pendingOrders, graceDays: s.graceDays, now }) };
 }
 
 export interface SalesLeadRow {

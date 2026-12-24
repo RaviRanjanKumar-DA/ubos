@@ -28,7 +28,7 @@ export async function sendDueSurveys(db: DbService, mailer: Mailer, org: TenantI
   const due = await db.tenant(async (tx) => {
     const rows = await tx.surveyResponse.findMany({ where: { status: 'queued', sendAt: { lte: new Date() } }, orderBy: { sendAt: 'asc' }, take: PER_RUN, include: { survey: true, customer: true, ticket: { select: { status: true } } } });
     if (!rows.length) return [];
-    const on = (await tenantFeatures(tx)).features.has('module.support');
+    const on = (await tenantFeatures(tx)).features.has('svc.surveys');
     const out: { id: string; to: string; name: string; token: string; survey: Survey }[] = [];
     for (const r of rows) {
       const c = r.customer;

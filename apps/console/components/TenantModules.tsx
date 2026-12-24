@@ -66,7 +66,7 @@ export function TenantModules({ tenantId, onChanged }: { tenantId: string; onCha
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-6">
                 {m.services.map((x) => (
                   <label key={x.key} className="small flex cursor-pointer items-center gap-1">
-                    <input type="checkbox" checked={!off.includes(x.key)} disabled={busy} onChange={() => toggleService(x.key)} /> {x.label}
+                    <input type="checkbox" checked={!off.includes(x.key) && !(x.needs && off.includes(x.needs))} disabled={busy || !!(x.needs && off.includes(x.needs))} onChange={() => toggleService(x.key)} /> {x.label}
                   </label>
                 ))}
               </div>

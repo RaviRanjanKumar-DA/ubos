@@ -227,7 +227,7 @@ export class MembershipsController {
 }
 
 /** Routes of MembershipsController (Express). */
-export const MembershipsRoutes = controller({ prefix: 'api/v1/memberships', feature: 'svc.invoices', create: (get) => new MembershipsController(get(DbService), get(Mailer)) }, (r, c) => {
+export const MembershipsRoutes = controller({ prefix: 'api/v1/memberships', feature: 'svc.memberships', create: (get) => new MembershipsController(get(DbService), get(Mailer)) }, (r, c) => {
   r.get('plans', { perm: VIEW }, () => c.plans());
   r.post('plans', { perm: ISSUE }, (req) => c.createPlan(req.body));
   r.patch('plans/:id', { perm: ISSUE }, (req) => c.updatePlan(param(req, 'id'), req.body));
@@ -253,7 +253,7 @@ export class PublicMembershipsController {
   }
 
   page(org: string, slug: string) {
-    return asTenantWith('svc.invoices', this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('svc.memberships', this.db, org, (t) => this.db.tenant(async (tx) => {
       const p = await this.open(tx, slug);
       return { organization: t.name, name: p.name, description: p.description, pricePaise: p.pricePaise, every: p.every, cycles: p.cycles, trialDays: p.trialDays };
     }));
@@ -261,7 +261,7 @@ export class PublicMembershipsController {
 
   join(org: string, slug: string, body: unknown, ip: string) {
     const input = parse(Join, body);
-    return asTenantWith('svc.invoices', this.db, org, async (t) => {
+    return asTenantWith('svc.memberships', this.db, org, async (t) => {
       rateLimit(`join:${t.id}:${ip}`, 10);
       if (input.website || (await checkHuman(body, ip, `join:${t.id}`)) === 'bot') return { ok: true, message: 'Thank you' }; // a bot: hidden field filled or sent too fast
       const who = await this.db.tenant(async (tx) => {

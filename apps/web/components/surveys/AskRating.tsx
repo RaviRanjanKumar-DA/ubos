@@ -15,7 +15,7 @@ const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', {
 export function AskRating({ customerId, ticketId }: { customerId: string; ticketId?: string }) {
   const { can } = useShell();
   const path = `/api/v1/surveys/customers/${customerId}`;
-  const { data } = useApi<Data>(can('support.ticket.view') ? path : null);
+  const { data } = useApi<Data>(can('support.ticket.view') && can('feature:svc.surveys') ? path : null);
   const qc = useQueryClient();
   const [survey, setSurvey] = useState('');
   const [link, setLink] = useState<{ url: string; text: string } | null>(null);

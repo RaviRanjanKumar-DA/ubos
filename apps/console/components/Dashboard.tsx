@@ -27,15 +27,16 @@ export function Dashboard() {
   const change = changePct(d.revenue.monthPaise, d.revenue.prevMonthPaise);
   // A month without sales has no bar (barShares gives every value a small minimum).
   const shares = barShares(d.series.map((s) => s.revenuePaise)).map((v, i) => (d.series[i].revenuePaise ? v : 0));
-  const todo = followUps(d) + d.pending.count;
+  const todo = followUps(d) + d.pending.count + d.videoFull;
   return (
     <div className="flex flex-col gap-8">
       <Section title="Needs you today" note={todo ? 'Open one to handle it.' : 'All clear. Nothing is waiting for you.'}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <Todo href={pageHref('orders')} count={d.pending.count} label="Orders waiting for payment" note={d.pending.count ? `${rupees(d.pending.totalPaise)} to collect` : 'No open orders'} />
           <Todo href={pageHref('licences')} count={d.renewals.due7.count} label="Licences ending in 7 days" note={d.renewals.due7.count ? `${rupees(d.renewals.due7.valuePaise)} to renew` : 'None this week'} />
           <Todo href={pageHref('licences')} count={d.renewals.grace} label="In grace days" note={d.renewals.grace ? 'Will pause if not renewed' : 'Nobody is overdue'} />
           <Todo href={pageHref('licences')} count={d.renewals.trialsEnding7} label="Trials ending in 7 days" note={d.renewals.trialsEnding7 ? 'Call them before the trial ends' : 'None this week'} />
+          <Todo href={pageHref('usage')} count={d.videoFull} label="Video space nearly full" note={d.videoFull ? 'Sell them more room, or raise the limit' : 'Everybody has room'} />
         </div>
       </Section>
 

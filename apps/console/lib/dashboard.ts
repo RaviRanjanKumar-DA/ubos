@@ -10,6 +10,7 @@ export interface Dash {
   renewals: { due7: { count: number; valuePaise: number }; due30: { count: number; valuePaise: number }; grace: number; expired: number; trialsEnding7: number };
   planMix: { plan: string; orgs: number; licences: number }[];
   topCustomers: { tenantId: string; name: string; revenuePaise: number }[];
+  videoFull: number;
   pending: { count: number; totalPaise: number };
 }
 /** Licences to follow up now: ending this week, in grace days, or trials ending this week. */

@@ -271,8 +271,9 @@ export class WebsiteController {
 }
 
 /** Routes of WebsiteController (Express). */
-export const WebsiteRoutes = controller({ prefix: 'api/v1', feature: 'module.marketing', create: (get) => new WebsiteController(get(DbService), get(AiService), get(SiteDomains)) }, (r, c) => {
+export const WebsiteRoutes = controller({ prefix: 'api/v1', feature: 'svc.website', create: (get) => new WebsiteController(get(DbService), get(AiService), get(SiteDomains)) }, (r, c) => {
   const M = { perm: 'marketing.manage' } as const, OK = { ...M, status: 200 };
+  const D = { ...M, feature: 'module.marketing' } as const; // landing pages have domains too, without the website builder
   r.get('website', M, () => c.get());
   r.post('website', M, (req) => c.create(req.body));
   r.patch('website', M, (req) => c.update(req.body));
@@ -281,10 +282,10 @@ export const WebsiteRoutes = controller({ prefix: 'api/v1', feature: 'module.mar
   r.patch('website/pages/:id', M, (req) => c.savePage(param(req, 'id'), req.body));
   r.delete('website/pages/:id', M, (req) => c.removePage(param(req, 'id')));
   r.post('website/images', M, (req) => c.upload(req));
-  r.get('site-domains', M, (req) => c.listDomains(query(req)));
-  r.post('site-domains', M, (req) => c.addDomain(req.body));
-  r.post('site-domains/:id/check', OK, (req) => c.checkDomain(param(req, 'id')));
-  r.delete('site-domains/:id', M, (req) => c.removeDomain(param(req, 'id')));
+  r.get('site-domains', D, (req) => c.listDomains(query(req)));
+  r.post('site-domains', D, (req) => c.addDomain(req.body));
+  r.post('site-domains/:id/check', { ...D, status: 200 }, (req) => c.checkDomain(param(req, 'id')));
+  r.delete('site-domains/:id', D, (req) => c.removeDomain(param(req, 'id')));
 });
 
 /**
@@ -313,7 +314,7 @@ export class PublicSiteController {
   }
 
   private website(org: string, where: { id: string } | { slug: string }) {
-    return asTenantWith('module.marketing', this.db, org, (t) => this.db.tenant(async (tx) => {
+    return asTenantWith('svc.website', this.db, org, (t) => this.db.tenant(async (tx) => {
       const s = await tx.website.findFirst({ where: { ...where, isPublished: true } });
       if (!s) return null;
       const [pages, domain, track] = await Promise.all([
