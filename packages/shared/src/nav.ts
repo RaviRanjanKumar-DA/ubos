@@ -55,6 +55,7 @@ export const NAV: NavGroup[] = [
   { id: 'support', title: 'Help desk', feature: 'module.support', items: [
     { href: '/app/tickets', label: 'Tickets', icon: 'chat', perm: 'support.ticket.view' },
     { href: '/app/knowledge', label: 'Knowledge base', icon: 'form', perm: 'support.ticket.view' },
+    { href: '/app/surveys', label: 'Surveys & ratings', icon: 'star', perm: 'support.ticket.view' },
     { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage', feature: 'module.crm' },
   ] },
   { id: 'finance', title: 'Accounts & Finance', feature: 'module.finance', items: [

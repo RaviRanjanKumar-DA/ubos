@@ -5,6 +5,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
+import { AskRating } from '@/components/surveys/AskRating';
 import { SlaBadge, PRIORITY, STATUS, when, type Sla } from '@/components/support/ticket-ui';
 
 interface Msg { id: string; kind: string; body: string; emailStatus: string; createdAt: string; author: string }
@@ -122,6 +123,7 @@ export default function TicketPage({ params }: { params: Promise<{ id: string }>
             {t.handoffLeadId && <p className="small ticket-cust"><span className="badge ok">Sent to sales</span> <Link href={`/app/leads/${t.handoffLeadId}`}>Open the sales lead</Link></p>}
             {t.canWork && <button type="button" className="btn sm outline" onClick={() => setHandoff(true)}>{t.handoffLeadId ? 'Send to sales again' : 'Send to sales'}</button>}
           </div>
+          <AskRating customerId={t.customer.id} ticketId={t.id} />
           {t.canWork && !closed && (
             <div className="card">
               <h2 className="form-head">Knowledge base</h2>
