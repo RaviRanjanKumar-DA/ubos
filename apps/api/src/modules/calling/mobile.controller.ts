@@ -7,11 +7,11 @@ import { chatUnread } from '../chat/chat.controller';
 import { DbService } from '../../common/db.service';
 import { auth, ctx } from '../../common/context';
 import { parse } from '../../common/errors';
-import { authFor, tenantFeatures } from '../../common/auth-for';
+import { assertPersonReady, authFor, tenantFeatures } from '../../common/auth-for';
 import { contact, fieldAccess } from '../../common/field-access';
 import { live } from '../../common/live';
 import { storage } from '../../common/storage';
-import { randomToken, sha256 } from '../../auth/crypto';
+import { keyedHash, randomToken, sha256 } from '../../auth/crypto';
 import { endPhoneSessions } from '../../auth/sessions';
 import { rateLimit } from '../integration-runtime';
 import { ingestCall } from './call-pipeline';
@@ -57,15 +57,18 @@ export class MobileController {
     const t = await this.db.app.tenant.findUnique({ where: { slug: input.org.toLowerCase() } });
     if (!t || !LIVE_TENANT_STATUSES.includes(t.status)) throw new UnauthorizedException({ code: 'PAIRING_FAILED', message: 'Organization code or pairing code is wrong' });
     ctx().tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
-    return this.db.tenant(async (tx) => {
+    const paired = await this.db.tenant(async (tx) => {
       if (!(await tenantFeatures(tx)).features.has('module.sim_calling')) throw new ForbiddenException({ code: 'PLAN_UPGRADE_REQUIRED', message: 'Your plan does not include SIM calling' });
-      const pc = await tx.pairingCode.findFirst({ where: { codeHash: sha256(`${t.id}:${input.code}`), usedAt: null, expiresAt: { gt: new Date() } } });
-      if (!pc || pc.attempts >= 5) throw new UnauthorizedException({ code: 'PAIRING_FAILED', message: 'Organization code or pairing code is wrong' });
-      const user = await tx.user.findFirst({ where: { id: pc.userId, isActive: true } });
-      if (!user) throw new UnauthorizedException({ code: 'PAIRING_FAILED', message: 'Organization code or pairing code is wrong' });
-      await tx.pairingCode.update({ where: { id: pc.id }, data: { usedAt: new Date() } });
+      // The code is all that is sent, so every try counts against every code open now: 20 tries and a code is dead.
+      const open = { usedAt: null, expiresAt: { gt: new Date() } };
+      await tx.pairingCode.updateMany({ where: open, data: { attempts: { increment: 1 } } });
+      const pc = await tx.pairingCode.findFirst({ where: { ...open, codeHash: keyedHash(`pair:${t.id}:${input.code}`), attempts: { lte: 20 } } });
+      const user = pc ? await tx.user.findFirst({ where: { id: pc.userId, isActive: true } }) : null;
+      if (!pc || !user || !(await tx.pairingCode.updateMany({ where: { id: pc.id, usedAt: null }, data: { usedAt: new Date() } })).count) return null; // the count is kept
       return this.issueDevice(tx, t, user, input, 'code');
     });
+    if (!paired) throw new UnauthorizedException({ code: 'PAIRING_FAILED', message: 'Organization code or pairing code is wrong' });
+    return paired;
   }
 
   /**
@@ -98,7 +101,7 @@ export class MobileController {
       await endPhoneSessions(tx, [d.id]);
       await this.db.audit(tx, { actorType: 'tenant_user', actorId: d.userId, entity: 'device', entityId: d.id, action: 'device.revoked', newValue: { by: 'phone' } });
       return { ok: true };
-    }));
+    }), { always: true });
   }
 
   /** One active phone per person: a new phone retires the old one. */
@@ -176,7 +179,7 @@ export class MobileController {
       if (token) await this.db.platform.device.updateMany({ where: { pushToken: token, id: { not: d.id } }, data: { pushToken: null } });
       await this.db.tenant((tx) => tx.device.update({ where: { id: d.id }, data: { pushToken: token } }));
       return { ok: true };
-    });
+    }, { always: true });
   }
 
   /** Notifications opened on the phone are read on the website too. */
@@ -209,7 +212,7 @@ export class MobileController {
       }
       await this.db.tenant((tx) => tx.device.update({ where: { id: d.id }, data: { lastSeenAt: new Date(), ...(input.pending !== undefined ? { pendingCalls: input.pending } : {}) } }));
       return { results };
-    });
+    }, { always: true });
   }
 
   /** The phone sends the keys of its recent calls; the answer lists the ones UBOS does not have yet. */
@@ -219,7 +222,7 @@ export class MobileController {
       const have = new Set((await tx.call.findMany({ where: { externalId: { in: input.externalIds } }, select: { externalId: true } })).map((c) => c.externalId));
       await tx.device.update({ where: { id: d.id }, data: { lastSeenAt: new Date() } });
       return { missing: input.externalIds.filter((x) => !have.has(x)) };
-    }));
+    }), { always: true });
   }
 
   /** How much of a recording the server already has (to resume an interrupted upload). */
@@ -227,7 +230,7 @@ export class MobileController {
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
       const call = await this.myCall(tx, d, externalId);
       return { status: call.recordingStatus, received: call.recordingStatus === 'ready' ? call.recordingBytes : await storage.partSize(this.key(d.tenantId, call.id)) };
-    }));
+    }), { always: true });
   }
 
   upload(authz: string, externalId: string, range: string | undefined, type: string | undefined, req: Request) {
@@ -251,7 +254,7 @@ export class MobileController {
       await this.db.tenant((tx) => tx.call.update({ where: { id: call.id }, data: { recordingStatus: 'ready', recordingKey: k, recordingBytes: size, recordingTotal: total, recordingMime: type!.toLowerCase() } }));
       live.publish(d.tenantId, { type: 'call.updated', leadId: call.leadId, userId: call.userId, callId: call.id });
       return { status: 'ready', received: size };
-    });
+    }, { always: true });
   }
 
   heartbeat(authz: string, body: unknown) {
@@ -259,7 +262,7 @@ export class MobileController {
     return this.withDevice(authz, (d) => this.db.tenant(async (tx) => {
       await tx.device.update({ where: { id: d.id }, data: { lastSeenAt: new Date(), ...(input.appVersion ? { appVersion: input.appVersion } : {}), ...(input.pending !== undefined ? { pendingCalls: input.pending } : {}) } });
       return { ok: true, serverTime: new Date() };
-    }));
+    }), { always: true });
   }
 
   // ── helpers ──
@@ -272,7 +275,7 @@ export class MobileController {
     return call;
   }
 
-  private withDevice<T>(authz: string | undefined, fn: (d: DeviceInfo) => Promise<T>): Promise<T> { return withDevice(this.db, authz, fn); }
+  private withDevice<T>(authz: string | undefined, fn: (d: DeviceInfo) => Promise<T>, opts?: { always?: boolean }): Promise<T> { return withDevice(this.db, authz, fn, opts); }
 }
 
 /** Routes of MobileController (Express). */
@@ -292,8 +295,13 @@ export const MobileRoutes = controller({ prefix: 'mobile/v1', create: (get) => n
 
 export interface DeviceInfo { id: string; tenantId: string; userId: string }
 
-/** Finds the phone by its token (across organizations), checks it is not revoked and the plan has SIM calling. */
-export async function withDevice<T>(db: DbService, authz: string | undefined, fn: (d: DeviceInfo) => Promise<T>): Promise<T> {
+/**
+ * Finds the phone by its token (across organizations), checks it is not revoked, the plan has SIM calling, and the
+ * person meets the organization's sign-in rules (own password, two-factor, allowed network).
+ * `always`: only for what the phone sends in or must be able to do anywhere (calls already made and their recordings,
+ * signing out, opening the website where the rules are met), so nothing is lost while a rule keeps the CRM closed.
+ */
+export async function withDevice<T>(db: DbService, authz: string | undefined, fn: (d: DeviceInfo) => Promise<T>, opts: { always?: boolean } = {}): Promise<T> {
   const raw = authz?.match(/^Device\s+(dev_[A-Za-z0-9]{20,})$/)?.[1];
   if (!raw) throw new UnauthorizedException({ code: 'DEVICE_TOKEN_REQUIRED', message: 'Send Authorization: Device <token>' });
   const d = await db.platform.device.findUnique({ where: { tokenHash: sha256(raw) } });
@@ -307,6 +315,7 @@ export async function withDevice<T>(db: DbService, authz: string | undefined, fn
   const a = await authFor(db, info, d.userId, `device:${d.id}`);
   if (!a.features.has('module.sim_calling')) throw new ForbiddenException({ code: 'PLAN_UPGRADE_REQUIRED', message: 'Your plan does not include SIM calling' });
   ctx().auth = a;
+  if (!opts.always) await assertPersonReady(db, a, ctx().ip);
   return fn({ id: d.id, tenantId: d.tenantId, userId: d.userId });
 }
 

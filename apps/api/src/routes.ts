@@ -123,6 +123,7 @@ import { WhatsAppRoutes } from './modules/whatsapp/whatsapp.controller';
 import { WorkspaceSettingsRoutes } from './modules/workspace-settings.controller';
 import { WorkspacesRoutes } from './modules/workspaces.controller';
 import { KeysRoutes } from './platform/keys.controller';
+import { PlatformSecurityRoutes } from './platform/security.controller';
 import { OwnerPanelRoutes, OwnerProfileRoutes } from './platform/owner.controller';
 import { PlatformRoutes } from './platform/platform.controller';
 import { TenantLinesRoutes } from './platform/tenant-lines.controller';
@@ -280,6 +281,7 @@ export const expressRoutes = [
   MyComplianceRoutes,
   SecurityCentreRoutes,
   KeysRoutes,
+  PlatformSecurityRoutes,
   SelfHostRoutes,
   SelfHostReleaseRoutes,
   PortalRoutes,

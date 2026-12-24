@@ -8,6 +8,7 @@ import { DbService } from '../common/db.service';
 import { tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { randomToken } from '../auth/crypto';
+import { endDevices } from '../auth/sessions';
 import { ipAllowed, normalizeIp } from '../auth/ip';
 import { DEFAULT_SETTINGS } from '../auth/login.service';
 import { oauthConfigured } from '../auth/oauth.controller';
@@ -100,6 +101,7 @@ export class SecurityController {
       });
       await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'admin_password_reset' } });
       await tx.mcpGrant.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'admin_password_reset' } }); // AI assistant connections too
+      await endDevices(tx, { userId: id }); // and the phone app
       await this.db.audit(tx, { entity: 'user', entityId: id, action: 'auth.password_reset_by_admin' });
       // Shown once to the admin; it is never stored in readable form.
       return { temporaryPassword };

@@ -151,7 +151,7 @@ check('without a paired phone there is no session', noDevice.status === 401, noD
 await call(`/api/v1/auth/sessions/${phones[0].id}`, { token: rm, method: 'DELETE' });
 const gone = await call('/api/v1/auth/me', { token: web2.accessToken });
 const again = await openWeb(T);
-check('signing the phone out in My Security holds: it must log in again', gone.status === 401 && again.status === 401 && (await again.json()).code === 'PHONE_SIGN_IN_AGAIN', [gone.status, again.status]);
+check('signing the phone out in My Security holds: it must log in again', gone.status === 401 && again.status === 401 && (await again.json()).code === 'DEVICE_REVOKED', [gone.status, again.status]);
 const T2 = await pairPhone(rm, 'Arjun phone 2');
 const web3 = await (await openWeb(T2)).json();
 check('after logging in again the pages open', !!web3.accessToken, web3);

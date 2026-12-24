@@ -63,7 +63,7 @@ export class TenantAuthGuard {
     });
     if (!data.user || !data.user.isActive) throw new UnauthorizedException({ code: 'USER_INACTIVE', message: 'User is inactive' });
     // Logout, remote logout and password changes take effect immediately, not when the access token expires.
-    if (!data.session || data.session.revokedAt || data.session.userId !== data.user.id) {
+    if (!data.session || data.session.revokedAt || data.session.expiresAt < new Date() || data.session.userId !== data.user.id) {
       throw new UnauthorizedException({ code: 'SESSION_REVOKED', message: 'You were signed out, please log in again' });
     }
     if (!ipAllowed(normalizeIp(req.ip), data.settings.ipAllowlist)) {

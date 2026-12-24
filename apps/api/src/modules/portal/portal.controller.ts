@@ -19,9 +19,10 @@ import { ctx } from '../../common/context';
 import { parse } from '../../common/errors';
 import { notify } from '../../common/notify';
 import { storage } from '../../common/storage';
-import { decrypt, encrypt, keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
+import { decrypt, encrypt, keyedHash, randomCode, randomToken, sameHash, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenant, rateLimit } from '../integration-runtime';
+import { codeLimit } from '../../common/rate-limit';
 import { webBase } from '../connected/providers';
 import { MessagingService } from '../messaging/messaging.service';
 import { earningsView, program, sharingView } from '../partners/affiliate-core';
@@ -98,7 +99,7 @@ export class PortalController {
     if (!id) throw new BadRequestException({ code: 'INVALID_IDENTIFIER', message: 'Enter your email address or mobile number' });
     return asTenant(this.db, org, async (t) => {
       rateLimit(`portal-login:${t.id}:${ip}`, 10);
-      rateLimit(`portal-login:${t.id}:${id.value}`, 3);
+      codeLimit(`portal-login:${t.id}:${id.value}`);
       // A bot gets the same answer as an unknown customer, and no code is sent.
       if ((await checkHuman(body, ip, `portal:${t.id}`)) === 'bot') return { challenge: crypto.randomUUID(), minutes: PORTAL.codeMinutes };
       const prep = await this.db.tenant(async (tx) => {
@@ -139,14 +140,14 @@ export class PortalController {
         const login = 'token' in input
           ? await tx.portalLogin.findUnique({ where: { tokenHash: sha256(input.token) } })
           : await tx.portalLogin.findUnique({ where: { id: input.challenge } });
-        if (!login || login.usedAt || login.expiresAt < new Date() || login.attempts >= PORTAL.maxAttempts) return { error: bad };
-        if ('code' in input && keyedHash(`portal:${login.id}:${input.code}`) !== login.codeHash) {
-          await tx.portalLogin.update({ where: { id: login.id }, data: { attempts: { increment: 1 } } });
-          return { error: bad };
-        }
+        if (!login) return { error: bad };
+        // Counted before it is compared, so parallel guesses cannot get more tries than allowed.
+        const live = { id: login.id, usedAt: null, expiresAt: { gt: new Date() } };
+        if (!(await tx.portalLogin.updateMany({ where: { ...live, attempts: { lt: PORTAL.maxAttempts } }, data: { attempts: { increment: 1 } } })).count) return { error: bad };
+        if ('code' in input && !sameHash(keyedHash(`portal:${login.id}:${input.code}`), login.codeHash)) return { error: bad };
         const c = await tx.customer.findUnique({ where: { id: login.customerId } });
         if (!c || c.erasedAt) return { error: bad };
-        await tx.portalLogin.update({ where: { id: login.id }, data: { usedAt: new Date() } });
+        if (!(await tx.portalLogin.updateMany({ where: live, data: { usedAt: new Date() } })).count) return { error: bad };
         const token = randomToken(32);
         const customerId = c.mergedIntoId ?? c.id;
         await tx.portalSession.create({ data: { tenantId: t.id, customerId, tokenHash: sha256(token), expiresAt: new Date(Date.now() + PORTAL.sessionDays * 86_400_000), ip, userAgent: ua?.slice(0, 300) ?? null } });

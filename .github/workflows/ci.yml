@@ -156,6 +156,9 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:incentives
           yarn tsx packages/database/prisma/seed.ts
+          # Pairs phones too: placed where the scripts around it do not.
+          yarn verify:hardening
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:checkout
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:owner

@@ -10,9 +10,10 @@ import { notify } from '../../common/notify';
 import { intakeLead } from '../../common/lead-intake';
 import { activity, eligibleOwners } from '../../common/lead-ops';
 import { findCustomer } from '../../common/customers';
-import { encrypt, keyedHash, randomCode, randomToken, sha256 } from '../../auth/crypto';
+import { encrypt, keyedHash, randomCode, randomToken, sameHash, sha256 } from '../../auth/crypto';
 import { Mailer } from '../../auth/mailer';
 import { asTenantWith, rateLimit } from '../integration-runtime';
+import { codeLimit } from '../../common/rate-limit';
 import { webBase } from '../connected/providers';
 import { sharingView } from './affiliate-core';
 import { controller, header, param } from '../../http/router';
@@ -55,7 +56,7 @@ export class PartnerPortalController {
     const { email } = parse(Login, body);
     return asTenantWith('module.partners', this.db, org, async (t) => {
       rateLimit(`partner-login:${t.id}:${ip}`, 10);
-      rateLimit(`partner-login:${t.id}:${email}`, 3);
+      codeLimit(`partner-login:${t.id}:${email}`);
       // A bot gets the same answer as an unknown email, and no code is sent.
       if ((await checkHuman(body, ip, `partner:${t.id}`)) === 'bot') return { challenge: crypto.randomUUID(), minutes: PARTNER.codeMinutes };
       const prep = await this.db.tenant(async (tx) => {
@@ -81,14 +82,14 @@ export class PartnerPortalController {
       const out = await this.db.tenant(async (tx) => {
         const bad = new UnauthorizedException({ code: 'CODE_INVALID', message: 'That code is wrong or has expired. Ask for a new one.' });
         const l = 'token' in input ? await tx.partnerLogin.findUnique({ where: { tokenHash: sha256(input.token) } }) : await tx.partnerLogin.findUnique({ where: { id: input.challenge } });
-        if (!l || l.usedAt || l.expiresAt < new Date() || l.attempts >= PARTNER.maxAttempts) return { error: bad };
-        if ('code' in input && keyedHash(`partner:${l.id}:${input.code}`) !== l.codeHash) {
-          await tx.partnerLogin.update({ where: { id: l.id }, data: { attempts: { increment: 1 } } });
-          return { error: bad };
-        }
+        if (!l) return { error: bad };
+        // Counted before it is compared, so parallel guesses cannot get more tries than allowed.
+        const live = { id: l.id, usedAt: null, expiresAt: { gt: new Date() } };
+        if (!(await tx.partnerLogin.updateMany({ where: { ...live, attempts: { lt: PARTNER.maxAttempts } }, data: { attempts: { increment: 1 } } })).count) return { error: bad };
+        if ('code' in input && !sameHash(keyedHash(`partner:${l.id}:${input.code}`), l.codeHash)) return { error: bad };
         const p = await tx.partner.findUnique({ where: { id: l.partnerId } });
         if (!p || p.status !== 'active') return { error: bad };
-        await tx.partnerLogin.update({ where: { id: l.id }, data: { usedAt: new Date() } });
+        if (!(await tx.partnerLogin.updateMany({ where: live, data: { usedAt: new Date() } })).count) return { error: bad };
         const token = randomToken(32);
         await tx.partnerSession.create({ data: { tenantId: t.id, partnerId: p.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + PARTNER.sessionDays * 86_400_000), ip, userAgent: ua?.slice(0, 300) ?? null } });
         await this.db.audit(tx, { entity: 'partner', entityId: p.id, action: 'partner.signed_in', newValue: { via: 'token' in input ? 'link' : 'code' }, actorType: 'partner', actorId: p.id });

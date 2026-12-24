@@ -3,7 +3,7 @@ import { BadRequestException, HttpException, NotFoundException, UnauthorizedExce
 import { Logger } from '../../common/logger';
 import { JwtService } from '../../auth/jwt';
 import type { Request, Response } from 'express';
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac } from 'crypto';
 import { z } from 'zod';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -13,7 +13,7 @@ import { parse } from '../../common/errors';
 import { activity } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
 import { scopeFilter } from '../../common/scope';
-import { decrypt, encrypt, randomToken } from '../../auth/crypto';
+import { decrypt, encrypt, randomToken, sameHash } from '../../auth/crypto';
 import { asTenant, IntakeService } from '../integration-runtime';
 import { clickSignature, MailService } from './mail.service';
 import { connectCallback, graph, isCalProvider, isMailProvider, MAIL, mailConfigured, META, webBase, type MailProvider } from './providers';
@@ -24,7 +24,7 @@ import { connectCalendar } from './calendar.controller';
 import { controller, header, param, query } from '../../http/router';
 
 const COOKIE = 'ubos_connect';
-const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const safeEq = sameHash;
 const appSecret = () => process.env.META_APP_SECRET ?? '';
 const PageRoute = z.object({ workspaceId: z.string().uuid(), formRoutes: z.record(z.string().regex(/^\d+$/), z.string().uuid()).default({}) });
 const EmailBody = z.object({ subject: z.string().trim().min(1).max(300), body: z.string().trim().min(1).max(20_000), track: z.boolean().default(true) });
