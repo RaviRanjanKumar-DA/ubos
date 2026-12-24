@@ -16,6 +16,7 @@ import { intakeLead } from '../../common/lead-intake';
 import { webBase } from '../connected/providers';
 import { cleanWeekHours, DEFAULT_WEEK_HOURS, hoursSummary, type WeekHours } from '@ubos/shared';
 import { controller, param, query } from '../../http/router';
+import { putOnTicket, supportCall, ticketCalls } from './support-calls.controller';
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -26,7 +27,7 @@ const STATUS_LABEL: Record<string, string> = { open: 'Open', pending: 'Waiting o
 const MIN = 60_000;
 
 const Create = z.object({
-  customerId: z.string().uuid(), leadId: z.string().uuid().nullable().optional(), subject: z.string().trim().min(3).max(160), description: z.string().trim().max(5000).optional(),
+  customerId: z.string().uuid(), callId: z.string().uuid().optional(), leadId: z.string().uuid().nullable().optional(), subject: z.string().trim().min(3).max(160), description: z.string().trim().max(5000).optional(),
   priority: z.enum(PRIORITIES).default('normal'), category: z.string().trim().max(60).optional(), source: z.enum(['manual', 'call', 'email', 'whatsapp', 'walk_in']).default('manual'), assigneeId: z.string().uuid().nullable().optional(),
 });
 const Update = z.object({ subject: z.string().trim().min(3).max(160).optional(), status: z.enum(['open', 'pending', 'resolved', 'closed']).optional(), priority: z.enum(PRIORITIES).optional(), category: z.string().trim().max(60).nullable().optional(), assigneeId: z.string().uuid().nullable().optional() });
@@ -198,10 +199,12 @@ export class TicketsController {
 
   create(body: unknown) {
     const input = parse(Create, body);
-    const ws = this.ws();
     return this.db.tenant(async (tx) => {
-      // Only customers this person can already see, the same rule as Customer 360.
-      const customer = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, leads: { some: await scopeFilter(tx, 'crm.customer.view') } }, select: { id: true } });
+      // From Support calls: the call's customer and business line. Seeing the call is enough to raise its ticket.
+      const call = input.callId ? await supportCall(tx, input.callId) : null;
+      const ws = call?.workspaceId ?? this.ws();
+      // Otherwise only customers this person can already see, the same rule as Customer 360.
+      const customer = call ? (call.customerId === input.customerId ? { id: call.customerId } : null) : await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, leads: { some: await scopeFilter(tx, 'crm.customer.view') } }, select: { id: true } });
       if (!customer) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
       if (input.leadId) {
         const lead = await tx.lead.findFirst({ where: { AND: [await scopeFilter(tx, 'crm.lead.view'), { id: input.leadId, customerId: input.customerId }] }, select: { id: true } });
@@ -216,11 +219,12 @@ export class TicketsController {
       const clock = await slaClock(tx, ws);
       const t = await tx.ticket.create({
         data: {
-          tenantId: tenantId(), workspaceId: ws, number, customerId: input.customerId, leadId: input.leadId ?? null, subject: input.subject, description: input.description ?? null, priority: input.priority, category: input.category || null, source: input.source,
+          tenantId: tenantId(), workspaceId: ws, number, customerId: input.customerId, leadId: input.leadId ?? null, subject: input.subject, description: input.description ?? null, priority: input.priority, category: input.category || null, source: call ? 'call' : input.source,
           assigneeId: input.assigneeId ?? null, createdById: auth().userId, firstResponseDueAt: clock.add(now, target.firstResponseMin), resolutionDueAt: clock.add(now, target.resolutionMin),
         },
       });
-      await this.db.audit(tx, { workspaceId: ws, entity: 'ticket', entityId: t.id, action: 'ticket.created', newValue: { number, priority: t.priority, customerId: t.customerId } });
+      if (call) await putOnTicket(tx, call, t);
+      await this.db.audit(tx, { workspaceId: ws, entity: 'ticket', entityId: t.id, action: 'ticket.created', newValue: { number, priority: t.priority, customerId: t.customerId, ...(call ? { callId: call.id } : {}) } });
       if (t.assigneeId && t.assigneeId !== auth().userId) await notify(tx, [t.assigneeId], { type: 'assignment', title: `Ticket #${number} assigned to you`, body: t.subject, link: `/app/tickets/${t.id}` });
       return { id: t.id, number };
     });
@@ -233,6 +237,7 @@ export class TicketsController {
       const names = await this.names(tx, [t.assigneeId, t.createdById, ...messages.map((m) => m.authorId)]);
       const canWork = !!(await tx.ticket.findFirst({ where: { AND: [await this.scope(tx, 'support.ticket.work'), { id }] }, select: { id: true } }));
       return {
+        ...(await ticketCalls(tx, t, fa)),
         id: t.id, number: t.number, subject: t.subject, description: t.description, status: t.status, priority: t.priority, category: t.category, source: t.source, workspaceId: t.workspaceId, leadId: t.leadId, assigneeId: t.assigneeId, assignee: t.assigneeId ? names.get(t.assigneeId) ?? '' : null, createdBy: t.source === 'portal' ? `${customer.name} (portal)` : names.get(t.createdById) ?? '',
         handoffLeadId: t.handoffLeadId,
         createdAt: t.createdAt, firstResponseDueAt: t.firstResponseDueAt, resolutionDueAt: t.resolutionDueAt, firstRespondedAt: t.firstRespondedAt, resolvedAt: t.resolvedAt, sla: slaState(t), canWork,
