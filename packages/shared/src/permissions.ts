@@ -106,6 +106,8 @@ export const PERMISSIONS = {
   'custom.record.delete': 'Delete records of custom modules',
   'partner.view': 'See partners and dealers, their leads, commissions and channel sales reports',
   'partner.manage': 'Add and edit partners and dealers; approve and pay their commissions',
+  'business.view': 'See the start-a-business guide, the document locker and filing dates (GST, TDS, licences)',
+  'business.manage': 'Change business details, add and remove business documents, tick off registrations and filings',
   'compliance.view': 'See the ISO 27001 controls, policies, risks, incidents and restore drills',
   'compliance.manage': 'Edit controls, publish policies, upload evidence, handle security incidents and risks',
 } as const;
@@ -125,6 +127,7 @@ export const PERMISSION_GROUPS: { label: string; prefix: string }[] = [
   { label: 'Audit', prefix: 'audit.' },
   { label: 'Custom modules', prefix: 'custom.' },
   { label: 'Partners & dealers', prefix: 'partner.' },
+  { label: 'Business setup & papers', prefix: 'business.' },
   { label: 'Security & compliance', prefix: 'compliance.' },
   { label: 'Inventory', prefix: 'inventory.' },
   { label: 'Projects & time', prefix: 'project.' },

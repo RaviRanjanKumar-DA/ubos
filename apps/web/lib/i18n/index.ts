@@ -1,11 +1,12 @@
 import { hi } from './hi';
+import { hiBusiness } from './hi-business';
 
 /**
  * Screen translations (6.2). Texts are written in English in the code and looked up by that English text, so a missing
  * translation simply shows English. The language is set once before the app renders (AppShell, login page); changing
  * it reloads the page. Names, data and messages from the server stay as they are.
  */
-const DICTS: Record<string, Record<string, string>> = { hi };
+const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiBusiness } };
 const KEY = 'ubos.lang';
 let current = 'en';
 
