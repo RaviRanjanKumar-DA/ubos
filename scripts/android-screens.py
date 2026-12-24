@@ -136,8 +136,7 @@ def recorded_call(number, name):
 number = api(f'/api/v1/leads/{lead["id"]}', admin, workspace=vastu)['mobile']
 recorded_call(number, 'clip-1.m4a')
 recorded_call('+919000000001', 'clip-2.m4a')
-adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2) # the question how the call went
-if find('Home') is None: adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2)
+tap('Skip') # the question how the call with the lead went; the personal call is not asked about
 tap('Calls'); tap('Sync calls and recordings'); shot('08a-recordings')
 tap('Choose folder'); time.sleep(3); shot('08b-choose-folder')
 press('myrecorder'); press('use this folder'); press('allow'); time.sleep(10); shot('08c-recordings-synced')
