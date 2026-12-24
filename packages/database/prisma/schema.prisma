@@ -6506,3 +6506,32 @@ model SupplierPayment {
 
   @@index([tenantId, workspaceId, supplierId])
 }
+
+/// GST returns (8.21): how one GSTIN files. No row = monthly, turnover up to 5 crore.
+model GstSetting {
+  id             String   @id @default(uuid())
+  tenantId       String
+  gstin          String
+  quarterly      Boolean  @default(false)
+  aboveFiveCrore Boolean  @default(false) // HSN codes need 6 digits instead of 4
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, gstin])
+}
+
+/// A return somebody filed on the GST portal, with the figures UBOS showed that day.
+model GstReturn {
+  id        String   @id @default(uuid())
+  tenantId  String
+  gstin     String
+  kind      String // gstr1 | gstr3b | iff
+  period    String // YYYY-MM, the last month of the period
+  quarterly Boolean
+  filedOn   String // YYYY-MM-DD
+  arn       String?
+  figures   Json
+  filedById String
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, gstin, kind, period])
+}

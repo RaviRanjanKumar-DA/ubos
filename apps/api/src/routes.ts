@@ -59,6 +59,7 @@ import { InvoicesRoutes } from './modules/finance/invoices.controller';
 import { DirectBillsRoutes } from './modules/finance/direct-bills.controller';
 import { SuppliersRoutes } from './modules/purchases/suppliers.controller';
 import { PurchaseOrdersRoutes } from './modules/purchases/purchase-orders.controller';
+import { GstReturnsRoutes } from './modules/finance/gst-returns.controller';
 import { PurchaseBillsRoutes } from './modules/purchases/purchase-bills.controller';
 import { PaymentLinksRoutes } from './modules/finance/payment-links';
 import { GridRoutes } from './modules/grid.controller';
@@ -176,6 +177,7 @@ export const expressRoutes = [
   SuppliersRoutes,
   PurchaseOrdersRoutes,
   PurchaseBillsRoutes,
+  GstReturnsRoutes,
   CreditNotesRoutes, LoyaltyRoutes,
   ChatbotRoutes,
   PublicChatRoutes,
