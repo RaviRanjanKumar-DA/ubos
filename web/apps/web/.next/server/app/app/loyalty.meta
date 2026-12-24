@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/loyalty/layout,_N_T_/app/loyalty/page,_N_T_/app/loyalty"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/381d825466144ad637806b74aa007902ca65bf1d10d0ed73a8b7137a22dbcfac/$/app/loyalty",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/loyalty/page"
+    },
+    "isFallback": false
+  }
+}

@@ -3591,7 +3591,7 @@ var require_credit_notes = __commonJS({
       rate: "Price or GST rate was higher",
       other: "Other"
     };
-    var noteReason = (r) => ({ ...exports2.CREDIT_REASONS, ...exports2.DEBIT_REASONS })[r] ?? r;
+    var noteReason = (r) => ({ ...exports2.CREDIT_REASONS, ...exports2.DEBIT_REASONS, points: "Loyalty points used" })[r] ?? r;
     exports2.noteReason = noteReason;
     function creditNoteLastDay(invoiceDay) {
       const [y, m] = invoiceDay.split("-").map(Number);
@@ -3650,6 +3650,76 @@ var require_credit_notes = __commonJS({
         return { ok: false, code: "NOT_ON_INVOICE" };
       const { lines, subtotalPaise: _s, discountPaise: _d, ...head } = (0, gst_1.computeInvoice)(input, o);
       return { ok: true, lines: lines.map((l, n) => ({ itemId: rows[n].itemId, ...l })), ...head };
+    }
+  }
+});
+
+// packages/shared/dist/loyalty.js
+var require_loyalty = __commonJS({
+  "packages/shared/dist/loyalty.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.pointsBalance = exports2.pointsFor = exports2.LOYALTY_KINDS = exports2.LOYALTY = void 0;
+    exports2.pointsExpiry = pointsExpiry;
+    exports2.takeFromLots = takeFromLots;
+    exports2.usablePoints = usablePoints;
+    exports2.pointStep = pointStep;
+    exports2.spreadOverLines = spreadOverLines;
+    exports2.LOYALTY = { maxPoints: 1e6, maxPer100: 100, maxValuePaise: 1e4, maxMonths: 60 };
+    exports2.LOYALTY_KINDS = {
+      earn: "Earned on a payment",
+      redeem: "Used on an invoice",
+      return: "Given back",
+      reverse: "Taken back, payment cancelled",
+      refund: "Taken back, money refunded",
+      adjust: "Changed by the team"
+    };
+    var pointsFor = (amountPaise, earnPer100) => Math.max(0, Math.floor(amountPaise * earnPer100 / 1e4));
+    exports2.pointsFor = pointsFor;
+    function pointsExpiry(from, months) {
+      if (!months)
+        return null;
+      const d = new Date(from), day = d.getUTCDate();
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + months);
+      d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+      return d;
+    }
+    var live = (l, now) => l.left < 0 || !l.expiresAt || new Date(l.expiresAt) > now;
+    var pointsBalance = (lots, now) => lots.reduce((n, l) => n + (live(l, now) ? l.left : 0), 0);
+    exports2.pointsBalance = pointsBalance;
+    function takeFromLots(lots, points, now, first) {
+      const at = (l) => l.id === first ? -Infinity : l.expiresAt ? new Date(l.expiresAt).getTime() : Infinity;
+      const take = [];
+      let short = points;
+      for (const l of lots.filter((x) => x.left > 0 && (x.id === first || live(x, now))).sort((a, b) => at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)) {
+        if (!short)
+          break;
+        const n = Math.min(l.left, short);
+        take.push({ id: l.id, points: n });
+        short -= n;
+      }
+      return { take, short };
+    }
+    function usablePoints(rules, o) {
+      const room = Math.min(o.duePaise, Math.floor(o.totalPaise * rules.maxPct / 100) - o.usedPaise, o.leftPaise);
+      const step = pointStep(rules.valuePaise);
+      const points = Math.floor(Math.min(Math.max(0, o.balance), Math.floor(Math.max(0, room) / rules.valuePaise)) / step) * step;
+      return points >= rules.minRedeem ? points : 0;
+    }
+    function pointStep(valuePaise) {
+      let a = 100, b = valuePaise;
+      while (b)
+        [a, b] = [b, a % b];
+      return 100 / a;
+    }
+    function spreadOverLines(lines, amountPaise) {
+      let rest = amountPaise;
+      return lines.flatMap((l) => {
+        const taxablePaise = Math.min(rest, Math.max(0, l.leftPaise));
+        rest -= taxablePaise;
+        return taxablePaise ? [{ itemId: l.id, taxablePaise }] : [];
+      });
     }
   }
 });
@@ -9107,6 +9177,7 @@ var require_nav = __commonJS({
       ] },
       { id: "finance", title: "Accounts & Finance", feature: "module.finance", items: [
         { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
+        { href: "/app/loyalty", label: "Loyalty points", icon: "star", perm: "finance.invoice.view" },
         { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" },
         { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
         { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
@@ -9505,6 +9576,7 @@ var require_dist = __commonJS({
     __exportStar(require_automation(), exports2);
     __exportStar(require_gst(), exports2);
     __exportStar(require_credit_notes(), exports2);
+    __exportStar(require_loyalty(), exports2);
     __exportStar(require_collections(), exports2);
     __exportStar(require_access(), exports2);
     __exportStar(require_hr(), exports2);

@@ -1090,6 +1090,12 @@
       "namedRegex": "^/app/lists(?:/)?$"
     },
     {
+      "page": "/app/loyalty",
+      "regex": "^/app/loyalty(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/loyalty(?:/)?$"
+    },
+    {
       "page": "/app/marketplace",
       "regex": "^/app/marketplace(?:/)?$",
       "routeKeys": {},

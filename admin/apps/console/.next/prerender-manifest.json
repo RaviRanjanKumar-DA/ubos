@@ -84,12 +84,7 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/apple-icon.png": {
-      "initialHeaders": {
-        "cache-control": "public, immutable, no-transform, max-age=31536000",
-        "content-type": "image/png",
-        "x-next-cache-tags": "_N_T_/layout,_N_T_/apple-icon.png/layout,_N_T_/apple-icon.png/route,_N_T_/apple-icon.png"
-      },
+    "/login": {
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -102,8 +97,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/apple-icon.png",
-      "dataRoute": null,
+      "srcRoute": "/login",
+      "dataRoute": "/login.rsc",
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -137,7 +132,12 @@
         "x-next-revalidate-tag-token"
       ]
     },
-    "/login": {
+    "/apple-icon.png": {
+      "initialHeaders": {
+        "cache-control": "public, immutable, no-transform, max-age=31536000",
+        "content-type": "image/png",
+        "x-next-cache-tags": "_N_T_/layout,_N_T_/apple-icon.png/layout,_N_T_/apple-icon.png/route,_N_T_/apple-icon.png"
+      },
       "experimentalBypassFor": [
         {
           "type": "header",
@@ -150,8 +150,8 @@
         }
       ],
       "initialRevalidateSeconds": false,
-      "srcRoute": "/login",
-      "dataRoute": "/login.rsc",
+      "srcRoute": "/apple-icon.png",
+      "dataRoute": null,
       "allowHeader": [
         "host",
         "x-matched-path",
@@ -165,8 +165,8 @@
   "dynamicRoutes": {},
   "notFoundRoutes": [],
   "preview": {
-    "previewModeId": "df974efae2d483ca1872cf2efb048ff4",
-    "previewModeSigningKey": "01864d0ca91e252fd539cfe08030eb661ff267de1c168c89f032ba08fb7d530f",
-    "previewModeEncryptionKey": "2ee3118224a0860da3125d2fc282569bf00b5c151a2b95115555702724f7762a"
+    "previewModeId": "087f327256b9973a9f8845a9c2360b24",
+    "previewModeSigningKey": "f2dc7220434ca3841d67a0104443825047baf6a3418e8f15b08315c6a6727991",
+    "previewModeEncryptionKey": "90478929760518a3d0b0cac0186a45c2a6e946aa62d3157853f35090ccd55966"
   }
 }

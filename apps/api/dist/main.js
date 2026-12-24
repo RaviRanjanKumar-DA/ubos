@@ -4027,7 +4027,7 @@ var require_credit_notes = __commonJS({
       rate: "Price or GST rate was higher",
       other: "Other"
     };
-    var noteReason = (r) => ({ ...exports2.CREDIT_REASONS, ...exports2.DEBIT_REASONS })[r] ?? r;
+    var noteReason = (r) => ({ ...exports2.CREDIT_REASONS, ...exports2.DEBIT_REASONS, points: "Loyalty points used" })[r] ?? r;
     exports2.noteReason = noteReason;
     function creditNoteLastDay(invoiceDay) {
       const [y, m] = invoiceDay.split("-").map(Number);
@@ -4086,6 +4086,76 @@ var require_credit_notes = __commonJS({
         return { ok: false, code: "NOT_ON_INVOICE" };
       const { lines, subtotalPaise: _s, discountPaise: _d, ...head } = (0, gst_1.computeInvoice)(input, o);
       return { ok: true, lines: lines.map((l, n) => ({ itemId: rows[n].itemId, ...l })), ...head };
+    }
+  }
+});
+
+// packages/shared/dist/loyalty.js
+var require_loyalty = __commonJS({
+  "packages/shared/dist/loyalty.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.pointsBalance = exports2.pointsFor = exports2.LOYALTY_KINDS = exports2.LOYALTY = void 0;
+    exports2.pointsExpiry = pointsExpiry;
+    exports2.takeFromLots = takeFromLots;
+    exports2.usablePoints = usablePoints;
+    exports2.pointStep = pointStep;
+    exports2.spreadOverLines = spreadOverLines;
+    exports2.LOYALTY = { maxPoints: 1e6, maxPer100: 100, maxValuePaise: 1e4, maxMonths: 60 };
+    exports2.LOYALTY_KINDS = {
+      earn: "Earned on a payment",
+      redeem: "Used on an invoice",
+      return: "Given back",
+      reverse: "Taken back, payment cancelled",
+      refund: "Taken back, money refunded",
+      adjust: "Changed by the team"
+    };
+    var pointsFor = (amountPaise, earnPer100) => Math.max(0, Math.floor(amountPaise * earnPer100 / 1e4));
+    exports2.pointsFor = pointsFor;
+    function pointsExpiry(from, months) {
+      if (!months)
+        return null;
+      const d = new Date(from), day = d.getUTCDate();
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + months);
+      d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+      return d;
+    }
+    var live = (l, now) => l.left < 0 || !l.expiresAt || new Date(l.expiresAt) > now;
+    var pointsBalance = (lots, now) => lots.reduce((n, l) => n + (live(l, now) ? l.left : 0), 0);
+    exports2.pointsBalance = pointsBalance;
+    function takeFromLots(lots, points, now, first) {
+      const at = (l) => l.id === first ? -Infinity : l.expiresAt ? new Date(l.expiresAt).getTime() : Infinity;
+      const take = [];
+      let short = points;
+      for (const l of lots.filter((x) => x.left > 0 && (x.id === first || live(x, now))).sort((a, b) => at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)) {
+        if (!short)
+          break;
+        const n = Math.min(l.left, short);
+        take.push({ id: l.id, points: n });
+        short -= n;
+      }
+      return { take, short };
+    }
+    function usablePoints(rules, o) {
+      const room = Math.min(o.duePaise, Math.floor(o.totalPaise * rules.maxPct / 100) - o.usedPaise, o.leftPaise);
+      const step = pointStep(rules.valuePaise);
+      const points = Math.floor(Math.min(Math.max(0, o.balance), Math.floor(Math.max(0, room) / rules.valuePaise)) / step) * step;
+      return points >= rules.minRedeem ? points : 0;
+    }
+    function pointStep(valuePaise) {
+      let a = 100, b = valuePaise;
+      while (b)
+        [a, b] = [b, a % b];
+      return 100 / a;
+    }
+    function spreadOverLines(lines, amountPaise) {
+      let rest = amountPaise;
+      return lines.flatMap((l) => {
+        const taxablePaise = Math.min(rest, Math.max(0, l.leftPaise));
+        rest -= taxablePaise;
+        return taxablePaise ? [{ itemId: l.id, taxablePaise }] : [];
+      });
     }
   }
 });
@@ -9543,6 +9613,7 @@ var require_nav = __commonJS({
       ] },
       { id: "finance", title: "Accounts & Finance", feature: "module.finance", items: [
         { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
+        { href: "/app/loyalty", label: "Loyalty points", icon: "star", perm: "finance.invoice.view" },
         { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" },
         { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
         { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
@@ -9941,6 +10012,7 @@ var require_dist = __commonJS({
     __exportStar(require_automation(), exports2);
     __exportStar(require_gst(), exports2);
     __exportStar(require_credit_notes(), exports2);
+    __exportStar(require_loyalty(), exports2);
     __exportStar(require_collections(), exports2);
     __exportStar(require_access(), exports2);
     __exportStar(require_hr(), exports2);
@@ -142478,6 +142550,116 @@ var require_collections2 = __commonJS({
   }
 });
 
+// apps/api/dist/modules/finance/loyalty.js
+var require_loyalty2 = __commonJS({
+  "apps/api/dist/modules/finance/loyalty.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.balanceOf = balanceOf;
+    exports2.lockedBalance = lockedBalance;
+    exports2.give = give;
+    exports2.take = take;
+    exports2.earnPoints = earnPoints;
+    exports2.takePointsBack = takePointsBack;
+    exports2.takePointsForRefund = takePointsForRefund;
+    exports2.undoPointsForRefund = undoPointsForRefund;
+    exports2.givePointsBack = givePointsBack;
+    exports2.pointsOf = pointsOf;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var userId = () => context_1.contextStore.getStore()?.auth?.userId ?? null;
+    var lockCustomer = (tx, customerId) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`loyalty:${customerId}`}))`;
+    var lots = (tx, customerId) => tx.loyaltyEntry.findMany({ where: { customerId, left: { not: 0 } }, orderBy: { createdAt: "asc" }, select: { id: true, left: true, expiresAt: true } });
+    async function balanceOf(tx, customerId) {
+      return (0, shared_1.pointsBalance)(await lots(tx, customerId), /* @__PURE__ */ new Date());
+    }
+    async function lockedBalance(tx, customerId) {
+      await lockCustomer(tx, customerId);
+      return balanceOf(tx, customerId);
+    }
+    async function give(tx, s) {
+      await lockCustomer(tx, s.customerId);
+      let left = s.points;
+      for (const l of await lots(tx, s.customerId)) {
+        if (l.left >= 0 || !left)
+          continue;
+        const n = Math.min(-l.left, left);
+        left -= n;
+        await tx.loyaltyEntry.update({ where: { id: l.id }, data: { left: { increment: n } } });
+      }
+      const rules = await tx.loyaltySetting.findUnique({ where: { tenantId: s.tenantId }, select: { expiryMonths: true } });
+      return tx.loyaltyEntry.create({ data: { ...s, left, expiresAt: (0, shared_1.pointsExpiry)(/* @__PURE__ */ new Date(), rules?.expiryMonths ?? null), createdById: userId() } });
+    }
+    async function take(tx, s, first) {
+      await lockCustomer(tx, s.customerId);
+      const { take: from, short } = (0, shared_1.takeFromLots)(await lots(tx, s.customerId), s.points, /* @__PURE__ */ new Date(), first?.id);
+      for (const f of from)
+        await tx.loyaltyEntry.update({ where: { id: f.id }, data: { left: { decrement: f.points } } });
+      return tx.loyaltyEntry.create({ data: { ...s, points: -s.points, left: -short, createdById: userId() } });
+    }
+    async function earnPoints(tx, p) {
+      const rules = await tx.loyaltySetting.findUnique({ where: { tenantId: p.tenantId } });
+      if (!rules?.enabled || !rules.startedAt || (0, ist_1.istDate)(p.receivedAt) < (0, ist_1.istDate)(rules.startedAt))
+        return;
+      const points = Math.min(shared_1.LOYALTY.maxPoints, (0, shared_1.pointsFor)(p.amountPaise, rules.earnPer100));
+      if (!points)
+        return;
+      const c = await tx.customer.findUnique({ where: { id: p.customerId }, select: { erasedAt: true } });
+      if (!c || c.erasedAt)
+        return;
+      await give(tx, { tenantId: p.tenantId, customerId: p.customerId, kind: "earn", points, sourceId: p.id, invoiceId: p.invoiceId });
+    }
+    async function earnedOn(tx, invoiceId) {
+      const s = await tx.loyaltyEntry.aggregate({ where: { invoiceId, kind: { in: ["earn", "reverse", "refund"] } }, _sum: { points: true } });
+      return Math.max(0, s._sum.points ?? 0);
+    }
+    async function takePointsBack(tx, paymentId) {
+      const e = await tx.loyaltyEntry.findFirst({ where: { sourceId: paymentId, kind: "earn" } });
+      if (!e)
+        return;
+      await lockCustomer(tx, e.customerId);
+      if (await tx.loyaltyEntry.count({ where: { sourceId: paymentId, kind: "reverse" } }))
+        return;
+      const points = e.invoiceId ? Math.min(e.points, await earnedOn(tx, e.invoiceId)) : e.points;
+      if (points)
+        await take(tx, { tenantId: e.tenantId, customerId: e.customerId, kind: "reverse", points, sourceId: paymentId, invoiceId: e.invoiceId }, e);
+    }
+    async function takePointsForRefund(tx, inv, noteId, amountPaise) {
+      const first = await tx.loyaltyEntry.findFirst({ where: { invoiceId: inv.id, kind: "earn" }, orderBy: { createdAt: "desc" } });
+      const kept = inv.paidPaise - inv.refundedPaise;
+      if (!first || kept <= 0)
+        return;
+      await lockCustomer(tx, first.customerId);
+      const had = await earnedOn(tx, inv.id);
+      const points = Math.min(had, Math.floor(had * amountPaise / kept));
+      if (points)
+        await take(tx, { tenantId: inv.tenantId, customerId: first.customerId, kind: "refund", points, sourceId: noteId, invoiceId: inv.id }, first);
+    }
+    async function undoPointsForRefund(tx, noteId) {
+      const e = await tx.loyaltyEntry.findFirst({ where: { sourceId: noteId, kind: "refund" }, orderBy: { createdAt: "desc" } });
+      if (e && e.points < 0)
+        await give(tx, { tenantId: e.tenantId, customerId: e.customerId, kind: "refund", points: -e.points, sourceId: noteId, invoiceId: e.invoiceId, note: "Refund removed" });
+    }
+    async function givePointsBack(tx, noteId) {
+      const e = await tx.loyaltyEntry.findFirst({ where: { sourceId: noteId, kind: "redeem" } });
+      if (e)
+        await give(tx, { tenantId: e.tenantId, customerId: e.customerId, kind: "return", points: -e.points, sourceId: noteId, invoiceId: e.invoiceId });
+    }
+    async function pointsOf(tx, customerId) {
+      const now = /* @__PURE__ */ new Date(), soon = new Date(now.getTime() + 30 * 864e5);
+      const [open, entries] = await Promise.all([
+        lots(tx, customerId),
+        tx.loyaltyEntry.findMany({ where: { customerId }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, kind: true, points: true, left: true, expiresAt: true, valuePaise: true, note: true, createdAt: true } })
+      ]);
+      const balance = (0, shared_1.pointsBalance)(open, now);
+      const going = open.filter((l) => l.left > 0 && l.expiresAt && l.expiresAt > now && l.expiresAt <= soon);
+      const expiring = Math.min(Math.max(0, balance), going.reduce((n, l) => n + l.left, 0));
+      return { balance, expiring, expiringAt: expiring ? going.map((l) => l.expiresAt).sort((a, b) => +a - +b)[0] : null, entries };
+    }
+  }
+});
+
 // apps/api/dist/modules/finance/invoice-payments.js
 var require_invoice_payments = __commonJS({
   "apps/api/dist/modules/finance/invoice-payments.js"(exports2) {
@@ -142485,6 +142667,7 @@ var require_invoice_payments = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.recordInvoicePayment = recordInvoicePayment;
     var collections_1 = require_collections2();
+    var loyalty_1 = require_loyalty2();
     var shared_1 = require_dist();
     var lead_ops_1 = require_lead_ops();
     var events_1 = require_events2();
@@ -142501,6 +142684,7 @@ var require_invoice_payments = __commonJS({
       const due = inv.duePaise;
       const receiptNumber = await nextReceipt(tx, inv.tenantId, o.receivedAt);
       const p = await tx.payment.create({ data: { tenantId: inv.tenantId, workspaceId: inv.workspaceId, customerId: inv.customerId, leadId: lead.id, runId: run?.id ?? null, invoiceId: inv.id, amountPaise: o.amountPaise, kind: o.amountPaise >= due && !inv.paidPaise ? "full" : o.amountPaise >= due ? "balance" : "instalment", mode: o.mode, reference: o.reference, receivedAt: o.receivedAt, createdById: o.userId, source: o.source, receiptNumber } });
+      await (0, loyalty_1.earnPoints)(tx, p);
       await tx.invoice.update({ where: { id: inv.id }, data: { paidPaise: { increment: o.amountPaise } } });
       await (0, collections_1.refreshInvoiceDue)(tx, inv.id);
       await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, o.userId, { type: "payment", remark: `${money(p.amountPaise)} received on invoice ${inv.number} (${p.mode})`, data: { paymentId: p.id, invoiceId: inv.id, runId: run?.id ?? null } }) });
@@ -149453,7 +149637,7 @@ var require_customers_controller = __commonJS({
     });
     var MergeBody = zod_1.z.object({ primaryId: zod_1.z.string().uuid(), duplicateId: zod_1.z.string().uuid(), reason: zod_1.z.string().trim().max(300).optional() });
     var DismissBody = zod_1.z.object({ aId: zod_1.z.string().uuid(), bId: zod_1.z.string().uuid() });
-    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "partner", "certificate", "surveyResponse"];
+    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "loyaltyEntry", "partner", "certificate", "surveyResponse"];
     var mover = (tx, k) => tx[k];
     var CustomersController = class {
       db;
@@ -150428,6 +150612,7 @@ var require_deals_controller = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.DealsRoutes = exports2.DealsController = void 0;
     var collections_1 = require_collections2();
+    var loyalty_1 = require_loyalty2();
     var exceptions_12 = require_exceptions();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
@@ -150516,6 +150701,7 @@ var require_deals_controller = __commonJS({
               createdById: (0, context_1.auth)().userId
             }
           });
+          await (0, loyalty_1.earnPoints)(tx, p);
           await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "payment", remark: `${rupees(p.amountPaise)} received (${p.kind}, ${p.mode})`, data: { paymentId: p.id, runId } }) });
           await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "payment", entityId: p.id, action: "payment.recorded", newValue: { leadId, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference } });
           await (0, events_1.emitEvent)(tx, (0, context_1.tenantId)(), lead.workspaceId, "payment.received", { paymentId: p.id, leadId, customerId: p.customerId, runId, amountPaise: p.amountPaise, kind: p.kind, mode: p.mode, reference: p.reference });
@@ -150538,6 +150724,7 @@ var require_deals_controller = __commonJS({
             await tx.invoice.update({ where: { id: p.invoiceId }, data: { paidPaise: { decrement: p.amountPaise } } });
             await (0, collections_1.refreshInvoiceDue)(tx, p.invoiceId);
           }
+          await (0, loyalty_1.takePointsBack)(tx, id);
           const lead = p.leadId ? await tx.lead.findUnique({ where: { id: p.leadId } }) : null;
           if (lead)
             await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "payment", remark: `Payment of ${rupees(p.amountPaise)} voided: ${input.reason}`, data: { paymentId: id } }) });
@@ -150598,6 +150785,7 @@ var require_deals_controller = __commonJS({
           const base = { tenantId: (0, context_1.tenantId)(), workspaceId: ws, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null, packageId: input.packageId ?? null, source: rule ? "rule" : "manual", createdById: a.userId };
           if (action === "instalment" && running && match) {
             const p2 = await tx.payment.create({ data: { ...base, customerId: match.customer.id, leadId: running.leadId, runId: running.id, kind: "instalment" } });
+            await (0, loyalty_1.earnPoints)(tx, p2);
             const lead2 = await tx.lead.findUniqueOrThrow({ where: { id: running.leadId } });
             await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead2, a.userId, { type: "payment", remark: `${rupees(p2.amountPaise)} received as an instalment${rule ? ` (rule: ${rule.name})` : ""}`, data: { paymentId: p2.id, runId: running.id } }) });
             if (lead2.ownerId)
@@ -150638,6 +150826,7 @@ var require_deals_controller = __commonJS({
           if (!customer.primaryRmId)
             await tx.customer.update({ where: { id: customer.id }, data: { primaryRmId: ownerId } });
           const p = await tx.payment.create({ data: { ...base, customerId: customer.id, leadId: lead.id, kind: "token" } });
+          await (0, loyalty_1.earnPoints)(tx, p);
           await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, a.userId, { type: "payment", remark: `New sale from a payment of ${rupees(p.amountPaise)}${rule ? ` (rule: ${rule.name})` : ""}`, data: { paymentId: p.id } }) });
           const runs = await (0, process_engine_1.startProcessesOnWin)(tx, lead.id, a.userId);
           if (ownerId)
@@ -153879,6 +154068,7 @@ var require_credit_notes_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var collections_1 = require_collections2();
+    var loyalty_1 = require_loyalty2();
     var VIEW = "finance.invoice.view";
     var ISSUE = "finance.invoice.issue";
     var Make = zod_1.z.object({
@@ -153921,8 +154111,8 @@ var require_credit_notes_controller = __commonJS({
       lock(tx, invoiceId) {
         return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`;
       }
-      async invoice(tx, id) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, ISSUE) }] }, include: { items: { orderBy: { position: "asc" } } } });
+      async invoice(tx, id, perm) {
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, include: { items: { orderBy: { position: "asc" } } } });
         if (!inv)
           throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
         return inv;
@@ -153942,68 +154132,70 @@ var require_credit_notes_controller = __commonJS({
       }
       create(invoiceId, body) {
         const input = (0, errors_12.parse)(Make, body);
-        return this.db.tenant(async (tx) => {
-          await this.lock(tx, invoiceId);
-          const inv = await this.invoice(tx, invoiceId);
-          if (inv.status !== "issued")
-            throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "A credit or debit note can only be made on an issued invoice" });
-          const seller = await tx.billingProfile.findUniqueOrThrow({ where: { workspaceId: inv.workspaceId } });
-          const now = /* @__PURE__ */ new Date();
-          const debit = input.kind === "debit";
-          const lastDay = (0, shared_1.creditNoteLastDay)((0, ist_1.istDate)(inv.issuedAt));
-          const hasGst = inv.cgstPaise + inv.sgstPaise + inv.igstPaise > 0;
-          const withGst = hasGst && (debit || input.withGst);
-          if (!debit && withGst && (0, ist_1.istDate)(now) > lastDay)
-            throw new exceptions_12.BadRequestException({ code: "GST_TOO_LATE", message: `GST on this invoice could be reduced only until ${lastDay}. Make the credit note without GST.` });
-          const before = await tx.creditNoteItem.findMany({ where: { creditNote: { invoiceId, status: "issued", kind: "credit" } } });
-          const calc = debit ? (0, shared_1.computeDebit)(inv.items, input.lines, { intraState: !inv.igstPaise, registered: hasGst }) : (0, shared_1.computeCredit)(inv, before, input.lines, withGst);
-          if (!calc.ok) {
-            const over = calc.code === "TOO_MUCH" ? calc : null;
-            const item = inv.items.find((i) => i.id === over?.itemId);
-            throw new exceptions_12.BadRequestException({ code: calc.code, message: over ? `Only ${money(over.leftPaise ?? 0)} is left to credit on "${item?.description}"` : calc.code === "NOTHING" ? "Enter an amount" : "That line is not on this invoice" });
+        return this.db.tenant((tx) => this.issue(tx, invoiceId, input, ISSUE));
+      }
+      /** Makes the note inside the caller's transaction. Loyalty points come through here too, with their own reason. */
+      async issue(tx, invoiceId, input, perm) {
+        await this.lock(tx, invoiceId);
+        const inv = await this.invoice(tx, invoiceId, perm);
+        if (inv.status !== "issued")
+          throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "A credit or debit note can only be made on an issued invoice" });
+        const seller = await tx.billingProfile.findUniqueOrThrow({ where: { workspaceId: inv.workspaceId } });
+        const now = /* @__PURE__ */ new Date();
+        const debit = input.kind === "debit";
+        const lastDay = (0, shared_1.creditNoteLastDay)((0, ist_1.istDate)(inv.issuedAt));
+        const hasGst = inv.cgstPaise + inv.sgstPaise + inv.igstPaise > 0;
+        const withGst = hasGst && (debit || input.withGst);
+        if (!debit && withGst && (0, ist_1.istDate)(now) > lastDay)
+          throw new exceptions_12.BadRequestException({ code: "GST_TOO_LATE", message: `GST on this invoice could be reduced only until ${lastDay}. Make the credit note without GST.` });
+        const before = await tx.creditNoteItem.findMany({ where: { creditNote: { invoiceId, status: "issued", kind: "credit" } } });
+        const calc = debit ? (0, shared_1.computeDebit)(inv.items, input.lines, { intraState: !inv.igstPaise, registered: hasGst }) : (0, shared_1.computeCredit)(inv, before, input.lines, withGst);
+        if (!calc.ok) {
+          const over = calc.code === "TOO_MUCH" ? calc : null;
+          const item = inv.items.find((i) => i.id === over?.itemId);
+          throw new exceptions_12.BadRequestException({ code: calc.code, message: over ? `Only ${money(over.leftPaise ?? 0)} is left to credit on "${item?.description}"` : calc.code === "NOTHING" ? "Enter an amount" : "That line is not on this invoice" });
+        }
+        if (calc.totalPaise <= 0)
+          throw new exceptions_12.BadRequestException({ code: "NOTHING", message: "The amount is too small" });
+        if (debit && inv.totalPaise + inv.debitedPaise + calc.totalPaise > 2e9)
+          throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: "That is more than one invoice can hold" });
+        if (!debit) {
+          for (const l of input.lines)
+            if (l.qty && l.qty > inv.items.find((i) => i.id === l.itemId).qty)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "More pieces than were on the invoice" });
+        }
+        const newDue = inv.duePaise - calc.totalPaise;
+        if (!debit && await tx.paymentLink.count({ where: { invoiceId, status: "created", amountPaise: { gt: Math.max(0, newDue) } } }))
+          throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
+        const fy = (0, shared_1.financialYear)(now), prefix = debit ? seller.debitPrefix : seller.creditPrefix;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${prefix}:${fy}`}))`;
+        const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
+        const number = `${prefix}/${fy}/${String(series.next - 1).padStart(4, "0")}`;
+        const { ok: _ok, lines, ...head } = calc;
+        const n = await tx.creditNote.create({
+          data: {
+            tenantId: (0, context_1.tenantId)(),
+            workspaceId: inv.workspaceId,
+            invoiceId,
+            kind: input.kind,
+            number,
+            reason: input.reason,
+            note: input.note || null,
+            withGst,
+            issuedAt: now,
+            createdById: (0, context_1.auth)().userId,
+            ...head,
+            items: { create: lines.map((l, position) => {
+              const i = inv.items.find((x) => x.id === l.itemId);
+              return { tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac, qty: input.lines.find((x) => x.itemId === l.itemId)?.qty ?? null, gstBp: i.gstBp, ...l };
+            }) }
           }
-          if (calc.totalPaise <= 0)
-            throw new exceptions_12.BadRequestException({ code: "NOTHING", message: "The amount is too small" });
-          if (debit && inv.totalPaise + inv.debitedPaise + calc.totalPaise > 2e9)
-            throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: "That is more than one invoice can hold" });
-          if (!debit) {
-            for (const l of input.lines)
-              if (l.qty && l.qty > inv.items.find((i) => i.id === l.itemId).qty)
-                throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "More pieces than were on the invoice" });
-          }
-          const newDue = inv.duePaise - calc.totalPaise;
-          if (!debit && await tx.paymentLink.count({ where: { invoiceId, status: "created", amountPaise: { gt: Math.max(0, newDue) } } }))
-            throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
-          const fy = (0, shared_1.financialYear)(now), prefix = debit ? seller.debitPrefix : seller.creditPrefix;
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${prefix}:${fy}`}))`;
-          const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
-          const number = `${prefix}/${fy}/${String(series.next - 1).padStart(4, "0")}`;
-          const { ok: _ok, lines, ...head } = calc;
-          const n = await tx.creditNote.create({
-            data: {
-              tenantId: (0, context_1.tenantId)(),
-              workspaceId: inv.workspaceId,
-              invoiceId,
-              kind: input.kind,
-              number,
-              reason: input.reason,
-              note: input.note || null,
-              withGst,
-              issuedAt: now,
-              createdById: (0, context_1.auth)().userId,
-              ...head,
-              items: { create: lines.map((l, position) => {
-                const i = inv.items.find((x) => x.id === l.itemId);
-                return { tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac, qty: input.lines.find((x) => x.itemId === l.itemId)?.qty ?? null, gstBp: i.gstBp, ...l };
-              }) }
-            }
-          });
-          const after = await tx.invoice.update({ where: { id: invoiceId }, data: debit ? { debitedPaise: { increment: n.totalPaise } } : { creditedPaise: { increment: n.totalPaise } }, select: { duePaise: true } });
-          await (0, collections_1.refreshInvoiceDue)(tx, invoiceId);
-          await this.log(tx, inv, n.id, `${debit ? "Debit" : "Credit"} note ${number} of ${money(n.totalPaise)} on invoice ${inv.number}`);
-          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "credit_note", entityId: n.id, action: `${input.kind}_note.issued`, newValue: { number, invoice: inv.number, reason: n.reason, totalPaise: n.totalPaise, cgst: n.cgstPaise, sgst: n.sgstPaise, igst: n.igstPaise } });
-          return { id: n.id, number, totalPaise: n.totalPaise, duePaise: after.duePaise };
         });
+        const after = await tx.invoice.update({ where: { id: invoiceId }, data: debit ? { debitedPaise: { increment: n.totalPaise } } : { creditedPaise: { increment: n.totalPaise } }, select: { duePaise: true } });
+        await (0, collections_1.refreshInvoiceDue)(tx, invoiceId);
+        await this.log(tx, inv, n.id, `${debit ? "Debit" : "Credit"} note ${number} of ${money(n.totalPaise)} on invoice ${inv.number}`);
+        await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "credit_note", entityId: n.id, action: `${input.kind}_note.issued`, newValue: { number, invoice: inv.number, reason: n.reason, totalPaise: n.totalPaise, cgst: n.cgstPaise, sgst: n.sgstPaise, igst: n.igstPaise } });
+        return { id: n.id, number, totalPaise: n.totalPaise, duePaise: after.duePaise };
       }
       /** A wrong note is cancelled, never deleted, and its number is not used again. */
       cancel(id, body) {
@@ -154023,6 +154215,8 @@ var require_credit_notes_controller = __commonJS({
           await tx.creditNote.update({ where: { id }, data: { status: "cancelled", cancelReason: reason, cancelledAt: /* @__PURE__ */ new Date() } });
           await tx.invoice.update({ where: { id: n.invoiceId }, data: debit ? { debitedPaise: { decrement: n.totalPaise } } : { creditedPaise: { decrement: n.totalPaise } } });
           await (0, collections_1.refreshInvoiceDue)(tx, n.invoiceId);
+          if (n.reason === "points")
+            await (0, loyalty_1.givePointsBack)(tx, id);
           await this.log(tx, n.invoice, id, `${debit ? "Debit" : "Credit"} note ${n.number} cancelled: ${reason}`);
           await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: `${n.kind}_note.cancelled`, newValue: { number: n.number, reason } });
           return { ok: true };
@@ -154047,6 +154241,7 @@ var require_credit_notes_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: most ? `At most ${money(most)} can be paid back` : "Nothing is owed to the customer on this invoice" });
           await tx.creditNote.update({ where: { id }, data: { refundPaise: input.amountPaise, refundMode: input.mode, refundReference: input.reference || null, refundedAt: at } });
           await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { increment: input.amountPaise } } });
+          await (0, loyalty_1.takePointsForRefund)(tx, n.invoice, id, input.amountPaise);
           await this.log(tx, n.invoice, id, `${money(input.amountPaise)} paid back on credit note ${n.number} (${input.mode})`);
           await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refunded", newValue: { number: n.number, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null } });
           return { ok: true };
@@ -154062,6 +154257,7 @@ var require_credit_notes_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "IN_ACCOUNTS", message: "This refund is already in Tally. Correct it there." });
           await tx.creditNote.update({ where: { id }, data: { refundPaise: 0, refundMode: null, refundReference: null, refundedAt: null } });
           await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { decrement: n.refundPaise } } });
+          await (0, loyalty_1.undoPointsForRefund)(tx, id);
           await this.log(tx, n.invoice, id, `Refund of ${money(n.refundPaise)} on credit note ${n.number} removed: ${reason}`);
           await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refund_removed", oldValue: { amountPaise: n.refundPaise, mode: n.refundMode, reference: n.refundReference }, newValue: { reason } });
           return { ok: true };
@@ -154097,6 +154293,181 @@ var require_credit_notes_controller = __commonJS({
       r.post("credit-notes/:id/cancel", { perm: ISSUE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
       r.post("credit-notes/:id/refund", { perm: ISSUE, status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
       r.post("credit-notes/:id/refund/undo", { perm: ISSUE, status: 200 }, (req) => c.undoRefund((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/finance/loyalty.controller.js
+var require_loyalty_controller = __commonJS({
+  "apps/api/dist/modules/finance/loyalty.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.LoyaltyRoutes = exports2.LoyaltyController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var credit_notes_controller_1 = require_credit_notes_controller();
+    var loyalty_1 = require_loyalty2();
+    var VIEW = "finance.invoice.view";
+    var MANAGE = "finance.invoice.manage";
+    var ISSUE = "finance.invoice.issue";
+    var Settings = zod_1.z.object({
+      enabled: zod_1.z.boolean(),
+      earnPer100: zod_1.z.number().int().min(1).max(shared_1.LOYALTY.maxPer100),
+      valuePaise: zod_1.z.number().int().min(5).max(shared_1.LOYALTY.maxValuePaise).multipleOf(5),
+      minRedeem: zod_1.z.number().int().min(1).max(1e5),
+      maxPct: zod_1.z.number().int().min(1).max(100),
+      expiryMonths: zod_1.z.number().int().min(1).max(shared_1.LOYALTY.maxMonths).nullable()
+    }).strict().refine((v) => v.earnPer100 * v.valuePaise <= 5e3, { message: "That gives back more than half of every payment", path: ["earnPer100"] });
+    var Redeem = zod_1.z.object({ points: zod_1.z.number().int().min(1).max(shared_1.LOYALTY.maxPoints) }).strict();
+    var Adjust = zod_1.z.object({ points: zod_1.z.number().int().min(-1e5).max(1e5).refine((n) => n !== 0, "Enter the points"), reason: zod_1.z.string().trim().min(3).max(200) }).strict();
+    var ListQ = zod_1.z.object({ q: zod_1.z.string().trim().max(80).optional() });
+    var DEFAULTS = { enabled: false, startedAt: null, earnPer100: 1, valuePaise: 100, minRedeem: 50, maxPct: 20, expiryMonths: 12 };
+    var LoyaltyController = class {
+      db;
+      notes;
+      constructor(db, notes) {
+        this.db = db;
+        this.notes = notes;
+      }
+      async rules(tx) {
+        const s = await tx.loyaltySetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() }, select: { enabled: true, startedAt: true, earnPer100: true, valuePaise: true, minRedeem: true, maxPct: true, expiryMonths: true } });
+        return s ?? DEFAULTS;
+      }
+      /** Only customers whose work this person can see. */
+      async customers(tx, perm) {
+        return { mergedIntoId: null, leads: { some: await (0, scope_1.scopeFilter)(tx, perm) } };
+      }
+      async customer(tx, id, perm) {
+        const c = await tx.customer.findFirst({ where: { AND: [{ id }, await this.customers(tx, perm)] }, select: { id: true, name: true, erasedAt: true } });
+        if (!c)
+          throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+        return c;
+      }
+      overview(q) {
+        const { q: text } = (0, errors_12.parse)(ListQ, q);
+        return this.db.tenant(async (tx) => {
+          const now = /* @__PURE__ */ new Date(), since = new Date(now.getTime() - 30 * 864e5);
+          const customer = await this.customers(tx, VIEW);
+          const usable = { customer, left: { not: 0 }, OR: [{ left: { lt: 0 } }, { expiresAt: null }, { expiresAt: { gt: now } }] };
+          const found = text ? { OR: [{ name: { contains: text, mode: "insensitive" } }, { code: { contains: text, mode: "insensitive" } }, { mobile: { contains: text } }] } : {};
+          const [rules, all, given, used, top] = await Promise.all([
+            this.rules(tx),
+            tx.loyaltyEntry.aggregate({ where: usable, _sum: { left: true } }),
+            tx.loyaltyEntry.aggregate({ where: { customer, kind: { in: ["earn", "reverse", "refund"] }, createdAt: { gte: since } }, _sum: { points: true } }),
+            tx.loyaltyEntry.aggregate({ where: { customer, kind: { in: ["redeem", "return"] }, createdAt: { gte: since } }, _sum: { points: true } }),
+            tx.loyaltyEntry.groupBy({ by: ["customerId"], where: { AND: [usable, { customer: found }] }, _sum: { left: true }, orderBy: { _sum: { left: "desc" } }, take: 100 })
+          ]);
+          const who = await tx.customer.findMany({ where: { id: { in: top.map((r) => r.customerId) } }, select: { id: true, name: true, code: true } });
+          const balance = all._sum.left ?? 0;
+          return {
+            settings: rules,
+            canEdit: (0, context_1.auth)().permissions["finance.settings"] === "ORGANIZATION",
+            stats: { balance, worthPaise: Math.max(0, balance) * rules.valuePaise, given30: given._sum.points ?? 0, used30: -(used._sum.points ?? 0) },
+            customers: top.map((r) => ({ ...who.find((c) => c.id === r.customerId), points: r._sum.left ?? 0 }))
+          };
+        });
+      }
+      save(body) {
+        const input = (0, errors_12.parse)(Settings, body);
+        return this.db.tenant(async (tx) => {
+          const before = await this.rules(tx);
+          const startedAt = input.enabled ? before.enabled ? before.startedAt : /* @__PURE__ */ new Date() : before.startedAt;
+          const data = { ...input, startedAt, updatedById: (0, context_1.auth)().userId };
+          await tx.loyaltySetting.upsert({ where: { tenantId: (0, context_1.tenantId)() }, create: { tenantId: (0, context_1.tenantId)(), ...data }, update: data });
+          await this.db.audit(tx, { entity: "loyalty", entityId: (0, context_1.tenantId)(), action: "loyalty.settings_changed", oldValue: before, newValue: input });
+          return this.rules(tx);
+        });
+      }
+      ofCustomer(id) {
+        return this.db.tenant(async (tx) => {
+          const c = await this.customer(tx, id, VIEW);
+          const { enabled, valuePaise } = await this.rules(tx);
+          return { enabled, valuePaise, canAdjust: !!(0, context_1.auth)().permissions[ISSUE] && !c.erasedAt, ...await (0, loyalty_1.pointsOf)(tx, c.id) };
+        });
+      }
+      adjust(id, body) {
+        const { points, reason } = (0, errors_12.parse)(Adjust, body);
+        return this.db.tenant(async (tx) => {
+          const c = await this.customer(tx, id, ISSUE);
+          if (c.erasedAt)
+            throw new exceptions_12.BadRequestException({ code: "ERASED", message: "This customer's data was erased" });
+          if (!(await this.rules(tx)).enabled)
+            throw new exceptions_12.BadRequestException({ code: "LOYALTY_OFF", message: "Loyalty points are switched off" });
+          const balance = await (0, loyalty_1.lockedBalance)(tx, c.id);
+          if (points < 0 && -points > Math.max(0, balance))
+            throw new exceptions_12.BadRequestException({ code: "NOT_ENOUGH", message: `Only ${Math.max(0, balance)} points are there` });
+          const source = { tenantId: (0, context_1.tenantId)(), customerId: c.id, kind: "adjust", points: Math.abs(points), note: reason };
+          await (points > 0 ? loyalty_1.give : loyalty_1.take)(tx, source);
+          await this.db.audit(tx, { entity: "customer", entityId: c.id, action: "loyalty.adjusted", oldValue: { points: balance }, newValue: { points: balance + points, reason } });
+          return { balance: balance + points };
+        });
+      }
+      /** How many of the customer's points this invoice can take. */
+      async usable(tx, invoiceId, rules, balance) {
+        const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { items: { orderBy: { position: "asc" } }, creditNotes: { where: { status: "issued", kind: "credit" }, include: { items: true } } } });
+        const done = (0, shared_1.creditedByItem)(inv.creditNotes.flatMap((n) => n.items));
+        const lines = inv.items.map((i) => ({ id: i.id, leftPaise: i.taxablePaise - (done.get(i.id)?.taxablePaise ?? 0) }));
+        const usedPaise = inv.creditNotes.filter((n) => n.reason === "points").reduce((s, n) => s + n.totalPaise, 0);
+        const leftPaise = Math.min(inv.totalPaise - inv.creditedPaise, lines.reduce((s, l) => s + Math.max(0, l.leftPaise), 0));
+        const points = inv.status === "issued" ? (0, shared_1.usablePoints)(rules, { balance, duePaise: inv.duePaise, totalPaise: inv.totalPaise, usedPaise, leftPaise }) : 0;
+        return { points, lines };
+      }
+      async invoice(tx, id, perm) {
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, { lead: await (0, scope_1.scopeFilter)(tx, perm) }] }, select: { id: true, number: true, customerId: true, workspaceId: true } });
+        if (!inv)
+          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
+        return inv;
+      }
+      onInvoice(id) {
+        return this.db.tenant(async (tx) => {
+          const inv = await this.invoice(tx, id, VIEW);
+          const rules = await this.rules(tx);
+          if (!rules.enabled)
+            return { enabled: false };
+          const balance = (0, shared_1.pointsBalance)(await tx.loyaltyEntry.findMany({ where: { customerId: inv.customerId, left: { not: 0 } }, select: { id: true, left: true, expiresAt: true } }), /* @__PURE__ */ new Date());
+          const { points } = await this.usable(tx, id, rules, balance);
+          return { enabled: true, balance, usable: points, valuePaise: rules.valuePaise, minRedeem: rules.minRedeem, maxPct: rules.maxPct, canUse: !!(0, context_1.auth)().permissions[MANAGE] };
+        });
+      }
+      /** Uses points on an issued invoice. The price drops after the sale, so it is a credit note without GST; cancelling that note gives the points back. */
+      redeem(id, body) {
+        const { points } = (0, errors_12.parse)(Redeem, body);
+        return this.db.tenant(async (tx) => {
+          const inv = await this.invoice(tx, id, MANAGE);
+          const rules = await this.rules(tx);
+          if (!rules.enabled)
+            throw new exceptions_12.BadRequestException({ code: "LOYALTY_OFF", message: "Loyalty points are switched off" });
+          await this.notes.lock(tx, id);
+          const balance = await (0, loyalty_1.lockedBalance)(tx, inv.customerId);
+          const { points: most, lines } = await this.usable(tx, id, rules, balance);
+          if (points > most)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY_POINTS", message: most ? `At most ${most} points can be used on this invoice` : "Points cannot be used on this invoice" });
+          if (points < rules.minRedeem)
+            throw new exceptions_12.BadRequestException({ code: "TOO_FEW_POINTS", message: `Use at least ${rules.minRedeem} points at once` });
+          const valuePaise = points * rules.valuePaise;
+          if (valuePaise % 100)
+            throw new exceptions_12.BadRequestException({ code: "WHOLE_RUPEES", message: "The value of the points must be whole rupees" });
+          const n = await this.notes.issue(tx, id, { kind: "credit", reason: "points", note: `${points} loyalty points used`, withGst: false, lines: (0, shared_1.spreadOverLines)(lines, valuePaise) }, MANAGE);
+          await (0, loyalty_1.take)(tx, { tenantId: (0, context_1.tenantId)(), customerId: inv.customerId, kind: "redeem", points, sourceId: n.id, invoiceId: id, valuePaise });
+          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "customer", entityId: inv.customerId, action: "loyalty.redeemed", newValue: { points, valuePaise, invoice: inv.number, creditNote: n.number } });
+          return { ...n, points, balance: balance - points };
+        });
+      }
+    };
+    exports2.LoyaltyController = LoyaltyController;
+    exports2.LoyaltyRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new LoyaltyController(get(db_service_12.DbService), new credit_notes_controller_1.CreditNotesController(get(db_service_12.DbService))) }, (r, c) => {
+      r.get("loyalty", { perm: VIEW }, (req) => c.overview((0, router_12.query)(req)));
+      r.put("loyalty", { perm: "finance.settings", minScope: "ORGANIZATION" }, (req) => c.save(req.body));
+      r.get("customers/:id/loyalty", { perm: VIEW }, (req) => c.ofCustomer((0, router_12.param)(req, "id")));
+      r.post("customers/:id/loyalty/adjust", { perm: ISSUE, status: 200 }, (req) => c.adjust((0, router_12.param)(req, "id"), req.body));
+      r.get("invoices/:id/loyalty", { perm: VIEW }, (req) => c.onInvoice((0, router_12.param)(req, "id")));
+      r.post("invoices/:id/loyalty", { perm: MANAGE }, (req) => c.redeem((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -163764,6 +164135,7 @@ var require_portal_controller = __commonJS({
     var stock_1 = require_stock();
     var auth_for_1 = require_auth_for();
     var payment_links_1 = require_payment_links();
+    var loyalty_1 = require_loyalty2();
     var credit_notes_controller_1 = require_credit_notes_controller();
     var tickets_controller_1 = require_tickets_controller();
     var support_clock_1 = require_support_clock();
@@ -163934,6 +164306,17 @@ ${t.name}`);
           this.need(me, "invoices");
           const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ["issued", "cancelled"] } }, orderBy: { issuedAt: "desc" }, take: 200, include: { creditNotes: { where: { status: "issued" }, orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
           return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === "issued" ? Math.max(0, i.duePaise) : 0, creditNotes: i.creditNotes }));
+        });
+      }
+      /** The customer's loyalty points (8.6); null when the business does not use them. */
+      points(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const s = await tx.loyaltySetting.findFirst({ where: { enabled: true }, select: { earnPer100: true, valuePaise: true, minRedeem: true } });
+          if (!s)
+            return { points: null };
+          const { entries, ...p } = await (0, loyalty_1.pointsOf)(tx, me.customerId);
+          return { points: { ...s, ...p, entries: entries.slice(0, 20).map(({ note: _n, ...e }) => e) } };
         });
       }
       /** One invoice, in the same shape as the printable invoice. */
@@ -164244,6 +164627,7 @@ ${t.name}`);
       r.post("logout", { status: 200 }, (req) => c.logout((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("me", {}, (req) => c.me((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("invoices", {}, (req) => c.invoices((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("points", {}, (req) => c.points((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("invoices/:id", {}, (req) => c.invoice((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
       r.post("invoices/:id/pay", { status: 200 }, (req) => c.pay((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
       r.get("credit-notes/:id", {}, (req) => c.creditNote((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
@@ -164368,6 +164752,7 @@ var require_privacy_controller = __commonJS({
             tx.customerAccess.findMany({ where: { customerId: c.id }, select: { id: true, status: true, startsAt: true, expiresAt: true } }),
             tx.booking.findMany({ where: { leadId: { in: leads.map((l) => l.id) } }, select: { name: true, mobile: true, email: true, startAt: true, status: true } })
           ]);
+          const loyaltyPoints = await tx.loyaltyEntry.findMany({ where: { customerId: c.id }, orderBy: { createdAt: "asc" }, select: { kind: true, points: true, note: true, createdAt: true, expiresAt: true } });
           const affiliate = await tx.partner.findMany({ where: { customerId: c.id }, select: { code: true, name: true, email: true, mobile: true, status: true, createdAt: true } });
           const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
           const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: "answered" }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
@@ -164388,6 +164773,7 @@ var require_privacy_controller = __commonJS({
             packages,
             access,
             consents,
+            loyaltyPoints,
             affiliate,
             certificates,
             surveyAnswers
@@ -164458,6 +164844,7 @@ var require_privacy_controller = __commonJS({
           await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
           await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: "queued" }, data: { status: "skipped", problem: "Customer data erased" } });
           await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
+          await tx.loyaltyEntry.updateMany({ where: { customerId: c.id, kind: "adjust" }, data: { note: ERASED } });
           if (input.requestId)
             await tx.dataRequest.updateMany({ where: { id: input.requestId, status: "open" }, data: { status: "done", outcome: "Personal data erased", handledById: (0, context_1.auth)().userId, completedAt: /* @__PURE__ */ new Date(), customerId: c.id } });
           await this.db.audit(tx, { entity: "customer", entityId: c.id, action: "customer.erased", newValue: { code: c.code, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length, requestId: input.requestId ?? null } });
@@ -171338,6 +171725,7 @@ var require_routes = __commonJS({
     var currency_controller_1 = require_currency_controller();
     var expenses_controller_1 = require_expenses_controller();
     var credit_notes_controller_1 = require_credit_notes_controller();
+    var loyalty_controller_1 = require_loyalty_controller();
     var invoices_controller_1 = require_invoices_controller();
     var payment_links_1 = require_payment_links();
     var grid_controller_1 = require_grid_controller();
@@ -171439,6 +171827,7 @@ var require_routes = __commonJS({
       payment_links_1.PaymentLinksRoutes,
       invoices_controller_1.InvoicesRoutes,
       credit_notes_controller_1.CreditNotesRoutes,
+      loyalty_controller_1.LoyaltyRoutes,
       chatbot_controller_1.ChatbotRoutes,
       chatbot_controller_1.PublicChatRoutes,
       chatbot_controller_1.ScheduledMessagesRoutes,
