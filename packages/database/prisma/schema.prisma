@@ -3630,6 +3630,55 @@ model VideoView {
   @@index([tenantId, customerId])
 }
 
+/// How the certificates of a business line look (8.4). Each certificate keeps a copy, so changing a design never changes one already given.
+model CertificateDesign {
+  id           String        @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  name         String
+  look         Json // CertificateLook (packages/shared/src/certificates.ts)
+  isArchived   Boolean       @default(false)
+  createdById  String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @default(now()) @updatedAt
+  certificates Certificate[]
+
+  @@index([tenantId, workspaceId, isArchived])
+}
+
+/// One certificate given to one person for an event, a course (package), or by hand. Its code opens the public check page.
+model Certificate {
+  id             String            @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  designId       String
+  design         CertificateDesign @relation(fields: [designId], references: [id])
+  seq            Int
+  code           String            @unique
+  status         String            @default("valid") // valid | revoked
+  name           String
+  course         String
+  issuedOn       DateTime          @db.Date
+  look           Json
+  email          String?
+  emailStatus    String            @default("none") // none | queued | sent | failed
+  customerId     String?
+  eventId        String?
+  registrationId String?
+  packageId      String?
+  revokedAt      DateTime?
+  revokedById    String?
+  revokeReason   String?
+  createdById    String
+  createdAt      DateTime          @default(now())
+
+  @@unique([tenantId, seq])
+  @@index([tenantId, workspaceId, createdAt])
+  @@index([tenantId, customerId])
+  @@index([tenantId, eventId])
+  @@index([tenantId, emailStatus])
+}
+
 /// Slice 5.12: one stretch of field duty. Location is recorded only while a duty is open.
 model FieldDuty {
   id          String      @id @default(uuid())

@@ -1,10 +1,12 @@
 import { hiAffiliates } from './hi-affiliates';
+import { hiCertificates } from './hi-certificates';
 
 /**
  * Hindi screen texts (6.2), looked up by the English text. Simple everyday Hindi, keeping common business words
  * (Lead, Pipeline, WhatsApp, GST…) as people say them. To be reviewed by a native speaker before launch.
  */
 export const hi: Record<string, string> = {
+  ...hiCertificates,
   // Menu groups
   'Communication': 'बातचीत',
   'Help desk': 'हेल्प डेस्क',

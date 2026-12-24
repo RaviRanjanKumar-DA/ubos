@@ -61,6 +61,7 @@ export * from './agents';
 export * from './dialer';
 export * from './selfhost';
 export * from './mail-layout';
+export * from './certificates';
 export * from './licence-modules';
 export * from './site-stats';
 export * from './managed-calling';
