@@ -10,6 +10,7 @@ export * from './integration-setup';
 export * from './developer';
 export * from './automation';
 export * from './gst';
+export * from './credit-notes';
 export * from './collections';
 export * from './access';
 export * from './hr';
