@@ -1,7 +1,6 @@
-import { BadRequestException, ConflictException, HttpException, NotFoundException, UnauthorizedException } from '../http/exceptions';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, NotFoundException, UnauthorizedException } from '../http/exceptions';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request, Response } from 'express';
-import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { appendAudit, provisionTenant, slugify } from '@ubos/database';
 import type { Tx } from '@ubos/database';
@@ -10,6 +9,7 @@ import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse, parsePatch } from '../common/errors';
 import { decrypt } from '../auth/crypto';
+import { checkPassword } from '../auth/password';
 import { normalizeIp } from '../auth/ip';
 import { codeAlreadyUsed, totpCheck } from '../auth/totp';
 import { authThrottle } from '../common/rate-limit';
@@ -29,6 +29,8 @@ function planFeatures(features: string[]) {
   return withoutOrphans(unique.some((f) => f.startsWith('svc.')) ? unique : withServices(unique));
 }
 
+const CONSOLE_ROLES = ['owner', 'admin'];
+
 export class PlatformGuard {
   constructor(private sessions: SessionService, private db: DbService) {}
   async check(req: Request) {
@@ -39,6 +41,11 @@ export class PlatformGuard {
     if (!session || session.revokedAt || session.platformUserId !== claims.sub) {
       throw new UnauthorizedException({ code: 'SESSION_REVOKED', message: 'You were signed out, please log in again' });
     }
+    // Someone taken off the console, or past the 30-day limit, is out at once, not when the token runs out.
+    const user = await this.db.platform.platformUser.findUnique({ where: { id: claims.sub }, select: { isActive: true, role: true } });
+    if (!user?.isActive || session.expiresAt < new Date()) throw new UnauthorizedException({ code: 'SESSION_REVOKED', message: 'You were signed out, please log in again' });
+    // The console has one level today: everything. Narrower staff roles stay out until they have their own rules.
+    if (!CONSOLE_ROLES.includes(user.role)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Your role does not open the Platform Console' });
     ctx().platformUserId = claims.sub;
     (req as Request & { platformSessionId?: string }).platformSessionId = session.id;
     return true;
@@ -110,7 +117,15 @@ export class PlatformController {
       if (user?.lockedUntil && user.lockedUntil > new Date()) {
         throw new HttpException({ code: 'ACCOUNT_LOCKED', message: 'Too many failed attempts. Try again later.' }, 423);
       }
-      const passwordOk = !!user && user.isActive && (await bcrypt.compare(password, user.passwordHash));
+      const passwordOk = (await checkPassword(password, user?.passwordHash)) && !!user?.isActive;
+      if (user) {
+        // From here on, sign-ins of one person are decided one after the other: a burst of parallel guesses gets no
+        // more tries than the lock allows.
+        await tx.$queryRaw`SELECT "id" FROM "PlatformUser" WHERE "id" = ${user.id} FOR UPDATE`;
+        const now = await tx.platformUser.findUniqueOrThrow({ where: { id: user.id }, select: { failedLogins: true, lockedUntil: true } });
+        if (now.lockedUntil && now.lockedUntil > new Date()) throw new HttpException({ code: 'ACCOUNT_LOCKED', message: 'Too many failed attempts. Try again later.' }, 423);
+        user.failedLogins = now.failedLogins;
+      }
       if (passwordOk && user!.totpEnabled && !code) return { mfaRequired: true as const };
       // A code that already signed someone in cannot be used again (replay).
       const codeOk = !user?.totpEnabled || (passwordOk && !!code && !!user.totpSecret && totpCheck(code, decrypt(user.totpSecret)) && !codeAlreadyUsed(`p:${user.id}`, code));

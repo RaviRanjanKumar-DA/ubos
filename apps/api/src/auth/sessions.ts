@@ -33,13 +33,25 @@ export interface AccessClaims {
 }
 
 /** Marks the website session that belongs to a paired phone (Session.deviceHash). */
-const phoneHash = (deviceId: string) => sha256(`phone:${deviceId}`);
+export const phoneHash = (deviceId: string) => sha256(`phone:${deviceId}`);
 /** Ends of a session that a person chose: a paired phone must not quietly open a new one after these. */
-const SIGNED_OUT = ['revoked_by_user', 'password_changed', 'admin_password_reset'];
+const SIGNED_OUT = ['revoked_by_user', 'password_changed', 'admin_password_reset', 'owner_signed_out'];
 
 /** A phone was unpaired or replaced: its website session ends with it. */
 export async function endPhoneSessions(tx: Tx, deviceIds: string[]) {
   if (deviceIds.length) await tx.session.updateMany({ where: { deviceHash: { in: deviceIds.map(phoneHash) }, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'phone_unpaired' } });
+}
+
+/**
+ * Signs phones out of the app: the device token stops working at once, no push reaches them, and their website session
+ * ends. Used when a password changes, an admin resets it, a person is deactivated or signs the phone out on the web.
+ */
+export async function endDevices(tx: Tx, which: { userId: string } | { id: string } | { tenantId: string }) {
+  const live = await tx.device.findMany({ where: { ...which, revokedAt: null }, select: { id: true } });
+  if (!live.length) return 0;
+  await tx.device.updateMany({ where: { id: { in: live.map((d) => d.id) } }, data: { revokedAt: new Date(), pushToken: null } });
+  await endPhoneSessions(tx, live.map((d) => d.id));
+  return live.length;
 }
 
 /**
