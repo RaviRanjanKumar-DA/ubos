@@ -5414,3 +5414,23 @@ model BusinessFiling {
 
   @@unique([tenantId, key])
 }
+
+// Slice 8.8: brand kit, one per organization. The logo is kept as choices (spec) and as a picture for other pages.
+model BrandKit {
+  id          String   @id @default(uuid())
+  tenantId    String   @unique
+  name        String
+  tagline     String   @default("")
+  about       String   @default("") // what the business does, for ideas
+  color       String   @default("#0f5c4a")
+  accent      String   @default("#e08a1e")
+  spec        Json? // @ubos/shared LogoSpec; null when the organization uploaded its own logo
+  logoKey     String?
+  logoType    String?
+  contact     Json // @ubos/shared BrandContact
+  cardStyle   String   @default("clean")
+  letterStyle String   @default("line")
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+}
