@@ -79,7 +79,7 @@ export default function NewPurchaseBill() {
     <form onSubmit={save}>
       <PageHeader title={title} note={order ? t('For order {number}', { number: order.number }) : t('Type it as it stands on the supplier’s bill.')} actions={<Link className="btn ghost" href="/app/purchases?tab=bills">{t('Go back')}</Link>} />
       <Message kind="error">{err}</Message>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card title={t('Supplier and bill')}>
             <div className="flex flex-col gap-3">

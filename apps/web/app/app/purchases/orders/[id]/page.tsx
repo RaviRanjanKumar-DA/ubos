@@ -37,7 +37,7 @@ export default function PurchaseOrderPage() {
         {o.canManage && o.status !== 'cancelled' && o.items.some((i) => i.billedQty < i.qty) && <Link className="btn" href={`/app/purchases/new?order=${id}`}>{t('Enter its bill')}</Link>}
       </>} />
       <Message kind={msg?.kind}>{msg?.text}</Message>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card title={t('Items')}>
             <DataTable rows={o.items} rowKey={(i) => i.id} columns={[

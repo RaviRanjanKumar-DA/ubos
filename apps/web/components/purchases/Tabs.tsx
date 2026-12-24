@@ -42,14 +42,14 @@ export function ToPay({ version }: { version: number }) {
       <Card title={t('Bills to pay, the earliest first')} actions={<Button size="sm" variant="outline" onClick={() => downloadFile(`${BUY}/payables.csv`, 'to-pay.csv').catch((e) => setErr(errorText(e)))}>{t('Download')}</Button>}>
         <DataTable rows={error ? [] : d?.rows} rowKey={(r) => r.id} empty={t('Nothing to pay.')} columns={columns} />
       </Card>
-      {!!d?.suppliers.length && <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      {!!d?.suppliers.length && <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <Card title={t('Supplier by supplier')}>
           <DataTable rows={d.suppliers} rowKey={(s) => s.supplierId} columns={[
             { key: 'name', label: t('Supplier'), render: (s) => <Link href={`/app/purchases/suppliers/${s.supplierId}`}>{s.name}</Link> },
+            { key: 'due', label: t('To pay'), align: 'right', render: (s) => (s.duePaise ? <b>{inr(s.duePaise, 2)}</b> : <span className="text-ok">{t('{amount} advance', { amount: inr(s.advancePaise, 2) })}</span>) },
             { key: 'bills', label: t('Bills'), render: (s) => s.bills },
             { key: 'next', label: t('Next due'), render: (s) => dayText(s.nextDue) },
             { key: 'late', label: t('Late'), align: 'right', render: (s) => (s.latePaise ? inr(s.latePaise, 2) : '—') },
-            { key: 'due', label: t('To pay'), align: 'right', render: (s) => (s.duePaise ? <b>{inr(s.duePaise, 2)}</b> : <span className="text-ok">{t('{amount} advance', { amount: inr(s.advancePaise, 2) })}</span>) },
           ]} />
         </Card>
         <Card title={t('How late')}>
@@ -69,7 +69,7 @@ export function Bills({ version }: { version: number }) {
   const { data, error } = useApi<BillRow[]>(`${BUY}/bills?${new URLSearchParams(f)}`, { deps: [version] });
   return (
     <div className="flex flex-col gap-4">
-      <Card title={t('Purchase bills')} actions={<div className="flex flex-wrap gap-2"><Select className="w-auto" aria-label={t('Show')} value={f.view} options={[['all', t('All bills')], ['unpaid', t('Not fully paid')], ['cancelled', t('Cancelled')]]} onChange={(e) => setF({ ...f, view: e.target.value })} /><Search q={f.q} label={t('Bill number or supplier')} onChange={(q) => setF({ ...f, q })} /></div>}>
+      <Card title={t('Purchase bills')} actions={<div className="flex flex-wrap gap-2 sm:flex-nowrap"><Select className="w-auto" aria-label={t('Show')} value={f.view} options={[['all', t('All bills')], ['unpaid', t('Not fully paid')], ['cancelled', t('Cancelled')]]} onChange={(e) => setF({ ...f, view: e.target.value })} /><Search q={f.q} label={t('Bill number or supplier')} onChange={(q) => setF({ ...f, q })} /></div>}>
         <DataTable rows={error ? [] : data} rowKey={(b) => b.id} empty={error?.message ?? (f.q ? t('Nothing matches.') : t('No bills yet.'))} columns={[
           { key: 'n', label: t('Bill'), render: (b) => <Link href={`/app/purchases/bills/${b.id}`}>{billName(b)}</Link> },
           { key: 's', label: t('Supplier'), render: (b) => b.supplier },
@@ -94,7 +94,7 @@ export function Orders({ version }: { version: number }) {
   const [f, setF] = useState({ view: 'open', q: '' });
   const { data, error } = useApi<OrderRow[]>(`${BUY}/orders?${new URLSearchParams(f)}`, { deps: [version] });
   return (
-    <Card title={t('Purchase orders')} actions={<div className="flex flex-wrap gap-2"><Select className="w-auto" aria-label={t('Show')} value={f.view} options={[['open', t('Still to come')], ['all', t('All orders')]]} onChange={(e) => setF({ ...f, view: e.target.value })} /><Search q={f.q} label={t('Order number or supplier')} onChange={(q) => setF({ ...f, q })} /></div>}>
+    <Card title={t('Purchase orders')} actions={<div className="flex flex-wrap gap-2 sm:flex-nowrap"><Select className="w-auto" aria-label={t('Show')} value={f.view} options={[['open', t('Still to come')], ['all', t('All orders')]]} onChange={(e) => setF({ ...f, view: e.target.value })} /><Search q={f.q} label={t('Order number or supplier')} onChange={(q) => setF({ ...f, q })} /></div>}>
       <DataTable rows={error ? [] : data} rowKey={(o) => o.id} empty={error?.message ?? (f.q ? t('Nothing matches.') : t('No orders here.'))} columns={[
         { key: 'n', label: t('Order'), render: (o) => <Link href={`/app/purchases/orders/${o.id}`}>{o.number}</Link> },
         { key: 's', label: t('Supplier'), render: (o) => o.supplier },
@@ -111,7 +111,7 @@ export function Suppliers({ version }: { version: number }) {
   const [f, setF] = useState({ archived: '0', q: '' });
   const { data, error } = useApi<SupplierRow[]>(`${BUY}/suppliers?${new URLSearchParams(f)}`, { deps: [version] });
   return (
-    <Card title={t('Suppliers')} actions={<div className="flex flex-wrap gap-2"><Select className="w-auto" aria-label={t('Show')} value={f.archived} options={[['0', t('In use')], ['1', t('Archived')]]} onChange={(e) => setF({ ...f, archived: e.target.value })} /><Search q={f.q} label={t('Name, GSTIN or mobile')} onChange={(q) => setF({ ...f, q })} /></div>}>
+    <Card title={t('Suppliers')} actions={<div className="flex flex-wrap gap-2 sm:flex-nowrap"><Select className="w-auto" aria-label={t('Show')} value={f.archived} options={[['0', t('In use')], ['1', t('Archived')]]} onChange={(e) => setF({ ...f, archived: e.target.value })} /><Search q={f.q} label={t('Name, GSTIN or mobile')} onChange={(q) => setF({ ...f, q })} /></div>}>
       <DataTable rows={error ? [] : data} rowKey={(s) => s.id} empty={error?.message ?? (f.q ? t('Nothing matches.') : t('No suppliers yet. Add the first one.'))} columns={[
         { key: 'n', label: t('Name'), render: (s) => <><Link href={`/app/purchases/suppliers/${s.id}`}>{s.name}</Link>{s.gstin && <div className="text-xs text-muted-foreground">{s.gstin}</div>}</> },
         { key: 'c', label: t('Contact'), render: (s) => [s.contactName, s.mobile].filter(Boolean).join(' · ') || '—' },

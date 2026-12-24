@@ -56,7 +56,7 @@ export default function PurchaseBillPage() {
       </>} />
       <Message kind={msg?.kind}>{msg?.text}</Message>
       {open && <div className="mb-4">{open === 'pay' ? <PayForm supplier={b.supplier} bill={{ id, number: b.number }} duePaise={b.duePaise} onClose={() => setOpen('')} onDone={() => { setOpen(''); setMsg({ kind: 'notice', text: t('Payment saved.') }); refetch(); }} /> : <SendBack b={b} onClose={() => setOpen('')} onDone={(text) => { setOpen(''); setMsg({ kind: 'notice', text }); refetch(); }} />}</div>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card title={bill ? t('Items') : t('Old balance')}>
           {bill && <DataTable rows={b.items} rowKey={(i) => i.id} columns={[
             { key: 'd', label: t('Item'), render: (i) => <>{i.description}{i.returnedQty > 0 && <div className="text-xs text-muted-foreground">{t('{n} sent back', { n: i.returnedQty })}</div>}</> },

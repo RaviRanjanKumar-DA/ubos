@@ -61,7 +61,7 @@ export default function SupplierPage() {
         <Stat label={t('Days to pay')} value={s.payDays ?? '—'} />
         <Stat label={t('Micro or small enterprise')} value={<span className="text-base">{t(MSME_KINDS[s.msme as MsmeKind])}</span>} />
       </StatRow>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card title={t('Bills')} actions={s.canManage && ws && !s.bills.some((b) => b.kind === 'opening' && b.status === 'open') ? <Button size="sm" variant="ghost" onClick={() => setOpen('old')}>{t('Add old balance')}</Button> : undefined}>
             <DataTable rows={s.bills} rowKey={(b) => b.id} empty={t('No bills yet.')} columns={[

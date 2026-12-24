@@ -48,7 +48,7 @@ export default function NewPurchaseOrder() {
     <form onSubmit={save}>
       <PageHeader title={title} note={t('Tell the supplier exactly what you want and at what price.')} actions={<Link className="btn ghost" href="/app/purchases?tab=orders">{t('Go back')}</Link>} />
       <Message kind="error">{err}</Message>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card title={t('Items')} actions={low.length > 0 ? <Button size="sm" variant="outline" onClick={() => setLines([...lines.filter((l) => l.description && !low.some((x) => x.packageId === l.packageId)), ...low])}>{t('Add what is running low ({n})', { n: low.length })}</Button> : undefined}>
           <BillLines lines={lines} rates={rates} products={o.products} onChange={setLines} />
           <BillTotals b={sums} />
