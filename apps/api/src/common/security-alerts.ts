@@ -50,6 +50,7 @@ const ORG_ADMINS: Record<string, string> = {
   'webhook.created': 'A new outgoing webhook was added',
   'webhook.secret_rotated': 'A webhook secret was changed',
   'mcp.settings_changed': 'AI assistant access (MCP) settings were changed',
+  'platform.org_signed_out': 'UBOS signed out everyone in your organization for safety. Please sign in again',
   'user.exported': 'The user list was exported',
   'privacy.data_exported': 'A customer data export was made',
   'session.revoked_token_reuse': 'A copied sign-in of {user} was used and has been blocked',

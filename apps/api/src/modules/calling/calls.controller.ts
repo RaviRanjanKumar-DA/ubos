@@ -11,8 +11,8 @@ import { scopeFilter } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { live } from '../../common/live';
 import { notify } from '../../common/notify';
-import { randomCode, sha256 } from '../../auth/crypto';
-import { endPhoneSessions } from '../../auth/sessions';
+import { keyedHash, randomCode } from '../../auth/crypto';
+import { endDevices } from '../../auth/sessions';
 import { readConfig } from '../integration-runtime';
 import { attachToLead } from './call-pipeline';
 import { CALL_PROVIDERS, CallingService } from './calling.service';
@@ -61,7 +61,7 @@ export class CallsController {
       const canListen = !!a.permissions['crm.call.recording'];
       return rows.map((r) => ({
         id: r.id, channel: r.channel, provider: r.provider, direction: r.direction, phone: contact(fa, 'mobile', r.phone), startedAt: r.startedAt, ringSec: r.ringSec, talkSec: r.talkSec,
-        answered: r.answered, disposition: r.disposition, dispositionLabel: opts.find((o) => o.workspaceId === r.workspaceId && o.value === r.disposition)?.label ?? r.disposition,
+        answered: r.answered, withSupport: !!r.ticketId || r.support === true, disposition: r.disposition, dispositionLabel: opts.find((o) => o.workspaceId === r.workspaceId && o.value === r.disposition)?.label ?? r.disposition,
         remark: r.remark, leadId: r.leadId, customerName: leadRows.find((l) => l.id === r.leadId)?.customer.name ?? null, userId: r.userId,
         userName: users.find((u) => u.id === r.userId)?.name ?? null, isVoicemail: r.isVoicemail, voicemailDroppedAt: r.voicemailDroppedAt, hasTranscript: !!r.transcript, aiSummary: r.aiSummary, aiSentiment: r.aiSentiment, aiNextSteps: r.aiNextSteps, recording: r.recordingStatus, canListen: canListen && ['ready', 'link'].includes(r.recordingStatus), canComment: canListen, comments: notes.find((n) => n.callId === r.id)?._count ?? 0,
       }));
@@ -237,7 +237,7 @@ export class CallsController {
     return this.db.tenant(async (tx) => {
       await tx.pairingCode.updateMany({ where: { userId: auth().userId, usedAt: null }, data: { usedAt: new Date() } });
       const expiresAt = new Date(Date.now() + 10 * 60_000);
-      await tx.pairingCode.create({ data: { tenantId: tenantId(), userId: auth().userId, codeHash: sha256(`${tenantId()}:${code}`), expiresAt } });
+      await tx.pairingCode.create({ data: { tenantId: tenantId(), userId: auth().userId, codeHash: keyedHash(`pair:${tenantId()}:${code}`), expiresAt } });
       return { code, expiresAt, org: ctx().tenant!.slug };
     });
   }
@@ -256,8 +256,8 @@ export class CallsController {
       const d = await tx.device.findUnique({ where: { id } });
       if (!d) throw new NotFoundException({ code: 'DEVICE_NOT_FOUND', message: 'Phone not found' });
       if (d.userId !== auth().userId && !auth().permissions['org.user.manage']) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'You can unpair only your own phone' });
-      if (!d.revokedAt) await tx.device.update({ where: { id }, data: { revokedAt: new Date(), revokedById: auth().userId } });
-      await endPhoneSessions(tx, [id]);
+      await endDevices(tx, { id });
+      if (!d.revokedAt) await tx.device.update({ where: { id }, data: { revokedById: auth().userId } });
       await this.db.audit(tx, { entity: 'device', entityId: id, action: 'device.revoked', oldValue: { name: d.name, userId: d.userId } });
       return { ok: true };
     });

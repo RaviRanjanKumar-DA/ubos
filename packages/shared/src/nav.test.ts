@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isNavLink, NAV, navClosed, navFor, navPageOf } from './nav';
+import { LICENCE_MODULES, moduleEntitlements } from './licence-modules';
+import { isNavLink, modulePages, NAV, navClosed, navFor, navPageOf, navSections } from './nav';
 
 const hrefs = (groups: ReturnType<typeof navFor>) => groups.flatMap((g) => g.items.filter(isNavLink).map((i) => i.href));
 
@@ -26,6 +27,35 @@ describe('the menu a person sees', () => {
   it('lists every page once', () => {
     const all = NAV.flatMap((g) => g.items.filter(isNavLink).map((i) => i.href));
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('keeps the menu in modules and sections', () => {
+    expect(new Set(NAV.map((g) => g.id)).size).toBe(NAV.length);
+    for (const g of NAV.slice(1)) {
+      expect(g.title && g.icon, g.id).toBeTruthy();
+      const parts = navSections(g.items);
+      // In a module with sections, every page is in one.
+      if (parts.length > 1) for (const p of parts) expect(p.title, g.id).toBeTruthy();
+      // The menu order is the section order: no section is split in two.
+      expect(parts.flatMap((p) => p.items), g.id).toEqual(g.items);
+      // A long module needs sections.
+      if (g.items.length > 5) expect(parts.length, g.id).toBeGreaterThan(1);
+    }
+  });
+
+  it('gives every licence module its own pages for the owner to see', () => {
+    const on = (keys: string[], off: string[] = []) => moduleEntitlements(keys, off).filter((e) => e.enabled).map((e) => e.featureKey);
+    const all = on(LICENCE_MODULES.map((m) => m.key));
+    for (const m of LICENCE_MODULES) expect(modulePages(m.key, all).length, m.key).toBeGreaterThan(0);
+    const pages = (key: string, features: string[]) => modulePages(key, features).map((i) => i.href);
+    expect(pages('finance', on(['finance']))).toContain('/app/inventory');
+    expect(pages('finance', on(['finance'], ['module.inventory']))).not.toContain('/app/inventory');
+    expect(pages('sales', on(['sales'], ['svc.orders']))).not.toContain('/app/orders');
+    // Support calls need both the help desk and calling.
+    expect(pages('support', on(['support', 'followups']))).toContain('/app/support-calls');
+    expect(pages('support', on(['support']))).not.toContain('/app/support-calls');
+    expect(pages('hr', on(['sales']))).toEqual([]);
+    expect(pages('unknown', all)).toEqual([]);
   });
 
   it('finds the page a link belongs to, the closest one first', () => {

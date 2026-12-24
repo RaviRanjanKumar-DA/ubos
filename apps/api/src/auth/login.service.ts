@@ -63,11 +63,22 @@ export class TenantLoginService {
     }
   }
 
+  /**
+   * Takes the person's row for the rest of the transaction and reads the lock again. Sign-ins of one person are decided
+   * one after the other from here on, so a burst of parallel guesses gets no more tries than the lock allows.
+   */
+  async holdUser(tx: Tx, user: TenantUser): Promise<TenantUser> {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE`;
+    const fresh = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+    this.assertNotLocked(fresh);
+    return fresh;
+  }
+
   /** Records a failed attempt (may lock the account), then rejects with `error` after the transaction commits. */
   async registerFailure(
     tx: Tx, user: TenantUser, settings: { maxFailedLogins: number; lockMinutes: number }, req: Request, method: LoginMethod, error: unknown,
   ): Promise<never> {
-    const failed = user.failedLogins + 1;
+    const failed = (await this.holdUser(tx, user)).failedLogins + 1;
     const lock = failed >= settings.maxFailedLogins;
     await tx.user.update({
       where: { id: user.id },
@@ -80,7 +91,10 @@ export class TenantLoginService {
     throw new CommitThenThrow(error);
   }
 
-  /** Checks every sign-in must pass once the person is identified: active, allowed network; clears failed attempts. */
+  /**
+   * Checks every sign-in must pass once the person is identified: active, allowed network. Failed attempts are cleared
+   * only when the whole sign-in is done (`cleared`): a correct password alone must not give fresh tries at the 2FA code.
+   */
   async precheck(tx: Tx, user: TenantUser, method: LoginMethod, req: Request) {
     if (!user.isActive) throw new UnauthorizedException({ code: 'USER_INACTIVE', message: 'Your account is inactive' });
     const settings = await this.settings(tx, user.tenantId);
@@ -91,14 +105,18 @@ export class TenantLoginService {
       });
       throw new CommitThenThrow(new ForbiddenException({ code: 'IP_NOT_ALLOWED', message: 'Sign-in is not allowed from this network' }));
     }
-    if (user.failedLogins || user.lockedUntil) {
-      await tx.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
-    }
+  }
+
+  /** Every step passed: the count of failed attempts starts again. */
+  async cleared(tx: Tx, user: TenantUser) {
+    const held = await this.holdUser(tx, user);
+    if (held.failedLogins || held.lockedUntil) await tx.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
   }
 
   /** Primary factor passed. Applies IP rules, then either asks for the 2FA code or opens a session. */
   async complete(tx: Tx, user: TenantUser, method: LoginMethod, req: Request, res: Response): Promise<LoginResult> {
     await this.precheck(tx, user, method, req);
+    await this.holdUser(tx, user);
     if (user.totpEnabled) return { mfaRequired: true, mfaToken: await this.mfaToken(user, method) };
     return this.finish(tx, user, method, req, res);
   }
@@ -109,6 +127,7 @@ export class TenantLoginService {
   }
 
   async finish(tx: Tx, user: TenantUser, method: LoginMethod, req: Request, res: Response): Promise<LoginResult> {
+    await this.cleared(tx, user);
     const { accessToken, newDevice, device } = await this.sessions.issue(tx, 'tenant', { userId: user.id, tenantId: user.tenantId }, req, res);
     await appendAudit(tx, {
       tenantId: user.tenantId, actorType: 'tenant_user', actorId: user.id, ip: normalizeIp(req.ip),
