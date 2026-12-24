@@ -1,3 +1,4 @@
+import { MEMBERSHIP_LIVE } from '@ubos/shared';
 import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { z } from 'zod';
 import { decrypt } from '../auth/crypto';
@@ -90,6 +91,7 @@ export class PrivacyController {
       ]);
       const affiliate = await tx.partner.findMany({ where: { customerId: c.id }, select: { code: true, name: true, email: true, mobile: true, status: true, createdAt: true } });
       const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
+      const memberships = (await tx.membership.findMany({ where: { customerId: c.id }, select: { plan: { select: { name: true } }, status: true, pricePaise: true, every: true, consentAt: true, startedAt: true, endedAt: true, charges: { select: { amountPaise: true, paidAt: true, paymentId: true } } } })).map(({ plan, ...m }) => ({ plan: plan.name, ...m }));
       const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: 'answered' }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
       const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: 'asc' }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
       const s = await privacySettings(tx);
@@ -99,7 +101,7 @@ export class PrivacyController {
         customer: { code: c.code, name: c.name, mobile: c.mobile, alternateMobiles: c.alternateMobiles, email: c.email, alternateEmails: c.alternateEmails, city: c.city, gstin: c.gstin, billingAddress: c.billingAddress, pan: c.panEncrypted ? decrypt(c.panEncrypted) : null, customFields: c.customFields, createdAt: c.createdAt },
         leads: leads.map((l) => ({ createdAt: l.createdAt, source: l.source, customFields: l.customFields, activities: l.activities, followUps: l.followUps })),
         conversations: convs.map((cv) => ({ channel: cv.channel, startedAt: cv.createdAt, messages: messages.filter((m) => m.conversationId === cv.id).map(({ conversationId, ...m }) => m) })),
-        calls, invoices, payments, tickets, bookings, packages, access, consents, affiliate, certificates, surveyAnswers,
+        calls, invoices, payments, tickets, bookings, packages, access, consents, affiliate, certificates, memberships, surveyAnswers,
       }, null, 2);
     });
   }
@@ -147,6 +149,8 @@ export class PrivacyController {
       const c = await this.customer(tx, id);
       if (c.erasedAt) throw new ConflictException({ code: 'ALREADY_ERASED', message: 'This customer\'s data was already erased' });
       if (input.confirmCode.toUpperCase() !== c.code.toUpperCase()) throw new BadRequestException({ code: 'CONFIRM_CODE', message: `Type the customer code ${c.code} to confirm` });
+      // Nobody could stop the payments of someone we no longer know.
+      if (await tx.membership.count({ where: { customerId: c.id, status: { in: ['created', ...MEMBERSHIP_LIVE] } } })) throw new ConflictException({ code: 'HAS_MEMBERSHIP', message: 'Cancel this customer\'s membership first, so that no more money is taken' });
       const leadIds = (await tx.lead.findMany({ where: { customerId: c.id }, select: { id: true } })).map((l) => l.id);
       const convIds = (await tx.conversation.findMany({ where: { customerId: c.id }, select: { id: true } })).map((x) => x.id);
       const ticketIds = (await tx.ticket.findMany({ where: { customerId: c.id }, select: { id: true } })).map((x) => x.id);

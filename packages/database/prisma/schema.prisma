@@ -706,6 +706,7 @@ model Package {
   trackStock      Boolean           @default(false) // stock is counted per location (6.11)
   reorderLevel    Int? // alert when what can be promised falls to this
   priceItems      PriceListItem[]
+  memberPlans     MembershipPlan[]
 }
 
 // A price list of a business line (e.g. "Standard", "Festive offer"); prices fall back to the product MRP.
@@ -5413,4 +5414,93 @@ model BusinessFiling {
   createdAt DateTime @default(now())
 
   @@unique([tenantId, key])
+}
+
+/// A price that is collected by itself every week, month or year (8.14).
+model MembershipPlan {
+  id             String       @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  packageId      String
+  package        Package      @relation(fields: [packageId], references: [id])
+  name           String
+  slug           String
+  description    String?
+  pricePaise     Int // what the customer pays each time, GST included, whole rupees
+  every          String       @default("monthly") // weekly | monthly | quarterly | half_yearly | yearly
+  cycles         Int? // number of payments; empty = until cancelled
+  trialDays      Int          @default(0)
+  graceDays      Int          @default(3) // access stays open this long after the paid period
+  isOpen         Boolean      @default(false) // the public join page takes new members
+  providerPlanId String? // made at Razorpay with the first member; a new one after a price change
+  providerKeyId  String? // the Razorpay account it was made in
+  isArchived     Boolean      @default(false)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  members        Membership[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, workspaceId])
+}
+
+/// One customer on a plan. The price is the one agreed when joining.
+model Membership {
+  id           String             @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  planId       String
+  plan         MembershipPlan     @relation(fields: [planId], references: [id])
+  customerId   String
+  leadId       String
+  pricePaise   Int
+  every        String
+  cycles       Int?
+  trialDays    Int                @default(0)
+  graceDays    Int                @default(3)
+  status       String             @default("new")
+  provider     String             @default("razorpay")
+  providerId   String?
+  url          String?
+  source       String             @default("staff") // staff | page
+  consentAt    DateTime?
+  startedAt    DateTime?
+  paidUntil    DateTime?
+  nextChargeAt DateTime?
+  paidCount    Int                @default(0)
+  failedAt     DateTime?
+  endedAt      DateTime?
+  endedBy      String? // customer | staff | gateway
+  endReason    String?
+  accessId     String?
+  lastEventAt  DateTime?
+  checkedAt    DateTime?
+  createdById  String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  charges      MembershipCharge[]
+
+  @@unique([tenantId, provider, providerId])
+  @@index([tenantId, workspaceId, status])
+  @@index([tenantId, customerId])
+  @@index([tenantId, planId])
+}
+
+/// One payment that was collected. Kept even when its bill could not be made.
+model MembershipCharge {
+  id           String     @id @default(uuid())
+  tenantId     String
+  membershipId String
+  membership   Membership @relation(fields: [membershipId], references: [id])
+  paymentId    String
+  amountPaise  Int
+  periodStart  DateTime
+  periodEnd    DateTime
+  paidAt       DateTime
+  invoiceId    String?
+  problem      String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([tenantId, paymentId])
+  @@index([tenantId, membershipId])
 }

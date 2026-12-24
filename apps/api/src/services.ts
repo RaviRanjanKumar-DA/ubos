@@ -18,6 +18,7 @@ import { ChatbotService } from './modules/chatbot/chatbot.service';
 import { CalendarService } from './modules/connected/calendar.service';
 import { MailService } from './modules/connected/mail.service';
 import { CustomService } from './modules/custom/custom.service';
+import { MembershipRunner } from './modules/memberships/membership-core';
 import { EventReminders } from './modules/events/events.controller';
 import { AccountingService } from './modules/finance/accounting/accounting.service';
 import { CollectionsReminders } from './modules/finance/collections';
@@ -49,7 +50,7 @@ export function registerServices(c: Container): void {
   c.provide(IntakeService, (get) => new IntakeService(get(DbService)));
   c.provide(WebhookDispatcher, (get) => new WebhookDispatcher(get(DbService)));
   c.provide(SandboxSweeper, (get) => new SandboxSweeper(get(DbService)));
-  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders)));
+  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders), get(MembershipRunner)));
   c.provide(BillingLifecycle, (get) => new BillingLifecycle(get(DbService), get(Mailer)));
   c.provide(PlatformGuard, (get) => new PlatformGuard(get(SessionService), get(DbService)));
   c.provide(UpdateChecker, () => new UpdateChecker());
@@ -71,6 +72,7 @@ export function registerServices(c: Container): void {
   c.provide(CollectionsReminders, (get) => new CollectionsReminders(get(DbService), get(Mailer)));
   c.provide(RazorpayWebhooks, (get) => new RazorpayWebhooks(get(DbService), get(Mailer)));
   c.provide(HrReminders, (get) => new HrReminders(get(DbService)));
+  c.provide(MembershipRunner, (get) => new MembershipRunner(get(DbService), get(Mailer)));
   c.provide(BusinessReminders, (get) => new BusinessReminders(get(DbService)));
   c.provide(CampaignSender, (get) => new CampaignSender(get(DbService), get(Mailer)));
   c.provide(MessagingService, (get) => new MessagingService(get(DbService), get(Mailer)));
