@@ -9542,6 +9542,80 @@ var require_business_setup = __commonJS({
   }
 });
 
+// packages/shared/dist/setup-partners.js
+var require_setup_partners = __commonJS({
+  "packages/shared/dist/setup-partners.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.customerMayCancel = exports2.serviceOpen = exports2.partnerMoves = exports2.SERVICE_TONE = exports2.SERVICE_STATUS = exports2.SERVICE_KEYS = exports2.SETUP_PARTNER = exports2.partnerShownBefore = exports2.mayPayCommission = exports2.SETUP_PARTNER_KINDS = void 0;
+    exports2.partnerSeesDetails = partnerSeesDetails;
+    exports2.serviceAmounts = serviceAmounts;
+    exports2.SETUP_PARTNER_KINDS = {
+      firm: "Registration company",
+      ca: "Chartered Accountant (CA)",
+      cs: "Company Secretary (CS)",
+      cma: "Cost Accountant (CMA)"
+    };
+    var mayPayCommission = (kind) => kind === "firm";
+    exports2.mayPayCommission = mayPayCommission;
+    var partnerShownBefore = (kind, name) => kind === "firm" ? name : null;
+    exports2.partnerShownBefore = partnerShownBefore;
+    exports2.SETUP_PARTNER = { codeMinutes: 10, maxAttempts: 5, sessionDays: 14, maxCommissionPct: 50, papersDaysAfterDone: 30 };
+    exports2.SERVICE_KEYS = {
+      incorporation: "Company or LLP incorporation",
+      llp_agreement: "LLP agreement",
+      partnership_deed: "Partnership deed",
+      pan: "PAN",
+      gst: "GST registration",
+      tan: "TAN",
+      shop_act: "Shops and Establishments registration",
+      trade_licence: "Trade licence",
+      fssai: "FSSAI (food)",
+      iec: "Import Export Code",
+      epf: "Provident Fund (EPFO)",
+      esi: "ESI",
+      professional_tax: "Professional tax",
+      trademark: "Trademark",
+      startup_india: "Startup India",
+      commencement: "Declaration of commencement (INC-20A)",
+      first_auditor: "First auditor form",
+      other: "Other work (returns, filings)"
+    };
+    exports2.SERVICE_STATUS = {
+      awaiting_payment: "Waiting for your payment",
+      new: "Sent to the partner",
+      working: "Work is going on",
+      needs_papers: "Partner needs something from you",
+      done: "Done",
+      declined: "Partner could not take it",
+      cancelled: "Cancelled"
+    };
+    exports2.SERVICE_TONE = { awaiting_payment: "warn", new: "grey", working: "grey", needs_papers: "warn", done: "ok", declined: "bad", cancelled: "grey" };
+    var PARTNER_MOVES = { new: ["working", "declined"], working: ["needs_papers", "done"], needs_papers: ["working", "done"] };
+    var partnerMoves = (from) => PARTNER_MOVES[from] ?? [];
+    exports2.partnerMoves = partnerMoves;
+    var serviceOpen = (s) => s === "new" || s === "working" || s === "needs_papers";
+    exports2.serviceOpen = serviceOpen;
+    var customerMayCancel = (s) => s === "awaiting_payment" || s === "new";
+    exports2.customerMayCancel = customerMayCancel;
+    function partnerSeesDetails(status, doneAt, now = /* @__PURE__ */ new Date()) {
+      if (status === "working" || status === "needs_papers")
+        return true;
+      return status === "done" && !!doneAt && now.getTime() - doneAt.getTime() < exports2.SETUP_PARTNER.papersDaysAfterDone * 864e5;
+    }
+    function serviceAmounts(o, gstPct) {
+      const gstPaise = Math.round(o.chargePaise * gstPct / 100);
+      return {
+        feePaise: o.feePaise,
+        chargePaise: o.chargePaise,
+        gstPaise,
+        payUbosPaise: o.chargePaise + gstPaise,
+        commissionPaise: (0, exports2.mayPayCommission)(o.kind) ? Math.round(o.feePaise * o.commissionPct / 100) : 0
+      };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -9634,6 +9708,7 @@ var require_dist = __commonJS({
     __exportStar(require_nav(), exports2);
     __exportStar(require_surveys(), exports2);
     __exportStar(require_business_setup(), exports2);
+    __exportStar(require_setup_partners(), exports2);
   }
 });
 

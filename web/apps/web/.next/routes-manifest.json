@@ -1366,6 +1366,12 @@
       "namedRegex": "^/robots\\.txt(?:/)?$"
     },
     {
+      "page": "/service-partner",
+      "regex": "^/service\\-partner(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/service\\-partner(?:/)?$"
+    },
+    {
       "page": "/signup",
       "regex": "^/signup(?:/)?$",
       "routeKeys": {},

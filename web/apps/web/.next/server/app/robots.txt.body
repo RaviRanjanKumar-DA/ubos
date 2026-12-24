@@ -9,6 +9,7 @@ Disallow: /portal/
 Disallow: /sign/
 Disallow: /certificate/
 Disallow: /survey/
+Disallow: /service-partner
 Disallow: /chat/
 Disallow: /b/*/cancel/
 Disallow: /e/*/t/

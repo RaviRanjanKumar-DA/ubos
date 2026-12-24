@@ -9978,6 +9978,80 @@ var require_business_setup = __commonJS({
   }
 });
 
+// packages/shared/dist/setup-partners.js
+var require_setup_partners = __commonJS({
+  "packages/shared/dist/setup-partners.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.customerMayCancel = exports2.serviceOpen = exports2.partnerMoves = exports2.SERVICE_TONE = exports2.SERVICE_STATUS = exports2.SERVICE_KEYS = exports2.SETUP_PARTNER = exports2.partnerShownBefore = exports2.mayPayCommission = exports2.SETUP_PARTNER_KINDS = void 0;
+    exports2.partnerSeesDetails = partnerSeesDetails;
+    exports2.serviceAmounts = serviceAmounts;
+    exports2.SETUP_PARTNER_KINDS = {
+      firm: "Registration company",
+      ca: "Chartered Accountant (CA)",
+      cs: "Company Secretary (CS)",
+      cma: "Cost Accountant (CMA)"
+    };
+    var mayPayCommission = (kind) => kind === "firm";
+    exports2.mayPayCommission = mayPayCommission;
+    var partnerShownBefore = (kind, name) => kind === "firm" ? name : null;
+    exports2.partnerShownBefore = partnerShownBefore;
+    exports2.SETUP_PARTNER = { codeMinutes: 10, maxAttempts: 5, sessionDays: 14, maxCommissionPct: 50, papersDaysAfterDone: 30 };
+    exports2.SERVICE_KEYS = {
+      incorporation: "Company or LLP incorporation",
+      llp_agreement: "LLP agreement",
+      partnership_deed: "Partnership deed",
+      pan: "PAN",
+      gst: "GST registration",
+      tan: "TAN",
+      shop_act: "Shops and Establishments registration",
+      trade_licence: "Trade licence",
+      fssai: "FSSAI (food)",
+      iec: "Import Export Code",
+      epf: "Provident Fund (EPFO)",
+      esi: "ESI",
+      professional_tax: "Professional tax",
+      trademark: "Trademark",
+      startup_india: "Startup India",
+      commencement: "Declaration of commencement (INC-20A)",
+      first_auditor: "First auditor form",
+      other: "Other work (returns, filings)"
+    };
+    exports2.SERVICE_STATUS = {
+      awaiting_payment: "Waiting for your payment",
+      new: "Sent to the partner",
+      working: "Work is going on",
+      needs_papers: "Partner needs something from you",
+      done: "Done",
+      declined: "Partner could not take it",
+      cancelled: "Cancelled"
+    };
+    exports2.SERVICE_TONE = { awaiting_payment: "warn", new: "grey", working: "grey", needs_papers: "warn", done: "ok", declined: "bad", cancelled: "grey" };
+    var PARTNER_MOVES = { new: ["working", "declined"], working: ["needs_papers", "done"], needs_papers: ["working", "done"] };
+    var partnerMoves = (from) => PARTNER_MOVES[from] ?? [];
+    exports2.partnerMoves = partnerMoves;
+    var serviceOpen = (s) => s === "new" || s === "working" || s === "needs_papers";
+    exports2.serviceOpen = serviceOpen;
+    var customerMayCancel = (s) => s === "awaiting_payment" || s === "new";
+    exports2.customerMayCancel = customerMayCancel;
+    function partnerSeesDetails(status, doneAt, now = /* @__PURE__ */ new Date()) {
+      if (status === "working" || status === "needs_papers")
+        return true;
+      return status === "done" && !!doneAt && now.getTime() - doneAt.getTime() < exports2.SETUP_PARTNER.papersDaysAfterDone * 864e5;
+    }
+    function serviceAmounts(o, gstPct) {
+      const gstPaise = Math.round(o.chargePaise * gstPct / 100);
+      return {
+        feePaise: o.feePaise,
+        chargePaise: o.chargePaise,
+        gstPaise,
+        payUbosPaise: o.chargePaise + gstPaise,
+        commissionPaise: (0, exports2.mayPayCommission)(o.kind) ? Math.round(o.feePaise * o.commissionPct / 100) : 0
+      };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -10070,6 +10144,7 @@ var require_dist = __commonJS({
     __exportStar(require_nav(), exports2);
     __exportStar(require_surveys(), exports2);
     __exportStar(require_business_setup(), exports2);
+    __exportStar(require_setup_partners(), exports2);
   }
 });
 
@@ -135932,6 +136007,8 @@ var require_billing_orders = __commonJS({
       if (o.offerId)
         await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
       await tx.tenantOrder.update({ where: { id: orderId }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
+      if (o.purpose === "service")
+        await tx.serviceRequest.updateMany({ where: { orderId, status: "awaiting_payment" }, data: { status: "new" } });
       await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: "order", entityId: orderId, action: "platform.order_paid", newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
       await (0, database_12.appendAudit)(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: "order", entityId: orderId, action: "billing.order_paid", newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
       const admins = await billingAdmins(tx, o.tenantId);
@@ -137086,6 +137163,7 @@ var require_billing_controller = __commonJS({
           if (o.status !== "pending")
             throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "Only pending orders can be cancelled" });
           await tx.tenantOrder.update({ where: { id }, data: { status: "cancelled" } });
+          await tx.serviceRequest.updateMany({ where: { orderId: id, status: "awaiting_payment" }, data: { status: "cancelled", closedAt: /* @__PURE__ */ new Date() } });
           await this.db.audit(tx, { entity: "order", entityId: id, action: "billing.order_cancelled", oldValue: { status: "pending" }, newValue: { status: "cancelled" } });
           return { ok: true };
         });
@@ -160862,6 +160940,95 @@ var require_messaging_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/business/service-core.js
+var require_service_core = __commonJS({
+  "apps/api/dist/modules/business/service-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.partnerLink = exports2.ORDERS_LINK = void 0;
+    exports2.thread = thread;
+    exports2.paperFile = paperFile;
+    exports2.tellCustomer = tellCustomer;
+    exports2.tellSetupPartners = tellSetupPartners;
+    exports2.mailPartner = mailPartner;
+    exports2.markStep = markStep;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var providers_1 = require_providers();
+    var holders_1 = require_holders();
+    exports2.ORDERS_LINK = "/app/business-setup?tab=orders";
+    var partnerLink = (id) => `${(0, providers_1.webBase)()}/service-partner?order=${id}`;
+    exports2.partnerLink = partnerLink;
+    async function thread(tx, requestId) {
+      const [messages, papers] = await Promise.all([
+        tx.serviceMessage.findMany({ where: { requestId }, orderBy: { createdAt: "asc" }, take: 500, select: { id: true, by: true, author: true, body: true, createdAt: true } }),
+        tx.servicePaper.findMany({ where: { requestId }, orderBy: { createdAt: "asc" }, take: 200 })
+      ]);
+      const ids = papers.map((p) => p.documentId).filter((x) => !!x);
+      const docs = new Map((ids.length ? await tx.businessDocument.findMany({ where: { id: { in: ids } }, select: { id: true, fileName: true } }) : []).map((d) => [d.id, d]));
+      return {
+        messages,
+        papers: papers.filter((p) => !p.documentId || docs.has(p.documentId)).map((p) => ({ id: p.id, by: p.by, title: p.title, fileName: p.documentId ? docs.get(p.documentId).fileName : p.fileName, saved: !!p.savedAt, createdAt: p.createdAt }))
+      };
+    }
+    async function paperFile(tx, requestId, paperId) {
+      const p = await tx.servicePaper.findFirst({ where: { id: paperId, requestId } });
+      if (!p)
+        return null;
+      if (!p.documentId)
+        return { paper: p, file: { fileKey: p.fileKey, fileName: p.fileName, mimeType: p.mimeType } };
+      const d = await tx.businessDocument.findUnique({ where: { id: p.documentId } });
+      return d ? { paper: p, file: d } : null;
+    }
+    async function tellCustomer(tx, r, title, body) {
+      const people = new Set((0, holders_1.holdersOf)(await (0, holders_1.activePeople)(tx), ["business.manage"]).map((p) => p.id));
+      if (await tx.user.count({ where: { id: r.createdById, isActive: true } }))
+        people.add(r.createdById);
+      await (0, notify_1.notify)(tx, [...people], { type: "reminder", title, body, link: exports2.ORDERS_LINK });
+    }
+    async function tellSetupPartners(db, mailer, t) {
+      const rows = await db.tenant((tx) => tx.serviceRequest.findMany({ where: { status: "new", partnerToldAt: null }, take: 50 }));
+      for (const r of rows) {
+        const claimed = await db.tenant((tx) => tx.serviceRequest.updateMany({ where: { id: r.id, partnerToldAt: null }, data: { partnerToldAt: /* @__PURE__ */ new Date() } }));
+        if (!claimed.count)
+          continue;
+        const p = await db.platform.setupPartner.findUnique({ where: { id: r.partnerId } });
+        if (!p || p.status !== "active")
+          continue;
+        await mailer.send(p.email, `New work ${r.number}: ${r.title}`, `Hello ${p.contactName || p.name},
+
+${t.name} has asked for: ${r.title}.
+
+Please accept it or say no here:
+${(0, exports2.partnerLink)(r.id)}
+
+Their papers and contact details open when you accept.`).catch(() => db.tenant((tx) => tx.serviceRequest.updateMany({ where: { id: r.id }, data: { partnerToldAt: null } })));
+      }
+    }
+    async function mailPartner(db, mailer, r, orgName, news) {
+      if (!(0, shared_1.serviceOpen)(r.status) || !r.partnerToldAt)
+        return;
+      const p = await db.platform.setupPartner.findUnique({ where: { id: r.partnerId } });
+      if (p?.status === "active")
+        await mailer.send(p.email, `${r.number}: ${news}`, `Hello ${p.contactName || p.name},
+
+${orgName}: ${news}.
+
+Open the work:
+${(0, exports2.partnerLink)(r.id)}`).catch(() => void 0);
+    }
+    async function markStep(tx, stepKey, state, userId) {
+      if (stepKey === "other")
+        return;
+      const now = await tx.businessStepState.findUnique({ where: { tenantId_key: { tenantId: (0, context_1.tenantId)(), key: stepKey } } });
+      if (now?.state === "done" || now?.state === state)
+        return;
+      await tx.businessStepState.upsert({ where: { tenantId_key: { tenantId: (0, context_1.tenantId)(), key: stepKey } }, update: { state, updatedById: userId }, create: { tenantId: (0, context_1.tenantId)(), key: stepKey, state, updatedById: userId } });
+    }
+  }
+});
+
 // apps/api/dist/common/support-clock.js
 var require_support_clock = __commonJS({
   "apps/api/dist/common/support-clock.js"(exports2) {
@@ -161489,6 +161656,7 @@ var require_scheduler_service = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.SchedulerService = void 0;
     var field_controller_1 = require_field_controller();
+    var service_core_1 = require_service_core();
     var tickets_controller_1 = require_tickets_controller();
     var survey_sender_1 = require_survey_sender();
     var logger_12 = require_logger();
@@ -161589,6 +161757,7 @@ var require_scheduler_service = __commonJS({
               await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, survey_sender_1.sendDueSurveys)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.accounting.runDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
             });
@@ -167111,13 +167280,49 @@ var require_read_body = __commonJS({
   }
 });
 
+// apps/api/dist/modules/business/papers.js
+var require_papers = __commonJS({
+  "apps/api/dist/modules/business/papers.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.storePaper = storePaper;
+    exports2.sendPaper = sendPaper;
+    var node_crypto_1 = require("node:crypto");
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var context_1 = require_context();
+    var rate_limit_1 = require_rate_limit();
+    var read_body_1 = require_read_body();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var streamable_1 = require_streamable();
+    async function storePaper(req, fileName) {
+      (0, rate_limit_1.rateLimit)(`business-doc:${(0, context_1.tenantId)()}`, 30);
+      const data = await (0, read_body_1.readBody)(req, shared_1.EVIDENCE_MAX_BYTES);
+      if (!data.length)
+        throw new exceptions_12.BadRequestException({ code: "EMPTY_FILE", message: "The file is empty" });
+      const ext = (0, shared_1.evidenceType)(fileName, data.subarray(0, 512));
+      if (!ext)
+        throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, PNG, JPG, Word, Excel, CSV or text file (its contents must match its type)" });
+      const fileKey = `${(0, context_1.tenantId)()}/business/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+      await storage_1.storage.put(fileKey, data);
+      return { fileKey, fileName: `${(0, shared_1.safeFileName)(fileName).replace(/\.[A-Za-z0-9]{2,5}$/, "")}.${ext}`, mimeType: shared_1.EVIDENCE_TYPES[ext].mime, sizeBytes: data.length, sha256: (0, node_crypto_1.createHash)("sha256").update(data).digest("hex") };
+    }
+    async function sendPaper(res, f) {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      return new streamable_1.StreamableFile(await storage_1.storage.get(f.fileKey), { type: f.mimeType, disposition: `attachment; filename="${(0, shared_1.safeFileName)(f.fileName)}"` });
+    }
+  }
+});
+
 // apps/api/dist/modules/business/business.controller.js
 var require_business_controller = __commonJS({
   "apps/api/dist/modules/business/business.controller.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.BusinessRoutes = exports2.BusinessController = exports2.BusinessReminders = void 0;
-    var node_crypto_1 = require("node:crypto");
     var zod_1 = require_zod();
     var shared_1 = require_dist();
     var crypto_12 = require_crypto();
@@ -167126,13 +167331,11 @@ var require_business_controller = __commonJS({
     var errors_12 = require_errors4();
     var ist_1 = require_ist();
     var notify_1 = require_notify();
-    var rate_limit_1 = require_rate_limit();
-    var read_body_1 = require_read_body();
     var storage_1 = require_storage();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
-    var streamable_1 = require_streamable();
     var holders_1 = require_holders();
+    var papers_1 = require_papers();
     var VIEW = "business.view";
     var MANAGE = "business.manage";
     var AHEAD_DAYS = 120;
@@ -167268,22 +167471,10 @@ var require_business_controller = __commonJS({
           return rows.map((d) => ({ ...d, daysLeft: d.expiresOn ? (0, shared_1.dayGap)(now, d.expiresOn) : null }));
         });
       }
-      async store(req, fileName) {
-        (0, rate_limit_1.rateLimit)(`business-doc:${(0, context_1.tenantId)()}`, 30);
-        const data = await (0, read_body_1.readBody)(req, shared_1.EVIDENCE_MAX_BYTES);
-        if (!data.length)
-          throw new exceptions_12.BadRequestException({ code: "EMPTY_FILE", message: "The file is empty" });
-        const ext = (0, shared_1.evidenceType)(fileName, data.subarray(0, 512));
-        if (!ext)
-          throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, PNG, JPG, Word, Excel, CSV or text file (its contents must match its type)" });
-        const fileKey = `${(0, context_1.tenantId)()}/business/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
-        await storage_1.storage.put(fileKey, data);
-        return { fileKey, fileName: `${(0, shared_1.safeFileName)(fileName).replace(/\.[A-Za-z0-9]{2,5}$/, "")}.${ext}`, mimeType: shared_1.EVIDENCE_TYPES[ext].mime, sizeBytes: data.length, sha256: (0, node_crypto_1.createHash)("sha256").update(data).digest("hex") };
-      }
       /** Raw file body; the type and title come in the address, the number never does (addresses end up in server logs). */
       async addDocument(q, req) {
         const input = (0, errors_12.parse)(Upload, q);
-        const file = await this.store(req, input.fileName);
+        const file = await (0, papers_1.storePaper)(req, input.fileName);
         try {
           return await this.db.tenant(async (tx) => {
             const d = await tx.businessDocument.create({ data: { ...file, tenantId: (0, context_1.tenantId)(), docType: input.docType, title: input.title, uploadedById: (0, context_1.auth)().userId } });
@@ -167316,7 +167507,7 @@ var require_business_controller = __commonJS({
       async replaceFile(id, q, req) {
         const { fileName } = (0, errors_12.parse)(zod_1.z.object({ fileName: zod_1.z.string().min(1).max(200) }), q);
         await this.db.tenant((tx) => this.doc(tx, id));
-        const file = await this.store(req, fileName);
+        const file = await (0, papers_1.storePaper)(req, fileName);
         let old;
         try {
           old = await this.db.tenant(async (tx) => {
@@ -167345,10 +167536,7 @@ var require_business_controller = __commonJS({
           await this.db.audit(tx, { entity: "business_document", entityId: id, action: "business.document_opened", newValue: { fileName: x.fileName } });
           return x;
         });
-        res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Cache-Control", "private, no-store");
-        res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
-        return new streamable_1.StreamableFile(await storage_1.storage.get(d.fileKey), { type: d.mimeType, disposition: `attachment; filename="${(0, shared_1.safeFileName)(d.fileName)}"` });
+        return (0, papers_1.sendPaper)(res, d);
       }
       async removeDocument(id) {
         const d = await this.db.tenant(async (tx) => {
@@ -167443,6 +167631,746 @@ var require_business_controller = __commonJS({
       r.delete("dates/:id", edit, (req) => c.removeOwn((0, router_12.param)(req, "id")));
       r.post("filings", { ...edit, status: 200 }, (req) => c.markFiled(req.body));
       r.post("filings/undo", { ...edit, status: 200 }, (req) => c.unmarkFiled(req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/business/services.controller.js
+var require_services_controller = __commonJS({
+  "apps/api/dist/modules/business/services.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ServicesRoutes = exports2.ServicesController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var checkout_1 = require_checkout2();
+    var gateways_1 = require_gateways();
+    var billing_controller_1 = require_billing_controller();
+    var service_core_1 = require_service_core();
+    var papers_1 = require_papers();
+    var Mobile = zod_1.z.string().trim().regex(/^\+?[0-9 ]{10,16}$/, "Enter a valid mobile number");
+    var Ids = zod_1.z.array(zod_1.z.string().uuid()).max(30);
+    var Order = zod_1.z.object({
+      offerId: zod_1.z.string().uuid(),
+      /** The prices the customer saw: an offer changed meanwhile is never ordered at another price. */
+      feePaise: zod_1.z.number().int(),
+      payUbosPaise: zod_1.z.number().int(),
+      contactName: zod_1.z.string().trim().min(2).max(120),
+      contactMobile: Mobile,
+      note: zod_1.z.string().trim().max(1e3).optional(),
+      documentIds: Ids.default([]),
+      agree: zod_1.z.literal(true, "Please agree to share these details with the partner")
+    }).strict();
+    var Say = zod_1.z.object({ body: zod_1.z.string().trim().min(1).max(2e3) }).strict();
+    var Share = zod_1.z.object({ documentIds: Ids.min(1) }).strict();
+    var Cancel = zod_1.z.object({ reason: zod_1.z.string().trim().max(300).optional() }).strict();
+    var MAX_OPEN = 20;
+    var ServicesController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      async liveOffers(where = {}) {
+        const rows = await this.db.platform.setupOffer.findMany({ where: { isActive: true, ...where }, orderBy: [{ stepKey: "asc" }, { feePaise: "asc" }], take: 200 });
+        const partners = new Map((await this.db.platform.setupPartner.findMany({ where: { id: { in: rows.map((o) => o.partnerId) }, status: "active" } })).map((p) => [p.id, p]));
+        return rows.flatMap((o) => {
+          const p = partners.get(o.partnerId);
+          return p ? [{ o, p, money: (0, shared_1.serviceAmounts)({ ...o, kind: p.kind, commissionPct: p.commissionPct }, billing_controller_1.GST_PCT) }] : [];
+        });
+      }
+      async offers() {
+        const [live, gateway] = await Promise.all([this.liveOffers(), (0, gateways_1.activeGateway)(this.db.platform)]);
+        const offers = live.map(({ o, p, money }) => ({
+          id: o.id,
+          stepKey: o.stepKey,
+          title: o.title,
+          details: o.details,
+          papers: o.papers,
+          days: o.days,
+          partnerKind: p.kind,
+          partner: (0, shared_1.partnerShownBefore)(p.kind, p.name),
+          city: p.city,
+          feePaise: money.feePaise,
+          chargePaise: money.chargePaise,
+          gstPaise: money.gstPaise,
+          payUbosPaise: money.payUbosPaise
+        }));
+        return { onlinePay: !!gateway, offers };
+      }
+      async list() {
+        const rows = await this.db.tenant((tx) => tx.serviceRequest.findMany({ orderBy: { createdAt: "desc" }, take: 200 }));
+        return rows.map((r) => this.view(r));
+      }
+      view(r) {
+        return {
+          id: r.id,
+          number: r.number,
+          stepKey: r.stepKey,
+          title: r.title,
+          status: r.status,
+          partner: r.partnerName,
+          partnerKind: r.partnerKind,
+          feePaise: r.feePaise,
+          payUbosPaise: r.chargePaise + r.gstPaise,
+          createdAt: r.createdAt,
+          doneAt: r.doneAt,
+          reference: r.reference,
+          closedNote: r.closedNote,
+          feePaid: !!r.feePaidAt,
+          refunded: !!r.refundedAt,
+          orderId: r.orderId,
+          mayCancel: (0, shared_1.customerMayCancel)(r.status)
+        };
+      }
+      async row(tx, id) {
+        const r = await tx.serviceRequest.findUnique({ where: { id } });
+        if (!r)
+          throw new exceptions_12.NotFoundException({ code: "REQUEST_NOT_FOUND", message: "Order not found" });
+        return r;
+      }
+      async one(id) {
+        const out = await this.db.tenant(async (tx) => {
+          const r = await this.row(tx, id);
+          return { r, ...await (0, service_core_1.thread)(tx, id) };
+        });
+        const p = out.r.startedAt ? await this.db.platform.setupPartner.findUnique({ where: { id: out.r.partnerId } }) : null;
+        return {
+          ...this.view(out.r),
+          note: out.r.note,
+          messages: out.messages,
+          papers: out.papers,
+          partnerContact: p ? { name: p.name, person: p.contactName, email: p.email, mobile: p.mobile, city: p.city, membershipNo: p.membershipNo, payTo: p.payTo } : null
+        };
+      }
+      async share(tx, requestId, ids) {
+        const docs = await tx.businessDocument.findMany({ where: { id: { in: ids } }, select: { id: true, title: true } });
+        if (docs.length !== new Set(ids).size)
+          throw new exceptions_12.BadRequestException({ code: "DOCUMENT_NOT_FOUND", message: "One of the papers was not found" });
+        await tx.servicePaper.createMany({ data: docs.map((d) => ({ tenantId: (0, context_1.tenantId)(), requestId, by: "customer", title: d.title, documentId: d.id })), skipDuplicates: true });
+        return docs.map((d) => d.title);
+      }
+      async order(body) {
+        (0, rate_limit_1.rateLimit)(`service-order:${(0, context_1.tenantId)()}`, 10);
+        const input = (0, errors_12.parse)(Order, body);
+        const [hit] = await this.liveOffers({ id: input.offerId });
+        if (!hit)
+          throw new exceptions_12.NotFoundException({ code: "OFFER_NOT_FOUND", message: "This service is not available any more" });
+        const { o, p, money } = hit;
+        if (money.feePaise !== input.feePaise || money.payUbosPaise !== input.payUbosPaise)
+          throw new exceptions_12.ConflictException({ code: "PRICE_CHANGED", message: "The price has changed. Please check it again." });
+        return this.db.tenant(async (tx) => {
+          if (await tx.serviceRequest.count({ where: { status: { in: ["awaiting_payment", "new", "working", "needs_papers"] } } }) >= MAX_OPEN)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: `At most ${MAX_OPEN} orders can be open` });
+          const me = await tx.user.findUniqueOrThrow({ where: { id: (0, context_1.auth)().userId }, select: { email: true } });
+          const now = /* @__PURE__ */ new Date();
+          const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
+          const tail = () => (0, crypto_12.randomToken)(6).toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 6);
+          const bill = money.payUbosPaise > 0 ? await tx.tenantOrder.create({
+            data: {
+              tenantId: (0, context_1.tenantId)(),
+              number: `UB-${ym}-${tail()}`,
+              cycle: "one_time",
+              purpose: "service",
+              createdById: (0, context_1.auth)().userId,
+              items: [{ productCode: "partner_service", name: `Service charge: ${o.title}`, kind: "service", planCode: null, quantity: 1, unitPaise: money.chargePaise, amountPaise: money.chargePaise }],
+              subtotalPaise: money.chargePaise,
+              gstPaise: money.gstPaise,
+              totalPaise: money.payUbosPaise
+            }
+          }) : null;
+          const r = await tx.serviceRequest.create({
+            data: {
+              tenantId: (0, context_1.tenantId)(),
+              number: `SR-${ym}-${tail()}`,
+              offerId: o.id,
+              partnerId: p.id,
+              partnerKind: p.kind,
+              partnerName: p.name,
+              stepKey: o.stepKey,
+              title: o.title,
+              feePaise: money.feePaise,
+              chargePaise: money.chargePaise,
+              gstPaise: money.gstPaise,
+              commissionPaise: money.commissionPaise,
+              orderId: bill?.id ?? null,
+              status: bill ? "awaiting_payment" : "new",
+              contactName: input.contactName,
+              contactMobile: input.contactMobile,
+              contactEmail: me.email,
+              note: input.note || null,
+              createdById: (0, context_1.auth)().userId
+            }
+          });
+          const shared = input.documentIds.length ? await this.share(tx, r.id, input.documentIds) : [];
+          await this.db.audit(tx, { entity: "service_request", entityId: r.id, action: "business.service_ordered", newValue: { number: r.number, title: r.title, partner: r.partnerName, feePaise: r.feePaise, payUbosPaise: money.payUbosPaise, shared } });
+          return { id: r.id, number: r.number, status: r.status, payUbosPaise: money.payUbosPaise };
+        });
+      }
+      /** Opens the gateway's page for the service charge (no billing permission needed: it can only pay this order). */
+      async pay(id) {
+        const r = await this.db.tenant((tx) => this.row(tx, id));
+        if (r.status !== "awaiting_payment" || !r.orderId)
+          throw new exceptions_12.ConflictException({ code: "NOTHING_TO_PAY", message: "This order has nothing to pay to UBOS" });
+        const o = await this.db.platform.tenantOrder.findFirstOrThrow({ where: { id: r.orderId, tenantId: (0, context_1.tenantId)() } });
+        const link = await (0, checkout_1.openPayLink)(this.db.platform, o, { name: r.contactName, email: r.contactEmail, phone: r.contactMobile }, "/app/business-setup");
+        await this.db.tenant((tx) => this.db.audit(tx, { entity: "service_request", entityId: id, action: "business.service_pay_opened", newValue: { number: r.number, gateway: link.gateway } }));
+        return { url: link.url };
+      }
+      async cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Cancel, body ?? {});
+        const r = await this.db.tenant(async (tx) => {
+          const before = await this.row(tx, id);
+          const n = (0, shared_1.customerMayCancel)(before.status) ? await tx.serviceRequest.updateMany({ where: { id, status: before.status }, data: { status: "cancelled", closedAt: /* @__PURE__ */ new Date(), closedNote: reason || null } }) : { count: 0 };
+          if (!n.count)
+            throw new exceptions_12.ConflictException({ code: "CANNOT_CANCEL", message: "The partner has started. Write to the partner instead." });
+          if (before.orderId)
+            await tx.tenantOrder.updateMany({ where: { id: before.orderId, status: "pending" }, data: { status: "cancelled" } });
+          await this.db.audit(tx, { entity: "service_request", entityId: id, action: "business.service_cancelled", oldValue: { status: before.status }, newValue: { status: "cancelled", reason: reason || null } });
+          return before;
+        });
+        await (0, service_core_1.mailPartner)(this.db, this.mailer, r, (0, context_1.ctx)().tenant.name, "the customer cancelled this work");
+        return { ok: true };
+      }
+      async openRow(tx, id) {
+        const r = await this.row(tx, id);
+        if (!(0, shared_1.serviceOpen)(r.status) && r.status !== "awaiting_payment")
+          throw new exceptions_12.ConflictException({ code: "REQUEST_CLOSED", message: "This order is closed" });
+        return r;
+      }
+      async say(id, body) {
+        const input = (0, errors_12.parse)(Say, body);
+        (0, rate_limit_1.rateLimit)(`service-say:${(0, context_1.tenantId)()}`, 20);
+        const r = await this.db.tenant(async (tx) => {
+          const x = await this.openRow(tx, id);
+          await tx.serviceMessage.create({ data: { tenantId: (0, context_1.tenantId)(), requestId: id, by: "customer", author: (0, context_1.auth)().name, body: input.body } });
+          return x;
+        });
+        await (0, service_core_1.mailPartner)(this.db, this.mailer, r, (0, context_1.ctx)().tenant.name, "new message from the customer");
+        return { ok: true };
+      }
+      async sharePapers(id, body) {
+        const { documentIds } = (0, errors_12.parse)(Share, body);
+        const r = await this.db.tenant(async (tx) => {
+          const x = await this.openRow(tx, id);
+          const shared = await this.share(tx, id, documentIds);
+          await this.db.audit(tx, { entity: "service_request", entityId: id, action: "business.service_papers_shared", newValue: { number: x.number, partner: x.partnerName, shared } });
+          return x;
+        });
+        await (0, service_core_1.mailPartner)(this.db, this.mailer, r, (0, context_1.ctx)().tenant.name, "the customer shared papers");
+        return { ok: true };
+      }
+      unshare(id, paperId) {
+        return this.db.tenant(async (tx) => {
+          const r = await this.row(tx, id);
+          const p = await tx.servicePaper.findFirst({ where: { id: paperId, requestId: id, by: "customer" } });
+          if (!p)
+            throw new exceptions_12.NotFoundException({ code: "PAPER_NOT_FOUND", message: "Paper not found" });
+          await tx.servicePaper.delete({ where: { id: p.id } });
+          await this.db.audit(tx, { entity: "service_request", entityId: id, action: "business.service_paper_unshared", newValue: { number: r.number, title: p.title } });
+          return { ok: true };
+        });
+      }
+      async file(id, paperId, res) {
+        const f = await this.db.tenant(async (tx) => {
+          const x = await (0, service_core_1.paperFile)(tx, id, paperId);
+          if (!x)
+            throw new exceptions_12.NotFoundException({ code: "PAPER_NOT_FOUND", message: "Paper not found" });
+          await this.db.audit(tx, { entity: "service_request", entityId: id, action: "business.service_paper_opened", newValue: { title: x.paper.title } });
+          return x.file;
+        });
+        return (0, papers_1.sendPaper)(res, f);
+      }
+      /** Puts the partner's file (a certificate, say) in the locker. The locker and the order then share one stored file. */
+      save(id, paperId) {
+        return this.db.tenant(async (tx) => {
+          const p = await tx.servicePaper.findFirst({ where: { id: paperId, requestId: id, by: "partner", savedAt: null, fileKey: { not: null } } });
+          if (!p)
+            throw new exceptions_12.NotFoundException({ code: "PAPER_NOT_FOUND", message: "This paper is already in your papers" });
+          const d = await tx.businessDocument.create({ data: { tenantId: (0, context_1.tenantId)(), docType: "other", title: p.title, fileKey: p.fileKey, fileName: p.fileName, mimeType: p.mimeType, sizeBytes: p.sizeBytes, sha256: p.sha256, uploadedById: (0, context_1.auth)().userId } });
+          await tx.servicePaper.update({ where: { id: p.id }, data: { savedAt: /* @__PURE__ */ new Date(), documentId: d.id, fileKey: null } });
+          await this.db.audit(tx, { entity: "business_document", entityId: d.id, action: "business.document_added", newValue: { title: d.title, fileName: d.fileName, sha256: d.sha256, from: "partner" } });
+          return { id: d.id };
+        });
+      }
+      feePaid(id) {
+        return this.db.tenant(async (tx) => {
+          const r = await this.row(tx, id);
+          if (!r.startedAt || r.feePaidAt)
+            throw new exceptions_12.ConflictException({ code: "NOT_NOW", message: r.feePaidAt ? "The fee is already marked as paid" : "The partner has not taken the work yet" });
+          await tx.serviceRequest.update({ where: { id }, data: { feePaidAt: /* @__PURE__ */ new Date(), feePaidBy: "customer" } });
+          await this.db.audit(tx, { entity: "service_request", entityId: id, action: "business.service_fee_paid", newValue: { number: r.number, feePaise: r.feePaise } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.ServicesController = ServicesController;
+    exports2.ServicesRoutes = (0, router_12.controller)({ prefix: "api/v1/business/services", create: (get) => new ServicesController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      const see = { perm: "business.view", minScope: "ORGANIZATION" };
+      const edit = { perm: "business.manage", minScope: "ORGANIZATION", status: 200 };
+      r.get("offers", see, () => c.offers());
+      r.get("", see, () => c.list());
+      r.post("", { ...edit, status: 201 }, (req) => c.order(req.body));
+      r.get(":id", see, (req) => c.one((0, router_12.param)(req, "id")));
+      r.post(":id/pay", edit, (req) => c.pay((0, router_12.param)(req, "id")));
+      r.post(":id/cancel", edit, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/messages", edit, (req) => c.say((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/papers", edit, (req) => c.sharePapers((0, router_12.param)(req, "id"), req.body));
+      r.delete(":id/papers/:paper", edit, (req) => c.unshare((0, router_12.param)(req, "id"), (0, router_12.param)(req, "paper")));
+      r.get(":id/papers/:paper/file", see, (req, res) => c.file((0, router_12.param)(req, "id"), (0, router_12.param)(req, "paper"), res));
+      r.post(":id/papers/:paper/save", edit, (req) => c.save((0, router_12.param)(req, "id"), (0, router_12.param)(req, "paper")));
+      r.post(":id/fee-paid", edit, (req) => c.feePaid((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/business/setup-partner.controller.js
+var require_setup_partner_controller = __commonJS({
+  "apps/api/dist/modules/business/setup-partner.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SetupPartnerRoutes = exports2.SetupPartnerController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var bot_guard_1 = require_bot_guard();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var service_core_1 = require_service_core();
+    var papers_1 = require_papers();
+    var Login = zod_1.z.object({ email: zod_1.z.string().trim().toLowerCase().email("Enter your email address").max(160) });
+    var Verify = zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }).strict();
+    var Move = zod_1.z.object({ status: zod_1.z.enum(["working", "needs_papers", "done", "declined"]), note: zod_1.z.string().trim().max(1e3).optional(), reference: zod_1.z.string().trim().max(80).optional() }).strict();
+    var Say = zod_1.z.object({ body: zod_1.z.string().trim().min(1).max(2e3) }).strict();
+    var Upload = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(120), fileName: zod_1.z.string().min(1).max(200) });
+    var NEWS = { working: "has started", needs_papers: "needs something from you", done: "is done", declined: "could not be taken by the partner" };
+    var SetupPartnerController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      /** Same answer whether or not the email belongs to a partner. */
+      async login(body, ip) {
+        const { email } = (0, errors_12.parse)(Login, body);
+        (0, rate_limit_1.rateLimit)(`setup-partner-login:${ip}`, 10);
+        (0, rate_limit_1.rateLimit)(`setup-partner-login:${email}`, 3);
+        const same = { challenge: crypto.randomUUID(), minutes: shared_1.SETUP_PARTNER.codeMinutes };
+        if (await (0, bot_guard_1.checkHuman)(body, ip, "setup-partner") === "bot")
+          return same;
+        const p = await this.db.platform.setupPartner.findUnique({ where: { email } });
+        if (!p || p.status !== "active")
+          return same;
+        const code = (0, crypto_12.randomCode)();
+        const id = crypto.randomUUID();
+        await this.db.platform.setupPartnerLogin.create({ data: { id, partnerId: p.id, codeHash: (0, crypto_12.keyedHash)(`setup-partner:${id}:${code}`), expiresAt: new Date(Date.now() + shared_1.SETUP_PARTNER.codeMinutes * 6e4), ip } });
+        await this.mailer.send(email, `${code} is your UBOS partner code`, `Hello ${p.contactName || p.name},
+
+Your sign-in code is ${code}
+
+It works for ${shared_1.SETUP_PARTNER.codeMinutes} minutes. If you did not ask for it, ignore this email.`).catch(() => {
+          throw new exceptions_12.BadRequestException({ code: "CODE_NOT_SENT", message: "We could not send the code just now. Please try again in a minute." });
+        });
+        return { challenge: id, minutes: shared_1.SETUP_PARTNER.codeMinutes };
+      }
+      async verify(body, ip, ua) {
+        const input = (0, errors_12.parse)(Verify, body);
+        (0, rate_limit_1.rateLimit)(`setup-partner-verify:${ip}`, 20);
+        const bad = new exceptions_12.UnauthorizedException({ code: "CODE_INVALID", message: "That code is wrong or has expired. Ask for a new one." });
+        const db = this.db.platform;
+        const live = { id: input.challenge, usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } };
+        if (!(await db.setupPartnerLogin.updateMany({ where: { ...live, attempts: { lt: shared_1.SETUP_PARTNER.maxAttempts } }, data: { attempts: { increment: 1 } } })).count)
+          throw bad;
+        const l = await db.setupPartnerLogin.findUniqueOrThrow({ where: { id: input.challenge } });
+        if ((0, crypto_12.keyedHash)(`setup-partner:${l.id}:${input.code}`) !== l.codeHash)
+          throw bad;
+        const p = await db.setupPartner.findUnique({ where: { id: l.partnerId } });
+        if (!p || p.status !== "active" || !(await db.setupPartnerLogin.updateMany({ where: live, data: { usedAt: /* @__PURE__ */ new Date() } })).count)
+          throw bad;
+        const token = (0, crypto_12.randomToken)(32);
+        await db.setupPartnerSession.create({ data: { partnerId: p.id, tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.SETUP_PARTNER.sessionDays * 864e5), ip, userAgent: ua?.slice(0, 300) ?? null } });
+        return { token, name: p.name };
+      }
+      async signedIn(authz) {
+        const out = new exceptions_12.UnauthorizedException({ code: "PARTNER_SIGNED_OUT", message: "Please sign in again" });
+        const token = authz?.startsWith("Bearer ") ? authz.slice(7).trim() : "";
+        if (!token)
+          throw out;
+        const s = await this.db.platform.setupPartnerSession.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) } });
+        if (!s || s.revokedAt || s.expiresAt < /* @__PURE__ */ new Date())
+          throw out;
+        const p = await this.db.platform.setupPartner.findUnique({ where: { id: s.partnerId } });
+        if (!p || p.status !== "active")
+          throw out;
+        return { id: p.id, name: p.name, kind: p.kind, sessionId: s.id };
+      }
+      async logout(authz) {
+        const me = await this.signedIn(authz);
+        await this.db.platform.setupPartnerSession.update({ where: { id: me.sessionId }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+        return { ok: true };
+      }
+      async list(authz) {
+        const me = await this.signedIn(authz);
+        const rows = await this.db.platform.serviceRequest.findMany({ where: { partnerId: me.id, status: { not: "awaiting_payment" }, partnerToldAt: { not: null } }, orderBy: { createdAt: "desc" }, take: 300 });
+        const names = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.tenantId))] } }, select: { id: true, name: true } })).map((t) => [t.id, t.name]));
+        return { name: me.name, kind: me.kind, orders: rows.map((r) => this.view(r, names.get(r.tenantId) ?? "")) };
+      }
+      view(r, customer) {
+        return {
+          id: r.id,
+          number: r.number,
+          title: r.title,
+          customer,
+          status: r.status,
+          feePaise: r.feePaise,
+          commissionPaise: r.commissionPaise,
+          feePaid: !!r.feePaidAt,
+          commissionPaid: !!r.commissionPaidAt,
+          createdAt: r.createdAt,
+          doneAt: r.doneAt,
+          reference: r.reference,
+          closedNote: r.closedNote,
+          moves: (0, shared_1.partnerMoves)(r.status)
+        };
+      }
+      /** Finds the partner's own request, then runs `fn` as that organization. */
+      async within(authz, id, fn) {
+        const { me, customer } = await this.enter(authz, id);
+        return this.db.tenant(async (tx) => fn(tx, await tx.serviceRequest.findUniqueOrThrow({ where: { id } }), me, customer));
+      }
+      async enter(authz, id) {
+        const me = await this.signedIn(authz);
+        const r = await this.db.platform.serviceRequest.findFirst({ where: { id, partnerId: me.id, status: { not: "awaiting_payment" }, partnerToldAt: { not: null } } });
+        const t = r && await this.db.platform.tenant.findUnique({ where: { id: r.tenantId } });
+        if (!r || !t)
+          throw new exceptions_12.NotFoundException({ code: "REQUEST_NOT_FOUND", message: "Work not found" });
+        (0, context_1.ctx)().tenant = { id: t.id, slug: t.slug, name: t.name, status: t.status };
+        return { me, customer: t.name, r };
+      }
+      log(tx, me, r, action, newValue) {
+        return this.db.audit(tx, { entity: "service_request", entityId: r.id, action, newValue: { number: r.number, partner: me.name, ...newValue }, actorType: "partner", actorId: me.id });
+      }
+      one(authz, id) {
+        return this.within(authz, id, async (tx, r, _me, customer) => {
+          const open = (0, shared_1.partnerSeesDetails)(r.status, r.doneAt);
+          const t = open ? await (0, service_core_1.thread)(tx, id) : { messages: [], papers: [] };
+          return { ...this.view(r, customer), open, writable: (0, shared_1.serviceOpen)(r.status) && open, contact: open ? { name: r.contactName, email: r.contactEmail, mobile: r.contactMobile } : null, note: open ? r.note : null, ...t };
+        });
+      }
+      closed() {
+        return new exceptions_12.ConflictException({ code: "REQUEST_CLOSED", message: "This work is not open" });
+      }
+      move(authz, id, body) {
+        const input = (0, errors_12.parse)(Move, body);
+        if ((input.status === "needs_papers" || input.status === "declined") && !input.note)
+          throw new exceptions_12.BadRequestException({ code: "NOTE_NEEDED", message: input.status === "declined" ? "Say why you cannot take it" : "Say what you need" });
+        return this.within(authz, id, async (tx, r, me) => {
+          if (!(0, shared_1.partnerMoves)(r.status).includes(input.status))
+            throw new exceptions_12.ConflictException({ code: "BAD_STATUS", message: `This work is now: ${shared_1.SERVICE_STATUS[r.status]}` });
+          const now = /* @__PURE__ */ new Date();
+          const n = await tx.serviceRequest.updateMany({
+            where: { id, status: r.status },
+            data: {
+              status: input.status,
+              ...input.reference ? { reference: input.reference } : {},
+              ...input.status === "working" && !r.startedAt ? { startedAt: now } : {},
+              ...input.status === "done" ? { doneAt: now } : {},
+              ...input.status === "declined" ? { closedAt: now, closedNote: input.note } : {}
+            }
+          });
+          if (!n.count)
+            throw this.closed();
+          if (input.note && input.status !== "declined")
+            await tx.serviceMessage.create({ data: { tenantId: (0, context_1.tenantId)(), requestId: id, by: "partner", author: me.name, body: input.note } });
+          if (input.status === "working")
+            await (0, service_core_1.markStep)(tx, r.stepKey, "doing", r.createdById);
+          if (input.status === "done")
+            await (0, service_core_1.markStep)(tx, r.stepKey, "done", r.createdById);
+          await this.log(tx, me, r, "business.service_status", { status: input.status });
+          await (0, service_core_1.tellCustomer)(tx, r, `${r.title} ${NEWS[input.status]}`, input.note);
+          return { ok: true };
+        });
+      }
+      say(authz, id, body) {
+        const input = (0, errors_12.parse)(Say, body);
+        return this.within(authz, id, async (tx, r, me) => {
+          (0, rate_limit_1.rateLimit)(`setup-partner-say:${me.id}`, 30);
+          if (!(0, shared_1.partnerSeesDetails)(r.status, r.doneAt) || !(0, shared_1.serviceOpen)(r.status))
+            throw this.closed();
+          await tx.serviceMessage.create({ data: { tenantId: (0, context_1.tenantId)(), requestId: id, by: "partner", author: me.name, body: input.body } });
+          await (0, service_core_1.tellCustomer)(tx, r, `Message about ${r.title}`, input.body.slice(0, 200));
+          return { ok: true };
+        });
+      }
+      /** The certificate or acknowledgement; also allowed for 30 days after the work is done. */
+      async upload(authz, id, q, req) {
+        const input = (0, errors_12.parse)(Upload, q);
+        const { r: seen } = await this.enter(authz, id);
+        if (!(0, shared_1.partnerSeesDetails)(seen.status, seen.doneAt))
+          throw this.closed();
+        const file = await (0, papers_1.storePaper)(req, input.fileName);
+        try {
+          return await this.within(authz, id, async (tx, r, me) => {
+            if (!(0, shared_1.partnerSeesDetails)(r.status, r.doneAt))
+              throw this.closed();
+            if (await tx.servicePaper.count({ where: { requestId: id, by: "partner" } }) >= 30)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "At most 30 files" });
+            const p = await tx.servicePaper.create({ data: { ...file, tenantId: (0, context_1.tenantId)(), requestId: id, by: "partner", title: input.title } });
+            await this.log(tx, me, r, "business.service_paper_received", { title: p.title, sha256: p.sha256 });
+            await (0, service_core_1.tellCustomer)(tx, r, `New paper from ${me.name}: ${p.title}`);
+            return { id: p.id };
+          });
+        } catch (e) {
+          await storage_1.storage.remove(file.fileKey);
+          throw e;
+        }
+      }
+      async file(authz, id, paperId, res) {
+        const f = await this.within(authz, id, async (tx, r, me) => {
+          const x = (0, shared_1.partnerSeesDetails)(r.status, r.doneAt) ? await (0, service_core_1.paperFile)(tx, id, paperId) : null;
+          if (!x)
+            throw new exceptions_12.NotFoundException({ code: "PAPER_NOT_FOUND", message: "Paper not found" });
+          await this.log(tx, me, r, "business.service_paper_opened", { title: x.paper.title });
+          return x.file;
+        });
+        return (0, papers_1.sendPaper)(res, f);
+      }
+      feeReceived(authz, id) {
+        return this.within(authz, id, async (tx, r, me) => {
+          if (!r.startedAt || r.feePaidAt)
+            throw new exceptions_12.ConflictException({ code: "NOT_NOW", message: r.feePaidAt ? "The fee is already marked as paid" : "Take the work first" });
+          await tx.serviceRequest.update({ where: { id }, data: { feePaidAt: /* @__PURE__ */ new Date(), feePaidBy: "partner" } });
+          await this.log(tx, me, r, "business.service_fee_received", { feePaise: r.feePaise });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.SetupPartnerController = SetupPartnerController;
+    exports2.SetupPartnerRoutes = (0, router_12.controller)({ prefix: "service-partner/v1", create: (get) => new SetupPartnerController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      const who = (req) => (0, router_12.header)(req, "authorization");
+      r.post("login", { status: 200 }, (req) => c.login(req.body, req.ip));
+      r.post("verify", { status: 200 }, (req) => c.verify(req.body, req.ip, (0, router_12.header)(req, "user-agent")));
+      r.post("logout", { status: 200 }, (req) => c.logout(who(req)));
+      r.get("orders", {}, (req) => c.list(who(req)));
+      r.get("orders/:id", {}, (req) => c.one(who(req), (0, router_12.param)(req, "id")));
+      r.post("orders/:id/status", { status: 200 }, (req) => c.move(who(req), (0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/messages", { status: 200 }, (req) => c.say(who(req), (0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/papers", { status: 201 }, (req) => c.upload(who(req), (0, router_12.param)(req, "id"), (0, router_12.query)(req), req));
+      r.get("orders/:id/papers/:paper/file", {}, (req, res) => c.file(who(req), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "paper"), res));
+      r.post("orders/:id/fee-received", { status: 200 }, (req) => c.feeReceived(who(req), (0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/platform/setup-partners.controller.js
+var require_setup_partners_controller = __commonJS({
+  "apps/api/dist/platform/setup-partners.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SetupPartnersAdminRoutes = exports2.SetupPartnersAdminController = void 0;
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var providers_1 = require_providers();
+    var platform_controller_1 = require_platform_controller();
+    var keysOf = (o) => Object.keys(o);
+    var text = (max) => zod_1.z.string().trim().max(max).nullable().optional().transform((v) => v || null);
+    var rupees = zod_1.z.number().int().min(0).max(1e8);
+    var Partner = zod_1.z.object({
+      kind: zod_1.z.enum(keysOf(shared_1.SETUP_PARTNER_KINDS)),
+      name: zod_1.z.string().trim().min(2).max(120),
+      contactName: text(120),
+      email: zod_1.z.string().trim().toLowerCase().email().max(160),
+      mobile: text(20),
+      city: text(80),
+      membershipNo: text(40),
+      payTo: text(300),
+      commissionPct: zod_1.z.number().int().min(0).max(shared_1.SETUP_PARTNER.maxCommissionPct),
+      status: zod_1.z.enum(["active", "paused"])
+    }).strict().refine((p) => (0, shared_1.mayPayCommission)(p.kind) || p.commissionPct === 0, { path: ["commissionPct"], message: "A CA, CS or cost accountant may not pay commission. Keep it 0 and use the service charge." });
+    var Offer = zod_1.z.object({
+      partnerId: zod_1.z.string().uuid(),
+      stepKey: zod_1.z.enum(keysOf(shared_1.SERVICE_KEYS)),
+      title: zod_1.z.string().trim().min(3).max(120),
+      details: text(1e3),
+      papers: text(500),
+      feePaise: rupees,
+      chargePaise: rupees.refine((v) => v === 0 || v >= 100, "At least \u20B91, or 0"),
+      days: zod_1.z.number().int().min(1).max(365),
+      isActive: zod_1.z.boolean()
+    }).strict();
+    var Ref = zod_1.z.object({ ref: zod_1.z.string().trim().min(2).max(100) }).strict();
+    var Why = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) }).strict();
+    var SetupPartnersAdminController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      log(tx, entity, entityId, action, newValue, oldValue) {
+        return (0, database_12.appendAudit)(tx, { tenantId: null, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity, entityId, action, newValue, oldValue });
+      }
+      async list() {
+        const [partners, offers] = await Promise.all([this.db.platform.setupPartner.findMany({ orderBy: { name: "asc" }, take: 500 }), this.db.platform.setupOffer.findMany({ orderBy: [{ stepKey: "asc" }, { title: "asc" }], take: 1e3 })]);
+        return { partners, offers };
+      }
+      async savePartner(id, body) {
+        const input = (0, errors_12.parse)(Partner, body);
+        const out = await this.db.platform.$transaction(async (tx) => {
+          const before = id ? await tx.setupPartner.findUnique({ where: { id } }) : null;
+          if (id && !before)
+            throw new exceptions_12.NotFoundException({ code: "PARTNER_NOT_FOUND", message: "Partner not found" });
+          const same = await tx.setupPartner.findUnique({ where: { email: input.email } });
+          if (same && same.id !== id)
+            throw new exceptions_12.ConflictException({ code: "EMAIL_IN_USE", message: "Another partner has this email" });
+          const p = before ? await tx.setupPartner.update({ where: { id: before.id }, data: input }) : await tx.setupPartner.create({ data: input });
+          if (before && (before.email !== p.email || p.status !== "active"))
+            await tx.setupPartnerSession.updateMany({ where: { partnerId: p.id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+          await this.log(tx, "setup_partner", p.id, before ? "platform.setup_partner_changed" : "platform.setup_partner_added", { ...input }, before ? { name: before.name, email: before.email, status: before.status, commissionPct: before.commissionPct } : void 0);
+          return p;
+        });
+        if (!id) {
+          await this.mailer.send(out.email, "You are now a UBOS partner", `Hello ${out.contactName || out.name},
+
+Work from UBOS customers will come to your partner page:
+${(0, providers_1.webBase)()}/service-partner
+
+Sign in with this email address. We send a code each time, so there is no password.`).catch(() => void 0);
+        }
+        return { id: out.id };
+      }
+      saveOffer(id, body) {
+        const input = (0, errors_12.parse)(Offer, body);
+        return this.db.platform.$transaction(async (tx) => {
+          if (!await tx.setupPartner.findUnique({ where: { id: input.partnerId } }))
+            throw new exceptions_12.BadRequestException({ code: "PARTNER_NOT_FOUND", message: "Choose a partner" });
+          const before = id ? await tx.setupOffer.findUnique({ where: { id } }) : null;
+          if (id && !before)
+            throw new exceptions_12.NotFoundException({ code: "OFFER_NOT_FOUND", message: "Service not found" });
+          const o = before ? await tx.setupOffer.update({ where: { id: before.id }, data: input }) : await tx.setupOffer.create({ data: input });
+          await this.log(tx, "setup_offer", o.id, before ? "platform.setup_offer_changed" : "platform.setup_offer_added", { ...input }, before ? { feePaise: before.feePaise, chargePaise: before.chargePaise, isActive: before.isActive } : void 0);
+          return { id: o.id };
+        });
+      }
+      /** Orders of every organization with the money still to settle. The papers and messages stay between customer and partner. */
+      orders() {
+        return this.views({});
+      }
+      async views(where) {
+        const rows = await this.db.platform.serviceRequest.findMany({ where, orderBy: { createdAt: "desc" }, take: 500 });
+        const [tenants, bills] = await Promise.all([
+          this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.tenantId))] } }, select: { id: true, name: true } }),
+          this.db.platform.tenantOrder.findMany({ where: { id: { in: rows.map((r) => r.orderId).filter((x) => !!x) } }, select: { id: true, status: true, number: true, invoiceId: true } })
+        ]);
+        const name = new Map(tenants.map((t) => [t.id, t.name])), bill = new Map(bills.map((b) => [b.id, b]));
+        return rows.map((r) => {
+          const b = r.orderId ? bill.get(r.orderId) : void 0;
+          const paid = b?.status === "paid";
+          return {
+            id: r.id,
+            number: r.number,
+            title: r.title,
+            status: r.status,
+            customer: { id: r.tenantId, name: name.get(r.tenantId) ?? "" },
+            partner: r.partnerName,
+            partnerKind: r.partnerKind,
+            createdAt: r.createdAt,
+            doneAt: r.doneAt,
+            closedNote: r.closedNote,
+            feePaise: r.feePaise,
+            payUbosPaise: r.chargePaise + r.gstPaise,
+            chargePaid: paid,
+            invoiceId: b?.invoiceId ?? null,
+            feePaidAt: r.feePaidAt,
+            commissionPaise: r.commissionPaise,
+            commissionPaidRef: r.commissionPaidRef,
+            refundRef: r.refundRef,
+            commissionDue: r.status === "done" && !!r.feePaidAt && r.commissionPaise > 0 && !r.commissionPaidAt,
+            refundDue: paid && (r.status === "cancelled" || r.status === "declined") && !r.refundedAt
+          };
+        });
+      }
+      act(id, fn) {
+        return this.db.platform.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service-request:${id}`}))`;
+          const [r] = await this.views({ id });
+          if (!r)
+            throw new exceptions_12.NotFoundException({ code: "REQUEST_NOT_FOUND", message: "Order not found" });
+          await fn(tx, r);
+          return { ok: true };
+        });
+      }
+      commission(id, body) {
+        const { ref } = (0, errors_12.parse)(Ref, body);
+        return this.act(id, async (tx, r) => {
+          if (!r.commissionDue)
+            throw new exceptions_12.ConflictException({ code: "NOT_DUE", message: "No commission is due on this order" });
+          await tx.serviceRequest.update({ where: { id }, data: { commissionPaidAt: /* @__PURE__ */ new Date(), commissionPaidRef: ref } });
+          await this.log(tx, "service_request", id, "platform.setup_commission_received", { number: r.number, commissionPaise: r.commissionPaise, ref });
+        });
+      }
+      refund(id, body) {
+        const { ref } = (0, errors_12.parse)(Ref, body);
+        return this.act(id, async (tx, r) => {
+          if (!r.refundDue)
+            throw new exceptions_12.ConflictException({ code: "NOT_DUE", message: "No refund is due on this order" });
+          await tx.serviceRequest.update({ where: { id }, data: { refundedAt: /* @__PURE__ */ new Date(), refundRef: ref } });
+          await this.log(tx, "service_request", id, "platform.setup_charge_refunded", { number: r.number, payUbosPaise: r.payUbosPaise, ref });
+          await (0, database_12.appendAudit)(tx, { tenantId: r.customer.id, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, entity: "service_request", entityId: id, action: "business.service_refunded", newValue: { number: r.number, payUbosPaise: r.payUbosPaise, ref } });
+        });
+      }
+      /** Stops work that is stuck, whatever its state; a paid service charge then shows as a refund to make. */
+      cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Why, body);
+        return this.act(id, async (tx, r) => {
+          if (["done", "cancelled", "declined"].includes(r.status))
+            throw new exceptions_12.ConflictException({ code: "REQUEST_CLOSED", message: "This order is already closed" });
+          const n = await tx.serviceRequest.updateMany({ where: { id, status: r.status }, data: { status: "cancelled", closedAt: /* @__PURE__ */ new Date(), closedNote: reason } });
+          if (!n.count)
+            throw new exceptions_12.ConflictException({ code: "REQUEST_CLOSED", message: "This order just changed. Please look again." });
+          const x = await tx.serviceRequest.findUniqueOrThrow({ where: { id } });
+          if (x.orderId)
+            await tx.tenantOrder.updateMany({ where: { id: x.orderId, status: "pending" }, data: { status: "cancelled" } });
+          await tx.notification.create({ data: { tenantId: x.tenantId, userId: x.createdById, type: "reminder", title: `${x.title} was cancelled by UBOS`, body: reason, link: "/app/business-setup?tab=orders" } });
+          await this.log(tx, "service_request", id, "platform.setup_order_cancelled", { number: r.number, reason }, { status: r.status });
+          await (0, database_12.appendAudit)(tx, { tenantId: x.tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, entity: "service_request", entityId: id, action: "business.service_cancelled", oldValue: { status: r.status }, newValue: { status: "cancelled", reason } });
+        });
+      }
+    };
+    exports2.SetupPartnersAdminController = SetupPartnersAdminController;
+    exports2.SetupPartnersAdminRoutes = (0, router_12.controller)({ prefix: "platform/v1/setup-partners", guards: [platform_controller_1.PlatformGuard], create: (get) => new SetupPartnersAdminController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", {}, () => c.list());
+      r.post("partners", {}, (req) => c.savePartner(null, req.body));
+      r.put("partners/:id", {}, (req) => c.savePartner((0, router_12.param)(req, "id"), req.body));
+      r.post("offers", {}, (req) => c.saveOffer(null, req.body));
+      r.put("offers/:id", {}, (req) => c.saveOffer((0, router_12.param)(req, "id"), req.body));
+      r.get("orders", {}, () => c.orders());
+      r.post("orders/:id/commission", { status: 200 }, (req) => c.commission((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/refund", { status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/cancel", { status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -171773,6 +172701,9 @@ var require_routes = __commonJS({
     var sandbox_controller_1 = require_sandbox_controller();
     var security_controller_1 = require_security_controller();
     var business_controller_1 = require_business_controller();
+    var services_controller_1 = require_services_controller();
+    var setup_partner_controller_1 = require_setup_partner_controller();
+    var setup_partners_controller_1 = require_setup_partners_controller();
     var setup_guide_controller_1 = require_setup_guide_controller();
     var help_centre_controller_1 = require_help_centre_controller();
     var kb_controller_1 = require_kb_controller();
@@ -171913,6 +172844,9 @@ var require_routes = __commonJS({
       payroll_controller_1.PayrollRoutes,
       payroll_controller_1.MyPayslipsRoutes,
       incentives_controller_1.IncentivesRoutes,
+      services_controller_1.ServicesRoutes,
+      setup_partner_controller_1.SetupPartnerRoutes,
+      setup_partners_controller_1.SetupPartnersAdminRoutes,
       business_controller_1.BusinessRoutes,
       compliance_controller_1.ComplianceRoutes,
       compliance_controller_1.MyComplianceRoutes,
