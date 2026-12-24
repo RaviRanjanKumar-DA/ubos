@@ -11,12 +11,12 @@ export const portalToken = {
 export class PortalError extends Error { constructor(message: string, public status: number, public code?: string) { super(message); } }
 
 /** Calls /portal/v1/<org><path> with the customer's token. A 401 clears the token so the page shows sign-in. */
-export async function portalApi<T>(org: string, path: string, init: { method?: string; body?: unknown; blob?: boolean } = {}): Promise<T> {
+export async function portalApi<T>(org: string, path: string, init: { method?: string; body?: unknown; file?: Blob; blob?: boolean; keepalive?: boolean } = {}): Promise<T> {
   const token = portalToken.get(org);
   const res = await fetch(`${API_URL}/portal/v1/${encodeURIComponent(org)}${path}`, {
-    method: init.method ?? 'GET',
-    headers: { ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    method: init.method ?? 'GET', keepalive: init.keepalive,
+    headers: { ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : init.file ? { 'Content-Type': 'application/octet-stream' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: init.body !== undefined ? JSON.stringify(init.body) : init.file,
   }).catch(() => { throw new PortalError('Could not reach the server. Check your internet and try again.', 0); });
   if (res.status === 401 && token) portalToken.clear(org);
   if (!res.ok) {

@@ -93,6 +93,7 @@
     "verify:surveys": "node scripts/verify-surveys.mjs",
     "verify:helpcentre": "node scripts/verify-helpcentre.mjs",
     "verify:certificates": "node scripts/verify-certificates.mjs",
+    "verify:assessments": "node scripts/verify-assessments.mjs",
     "verify:chatapps": "node scripts/verify-chatapps.mjs",
     "verify:mcp": "node scripts/verify-mcp.mjs",
     "verify:compliance": "node scripts/verify-compliance.mjs",

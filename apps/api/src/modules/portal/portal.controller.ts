@@ -1,9 +1,10 @@
 import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
 import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { addWatch, amountInWords, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import * as tests from '../assessments/assessment-core';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -24,7 +25,7 @@ import { portalPaymentLink } from '../finance/payment-links';
 import { printableCreditNote } from '../finance/credit-notes.controller';
 import { ticketStatusChange } from '../support/tickets.controller';
 import { raiseTicket, slaClock } from '../../common/support-clock';
-import { controller, header, param } from '../../http/router';
+import { controller, header, param, query } from '../../http/router';
 
 const Login = z.object({ identifier: z.string().trim().min(3).max(160) });
 const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), z.object({ token: z.string().min(20).max(100) })]);
@@ -400,6 +401,31 @@ export class PortalController {
     });
   }
 
+  // ── Tests and assignments (8.12): the rules live in assessments/assessment-core.ts ──
+  tests(org: string, authz?: string) { return this.studying(org, authz, (tx, id) => tests.studentTests(tx, id)); }
+  startTest(org: string, id: string, authz?: string) { return this.studying(org, authz, (tx, me) => tests.startTry(tx, me, id)); }
+  testPaper(org: string, id: string, authz?: string) { return this.studying(org, authz, (tx, me) => tests.studentPaper(tx, me, id)); }
+  saveAnswer(org: string, id: string, questionId: string, body: unknown, authz?: string) {
+    const input = parse(tests.parseAnswer, body);
+    return this.studying(org, authz, (tx, me) => tests.saveAnswer(tx, me, id, questionId, input));
+  }
+  handIn(org: string, id: string, authz?: string) { return this.studying(org, authz, (tx, me) => tests.handIn(tx, me, id)); }
+  async addTestFile(org: string, id: string, questionId: string, name: string | undefined, req: Request, authz?: string) {
+    await this.studying(org, authz, (tx, me) => { rateLimit(`portal-test-file:${me}`, 30); return tests.canAddFile(tx, me, id, questionId); });
+    const f = await tests.takeFile(req, name);
+    return this.studying(org, authz, (tx, me) => tests.addFile(tx, me, id, questionId, f));
+  }
+  async dropTestFile(org: string, id: string, fileId: string, authz?: string) {
+    await storage.remove(await this.studying(org, authz, (tx, me) => tests.dropFile(tx, me, id, fileId))).catch(() => undefined);
+    return { ok: true };
+  }
+  async testFile(org: string, id: string, fileId: string, res: Response, authz?: string) {
+    return tests.sendFile(res, await this.studying(org, authz, (tx, me) => tests.studentFile(tx, me, id, fileId)));
+  }
+  private studying<T>(org: string, authz: string | undefined, fn: (tx: Tx, customerId: string) => Promise<T>) {
+    return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return fn(tx, me.customerId); });
+  }
+
   /** Contracts sent to this customer (signing itself happens through the emailed link). */
   contracts(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
@@ -501,6 +527,14 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
   r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
+  r.get('tests', {}, (req) => c.tests(param(req, 'org'), header(req, 'authorization')));
+  r.post('tests/:id/start', { status: 200 }, (req) => c.startTest(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.get('tries/:id', {}, (req) => c.testPaper(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.put('tries/:id/answers/:questionId', {}, (req) => c.saveAnswer(param(req, 'org'), param(req, 'id'), param(req, 'questionId'), req.body, header(req, 'authorization')));
+  r.post('tries/:id/hand-in', { status: 200 }, (req) => c.handIn(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
+  r.post('tries/:id/answers/:questionId/files', {}, (req) => c.addTestFile(param(req, 'org'), param(req, 'id'), param(req, 'questionId'), query(req, 'name'), req, header(req, 'authorization')));
+  r.delete('tries/:id/files/:fileId', {}, (req) => c.dropTestFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), header(req, 'authorization')));
+  r.get('tries/:id/files/:fileId', {}, (req, res) => c.testFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), res, header(req, 'authorization')));
   r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts/:id', {}, (req) => c.contract(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('documents', {}, (req) => c.documents(param(req, 'org'), header(req, 'authorization')));
