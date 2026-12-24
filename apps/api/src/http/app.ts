@@ -91,6 +91,10 @@ export function createHttpApp(): { app: Express; lanAccess: boolean } {
   const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:3030').split(',').map((o) => o.trim()).filter(Boolean);
   const webPorts = webOrigins.map((o) => { try { const u = new URL(o); return u.port || (u.protocol === 'https:' ? '443' : '80'); } catch { return ''; } }).filter(Boolean);
   const lanAccess = process.env.ALLOW_LAN_ORIGINS === 'true';
+  // Public pages also open on customers' own domains (8.9). Those may read the public pages and send the enquiry form, never
+  // with cookies, so nothing of a signed-in person can be reached from there.
+  const openCors = cors({ origin: '*', credentials: false, allowedHeaders: ['Content-Type'], methods: ['GET', 'POST'] });
+  app.use(/^\/public\/(?:lp|forms|site-images)(?=\/)/, (req: Request, res: Response, next: NextFunction) => (!req.headers.origin || webOrigins.includes(req.headers.origin) ? next() : openCors(req, res, next)));
   app.use(cors({
     origin: (origin: string | undefined, done: (err: Error | null, allow?: boolean) => void) => done(null, !origin || webOrigins.includes(origin) || (lanAccess && isLanOrigin(origin, webPorts))),
     credentials: true,

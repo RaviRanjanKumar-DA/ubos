@@ -120,6 +120,23 @@ website (`/print/ubos-invoice/...`). Every console page sends `noindex` and refu
   The security policy allows Tag Manager, its Preview mode and Google Analytics 4. For other tags (Google Ads, Meta
   Pixel) add their addresses to `packages/ui/google-tag.mjs` first, or the browser blocks them.
 
+## Customer domains (websites and landing pages)
+
+A customer adds their domain under Website → Domain and puts the shown records in their DNS. When the records are right you
+get an email, and the domain shows up in the Platform Console under **Customer domains**. Then, for each domain:
+
+1. cPanel → Domains → Create A New Domain: type the domain and tick "Share document root" with the UBOS web address, so
+   the same Node app answers. This also adds `www`.
+2. SSL/TLS Status → tick the domain and its `www` → Run AutoSSL.
+
+UBOS looks every ten minutes and switches the domain to live by itself; "Check now" does it at once. When a customer removes
+a domain it is listed as "Take off the server": remove it in cPanel → Domains and press "Taken off".
+
+- The A record shown to customers is the address of `WEB_ORIGIN`. Set `SITES_IP` in `~/ubos-app/.env` if that name does not
+  lead straight to this server (for example behind Cloudflare), or if the server has more than one address (comma between them).
+- The hosting plan must allow enough addon or alias domains.
+- Try it first with one domain of your own.
+
 ## Moving to another domain or cPanel account
 
 1. New account: database, three users, `.env`, both Node apps, cron, exactly as above, with the new paths

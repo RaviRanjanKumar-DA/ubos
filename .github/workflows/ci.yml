@@ -38,6 +38,9 @@ jobs:
       CAMPAIGN_TICK_MS: 1500 # verify:abtests waits for campaign emails; the default sender tick is 30 s
       SANDBOX_SWEEP_MS: 2000 # verify:sandbox waits for an expired sandbox to be removed; the default is hourly
       AI_BASE_URL: http://localhost:4593/anthropic # verify:agents: Claude stand-in (used in development mode only)
+      SITES_IP: 203.0.113.9 # verify:website: address customers point their domain to, and stand-ins for DNS and https
+      SITES_DNS: 127.0.0.1:5354
+      SITES_CHECK_URL: http://localhost:4592
       AGENT_TICK_MS: 1000 # verify:agents: agent runs start within a second
       VOICE_TICK_MS: 1000
       AGENT_SWEEP_MS: 3000 # quiet-lead agents are checked every 3 s instead of hourly
@@ -168,6 +171,8 @@ jobs:
           yarn verify:certificates
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:brandkit
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:website
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:agents
           yarn tsx packages/database/prisma/seed.ts

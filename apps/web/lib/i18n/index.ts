@@ -3,6 +3,7 @@ import { hiSurveys } from './hi-surveys';
 import { hiBusiness } from './hi-business';
 import { hiServices } from './hi-services';
 import { hiBrand } from './hi-brand';
+import { hiWebsite } from './hi-website';
 
 /**
  * Screen translations (6.2). Texts are written in English in the code and looked up by that English text, so a missing
@@ -11,6 +12,7 @@ import { hiBrand } from './hi-brand';
  */
 const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiServices } };
 const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiBrand } };
+const DICTS: Record<string, Record<string, string>> = { hi: { ...hi, ...hiSurveys, ...hiBusiness, ...hiWebsite } };
 const KEY = 'ubos.lang';
 let current = 'en';
 

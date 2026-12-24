@@ -5608,3 +5608,77 @@ model BrandKit {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
 }
+
+// Slice 8.9: a full website for a business line, with pages, pictures and its own domain.
+model Website {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  slug        String // /w/<organization>/<slug>
+  name        String
+  color       String   @default("#0f5c4a")
+  language    String   @default("en")
+  info        Json     @default("{}") // SiteInfo in packages/shared/src/website.ts
+  trackingId  String? // TrackingSite whose visitor counter runs on the site
+  isPublished Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, workspaceId])
+  @@unique([tenantId, slug])
+}
+
+model WebsitePage {
+  id             String   @id @default(uuid())
+  tenantId       String
+  websiteId      String
+  slug           String // empty for the home page
+  title          String
+  inMenu         Boolean  @default(true)
+  isHidden       Boolean  @default(false)
+  sort           Int      @default(0)
+  seoTitle       String   @default("")
+  seoDescription String   @default("")
+  blocks         Json     @default("[]")
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@unique([websiteId, slug])
+  @@index([tenantId, websiteId])
+}
+
+model WebsiteImage {
+  id        String   @id @default(uuid())
+  tenantId  String
+  websiteId String
+  key       String
+  type      String
+  bytes     Int
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, websiteId])
+}
+
+// A customer's own domain for a website or a landing page. Several organizations may ask for the same name; only the one
+// that proves it with the TXT record gets verifiedAt, and only one row per name can hold it (partial index in the migration).
+model SiteDomain {
+  id            String    @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  host          String // without www
+  kind          String // website | landing
+  targetId      String
+  token         String
+  status        String    @default("dns") // dns | waiting | live | off
+  verifiedAt    DateTime?
+  liveAt        DateTime?
+  checkedAt     DateTime?
+  problem       String? // what the last check found, in words
+  hostRemovedAt DateTime? // the platform owner has taken the name off the server
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, kind, targetId])
+  @@index([host])
+  @@index([status, checkedAt])
+}

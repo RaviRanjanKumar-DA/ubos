@@ -95,6 +95,8 @@ import { SalesRoutes } from './modules/sales.controller';
 import { IncentivesRoutes } from './modules/sales/incentives.controller';
 import { SandboxRoutes } from './modules/sandbox.controller';
 import { SecurityRoutes } from './modules/security.controller';
+import { PublicSiteRoutes, WebsiteRoutes } from './modules/website/website.controller';
+import { PlatformSiteDomainsRoutes } from './platform/site-domains.controller';
 import { BusinessRoutes } from './modules/business/business.controller';
 import { ServicesRoutes } from './modules/business/services.controller';
 import { SetupPartnerRoutes } from './modules/business/setup-partner.controller';
@@ -249,6 +251,9 @@ export const expressRoutes = [
   SetupPartnersAdminRoutes,
   BusinessRoutes,
   BrandKitRoutes,
+  WebsiteRoutes,
+  PublicSiteRoutes,
+  PlatformSiteDomainsRoutes,
   ComplianceRoutes,
   MyComplianceRoutes,
   SecurityCentreRoutes,
