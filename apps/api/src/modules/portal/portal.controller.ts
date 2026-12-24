@@ -10,6 +10,8 @@ import * as tests from '../assessments/assessment-core';
 import { studentBatches } from '../batches/batch-core';
 import { customerMemberships } from '../memberships/memberships.controller';
 import { endMembership } from '../memberships/membership-core';
+import { alwaysSays, markVideoDevice, videoDevice } from '../events/video-files';
+import { customerMark, protectionOf, seatLost, takeSeat } from '../events/video-protection';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -400,19 +402,21 @@ export class PortalController {
   }
 
   /** Opens a video: counts the view and returns how to play it (our stream, an embedded player, or a link). */
-  play(org: string, id: string, authz?: string) {
+  play(org: string, id: string, req: Request, res: Response, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'access');
       const v = await customerVideo(tx, me.customerId, id);
-      const how = playable(v, org.toLowerCase(), me.customerId);
+      const device = markVideoDevice(req, res, v.tenantId), guard = await protectionOf(tx, v.workspaceId);
+      const how = playable(v, org.toLowerCase(), { viewer: me.customerId, device, strict: alwaysSays(req) });
+      if (guard.oneScreen) await takeSeat(tx, v.tenantId, me.customerId, device);
       const now = new Date();
       const seen = await tx.videoView.upsert({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } }, create: { tenantId: v.tenantId, videoId: id, customerId: me.customerId, opens: 1 }, update: { opens: { increment: 1 }, lastAt: now } });
-      return { ...how, title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
+      return { ...how, mark: await customerMark(tx, me.customerId, guard), title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
     });
   }
 
   /** Progress from our player (about every 30 seconds), or "mark as watched" for embedded and linked videos. */
-  progress(org: string, id: string, body: unknown, authz?: string) {
+  progress(org: string, id: string, body: unknown, req: Request, authz?: string) {
     const input = parse(Progress, body);
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'access');
@@ -424,7 +428,8 @@ export class PortalController {
       const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : addWatch({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
       await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: new Date(), ...(next.completed && !prev.completedAt ? { completedAt: new Date() } : {}) } });
       if (v.source === 'upload' && !v.durationSec && input.duration && input.duration > 0) await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
-      return { percent: next.percent, completed: next.completed };
+      const taken = v.source === 'upload' && (await protectionOf(tx, v.workspaceId)).oneScreen && (await seatLost(tx, v.tenantId, me.customerId, videoDevice(req, v.tenantId)));
+      return { percent: next.percent, completed: next.completed, taken };
     });
   }
 
@@ -626,8 +631,8 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.put('affiliate/pay-to', {}, (req) => c.affiliatePayTo(param(req, 'org'), req.body, header(req, 'authorization')));
   r.get('certificates', {}, (req) => c.certificates(param(req, 'org'), header(req, 'authorization')));
   r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
-  r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
-  r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
+  r.post('videos/:id/play', { status: 200 }, (req, res) => c.play(param(req, 'org'), param(req, 'id'), req, res, header(req, 'authorization')));
+  r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, req, header(req, 'authorization')));
   r.get('courses', {}, (req) => c.courses(param(req, 'org'), header(req, 'authorization')));
   r.get('courses/:id/lessons/:lessonId', {}, (req) => c.lesson(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), header(req, 'authorization')));
   r.post('courses/:id/lessons/:lessonId/done', { status: 200 }, (req) => c.finishLesson(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), header(req, 'authorization')));

@@ -3642,6 +3642,31 @@ model VideoView {
   @@index([tenantId, customerId])
 }
 
+/// How a business line guards its class videos (8.17). No row: the defaults in shared/video-protection.ts.
+model VideoProtection {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String   @unique
+  watermark   Boolean  @default(true)
+  oneScreen   Boolean  @default(false)
+  ownOnly     Boolean  @default(false)
+  updatedById String?
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([tenantId])
+}
+
+/// The browser a customer plays videos in now, where only one screen at a time is allowed (8.17). Only a hash is kept.
+model VideoSeat {
+  id         String   @id @default(uuid())
+  tenantId   String
+  customerId String
+  device     String
+  since      DateTime @default(now())
+
+  @@unique([tenantId, customerId])
+}
+
 /// A Zoom meeting that is used again and again for classes of one course (8.16), so its recordings need no event.
 model RecordingRoom {
   id          String   @id @default(uuid())
