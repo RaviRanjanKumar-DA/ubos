@@ -6070,7 +6070,7 @@ var require_partners = __commonJS({
     exports2.commissionMove = commissionMove;
     exports2.nextPartnerCode = nextPartnerCode;
     exports2.partnerLeadState = partnerLeadState;
-    exports2.PARTNER_KINDS = { partner: "Partner", dealer: "Dealer", referral: "Referral partner" };
+    exports2.PARTNER_KINDS = { partner: "Partner", dealer: "Dealer", referral: "Referral partner", affiliate: "Affiliate" };
     exports2.COMMISSION_STATUSES = { pending: "Waiting for approval", approved: "Approved", paid: "Paid", cancelled: "Cancelled" };
     exports2.PARTNER = {
       codeMinutes: 10,
@@ -6098,6 +6098,36 @@ var require_partners = __commonJS({
       if (!stage)
         return "In progress";
       return stage.isWon ? "Won" : stage.isLost ? "Closed" : "In progress";
+    }
+  }
+});
+
+// packages/shared/dist/affiliates.js
+var require_affiliates = __commonJS({
+  "packages/shared/dist/affiliates.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.withRef = exports2.newRefCode = exports2.AFFILIATE = void 0;
+    exports2.cleanRef = cleanRef;
+    exports2.affiliateOrg = affiliateOrg;
+    exports2.commissionWords = commissionWords;
+    exports2.AFFILIATE = { maxLinkDays: 180, codeLength: 7, daysShown: 30 };
+    var LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+    var newRefCode = (random) => Array.from({ length: exports2.AFFILIATE.codeLength }, () => LETTERS[Math.floor(random() * LETTERS.length)]).join("");
+    exports2.newRefCode = newRefCode;
+    function cleanRef(raw) {
+      const c = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+      return c.length === exports2.AFFILIATE.codeLength && [...c].every((x) => LETTERS.includes(x)) ? c : null;
+    }
+    var PAGES = ["e", "lp", "f", "g", "b", "chat"];
+    function affiliateOrg(path) {
+      const [, kind, org, page, more] = path.split("/");
+      return PAGES.includes(kind) && org && page && !more ? org : null;
+    }
+    var withRef = (url, ref) => `${url}${url.includes("?") ? "&" : "?"}ref=${ref}`;
+    exports2.withRef = withRef;
+    function commissionWords(pct, flatPaise) {
+      return [pct ? `${pct}% of the sale` : "", flatPaise ? `\u20B9${(flatPaise / 100).toLocaleString("en-IN")} per sale` : ""].filter(Boolean).join(" + ");
     }
   }
 });
@@ -9502,6 +9532,7 @@ var require_dist = __commonJS({
     __exportStar(require_custom_objects(), exports2);
     __exportStar(require_languages(), exports2);
     __exportStar(require_partners(), exports2);
+    __exportStar(require_affiliates(), exports2);
     __exportStar(require_enrich(), exports2);
     __exportStar(require_currency(), exports2);
     __exportStar(require_business_hours(), exports2);

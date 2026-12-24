@@ -6506,7 +6506,7 @@ var require_partners = __commonJS({
     exports2.commissionMove = commissionMove;
     exports2.nextPartnerCode = nextPartnerCode;
     exports2.partnerLeadState = partnerLeadState;
-    exports2.PARTNER_KINDS = { partner: "Partner", dealer: "Dealer", referral: "Referral partner" };
+    exports2.PARTNER_KINDS = { partner: "Partner", dealer: "Dealer", referral: "Referral partner", affiliate: "Affiliate" };
     exports2.COMMISSION_STATUSES = { pending: "Waiting for approval", approved: "Approved", paid: "Paid", cancelled: "Cancelled" };
     exports2.PARTNER = {
       codeMinutes: 10,
@@ -6534,6 +6534,36 @@ var require_partners = __commonJS({
       if (!stage)
         return "In progress";
       return stage.isWon ? "Won" : stage.isLost ? "Closed" : "In progress";
+    }
+  }
+});
+
+// packages/shared/dist/affiliates.js
+var require_affiliates = __commonJS({
+  "packages/shared/dist/affiliates.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.withRef = exports2.newRefCode = exports2.AFFILIATE = void 0;
+    exports2.cleanRef = cleanRef;
+    exports2.affiliateOrg = affiliateOrg;
+    exports2.commissionWords = commissionWords;
+    exports2.AFFILIATE = { maxLinkDays: 180, codeLength: 7, daysShown: 30 };
+    var LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+    var newRefCode = (random) => Array.from({ length: exports2.AFFILIATE.codeLength }, () => LETTERS[Math.floor(random() * LETTERS.length)]).join("");
+    exports2.newRefCode = newRefCode;
+    function cleanRef(raw) {
+      const c = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+      return c.length === exports2.AFFILIATE.codeLength && [...c].every((x) => LETTERS.includes(x)) ? c : null;
+    }
+    var PAGES = ["e", "lp", "f", "g", "b", "chat"];
+    function affiliateOrg(path) {
+      const [, kind, org, page, more] = path.split("/");
+      return PAGES.includes(kind) && org && page && !more ? org : null;
+    }
+    var withRef = (url, ref) => `${url}${url.includes("?") ? "&" : "?"}ref=${ref}`;
+    exports2.withRef = withRef;
+    function commissionWords(pct, flatPaise) {
+      return [pct ? `${pct}% of the sale` : "", flatPaise ? `\u20B9${(flatPaise / 100).toLocaleString("en-IN")} per sale` : ""].filter(Boolean).join(" + ");
     }
   }
 });
@@ -9938,6 +9968,7 @@ var require_dist = __commonJS({
     __exportStar(require_custom_objects(), exports2);
     __exportStar(require_languages(), exports2);
     __exportStar(require_partners(), exports2);
+    __exportStar(require_affiliates(), exports2);
     __exportStar(require_enrich(), exports2);
     __exportStar(require_currency(), exports2);
     __exportStar(require_business_hours(), exports2);
@@ -65638,13 +65669,15 @@ var require_partners2 = __commonJS({
       const lead = await tx.lead.findUnique({ where: { id: leadId } });
       if (!lead?.partnerId)
         return null;
-      if (await tx.partnerCommission.findFirst({ where: { leadId, status: { not: "cancelled" } } }))
+      if (await tx.partnerCommission.findFirst({ where: { leadId, kind: "deal", status: { not: "cancelled" } } }))
         return null;
       const p = await tx.partner.findUnique({ where: { id: lead.partnerId } });
       if (!p)
         return null;
       const quote = await tx.quote.findFirst({ where: { leadId, status: "accepted" }, orderBy: { decidedAt: "desc" }, select: { id: true } });
       const base = await (0, process_engine_1.dealValueOf)(tx, lead, quote?.id);
+      if (base <= 0 && await tx.partnerCommission.findFirst({ where: { leadId, kind: "ticket", status: { not: "cancelled" } } }))
+        return null;
       const c = await tx.partnerCommission.create({ data: { tenantId: lead.tenantId, partnerId: p.id, leadId, workspaceId: lead.workspaceId, basePaise: base, pct: p.commissionPct, flatPaise: p.commissionFlatPaise, amountPaise: (0, shared_1.commissionFor)(base, p.commissionPct, p.commissionFlatPaise) } });
       if (p.managerId)
         await (0, notify_1.notify)(tx, [p.managerId], { type: "reminder", title: `Commission to approve for ${p.name}`, link: "/app/partners?tab=commissions" });
@@ -65877,6 +65910,73 @@ var require_lead_rules = __commonJS({
   }
 });
 
+// apps/api/dist/common/affiliates.js
+var require_affiliates2 = __commonJS({
+  "apps/api/dist/common/affiliates.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.linkPartner = linkPartner;
+    exports2.creditLead = creditLead;
+    exports2.commissionOnTicket = commissionOnTicket;
+    exports2.cancelTicketCommissions = cancelTicketCommissions;
+    var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var lead_ops_1 = require_lead_ops();
+    var notify_1 = require_notify();
+    async function linkPartner(tx, workspaceId, person) {
+      const ref = (0, shared_1.cleanRef)((0, context_1.ctx)().affiliateRef);
+      if (!ref)
+        return null;
+      const s = await tx.affiliateSetting.findFirst({ select: { isEnabled: true } });
+      if (!s?.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.partners"))
+        return null;
+      const p = await tx.partner.findFirst({ where: { refCode: ref, status: "active" } });
+      if (!p || p.workspaceIds.length && !p.workspaceIds.includes(workspaceId))
+        return null;
+      const self2 = p.customerId && p.customerId === person.customerId || p.mobile && p.mobile === person.mobile || p.email && p.email === person.email?.toLowerCase();
+      return self2 ? null : p;
+    }
+    async function creditLead(tx, lead, customer) {
+      if (lead.partnerId)
+        return;
+      const p = await linkPartner(tx, lead.workspaceId, { customerId: customer.id, mobile: customer.mobile, email: customer.email });
+      if (!p)
+        return;
+      await tx.lead.update({ where: { id: lead.id }, data: { partnerId: p.id } });
+      await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "remark", remark: `Came through the link of ${p.name} (${p.code})`, data: { partnerId: p.id } }) });
+    }
+    async function commissionOnTicket(tx, e, r) {
+      if (!r.partnerId || !r.leadId || r.amountPaise <= 0)
+        return;
+      if (await tx.partnerCommission.findFirst({ where: { kind: "ticket", sourceId: r.id, status: { not: "cancelled" } }, select: { id: true } }))
+        return;
+      const p = await tx.partner.findUnique({ where: { id: r.partnerId } });
+      if (!p)
+        return;
+      await tx.partnerCommission.create({ data: {
+        tenantId: r.tenantId,
+        partnerId: p.id,
+        leadId: r.leadId,
+        workspaceId: e.workspaceId,
+        kind: "ticket",
+        sourceId: r.id,
+        note: `Ticket: ${e.title}`.slice(0, 300),
+        basePaise: r.amountPaise,
+        pct: p.commissionPct,
+        flatPaise: p.commissionFlatPaise,
+        amountPaise: (0, shared_1.commissionFor)(r.amountPaise, p.commissionPct, p.commissionFlatPaise)
+      } });
+      if (p.managerId)
+        await (0, notify_1.notify)(tx, [p.managerId], { type: "reminder", title: `Commission to approve for ${p.name}`, link: "/app/partners?tab=commissions" });
+    }
+    async function cancelTicketCommissions(tx, registrationIds, note) {
+      if (registrationIds.length)
+        await tx.partnerCommission.updateMany({ where: { kind: "ticket", sourceId: { in: registrationIds }, status: { in: ["pending", "approved"] } }, data: { status: "cancelled", note, decidedAt: /* @__PURE__ */ new Date() } });
+    }
+  }
+});
+
 // apps/api/dist/common/lead-intake.js
 var require_lead_intake = __commonJS({
   "apps/api/dist/common/lead-intake.js"(exports2) {
@@ -65890,6 +65990,7 @@ var require_lead_intake = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var lead_rules_1 = require_lead_rules();
     var notify_1 = require_notify();
+    var affiliates_1 = require_affiliates2();
     var events_1 = require_events2();
     var blank = (v) => v === void 0 || v === null || v === "";
     async function intakeLead(tx, tenantId, workspaceId, input, mode, via) {
@@ -65990,6 +66091,7 @@ var require_lead_intake = __commonJS({
       });
       await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "remark", remark: `Enquiry via ${via}${remark ? `: ${remark}` : ""}`, data: { source, via } }) });
       await (0, attribution_1.recordTouch)(tx, { tenantId, workspaceId, leadId: lead.id, kind: "created", via, source, attribution: input.attribution });
+      await (0, affiliates_1.creditLead)(tx, lead, customer);
       if (ownerId) {
         await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "assignment", data: { from: null, to: ownerId, auto: true } }) });
         await tx.customer.updateMany({ where: { id: customer.id, primaryRmId: null }, data: { primaryRmId: ownerId } });
@@ -144602,6 +144704,7 @@ var require_bot_guard = __commonJS({
     exports2.withoutBotFields = withoutBotFields;
     var exceptions_12 = require_exceptions();
     var logger_12 = require_logger();
+    var context_1 = require_context();
     var env_12 = require_env();
     var rate_limit_1 = require_rate_limit();
     var MIN_FILL_MS = Number(process.env.FORM_MIN_FILL_MS ?? 1500);
@@ -144642,6 +144745,9 @@ var require_bot_guard = __commonJS({
       }
     }
     async function checkHuman(body, ip, scope, opts = {}) {
+      const ref = body && typeof body === "object" ? body._ref : void 0;
+      if (typeof ref === "string")
+        (0, context_1.ctx)().affiliateRef = ref;
       if (quickVerdict(body) === "bot") {
         (0, rate_limit_1.rateLimit)(`bot:${scope}:${ip}`, 30);
         return "bot";
@@ -144659,10 +144765,11 @@ var require_bot_guard = __commonJS({
     function withoutBotFields(body) {
       if (!body || typeof body !== "object")
         return body;
-      const { _hp, _t, _ts, ...rest } = body;
+      const { _hp, _t, _ts, _ref, ...rest } = body;
       void _hp;
       void _t;
       void _ts;
+      void _ref;
       return rest;
     }
   }
@@ -149346,7 +149453,7 @@ var require_customers_controller = __commonJS({
     });
     var MergeBody = zod_1.z.object({ primaryId: zod_1.z.string().uuid(), duplicateId: zod_1.z.string().uuid(), reason: zod_1.z.string().trim().max(300).optional() });
     var DismissBody = zod_1.z.object({ aId: zod_1.z.string().uuid(), bId: zod_1.z.string().uuid() });
-    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "certificate", "surveyResponse"];
+    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "partner", "certificate", "surveyResponse"];
     var mover = (tx, k) => tx[k];
     var CustomersController = class {
       db;
@@ -151319,6 +151426,7 @@ var require_event_core = __commonJS({
     exports2.ticketMail = ticketMail;
     exports2.noteConfirmed = noteConfirmed;
     exports2.eventPaymentReceived = eventPaymentReceived;
+    var affiliates_1 = require_affiliates2();
     var shared_1 = require_dist();
     var crypto_12 = require_crypto();
     var lead_ops_1 = require_lead_ops();
@@ -151347,6 +151455,7 @@ var require_event_core = __commonJS({
       };
     }
     async function noteConfirmed(tx, e, r, userId) {
+      await (0, affiliates_1.commissionOnTicket)(tx, e, r);
       if (!r.leadId)
         return;
       const lead = await tx.lead.findUnique({ where: { id: r.leadId }, select: { id: true, tenantId: true, workspaceId: true, ownerId: true } });
@@ -151632,6 +151741,7 @@ var require_events_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var integration_runtime_1 = require_integration_runtime();
     var payment_links_1 = require_payment_links();
+    var affiliates_1 = require_affiliates2();
     var certificate_core_1 = require_certificate_core();
     var event_core_1 = require_event_core();
     var router_12 = require_router2();
@@ -151867,6 +151977,8 @@ var require_events_controller = __commonJS({
           if (status !== e.status)
             await this.db.audit(tx, { workspaceId: e.workspaceId, entity: "event", entityId: id, action: `event.${status}`, newValue: { title: saved.title } });
           const tell = status === "cancelled" && e.status !== "cancelled" ? await tx.eventRegistration.findMany({ where: { eventId: id, status: { in: ["confirmed", "pending"] }, email: { not: null } }, select: { name: true, email: true, paidAt: true } }) : [];
+          if (status === "cancelled" && e.status !== "cancelled")
+            await (0, affiliates_1.cancelTicketCommissions)(tx, (await tx.eventRegistration.findMany({ where: { eventId: id, partnerId: { not: null } }, select: { id: true } })).map((r) => r.id), "The event was cancelled");
           return { saved, tell };
         });
         for (const r of out.tell) {
@@ -151964,6 +152076,7 @@ var require_events_controller = __commonJS({
           if (r.status === "cancelled")
             return staffView(r);
           const done = await tx.eventRegistration.update({ where: { id }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date() } });
+          await (0, affiliates_1.cancelTicketCommissions)(tx, [id], "The ticket was cancelled");
           await this.db.audit(tx, { workspaceId: r.event.workspaceId, entity: "event_registration", entityId: id, action: "event_registration.cancelled", newValue: { event: r.event.title, name: r.name, paid: !!r.paidAt } });
           return staffView(done);
         });
@@ -152074,12 +152187,14 @@ var require_events_controller = __commonJS({
               throw new exceptions_12.BadRequestException({ code: "INVALID_DETAILS", message: lead.errors.join("; ") });
             if (mine)
               await tx.eventRegistration.update({ where: { id: mine.id }, data: { status: "cancelled", cancelledAt: now } });
+            const partner = await (0, affiliates_1.linkPartner)(tx, e.workspaceId, { customerId: lead.customerId, mobile: input.mobile, email: input.email });
             const tk = newTicket();
             const free = e.pricePaise === 0;
             const r = await tx.eventRegistration.create({ data: {
               tenantId: t.id,
               eventId: e.id,
               leadId: lead.leadId,
+              partnerId: partner?.id ?? null,
               name: input.name,
               mobile: input.mobile,
               email: input.email,
@@ -161442,7 +161557,7 @@ var require_stock = __commonJS({
       const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
       await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_1.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
     }
-    async function managersOf(tx, workspaceId) {
+    async function managersOf(tx, workspaceId, perm = "inventory.manage") {
       const users = await tx.user.findMany({
         where: { isActive: true },
         take: 5e3,
@@ -161450,7 +161565,7 @@ var require_stock = __commonJS({
       });
       return users.filter((u) => {
         const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
-        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })["inventory.manage"];
+        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })[perm];
       }).map((u) => u.id);
     }
   }
@@ -162667,12 +162782,90 @@ var require_gallery = __commonJS({
   }
 });
 
+// apps/api/dist/modules/partners/affiliate-core.js
+var require_affiliate_core = __commonJS({
+  "apps/api/dist/modules/partners/affiliate-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.program = exports2.PROGRAM_OFF = void 0;
+    exports2.ensureRefCode = ensureRefCode;
+    exports2.sharePages = sharePages;
+    exports2.sharingView = sharingView;
+    exports2.earningsView = earningsView;
+    var node_crypto_1 = require("node:crypto");
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var providers_1 = require_providers();
+    exports2.PROGRAM_OFF = { isEnabled: false, selfJoin: false, review: true, commissionPct: 10, commissionFlatPaise: 0, linkDays: 30, terms: null, allEvents: true, targets: [] };
+    var program = async (tx) => await tx.affiliateSetting.findFirst() ?? exports2.PROGRAM_OFF;
+    exports2.program = program;
+    async function ensureRefCode(tx, p) {
+      if (p.refCode)
+        return p.refCode;
+      let code;
+      do {
+        code = (0, shared_1.newRefCode)(() => (0, node_crypto_1.randomInt)(1e6) / 1e6);
+      } while (await tx.partner.findFirst({ where: { refCode: code }, select: { id: true } }));
+      await tx.partner.updateMany({ where: { id: p.id, refCode: null }, data: { refCode: code } });
+      return (await tx.partner.findUniqueOrThrow({ where: { id: p.id }, select: { refCode: true } })).refCode;
+    }
+    async function sharePages(tx, org, workspaceIds) {
+      const ws = workspaceIds.length ? { workspaceId: { in: workspaceIds } } : {};
+      const base = (kind, slug) => `${(0, providers_1.webBase)()}/${kind}/${org}/${slug}`;
+      const [events, pages, forms, galleries] = await Promise.all([
+        tx.event.findMany({ where: { ...ws, status: "published", isArchived: false, startsAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { startsAt: "asc" }, take: 100, select: { id: true, title: true, slug: true, pricePaise: true, startsAt: true } }),
+        tx.landingPage.findMany({ where: { ...ws, isPublished: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true } }),
+        tx.leadForm.findMany({ where: { ...ws, isActive: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true } }),
+        tx.workspaceGallery.findMany({ where: { ...ws, isActive: true }, orderBy: { title: "asc" }, select: { id: true, title: true, slug: true } })
+      ]);
+      return [
+        ...events.map((e) => ({ target: `event:${e.id}`, type: "event", title: e.title, url: base("e", e.slug), pricePaise: e.pricePaise, startsAt: e.startsAt })),
+        ...pages.map((p) => ({ target: `page:${p.id}`, type: "page", title: p.title, url: base("lp", p.slug), pricePaise: null, startsAt: null })),
+        ...forms.map((f) => ({ target: `form:${f.id}`, type: "form", title: f.title, url: base("f", f.slug), pricePaise: null, startsAt: null })),
+        ...galleries.map((g) => ({ target: `gallery:${g.id}`, type: "gallery", title: g.title, url: base("g", g.slug), pricePaise: null, startsAt: null }))
+      ];
+    }
+    async function sharingView(tx, org, p) {
+      const s = await (0, exports2.program)(tx);
+      if (!s.isEnabled)
+        return { on: false };
+      const ref = await ensureRefCode(tx, p);
+      const chosen = new Set(s.targets);
+      const visits = await tx.affiliateVisit.aggregate({ where: { partnerId: p.id, day: { gte: new Date(Date.now() - shared_1.AFFILIATE.daysShown * 864e5) } }, _sum: { visits: true } });
+      return {
+        on: true,
+        linkDays: s.linkDays,
+        visits: visits._sum.visits ?? 0,
+        payTo: p.payToEnc ? (0, crypto_12.decrypt)(p.payToEnc) : null,
+        links: (await sharePages(tx, org, p.workspaceIds)).filter((x) => x.type === "event" ? s.allEvents : chosen.has(x.target)).map(({ target: _t, ...x }) => ({ ...x, url: (0, shared_1.withRef)(x.url, ref) }))
+      };
+    }
+    async function earningsView(tx, partnerId) {
+      const [sums, rows, leads] = await Promise.all([
+        tx.partnerCommission.groupBy({ by: ["status"], where: { partnerId }, _sum: { amountPaise: true } }),
+        tx.partnerCommission.findMany({ where: { partnerId }, orderBy: { createdAt: "desc" }, take: 50 }),
+        tx.lead.count({ where: { partnerId, deletedAt: null } })
+      ]);
+      const sum = (s) => sums.find((x) => x.status === s)?._sum.amountPaise ?? 0;
+      const names = new Map((await tx.lead.findMany({ where: { id: { in: rows.map((r) => r.leadId) } }, select: { id: true, customer: { select: { name: true } } } })).map((l) => [l.id, l.customer.name]));
+      return {
+        leads,
+        pendingPaise: sum("pending"),
+        approvedPaise: sum("approved"),
+        paidPaise: sum("paid"),
+        // Only the first name: the affiliate is another customer, not staff.
+        commissions: rows.map((r) => ({ id: r.id, who: (names.get(r.leadId) ?? "").split(" ")[0], what: r.kind === "ticket" ? r.note : null, amountPaise: r.amountPaise, status: r.status, createdAt: r.createdAt, paidRef: r.status === "paid" ? r.paidRef : null }))
+      };
+    }
+  }
+});
+
 // apps/api/dist/modules/partners/partner-portal.controller.js
 var require_partner_portal_controller = __commonJS({
   "apps/api/dist/modules/partners/partner-portal.controller.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PartnerPortalRoutes = exports2.PartnerPortalController = void 0;
+    exports2.PartnerPortalRoutes = exports2.PartnerPortalController = exports2.PayTo = void 0;
     exports2.partnerSignInLink = partnerSignInLink;
     var exceptions_12 = require_exceptions();
     var bot_guard_1 = require_bot_guard();
@@ -162688,6 +162881,7 @@ var require_partner_portal_controller = __commonJS({
     var mailer_1 = require_mailer2();
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
+    var affiliate_core_1 = require_affiliate_core();
     var router_12 = require_router2();
     var MIN = 6e4;
     var Login = zod_1.z.object({ email: zod_1.z.string().trim().toLowerCase().email("Enter your email address").max(160) });
@@ -162700,6 +162894,7 @@ var require_partner_portal_controller = __commonJS({
       note: zod_1.z.string().trim().max(2e3).optional(),
       workspaceId: zod_1.z.string().uuid()
     });
+    exports2.PayTo = zod_1.z.object({ payTo: zod_1.z.string().trim().max(300) }).strict();
     async function partnerSignInLink(tx, t, partnerId, ip, minutes = shared_1.PARTNER.codeMinutes) {
       const token = (0, crypto_12.randomToken)(32);
       await tx.partnerLogin.create({ data: { tenantId: t.id, partnerId, codeHash: "-", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + minutes * MIN), ip } });
@@ -162861,6 +163056,19 @@ ${t.name}`).catch(() => {
           return rows.map((r) => ({ id: r.id, lead: leads.find((l) => l.id === r.leadId)?.customer.name ?? "\u2014", basePaise: r.basePaise, pct: r.pct, flatPaise: r.flatPaise, amountPaise: r.amountPaise, status: r.status, paidAt: r.paidAt, paidRef: r.status === "paid" ? r.paidRef : null, createdAt: r.createdAt }));
         });
       }
+      /** Links to share, visits, and where to be paid (8.5). */
+      sharing(org, authz) {
+        return this.signedIn(org, authz, async (tx, me, t) => (0, affiliate_core_1.sharingView)(tx, t.slug, await tx.partner.findUniqueOrThrow({ where: { id: me.partnerId } })));
+      }
+      payTo(org, body, authz) {
+        const input = (0, errors_12.parse)(exports2.PayTo, body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          (0, integration_runtime_1.rateLimit)(`partner-payto:${me.partnerId}`, 10);
+          await tx.partner.update({ where: { id: me.partnerId }, data: { payToEnc: input.payTo ? (0, crypto_12.encrypt)(input.payTo) : null } });
+          await this.db.audit(tx, { entity: "partner", entityId: me.partnerId, action: "partner.pay_to_changed", newValue: { set: !!input.payTo }, actorType: "partner", actorId: me.partnerId });
+          return { ok: true };
+        });
+      }
       signedIn(org, authz, fn) {
         const token = authz?.startsWith("Bearer ") ? authz.slice(7).trim() : "";
         return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, (t) => this.db.tenant(async (tx) => {
@@ -162888,7 +163096,125 @@ ${t.name}`).catch(() => {
       r.get("me", {}, (req) => c.me((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("leads", {}, (req) => c.leads((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.post("leads", { status: 201 }, (req) => c.register((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization"), req.ip));
+      r.get("sharing", {}, (req) => c.sharing((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.put("pay-to", {}, (req) => c.payTo((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
       r.get("commissions", {}, (req) => c.commissions((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+    });
+  }
+});
+
+// apps/api/dist/modules/partners/affiliates.controller.js
+var require_affiliates_controller = __commonJS({
+  "apps/api/dist/modules/partners/affiliates.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicAffiliateRoutes = exports2.AffiliatesRoutes = exports2.AffiliatesController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var integration_runtime_1 = require_integration_runtime();
+    var providers_1 = require_providers();
+    var affiliate_core_1 = require_affiliate_core();
+    var Program = zod_1.z.object({
+      isEnabled: zod_1.z.boolean(),
+      selfJoin: zod_1.z.boolean(),
+      review: zod_1.z.boolean(),
+      commissionPct: zod_1.z.number().min(0).max(shared_1.PARTNER.maxPct),
+      commissionFlatPaise: zod_1.z.number().int().min(0).max(1e8),
+      linkDays: zod_1.z.number().int().min(1).max(shared_1.AFFILIATE.maxLinkDays),
+      terms: zod_1.z.string().trim().max(5e3).nullable(),
+      allEvents: zod_1.z.boolean(),
+      targets: zod_1.z.array(zod_1.z.string().regex(/^(page|form|gallery):[0-9a-f-]{36}$/)).max(200)
+    }).strict();
+    var Visit = zod_1.z.object({ ref: zod_1.z.string().max(20), page: zod_1.z.string().max(200) }).strict();
+    var MAX_PAGES = 50;
+    var AffiliatesController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      settings() {
+        return this.db.tenant(async (tx) => {
+          const { isEnabled, selfJoin, review, commissionPct, commissionFlatPaise, linkDays, terms, allEvents, targets } = await (0, affiliate_core_1.program)(tx);
+          const portal = await tx.portalSetting.findFirst({ select: { isEnabled: true } });
+          return { settings: { isEnabled, selfJoin, review, commissionPct, commissionFlatPaise, linkDays, terms, allEvents, targets }, pages: (await (0, affiliate_core_1.sharePages)(tx, (0, context_1.ctx)().tenant.slug, [])).filter((p) => p.type !== "event"), portalOn: !!portal?.isEnabled };
+        });
+      }
+      save(body) {
+        const input = (0, errors_12.parse)(Program, body);
+        if (input.selfJoin && !input.commissionPct && !input.commissionFlatPaise)
+          throw new exceptions_12.BadRequestException({ code: "NO_COMMISSION", message: "Set what a new affiliate earns first" });
+        return this.db.tenant(async (tx) => {
+          const old = await tx.affiliateSetting.findFirst();
+          const { id } = await tx.affiliateSetting.upsert({ where: { tenantId: (0, context_1.tenantId)() }, create: { tenantId: (0, context_1.tenantId)(), ...input }, update: input });
+          await this.db.audit(tx, { entity: "affiliate_setting", entityId: id, action: "affiliate.settings_changed", oldValue: old ?? void 0, newValue: input });
+          return { ok: true };
+        });
+      }
+      /** Accepts or declines a customer who asked to join. */
+      async answer(id, body) {
+        const { approve } = (0, errors_12.parse)(zod_1.z.object({ approve: zod_1.z.boolean() }).strict(), body);
+        const p = await this.db.tenant(async (tx) => {
+          const done = await tx.partner.updateMany({ where: { id, status: "requested" }, data: { status: approve ? "active" : "declined" } });
+          if (!done.count)
+            throw new exceptions_12.NotFoundException({ code: "REQUEST_NOT_FOUND", message: "This request was already answered" });
+          const p2 = await tx.partner.findUniqueOrThrow({ where: { id } });
+          if (approve)
+            await (0, affiliate_core_1.ensureRefCode)(tx, p2);
+          await this.db.audit(tx, { entity: "partner", entityId: id, action: approve ? "affiliate.approved" : "affiliate.declined", newValue: { code: p2.code, by: (0, context_1.auth)().userId } });
+          return p2;
+        });
+        const t = (0, context_1.ctx)().tenant;
+        if (approve && p.email)
+          await this.mailer.send(p.email, `You can now earn with ${t.name}`, `Hello ${p.name},
+
+Your request to join the affiliate program of ${t.name} is approved.
+
+Sign in to your customer portal, open "Earn with us" and share your links:
+${(0, providers_1.webBase)()}/portal/${t.slug}
+
+Thank you,
+${t.name}`, void 0, { fromName: t.name }).catch(() => void 0);
+        return { ok: true };
+      }
+      /** Counts a visit through a link and says how long the browser should remember it. Unknown codes get the same kind of answer. */
+      visit(org, body, ip) {
+        const input = (0, errors_12.parse)(Visit, body);
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, (t) => {
+          (0, integration_runtime_1.rateLimit)(`affiliate-visit:${t.id}:${ip}`, 30);
+          return this.db.tenant(async (tx) => {
+            const s = await (0, affiliate_core_1.program)(tx);
+            const ref = (0, shared_1.cleanRef)(input.ref);
+            const p = s.isEnabled && ref ? await tx.partner.findFirst({ where: { refCode: ref, status: "active" }, select: { id: true } }) : null;
+            if (!p)
+              return { days: 0 };
+            if ((0, shared_1.affiliateOrg)(input.page)?.toLowerCase() === t.slug) {
+              const day = new Date((/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+              const key = { partnerId: p.id, day, page: input.page };
+              const known = await tx.affiliateVisit.updateMany({ where: key, data: { visits: { increment: 1 } } });
+              if (!known.count && await tx.affiliateVisit.count({ where: { partnerId: p.id, day } }) < MAX_PAGES)
+                await tx.affiliateVisit.upsert({ where: { partnerId_day_page: key }, create: { tenantId: t.id, ...key, visits: 1 }, update: { visits: { increment: 1 } } });
+            }
+            return { days: s.linkDays };
+          });
+        });
+      }
+    };
+    exports2.AffiliatesController = AffiliatesController;
+    exports2.AffiliatesRoutes = (0, router_12.controller)({ prefix: "api/v1/affiliates", feature: "module.partners", create: (get) => new AffiliatesController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("settings", { perm: "partner.view" }, () => c.settings());
+      r.put("settings", { perm: "partner.manage", minScope: "ORGANIZATION" }, (req) => c.save(req.body));
+      r.post("requests/:id", { perm: "partner.manage", minScope: "ORGANIZATION", status: 200 }, (req) => c.answer((0, router_12.param)(req, "id"), req.body));
+    });
+    exports2.PublicAffiliateRoutes = (0, router_12.controller)({ prefix: "public/affiliate/:org", create: (get) => new AffiliatesController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.post("visit", { status: 200 }, (req) => c.visit((0, router_12.param)(req, "org"), req.body, req.ip));
     });
   }
 });
@@ -162909,6 +163235,8 @@ var require_partners_controller = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var mailer_1 = require_mailer2();
     var providers_1 = require_providers();
+    var crypto_12 = require_crypto();
+    var affiliate_core_1 = require_affiliate_core();
     var partner_portal_controller_1 = require_partner_portal_controller();
     var router_12 = require_router2();
     var PartnerBody = zod_1.z.object({
@@ -162929,6 +163257,7 @@ var require_partners_controller = __commonJS({
     var Decide = zod_1.z.object({ status: zod_1.z.enum(["approved", "paid", "cancelled", "pending"]), note: zod_1.z.string().trim().max(500).optional(), paidRef: zod_1.z.string().trim().max(120).optional() });
     var ReportQuery = zod_1.z.object({ from: zod_1.z.coerce.date().optional(), to: zod_1.z.coerce.date().optional() });
     var Link = zod_1.z.object({ partnerId: zod_1.z.string().uuid().nullable() });
+    var safe = ({ payToEnc: _p, ...p }) => p;
     var PartnersController = class {
       db;
       mailer;
@@ -162950,7 +163279,7 @@ var require_partners_controller = __commonJS({
             canManage: (0, context_1.auth)().permissions["partner.manage"] === "ORGANIZATION",
             portalUrl: `${(0, providers_1.webBase)()}/partner/${(0, context_1.ctx)().tenant.slug}`,
             partners: partners.map((p) => ({
-              ...p,
+              ...safe(p),
               managerName: users.find((u) => u.id === p.managerId)?.name ?? null,
               leads: leads.find((l) => l.partnerId === p.id)?._count._all ?? 0,
               won: comm.filter((c) => c.partnerId === p.id && c.status !== "cancelled").reduce((n, c) => n + c._count._all, 0),
@@ -162968,7 +163297,7 @@ var require_partners_controller = __commonJS({
           const code = (0, shared_1.nextPartnerCode)((await tx.partner.findMany({ select: { code: true } })).map((p2) => p2.code));
           const p = await tx.partner.create({ data: { tenantId: (0, context_1.tenantId)(), code, ...input, createdById: (0, context_1.auth)().userId } });
           await this.db.audit(tx, { entity: "partner", entityId: p.id, action: "partner.created", newValue: { code, ...input } });
-          return p;
+          return { ...safe(p), refCode: await (0, affiliate_core_1.ensureRefCode)(tx, p) };
         });
       }
       update(id, body) {
@@ -162980,7 +163309,7 @@ var require_partners_controller = __commonJS({
           if (input.status === "paused")
             await tx.partnerSession.updateMany({ where: { partnerId: id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
           await this.db.audit(tx, { entity: "partner", entityId: id, action: "partner.updated", oldValue: Object.fromEntries(Object.keys(input).map((k) => [k, p[k] ?? null])), newValue: input });
-          return updated;
+          return safe(updated);
         });
       }
       /** Emails the partner a sign-in link for the partner portal. */
@@ -163032,7 +163361,7 @@ ${t.name}`).catch(() => {
           if (input.status === "paid" && !input.paidRef)
             throw new exceptions_12.BadRequestException({ code: "PAID_REF_REQUIRED", message: "Add the payment reference (UTR, cheque no.)" });
           if (input.status === "pending" || input.status === "approved") {
-            if (await tx.partnerCommission.findFirst({ where: { leadId: c.leadId, id: { not: id }, status: { not: "cancelled" } } }))
+            if (await tx.partnerCommission.findFirst({ where: { leadId: c.leadId, kind: c.kind, sourceId: c.sourceId, id: { not: id }, status: { not: "cancelled" } } }))
               throw new exceptions_12.BadRequestException({ code: "ALREADY_EXISTS", message: "This lead already has another commission" });
           }
           const updated = await tx.partnerCommission.update({ where: { id }, data: {
@@ -163125,7 +163454,8 @@ ${t.name}`).catch(() => {
           const commissions = await this.withNames(tx, await tx.partnerCommission.findMany({ where: { partnerId: id, ...this.wsFilter() }, orderBy: { createdAt: "desc" } }));
           const sessions = await tx.partnerSession.findFirst({ where: { partnerId: id }, orderBy: { lastSeenAt: "desc" }, select: { lastSeenAt: true } });
           return {
-            partner: p,
+            partner: { ...safe(p), refCode: await (0, affiliate_core_1.ensureRefCode)(tx, p), payTo: p.payToEnc && (0, context_1.auth)().permissions["partner.manage"] === "ORGANIZATION" ? (0, crypto_12.decrypt)(p.payToEnc) : null },
+            visits: (await tx.affiliateVisit.aggregate({ where: { partnerId: id }, _sum: { visits: true } }))._sum.visits ?? 0,
             lastSeenAt: sessions?.lastSeenAt ?? null,
             commissions,
             leads: leads.map((l) => ({ id: l.id, name: l.customer.name, workspace: l.workspace.name, stage: stages.get(l.stageId)?.name ?? "", isWon: !!stages.get(l.stageId)?.isWon, isLost: !!stages.get(l.stageId)?.isLost, createdAt: l.createdAt }))
@@ -163429,6 +163759,10 @@ var require_portal_controller = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
     var messaging_service_1 = require_messaging_service();
+    var affiliate_core_1 = require_affiliate_core();
+    var partner_portal_controller_1 = require_partner_portal_controller();
+    var stock_1 = require_stock();
+    var auth_for_1 = require_auth_for();
     var payment_links_1 = require_payment_links();
     var credit_notes_controller_1 = require_credit_notes_controller();
     var tickets_controller_1 = require_tickets_controller();
@@ -163736,6 +164070,55 @@ ${t.name}`);
           });
         });
       }
+      /** "Earn with us" (8.5): the affiliate program for this customer, off when it is closed to them. */
+      affiliate(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          const { s, p } = await this.affiliateOf(tx, me);
+          const status = !s ? "off" : p?.status ?? (s.selfJoin ? "none" : "off");
+          if (!s || status === "off")
+            return { status: "off" };
+          const offer = { commissionPct: p?.commissionPct ?? s.commissionPct, commissionFlatPaise: p?.commissionFlatPaise ?? s.commissionFlatPaise, terms: s.terms, review: s.review };
+          return p?.status === "active" ? { status, ...offer, sharing: await (0, affiliate_core_1.sharingView)(tx, (0, context_1.ctx)().tenant.slug, p), earnings: await (0, affiliate_core_1.earningsView)(tx, p.id) } : { status, ...offer };
+        });
+      }
+      joinAffiliates(org, body, authz) {
+        (0, errors_12.parse)(zod_1.z.object({ accept: zod_1.z.literal(true) }).strict(), body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          (0, integration_runtime_1.rateLimit)(`affiliate-join:${me.customerId}`, 5);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('partner:' || current_setting('app.tenant_id')))`;
+          const { s, p } = await this.affiliateOf(tx, me);
+          if (!s?.selfJoin)
+            throw new exceptions_12.NotFoundException({ code: "PROGRAM_CLOSED", message: "New affiliates cannot join just now" });
+          if (p)
+            return { status: p.status };
+          const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
+          if (c.email && await tx.partner.findFirst({ where: { email: c.email }, select: { id: true } }))
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_PARTNER", message: "You are already a partner. Please sign in to the partner portal." });
+          const code = (0, shared_1.nextPartnerCode)((await tx.partner.findMany({ select: { code: true } })).map((x) => x.code));
+          const made = await tx.partner.create({ data: { tenantId: c.tenantId, code, name: c.name, kind: "affiliate", email: c.email, mobile: c.mobile, city: c.city, customerId: c.id, commissionPct: s.commissionPct, commissionFlatPaise: s.commissionFlatPaise, status: s.review ? "requested" : "active", createdById: "portal" } });
+          await this.db.audit(tx, { entity: "partner", entityId: made.id, action: "affiliate.joined", newValue: { code, name: c.name, status: made.status, termsAccepted: s.terms ?? null }, actorType: "customer", actorId: c.id });
+          await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, null, "partner.manage"), { type: "reminder", title: s.review ? `${c.name} wants to become an affiliate` : `${c.name} joined as an affiliate`, link: "/app/partners" });
+          return { status: made.status };
+        });
+      }
+      affiliatePayTo(org, body, authz) {
+        const input = (0, errors_12.parse)(partner_portal_controller_1.PayTo, body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          const { p } = await this.affiliateOf(tx, me);
+          if (p?.status !== "active")
+            throw new exceptions_12.NotFoundException({ code: "NOT_AFFILIATE", message: "Join the program first" });
+          (0, integration_runtime_1.rateLimit)(`partner-payto:${p.id}`, 10);
+          await tx.partner.update({ where: { id: p.id }, data: { payToEnc: input.payTo ? (0, crypto_12.encrypt)(input.payTo) : null } });
+          await this.db.audit(tx, { entity: "partner", entityId: p.id, action: "partner.pay_to_changed", newValue: { set: !!input.payTo }, actorType: "customer", actorId: me.customerId });
+          return { ok: true };
+        });
+      }
+      async affiliateOf(tx, me) {
+        const s = await (0, affiliate_core_1.program)(tx);
+        if (!s.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.partners"))
+          return { s: null, p: null };
+        return { s, p: await tx.partner.findFirst({ where: { customerId: me.customerId }, orderBy: { createdAt: "asc" } }) };
+      }
       /** Certificates given to this customer. */
       certificates(org, authz) {
         return this.signedIn(org, authz, async (tx, me) => {
@@ -163871,6 +164254,9 @@ ${t.name}`);
       r.post("tickets", {}, (req) => c.createTicket((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "authorization")));
       r.post("tickets/:id/messages", {}, (req) => c.reply((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
       r.get("access", {}, (req) => c.access((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("affiliate", {}, (req) => c.affiliate((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.post("affiliate/join", { status: 200 }, (req) => c.joinAffiliates((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
+      r.put("affiliate/pay-to", {}, (req) => c.affiliatePayTo((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
       r.get("certificates", {}, (req) => c.certificates((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("videos", {}, (req) => c.videos((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.post("videos/:id/play", { status: 200 }, (req) => c.play((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
@@ -163982,6 +164368,7 @@ var require_privacy_controller = __commonJS({
             tx.customerAccess.findMany({ where: { customerId: c.id }, select: { id: true, status: true, startsAt: true, expiresAt: true } }),
             tx.booking.findMany({ where: { leadId: { in: leads.map((l) => l.id) } }, select: { name: true, mobile: true, email: true, startAt: true, status: true } })
           ]);
+          const affiliate = await tx.partner.findMany({ where: { customerId: c.id }, select: { code: true, name: true, email: true, mobile: true, status: true, createdAt: true } });
           const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
           const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: "answered" }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
           const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
@@ -164001,6 +164388,7 @@ var require_privacy_controller = __commonJS({
             packages,
             access,
             consents,
+            affiliate,
             certificates,
             surveyAnswers
           }, null, 2);
@@ -164065,6 +164453,7 @@ var require_privacy_controller = __commonJS({
           await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: "deleted" } });
           await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });
           await tx.ticketMessage.updateMany({ where: { ticketId: { in: ticketIds } }, data: { body: ERASED } });
+          await tx.partner.updateMany({ where: { customerId: c.id }, data: { name: ERASED, contactName: null, email: null, mobile: null, city: null, gstin: null, notes: null, payToEnc: null, refCode: null, status: "paused" } });
           await tx.certificate.updateMany({ where: { customerId: c.id }, data: { name: ERASED, email: null, emailStatus: "none", status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokeReason: "Personal data erased" } });
           await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
           await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: "queued" }, data: { status: "skipped", problem: "Customer data erased" } });
@@ -170982,6 +171371,7 @@ var require_routes = __commonJS({
     var access_1 = require_access2();
     var gallery_1 = require_gallery();
     var partner_portal_controller_1 = require_partner_portal_controller();
+    var affiliates_controller_1 = require_affiliates_controller();
     var partners_controller_1 = require_partners_controller();
     var portal_admin_controller_1 = require_portal_admin_controller();
     var portal_controller_1 = require_portal_controller();
@@ -171112,6 +171502,8 @@ var require_routes = __commonJS({
       language_controller_1.LanguageRoutes,
       partners_controller_1.PartnersRoutes,
       partner_portal_controller_1.PartnerPortalRoutes,
+      affiliates_controller_1.AffiliatesRoutes,
+      affiliates_controller_1.PublicAffiliateRoutes,
       visitors_controller_1.WebsiteTrackingRoutes,
       visitors_controller_1.PublicTrackingRoutes,
       currency_controller_1.CurrencyRoutes,
