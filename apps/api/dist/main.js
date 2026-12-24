@@ -2362,7 +2362,7 @@ var require_permissions = __commonJS({
       "support.ticket.view": "See support tickets and the knowledge base",
       "support.ticket.work": "Raise, reply to and update support tickets",
       "support.ticket.assign": "Assign support tickets to other people",
-      "support.manage": "SLA targets and knowledge base articles of a business line",
+      "support.manage": "SLA targets, knowledge base articles and surveys of a business line",
       "crm.message.send": "Send SMS and email templates to leads in your scope",
       "crm.message.manage": "SMS and email templates and bulk sends",
       "crm.whatsapp.chat": "Chat with customers on WhatsApp (leads in your scope)",
@@ -3816,6 +3816,7 @@ var require_developer = __commonJS({
       "lead.list_removed": "A lead was removed from a lead list",
       "payment.received": "A payment was recorded",
       "process.completed": "An after-sale process was completed",
+      "survey.answered": "A customer answered a survey",
       "quote.accepted": "A customer accepted a quote",
       "record.created": "A record of a custom module was added",
       "record.updated": "A record of a custom module was changed",
@@ -9119,7 +9120,7 @@ var require_licence_modules = __commonJS({
         key: "support",
         label: "Help desk",
         features: ["module.support"],
-        description: "Tickets, knowledge base, public help centre"
+        description: "Tickets, knowledge base, public help centre, surveys and ratings"
       },
       {
         key: "finance",
@@ -9470,6 +9471,7 @@ var require_nav = __commonJS({
       { id: "support", title: "Help desk", feature: "module.support", items: [
         { href: "/app/tickets", label: "Tickets", icon: "chat", perm: "support.ticket.view" },
         { href: "/app/knowledge", label: "Knowledge base", icon: "form", perm: "support.ticket.view" },
+        { href: "/app/surveys", label: "Surveys & ratings", icon: "star", perm: "support.ticket.view" },
         { href: "/app/portal", label: "Customer portal", icon: "share", perm: "portal.manage", feature: "module.crm" }
       ] },
       { id: "finance", title: "Accounts & Finance", feature: "module.finance", items: [
@@ -9551,6 +9553,61 @@ var require_nav = __commonJS({
       const open = new Set(navFor(exports2.NAV, features, can).flatMap((g) => g.items.filter(exports2.isNavLink).map((i) => i.href)));
       return PAGES.filter((h) => !open.has(h));
     }
+  }
+});
+
+// packages/shared/dist/surveys.js
+var require_surveys = __commonJS({
+  "packages/shared/dist/surveys.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.answerText = exports2.starsText = exports2.SURVEY_REST_DAYS = exports2.SURVEY_LINK_DAYS = exports2.MAX_QUESTIONS = exports2.QUESTION_TYPES = void 0;
+    exports2.checkAnswers = checkAnswers;
+    exports2.ratingStats = ratingStats;
+    exports2.questionStats = questionStats;
+    exports2.QUESTION_TYPES = { rating: "Rating (1 to 5 stars)", choice: "Choose one", yesno: "Yes or no", text: "Written answer" };
+    exports2.MAX_QUESTIONS = 10;
+    exports2.SURVEY_LINK_DAYS = 30;
+    exports2.SURVEY_REST_DAYS = 7;
+    function checkAnswers(questions, given) {
+      const answers = [];
+      for (const q of questions) {
+        const raw = given[q.id];
+        const v = typeof raw === "string" ? raw.trim() : raw;
+        if (v === void 0 || v === null || v === "") {
+          if (q.required)
+            return { ok: false, id: q.id, message: `Please answer: ${q.label}` };
+          continue;
+        }
+        const good = q.type === "rating" ? Number.isInteger(v) && v >= 1 && v <= 5 : q.type === "yesno" ? typeof v === "boolean" : q.type === "choice" ? typeof v === "string" && (q.options ?? []).includes(v) : typeof v === "string" && v.length <= 1e3;
+        if (!good)
+          return { ok: false, id: q.id, message: `This answer does not fit: ${q.label}` };
+        answers.push({ id: q.id, type: q.type, label: q.label, value: v });
+      }
+      return { ok: true, answers };
+    }
+    var average = (n) => n.length ? Math.round(n.reduce((s, x) => s + x, 0) / n.length * 10) / 10 : null;
+    var percent = (part, whole) => whole ? Math.round(part / whole * 100) : null;
+    function ratingStats(ratings, asked, answeredOfAsked) {
+      return {
+        answers: ratings.length,
+        average: average(ratings),
+        happyPct: percent(ratings.filter((r) => r >= 4).length, ratings.length),
+        stars: [1, 2, 3, 4, 5].map((star) => ratings.filter((r) => r === star).length),
+        asked,
+        answeredOfAsked,
+        responsePct: percent(answeredOfAsked, asked)
+      };
+    }
+    function questionStats(q, all) {
+      const values = all.flatMap((a) => a.filter((x) => x.id === q.id && x.type === q.type).map((x) => x.value));
+      const counts = q.type === "yesno" ? [{ label: "Yes", count: values.filter((v) => v === true).length }, { label: "No", count: values.filter((v) => v === false).length }] : q.type === "choice" ? (q.options ?? []).map((label) => ({ label, count: values.filter((v) => v === label).length })) : [];
+      return { id: q.id, label: q.label, type: q.type, answers: values.length, average: q.type === "rating" ? average(values) : null, counts };
+    }
+    var starsText = (n) => "\u2605".repeat(n) + "\u2606".repeat(Math.max(0, 5 - n));
+    exports2.starsText = starsText;
+    var answerText = (v) => v === true ? "Yes" : v === false ? "No" : String(v);
+    exports2.answerText = answerText;
   }
 });
 
@@ -9869,6 +9926,7 @@ var require_dist = __commonJS({
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);
     __exportStar(require_nav(), exports2);
+    __exportStar(require_surveys(), exports2);
     __exportStar(require_business_setup(), exports2);
   }
 });
@@ -65095,6 +65153,27 @@ var require_notify = __commonJS({
   }
 });
 
+// apps/api/dist/common/surveys.js
+var require_surveys2 = __commonJS({
+  "apps/api/dist/common/surveys.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.queueSurveys = queueSurveys;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    async function queueSurveys(tx, after, about) {
+      const surveys = await tx.survey.findMany({ where: { workspaceId: about.workspaceId, isActive: true, isArchived: false, ...after === "ticket" ? { onTicketResolved: true } : { onProcessCompleted: true } }, select: { id: true, delayHours: true } });
+      const now = Date.now();
+      for (const s of surveys) {
+        const recent = await tx.surveyResponse.count({ where: { surveyId: s.id, customerId: about.customerId, kind: "invite", status: { in: ["queued", "sent", "answered"] }, createdAt: { gt: new Date(now - shared_1.SURVEY_REST_DAYS * 864e5) } } });
+        if (recent)
+          continue;
+        await tx.surveyResponse.create({ data: { tenantId: (0, context_1.tenantId)(), surveyId: s.id, status: "queued", channel: "email", sendAt: new Date(now + s.delayHours * 36e5), ...about } });
+      }
+    }
+  }
+});
+
 // apps/api/dist/modules/connected/providers.js
 var require_providers = __commonJS({
   "apps/api/dist/modules/connected/providers.js"(exports2) {
@@ -65361,6 +65440,7 @@ var require_process_engine = __commonJS({
     exports2.stepAccess = stepAccess;
     var lead_ops_1 = require_lead_ops();
     var notify_1 = require_notify();
+    var surveys_1 = require_surveys2();
     var events_1 = require_events2();
     async function dealValueOf(tx, lead, quoteId) {
       if (quoteId) {
@@ -65479,6 +65559,7 @@ var require_process_engine = __commonJS({
       if (!open) {
         await tx.processRun.update({ where: { id: run.id }, data: { status: "completed", completedAt: /* @__PURE__ */ new Date() } });
         await (0, events_1.emitEvent)(tx, run.tenantId, run.workspaceId, "process.completed", { runId: run.id, leadId: run.leadId, customerId: run.customerId, templateId: run.templateId });
+        await (0, surveys_1.queueSurveys)(tx, "process", { workspaceId: run.workspaceId, customerId: run.customerId, leadId: run.leadId, processRunId: run.id });
         await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, userId, { type: "process", remark: "Process completed \u2014 record the customer\u2019s rating", data: { runId: run.id } }) });
         return { completed: true };
       }
@@ -149220,7 +149301,7 @@ var require_customers_controller = __commonJS({
     });
     var MergeBody = zod_1.z.object({ primaryId: zod_1.z.string().uuid(), duplicateId: zod_1.z.string().uuid(), reason: zod_1.z.string().trim().max(300).optional() });
     var DismissBody = zod_1.z.object({ aId: zod_1.z.string().uuid(), bId: zod_1.z.string().uuid() });
-    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun"];
+    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "surveyResponse"];
     var mover = (tx, k) => tx[k];
     var CustomersController = class {
       db;
@@ -159992,6 +160073,7 @@ var require_tickets_controller = __commonJS({
     var scope_1 = require_scope();
     var field_access_1 = require_field_access();
     var notify_1 = require_notify();
+    var surveys_1 = require_surveys2();
     var mailer_1 = require_mailer2();
     var support_clock_1 = require_support_clock();
     var lead_intake_1 = require_lead_intake();
@@ -160332,6 +160414,9 @@ var require_tickets_controller = __commonJS({
           if (!Object.keys(data).length)
             return { ok: true };
           await tx.ticket.update({ where: { id }, data });
+          const done = (s) => s === "resolved" || s === "closed";
+          if (input.status && done(input.status) && !done(t.status))
+            await (0, surveys_1.queueSurveys)(tx, "ticket", { workspaceId: t.workspaceId, customerId: t.customerId, leadId: t.leadId, ticketId: id });
           for (const e of events)
             await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: id, authorId: me, kind: "event", body: e } });
           await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: id, action: "ticket.updated", oldValue: { status: t.status, priority: t.priority, assigneeId: t.assigneeId }, newValue: input });
@@ -160463,6 +160548,71 @@ ${org} support`);
   }
 });
 
+// apps/api/dist/modules/surveys/survey-sender.js
+var require_survey_sender = __commonJS({
+  "apps/api/dist/modules/surveys/survey-sender.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.surveyUrl = void 0;
+    exports2.newLink = newLink;
+    exports2.sendSurveyMail = sendSurveyMail;
+    exports2.sendDueSurveys = sendDueSurveys;
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var auth_for_1 = require_auth_for();
+    var providers_1 = require_providers();
+    var PER_RUN = 50;
+    var surveyUrl = (org, key) => `${(0, providers_1.webBase)()}/survey/${encodeURIComponent(org)}/${key}`;
+    exports2.surveyUrl = surveyUrl;
+    function newLink() {
+      const token = (0, crypto_12.randomToken)(24);
+      return { token, data: { status: "sent", tokenHash: (0, crypto_12.sha256)(token), sentAt: /* @__PURE__ */ new Date(), expiresAt: new Date(Date.now() + shared_1.SURVEY_LINK_DAYS * 864e5) } };
+    }
+    function sendSurveyMail(mailer, org, to, name, s, token) {
+      const text = `Hello ${name},
+
+${s.intro ? `${s.intro}
+
+` : ""}${s.question}
+
+Please tell us here, it takes less than a minute:
+${(0, exports2.surveyUrl)(org.slug, token)}
+
+This link is only for you and works for ${shared_1.SURVEY_LINK_DAYS} days.
+
+Thank you,
+${org.name}`;
+      return mailer.send(to, `${org.name}: how did we do?`, text, void 0, { fromName: org.name });
+    }
+    async function sendDueSurveys(db, mailer, org) {
+      const due = await db.tenant(async (tx) => {
+        const rows = await tx.surveyResponse.findMany({ where: { status: "queued", sendAt: { lte: /* @__PURE__ */ new Date() } }, orderBy: { sendAt: "asc" }, take: PER_RUN, include: { survey: true, customer: true, ticket: { select: { status: true } } } });
+        if (!rows.length)
+          return [];
+        const on = (await (0, auth_for_1.tenantFeatures)(tx)).features.has("module.support");
+        const out = [];
+        for (const r of rows) {
+          const c = r.customer;
+          const problem = !on || !r.survey.isActive || r.survey.isArchived ? "The survey was switched off" : !c || c.erasedAt || c.mergedIntoId ? "The customer record is no longer in use" : !c.email ? "No email address" : c.emailOptOut ? "The customer does not want emails" : r.ticket && r.ticket.status !== "resolved" && r.ticket.status !== "closed" ? "The ticket was opened again" : null;
+          const link = newLink();
+          const claimed = await tx.surveyResponse.updateMany({ where: { id: r.id, status: "queued" }, data: problem ? { status: "skipped", problem } : link.data });
+          if (!problem && claimed.count)
+            out.push({ id: r.id, to: c.email, name: c.name, token: link.token, survey: r.survey });
+        }
+        return out;
+      });
+      for (const d of due) {
+        try {
+          await sendSurveyMail(mailer, org, d.to, d.name, d.survey, d.token);
+        } catch {
+          await db.tenant((tx) => tx.surveyResponse.updateMany({ where: { id: d.id, status: "sent" }, data: { status: "failed", problem: "The email could not be sent" } }));
+        }
+      }
+      return due.length;
+    }
+  }
+});
+
 // apps/api/dist/modules/scheduler.service.js
 var require_scheduler_service = __commonJS({
   "apps/api/dist/modules/scheduler.service.js"(exports2) {
@@ -160471,6 +160621,7 @@ var require_scheduler_service = __commonJS({
     exports2.SchedulerService = void 0;
     var field_controller_1 = require_field_controller();
     var tickets_controller_1 = require_tickets_controller();
+    var survey_sender_1 = require_survey_sender();
     var logger_12 = require_logger();
     var shared_1 = require_dist();
     var context_1 = require_context();
@@ -160567,6 +160718,7 @@ var require_scheduler_service = __commonJS({
               await this.events.run({ slug: t.slug, name: t.name }).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, field_controller_1.closeOverdueDuties)(this.db).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await (0, survey_sender_1.sendDueSurveys)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.accounting.runDue().catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -163438,6 +163590,7 @@ var require_privacy_controller = __commonJS({
             tx.customerAccess.findMany({ where: { customerId: c.id }, select: { id: true, status: true, startsAt: true, expiresAt: true } }),
             tx.booking.findMany({ where: { leadId: { in: leads.map((l) => l.id) } }, select: { name: true, mobile: true, email: true, startAt: true, status: true } })
           ]);
+          const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: "answered" }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
           const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
           const s = await (0, consent_1.privacySettings)(tx);
           await this.db.audit(tx, { entity: "customer", entityId: c.id, action: "privacy.data_exported", newValue: { code: c.code } });
@@ -163454,7 +163607,8 @@ var require_privacy_controller = __commonJS({
             bookings,
             packages,
             access,
-            consents
+            consents,
+            surveyAnswers
           }, null, 2);
         });
       }
@@ -163517,6 +163671,8 @@ var require_privacy_controller = __commonJS({
           await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: "deleted" } });
           await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });
           await tx.ticketMessage.updateMany({ where: { ticketId: { in: ticketIds } }, data: { body: ERASED } });
+          await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
+          await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: "queued" }, data: { status: "skipped", problem: "Customer data erased" } });
           await tx.booking.updateMany({ where: { leadId: { in: leadIds } }, data: { name: ERASED, mobile: null, email: null, note: null } });
           if (input.requestId)
             await tx.dataRequest.updateMany({ where: { id: input.requestId, status: "open" }, data: { status: "done", outcome: "Personal data erased", handledById: (0, context_1.auth)().userId, completedAt: /* @__PURE__ */ new Date(), customerId: c.id } });
@@ -166424,6 +166580,425 @@ var require_kb_controller = __commonJS({
       r.get(":id", { perm: "support.ticket.view" }, (req) => c.one((0, router_12.param)(req, "id")));
       r.post("", { perm: "support.manage" }, (req) => c.create(req.body));
       r.patch(":id", { perm: "support.manage" }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/surveys/public-survey.controller.js
+var require_public_survey_controller = __commonJS({
+  "apps/api/dist/modules/surveys/public-survey.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicSurveyRoutes = exports2.PublicSurveyController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var bot_guard_1 = require_bot_guard();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var events_1 = require_events2();
+    var lead_ops_1 = require_lead_ops();
+    var notify_1 = require_notify();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var integration_runtime_1 = require_integration_runtime();
+    var Answer = zod_1.z.object({
+      rating: zod_1.z.number().int().min(1, "Please choose the stars").max(5),
+      comment: zod_1.z.string().trim().max(2e3).optional(),
+      answers: zod_1.z.record(zod_1.z.string().max(40), zod_1.z.unknown()).default({}),
+      name: zod_1.z.string().trim().max(120).optional(),
+      phone: zod_1.z.string().trim().max(20).optional()
+    }).strict();
+    var PublicSurveyController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      view(org, key, ip) {
+        return (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, (t) => {
+          (0, integration_runtime_1.rateLimit)(`survey-view:${t.id}:${ip}`, 60);
+          return this.db.tenant(async (tx) => {
+            const { survey: s, invite } = await this.find(tx, key);
+            const state = invite ? invite.status === "answered" ? "answered" : this.live(invite) ? "open" : "expired" : "open";
+            const head = { organization: t.name, state, thanks: s.thanks };
+            return state === "open" ? { ...head, open: !invite, question: s.question, intro: s.intro, questions: s.questions } : head;
+          });
+        });
+      }
+      async answer(org, key, raw, ip) {
+        return (0, integration_runtime_1.asTenantWith)("module.support", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`survey-answer:${t.id}:${ip}`, 30);
+          if (await (0, bot_guard_1.checkHuman)(raw, ip, "survey") === "bot")
+            return { ok: true };
+          const input = (0, errors_12.parse)(Answer, (0, bot_guard_1.withoutBotFields)(raw ?? {}));
+          return this.db.tenant(async (tx) => {
+            const { survey: s, invite } = await this.find(tx, key);
+            if (invite?.status === "answered")
+              throw new exceptions_12.ConflictException({ code: "ALREADY_ANSWERED", message: "You have already answered. Thank you!" });
+            if (invite && !this.live(invite))
+              throw new exceptions_12.ConflictException({ code: "LINK_EXPIRED", message: "This link is no longer open" });
+            const checked = (0, shared_1.checkAnswers)(s.questions, input.answers);
+            if (!checked.ok)
+              throw new exceptions_12.BadRequestException({ code: "CHECK_ANSWERS", message: checked.message, details: { question: checked.id } });
+            const phone = !invite && input.phone ? (0, shared_1.normalizeMobile)(input.phone) : null;
+            if (!invite && input.phone && !phone)
+              throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+            const data = { status: "answered", rating: input.rating, comment: input.comment || null, answers: checked.answers, answeredAt: /* @__PURE__ */ new Date(), isLow: input.rating <= s.lowRating };
+            let id;
+            if (invite) {
+              const done = await tx.surveyResponse.updateMany({ where: { id: invite.id, status: { in: ["sent", "failed"] } }, data });
+              if (!done.count)
+                throw new exceptions_12.ConflictException({ code: "ALREADY_ANSWERED", message: "You have already answered. Thank you!" });
+              id = invite.id;
+              await this.record(tx, invite, input.rating, input.comment);
+            } else {
+              id = (await tx.surveyResponse.create({ data: { tenantId: t.id, workspaceId: s.workspaceId, surveyId: s.id, kind: "open", channel: "link", contactName: input.name || null, contactPhone: phone, ...data } })).id;
+            }
+            await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey_response", entityId: id, action: "survey.answered", newValue: { surveyId: s.id, rating: input.rating, open: !invite }, actorType: "customer", actorId: invite?.customerId ?? void 0 });
+            await (0, events_1.emitEvent)(tx, t.id, s.workspaceId, "survey.answered", { surveyId: s.id, surveyName: s.name, responseId: id, rating: input.rating, customerId: invite?.customerId ?? null, leadId: invite?.leadId ?? null, ticketId: invite?.ticketId ?? null });
+            if (data.isLow)
+              await this.alert(tx, s, invite, input);
+            return { ok: true, thanks: s.thanks };
+          });
+        });
+      }
+      /** The secret link first, then the open link. Every miss answers the same way. */
+      async find(tx, key) {
+        if (/^[A-Za-z0-9_-]{10,64}$/.test(key)) {
+          const r = await tx.surveyResponse.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(key) }, include: { survey: true } });
+          if (r && !r.survey.isArchived) {
+            const { survey: survey2, ...invite } = r;
+            return { survey: survey2, invite };
+          }
+          const survey = r ? null : await tx.survey.findFirst({ where: { openKey: key, openLink: true, isActive: true, isArchived: false } });
+          if (survey)
+            return { survey, invite: null };
+        }
+        throw new exceptions_12.NotFoundException({ code: "SURVEY_NOT_FOUND", message: "This survey is not open" });
+      }
+      live(r) {
+        return (r.status === "sent" || r.status === "failed") && !!r.expiresAt && r.expiresAt > /* @__PURE__ */ new Date();
+      }
+      /** The rating also shows on the ticket, the lead's history and the after-sale process it was about. */
+      async record(tx, r, rating, comment) {
+        const text = `Customer rating: ${(0, shared_1.starsText)(rating)}${comment ? ` \u2014 ${comment}` : ""}`;
+        if (r.ticketId)
+          await tx.ticketMessage.create({ data: { tenantId: r.tenantId, ticketId: r.ticketId, kind: "event", body: text } });
+        const lead = r.leadId ? await tx.lead.findUnique({ where: { id: r.leadId } }) : null;
+        if (lead)
+          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "process", remark: text, data: { surveyResponseId: r.id } }) });
+        if (r.processRunId) {
+          const set = await tx.processRun.updateMany({ where: { id: r.processRunId, rating: null }, data: { rating, ratingNote: comment || null } });
+          if (set.count && lead)
+            await tx.lead.update({ where: { id: lead.id }, data: { rating } });
+        }
+      }
+      /** A low rating goes to the person who served the customer and the managers of the help desk. */
+      async alert(tx, s, r, a) {
+        const [ticket, lead, customer, managers] = await Promise.all([
+          r?.ticketId ? tx.ticket.findUnique({ where: { id: r.ticketId }, select: { assigneeId: true } }) : null,
+          r?.leadId ? tx.lead.findUnique({ where: { id: r.leadId }, select: { ownerId: true } }) : null,
+          r?.customerId ? tx.customer.findUnique({ where: { id: r.customerId }, select: { name: true } }) : null,
+          tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: s.workspaceId }, { workspaceId: null }], role: { permissions: { some: { isDeny: false, permission: { key: "support.manage" } } } } } } }, select: { id: true } })
+        ]);
+        const ids = [ticket?.assigneeId ?? lead?.ownerId, r?.createdById, ...managers.map((m) => m.id)].filter((x) => !!x);
+        await (0, notify_1.notify)(tx, ids, { type: "rating", title: `${customer?.name || a.name || "A customer"} gave ${a.rating} ${a.rating === 1 ? "star" : "stars"}`, body: a.comment?.slice(0, 200) || s.name, link: `/app/surveys/${s.id}?tab=answers` });
+      }
+    };
+    exports2.PublicSurveyController = PublicSurveyController;
+    exports2.PublicSurveyRoutes = (0, router_12.controller)({ prefix: "public/surveys/:org/:key", create: (get) => new PublicSurveyController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", {}, (req) => c.view((0, router_12.param)(req, "org"), (0, router_12.param)(req, "key"), req.ip));
+      r.post("", { status: 200 }, (req) => c.answer((0, router_12.param)(req, "org"), (0, router_12.param)(req, "key"), req.body, req.ip));
+    });
+  }
+});
+
+// apps/api/dist/modules/surveys/surveys.controller.js
+var require_surveys_controller = __commonJS({
+  "apps/api/dist/modules/surveys/surveys.controller.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SurveysRoutes = exports2.SurveysController = void 0;
+    var qrcode_1 = __importDefault(require_lib4());
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var field_access_1 = require_field_access();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var survey_sender_1 = require_survey_sender();
+    var Question = zod_1.z.object({
+      id: zod_1.z.string().regex(/^[a-z0-9]{1,20}$/),
+      type: zod_1.z.enum(Object.keys(shared_1.QUESTION_TYPES)),
+      label: zod_1.z.string().trim().min(2, "Write the question").max(200),
+      required: zod_1.z.boolean().default(false),
+      options: zod_1.z.array(zod_1.z.string().trim().min(1).max(80)).max(10).optional()
+    }).strict().superRefine((q, c) => {
+      if (q.type === "choice" && new Set(q.options ?? []).size < 2)
+        c.addIssue({ code: "custom", message: "Give at least two different choices", path: ["options"] });
+    });
+    var Save = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      question: zod_1.z.string().trim().min(3).max(200),
+      intro: zod_1.z.string().trim().max(500).nullable().default(null),
+      thanks: zod_1.z.string().trim().max(300).nullable().default(null),
+      questions: zod_1.z.array(Question).max(shared_1.MAX_QUESTIONS).default([]).refine((q) => new Set(q.map((x) => x.id)).size === q.length, "Two questions have the same id"),
+      isActive: zod_1.z.boolean().default(true),
+      onTicketResolved: zod_1.z.boolean().default(false),
+      onProcessCompleted: zod_1.z.boolean().default(false),
+      delayHours: zod_1.z.number().int().min(0).max(168).default(0),
+      lowRating: zod_1.z.number().int().min(1).max(4).default(2),
+      openLink: zod_1.z.boolean().default(false)
+    }).strict();
+    var Send = zod_1.z.object({ customerId: zod_1.z.string().uuid(), ticketId: zod_1.z.string().uuid().optional(), how: zod_1.z.enum(["email", "link"]) }).strict();
+    var Answers = zod_1.z.object({ show: zod_1.z.enum(["all", "low", "open"]).default("all"), page: zod_1.z.coerce.number().int().min(1).max(1e3).default(1) });
+    var PAGE = 50;
+    var istDate = (d) => new Date(d.getTime() + 330 * 6e4).toISOString().slice(0, 10);
+    var SurveysController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      list() {
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.survey.findMany({ where: { isArchived: false, ...this.lines() }, orderBy: { createdAt: "asc" }, take: 100 });
+          const seen = await this.visible(tx);
+          const by = await tx.surveyResponse.groupBy({ by: ["surveyId"], where: { AND: [seen, { status: "answered" }] }, _avg: { rating: true }, _count: true });
+          const low = await tx.surveyResponse.groupBy({ by: ["surveyId"], where: { AND: [seen, { status: "answered", isLow: true, handledAt: null }] }, _count: true });
+          return {
+            canManage: this.canManage(),
+            canSend: !!(0, context_1.auth)().permissions["support.ticket.work"],
+            rows: rows.map((s) => {
+              const r = by.find((x) => x.surveyId === s.id);
+              return { id: s.id, name: s.name, question: s.question, isActive: s.isActive, openLink: s.openLink, automatic: s.onTicketResolved || s.onProcessCompleted, answers: r?._count ?? 0, average: r?._avg.rating ? Math.round(r._avg.rating * 10) / 10 : null, toFollowUp: low.find((x) => x.surveyId === s.id)?._count ?? 0 };
+            })
+          };
+        });
+      }
+      detail(id) {
+        return this.db.tenant(async (tx) => {
+          const { tenantId: _t, openKey, ...s } = await this.survey(tx, id);
+          const url = s.openLink ? (0, survey_sender_1.surveyUrl)((0, context_1.ctx)().tenant.slug, openKey) : null;
+          return { ...s, openUrl: url, openQr: url ? await qrcode_1.default.toDataURL(url, { margin: 2, width: 480 }) : null, canManage: this.canManage() };
+        });
+      }
+      create(body) {
+        const input = (0, errors_12.parse)(Save, body);
+        const ws = this.manageLine();
+        return this.db.tenant(async (tx) => {
+          if (await tx.survey.count({ where: { workspaceId: ws, isArchived: false } }) >= 100)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "Remove a survey you no longer use first" });
+          const s = await tx.survey.create({ data: { ...this.data(input), tenantId: (0, context_1.tenantId)(), workspaceId: ws, openKey: (0, crypto_12.randomToken)(12), createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "survey", entityId: s.id, action: "survey.created", newValue: { name: s.name } });
+          return { id: s.id };
+        });
+      }
+      save(id, body) {
+        const input = (0, errors_12.parse)(Save, body);
+        this.manageLine();
+        return this.db.tenant(async (tx) => {
+          const old = await this.survey(tx, id);
+          await tx.survey.update({ where: { id }, data: this.data(input) });
+          await this.db.audit(tx, { workspaceId: old.workspaceId, entity: "survey", entityId: id, action: "survey.updated", oldValue: { name: old.name, isActive: old.isActive, openLink: old.openLink, onTicketResolved: old.onTicketResolved, onProcessCompleted: old.onProcessCompleted }, newValue: input });
+          return { ok: true };
+        });
+      }
+      /** Removes a survey from the list. Its answers are kept, and links already sent stop working. */
+      archive(id) {
+        this.manageLine();
+        return this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          await tx.survey.update({ where: { id }, data: { isArchived: true, isActive: false } });
+          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey", entityId: id, action: "survey.archived", newValue: { name: s.name } });
+          return { ok: true };
+        });
+      }
+      /** Asks one customer now: by email, or with a link the person sends themselves (WhatsApp, SMS). */
+      async send(id, body) {
+        const input = (0, errors_12.parse)(Send, body);
+        const org = (0, context_1.ctx)().tenant;
+        const link = (0, survey_sender_1.newLink)();
+        const out = await this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          if (!s.isActive)
+            throw new exceptions_12.BadRequestException({ code: "SURVEY_OFF", message: "This survey is switched off" });
+          const c = await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, erasedAt: null, leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } }, select: { id: true, name: true, email: true, emailOptOut: true } });
+          if (!c)
+            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          const ticket = input.ticketId ? await tx.ticket.findFirst({ where: { AND: [await (0, scope_1.ticketScope)(tx, "support.ticket.work"), { id: input.ticketId, customerId: c.id, workspaceId: s.workspaceId }] }, select: { id: true, leadId: true } }) : null;
+          if (input.ticketId && !ticket)
+            throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
+          if (input.how === "email") {
+            if (!c.email)
+              throw new exceptions_12.BadRequestException({ code: "NO_EMAIL", message: "This customer has no email address. Send a link instead." });
+            if (c.emailOptOut)
+              throw new exceptions_12.BadRequestException({ code: "OPTED_OUT", message: "This customer does not want emails" });
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`survey:${s.id}:${c.id}`}))`;
+            if (await tx.surveyResponse.count({ where: { surveyId: s.id, customerId: c.id, channel: "email", status: { in: ["sent", "answered"] }, createdAt: { gt: new Date(Date.now() - 864e5) } } }))
+              throw new exceptions_12.ConflictException({ code: "ASKED_TODAY", message: "This customer was already emailed this survey today" });
+          }
+          const lead = ticket?.leadId ? { id: ticket.leadId } : await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view"), { customerId: c.id, workspaceId: s.workspaceId }] }, orderBy: { createdAt: "desc" }, select: { id: true } });
+          const r = await tx.surveyResponse.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: s.workspaceId, surveyId: s.id, channel: input.how, customerId: c.id, leadId: lead?.id ?? null, ticketId: ticket?.id ?? null, createdById: (0, context_1.auth)().userId, ...link.data } });
+          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey_response", entityId: r.id, action: "survey.sent", newValue: { surveyId: s.id, customerId: c.id, how: input.how } });
+          return { id: r.id, survey: s, customer: c };
+        });
+        if (input.how === "link")
+          return { ok: true, url: (0, survey_sender_1.surveyUrl)(org.slug, link.token), question: out.survey.question };
+        try {
+          await (0, survey_sender_1.sendSurveyMail)(this.mailer, org, out.customer.email, out.customer.name, out.survey, link.token);
+          return { ok: true };
+        } catch {
+          await this.db.tenant((tx) => tx.surveyResponse.updateMany({ where: { id: out.id, status: "sent" }, data: { status: "failed", problem: "The email could not be sent" } }));
+          throw new exceptions_12.BadRequestException({ code: "EMAIL_FAILED", message: "The email could not be sent. Try again, or send a link." });
+        }
+      }
+      results(id) {
+        return this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          const where = { AND: [await this.visible(tx), { surveyId: id }] };
+          const [answered, asked, waiting, notSent] = await Promise.all([
+            tx.surveyResponse.findMany({ where: { AND: [where, { status: "answered" }] }, orderBy: { answeredAt: "desc" }, take: 1e4, select: { rating: true, kind: true, answers: true } }),
+            tx.surveyResponse.count({ where: { AND: [where, { kind: "invite", status: { in: ["sent", "answered"] } }] } }),
+            tx.surveyResponse.count({ where: { AND: [where, { status: "queued" }] } }),
+            tx.surveyResponse.count({ where: { AND: [where, { status: { in: ["failed", "skipped"] } }] } })
+          ]);
+          const all = answered.map((r) => r.answers);
+          return { ...(0, shared_1.ratingStats)(answered.map((r) => r.rating), asked, answered.filter((r) => r.kind === "invite").length), waiting, notSent, questions: s.questions.map((q) => (0, shared_1.questionStats)(q, all)) };
+        });
+      }
+      answers(id, q) {
+        const { show, page } = (0, errors_12.parse)(Answers, q);
+        return this.db.tenant(async (tx) => {
+          await this.survey(tx, id);
+          const where = { AND: [await this.visible(tx), { surveyId: id, status: "answered", ...show === "all" ? {} : { isLow: true }, ...show === "open" ? { handledAt: null } : {} }] };
+          const [total, rows] = await Promise.all([tx.surveyResponse.count({ where }), this.rows(tx, where, (page - 1) * PAGE, PAGE)]);
+          return { total, pages: Math.max(1, Math.ceil(total / PAGE)), canWork: !!(0, context_1.auth)().permissions["support.ticket.work"], rows };
+        });
+      }
+      csv(id) {
+        if (!(0, context_1.auth)().permissions["support.ticket.view"])
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You cannot see surveys" });
+        return this.db.tenant(async (tx) => {
+          const s = await this.survey(tx, id);
+          const rows = await this.rows(tx, { AND: [await this.visible(tx), { surveyId: id, status: "answered" }] }, 0, 1e4);
+          const qs = s.questions;
+          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "survey", entityId: id, action: "survey.exported", newValue: { rows: rows.length } });
+          return (0, shared_1.toCsv)([["Date (IST)", "Customer", "Customer code", "Stars", "Comment", ...qs.map((q) => q.label), "Follow-up"], ...rows.map((r) => [
+            istDate(r.answeredAt),
+            r.customer?.name ?? r.contactName ?? "",
+            r.customer?.code ?? "",
+            r.rating,
+            r.comment,
+            ...qs.map((q) => {
+              const a = r.answers.find((x) => x.id === q.id);
+              return a ? (0, shared_1.answerText)(a.value) : "";
+            }),
+            r.isLow ? r.handledAt ? `Done: ${r.handledNote ?? ""}` : "Open" : ""
+          ])]);
+        });
+      }
+      /** Marks a low rating as followed up, with what was done. */
+      handle(responseId, body) {
+        const { note } = (0, errors_12.parse)(zod_1.z.object({ note: zod_1.z.string().trim().min(2, "Write what you did").max(500) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const r = await tx.surveyResponse.findFirst({ where: { AND: [await this.visible(tx), { id: responseId, status: "answered", isLow: true }] } });
+          if (!r)
+            throw new exceptions_12.NotFoundException({ code: "ANSWER_NOT_FOUND", message: "Answer not found" });
+          const done = await tx.surveyResponse.updateMany({ where: { id: r.id, handledAt: null }, data: { handledAt: /* @__PURE__ */ new Date(), handledById: (0, context_1.auth)().userId, handledNote: note } });
+          if (!done.count)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_DONE", message: "Someone has already followed this up" });
+          await this.db.audit(tx, { workspaceId: r.workspaceId, entity: "survey_response", entityId: r.id, action: "survey.followed_up", newValue: { note } });
+          return { ok: true };
+        });
+      }
+      /** One customer's ratings, for the customer page. */
+      forCustomer(customerId) {
+        return this.db.tenant(async (tx) => {
+          const seen = await tx.customer.findFirst({ where: { id: customerId, leads: { some: await (0, scope_1.scopeFilter)(tx, "crm.customer.view") } }, select: { id: true } });
+          if (!seen)
+            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          const rows = await tx.surveyResponse.findMany({ where: { AND: [await this.visible(tx), { customerId, status: { in: ["sent", "answered"] } }] }, orderBy: { createdAt: "desc" }, take: 20, include: { survey: { select: { name: true } } } });
+          const surveys = (0, context_1.auth)().permissions["support.ticket.work"] ? await tx.survey.findMany({ where: { isActive: true, isArchived: false, ...this.lines() }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } }) : [];
+          return { surveys, rows: rows.map((r) => ({ id: r.id, survey: r.survey.name, status: r.status, rating: r.rating, comment: r.comment, sentAt: r.sentAt, answeredAt: r.answeredAt })) };
+        });
+      }
+      // ── Helpers ──
+      async rows(tx, where, skip, take) {
+        const rows = await tx.surveyResponse.findMany({ where, orderBy: [{ answeredAt: "desc" }, { id: "asc" }], skip, take, include: { customer: { select: { id: true, code: true, name: true } }, ticket: { select: { id: true, number: true } } } });
+        const people = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.handledById).filter((x) => !!x))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+        const fa = await (0, field_access_1.fieldAccess)(tx);
+        return rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          rating: r.rating,
+          comment: r.comment,
+          answers: r.answers,
+          answeredAt: r.answeredAt,
+          isLow: r.isLow,
+          customer: r.customer,
+          ticket: r.ticket,
+          contactName: r.contactName,
+          contactPhone: (0, field_access_1.contact)(fa, "mobile", r.contactPhone),
+          handledAt: r.handledAt,
+          handledNote: r.handledNote,
+          handledBy: r.handledById ? people.get(r.handledById) ?? "" : null
+        }));
+      }
+      lines() {
+        const a = (0, context_1.auth)();
+        return { workspaceId: a.workspaceId ? a.workspaceId : { in: a.accessibleWorkspaceIds } };
+      }
+      /** Whole business line for managers; others see answers about their own tickets and leads, or that they asked for. */
+      async visible(tx) {
+        const s = (0, context_1.auth)().permissions["support.ticket.view"];
+        if (s === "WORKSPACE" || s === "ORGANIZATION")
+          return this.lines();
+        return { ...this.lines(), OR: [{ ticket: await (0, scope_1.ticketScope)(tx, "support.ticket.view") }, { lead: await (0, scope_1.scopeFilter)(tx, "crm.lead.view") }, { createdById: (0, context_1.auth)().userId }] };
+      }
+      async survey(tx, id) {
+        const s = await tx.survey.findFirst({ where: { id, isArchived: false, ...this.lines() } });
+        if (!s)
+          throw new exceptions_12.NotFoundException({ code: "SURVEY_NOT_FOUND", message: "Survey not found" });
+        return s;
+      }
+      data(i) {
+        return { ...i, intro: i.intro || null, thanks: i.thanks || null, questions: i.questions.map(({ options, ...q }) => q.type === "choice" ? { ...q, options } : q) };
+      }
+      canManage() {
+        return !!(0, context_1.auth)().permissions["support.manage"] && !!(0, context_1.auth)().workspaceId;
+      }
+      manageLine() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        if (!this.canManage())
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can change this" });
+        return ws;
+      }
+    };
+    exports2.SurveysController = SurveysController;
+    exports2.SurveysRoutes = (0, router_12.controller)({ prefix: "api/v1/surveys", feature: "module.support", create: (get) => new SurveysController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", { perm: "support.ticket.view" }, () => c.list());
+      r.post("", { perm: "support.manage" }, (req) => c.create(req.body));
+      r.get("customers/:id", { perm: "support.ticket.view" }, (req) => c.forCustomer((0, router_12.param)(req, "id")));
+      r.post("answers/:id/follow-up", { perm: "support.ticket.work", status: 200 }, (req) => c.handle((0, router_12.param)(req, "id"), req.body));
+      r.get(":id", { perm: "support.ticket.view" }, (req) => c.detail((0, router_12.param)(req, "id")));
+      r.put(":id", { perm: "support.manage" }, (req) => c.save((0, router_12.param)(req, "id"), req.body));
+      r.delete(":id", { perm: "support.manage" }, (req) => c.archive((0, router_12.param)(req, "id")));
+      r.get(":id/results", { perm: "support.ticket.view" }, (req) => c.results((0, router_12.param)(req, "id")));
+      r.get(":id/answers", { perm: "support.ticket.view" }, (req) => c.answers((0, router_12.param)(req, "id"), (0, router_12.query)(req)));
+      r.get(":id/answers.csv", { perm: "crm.lead.export", headers: { "Content-Type": "text/csv; charset=utf-8" } }, (req) => c.csv((0, router_12.param)(req, "id")));
+      r.post(":id/send", { perm: "support.ticket.work", status: 200 }, (req) => c.send((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -170028,6 +170603,8 @@ var require_routes = __commonJS({
     var help_centre_controller_1 = require_help_centre_controller();
     var kb_controller_1 = require_kb_controller();
     var tickets_controller_1 = require_tickets_controller();
+    var public_survey_controller_1 = require_public_survey_controller();
+    var surveys_controller_1 = require_surveys_controller();
     var users_controller_1 = require_users_controller();
     var views_tasks_controller_1 = require_views_tasks_controller();
     var whatsapp_controller_1 = require_whatsapp_controller();
@@ -170141,6 +170718,7 @@ var require_routes = __commonJS({
       visitors_controller_1.PublicTrackingRoutes,
       currency_controller_1.CurrencyRoutes,
       help_centre_controller_1.PublicHelpRoutes,
+      public_survey_controller_1.PublicSurveyRoutes,
       chat_apps_controller_1.ChatAppsRoutes,
       chat_apps_controller_1.MyChatLinksRoutes,
       chat_apps_controller_1.PublicChatCommandRoutes,
@@ -170182,6 +170760,7 @@ var require_routes = __commonJS({
       dialer_1.DialerRoutes,
       dialer_1.DialerEventsRoutes,
       tickets_controller_1.TicketsRoutes,
+      surveys_controller_1.SurveysRoutes,
       kb_controller_1.KbRoutes,
       mobile_controller_1.MobileRoutes,
       mobile_crm_1.MobileCrmRoutes,

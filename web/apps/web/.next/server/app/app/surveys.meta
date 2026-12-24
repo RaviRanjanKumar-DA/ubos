@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/surveys/layout,_N_T_/app/surveys/page,_N_T_/app/surveys"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/7c997c8231965dae9c1caa3459106bb37d0beb8c28a448b8795cb38a451af2d1/$/app/surveys",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/surveys/page"
+    },
+    "isFallback": false
+  }
+}

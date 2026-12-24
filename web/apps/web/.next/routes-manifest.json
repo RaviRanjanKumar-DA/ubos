@@ -438,6 +438,14 @@
       "namedRegex": "^/app/reports/(?<nxtPkey>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/surveys/[id]",
+      "regex": "^/app/surveys/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/surveys/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/tickets/[id]",
       "regex": "^/app/tickets/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -630,6 +638,15 @@
         "nxtPtoken": "nxtPtoken"
       },
       "namedRegex": "^/sign/(?<nxtPorg>[^/]+?)/(?<nxtPtoken>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/survey/[org]/[key]",
+      "regex": "^/survey/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPkey": "nxtPkey"
+      },
+      "namedRegex": "^/survey/(?<nxtPorg>[^/]+?)/(?<nxtPkey>[^/]+?)(?:/)?$"
     }
   ],
   "staticRoutes": [
@@ -1136,6 +1153,12 @@
       "regex": "^/app/setup(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/setup(?:/)?$"
+    },
+    {
+      "page": "/app/surveys",
+      "regex": "^/app/surveys(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/surveys(?:/)?$"
     },
     {
       "page": "/app/tickets",

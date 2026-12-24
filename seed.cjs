@@ -1926,7 +1926,7 @@ var require_permissions = __commonJS({
       "support.ticket.view": "See support tickets and the knowledge base",
       "support.ticket.work": "Raise, reply to and update support tickets",
       "support.ticket.assign": "Assign support tickets to other people",
-      "support.manage": "SLA targets and knowledge base articles of a business line",
+      "support.manage": "SLA targets, knowledge base articles and surveys of a business line",
       "crm.message.send": "Send SMS and email templates to leads in your scope",
       "crm.message.manage": "SMS and email templates and bulk sends",
       "crm.whatsapp.chat": "Chat with customers on WhatsApp (leads in your scope)",
@@ -3380,6 +3380,7 @@ var require_developer = __commonJS({
       "lead.list_removed": "A lead was removed from a lead list",
       "payment.received": "A payment was recorded",
       "process.completed": "An after-sale process was completed",
+      "survey.answered": "A customer answered a survey",
       "quote.accepted": "A customer accepted a quote",
       "record.created": "A record of a custom module was added",
       "record.updated": "A record of a custom module was changed",
@@ -8683,7 +8684,7 @@ var require_licence_modules = __commonJS({
         key: "support",
         label: "Help desk",
         features: ["module.support"],
-        description: "Tickets, knowledge base, public help centre"
+        description: "Tickets, knowledge base, public help centre, surveys and ratings"
       },
       {
         key: "finance",
@@ -9034,6 +9035,7 @@ var require_nav = __commonJS({
       { id: "support", title: "Help desk", feature: "module.support", items: [
         { href: "/app/tickets", label: "Tickets", icon: "chat", perm: "support.ticket.view" },
         { href: "/app/knowledge", label: "Knowledge base", icon: "form", perm: "support.ticket.view" },
+        { href: "/app/surveys", label: "Surveys & ratings", icon: "star", perm: "support.ticket.view" },
         { href: "/app/portal", label: "Customer portal", icon: "share", perm: "portal.manage", feature: "module.crm" }
       ] },
       { id: "finance", title: "Accounts & Finance", feature: "module.finance", items: [
@@ -9115,6 +9117,61 @@ var require_nav = __commonJS({
       const open = new Set(navFor(exports2.NAV, features, can).flatMap((g) => g.items.filter(exports2.isNavLink).map((i) => i.href)));
       return PAGES.filter((h) => !open.has(h));
     }
+  }
+});
+
+// packages/shared/dist/surveys.js
+var require_surveys = __commonJS({
+  "packages/shared/dist/surveys.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.answerText = exports2.starsText = exports2.SURVEY_REST_DAYS = exports2.SURVEY_LINK_DAYS = exports2.MAX_QUESTIONS = exports2.QUESTION_TYPES = void 0;
+    exports2.checkAnswers = checkAnswers;
+    exports2.ratingStats = ratingStats;
+    exports2.questionStats = questionStats;
+    exports2.QUESTION_TYPES = { rating: "Rating (1 to 5 stars)", choice: "Choose one", yesno: "Yes or no", text: "Written answer" };
+    exports2.MAX_QUESTIONS = 10;
+    exports2.SURVEY_LINK_DAYS = 30;
+    exports2.SURVEY_REST_DAYS = 7;
+    function checkAnswers(questions, given) {
+      const answers = [];
+      for (const q of questions) {
+        const raw = given[q.id];
+        const v = typeof raw === "string" ? raw.trim() : raw;
+        if (v === void 0 || v === null || v === "") {
+          if (q.required)
+            return { ok: false, id: q.id, message: `Please answer: ${q.label}` };
+          continue;
+        }
+        const good = q.type === "rating" ? Number.isInteger(v) && v >= 1 && v <= 5 : q.type === "yesno" ? typeof v === "boolean" : q.type === "choice" ? typeof v === "string" && (q.options ?? []).includes(v) : typeof v === "string" && v.length <= 1e3;
+        if (!good)
+          return { ok: false, id: q.id, message: `This answer does not fit: ${q.label}` };
+        answers.push({ id: q.id, type: q.type, label: q.label, value: v });
+      }
+      return { ok: true, answers };
+    }
+    var average = (n) => n.length ? Math.round(n.reduce((s, x) => s + x, 0) / n.length * 10) / 10 : null;
+    var percent = (part, whole) => whole ? Math.round(part / whole * 100) : null;
+    function ratingStats(ratings, asked, answeredOfAsked) {
+      return {
+        answers: ratings.length,
+        average: average(ratings),
+        happyPct: percent(ratings.filter((r) => r >= 4).length, ratings.length),
+        stars: [1, 2, 3, 4, 5].map((star) => ratings.filter((r) => r === star).length),
+        asked,
+        answeredOfAsked,
+        responsePct: percent(answeredOfAsked, asked)
+      };
+    }
+    function questionStats(q, all) {
+      const values = all.flatMap((a) => a.filter((x) => x.id === q.id && x.type === q.type).map((x) => x.value));
+      const counts = q.type === "yesno" ? [{ label: "Yes", count: values.filter((v) => v === true).length }, { label: "No", count: values.filter((v) => v === false).length }] : q.type === "choice" ? (q.options ?? []).map((label) => ({ label, count: values.filter((v) => v === label).length })) : [];
+      return { id: q.id, label: q.label, type: q.type, answers: values.length, average: q.type === "rating" ? average(values) : null, counts };
+    }
+    var starsText = (n) => "\u2605".repeat(n) + "\u2606".repeat(Math.max(0, 5 - n));
+    exports2.starsText = starsText;
+    var answerText = (v) => v === true ? "Yes" : v === false ? "No" : String(v);
+    exports2.answerText = answerText;
   }
 });
 
@@ -9433,6 +9490,7 @@ var require_dist = __commonJS({
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);
     __exportStar(require_nav(), exports2);
+    __exportStar(require_surveys(), exports2);
     __exportStar(require_business_setup(), exports2);
   }
 });
