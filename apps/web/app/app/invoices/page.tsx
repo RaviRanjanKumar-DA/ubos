@@ -3,23 +3,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
+import { CreditNoteList } from '@/components/finance/CreditNotes';
 import { useShell } from '@/components/AppShell';
 import { PickWorkspace } from '@/components/PickWorkspace';
 import { inr } from '@/lib/money';
 
-interface Row { id: string; number: string | null; status: string; customerName: string; issuedAt: string | null; dueAt: string | null; totalPaise: number; paidPaise: number; createdAt: string }
+interface Row { id: string; number: string | null; status: string; customerName: string; issuedAt: string | null; dueAt: string | null; totalPaise: number; paidPaise: number; creditedPaise: number; duePaise: number; createdAt: string }
 interface Data { rows: Row[]; summary: { billedPaise: number; collectedPaise: number; overduePaise: number; overdueCount: number } }
-interface Profile { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null; invoicePrefix: string; autoRemind: boolean; terms: string | null; bankDetails: string | null }
+interface Profile { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null; invoicePrefix: string; creditPrefix: string; autoRemind: boolean; terms: string | null; bankDetails: string | null }
 interface ProfileRes { states: Record<string, string>; canEdit: boolean; profile: Profile | null }
 
-const VIEWS: [string, string][] = [['all', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Overdue'], ['paid', 'Paid'], ['draft', 'Drafts'], ['cancelled', 'Cancelled']];
+const VIEWS: [string, string][] = [['all', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Overdue'], ['paid', 'Paid'], ['draft', 'Drafts'], ['cancelled', 'Cancelled'], ['credit', 'Credit notes']];
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-function statusOf(r: { status: string; totalPaise: number; paidPaise: number; dueAt: string | null }) {
+function statusOf(r: { status: string; totalPaise: number; paidPaise: number; creditedPaise: number; duePaise: number; dueAt: string | null }) {
   if (r.status === 'draft') return { label: 'Draft', tone: 'grey' };
   if (r.status === 'cancelled') return { label: 'Cancelled', tone: 'grey' };
-  if (r.paidPaise >= r.totalPaise) return { label: 'Paid', tone: 'ok' };
+  if (r.duePaise < 0) return { label: 'To pay back', tone: 'warn' };
+  if (r.duePaise === 0) return r.creditedPaise >= r.totalPaise ? { label: 'Credited', tone: 'grey' } : { label: 'Paid', tone: 'ok' };
   if (r.dueAt && new Date(r.dueAt) < new Date()) return { label: 'Overdue', tone: 'bad' };
   return r.paidPaise > 0 ? { label: 'Part paid', tone: 'warn' } : { label: 'Unpaid', tone: 'warn' };
 }
@@ -36,14 +38,14 @@ export default function InvoicesPage() {
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
 
   const load = useCallback(() => {
-    if (!ws) return;
+    if (!ws || view === 'credit') return;
     api<Data>(`/api/v1/invoices?${new URLSearchParams({ view, ...(q.trim() ? { q: q.trim() } : {}) })}`).then(setData).catch((e) => setMsg({ type: 'error', text: e.message }));
   }, [ws, view, q]);
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q, version]);
   useEffect(() => { if (ws) api<ProfileRes>('/api/v1/billing-profile').then(setSetup).catch(() => setSetup(null)); }, [ws, version]);
   if (!ws) return <><div className="page-head"><h1>Invoices</h1></div><PickWorkspace text="Invoices belong to a business line." /></>;
 
-  const open = () => { const p = setup?.profile; setEdit({ legalName: p?.legalName ?? '', gstin: p?.gstin ?? '', stateCode: p?.stateCode ?? '', address: p?.address ?? '', email: p?.email ?? '', phone: p?.phone ?? '', invoicePrefix: p?.invoicePrefix ?? 'INV', autoRemind: p?.autoRemind ?? false, terms: p?.terms ?? '', bankDetails: p?.bankDetails ?? '' }); };
+  const open = () => { const p = setup?.profile; setEdit({ legalName: p?.legalName ?? '', gstin: p?.gstin ?? '', stateCode: p?.stateCode ?? '', address: p?.address ?? '', email: p?.email ?? '', phone: p?.phone ?? '', invoicePrefix: p?.invoicePrefix ?? 'INV', creditPrefix: p?.creditPrefix ?? 'CN', autoRemind: p?.autoRemind ?? false, terms: p?.terms ?? '', bankDetails: p?.bankDetails ?? '' }); };
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!edit) return;
@@ -86,7 +88,7 @@ export default function InvoicesPage() {
         <div className="dash-tabs" role="tablist" style={{ marginBottom: 0 }}>{VIEWS.map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={`dash-tab${view === k ? ' on' : ''}`} onClick={() => setView(k)}>{l}</button>)}</div>
         <input className="input" aria-label="Search invoices" placeholder="Search number or customer" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      <div className="card" style={{ padding: 0 }}>
+      {view === 'credit' ? <CreditNoteList q={q} /> : <div className="card" style={{ padding: 0 }}>
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Due</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Paid</th><th>Status</th></tr></thead>
@@ -106,7 +108,7 @@ export default function InvoicesPage() {
           </table>
           {data && !data.rows.length && <div className="empty">No invoices here.</div>}
         </div>
-      </div>
+      </div>}
 
       {edit && setup && (
         <div className="modal-bg">
@@ -123,7 +125,10 @@ export default function InvoicesPage() {
               <div className="field"><label htmlFor="b-e">Email</label><input id="b-e" className="input" type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></div>
               <div className="field"><label htmlFor="b-p">Phone</label><input id="b-p" className="input" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></div>
             </div>
-            <div className="field" style={{ maxWidth: 200 }}><label htmlFor="b-x">Invoice prefix</label><input id="b-x" className="input" required maxLength={6} style={{ textTransform: 'uppercase' }} value={edit.invoicePrefix} onChange={(e) => setEdit({ ...edit, invoicePrefix: e.target.value.toUpperCase() })} /></div>
+            <div className="book-nums">
+            <div className="field"><label htmlFor="b-c">Credit note prefix</label><input id="b-c" className="input" required maxLength={6} style={{ textTransform: 'uppercase' }} value={edit.creditPrefix} onChange={(e) => setEdit({ ...edit, creditPrefix: e.target.value.toUpperCase() })} /></div>
+            <div className="field"><label htmlFor="b-x">Invoice prefix</label><input id="b-x" className="input" required maxLength={6} style={{ textTransform: 'uppercase' }} value={edit.invoicePrefix} onChange={(e) => setEdit({ ...edit, invoicePrefix: e.target.value.toUpperCase() })} /></div>
+            </div>
             <div className="field"><label htmlFor="b-b">Bank details (optional)</label><textarea id="b-b" className="input" rows={2} value={edit.bankDetails} onChange={(e) => setEdit({ ...edit, bankDetails: e.target.value })} /></div>
             <div className="field"><label htmlFor="b-t">Standard terms (optional)</label><textarea id="b-t" className="input" rows={2} value={edit.terms} onChange={(e) => setEdit({ ...edit, terms: e.target.value })} /></div>
             <label className="row small" style={{ marginBottom: 14 }}><input type="checkbox" checked={edit.autoRemind} onChange={(e) => setEdit({ ...edit, autoRemind: e.target.checked })} /> Email customers payment reminders automatically (3 days before, on the day, then 3, 7 and 15 days after)</label>
@@ -136,7 +141,7 @@ export default function InvoicesPage() {
         <div className="modal-bg">
           <form className="modal" onSubmit={download}>
             <h2>Sales register</h2>
-            <p className="small muted">Every issued invoice in the period, with taxable value and tax. Cancelled invoices are listed at zero. Dates are IST.</p>
+            <p className="small muted">Every issued invoice in the period, with taxable value and tax. Cancelled invoices are listed at zero; credit notes follow as minus figures. Dates are IST.</p>
             <div className="book-nums">
               <div className="field"><label htmlFor="r-f">From</label><input id="r-f" className="input" type="date" required value={reg.from} onChange={(e) => setReg({ ...reg, from: e.target.value })} /></div>
               <div className="field"><label htmlFor="r-t">To</label><input id="r-t" className="input" type="date" required value={reg.to} onChange={(e) => setReg({ ...reg, to: e.target.value })} /></div>

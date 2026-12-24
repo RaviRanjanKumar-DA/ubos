@@ -123,6 +123,10 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:orders
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:invoices
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:creditnotes
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:projects
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:payroll

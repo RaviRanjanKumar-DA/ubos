@@ -21,18 +21,18 @@ const IST_TIME = 'Asia/Kolkata';
 
 /** Moves the invoice's due date to the first instalment not yet paid. Called whenever the plan or the amount paid changes. */
 export async function refreshInvoiceDue(tx: Tx, invoiceId: string) {
-  const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, paidPaise: true } });
+  const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, totalPaise: true, duePaise: true } });
   const plan = await tx.invoiceInstalment.findMany({ where: { invoiceId } });
   if (!plan.length) return;
-  const next = nextInstalmentDue(plan, inv.paidPaise);
+  const next = nextInstalmentDue(plan, inv.totalPaise - inv.duePaise);
   if (next && next.getTime() !== inv.dueAt?.getTime()) await tx.invoice.update({ where: { id: invoiceId }, data: { dueAt: next, reminderStage: 0 } });
 }
 
-async function reminderEmail(tx: Tx, inv: { id: string; number: string | null; totalPaise: number; paidPaise: number; dueAt: Date | null; customerId: string; workspaceId: string }, org: string) {
+async function reminderEmail(tx: Tx, inv: { id: string; number: string | null; duePaise: number; dueAt: Date | null; customerId: string; workspaceId: string }, org: string) {
   const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { name: true, email: true, emailOptOut: true } });
   if (!c.email || c.emailOptOut) return null;
   const link = await tx.paymentLink.findFirst({ where: { invoiceId: inv.id, status: 'created' }, select: { url: true } });
-  const due = inv.totalPaise - inv.paidPaise;
+  const due = inv.duePaise;
   const when = inv.dueAt ? inv.dueAt.toLocaleDateString('en-IN', { timeZone: IST_TIME, day: 'numeric', month: 'short', year: 'numeric' }) : null;
   return { to: c.email, subject: `Payment reminder: invoice ${inv.number}`, text: [`Hello ${c.name},`, '', `This is a reminder that ${money(due)} is due on invoice ${inv.number}${when ? `, due ${when}` : ''}.`, link ? `You can pay here: ${link.url}` : '', '', `Thank you,`, org].filter((x, i, a) => x || a[i - 1]).join('\n') };
 }
@@ -45,10 +45,10 @@ export class CollectionsReminders {
     const now = new Date();
     const hour = Number(now.toLocaleString('en-GB', { timeZone: IST_TIME, hour: '2-digit', hour12: false }));
     if (!force && hour < 9) return 0;
-    const open = await this.db.tenant((tx) => tx.invoice.findMany({ where: { status: 'issued', dueAt: { not: null } }, take: 2000 }));
+    const open = await this.db.tenant((tx) => tx.invoice.findMany({ where: { status: 'issued', dueAt: { not: null }, duePaise: { gt: 0 } }, take: 2000 }));
     let sent = 0;
     for (const inv of open) {
-      if (inv.paidPaise >= inv.totalPaise || !inv.dueAt) continue;
+      if (!inv.dueAt) continue;
       const days = daysPastDue(inv.dueAt, now);
       const stage = reminderStageFor(days);
       if (stage <= inv.reminderStage) continue;
@@ -58,7 +58,7 @@ export class CollectionsReminders {
         if (!claimed.count) return null;
         const lead = await tx.lead.findUnique({ where: { id: inv.leadId } });
         const ids = [...new Set([lead?.ownerId, inv.createdById].filter(Boolean) as string[])];
-        const due = inv.totalPaise - inv.paidPaise;
+        const due = inv.duePaise;
         await notify(tx, ids, { type: 'reminder', title: days > 0 ? `Invoice ${inv.number} is ${days} ${days === 1 ? 'day' : 'days'} overdue` : days === 0 ? `Invoice ${inv.number} is due today` : `Invoice ${inv.number} is due in ${-days} days`, body: `${inv.customerName}: ${money(due)} due`, link: `/app/invoices/${inv.id}` });
         const profile = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId }, select: { autoRemind: true, legalName: true } });
         if (!profile?.autoRemind) return null;
@@ -84,8 +84,7 @@ export class CollectionsController {
   }
 
   private async open(tx: Tx) {
-    const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: 'issued' }] }, orderBy: [{ dueAt: 'asc' }], take: 5000, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, lastReminderAt: true } });
-    return rows.filter((r) => r.paidPaise < r.totalPaise);
+    return tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: 'issued', duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: 'asc' }], take: 5000, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, duePaise: true, lastReminderAt: true } });
   }
 
   collections() {
@@ -94,7 +93,7 @@ export class CollectionsController {
       const rows = await this.open(tx);
       const ageing = Object.fromEntries(AGE_BUCKETS.map((b) => [b, 0])) as Record<(typeof AGE_BUCKETS)[number], number>;
       const out = rows.map((r) => {
-        const due = r.totalPaise - r.paidPaise;
+        const due = r.duePaise;
         const bucket = ageBucket(r.dueAt, now);
         ageing[bucket] += due;
         return { ...r, duePaise: due, bucket, daysPast: r.dueAt ? daysPastDue(r.dueAt, now) : null };
@@ -107,8 +106,8 @@ export class CollectionsController {
   csv() {
     return this.db.tenant(async (tx) => {
       const now = new Date();
-      const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? istDate(r.issuedAt) : '', r.dueAt ? istDate(r.dueAt) : '', r.dueAt ? Math.max(0, daysPastDue(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.totalPaise - r.paidPaise)].map(cell).join(','));
-      return [['Invoice no', 'Customer', 'Invoice date (IST)', 'Due date (IST)', 'Days overdue', 'Invoice total', 'Paid', 'Due'].join(','), ...lines].join('\n');
+      const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? istDate(r.issuedAt) : '', r.dueAt ? istDate(r.dueAt) : '', r.dueAt ? Math.max(0, daysPastDue(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.creditedPaise), rupees(r.duePaise)].map(cell).join(','));
+      return [['Invoice no', 'Customer', 'Invoice date (IST)', 'Due date (IST)', 'Days overdue', 'Invoice total', 'Paid', 'Credit notes', 'Due'].join(','), ...lines].join('\n');
     });
   }
 
@@ -135,7 +134,7 @@ export class CollectionsController {
   async remind(id: string) {
     const mail = await this.db.tenant(async (tx) => {
       const inv = await this.invoice(tx, id, WORK);
-      if (inv.status !== 'issued' || inv.paidPaise >= inv.totalPaise) throw new BadRequestException({ code: 'NOTHING_DUE', message: 'Nothing is due on this invoice' });
+      if (inv.status !== 'issued' || inv.duePaise <= 0) throw new BadRequestException({ code: 'NOTHING_DUE', message: 'Nothing is due on this invoice' });
       const c = await tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { email: true, emailOptOut: true, name: true } });
       if (!c.email) throw new BadRequestException({ code: 'NO_ADDRESS', message: `${c.name} has no email address` });
       if (c.emailOptOut) throw new BadRequestException({ code: 'OPTED_OUT', message: `${c.name} opted out of email` });
@@ -159,17 +158,20 @@ export class CollectionsController {
       const leads = c ? await tx.lead.findMany({ where: { AND: [scope, { customerId: { in: [id, ...merged] } }] }, select: { id: true } }) : [];
       if (!c || !leads.length) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
       const leadIds = leads.map((l) => l.id);
-      const [invoices, payments] = await Promise.all([
+      const [invoices, payments, notes] = await Promise.all([
         tx.invoice.findMany({ where: { leadId: { in: leadIds }, status: 'issued' }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
         tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } }),
+        tx.creditNote.findMany({ where: { invoice: { leadId: { in: leadIds } }, status: 'issued' }, select: { id: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } }),
       ]);
       const entries = [
         ...invoices.map((i) => ({ at: i.issuedAt!, kind: 'invoice', ref: i.number, id: i.id, debitPaise: i.totalPaise, creditPaise: 0, note: 'Invoice' })),
         ...payments.map((p) => ({ at: p.receivedAt, kind: 'payment', ref: p.receiptNumber ?? p.reference, id: p.id, debitPaise: 0, creditPaise: p.amountPaise, note: `Payment (${p.mode})${p.invoiceId ? '' : ' not on an invoice'}` })),
+        ...notes.map((c) => ({ at: c.issuedAt, kind: 'credit_note', ref: c.number, id: c.id, debitPaise: 0, creditPaise: c.totalPaise, note: `Credit note on ${c.invoice.number}` })),
+        ...notes.filter((c) => c.refundPaise > 0).map((c) => ({ at: c.refundedAt!, kind: 'refund', ref: c.number, id: c.id, debitPaise: c.refundPaise, creditPaise: 0, note: `Refund paid (${c.refundMode})` })),
       ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === 'invoice' ? -1 : 1));
       let balance = 0;
       const rows = entries.map((e) => { balance += e.debitPaise - e.creditPaise; return { ...e, balancePaise: balance }; });
-      return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) };
+      return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0) - notes.reduce((s, c) => s + c.totalPaise, 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) - notes.reduce((s, c) => s + c.refundPaise, 0) };
     });
   }
 }

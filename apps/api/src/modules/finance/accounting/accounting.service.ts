@@ -6,8 +6,8 @@ import { createHash } from 'crypto';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 import {
-  DEFAULT_TALLY_MAPPING, DEFAULT_ZOHO_MAPPING, financialYear, isoDay, modeFromZoho, parseTallyResponse, tallyMastersXml, tallyVouchersXml, ZOHO_STATE,
-  type AccountingProvider, type TallyExpense, type TallyInvoice, type TallyMapping, type TallyParty, type TallyReceipt, type ZohoMapping,
+  CREDIT_REASONS, DEFAULT_TALLY_MAPPING, DEFAULT_ZOHO_MAPPING, financialYear, isoDay, modeFromZoho, parseTallyResponse, tallyMastersXml, tallyVouchersXml, ZOHO_STATE,
+  type AccountingProvider, type CreditReason, type TallyExpense, type TallyInvoice, type TallyMapping, type TallyParty, type TallyReceipt, type ZohoMapping,
 } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../../common/db.service';
@@ -94,7 +94,7 @@ export class AccountingService {
       const src = await this.tallySource(tx, m, { from, to, incremental: false });
       return part === 'masters'
         ? { xml: tallyMastersXml(m, src.parties, { fixed, expenseLedgers: src.expenseLedgerNames }), n: src.parties.length }
-        : { xml: tallyVouchersXml(m, src), n: src.invoices.length + src.receipts.length + src.expenses.length };
+        : { xml: tallyVouchersXml(m, src), n: src.invoices.length + src.creditNotes.length + src.receipts.length + src.refunds.length + src.expenses.length };
     });
     await this.finishRun(run.id, { [part]: data.n }, []);
     return data.xml;
@@ -119,16 +119,22 @@ export class AccountingService {
     const wi = want(invs, recI, (i) => i.status === 'cancelled');
     const wp = want(pays, recP, (p) => p.isVoided);
     const we = want(exps, recE, (e) => e.isVoided);
-    const customers = await tx.customer.findMany({ where: { id: { in: [...new Set([...wi.map((x) => x.r.customerId), ...wp.map((x) => x.r.customerId)])] } } });
+    const notes = await tx.creditNote.findMany({ where: { ...(o.incremental ? {} : { status: 'issued' }), issuedAt: range }, include: { invoice: true }, orderBy: { issuedAt: 'asc' }, take });
+    const paidBack = await tx.creditNote.findMany({ where: { refundedAt: range, ...(o.incremental ? {} : { status: 'issued' }) }, include: { invoice: true }, orderBy: { refundedAt: 'asc' }, take });
+    const wc = want(notes, o.incremental ? await this.records(tx, 'tally', 'credit_note', notes.map((c) => c.id)) : new Map(), (c) => c.status === 'cancelled');
+    const wr = want(paidBack, o.incremental ? await this.records(tx, 'tally', 'refund', paidBack.map((c) => c.id)) : new Map(), () => false);
+    const customers = await tx.customer.findMany({ where: { id: { in: [...new Set([...wc.map((x) => x.r.invoice.customerId), ...wr.map((x) => x.r.invoice.customerId), ...wi.map((x) => x.r.customerId), ...wp.map((x) => x.r.customerId)])] } } });
     const cust = new Map(customers.map((c) => [c.id, c]));
     const ledgerOf = (id: string) => { const c = cust.get(id); return c ? partyLedger(m, c) : 'Unknown customer'; };
     const invNo = new Map((await tx.invoice.findMany({ where: { id: { in: wp.map((x) => x.r.invoiceId).filter((x): x is string => !!x) } }, select: { id: true, number: true } })).map((i) => [i.id, i.number]));
     const parties: TallyParty[] = customers.map((c) => ({ ledger: partyLedger(m, c), gstin: c.gstin, stateCode: c.stateCode ?? c.gstin?.slice(0, 2) ?? null, address: c.billingAddress, email: c.email, mobile: c.mobile }));
     const invoices: (TallyInvoice & { id: string })[] = wi.map(({ r: i, cancel }) => ({ id: i.id, remoteId: `ubos-inv-${i.id}`, number: i.number!, date: i.issuedAt!, party: ledgerOf(i.customerId), gstin: i.customerGstin, placeOfSupply: i.placeOfSupply, taxable: i.taxablePaise, cgst: i.cgstPaise, sgst: i.sgstPaise, igst: i.igstPaise, roundOff: i.roundOffPaise, total: i.totalPaise, narration: i.notes, cancel }));
     const receipts: (TallyReceipt & { id: string })[] = wp.map(({ r: p, cancel }) => ({ id: p.id, remoteId: `ubos-pay-${p.id}`, number: p.receiptNumber ?? `PAY-${p.id.slice(0, 8)}`, date: p.receivedAt, party: ledgerOf(p.customerId), amount: p.amountPaise, mode: p.mode, againstInvoice: p.invoiceId ? invNo.get(p.invoiceId) ?? null : null, narration: [p.reference, p.note].filter(Boolean).join(' · ') || null, cancel }));
+    const creditNotes: (TallyInvoice & { id: string })[] = wc.map(({ r: c, cancel }) => ({ id: c.id, remoteId: `ubos-crn-${c.id}`, number: c.number, date: c.issuedAt, party: ledgerOf(c.invoice.customerId), gstin: c.invoice.customerGstin, placeOfSupply: c.invoice.placeOfSupply, taxable: c.taxablePaise, cgst: c.cgstPaise, sgst: c.sgstPaise, igst: c.igstPaise, roundOff: c.roundOffPaise, total: c.totalPaise, against: c.invoice.number, narration: [CREDIT_REASONS[c.reason as CreditReason], c.note].filter(Boolean).join(' · '), cancel }));
+    const refunds: (TallyReceipt & { id: string })[] = wr.map(({ r: c }) => ({ id: c.id, remoteId: `ubos-ref-${c.id}`, number: `REF-${c.number}`, date: c.refundedAt!, party: ledgerOf(c.invoice.customerId), amount: c.refundPaise, mode: c.refundMode ?? 'bank', againstInvoice: c.invoice.number, narration: [`Refund on ${c.number}`, c.refundReference].filter(Boolean).join(' · ') }));
     const expLedger = (e: (typeof exps)[number]) => m.expenseLedgers[e.categoryId] || e.category.name;
     const expenses: (TallyExpense & { id: string })[] = we.map(({ r: e, cancel }) => ({ id: e.id, remoteId: `ubos-exp-${e.id}`, number: `EXP-${e.id.slice(0, 8)}`, date: e.spentAt, ledger: expLedger(e), amount: e.amountPaise, gst: e.gstPaise, mode: e.mode, narration: [e.description, e.vendor].filter(Boolean).join(' · '), cancel }));
-    return { parties, invoices, receipts, expenses, expenseLedgerNames: [...new Set(we.map(({ r }) => expLedger(r)))] };
+    return { parties, invoices, creditNotes, receipts, refunds, expenses, expenseLedgerNames: [...new Set(we.map(({ r }) => expLedger(r)))] };
   }
 
   private async tallyPost(url: string, body: string) {
@@ -166,7 +172,7 @@ export class AccountingService {
         return { m, url: s.url, from: link.syncFrom ?? fyStart(), src: await this.tallySource(tx, m, { from: link.syncFrom ?? fyStart(), incremental: true, cap: 300 }) };
       });
       const run = await this.startRun('tally', 'push', trigger, userId, prep.from);
-      const counts: Counts = { invoices: 0, receipts: 0, expenses: 0, cancelled: 0, failed: 0 };
+      const counts: Counts = { invoices: 0, creditNotes: 0, receipts: 0, refunds: 0, expenses: 0, cancelled: 0, failed: 0 };
       const errors: RunError[] = [];
       try {
         const url = await checkTallyUrl(prep.url);
@@ -178,15 +184,17 @@ export class AccountingService {
         }
         const items = [
           ...src.invoices.map((v) => ({ entity: 'invoice', kind: 'invoices', id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => tallyVouchersXml(m, { invoices: [v] }) })),
+          ...src.creditNotes.map((v) => ({ entity: 'credit_note', kind: 'creditNotes', id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => tallyVouchersXml(m, { creditNotes: [v] }) })),
+          ...src.refunds.map((v) => ({ entity: 'refund', kind: 'refunds', id: v.id, ref: v.number, cancel: false, xml: () => tallyVouchersXml(m, { refunds: [v] }) })),
           ...src.receipts.map((v) => ({ entity: 'payment', kind: 'receipts', id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => tallyVouchersXml(m, { receipts: [v] }) })),
           ...src.expenses.map((v) => ({ entity: 'expense', kind: 'expenses', id: v.id, ref: v.number, cancel: !!v.cancel, xml: () => tallyVouchersXml(m, { expenses: [v] }) })),
         ];
         const ok = async (it: (typeof items)[number]) => {
-          await this.db.tenant((tx) => this.mark(tx, 'tally', it.entity, it.id, { externalId: `ubos-${it.entity === 'invoice' ? 'inv' : it.entity === 'payment' ? 'pay' : 'exp'}-${it.id}`, state: it.cancel ? 'cancelled' : 'synced', error: null }));
+          await this.db.tenant((tx) => this.mark(tx, 'tally', it.entity, it.id, { externalId: `ubos-${{ invoice: 'inv', payment: 'pay', credit_note: 'crn', refund: 'ref' }[it.entity] ?? 'exp'}-${it.id}`, state: it.cancel ? 'cancelled' : 'synced', error: null }));
           counts[it.cancel ? 'cancelled' : it.kind]++;
         };
         if (items.length) {
-          const batch = await this.tallyPost(url, tallyVouchersXml(m, { invoices: src.invoices, receipts: src.receipts, expenses: src.expenses }));
+          const batch = await this.tallyPost(url, tallyVouchersXml(m, src));
           if (!batch.errors) for (const it of items) await ok(it);
           else for (const it of items) {
             const r = await this.tallyPost(url, it.xml());
@@ -399,7 +407,7 @@ export class AccountingService {
       const recs = await tx.accountingRecord.findMany({ where: { provider: 'zoho', entity: 'invoice', state: 'synced' }, select: { entityId: true, externalId: true } });
       const invs = await tx.invoice.findMany({ where: { id: { in: recs.map((r) => r.entityId) }, status: 'issued' }, orderBy: { issuedAt: 'desc' } });
       const ext = new Map(recs.map((r) => [r.entityId, r.externalId!]));
-      return invs.filter((i) => i.paidPaise < i.totalPaise).slice(0, 40).map((i) => ({ inv: i, zid: ext.get(i.id)! }));
+      return invs.filter((i) => i.duePaise > 0).slice(0, 40).map((i) => ({ inv: i, zid: ext.get(i.id)! }));
     });
     let pulled = 0;
     for (const { inv, zid } of open) {
@@ -416,7 +424,7 @@ export class AccountingService {
           await this.db.tenant(async (tx) => {
             const fresh = await tx.invoice.findUniqueOrThrow({ where: { id: inv.id } });
             if (fresh.status !== 'issued') throw new Error('The invoice is cancelled in UBOS');
-            if (amountPaise <= 0 || amountPaise > fresh.totalPaise - fresh.paidPaise) throw new Error(`₹${money(amountPaise)} is more than what is due in UBOS`);
+            if (amountPaise <= 0 || amountPaise > fresh.duePaise) throw new Error(`₹${money(amountPaise)} is more than what is due in UBOS`);
             const pay = await recordInvoicePayment(tx, fresh, { amountPaise, mode: modeFromZoho(p.payment_mode), reference: (p.reference_number || `Zoho ${p.payment_number ?? pid}`).slice(0, 100), receivedAt: new Date(`${p.date}T12:00:00+05:30`), userId: null, source: 'zoho' });
             await this.mark(tx, 'zoho', 'payment', pay.id, { externalId: pid, state: 'synced', error: null });
           });

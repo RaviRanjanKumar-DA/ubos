@@ -16,8 +16,8 @@ const Gstin = z.string().trim().toUpperCase().refine(validGstin, 'That GSTIN is 
 const State = z.string().refine((s) => !!GST_STATES[s], 'Choose a state');
 const Profile = z.object({
   legalName: z.string().trim().min(2).max(160), gstin: Gstin.nullable().optional(), stateCode: State, address: z.string().trim().min(5).max(500), email: z.string().trim().email().max(160).nullable().optional(), phone: z.string().trim().max(30).nullable().optional(),
-  invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('INV'), autoRemind: z.boolean().default(false), terms: z.string().trim().max(2000).nullable().optional(), bankDetails: z.string().trim().max(1000).nullable().optional(),
-}).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: 'The GSTIN belongs to a different state', path: ['gstin'] });
+  invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('INV'), creditPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('CN'), autoRemind: z.boolean().default(false), terms: z.string().trim().max(2000).nullable().optional(), bankDetails: z.string().trim().max(1000).nullable().optional(),
+}).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: 'The GSTIN belongs to a different state', path: ['gstin'] }).refine((p) => p.creditPrefix !== p.invoicePrefix, { message: 'Credit notes need a different prefix from invoices', path: ['creditPrefix'] });
 const Item = z.object({ description: z.string().trim().min(1).max(300), hsnSac: z.string().trim().regex(/^\d{4,8}$/, 'HSN or SAC is 4 to 8 digits').nullable().optional(), qty: z.number().int().min(1).max(100_000), unitPaise: z.number().int().min(0).max(1_000_000_000), discountPaise: z.number().int().min(0).default(0), gstBp: z.number().int().refine((n) => (GST_RATES_BP as readonly number[]).includes(n), 'Choose a GST rate') })
   .refine((i) => i.discountPaise <= i.qty * i.unitPaise, 'A discount cannot be more than the amount');
 const Details = z.object({ items: z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: z.string().trim().max(500).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(), terms: z.string().trim().max(2000).nullable().optional() });
@@ -81,7 +81,7 @@ export class InvoicesController {
     const input = parse(Profile, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
-      const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
+      const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, creditPrefix: input.creditPrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
       const p = await tx.billingProfile.upsert({ where: { workspaceId: ws }, create: { ...data, tenantId: tenantId(), workspaceId: ws }, update: data });
       await this.db.audit(tx, { workspaceId: ws, entity: 'billing_profile', entityId: p.id, action: 'billing_profile.saved', newValue: { legalName: p.legalName, gstin: p.gstin, stateCode: p.stateCode } });
       return p;
@@ -176,8 +176,10 @@ export class InvoicesController {
   cancel(id: string, body: unknown) {
     const { reason } = parse(Reason, body);
     return this.db.tenant(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
       const inv = await this.find(tx, id, ISSUE);
       if (inv.status === 'cancelled') throw new BadRequestException({ code: 'ALREADY_CANCELLED', message: 'This invoice is already cancelled' });
+      if (await tx.creditNote.count({ where: { invoiceId: id, status: 'issued' } })) throw new BadRequestException({ code: 'HAS_CREDIT_NOTES', message: 'Cancel the credit notes on this invoice first' });
       if (inv.paidPaise > 0) throw new BadRequestException({ code: 'HAS_PAYMENTS', message: 'Void the payments on this invoice first' });
       if (await tx.paymentLink.count({ where: { invoiceId: id, status: 'created' } })) throw new BadRequestException({ code: 'OPEN_LINK', message: 'Cancel the open payment link first, so the customer cannot pay a cancelled invoice' });
       await tx.invoice.update({ where: { id }, data: { status: 'cancelled', cancelReason: reason, cancelledAt: new Date() } });
@@ -193,7 +195,7 @@ export class InvoicesController {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
       const inv = await this.find(tx, id, WORK);
       if (inv.status !== 'issued') throw new BadRequestException({ code: 'NOT_ISSUED', message: 'Payments can only be recorded on an issued invoice' });
-      const due = inv.totalPaise - inv.paidPaise;
+      const due = Math.max(0, inv.duePaise);
       if (input.amountPaise > due) throw new BadRequestException({ code: 'TOO_MUCH', message: `Only ${money(due)} is due on this invoice` });
       const p = await recordInvoicePayment(tx, inv, { amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null, receivedAt: input.receivedAt ?? new Date(), userId: auth().userId, source: 'invoice' });
       await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: 'payment', entityId: p.id, action: 'payment.recorded', newValue: { invoice: inv.number, amountPaise: p.amountPaise, mode: p.mode, reference: p.reference } });
@@ -205,9 +207,9 @@ export class InvoicesController {
     const open = { status: 'issued' };
     if (view === 'draft') return { status: 'draft' };
     if (view === 'cancelled') return { status: 'cancelled' };
-    if (view === 'unpaid') return { ...open, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
-    if (view === 'overdue') return { ...open, dueAt: { lt: new Date() }, NOT: { paidPaise: { equals: this.db.app.invoice.fields.totalPaise } } };
-    if (view === 'paid') return { ...open, paidPaise: { equals: this.db.app.invoice.fields.totalPaise } };
+    if (view === 'unpaid') return { ...open, duePaise: { gt: 0 } };
+    if (view === 'overdue') return { ...open, dueAt: { lt: new Date() }, duePaise: { gt: 0 } };
+    if (view === 'paid') return { ...open, duePaise: { lte: 0 } };
     return {};
   }
 
@@ -216,10 +218,10 @@ export class InvoicesController {
     return this.db.tenant(async (tx) => {
       const scope = { lead: await scopeFilter(tx, VIEW as never) };
       const search: Prisma.InvoiceWhereInput = q.q ? { OR: [{ number: { contains: q.q, mode: 'insensitive' } }, { customerName: { contains: q.q, mode: 'insensitive' } }] } : {};
-      const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: 'desc' }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, createdAt: true } });
-      const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: 'issued' }] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
-      const overdue = await tx.invoice.aggregate({ where: { AND: [scope, this.filter('overdue')] }, _sum: { totalPaise: true, paidPaise: true }, _count: true });
-      return { rows, summary: { billedPaise: open._sum.totalPaise ?? 0, collectedPaise: open._sum.paidPaise ?? 0, overduePaise: (overdue._sum.totalPaise ?? 0) - (overdue._sum.paidPaise ?? 0), overdueCount: overdue._count }, canCreate: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
+      const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: 'desc' }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, duePaise: true, createdAt: true } });
+      const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: 'issued' }] }, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true, refundedPaise: true }, _count: true });
+      const overdue = await tx.invoice.aggregate({ where: { AND: [scope, this.filter('overdue')] }, _sum: { duePaise: true }, _count: true });
+      return { rows, summary: { billedPaise: (open._sum.totalPaise ?? 0) - (open._sum.creditedPaise ?? 0), collectedPaise: (open._sum.paidPaise ?? 0) - (open._sum.refundedPaise ?? 0), overduePaise: overdue._sum.duePaise ?? 0, overdueCount: overdue._count }, canCreate: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
     });
   }
 
@@ -228,21 +230,25 @@ export class InvoicesController {
     return this.db.tenant(async (tx) => {
       const from = new Date(`${q.from}T00:00:00+05:30`), to = new Date(new Date(`${q.to}T00:00:00+05:30`).getTime() + 86_400_000);
       const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: { in: ['issued', 'cancelled'] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
-      const head = ['Invoice no', 'Date (IST)', 'Customer', 'Customer GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Status'];
-      const lines = rows.map((r) => { const off = r.status === 'cancelled'; const a = (p: number) => rupees(off ? 0 : p); return [r.number, istDate(r.issuedAt!), r.customerName, r.customerGstin, `${r.placeOfSupply}-${GST_STATES[r.placeOfSupply] ?? ''}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? 'Cancelled' : 'Issued'].map(cell).join(','); });
-      return [head.join(','), ...lines].join('\n');
+      const head = ['Invoice no', 'Date (IST)', 'Customer', 'Customer GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Status', 'Type', 'Against invoice'];
+      const lines = rows.map((r) => { const off = r.status === 'cancelled'; const a = (p: number) => rupees(off ? 0 : p); return [r.number, istDate(r.issuedAt!), r.customerName, r.customerGstin, `${r.placeOfSupply}-${GST_STATES[r.placeOfSupply] ?? ''}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? 'Cancelled' : 'Issued', 'Invoice', ''].map(cell).join(','); });
+      // Credit notes come after the invoices, as minus figures, by their own date.
+      const notes = await tx.creditNote.findMany({ where: { invoice: { lead: await scopeFilter(tx, VIEW as never) }, issuedAt: { gte: from, lt: to } }, include: { invoice: { select: { number: true, customerName: true, customerGstin: true, placeOfSupply: true } } }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
+      const credits = notes.map((r) => { const off = r.status === 'cancelled', i = r.invoice; const a = (p: number) => rupees(off || !p ? 0 : -p); return [...[r.number, istDate(r.issuedAt), i.customerName, i.customerGstin, `${i.placeOfSupply}-${GST_STATES[i.placeOfSupply] ?? ''}`].map(cell), ...[r.taxablePaise, r.cgstPaise, r.sgstPaise, r.igstPaise, r.roundOffPaise, r.totalPaise].map(a), ...[off ? 'Cancelled' : 'Issued', 'Credit note', i.number].map(cell)].join(','); });
+      return [head.join(','), ...lines, ...credits].join('\n');
     });
   }
 
   one(id: string) {
     return this.db.tenant(async (tx) => {
       const inv = await this.find(tx, id, VIEW);
-      const [draftSeller, payments, c] = await Promise.all([
+      const [draftSeller, payments, c, creditNotes] = await Promise.all([
         this.profile(tx, inv.workspaceId),
         tx.payment.findMany({ where: { invoiceId: id }, orderBy: { receivedAt: 'asc' }, select: { id: true, amountPaise: true, mode: true, reference: true, receivedAt: true, isVoided: true, voidReason: true, receiptNumber: true } }),
         tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { code: true, mobile: true, email: true, stateCode: true } }),
+        tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: 'asc' }, include: { items: { orderBy: { position: 'asc' } } } }),
       ]);
-      return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, customer: c, organization: ctx().tenant?.name, states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
+      return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, customer: c, organization: ctx().tenant?.name, states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
     });
   }
 

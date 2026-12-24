@@ -39,7 +39,7 @@ export async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: u
 export async function portalPaymentLink(db: DbService, invoiceId: string) {
   const prep = await db.tenant(async (tx) => {
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
-    const due = inv.totalPaise - inv.paidPaise;
+    const due = inv.duePaise;
     if (inv.status !== 'issued' || due <= 0) throw new BadRequestException({ code: 'NOTHING_DUE', message: 'Nothing is due on this invoice' });
     const open = await tx.paymentLink.findFirst({ where: { invoiceId, status: 'created' }, orderBy: { createdAt: 'desc' } });
     if (open && open.amountPaise === due && (!open.expiresAt || open.expiresAt.getTime() > Date.now() + 3_600_000)) return { reuse: open };
@@ -107,7 +107,7 @@ export class RazorpayWebhooks {
       const p = await recordInvoicePayment(tx, inv, { amountPaise: pay.amount!, mode: 'online', reference: pay.id!, receivedAt: new Date(), userId: null, source: 'gateway' });
       await tx.paymentLink.update({ where: { id: link.id }, data: { status: 'paid', paidAt: new Date() } });
       const lead = await tx.lead.findUnique({ where: { id: inv.leadId }, select: { ownerId: true } });
-      const odd = inv.status !== 'issued' ? ' The invoice was cancelled; check this payment.' : inv.paidPaise + pay.amount! > inv.totalPaise ? ' This is more than was due; check this payment.' : '';
+      const odd = inv.status !== 'issued' ? ' The invoice was cancelled; check this payment.' : pay.amount! > inv.duePaise ? ' This is more than was due; check this payment.' : '';
       await notify(tx, [...new Set([link.createdById, ...(lead?.ownerId ? [lead.ownerId] : [])])], { type: 'assignment', title: `Payment received on invoice ${inv.number}`, body: `₹${(pay.amount! / 100).toLocaleString('en-IN')} paid online.${odd}`, link: `/app/invoices/${inv.id}` });
       await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: 'payment', entityId: p.id, action: 'payment.gateway_received', newValue: { invoice: inv.number, amountPaise: p.amountPaise, reference: p.reference } });
       return { ok: true };
@@ -144,7 +144,7 @@ export class PaymentLinksController {
     const prep = await this.db.tenant(async (tx) => {
       const inv = await this.invoice(tx, id, WORK);
       if (inv.status !== 'issued') throw new BadRequestException({ code: 'NOT_ISSUED', message: 'Issue the invoice first' });
-      const due = inv.totalPaise - inv.paidPaise;
+      const due = inv.duePaise;
       if (due <= 0) throw new BadRequestException({ code: 'NOTHING_DUE', message: 'Nothing is due on this invoice' });
       const amount = input.amountPaise ?? due;
       if (amount > due) throw new BadRequestException({ code: 'TOO_MUCH', message: `Only ₹${(due / 100).toLocaleString('en-IN')} is due on this invoice` });
