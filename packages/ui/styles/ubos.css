@@ -629,7 +629,7 @@ tr.selected td { background: var(--brand-50) !important; }
 
 /* ── 2.3: WhatsApp ── */
 .inbox { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 800px) { .inbox { grid-template-columns: 1fr; } }
+@media (max-width: 800px) { .inbox { grid-template-columns: minmax(0, 1fr); } }
 .inbox-list { max-height: 72vh; overflow-y: auto; }
 .conv { display: block; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; text-align: left; padding: 8px 6px; cursor: pointer; }
 .conv:hover, .conv.on { background: var(--brand-50); }

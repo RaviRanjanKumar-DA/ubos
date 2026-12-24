@@ -36,7 +36,7 @@ export function ProductPicker({ catalogue, busy, onSend, onClose }: { catalogue:
       {!!ids.length && <Input aria-label={t('Your message (optional)')} placeholder={t('Your message (optional)')} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />}
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onClose}>{t('Cancel')}</Button>
-        <Button size="sm" disabled={busy || !ids.length} onClick={() => onSend(ids, text.trim())}>{t('Send {n} products', { n: ids.length })}</Button>
+        <Button size="sm" disabled={busy || !ids.length} onClick={() => onSend(ids, text.trim())}>{t('Send ({n})', { n: ids.length })}</Button>
       </div>
     </div>
   );

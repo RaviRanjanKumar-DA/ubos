@@ -66,7 +66,7 @@ function OrderCard({ o, can, busy, run }: { o: ChatOrder; can: ChatShopData['can
       <div className="flex flex-wrap items-center justify-between gap-2"><Badge tone={fresh ? 'warn' : o.status === 'closed' ? 'grey' : 'ok'}>{t(STATE[o.status])}</Badge><b className="tabular-nums">{inr(o.totalPaise, 2)}</b></div>
       <div>{o.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}</div>
       {o.note && <div className="text-muted-foreground">“{o.note}”</div>}
-      {o.unknownLines > 0 && <div className="text-bad">{t('{n} products of this order are not in your list any more.', { n: o.unknownLines })}</div>}
+      {o.unknownLines > 0 && <div className="text-bad">{t('Products of this order that are not in your list any more: {n}', { n: o.unknownLines })}</div>}
       {fresh && other && <div className="text-muted-foreground">{t('The customer saw {amount}. The bill uses your price of today.', { amount: inr(o.askedPaise, 2) })}</div>}
       {o.salesOrderId && <Link href={`/app/orders/${o.salesOrderId}`}>{t('Open the sales order')}</Link>}
       {o.invoiceId && <Link href={`/app/invoices/${o.invoiceId}`}>{o.invoiceNumber ?? t('Open the draft bill')}</Link>}
