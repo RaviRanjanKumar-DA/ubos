@@ -71,7 +71,7 @@ export const isoDay = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'As
 export const xml = (s: string | number | null | undefined) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 export interface TallyParty { ledger: string; gstin?: string | null; stateCode?: string | null; address?: string | null; email?: string | null; mobile?: string | null }
-export interface TallyInvoice { remoteId: string; number: string; date: Date; party: string; gstin?: string | null; placeOfSupply: string; taxable: number; cgst: number; sgst: number; igst: number; roundOff: number; total: number; narration?: string | null; cancel?: boolean; against?: string | null }
+export interface TallyInvoice { remoteId: string; number: string; date: Date; party: string; gstin?: string | null; placeOfSupply: string; taxable: number; cgst: number; sgst: number; igst: number; roundOff: number; total: number; narration?: string | null; cancel?: boolean; against?: string | null; extra?: boolean }
 export interface TallyReceipt { remoteId: string; number: string; date: Date; party: string; amount: number; mode: string; againstInvoice?: string | null; narration?: string | null; cancel?: boolean }
 export interface TallyExpense { remoteId: string; number: string; date: Date; ledger: string; amount: number; gst: number; mode: string; narration?: string | null; cancel?: boolean }
 
@@ -127,13 +127,14 @@ export function expenseLines(m: TallyMapping, e: TallyExpense) {
 
 export function tallyVouchersXml(m: TallyMapping, v: { invoices?: TallyInvoice[]; creditNotes?: TallyInvoice[]; refunds?: TallyReceipt[]; receipts?: TallyReceipt[]; expenses?: TallyExpense[] }) {
   const out: string[] = [];
-  // A credit note is a sale the other way round, set against the invoice it corrects.
-  for (const [i, back] of [...(v.invoices ?? []).map((x) => [x, false] as const), ...(v.creditNotes ?? []).map((x) => [x, true] as const)]) {
+  // A credit note is a sale the other way round, set against the invoice it corrects. A debit note (extra) is one more sale on it:
+  // Tally's own Debit Note voucher is for purchase returns.
+  for (const [i, back] of [...(v.invoices ?? []).map((x) => [x, false] as const), ...(v.creditNotes ?? []).map((x) => [x, !x.extra] as const)]) {
     const type = back ? m.creditType : m.salesType;
     if (i.cancel) { out.push(cancelXml(i.remoteId, type, i.number, i.date)); continue; }
     const state = GST_STATES[i.placeOfSupply] ?? '';
     const head = `<PARTYLEDGERNAME>${xml(i.party)}</PARTYLEDGERNAME>${i.gstin ? `<PARTYGSTIN>${xml(i.gstin)}</PARTYGSTIN>` : ''}${state ? `<PLACEOFSUPPLY>${xml(state)}</PLACEOFSUPPLY><STATENAME>${xml(state)}</STATENAME>` : ''}<REFERENCE>${xml(i.against ?? i.number)}</REFERENCE>${i.narration ? `<NARRATION>${xml(i.narration)}</NARRATION>` : ''}`;
-    out.push(voucher(i.remoteId, type, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, back ? -p : p, n === 0 ? { name: i.against ?? i.number, type: back ? 'Agst Ref' : 'New Ref' } : undefined))));
+    out.push(voucher(i.remoteId, type, i.number, i.date, head, invoiceLines(m, i).map(([l, p], n) => entry(l, back ? -p : p, n === 0 ? { name: i.against ?? i.number, type: i.against ? 'Agst Ref' : 'New Ref' } : undefined))));
   }
   for (const r of v.receipts ?? []) {
     if (r.cancel) { out.push(cancelXml(r.remoteId, m.receiptType, r.number, r.date)); continue; }

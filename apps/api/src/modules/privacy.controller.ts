@@ -81,7 +81,7 @@ export class PrivacyController {
       const [convs, calls, invoices, payments, tickets, consents, packages, access, bookings] = await Promise.all([
         tx.conversation.findMany({ where: { customerId: c.id }, select: { channel: true, createdAt: true, id: true } }),
         tx.call.findMany({ where: { customerId: c.id }, select: { startedAt: true, direction: true, talkSec: true, disposition: true, phone: true } }),
-        tx.invoice.findMany({ where: { customerId: c.id }, select: { number: true, issuedAt: true, totalPaise: true, paidPaise: true, status: true, creditNotes: { select: { number: true, issuedAt: true, reason: true, totalPaise: true, refundPaise: true, refundedAt: true, status: true } } } }),
+        tx.invoice.findMany({ where: { customerId: c.id }, select: { number: true, issuedAt: true, totalPaise: true, paidPaise: true, status: true, creditNotes: { select: { kind: true, number: true, issuedAt: true, reason: true, totalPaise: true, refundPaise: true, refundedAt: true, status: true } } } }),
         tx.payment.findMany({ where: { customerId: c.id }, select: { amountPaise: true, receivedAt: true, mode: true, receiptNumber: true } }),
         tx.ticket.findMany({ where: { customerId: c.id }, select: { number: true, subject: true, status: true, createdAt: true, messages: { select: { body: true, kind: true, createdAt: true } } } }),
         tx.customerConsent.findMany({ where: { customerId: c.id }, orderBy: { createdAt: 'asc' }, select: { channel: true, granted: true, source: true, noticeVersion: true, createdAt: true } }),

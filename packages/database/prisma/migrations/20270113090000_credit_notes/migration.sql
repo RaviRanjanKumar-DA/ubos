@@ -1,15 +1,16 @@
--- Credit notes (8.2). Existing invoices keep every figure; the new columns start at zero.
-ALTER TABLE "BillingProfile" ADD COLUMN "creditPrefix" TEXT NOT NULL DEFAULT 'CN';
+-- Credit and debit notes (8.2). Existing invoices keep every figure; the new columns start at zero.
+ALTER TABLE "BillingProfile" ADD COLUMN "creditPrefix" TEXT NOT NULL DEFAULT 'CN', ADD COLUMN "debitPrefix" TEXT NOT NULL DEFAULT 'DN';
 
-ALTER TABLE "Invoice" ADD COLUMN "creditedPaise" INTEGER NOT NULL DEFAULT 0, ADD COLUMN "refundedPaise" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Invoice" ADD COLUMN "creditedPaise" INTEGER NOT NULL DEFAULT 0, ADD COLUMN "debitedPaise" INTEGER NOT NULL DEFAULT 0, ADD COLUMN "refundedPaise" INTEGER NOT NULL DEFAULT 0;
 -- Worked out by the database, so it can never disagree with the rest. Below zero = owed back to the customer.
-ALTER TABLE "Invoice" ADD COLUMN "duePaise" INTEGER NOT NULL GENERATED ALWAYS AS ("totalPaise" - "paidPaise" - "creditedPaise" + "refundedPaise") STORED;
+ALTER TABLE "Invoice" ADD COLUMN "duePaise" INTEGER NOT NULL GENERATED ALWAYS AS ("totalPaise" - "paidPaise" - "creditedPaise" + "debitedPaise" + "refundedPaise") STORED;
 
 CREATE TABLE "CreditNote" (
     "id" TEXT NOT NULL,
     "tenantId" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
     "invoiceId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'credit',
     "number" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'issued',
     "reason" TEXT NOT NULL,

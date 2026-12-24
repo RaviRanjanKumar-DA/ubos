@@ -173,7 +173,7 @@ export class PortalController {
   invoices(org: string, authz?: string) {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'invoices');
-      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, number: true, issuedAt: true, totalPaise: true } } } });
+      const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ['issued', 'cancelled'] } }, orderBy: { issuedAt: 'desc' }, take: 200, include: { creditNotes: { where: { status: 'issued' }, orderBy: { issuedAt: 'asc' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
       return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === 'issued' ? Math.max(0, i.duePaise) : 0, creditNotes: i.creditNotes }));
     });
   }

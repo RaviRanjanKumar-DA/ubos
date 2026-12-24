@@ -21,10 +21,10 @@ const IST_TIME = 'Asia/Kolkata';
 
 /** Moves the invoice's due date to the first instalment not yet paid. Called whenever the plan or the amount paid changes. */
 export async function refreshInvoiceDue(tx: Tx, invoiceId: string) {
-  const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, totalPaise: true, duePaise: true } });
+  const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { dueAt: true, paidPaise: true, creditedPaise: true, refundedPaise: true } });
   const plan = await tx.invoiceInstalment.findMany({ where: { invoiceId } });
   if (!plan.length) return;
-  const next = nextInstalmentDue(plan, inv.totalPaise - inv.duePaise);
+  const next = nextInstalmentDue(plan, inv.paidPaise + inv.creditedPaise - inv.refundedPaise);
   if (next && next.getTime() !== inv.dueAt?.getTime()) await tx.invoice.update({ where: { id: invoiceId }, data: { dueAt: next, reminderStage: 0 } });
 }
 
@@ -84,7 +84,7 @@ export class CollectionsController {
   }
 
   private async open(tx: Tx) {
-    return tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: 'issued', duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: 'asc' }], take: 5000, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, duePaise: true, lastReminderAt: true } });
+    return tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: 'issued', duePaise: { gt: 0 } }] }, orderBy: [{ dueAt: 'asc' }], take: 5000, select: { id: true, number: true, customerId: true, customerName: true, leadId: true, dueAt: true, issuedAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, duePaise: true, lastReminderAt: true } });
   }
 
   collections() {
@@ -106,8 +106,8 @@ export class CollectionsController {
   csv() {
     return this.db.tenant(async (tx) => {
       const now = new Date();
-      const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? istDate(r.issuedAt) : '', r.dueAt ? istDate(r.dueAt) : '', r.dueAt ? Math.max(0, daysPastDue(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.creditedPaise), rupees(r.duePaise)].map(cell).join(','));
-      return [['Invoice no', 'Customer', 'Invoice date (IST)', 'Due date (IST)', 'Days overdue', 'Invoice total', 'Paid', 'Credit notes', 'Due'].join(','), ...lines].join('\n');
+      const lines = (await this.open(tx)).map((r) => [r.number, r.customerName, r.issuedAt ? istDate(r.issuedAt) : '', r.dueAt ? istDate(r.dueAt) : '', r.dueAt ? Math.max(0, daysPastDue(r.dueAt, now)) : 0, rupees(r.totalPaise), rupees(r.paidPaise), rupees(r.creditedPaise - r.debitedPaise), rupees(r.duePaise)].map(cell).join(','));
+      return [['Invoice no', 'Customer', 'Invoice date (IST)', 'Due date (IST)', 'Days overdue', 'Invoice total', 'Paid', 'Credit less debit notes', 'Due'].join(','), ...lines].join('\n');
     });
   }
 
@@ -161,17 +161,17 @@ export class CollectionsController {
       const [invoices, payments, notes] = await Promise.all([
         tx.invoice.findMany({ where: { leadId: { in: leadIds }, status: 'issued' }, select: { id: true, number: true, issuedAt: true, totalPaise: true } }),
         tx.payment.findMany({ where: { leadId: { in: leadIds }, isVoided: false }, select: { id: true, invoiceId: true, receiptNumber: true, amountPaise: true, mode: true, reference: true, receivedAt: true } }),
-        tx.creditNote.findMany({ where: { invoice: { leadId: { in: leadIds } }, status: 'issued' }, select: { id: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } }),
+        tx.creditNote.findMany({ where: { invoice: { leadId: { in: leadIds } }, status: 'issued' }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true, refundPaise: true, refundedAt: true, refundMode: true, invoice: { select: { number: true } } } }),
       ]);
       const entries = [
         ...invoices.map((i) => ({ at: i.issuedAt!, kind: 'invoice', ref: i.number, id: i.id, debitPaise: i.totalPaise, creditPaise: 0, note: 'Invoice' })),
         ...payments.map((p) => ({ at: p.receivedAt, kind: 'payment', ref: p.receiptNumber ?? p.reference, id: p.id, debitPaise: 0, creditPaise: p.amountPaise, note: `Payment (${p.mode})${p.invoiceId ? '' : ' not on an invoice'}` })),
-        ...notes.map((c) => ({ at: c.issuedAt, kind: 'credit_note', ref: c.number, id: c.id, debitPaise: 0, creditPaise: c.totalPaise, note: `Credit note on ${c.invoice.number}` })),
+        ...notes.map((c) => ({ at: c.issuedAt, kind: c.kind === 'debit' ? 'debit_note' : 'credit_note', ref: c.number, id: c.id, debitPaise: c.kind === 'debit' ? c.totalPaise : 0, creditPaise: c.kind === 'debit' ? 0 : c.totalPaise, note: `${c.kind === 'debit' ? 'Debit' : 'Credit'} note on ${c.invoice.number}` })),
         ...notes.filter((c) => c.refundPaise > 0).map((c) => ({ at: c.refundedAt!, kind: 'refund', ref: c.number, id: c.id, debitPaise: c.refundPaise, creditPaise: 0, note: `Refund paid (${c.refundMode})` })),
       ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === 'invoice' ? -1 : 1));
       let balance = 0;
       const rows = entries.map((e) => { balance += e.debitPaise - e.creditPaise; return { ...e, balancePaise: balance }; });
-      return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0) - notes.reduce((s, c) => s + c.totalPaise, 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) - notes.reduce((s, c) => s + c.refundPaise, 0) };
+      return { customer: { id: c.id, name: c.name, code: c.code }, rows, balancePaise: balance, billedPaise: invoices.reduce((s, i) => s + i.totalPaise, 0) - notes.reduce((s, c) => s + (c.kind === 'debit' ? -c.totalPaise : c.totalPaise), 0), receivedPaise: payments.reduce((s, p) => s + p.amountPaise, 0) - notes.reduce((s, c) => s + c.refundPaise, 0) };
     });
   }
 }

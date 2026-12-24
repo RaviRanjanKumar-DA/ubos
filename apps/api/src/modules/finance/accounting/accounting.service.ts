@@ -6,8 +6,8 @@ import { createHash } from 'crypto';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 import {
-  CREDIT_REASONS, DEFAULT_TALLY_MAPPING, DEFAULT_ZOHO_MAPPING, financialYear, isoDay, modeFromZoho, parseTallyResponse, tallyMastersXml, tallyVouchersXml, ZOHO_STATE,
-  type AccountingProvider, type CreditReason, type TallyExpense, type TallyInvoice, type TallyMapping, type TallyParty, type TallyReceipt, type ZohoMapping,
+  DEFAULT_TALLY_MAPPING, DEFAULT_ZOHO_MAPPING, financialYear, isoDay, modeFromZoho, parseTallyResponse, tallyMastersXml, tallyVouchersXml, ZOHO_STATE,
+  noteReason, type AccountingProvider, type TallyExpense, type TallyInvoice, type TallyMapping, type TallyParty, type TallyReceipt, type ZohoMapping,
 } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../../common/db.service';
@@ -130,7 +130,7 @@ export class AccountingService {
     const parties: TallyParty[] = customers.map((c) => ({ ledger: partyLedger(m, c), gstin: c.gstin, stateCode: c.stateCode ?? c.gstin?.slice(0, 2) ?? null, address: c.billingAddress, email: c.email, mobile: c.mobile }));
     const invoices: (TallyInvoice & { id: string })[] = wi.map(({ r: i, cancel }) => ({ id: i.id, remoteId: `ubos-inv-${i.id}`, number: i.number!, date: i.issuedAt!, party: ledgerOf(i.customerId), gstin: i.customerGstin, placeOfSupply: i.placeOfSupply, taxable: i.taxablePaise, cgst: i.cgstPaise, sgst: i.sgstPaise, igst: i.igstPaise, roundOff: i.roundOffPaise, total: i.totalPaise, narration: i.notes, cancel }));
     const receipts: (TallyReceipt & { id: string })[] = wp.map(({ r: p, cancel }) => ({ id: p.id, remoteId: `ubos-pay-${p.id}`, number: p.receiptNumber ?? `PAY-${p.id.slice(0, 8)}`, date: p.receivedAt, party: ledgerOf(p.customerId), amount: p.amountPaise, mode: p.mode, againstInvoice: p.invoiceId ? invNo.get(p.invoiceId) ?? null : null, narration: [p.reference, p.note].filter(Boolean).join(' · ') || null, cancel }));
-    const creditNotes: (TallyInvoice & { id: string })[] = wc.map(({ r: c, cancel }) => ({ id: c.id, remoteId: `ubos-crn-${c.id}`, number: c.number, date: c.issuedAt, party: ledgerOf(c.invoice.customerId), gstin: c.invoice.customerGstin, placeOfSupply: c.invoice.placeOfSupply, taxable: c.taxablePaise, cgst: c.cgstPaise, sgst: c.sgstPaise, igst: c.igstPaise, roundOff: c.roundOffPaise, total: c.totalPaise, against: c.invoice.number, narration: [CREDIT_REASONS[c.reason as CreditReason], c.note].filter(Boolean).join(' · '), cancel }));
+    const creditNotes: (TallyInvoice & { id: string })[] = wc.map(({ r: c, cancel }) => ({ id: c.id, remoteId: `ubos-crn-${c.id}`, number: c.number, date: c.issuedAt, party: ledgerOf(c.invoice.customerId), gstin: c.invoice.customerGstin, placeOfSupply: c.invoice.placeOfSupply, taxable: c.taxablePaise, cgst: c.cgstPaise, sgst: c.sgstPaise, igst: c.igstPaise, roundOff: c.roundOffPaise, total: c.totalPaise, against: c.invoice.number, extra: c.kind === 'debit', narration: [noteReason(c.reason), c.note].filter(Boolean).join(' · '), cancel }));
     const refunds: (TallyReceipt & { id: string })[] = wr.map(({ r: c }) => ({ id: c.id, remoteId: `ubos-ref-${c.id}`, number: `REF-${c.number}`, date: c.refundedAt!, party: ledgerOf(c.invoice.customerId), amount: c.refundPaise, mode: c.refundMode ?? 'bank', againstInvoice: c.invoice.number, narration: [`Refund on ${c.number}`, c.refundReference].filter(Boolean).join(' · ') }));
     const expLedger = (e: (typeof exps)[number]) => m.expenseLedgers[e.categoryId] || e.category.name;
     const expenses: (TallyExpense & { id: string })[] = we.map(({ r: e, cancel }) => ({ id: e.id, remoteId: `ubos-exp-${e.id}`, number: `EXP-${e.id.slice(0, 8)}`, date: e.spentAt, ledger: expLedger(e), amount: e.amountPaise, gst: e.gstPaise, mode: e.mode, narration: [e.description, e.vendor].filter(Boolean).join(' · '), cancel }));

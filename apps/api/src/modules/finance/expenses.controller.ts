@@ -161,9 +161,9 @@ export class ExpensesController {
     const income: { at: Date; workspaceId: string; paise: number }[] = q.basis === 'invoiced'
       ? (await tx.invoice.findMany({ where: { workspaceId: { in: r.workspaces }, status: 'issued', issuedAt: span }, select: { issuedAt: true, workspaceId: true, taxablePaise: true } })).map((i) => ({ at: i.issuedAt!, workspaceId: i.workspaceId, paise: i.taxablePaise }))
       : (await tx.payment.findMany({ where: { workspaceId: { in: r.workspaces }, isVoided: false, receivedAt: span }, select: { receivedAt: true, workspaceId: true, amountPaise: true } })).map((p) => ({ at: p.receivedAt, workspaceId: p.workspaceId, paise: p.amountPaise }));
-    // Credit notes and refunds take income back in the month they were made.
+    // Credit notes and refunds take income back, debit notes add to it, in the month they were made.
     income.push(...(q.basis === 'invoiced'
-      ? (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: 'issued', issuedAt: span }, select: { issuedAt: true, workspaceId: true, taxablePaise: true } })).map((c) => ({ at: c.issuedAt, workspaceId: c.workspaceId, paise: -c.taxablePaise }))
+      ? (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: 'issued', issuedAt: span }, select: { kind: true, issuedAt: true, workspaceId: true, taxablePaise: true } })).map((c) => ({ at: c.issuedAt, workspaceId: c.workspaceId, paise: c.kind === 'debit' ? c.taxablePaise : -c.taxablePaise }))
       : (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: 'issued', refundedAt: span }, select: { refundedAt: true, workspaceId: true, refundPaise: true } })).map((c) => ({ at: c.refundedAt!, workspaceId: c.workspaceId, paise: -c.refundPaise }))));
     const costs = await tx.expense.findMany({ where: { isVoided: false, spentAt: span, OR: [{ workspaceId: { in: r.workspaces } }, ...(r.orgWide ? [{ workspaceId: null }] : [])] }, include: { category: { select: { name: true } } } });
     const net = (e: { amountPaise: number; gstPaise: number }) => e.amountPaise - e.gstPaise;

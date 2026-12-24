@@ -1,4 +1,4 @@
-// End-to-end checks for slice 8.2: credit notes, refunds, numbers, GST, dues, register, ledger, P&L, Tally file, access.
+// End-to-end checks for slice 8.2: credit and debit notes, refunds, numbers, GST, dues, register, ledger, P&L, Tally file, access.
 // Usage: yarn verify:creditnotes   (API running, freshly seeded).
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
@@ -27,7 +27,7 @@ const get = (p, token) => req('GET')(p, undefined, token), post = req('POST'), p
 const stamp = Date.now();
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const profile = { legalName: 'Batraa Vastu Pvt Ltd', gstin: '27AAPFU0939F1ZV', stateCode: '27', address: '12 MG Road, Pune', invoicePrefix: 'VA' };
-check('credit notes cannot share the invoice prefix', (await put('/api/v1/billing-profile', { ...profile, creditPrefix: 'VA' })).status === 400);
+check('credit and debit notes cannot share the invoice prefix', (await put('/api/v1/billing-profile', { ...profile, creditPrefix: 'VA' })).status === 400);
 await put('/api/v1/billing-profile', profile);
 const leadRes = (await post('/api/v1/leads', { name: `Credit Lead ${stamp}`, mobile: `9${String(stamp).slice(-9)}`, customFields: { property_type: 'Home' }, ownerId: NEHA })).body;
 const lead = leadRes.id ?? leadRes.lead.id;
@@ -94,17 +94,32 @@ check('it cannot be cancelled twice', (await post(`/api/v1/credit-notes/${wrong.
 const plain = (await note(other.id, { withGst: false, lines: [{ itemId: other.items[0].id, taxablePaise: 500_000 }] })).body;
 check('a note without GST leaves the tax alone', plain.totalPaise === 500_000 && Number(plain.number.split('/')[2]) === Number(wrong.number.split('/')[2]) + 1, plain);
 
+// Debit notes
+const more = await invoice([A]); // 11,800
+const debit = (body, token) => note(more.id, { kind: 'debit', reason: 'short', ...body }, token);
+check('a debit note needs its own kind of reason', (await debit({ reason: 'return', lines: [{ itemId: more.items[0].id, taxablePaise: 100 }] })).status === 400);
+const d1 = await debit({ lines: [{ itemId: more.items[0].id, taxablePaise: 200_000 }] });
+check('a debit note has its own numbers and adds to the due', /^DN\/\d\d-\d\d\/0001$/.test(d1.body.number) && d1.body.totalPaise === 236_000 && d1.body.duePaise === more.totalPaise + 236_000, d1.body);
+check('its GST is at the line rate', (await get(`/api/v1/credit-notes/${d1.body.id}`)).body.cgstPaise === 18_000);
+check('a salesperson cannot make one', (await debit({ lines: [{ itemId: more.items[0].id, taxablePaise: 100 }] }, rm)).status === 403);
+check('no refund on a debit note', (await refund(d1.body.id, { amountPaise: 100 })).body.code === 'DEBIT_NOTE');
+check('it does not raise what can be credited', (await note(more.id, { lines: [{ itemId: more.items[0].id, taxablePaise: 1_000_001 }] })).body.code === 'TOO_MUCH');
+check('the raised due can be paid in full', (await pay(more.id, more.totalPaise + 236_000)).status === 201 && (await one(more.id)).duePaise === 0);
+const d2 = (await debit({ lines: [{ itemId: more.items[0].id, taxablePaise: 100_000 }] })).body;
+check('cancelling one takes it off again', (await post(`/api/v1/credit-notes/${d2.id}/cancel`, { reason: 'not agreed' })).status === 200 && (await one(more.id)).duePaise === 0);
+
 // Money pages
 const reg = String((await get(`/api/v1/invoices/register.csv?from=${today}&to=${today}`)).body).split('\n');
 check('the register lists it as a minus', reg.some((r) => r.startsWith(c1.body.number) && r.includes('-2500.00,-225.00,-225.00,0.00,0.00,-2950.00,Issued,Credit note,' + inv.number)), reg.at(-1));
+check('and a debit note as a plus', reg.some((r) => r.startsWith(d1.body.number) && r.includes('2000.00,180.00,180.00,0.00,0.00,2360.00,Issued,Debit note,')));
 check('a cancelled note counts as zero', reg.some((r) => r.startsWith(wrong.number) && r.includes('0.00,0.00,0.00,0.00,0.00,0.00,Cancelled')));
 const led = (await get(`/api/v1/customers/${customer}/ledger`)).body;
-check('the ledger balance equals what the invoices say', led.balancePaise === (await one(inv.id)).duePaise + (await one(paid.id)).duePaise + (await one(other.id)).duePaise && led.billedPaise - led.receivedPaise === led.balancePaise, led);
+check('the ledger balance equals what the invoices say', led.balancePaise === (await one(inv.id)).duePaise + (await one(paid.id)).duePaise + (await one(other.id)).duePaise + (await one(more.id)).duePaise && led.billedPaise - led.receivedPaise === led.balancePaise, led);
 check('the ledger shows credit notes and refunds', led.rows.some((r) => r.kind === 'credit_note') && led.rows.some((r) => r.kind === 'refund' && r.debitPaise === 118_000));
 const sum = (await get('/api/v1/invoices')).body.summary;
 check('totals are after credit notes and refunds', sum.billedPaise - sum.collectedPaise === led.balancePaise, sum);
 const pnl = async (basis) => (await get(`/api/v1/pnl?from=${today}&to=${today}&basis=${basis}`, admin)).body.incomePaise;
-check('profit and loss counts them too', (await pnl('invoiced')) === 0 + 900_000 + 500_000 && (await pnl('received')) === paid.totalPaise - 118_000, [await pnl('invoiced'), await pnl('received')]);
+check('profit and loss counts them too', (await pnl('invoiced')) === 0 + 900_000 + 500_000 + 1_200_000 && (await pnl('received')) === paid.totalPaise - 118_000 + more.totalPaise + 236_000, [await pnl('invoiced'), await pnl('received')]);
 const list = (await get(`/api/v1/credit-notes?q=${encodeURIComponent(inv.number)}`)).body.rows;
 check('the list can be searched by invoice', list.length === 4 && list.every((r) => r.invoice.number === inv.number), list.length);
 
@@ -116,7 +131,7 @@ check('an auditor can read but not make', (await get(`/api/v1/credit-notes/${pla
 check('without signing in: nothing', (await call(`/api/v1/credit-notes/${plain.id}`)).status === 401);
 check('another organization gets nothing', [403, 404].includes((await call(`/api/v1/credit-notes/${plain.id}`, { tenant: 'abc', token: abc })).status));
 const audit = JSON.stringify((await call('/api/v1/audit-logs?take=200', { token: admin })).body);
-check('every step is audited', ['credit_note.issued', 'credit_note.cancelled', 'credit_note.refunded', 'credit_note.refund_removed'].every((a) => audit.includes(a)));
+check('every step is audited', ['debit_note.issued', 'debit_note.cancelled', 'credit_note.issued', 'credit_note.cancelled', 'credit_note.refunded', 'credit_note.refund_removed'].every((a) => audit.includes(a)));
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

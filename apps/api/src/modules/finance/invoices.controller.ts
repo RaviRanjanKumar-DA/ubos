@@ -16,8 +16,8 @@ const Gstin = z.string().trim().toUpperCase().refine(validGstin, 'That GSTIN is 
 const State = z.string().refine((s) => !!GST_STATES[s], 'Choose a state');
 const Profile = z.object({
   legalName: z.string().trim().min(2).max(160), gstin: Gstin.nullable().optional(), stateCode: State, address: z.string().trim().min(5).max(500), email: z.string().trim().email().max(160).nullable().optional(), phone: z.string().trim().max(30).nullable().optional(),
-  invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('INV'), creditPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('CN'), autoRemind: z.boolean().default(false), terms: z.string().trim().max(2000).nullable().optional(), bankDetails: z.string().trim().max(1000).nullable().optional(),
-}).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: 'The GSTIN belongs to a different state', path: ['gstin'] }).refine((p) => p.creditPrefix !== p.invoicePrefix, { message: 'Credit notes need a different prefix from invoices', path: ['creditPrefix'] });
+  invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('INV'), creditPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('CN'), debitPrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,6}$/, 'Use up to 6 letters or digits').default('DN'), autoRemind: z.boolean().default(false), terms: z.string().trim().max(2000).nullable().optional(), bankDetails: z.string().trim().max(1000).nullable().optional(),
+}).refine((p) => !p.gstin || p.gstin.slice(0, 2) === p.stateCode, { message: 'The GSTIN belongs to a different state', path: ['gstin'] }).refine((p) => new Set([p.invoicePrefix, p.creditPrefix, p.debitPrefix]).size === 3, { message: 'Invoices, credit notes and debit notes each need their own prefix', path: ['creditPrefix'] });
 const Item = z.object({ description: z.string().trim().min(1).max(300), hsnSac: z.string().trim().regex(/^\d{4,8}$/, 'HSN or SAC is 4 to 8 digits').nullable().optional(), qty: z.number().int().min(1).max(100_000), unitPaise: z.number().int().min(0).max(1_000_000_000), discountPaise: z.number().int().min(0).default(0), gstBp: z.number().int().refine((n) => (GST_RATES_BP as readonly number[]).includes(n), 'Choose a GST rate') })
   .refine((i) => i.discountPaise <= i.qty * i.unitPaise, 'A discount cannot be more than the amount');
 const Details = z.object({ items: z.array(Item).min(1).max(100), placeOfSupply: State.nullable().optional(), customerGstin: Gstin.nullable().optional(), customerAddress: z.string().trim().max(500).nullable().optional(), dueAt: z.coerce.date().nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(), terms: z.string().trim().max(2000).nullable().optional() });
@@ -81,7 +81,7 @@ export class InvoicesController {
     const input = parse(Profile, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
-      const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, creditPrefix: input.creditPrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
+      const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, creditPrefix: input.creditPrefix, debitPrefix: input.debitPrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
       const p = await tx.billingProfile.upsert({ where: { workspaceId: ws }, create: { ...data, tenantId: tenantId(), workspaceId: ws }, update: data });
       await this.db.audit(tx, { workspaceId: ws, entity: 'billing_profile', entityId: p.id, action: 'billing_profile.saved', newValue: { legalName: p.legalName, gstin: p.gstin, stateCode: p.stateCode } });
       return p;
@@ -179,7 +179,7 @@ export class InvoicesController {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
       const inv = await this.find(tx, id, ISSUE);
       if (inv.status === 'cancelled') throw new BadRequestException({ code: 'ALREADY_CANCELLED', message: 'This invoice is already cancelled' });
-      if (await tx.creditNote.count({ where: { invoiceId: id, status: 'issued' } })) throw new BadRequestException({ code: 'HAS_CREDIT_NOTES', message: 'Cancel the credit notes on this invoice first' });
+      if (await tx.creditNote.count({ where: { invoiceId: id, status: 'issued' } })) throw new BadRequestException({ code: 'HAS_CREDIT_NOTES', message: 'Cancel the credit and debit notes on this invoice first' });
       if (inv.paidPaise > 0) throw new BadRequestException({ code: 'HAS_PAYMENTS', message: 'Void the payments on this invoice first' });
       if (await tx.paymentLink.count({ where: { invoiceId: id, status: 'created' } })) throw new BadRequestException({ code: 'OPEN_LINK', message: 'Cancel the open payment link first, so the customer cannot pay a cancelled invoice' });
       await tx.invoice.update({ where: { id }, data: { status: 'cancelled', cancelReason: reason, cancelledAt: new Date() } });
@@ -219,9 +219,9 @@ export class InvoicesController {
       const scope = { lead: await scopeFilter(tx, VIEW as never) };
       const search: Prisma.InvoiceWhereInput = q.q ? { OR: [{ number: { contains: q.q, mode: 'insensitive' } }, { customerName: { contains: q.q, mode: 'insensitive' } }] } : {};
       const rows = await tx.invoice.findMany({ where: { AND: [scope, this.filter(q.view), search] }, orderBy: { createdAt: 'desc' }, take: 300, select: { id: true, number: true, status: true, customerName: true, leadId: true, issuedAt: true, dueAt: true, totalPaise: true, paidPaise: true, creditedPaise: true, duePaise: true, createdAt: true } });
-      const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: 'issued' }] }, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true, refundedPaise: true }, _count: true });
+      const open = await tx.invoice.aggregate({ where: { AND: [scope, { status: 'issued' }] }, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, refundedPaise: true }, _count: true });
       const overdue = await tx.invoice.aggregate({ where: { AND: [scope, this.filter('overdue')] }, _sum: { duePaise: true }, _count: true });
-      return { rows, summary: { billedPaise: (open._sum.totalPaise ?? 0) - (open._sum.creditedPaise ?? 0), collectedPaise: (open._sum.paidPaise ?? 0) - (open._sum.refundedPaise ?? 0), overduePaise: overdue._sum.duePaise ?? 0, overdueCount: overdue._count }, canCreate: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
+      return { rows, summary: { billedPaise: (open._sum.totalPaise ?? 0) + (open._sum.debitedPaise ?? 0) - (open._sum.creditedPaise ?? 0), collectedPaise: (open._sum.paidPaise ?? 0) - (open._sum.refundedPaise ?? 0), overduePaise: overdue._sum.duePaise ?? 0, overdueCount: overdue._count }, canCreate: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
     });
   }
 
@@ -232,9 +232,9 @@ export class InvoicesController {
       const rows = await tx.invoice.findMany({ where: { AND: [{ lead: await scopeFilter(tx, VIEW as never) }, { status: { in: ['issued', 'cancelled'] }, issuedAt: { gte: from, lt: to } }] }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
       const head = ['Invoice no', 'Date (IST)', 'Customer', 'Customer GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Status', 'Type', 'Against invoice'];
       const lines = rows.map((r) => { const off = r.status === 'cancelled'; const a = (p: number) => rupees(off ? 0 : p); return [r.number, istDate(r.issuedAt!), r.customerName, r.customerGstin, `${r.placeOfSupply}-${GST_STATES[r.placeOfSupply] ?? ''}`, a(r.taxablePaise), a(r.cgstPaise), a(r.sgstPaise), a(r.igstPaise), a(r.roundOffPaise), a(r.totalPaise), off ? 'Cancelled' : 'Issued', 'Invoice', ''].map(cell).join(','); });
-      // Credit notes come after the invoices, as minus figures, by their own date.
+      // Credit notes (minus figures) and debit notes come after the invoices, by their own date.
       const notes = await tx.creditNote.findMany({ where: { invoice: { lead: await scopeFilter(tx, VIEW as never) }, issuedAt: { gte: from, lt: to } }, include: { invoice: { select: { number: true, customerName: true, customerGstin: true, placeOfSupply: true } } }, orderBy: { issuedAt: 'asc' }, take: 50_000 });
-      const credits = notes.map((r) => { const off = r.status === 'cancelled', i = r.invoice; const a = (p: number) => rupees(off || !p ? 0 : -p); return [...[r.number, istDate(r.issuedAt), i.customerName, i.customerGstin, `${i.placeOfSupply}-${GST_STATES[i.placeOfSupply] ?? ''}`].map(cell), ...[r.taxablePaise, r.cgstPaise, r.sgstPaise, r.igstPaise, r.roundOffPaise, r.totalPaise].map(a), ...[off ? 'Cancelled' : 'Issued', 'Credit note', i.number].map(cell)].join(','); });
+      const credits = notes.map((r) => { const off = r.status === 'cancelled', i = r.invoice; const a = (p: number) => rupees(off || !p ? 0 : r.kind === 'debit' ? p : -p); return [...[r.number, istDate(r.issuedAt), i.customerName, i.customerGstin, `${i.placeOfSupply}-${GST_STATES[i.placeOfSupply] ?? ''}`].map(cell), ...[r.taxablePaise, r.cgstPaise, r.sgstPaise, r.igstPaise, r.roundOffPaise, r.totalPaise].map(a), ...[off ? 'Cancelled' : 'Issued', r.kind === 'debit' ? 'Debit note' : 'Credit note', i.number].map(cell)].join(','); });
       return [head.join(','), ...lines, ...credits].join('\n');
     });
   }

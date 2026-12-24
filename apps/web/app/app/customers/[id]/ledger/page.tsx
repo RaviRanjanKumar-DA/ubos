@@ -41,7 +41,7 @@ export default function LedgerPage() {
                 <tr key={r.kind + r.id}>
                   <td className="small">{day(r.at)}</td>
                   <td>{r.note}</td>
-                  <td className="small">{r.kind === 'invoice' ? <Link href={`/app/invoices/${r.id}`}>{r.ref}</Link> : r.kind === 'credit_note' ? <Link href={`/print/credit-note/${r.id}`} target="_blank">{r.ref}</Link> : r.ref ?? '—'}</td>
+                  <td className="small">{r.kind === 'invoice' ? <Link href={`/app/invoices/${r.id}`}>{r.ref}</Link> : r.kind.endsWith('_note') ? <Link href={`/print/credit-note/${r.id}`} target="_blank">{r.ref}</Link> : r.ref ?? '—'}</td>
                   <td style={{ textAlign: 'right' }}>{r.debitPaise ? inr(r.debitPaise, 2) : ''}</td>
                   <td style={{ textAlign: 'right' }}>{r.creditPaise ? inr(r.creditPaise, 2) : ''}</td>
                   <td style={{ textAlign: 'right' }}><b>{inr(r.balancePaise, 2)}</b></td>

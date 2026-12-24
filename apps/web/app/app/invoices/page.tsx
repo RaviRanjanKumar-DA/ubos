@@ -10,10 +10,10 @@ import { inr } from '@/lib/money';
 
 interface Row { id: string; number: string | null; status: string; customerName: string; issuedAt: string | null; dueAt: string | null; totalPaise: number; paidPaise: number; creditedPaise: number; duePaise: number; createdAt: string }
 interface Data { rows: Row[]; summary: { billedPaise: number; collectedPaise: number; overduePaise: number; overdueCount: number } }
-interface Profile { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null; invoicePrefix: string; creditPrefix: string; autoRemind: boolean; terms: string | null; bankDetails: string | null }
+interface Profile { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null; invoicePrefix: string; creditPrefix: string; debitPrefix: string; autoRemind: boolean; terms: string | null; bankDetails: string | null }
 interface ProfileRes { states: Record<string, string>; canEdit: boolean; profile: Profile | null }
 
-const VIEWS: [string, string][] = [['all', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Overdue'], ['paid', 'Paid'], ['draft', 'Drafts'], ['cancelled', 'Cancelled'], ['credit', 'Credit notes']];
+const VIEWS: [string, string][] = [['all', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Overdue'], ['paid', 'Paid'], ['draft', 'Drafts'], ['cancelled', 'Cancelled'], ['credit', 'Credit & debit notes']];
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
@@ -45,7 +45,7 @@ export default function InvoicesPage() {
   useEffect(() => { if (ws) api<ProfileRes>('/api/v1/billing-profile').then(setSetup).catch(() => setSetup(null)); }, [ws, version]);
   if (!ws) return <><div className="page-head"><h1>Invoices</h1></div><PickWorkspace text="Invoices belong to a business line." /></>;
 
-  const open = () => { const p = setup?.profile; setEdit({ legalName: p?.legalName ?? '', gstin: p?.gstin ?? '', stateCode: p?.stateCode ?? '', address: p?.address ?? '', email: p?.email ?? '', phone: p?.phone ?? '', invoicePrefix: p?.invoicePrefix ?? 'INV', creditPrefix: p?.creditPrefix ?? 'CN', autoRemind: p?.autoRemind ?? false, terms: p?.terms ?? '', bankDetails: p?.bankDetails ?? '' }); };
+  const open = () => { const p = setup?.profile; setEdit({ legalName: p?.legalName ?? '', gstin: p?.gstin ?? '', stateCode: p?.stateCode ?? '', address: p?.address ?? '', email: p?.email ?? '', phone: p?.phone ?? '', invoicePrefix: p?.invoicePrefix ?? 'INV', creditPrefix: p?.creditPrefix ?? 'CN', debitPrefix: p?.debitPrefix ?? 'DN', autoRemind: p?.autoRemind ?? false, terms: p?.terms ?? '', bankDetails: p?.bankDetails ?? '' }); };
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!edit) return;
@@ -125,6 +125,7 @@ export default function InvoicesPage() {
               <div className="field"><label htmlFor="b-e">Email</label><input id="b-e" className="input" type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></div>
               <div className="field"><label htmlFor="b-p">Phone</label><input id="b-p" className="input" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></div>
             </div>
+            <div className="field"><label htmlFor="b-dn">Debit note prefix</label><input id="b-dn" className="input" required maxLength={6} style={{ textTransform: 'uppercase' }} value={edit.debitPrefix} onChange={(e) => setEdit({ ...edit, debitPrefix: e.target.value.toUpperCase() })} /></div>
             <div className="book-nums">
             <div className="field"><label htmlFor="b-c">Credit note prefix</label><input id="b-c" className="input" required maxLength={6} style={{ textTransform: 'uppercase' }} value={edit.creditPrefix} onChange={(e) => setEdit({ ...edit, creditPrefix: e.target.value.toUpperCase() })} /></div>
             <div className="field"><label htmlFor="b-x">Invoice prefix</label><input id="b-x" className="input" required maxLength={6} style={{ textTransform: 'uppercase' }} value={edit.invoicePrefix} onChange={(e) => setEdit({ ...edit, invoicePrefix: e.target.value.toUpperCase() })} /></div>
@@ -141,7 +142,7 @@ export default function InvoicesPage() {
         <div className="modal-bg">
           <form className="modal" onSubmit={download}>
             <h2>Sales register</h2>
-            <p className="small muted">Every issued invoice in the period, with taxable value and tax. Cancelled invoices are listed at zero; credit notes follow as minus figures. Dates are IST.</p>
+            <p className="small muted">Every issued invoice in the period, with taxable value and tax. Cancelled invoices are listed at zero; credit notes (as minus figures) and debit notes follow. Dates are IST.</p>
             <div className="book-nums">
               <div className="field"><label htmlFor="r-f">From</label><input id="r-f" className="input" type="date" required value={reg.from} onChange={(e) => setReg({ ...reg, from: e.target.value })} /></div>
               <div className="field"><label htmlFor="r-t">To</label><input id="r-t" className="input" type="date" required value={reg.to} onChange={(e) => setReg({ ...reg, to: e.target.value })} /></div>

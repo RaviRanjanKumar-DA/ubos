@@ -2212,6 +2212,7 @@ model BillingProfile {
   phone         String?
   invoicePrefix String   @default("INV")
   creditPrefix  String   @default("CN")
+  debitPrefix   String   @default("DN")
   autoRemind    Boolean  @default(false)
   terms         String?
   bankDetails   String?
@@ -2262,8 +2263,9 @@ model Invoice {
   totalPaise      Int                 @default(0)
   paidPaise       Int                 @default(0)
   creditedPaise   Int                 @default(0) // credit notes, 8.2
+  debitedPaise    Int                 @default(0) // debit notes, 8.2
   refundedPaise   Int                 @default(0) // paid back to the customer
-  duePaise        Int                 @default(dbgenerated()) // worked out by Postgres: total - paid - credited + refunded; below zero = owed to the customer. Never write it.
+  duePaise        Int                 @default(dbgenerated()) // worked out by Postgres: total - paid - credited + debited + refunded; below zero = owed to the customer. Never write it.
   notes           String?
   terms           String?
   cancelReason    String?
@@ -2306,7 +2308,7 @@ model InvoiceItem {
 }
 
 /**
- * Takes value (and its GST) back off an issued invoice (8.2). Never edited; a wrong one is cancelled and keeps its number.
+ * A credit note takes value (and its GST) off an issued invoice, a debit note adds some (8.2). Never edited; a wrong one is cancelled and keeps its number.
  */
 model CreditNote {
   id              String    @id @default(uuid())
@@ -2314,9 +2316,10 @@ model CreditNote {
   workspaceId     String
   invoiceId       String
   invoice         Invoice   @relation(fields: [invoiceId], references: [id])
+  kind            String    @default("credit") // credit | debit
   number          String
   status          String    @default("issued") // issued | cancelled
-  reason          String // return | discount | deficiency | excess | other
+  reason          String // credit: return | discount | deficiency | excess | other; debit: short | extra | rate | other
   note            String?
   withGst         Boolean   @default(true)
   issuedAt        DateTime

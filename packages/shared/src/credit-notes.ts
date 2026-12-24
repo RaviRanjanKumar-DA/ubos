@@ -1,4 +1,6 @@
-/** GST credit notes (8.2), shared by the API, the web app and tests. Money is whole paise. */
+import { computeInvoice } from './gst';
+
+/** GST credit and debit notes (8.2), shared by the API, the web app and tests. Money is whole paise. */
 
 export const CREDIT_REASONS = {
   return: 'Goods returned',
@@ -8,6 +10,14 @@ export const CREDIT_REASONS = {
   other: 'Other',
 } as const;
 export type CreditReason = keyof typeof CREDIT_REASONS;
+export const DEBIT_REASONS = {
+  short: 'Charged too little on the invoice',
+  extra: 'More goods or work than billed',
+  rate: 'Price or GST rate was higher',
+  other: 'Other',
+} as const;
+/** The words for a saved reason, whichever kind of note it is. */
+export const noteReason = (r: string) => ({ ...CREDIT_REASONS, ...DEBIT_REASONS } as Record<string, string>)[r] ?? r;
 
 /** Section 34(2): the last day a credit note may still reduce GST is 30 November after the year of the invoice (sooner if the annual return is filed). */
 export function creditNoteLastDay(invoiceDay: string) {
@@ -71,4 +81,14 @@ export function computeCredit(
   const left = invoice.totalPaise - invoice.creditedPaise;
   const totalPaise = clears ? left : Math.min(left, Math.round(exact / 100) * 100);
   return { ok: true, lines, ...sum, roundOffPaise: totalPaise - exact, totalPaise };
+}
+
+/** A debit note charges more on lines of the invoice, at each line's own GST rate and in the same way (CGST + SGST or IGST). */
+export function computeDebit(items: { id: string; gstBp: number }[], want: { itemId: string; taxablePaise: number }[], o: { intraState: boolean; registered: boolean }) {
+  const rows = want.filter((w) => w.taxablePaise > 0);
+  const input = rows.map((w) => ({ qty: 1, unitPaise: w.taxablePaise, discountPaise: 0, gstBp: items.find((i) => i.id === w.itemId)?.gstBp ?? -1 }));
+  if (!rows.length) return { ok: false as const, code: 'NOTHING' as const };
+  if (input.some((i) => i.gstBp < 0)) return { ok: false as const, code: 'NOT_ON_INVOICE' as const };
+  const { lines, subtotalPaise: _s, discountPaise: _d, ...head } = computeInvoice(input, o);
+  return { ok: true as const, lines: lines.map((l, n) => ({ itemId: rows[n].itemId, ...l })), ...head };
 }

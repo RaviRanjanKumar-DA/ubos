@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeCredit, creditNoteLastDay, type CreditLine } from './credit-notes';
+import { computeCredit, computeDebit, creditNoteLastDay, type CreditLine } from './credit-notes';
 import { computeInvoice } from './gst';
 
 const bill = (items: { qty: number; unitPaise: number; gstBp: number }[], intraState = true) => {
@@ -38,5 +38,12 @@ describe('credit notes', () => {
     expect(computeCredit(inv, [], [{ itemId: 'i0', taxablePaise: 600 }, { itemId: 'i0', taxablePaise: 600 }], true)).toMatchObject({ ok: false, code: 'TOO_MUCH', leftPaise: 1_000 });
     expect(computeCredit(inv, [], [{ itemId: 'x', taxablePaise: 1 }], true)).toMatchObject({ code: 'NOT_ON_INVOICE' });
     expect(computeCredit(inv, [], [{ itemId: 'i0', taxablePaise: 0 }], true)).toMatchObject({ code: 'NOTHING' });
+  });
+  it('a debit note adds tax at the line rate, and rounds to the rupee', () => {
+    const items = [{ id: 'a', gstBp: 1800 }, { id: 'b', gstBp: 500 }];
+    expect(computeDebit(items, [{ itemId: 'a', taxablePaise: 100_000 }, { itemId: 'b', taxablePaise: 0 }], { intraState: true, registered: true })).toMatchObject({ ok: true, cgstPaise: 9_000, sgstPaise: 9_000, igstPaise: 0, totalPaise: 118_000 });
+    expect(computeDebit(items, [{ itemId: 'b', taxablePaise: 3_333 }], { intraState: false, registered: true })).toMatchObject({ igstPaise: 167, totalPaise: 3_500 });
+    expect(computeDebit(items, [{ itemId: 'x', taxablePaise: 1 }], { intraState: true, registered: true })).toMatchObject({ code: 'NOT_ON_INVOICE' });
+    expect(computeDebit(items, [], { intraState: true, registered: true })).toMatchObject({ code: 'NOTHING' });
   });
 });

@@ -17,7 +17,7 @@ interface Item { id: string; taxablePaise: number; cgstPaise: number; sgstPaise:
 interface Pay { id: string; receiptNumber: string | null; amountPaise: number; mode: string; reference: string | null; receivedAt: string; isVoided: boolean; voidReason: string | null }
 interface Inv {
   id: string; number: string | null; status: string; leadId: string; issuedAt: string | null; dueAt: string | null; placeOfSupply: string; customerName: string; customerGstin: string | null; customerAddress: string | null; notes: string | null; terms: string | null;
-  subtotalPaise: number; discountPaise: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; paidPaise: number; creditedPaise: number; refundedPaise: number; duePaise: number; creditNotes: CreditNote[]; cancelReason: string | null;
+  subtotalPaise: number; discountPaise: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; paidPaise: number; creditedPaise: number; debitedPaise: number; refundedPaise: number; duePaise: number; creditNotes: CreditNote[]; cancelReason: string | null;
   items: Item[]; payments: Pay[]; customer: { mobile: string | null }; sellerNow: { stateCode: string; gstin: string | null; legalName: string } | null; states: Record<string, string>; rates: number[]; canEdit: boolean; canIssue: boolean;
 }
 type Line = { description: string; hsnSac: string; qty: string; unit: string; discount: string; gstBp: number };
@@ -68,7 +68,7 @@ export default function InvoiceDetail() {
           {draft && inv.canIssue && <button className="btn" disabled={busy} onClick={issue}>Issue invoice</button>}
           {inv.status === 'issued' && inv.canEdit && due > 0 && <button className="btn outline" disabled={busy} onClick={() => run(() => api(`/api/v1/invoices/${id}/remind`, { method: 'POST' }), 'Reminder emailed.')}>Remind</button>}
           {inv.status === 'issued' && inv.canEdit && due > 0 && <button className="btn" onClick={() => setPay({ amount: String(due / 100), mode: 'upi', reference: '' })}>Record payment</button>}
-          {inv.status !== 'cancelled' && inv.canIssue && inv.paidPaise === 0 && inv.creditedPaise === 0 && <button className="btn ghost" disabled={busy} onClick={cancel}>Cancel invoice</button>}
+          {inv.status !== 'cancelled' && inv.canIssue && inv.paidPaise === 0 && inv.creditedPaise === 0 && inv.debitedPaise === 0 && <button className="btn ghost" disabled={busy} onClick={cancel}>Cancel invoice</button>}
         </div>
       </div>
       {msg && <div className={msg.type}>{msg.text}</div>}
@@ -101,7 +101,7 @@ export default function InvoiceDetail() {
             {live.igstPaise > 0 ? <div><span>IGST</span><span>{inr(live.igstPaise, 2)}</span></div> : <><div><span>CGST</span><span>{inr(live.cgstPaise, 2)}</span></div><div><span>SGST</span><span>{inr(live.sgstPaise, 2)}</span></div></>}
             {live.roundOffPaise !== 0 && <div><span>Round off</span><span>{inr(live.roundOffPaise, 2)}</span></div>}
             <div className="grand"><span>Total</span><span>{inr(live.totalPaise, 2)}</span></div>
-            {inv.status === 'issued' && <><div><span>Paid</span><span>{inr(inv.paidPaise, 2)}</span></div>{inv.creditedPaise > 0 && <div><span>Credit notes</span><span>−{inr(inv.creditedPaise, 2)}</span></div>}{inv.refundedPaise > 0 && <div><span>Paid back</span><span>{inr(inv.refundedPaise, 2)}</span></div>}<div><b>{inv.duePaise < 0 ? 'To pay back' : 'Due'}</b><b>{inr(Math.abs(inv.duePaise), 2)}</b></div></>}
+            {inv.status === 'issued' && <><div><span>Paid</span><span>{inr(inv.paidPaise, 2)}</span></div>{inv.creditedPaise > 0 && <div><span>Credit notes</span><span>−{inr(inv.creditedPaise, 2)}</span></div>}{inv.debitedPaise > 0 && <div><span>Debit notes</span><span>+{inr(inv.debitedPaise, 2)}</span></div>}{inv.refundedPaise > 0 && <div><span>Paid back</span><span>{inr(inv.refundedPaise, 2)}</span></div>}<div><b>{inv.duePaise < 0 ? 'To pay back' : 'Due'}</b><b>{inr(Math.abs(inv.duePaise), 2)}</b></div></>}
           </div>
         </div>
         <div className="card">
@@ -115,7 +115,7 @@ export default function InvoiceDetail() {
           <div className="field" style={{ marginBottom: 0 }}><label htmlFor="i-t">Terms</label><textarea id="i-t" className="input" rows={2} disabled={!draft} value={f.terms} onChange={(e) => setF({ ...f, terms: e.target.value })} /></div>
         </div>
       </div>
-      {inv.status === 'issued' && <Instalments invoiceId={inv.id} totalPaise={inv.totalPaise} paidPaise={inv.totalPaise - inv.duePaise} canEdit={inv.canEdit} onChange={load} />}
+      {inv.status === 'issued' && <Instalments invoiceId={inv.id} totalPaise={inv.totalPaise} paidPaise={inv.paidPaise + inv.creditedPaise - inv.refundedPaise} canEdit={inv.canEdit} onChange={load} />}
       {inv.status === 'issued' && <PaymentLinks invoiceId={inv.id} duePaise={due} canEdit={inv.canEdit} mobile={inv.customer.mobile} number={inv.number ?? ''} onPaid={() => undefined} />}
       <CreditNotes inv={inv} onChange={load} />
       {inv.payments.length > 0 && (

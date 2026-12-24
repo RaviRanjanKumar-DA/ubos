@@ -9,13 +9,13 @@ import { portalApi } from '@/lib/portal';
 
 interface Item { id: string; description: string; hsnSac: string | null; qty: number | null; gstBp: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; totalPaise: number }
 interface Note {
-  id: string; number: string; status: string; issuedAt: string; reasonText: string; note: string | null; withGst: boolean; words: string; placeOfSupply: string; stateName: string; customerName: string; customerGstin: string | null; customerAddress: string | null;
+  id: string; kind: string; number: string; status: string; issuedAt: string; reasonText: string; note: string | null; withGst: boolean; words: string; placeOfSupply: string; stateName: string; customerName: string; customerGstin: string | null; customerAddress: string | null;
   taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; items: Item[]; invoice: { id: string; number: string; issuedAt: string };
   seller: { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null }; customer: { code: string; mobile: string | null; email: string | null };
 }
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 
-/** Printable credit note with the particulars GST rule 53 asks for. */
+/** Printable credit or debit note with the particulars GST rule 53 asks for. */
 export default function CreditNotePrint() {
   const { id } = useParams<{ id: string }>();
   const [v, setV] = useState<Note | null>(null);
@@ -24,7 +24,7 @@ export default function CreditNotePrint() {
   useEffect(() => {
     const org = new URLSearchParams(window.location.search).get('portal');
     setPortal(org);
-    (org ? portalApi<Note>(org, `/credit-notes/${id}`) : api<Note>(`/api/v1/credit-notes/${id}`)).then(setV).catch((e) => setErr(e instanceof Error ? e.message : 'Could not load the credit note'));
+    (org ? portalApi<Note>(org, `/credit-notes/${id}`) : api<Note>(`/api/v1/credit-notes/${id}`)).then(setV).catch((e) => setErr(e instanceof Error ? e.message : 'Could not load the note'));
   }, [id]);
   if (err) return <div className="error m-6">{err}</div>;
   if (!v) return <div className="muted m-6">Loading…</div>;
@@ -47,7 +47,7 @@ export default function CreditNotePrint() {
             <div className="small"><b>State:</b> {GST_STATES[s.stateCode]} ({s.stateCode})</div>
           </div>
           <div className="text-right">
-            <div className="text-xl font-bold tracking-wide">CREDIT NOTE</div>
+            <div className="text-xl font-bold tracking-wide">{v.kind === 'debit' ? 'DEBIT NOTE' : 'CREDIT NOTE'}</div>
             <div><b>{v.number}</b></div>
             <div className="small">Date: {day(v.issuedAt)}</div>
             <div className="small">Against invoice <b>{v.invoice.number}</b> of {day(v.invoice.issuedAt)}</div>
@@ -74,7 +74,7 @@ export default function CreditNotePrint() {
           <Total label="Taxable value" paise={v.taxablePaise} />
           {v.withGst && (v.igstPaise > 0 ? <Total label="IGST" paise={v.igstPaise} /> : <><Total label="CGST" paise={v.cgstPaise} /><Total label="SGST" paise={v.sgstPaise} /></>)}
           {v.roundOffPaise !== 0 && <Total label="Round off" paise={v.roundOffPaise} />}
-          <div className="grand"><span>Total credit</span><b>{inr(v.totalPaise, 2)}</b></div>
+          <div className="grand"><span>{v.kind === 'debit' ? 'Total to add' : 'Total credit'}</span><b>{inr(v.totalPaise, 2)}</b></div>
         </div>
         <p className="small"><b>Amount in words:</b> {v.words}</p>
         {!v.withGst && s.gstin && <p className="small muted">No GST is reduced by this credit note.</p>}
