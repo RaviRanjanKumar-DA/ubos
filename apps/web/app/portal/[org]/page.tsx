@@ -7,6 +7,7 @@ import { inr } from '@/lib/money';
 import { portalApi, PortalError, portalToken } from '@/lib/portal';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
+import { PortalPoints } from '@/components/portal/PortalPoints';
 import { PortalAffiliate, type AffiliateState } from '@/components/portal/PortalAffiliate';
 import { PortalCertificates } from '@/components/portal/PortalCertificates';
 import { PortalVideos } from '@/components/portal/PortalVideos';
@@ -157,7 +158,7 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`portal-tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       <div className="portal-card">
-        {tab === 'invoices' && <Invoices org={org} onPaid={reload} />}
+        {tab === 'invoices' && <><PortalPoints org={org} /><Invoices org={org} onPaid={reload} /></>}
         {tab === 'receipts' && <Receipts org={org} />}
         {tab === 'tickets' && <Tickets org={org} me={me} onChange={reload} />}
         {tab === 'access' && <><PortalCertificates org={org} /><AccessList org={org} /></>}

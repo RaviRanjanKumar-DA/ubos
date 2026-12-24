@@ -1,3 +1,4 @@
+import { hiLoyalty } from './hi-loyalty';
 import { hiAffiliates } from './hi-affiliates';
 import { hiCertificates } from './hi-certificates';
 
@@ -6,6 +7,7 @@ import { hiCertificates } from './hi-certificates';
  * (Lead, Pipeline, WhatsApp, GST…) as people say them. To be reviewed by a native speaker before launch.
  */
 export const hi: Record<string, string> = {
+  ...hiLoyalty,
   ...hiCertificates,
   // Menu groups
   'Communication': 'बातचीत',

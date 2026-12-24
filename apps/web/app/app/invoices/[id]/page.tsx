@@ -1,6 +1,7 @@
 'use client';
 
 import { CreditNotes, type CreditNote } from '@/components/finance/CreditNotes';
+import { InvoicePoints } from '@/components/loyalty/InvoicePoints';
 import { Instalments } from '@/components/finance/Instalments';
 import { PaymentLinks } from '@/components/finance/PaymentLinks';
 import { useCallback, useEffect, useState } from 'react';
@@ -117,6 +118,7 @@ export default function InvoiceDetail() {
       </div>
       {inv.status === 'issued' && <Instalments invoiceId={inv.id} totalPaise={inv.totalPaise} paidPaise={inv.paidPaise + inv.creditedPaise - inv.refundedPaise} canEdit={inv.canEdit} onChange={load} />}
       {inv.status === 'issued' && <PaymentLinks invoiceId={inv.id} duePaise={due} canEdit={inv.canEdit} mobile={inv.customer.mobile} number={inv.number ?? ''} onPaid={() => undefined} />}
+      {inv.status === 'issued' && <InvoicePoints invoiceId={inv.id} version={`${inv.duePaise}:${inv.paidPaise}`} onUsed={load} />}
       <CreditNotes inv={inv} onChange={load} />
       {inv.payments.length > 0 && (
         <div className="card" style={{ marginTop: 16 }}>
