@@ -5,7 +5,7 @@ import { portalApi } from '@/lib/portal';
 
 interface Video { id: string; title: string; description: string | null; source: string; durationSec: number | null; percent: number; completed: boolean }
 interface Course { packageId: string; name: string; accessUntil: string | null; videos: Video[]; done: number }
-interface Play { kind: 'file' | 'iframe' | 'link'; src: string; title: string; description: string | null; percent: number; completed: boolean }
+export interface Play { kind: 'file' | 'iframe' | 'link'; src: string; title: string; description: string | null; percent: number; completed: boolean }
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const mins = (s: number | null) => (s ? `${Math.floor(s / 60)} min` : '');
 
@@ -48,7 +48,7 @@ export function PortalVideos({ org }: { org: string }) {
 }
 
 /** Our player for uploads reports progress every 30 s; embedded and linked videos get "I have watched this". */
-function Player({ org, p, onClose }: { org: string; p: Play & { id: string }; onClose: () => void }) {
+export function Player({ org, p, onClose, children }: { org: string; p: Play & { id: string }; onClose: () => void; children?: React.ReactNode }) {
   const ref = useRef<HTMLVideoElement>(null);
   const since = useRef(0);
   const pos = useRef({ at: 0, of: 0 });
@@ -73,6 +73,7 @@ function Player({ org, p, onClose }: { org: string; p: Play & { id: string }; on
         {p.kind === 'iframe' && <iframe className="ev-player" src={p.src} title={p.title} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />}
         {p.kind === 'link' && <p className="muted">The video opened in a new tab. <a href={p.src} target="_blank" rel="noopener">Open it again</a></p>}
         {p.description && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{p.description}</p>}
+        {children}
         <div className="row end">
           {p.kind !== 'file' && !done && <button className="btn outline" onClick={() => portalApi(org, `/videos/${p.id}/progress`, { method: 'POST', body: { watched: true } }).then(() => setDone(true)).catch(() => undefined)}>I have watched this</button>}
           {done && <span className="badge ok">Watched</span>}

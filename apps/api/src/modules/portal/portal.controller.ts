@@ -1,9 +1,11 @@
-import { BadRequestException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
+import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
 import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { addWatch, amountInWords, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { addWatch, amountInWords, courseDone, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier } from '@ubos/shared';
+import { studentCourses } from '../courses/course-core';
+import { sendLessonFile } from '../courses/courses.controller';
 import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
@@ -403,6 +405,8 @@ export class PortalController {
     return this.signedIn(org, authz, async (tx, me) => {
       this.need(me, 'access');
       const v = await customerVideo(tx, me.customerId, id);
+      // Our own player reports what was really watched, so an uploaded video cannot simply be ticked off.
+      if (input.watched && v.source === 'upload') throw new BadRequestException({ code: 'WATCH_VIDEO', message: 'Watch the video to finish it' });
       const prev = await tx.videoView.findUnique({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } } });
       if (!prev) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the video first' });
       const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : addWatch({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
@@ -410,6 +414,53 @@ export class PortalController {
       if (v.source === 'upload' && !v.durationSec && input.duration && input.duration > 0) await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
       return { percent: next.percent, completed: next.completed };
     });
+  }
+
+  /** The published courses this customer can study now, with every lesson: open, finished, or when it opens. */
+  courses(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      this.need(me, 'access');
+      return (await studentCourses(tx, me.customerId)).map(({ course: c, lessons, states, steps, accessUntil }) => ({
+        id: c.id, name: c.package.name, about: c.about, accessUntil, ...courseDone(lessons.map((l) => l.id), steps.done),
+        chapters: c.chapters.map((ch) => ({ id: ch.id, title: ch.title, lessons: lessons.filter((l) => l.chapterId === ch.id).map((l) => ({ id: l.id, title: l.title, kind: l.kind, durationSec: l.video?.durationSec ?? null, seen: steps.seen.has(l.id), ...states.get(l.id)! })) })).filter((ch) => ch.lessons.length),
+      }));
+    });
+  }
+
+  /** Opens a lesson: its text, and what to play or show. A video then plays through /videos/<videoId>/play. */
+  lesson(org: string, id: string, lessonId: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      const l = await this.openLesson(tx, me, id, lessonId);
+      if (l.kind !== 'video') await tx.lessonProgress.createMany({ data: { tenantId: l.tenantId, lessonId: l.id, customerId: me.customerId }, skipDuplicates: true });
+      return { id: l.id, title: l.title, kind: l.kind, body: l.body, videoId: l.videoId, fileName: l.fileName, fileType: l.fileType, done: l.done };
+    });
+  }
+
+  /** A text or file lesson is finished when the student says so; a video lesson when the video was watched. */
+  finishLesson(org: string, id: string, lessonId: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => {
+      const l = await this.openLesson(tx, me, id, lessonId);
+      if (l.kind === 'video') throw new BadRequestException({ code: 'WATCH_VIDEO', message: 'Watch the video to finish this lesson' });
+      const r = await tx.lessonProgress.updateMany({ where: { lessonId: l.id, customerId: me.customerId, doneAt: null }, data: { doneAt: new Date() } });
+      if (!r.count && !l.done) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the lesson first' });
+      return { done: true };
+    });
+  }
+
+  async lessonFile(org: string, id: string, lessonId: string, res: Response, authz?: string) {
+    const l = await this.signedIn(org, authz, (tx, me) => this.openLesson(tx, me, id, lessonId));
+    if (l.kind !== 'file') throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found' });
+    return sendLessonFile(res, l);
+  }
+
+  private async openLesson(tx: Tx, me: Me, id: string, lessonId: string) {
+    this.need(me, 'access');
+    const [c] = await studentCourses(tx, me.customerId, { id });
+    const l = c?.lessons.find((x) => x.id === lessonId);
+    if (!l) throw new NotFoundException({ code: 'LESSON_NOT_FOUND', message: 'This lesson is not available to you' });
+    const s = c.states.get(l.id)!;
+    if (!s.open) throw new ForbiddenException({ code: 'LESSON_SHUT', message: s.needs ? 'Finish the lesson before this one first' : 'This lesson is not open yet' });
+    return { ...l, done: s.done };
   }
 
   /** Contracts sent to this customer (signing itself happens through the emailed link). */
@@ -514,6 +565,10 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.get('videos', {}, (req) => c.videos(param(req, 'org'), header(req, 'authorization')));
   r.post('videos/:id/play', { status: 200 }, (req) => c.play(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.post('videos/:id/progress', { status: 200 }, (req) => c.progress(param(req, 'org'), param(req, 'id'), req.body, header(req, 'authorization')));
+  r.get('courses', {}, (req) => c.courses(param(req, 'org'), header(req, 'authorization')));
+  r.get('courses/:id/lessons/:lessonId', {}, (req) => c.lesson(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), header(req, 'authorization')));
+  r.post('courses/:id/lessons/:lessonId/done', { status: 200 }, (req) => c.finishLesson(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), header(req, 'authorization')));
+  r.get('courses/:id/lessons/:lessonId/file', {}, (req, res) => c.lessonFile(param(req, 'org'), param(req, 'id'), param(req, 'lessonId'), res, header(req, 'authorization')));
   r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
   r.get('contracts/:id', {}, (req) => c.contract(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('documents', {}, (req) => c.documents(param(req, 'org'), header(req, 'authorization')));

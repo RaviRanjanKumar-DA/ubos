@@ -694,6 +694,7 @@ model Package {
   sales           CustomerPackage[]
   accessGrants    CustomerAccess[]
   videos          ClassVideo[]
+  course          Course?
   accessKind      String            @default("none") // none | course | software | service
   validityDays    Int?
   renewBeforeDays Int               @default(30)
@@ -3610,6 +3611,7 @@ model ClassVideo {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @default(now()) @updatedAt
   views        VideoView[]
+  lessons      CourseLesson[]
 
   @@index([tenantId, packageId])
 }
@@ -5682,4 +5684,97 @@ model SiteDomain {
   @@index([tenantId, kind, targetId])
   @@index([host])
   @@index([status, checkedAt])
+}
+
+// ── Course builder (8.11) ──
+// A course is the inside of a product with access type "course". Published: students see it in the portal in place of the plain video list.
+model Course {
+  id          String          @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  packageId   String          @unique
+  package     Package         @relation(fields: [packageId], references: [id])
+  about       String          @default("")
+  pace        String          @default("all") // all | steady (paceCount lessons every paceEvery days) | days (CourseLesson.openDay)
+  paceCount   Int             @default(1)
+  paceEvery   Int             @default(1)
+  inOrder     Boolean         @default(false) // the next lesson opens when the one before is finished
+  emailNew    Boolean         @default(false) // email a student the morning new lessons open
+  isPublished Boolean         @default(false)
+  createdById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @default(now()) @updatedAt
+  chapters    CourseChapter[]
+  lessons     CourseLesson[]
+  students    CourseStudent[]
+
+  @@index([tenantId, workspaceId])
+}
+
+model CourseChapter {
+  id         String         @id @default(uuid())
+  tenantId   String
+  courseId   String
+  course     Course         @relation(fields: [courseId], references: [id])
+  title      String
+  position   Int            @default(0)
+  isArchived Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  lessons    CourseLesson[]
+
+  @@index([courseId, position])
+}
+
+model CourseLesson {
+  id         String           @id @default(uuid())
+  tenantId   String
+  courseId   String
+  course     Course           @relation(fields: [courseId], references: [id])
+  chapterId  String
+  chapter    CourseChapter    @relation(fields: [chapterId], references: [id])
+  title      String
+  kind       String // video | text | file
+  body       String           @default("") // plain text: the lesson itself, or notes under a video or file
+  videoId    String?
+  video      ClassVideo?      @relation(fields: [videoId], references: [id])
+  fileKey    String?
+  fileName   String?
+  fileType   String?
+  fileBytes  Int?
+  openDay    Int? // pace "days": opens this many days after the student starts
+  position   Int              @default(0)
+  isArchived Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @default(now()) @updatedAt
+  progress   LessonProgress[]
+
+  @@index([courseId, isArchived, position])
+  @@index([videoId])
+}
+
+/// Text and file lessons are marked finished here; a video lesson is finished when its video is (VideoView).
+model LessonProgress {
+  id         String       @id @default(uuid())
+  tenantId   String
+  lessonId   String
+  lesson     CourseLesson @relation(fields: [lessonId], references: [id])
+  customerId String
+  firstAt    DateTime     @default(now())
+  doneAt     DateTime?
+
+  @@unique([lessonId, customerId])
+  @@index([tenantId, customerId])
+}
+
+/// Up to which day new-lesson emails went to a student.
+model CourseStudent {
+  id         String @id @default(uuid())
+  tenantId   String
+  courseId   String
+  course     Course @relation(fields: [courseId], references: [id])
+  customerId String
+  mailedDay  Int    @default(0)
+
+  @@unique([courseId, customerId])
+  @@index([tenantId, customerId])
 }
