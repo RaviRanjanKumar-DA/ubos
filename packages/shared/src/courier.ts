@@ -42,12 +42,6 @@ export function courierPhone(raw: string | null | undefined): string | null {
   return /^[6-9]\d{9}$/.test(n) ? n : null;
 }
 
-/** The PIN code inside an address, when there is exactly one. */
-export function pinIn(address: string | null | undefined): string | null {
-  const all = [...new Set((address ?? '').match(/(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)/g)?.map((p) => p.replace(/\s/g, '')) ?? [])];
-  return all.length === 1 ? all[0] : null;
-}
-
 export interface CourierRate { id: number; name: string; ratePaise: number; days: number | null; by: string | null; rating: number | null; cod: boolean }
 /** Cheapest first; of the same price the faster one. */
 export const sortRates = (rates: CourierRate[]) => [...rates].sort((a, b) => a.ratePaise - b.ratePaise || (a.days ?? 99) - (b.days ?? 99));

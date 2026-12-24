@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestRates, chargedGrams, courierPhone, parcelValue, pinIn, shipmentStatus, sortRates } from './courier';
+import { bestRates, chargedGrams, courierPhone, parcelValue, shipmentStatus, sortRates } from './courier';
 
 describe('courier', () => {
   it('reads what the courier says', () => {
@@ -14,9 +14,8 @@ describe('courier', () => {
     expect(chargedGrams({ weightG: 500, lengthCm: 50, breadthCm: 40, heightCm: 30 })).toBe(12_000);
     expect(chargedGrams({ weightG: 500, lengthCm: 10, breadthCm: 10, heightCm: 10 })).toBe(500);
   });
-  it('phones and PIN codes', () => {
+  it('phone numbers', () => {
     expect([courierPhone('+91 98441 00011'), courierPhone('098441-00011'), courierPhone('9844100011'), courierPhone('+1 415 555 2671'), courierPhone(null)]).toEqual(['9844100011', '9844100011', '9844100011', null, null]);
-    expect([pinIn('12 MG Road, Bengaluru 560001'), pinIn('Pune 411 001, call 9844100011'), pinIn('from 560001 to 411001'), pinIn('No PIN')]).toEqual(['560001', '411001', null, null]);
   });
   it('sorts offers and marks the best', () => {
     const r = (id: number, ratePaise: number, days: number | null) => ({ id, name: `C${id}`, ratePaise, days, by: null, rating: null, cod: true });

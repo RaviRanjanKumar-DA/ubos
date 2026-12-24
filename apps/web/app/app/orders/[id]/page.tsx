@@ -4,8 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ORDER_STATUS_LABELS, type LotKind, type OrderStatus } from '@ubos/shared';
+import { useShell } from '@/components/AppShell';
+import { BookForm } from '@/components/courier/BookForm';
+import { ParcelActions } from '@/components/courier/ParcelActions';
+import { ParcelState } from '@/components/courier/ParcelState';
 import { LotPicker } from '@/components/stock/LotPicker';
 import { api, ApiError } from '@/lib/api';
+import { SHIPMENTS, type Parcel } from '@/lib/courier';
 import { t } from '@/lib/i18n';
 import type { LotPick, LotsHere } from '@/lib/lots';
 import { money } from '@/lib/money';
@@ -34,11 +39,16 @@ export default function OrderPage() {
   const [ship, setShip] = useState({ carrier: '', trackingNo: '', trackingUrl: '', note: '' });
   const [choice, setChoice] = useState<(LotsHere & { packageId: string; lotKind: LotKind })[]>([]);
   const [picks, setPicks] = useState<Record<string, LotPick[]>>({});
+  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [booking, setBooking] = useState('');
+  const courier = useShell().me.features.includes('svc.courier');
   const load = useCallback(() => {
+    if (courier) api<Parcel[]>(`${SHIPMENTS}/order/${id}`).then(setParcels).catch(() => setParcels([]));
     api<Order>(`/api/v1/orders/${id}`).then((r) => { setO(r); api<Loc[]>('/api/v1/inventory/locations', { workspace: r.workspaceId }).then(setLocs).catch(() => setLocs([])); })
       .catch((e) => setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Failed' }));
-  }, [id]);
+  }, [id, courier]);
   useEffect(() => { load(); }, [load]);
+  const live = (d: Dispatch) => parcels.find((x) => x.dispatchId === d.id && x.status !== 'cancelled');
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true); setMsg(null);
     try { await fn(); setMsg({ kind: 'notice', text: ok }); load(); } catch (e) { setMsg({ kind: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); } finally { setBusy(false); }
@@ -113,6 +123,8 @@ export default function OrderPage() {
         </div>
       )}
 
+      {booking && <BookForm key={booking} dispatchId={booking} onDone={(text) => { setBooking(''); if (text) setMsg({ kind: 'notice', text }); load(); }} />}
+
       {o.dispatches.length > 0 && (
         <div className="card">
           <h2 className="form-head">Dispatches</h2>
@@ -122,9 +134,11 @@ export default function OrderPage() {
               <tr key={d.id}>
                 <td><b>{d.number}</b><div className="small muted">{when(d.shippedAt)}</div></td>
                 <td className="small">{d.items.map((t) => `${o.items.find((i) => i.id === t.itemId)?.name ?? 'Item'} × ${t.qty}`).join(', ')}{o.lots.some((l) => l.dispatchId === d.id) && <div className="muted">{t('Numbers')}: {o.lots.filter((l) => l.dispatchId === d.id).map((l) => (l.qty > 1 ? `${l.code} × ${l.qty}` : l.code)).join(', ')}</div>}</td>
-                <td className="small">{d.carrier ?? '—'}{d.trackingNo && <div>{d.trackingNo}</div>}{d.trackingUrl && <a href={d.trackingUrl} target="_blank" rel="noopener noreferrer nofollow">Track</a>}</td>
+                <td className="small">{d.carrier ?? '—'}{d.trackingNo && <div>{d.trackingNo}</div>}{d.trackingUrl && <a href={d.trackingUrl} target="_blank" rel="noopener noreferrer nofollow">Track</a>}{live(d) && <div className="mt-1"><ParcelState p={live(d)!} /></div>}</td>
                 <td><span className={`badge ${DISPATCH_TONE[d.status] ?? 'grey'}`}>{d.status === 'shipped' ? 'On the way' : d.status === 'delivered' ? 'Delivered' : 'Returned'}</span>{d.deliveredAt && <div className="small muted">{when(d.deliveredAt)}</div>}{d.note && <div className="small muted" style={{ whiteSpace: 'pre-wrap' }}>{d.note}</div>}</td>
-                <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                <td style={{ textAlign: 'right' }}>
+                  {courier && o.can.dispatch && d.status === 'shipped' && (!live(d) || live(d)!.status === 'new') && <button className="btn sm" disabled={busy} onClick={() => setBooking(d.id)}>{t('Book courier')}</button>}
+                  {live(d) && <ParcelActions p={live(d)!} canSend={o.can.dispatch} onDone={(m) => { setMsg(m); load(); }} />}
                   {o.can.dispatch && d.status === 'shipped' && <button className="btn sm outline" disabled={busy} onClick={() => act(() => call(`/api/v1/dispatches/${d.id}/delivered`), 'Marked delivered.')}>Delivered</button>}
                   {o.can.dispatch && d.status !== 'returned' && <button className="btn sm ghost" disabled={busy} onClick={() => { const r = reason('Why did it come back? (at least 3 letters)'); if (r) act(() => call(`/api/v1/dispatches/${d.id}/returned`, { reason: r }), 'Marked returned. The goods are back in stock, held for this order.'); }}>Returned</button>}
                 </td>

@@ -4768,6 +4768,7 @@ model Dispatch {
   deliveredAt DateTime?
   returnedAt  DateTime?
   createdAt   DateTime   @default(now())
+  shipments   Shipment[]
 
   @@unique([tenantId, number])
   @@index([tenantId, orderId])
@@ -6653,4 +6654,41 @@ model EwayBill {
   @@unique([tenantId, number])
   @@index([tenantId, invoiceId])
   @@index([tenantId, status, validTo])
+}
+
+/// A parcel booked with a courier through Shiprocket (8.24). One live booking per dispatch (partial unique index in the migration).
+model Shipment {
+  id            String    @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  dispatchId    String
+  dispatch      Dispatch  @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+  reference     String // our order number at Shiprocket: DN-2026-0001, then DN-2026-0001-2 ...
+  status        String    @default("new") // new | booked | moving | out | failed | delivered | returning | back | lost | cancelled
+  statusText    String? // in the courier's words
+  to            Json // name, phone, email, address, city, state, pincode
+  box           Json // weightG, lengthCm, breadthCm, heightCm
+  valuePaise    Int
+  isCod         Boolean   @default(false) // the courier collects the value
+  pickup        String // name of the pickup address at Shiprocket
+  providerOrder String?
+  providerId    String? // Shiprocket's shipment id
+  awb           String?
+  courier       String?
+  ratePaise     Int?
+  pickupAsked   Boolean   @default(false)
+  expectedOn    String? // YYYY-MM-DD
+  steps         Json      @default("[]") // [{ at, text, place }], newest first
+  error         String?
+  busyUntil     DateTime? // somebody is booking or cancelling right now
+  nextCheckAt   DateTime?
+  checkedAt     DateTime?
+  deliveredAt   DateTime?
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  @@unique([tenantId, reference])
+  @@index([tenantId, workspaceId, status])
+  @@index([tenantId, dispatchId])
+  @@index([tenantId, nextCheckAt])
 }

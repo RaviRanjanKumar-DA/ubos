@@ -284,6 +284,15 @@ const MORE: Record<string, SetupDef> = {
     fields: [{ key: 'domain', label: 'API endpoint', type: 'url', required: true, placeholder: 'https://live-server-xxxx.wati.io' }, { key: 'apiKey', label: 'Access token', type: 'secret', required: true }, workspaceField], webhook: true,
   },
   // Other popular tools
+  shiprocket: {
+    steps: [
+      'In Shiprocket → Settings → API → Configure, create an API user with an email that is not your Shiprocket login. Shiprocket sends its password to your registered email.',
+      'Paste that email and password here, then press Save & activate.',
+      'In Shiprocket, add your pickup address (Settings → Pickup addresses) and money in the wallet. Courier charges are taken from that wallet, not by UBOS.',
+      'Open a sent order in UBOS and press Book courier. UBOS asks Shiprocket for the tracking by itself; no webhook is needed.',
+    ],
+    fields: [{ key: 'email', label: 'API user email', type: 'text', required: true }, { key: 'password', label: 'API user password', type: 'secret', required: true }],
+  },
   calendly: {
     steps: ['In Calendly → Integrations → API & Webhooks, create a personal access token.', 'Paste it; bookings become leads with a meeting on the calendar.'],
     fields: [{ key: 'apiKey', label: 'Personal access token', type: 'secret', required: true }, workspaceField], webhook: true,

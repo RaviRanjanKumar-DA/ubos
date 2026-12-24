@@ -37,6 +37,7 @@ export const NAV: NavGroup[] = [
     { href: '/app/approvals', label: 'Approvals', icon: 'check', perm: 'crm.lead.view' },
     { href: '/app/access', label: 'Access & renewals', icon: 'unlock', perm: 'crm.access.view' },
     { href: '/app/orders', label: 'Sales orders', icon: 'receipt', perm: 'crm.order.view' },
+    { href: '/app/shipments', label: 'Courier', icon: 'pin', perm: 'crm.order.view', feature: 'svc.courier' },
     { href: '/app/my-incentives', label: 'My incentives', icon: 'star', perm: 'incentive.view' },
     { href: '/app/incentives', label: 'Sales incentives', icon: 'trend', perm: 'incentive.manage' },
   ] },
@@ -157,7 +158,7 @@ export function navClosed(features: Iterable<string>, can: (perm: string) => boo
 // ── A shorter menu per business line (8.10). Only the menu: rights and links stay as they are. ──
 /** Pages that fit some businesses and not others. Everything else always stays in the menu. */
 export const BUSINESS_PAGES = [
-  '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/incentives', '/app/my-incentives',
+  '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/shipments', '/app/incentives', '/app/my-incentives',
   '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
   '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
 ];

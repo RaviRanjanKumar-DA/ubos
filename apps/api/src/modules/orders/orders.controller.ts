@@ -242,7 +242,7 @@ export class OrdersController {
           await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
         } else await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
       }
-      await this.restatus(tx, o.id);
+      await restatus(tx, o.id);
       await this.db.audit(tx, { workspaceId: o.workspaceId, entity: 'dispatch', entityId: d.id, action: 'order.dispatched', newValue: { order: o.number, dispatch: d.number, units: take.reduce((n, t) => n + t.qty, 0) } });
       const lead = await tx.lead.findUnique({ where: { id: o.leadId } });
       if (lead?.ownerId) await notify(tx, [lead.ownerId], { type: 'order', title: `${o.number} dispatched (${d.number})`, body: input.carrier ? `Sent with ${input.carrier}${input.trackingNo ? `, ${input.trackingNo}` : ''}.` : null, link: `/app/orders/${o.id}` });
@@ -255,7 +255,7 @@ export class OrdersController {
       const d = await this.dispatchOf(tx, dispatchId);
       const done = await tx.dispatch.updateMany({ where: { id: d.id, status: 'shipped' }, data: { status: 'delivered', deliveredAt: new Date() } });
       if (!done.count) throw new BadRequestException({ code: 'NOT_SHIPPED', message: 'Only a dispatch on its way can be marked delivered' });
-      await this.restatus(tx, d.orderId);
+      await restatus(tx, d.orderId);
       await this.db.audit(tx, { entity: 'dispatch', entityId: d.id, action: 'order.delivered', newValue: { dispatch: d.number } });
       return { ok: true };
     });
@@ -277,7 +277,7 @@ export class OrdersController {
           await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
         } else await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
       }
-      await this.restatus(tx, o.id);
+      await restatus(tx, o.id);
       await this.db.audit(tx, { workspaceId: o.workspaceId, entity: 'dispatch', entityId: d.id, action: 'order.returned', newValue: { dispatch: d.number, reason } });
       return { ok: true };
     });
@@ -311,12 +311,13 @@ export class OrdersController {
     await this.find(tx, d.orderId, DISPATCH); // the order must be in the person's scope
     return d;
   }
+}
 
-  private async restatus(tx: Tx, orderId: string) {
-    const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
-    const next = orderStatusFrom(o.status as OrderStatus, o.items, o.dispatches as { status: 'shipped' | 'delivered' | 'returned' }[]);
-    if (next !== o.status) await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === 'delivered' ? new Date() : null } });
-  }
+/** The order's own status follows what was sent and what arrived. */
+export async function restatus(tx: Tx, orderId: string) {
+  const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
+  const next = orderStatusFrom(o.status as OrderStatus, o.items, o.dispatches as { status: 'shipped' | 'delivered' | 'returned' }[]);
+  if (next !== o.status) await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === 'delivered' ? new Date() : null } });
 }
 
 /** Routes of OrdersController (Express). */
