@@ -97,6 +97,20 @@ def pair(token, picture=None):
     tap('Connect'); time.sleep(8)
 
 
+# The whole login fits on one screen: on this phone, and on a narrow one (1080 x 2412, 360 dp wide).
+def login_fits(picture):
+    adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity'); time.sleep(4); shot(picture)
+    if find('Server: api.ubos.in', exact=False) is None: raise SystemExit(f'The login does not fit on one screen ({picture})')
+    page = next((n for n in nodes() if n.get('class', '').endswith('ScrollView')), None)
+    if page is None or page.get('scrollable') == 'true': raise SystemExit(f'The login has to be scrolled ({picture})')
+    adb('shell', 'am', 'force-stop', PKG)
+
+
+login_fits('01a-login')
+adb('shell', 'wm', 'size', '1080x2412'); adb('shell', 'wm', 'density', '480'); time.sleep(3)
+login_fits('01b-login-narrow')
+adb('shell', 'wm', 'size', 'reset'); adb('shell', 'wm', 'density', 'reset'); time.sleep(3)
+
 pair(rm, '01-login')
 shot('02-home')
 tap('Leads'); shot('03-leads')

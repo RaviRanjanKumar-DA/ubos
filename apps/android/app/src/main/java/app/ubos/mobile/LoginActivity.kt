@@ -62,14 +62,19 @@ class LoginActivity : Activity() {
         val hero = vertical().apply {
             gravity = Gravity.CENTER
             background = Waves(this@LoginActivity)
-            setPadding(dp(20), dp(20), dp(20), dp(50))
+            setPadding(dp(20), dp(16), dp(20), dp(40))
         }
-        hero.addView(icon(R.drawable.ic_mark, null).apply { background = round(0x1FFFFFFF, 20); setPadding(dp(12), dp(14), dp(12), dp(10)) }, LinearLayout.LayoutParams(dp(72), dp(72)))
-        hero.addView(gap(label("UBOS", 28f, Color.WHITE, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.06f }, 12))
-        hero.addView(gap(label("Your whole business, in your pocket", 16f, Color.parseColor("#D5E8E1")).apply { gravity = Gravity.CENTER }, 4))
+        val head = vertical().apply { gravity = Gravity.CENTER }
+        val mark = icon(R.drawable.ic_mark, null).apply { background = round(0x1FFFFFFF, 18); setPadding(dp(10), dp(12), dp(10), dp(8)) }
+        head.addView(mark, LinearLayout.LayoutParams(dp(60), dp(60)))
+        val name = label("UBOS", 26f, Color.WHITE, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.06f }
+        head.addView(name, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        hero.addView(head)
+        val line = label("Your whole business, in your pocket", 15f, Color.parseColor("#D5E8E1")).apply { gravity = Gravity.CENTER }
+        hero.addView(gap(line, 2))
         // What UBOS brings together. Each person sees only the parts their admin gave them.
         val parts = listOf("Sales" to R.drawable.ic_trending_up, "Calls" to R.drawable.ic_call, "Accounts" to R.drawable.ic_receipt_long, "Team" to R.drawable.ic_people)
-        hero.addView(gap(row().apply {
+        val strip = row().apply {
             parts.forEachIndexed { i, (name, pic) ->
                 addView(vertical().apply {
                     gravity = Gravity.CENTER_HORIZONTAL
@@ -78,15 +83,40 @@ class LoginActivity : Activity() {
                     rise(i + 1)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
-        }, 20))
+        }
+        hero.addView(gap(strip, 18))
         sheet = vertical().apply {
             background = GradientDrawable().apply { setColor(Color.WHITE); val r = dp(24).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-            setPadding(dp(20), dp(24), dp(20), dp(24))
+            setPadding(dp(20), dp(20), dp(20), dp(8))
         }
-        val root = vertical().apply { setBackgroundColor(Color.WHITE); addView(hero); addView(sheet, LinearLayout.LayoutParams(-1, -2).apply { topMargin = -dp(24) }) }
+        val root = vertical().apply { setBackgroundColor(Color.WHITE); addView(hero, LinearLayout.LayoutParams(-1, -2, 1f)); addView(sheet, LinearLayout.LayoutParams(-1, -2).apply { topMargin = -dp(24) }) }
         err = label("", 14f, Ui.bad).apply { background = round(Ui.badBg, 12); setPadding(dp(14), dp(12), dp(14), dp(12)); visibility = View.GONE }
-        show(row().apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.glow, Ui.brandDeep)) }, scroll(root).apply { setBackgroundColor(Color.WHITE) }, darkTop = true)
+        val page = scroll(root).apply { setBackgroundColor(Color.WHITE) }
+        show(row().apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.glow, Ui.brandDeep)) }, page, darkTop = true)
         if (!handleReturn(intent)) start()
+        fit(page, root, listOf(
+            { strip.visibility = View.GONE },
+            {
+                head.orientation = LinearLayout.HORIZONTAL
+                mark.setPadding(dp(8), dp(9), dp(8), dp(7)); mark.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                name.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) }
+                hero.setPadding(dp(20), dp(8), dp(20), dp(34))
+            },
+            { line.visibility = View.GONE },
+        ))
+    }
+
+    /** The whole login shows without scrolling: before it is first drawn, the green top gives up as much as is missing. */
+    private fun fit(page: android.widget.ScrollView, content: View, smaller: List<() -> Unit>) {
+        val steps = smaller.iterator()
+        page.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val fits = content.height <= page.height - page.paddingTop - page.paddingBottom
+                if (fits || !steps.hasNext()) { page.viewTreeObserver.removeOnPreDrawListener(this); return true }
+                steps.next()()
+                return false
+            }
+        })
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); handleReturn(i) }
@@ -111,17 +141,17 @@ class LoginActivity : Activity() {
     // ── Step 1: organization, number, buttons ──
 
     private fun start() {
-        reset("Log in", "Use the mobile number or email your admin added in UBOS.")
+        reset("Log in", "Use the number or email your admin added.")
         // Organization (and server) first; remembered after the first sign-in.
         val orgBox = Field(this, "Organization code", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, "For example: mycompany", text = org)
         val serverBox = Field(this, "Server address", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, text = server).apply { visibility = if (server.length < 10) View.VISIBLE else View.GONE }
-        sheet.addView(gap(orgBox, 18))
+        sheet.addView(gap(orgBox, 12))
         sheet.addView(gap(serverBox, 14))
         orgBox.left = { loadMethods(orgBox.value, serverBox.value) }
         val phone = Field(this, "Mobile number", InputType.TYPE_CLASS_PHONE, "10-digit number", prefix = "+91", text = store.phone)
-        sheet.addView(gap(phone, 14))
+        sheet.addView(gap(phone, 12))
         val remember = CheckBox(this).apply { text = "Keep me logged in on this phone"; textSize = 15f; isChecked = store.remember; setTextColor(Ui.ink); minHeight = dp(48); setPadding(dp(6), 0, 0, 0) }
-        sheet.addView(gap(remember, 6))
+        sheet.addView(gap(remember, 2))
 
         fun ready(): Boolean {
             org = orgBox.value.lowercase(); server = serverBox.value
@@ -140,24 +170,24 @@ class LoginActivity : Activity() {
         }
         lateinit var wa: Btn
         wa = Btn(this, "Get code on WhatsApp", R.drawable.ic_chat, Color.WHITE, Ui.wa, null) { sendCode(wa, "whatsapp") }
-        sheet.addView(gap(wa, 8))
-        lateinit var sms: Btn
-        sms = outline("Get code by SMS", R.drawable.ic_sms) { sendCode(sms, "sms") }
-        sheet.addView(gap(sms, 10))
+        sheet.addView(gap(wa, 4))
 
         val or = row()
-        or.addView(divider(), LinearLayout.LayoutParams(0, dp(1), 1f)); or.addView(label("or", 14f, Ui.muted).apply { setPadding(dp(12), 0, dp(12), 0) }); or.addView(divider(), LinearLayout.LayoutParams(0, dp(1), 1f))
-        sheet.addView(gap(or, 18))
+        or.addView(divider(), LinearLayout.LayoutParams(0, dp(1), 1f)); or.addView(label("or use", 14f, Ui.muted).apply { setPadding(dp(12), 0, dp(12), 0) }); or.addView(divider(), LinearLayout.LayoutParams(0, dp(1), 1f))
+        sheet.addView(gap(or, 12))
         val more = row()
         fun way(icon: Int, tint: Int?, name: String, desc: String, click: () -> Unit) = row().apply {
-            gravity = Gravity.CENTER; minimumHeight = dp(50); background = pressable(Color.WHITE, 12, Ui.fieldLine); contentDescription = desc; setOnClickListener { click() }
-            addView(icon(icon, tint), LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(10) }); addView(label(name, 15f, Ui.ink, true))
+            gravity = Gravity.CENTER; minimumHeight = dp(48); background = pressable(Color.WHITE, 12, Ui.fieldLine); contentDescription = desc; setOnClickListener { click() }
+            addView(icon(icon, tint), LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(8) }); addView(label(name, 15f, Ui.ink, true))
         }
-        more.addView(way(R.drawable.ic_google, null, "Google", "Continue with Google") { if (ready()) google() }, LinearLayout.LayoutParams(0, -2, 1f))
+        lateinit var sms: Btn
+        sms = Btn(this, "SMS", R.drawable.ic_sms, Ui.ink, Color.WHITE, Ui.fieldLine) { sendCode(sms, "sms") }.apply { contentDescription = "Get code by SMS" }
+        more.addView(sms, LinearLayout.LayoutParams(0, -2, 1f))
+        more.addView(way(R.drawable.ic_google, null, "Google", "Continue with Google") { if (ready()) google() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
         more.addView(way(R.drawable.ic_mail, Ui.ink, "Email", "Log in with email") { if (ready()) emailStep() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
-        sheet.addView(gap(more, 18))
-        sheet.addView(gap(quiet("Have a pairing code from the website?") { startActivity(Intent(this, PairActivity::class.java)) }, 12))
-        if (serverBox.visibility == View.GONE) sheet.addView(label("Server: " + server.removePrefix("https://").removePrefix("http://") + " · Change", 13f, Ui.muted).apply { gravity = Gravity.CENTER; minHeight = dp(40); setOnClickListener { serverBox.visibility = View.VISIBLE; visibility = View.GONE; serverBox.focus() } })
+        sheet.addView(gap(more, 12))
+        sheet.addView(gap(quiet("Have a pairing code from the website?") { startActivity(Intent(this, PairActivity::class.java)) }, 4))
+        if (serverBox.visibility == View.GONE) sheet.addView(label("Server: " + server.removePrefix("https://").removePrefix("http://") + " · Change", 13f, Ui.muted).apply { gravity = Gravity.CENTER; minHeight = dp(36); setOnClickListener { serverBox.visibility = View.VISIBLE; visibility = View.GONE; serverBox.focus() } })
         if (org.isNotEmpty() && server.length >= 10) loadMethods(org, server)
     }
 

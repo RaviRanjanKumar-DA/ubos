@@ -16,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.locks.ReentrantLock
 
-const val APP_VERSION = "0.9.0"
+const val APP_VERSION = "0.9.1"
 
 /** A sound file on the phone. `mark` names it, so it is never attached to two calls. */
 private data class Recording(val uri: android.net.Uri, val name: String, val savedAt: Long, val size: Long, val mime: String, val mark: String)
