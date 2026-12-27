@@ -10,13 +10,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.CallLog
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.locks.ReentrantLock
 
-const val APP_VERSION = "0.8.0"
+const val APP_VERSION = "0.9.1"
 
-private data class Recording(val uri: android.net.Uri, val size: Long, val mime: String, val mark: String)
+/** A sound file on the phone. `mark` names it, so it is never attached to two calls. */
+private data class Recording(val uri: android.net.Uri, val name: String, val savedAt: Long, val size: Long, val mime: String, val mark: String)
 
 /** Everything that moves data between the phone and UBOS. Safe to run repeatedly. */
 class Sync(private val ctx: Context) {
@@ -47,9 +50,9 @@ class Sync(private val ctx: Context) {
      * Reads the phone's call log. Only calls with a customer or lead in UBOS are kept: my leads from the last sync,
      * the lead just dialled from the app, or a number UBOS recognises as a customer (asked once per number, and the
      * answer kept for a while). Personal calls never leave the phone. Unknown inbound callers are kept only when the
-     * organization has chosen to turn them into leads.
+     * organization has chosen to turn them into leads. `askAgain` also asks about numbers UBOS did not know before.
      */
-    fun capture(windowMs: Long = 48 * 3_600_000L): Int {
+    fun capture(windowMs: Long = 48 * 3_600_000L, askAgain: Boolean = false): Int {
         if (!has(Manifest.permission.READ_CALL_LOG) || store.deviceId.isEmpty() || store.token == null) return 0
         val sync = store.loadSync() ?: return 0
         if (Meta(sync).sells == false) return 0 // no leads in this role: the call log is not read at all
@@ -72,7 +75,7 @@ class Sync(private val ctx: Context) {
         // Numbers that are not my leads: ask UBOS whether they belong to any customer (a colleague's lead, an old lead…).
         val unresolved = rows.filter { it.leadId == null && !queue.has(Phones.externalId(store.installId, it.id, it.start)) }
         if (unresolved.isNotEmpty()) {
-            val known = store.matches(now)
+            val known = store.matches(now).filterValues { !askAgain || it.isNotEmpty() }
             val ask = unresolved.map { it.key }.distinct().filter { it !in known }
             if (ask.isNotEmpty()) {
                 try {
@@ -119,50 +122,139 @@ class Sync(private val ctx: Context) {
         }
     }
 
-    private fun recordingFor(c: QCall): Recording? {
-        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (!has(perm)) return null
-        val from = c.startedAt / 1000
-        val used = queue.usedRecordings()
-        val to = (c.startedAt + c.talkSec * 1000L) / 1000 + 120
-        val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val key = Phones.key(c.number)
-        ctx.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.MIME_TYPE, MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.DATE_ADDED), "${MediaStore.Audio.Media.DATE_ADDED} BETWEEN ? AND ?", arrayOf(from.toString(), to.toString()), "${MediaStore.Audio.Media.DATE_ADDED} ASC")?.use { r ->
-            while (r.moveToNext()) {
-                val name = r.getString(1) ?: ""
-                val dir = (r.getString(4) ?: "").lowercase()
-                // Only the phone's own call recordings: a file in a call folder, or one named after this number.
-                if (!(dir.contains("call") || Phones.key(name).endsWith(key))) continue
-                val mark = "media:${r.getLong(0)}"
-                if (mark in used) continue
-                return Recording(ContentUris.withAppendedId(uri, r.getLong(0)), r.getLong(2), r.getString(3) ?: "audio/mpeg", mark)
-            }
+    /** Every answered call of the last days in the phone's call log. It stays on the phone: only `Recordings.owner` reads it. */
+    private fun answered(since: Long): List<Recordings.Call> {
+        val out = ArrayList<Recordings.Call>()
+        if (!has(Manifest.permission.READ_CALL_LOG)) return out
+        ctx.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.DATE, CallLog.Calls.DURATION), "${CallLog.Calls.DATE} > ? AND ${CallLog.Calls.DURATION} > 0", arrayOf(since.toString()), null)?.use { r ->
+            while (r.moveToNext()) out += Recordings.Call(Phones.key(r.getString(0)), r.getLong(1), r.getInt(2))
         }
-        return null
+        return out
     }
 
-    /** Uploads in pieces and resumes from what the server already has. A file too large or not found is left alone. */
-    fun recordings() = authed { t ->
-        val now = System.currentTimeMillis()
-        for (c in queue.recordingDue(now - 24 * 3_600_000L)) {
-            val found = recordingFor(c)
-            if (found == null) { if (now - c.startedAt > 30 * 60_000L) queue.setRec(c.externalId, "none"); continue }
-            val (uri, size, mime, mark) = found
-            if (size <= 0 || size > 50L * 1024 * 1024) { queue.setRec(c.externalId, "skipped"); continue }
-            val path = "/mobile/v1/calls/${java.net.URLEncoder.encode(c.externalId, "UTF-8")}/recording"
+    /** Sound files saved since then that can be call recordings: in the chosen folder, else in the phone's call folders. */
+    private fun files(since: Long, calls: List<Recordings.Call>): List<Recording> {
+        val chosen = store.recFolder
+        if (chosen.isNotEmpty()) return inFolder(android.net.Uri.parse(chosen), since)
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (!has(perm)) return emptyList()
+        val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val path = if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH else @Suppress("DEPRECATION") MediaStore.Audio.Media.DATA
+        val keys = calls.map { it.key }.filter { it.length >= 10 }.toSet()
+        val out = ArrayList<Recording>()
+        ctx.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.MIME_TYPE, path, MediaStore.Audio.Media.DATE_MODIFIED), "${MediaStore.Audio.Media.DATE_MODIFIED} >= ?", arrayOf((since / 1000).toString()), null)?.use { r ->
+            while (r.moveToNext()) {
+                val name = r.getString(1) ?: ""
+                val digits = name.filter { it.isDigit() }
+                // Only the phone's own call recordings: a file in a call folder, or one named after a number just called.
+                if (!((r.getString(4) ?: "").substringBeforeLast('/').lowercase().contains("call") || keys.any { it in digits })) continue
+                out += Recording(ContentUris.withAppendedId(uri, r.getLong(0)), name, r.getLong(5) * 1000, r.getLong(2), Recordings.type(name, r.getString(3)) ?: "audio/mpeg", "media:${r.getLong(0)}")
+            }
+        }
+        return out
+    }
+
+    /** The chosen folder and the folders in it (some phones make one for every number or month). */
+    private fun inFolder(tree: android.net.Uri, since: Long): List<Recording> {
+        val out = ArrayList<Recording>()
+        val todo = ArrayDeque(listOf(DocumentsContract.getTreeDocumentId(tree) to 0))
+        var opened = 0
+        while (todo.isNotEmpty() && opened++ < 300) {
+            val (dir, depth) = todo.removeFirst()
+            val D = DocumentsContract.Document.COLUMN_DOCUMENT_ID
+            ctx.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, dir), arrayOf(D, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use { r ->
+                while (r.moveToNext()) {
+                    val id = r.getString(0)
+                    if (r.getString(4) == DocumentsContract.Document.MIME_TYPE_DIR) { if (depth < 3) todo.addLast(id to depth + 1); continue }
+                    if (r.getLong(2) < since) continue
+                    val name = r.getString(1) ?: ""
+                    val type = Recordings.type(name, r.getString(4)) ?: continue
+                    out += Recording(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, r.getLong(2), r.getLong(3), type, "file:$id")
+                }
+            }
+        }
+        return out
+    }
+
+    /** Whether UBOS may still read the chosen folder: it can be deleted, or the permission taken back. */
+    fun folderOpen(): Boolean = store.recFolder.isEmpty() || (ctx.contentResolver.persistedUriPermissions.any { it.isReadPermission && it.uri.toString() == store.recFolder } &&
+        runCatching { val t = android.net.Uri.parse(store.recFolder); ctx.contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t)), null, null, null, null)?.use { it.count > 0 } == true }.getOrDefault(false))
+
+    /**
+     * Finds and uploads the recordings of calls that UBOS already has. A call without one is looked at for an hour after
+     * it ended. By itself this happens at most twice a minute; `days` is set when the person asked for it.
+     */
+    fun recordings(days: Int? = null) = authed { t ->
+        if (days == null) { if (!UPLOAD.tryLock()) return@authed } else UPLOAD.lock()
+        try {
+            val now = System.currentTimeMillis()
+            if (days == null && now - looked < 30_000) return@authed
+            val since = now - (days ?: 1) * 86_400_000L
+            val due = queue.recordingDue(since)
+            if (due.isEmpty()) return@authed
+            looked = now
+            val calls = answered(since - 3_600_000L)
+            val used = queue.usedRecordings()
+            val byCall = try { files(since, calls).filter { it.mark !in used }.groupBy { Recordings.owner(it.name, it.savedAt, calls) } } catch (_: SecurityException) { emptyMap() }
+            for (c in due) {
+                val key = Phones.key(c.number)
+                val found = byCall.entries.firstOrNull { (o, _) -> o != null && o.startedAt == c.startedAt && o.key == key }?.value?.maxByOrNull { it.size }
+                if (found == null) { if (now - (c.startedAt + c.talkSec * 1000L) > 3_600_000L || days != null && now - (c.startedAt + c.talkSec * 1000L) > 300_000L) queue.setRec(c.externalId, "none"); continue }
+                upload(t, c, found)
+            }
+        } finally { UPLOAD.unlock() }
+    }
+
+    /** Uploads in pieces and resumes from what the server already has. A file UBOS cannot take does not hold up the others. */
+    private fun upload(t: String, c: QCall, f: Recording) {
+        if (f.size <= 0 || f.size > MAX_RECORDING) { queue.setRec(c.externalId, "skipped"); return }
+        val path = "/mobile/v1/calls/${java.net.URLEncoder.encode(c.externalId, "UTF-8")}/recording"
+        try {
             var sent = Api.json(store.server, path, "GET", t).optLong("received", 0)
-            ctx.contentResolver.openInputStream(uri)?.use { s ->
+            ctx.contentResolver.openInputStream(f.uri)?.use { s ->
                 var skip = sent
                 while (skip > 0) { val n = s.skip(skip); if (n <= 0) break; skip -= n }
                 val buf = ByteArray(1024 * 1024)
-                while (sent < size) {
+                while (sent < f.size) {
                     val n = s.read(buf)
                     if (n <= 0) break
-                    sent = Api.putChunk(store.server, path, t, buf, n, sent, size, mime).optLong("received", sent + n)
+                    sent = Api.putChunk(store.server, path, t, buf, n, sent, f.size, f.mime).optLong("received", sent + n)
                 }
             }
-            if (sent >= size) queue.setRec(c.externalId, mark)
-        }
+            if (sent >= f.size) queue.setRec(c.externalId, f.mark)
+        } catch (e: ApiError) {
+            if (e.status == 401 || e.status == 429 || e.status >= 500) throw e
+            queue.setRec(c.externalId, "refused")
+        } catch (_: java.io.FileNotFoundException) { queue.setRec(c.externalId, "none") } // deleted meanwhile
+    }
+
+    /** The recording the person chose for one call. Says why when it cannot be used. */
+    fun attach(externalId: String, uri: android.net.Uri): Unit = authed { t ->
+        val c = queue.get(externalId) ?: return@authed
+        var name = ""; var size = 0L
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { r -> if (r.moveToFirst()) { name = r.getString(0) ?: ""; size = r.getLong(1) } }
+        val type = Recordings.type(name, ctx.contentResolver.getType(uri)) ?: throw ApiError(400, "AUDIO_REQUIRED", "This is not a sound file. Choose the recording of the call.")
+        if (size <= 0) throw ApiError(400, "EMPTY_FILE", "This file is empty or cannot be read.")
+        if (size > MAX_RECORDING) throw ApiError(400, "TOO_LARGE", "This recording is larger than 50 MB.")
+        UPLOAD.lock()
+        try { flush(); upload(t, c, Recording(uri, name, 0, size, type, "file:by-hand:$uri")) } finally { UPLOAD.unlock() }
+        if (queue.get(externalId)?.recState?.startsWith("file:") != true) throw ApiError(400, "NOT_SAVED", "UBOS could not save this recording. Try again.")
+    }
+
+    /** The person asked for it: the calls of the last days are read again, and their recordings looked for again. */
+    fun byHand(days: Int) {
+        val since = System.currentTimeMillis() - days * 86_400_000L
+        capture(days * 86_400_000L, askAgain = true)
+        flush()
+        queue.lookAgain(since)
+        recordings(days)
+    }
+
+    companion object {
+        const val MAX_RECORDING = 50L * 1024 * 1024
+        /** One upload at a time, whether the app, the background job or the person started it. */
+        private val UPLOAD = ReentrantLock()
+        @Volatile private var looked = 0L
     }
 
     /** Revokes this phone's token on the server (when there is a connection) and forgets the sign-in here. */

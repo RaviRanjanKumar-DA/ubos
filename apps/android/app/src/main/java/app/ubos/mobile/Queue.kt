@@ -47,10 +47,14 @@ class Queue private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db"
     fun has(id: String): Boolean = readableDatabase.rawQuery("SELECT 1 FROM calls WHERE externalId = ?", arrayOf(id)).use { it.moveToFirst() }
     fun get(id: String): QCall? = list("externalId = ?", arrayOf(id), "startedAt DESC", 1).firstOrNull()
     fun knownSince(since: Long): List<String> = list("startedAt >= ?", arrayOf(since.toString()), "startedAt DESC", 5000).map { it.externalId }
-    fun recordingDue(since: Long) = list("synced = 1 AND talkSec > 0 AND recState IS NULL AND startedAt >= ?", arrayOf(since.toString()), "startedAt ASC", 10)
+    fun recordingDue(since: Long) = list("synced = 1 AND talkSec > 0 AND recState IS NULL AND startedAt >= ?", arrayOf(since.toString()), "startedAt ASC", 200)
+    /** Answered calls, newest first: what the call recordings screen shows. */
+    fun talked(since: Long) = list("talkSec > 0 AND startedAt >= ?", arrayOf(since.toString()), "startedAt DESC", 200)
+    /** Calls without a recording are looked at again: another folder was chosen, or the person asked for it. */
+    fun lookAgain(since: Long) { writableDatabase.update("calls", ContentValues().apply { putNull("recState") }, "recState IN ('none', 'skipped', 'refused') AND startedAt >= ?", arrayOf(since.toString())) }
 
     /** Media files already sent, so one recording can never be attached to two calls. */
-    fun usedRecordings(): Set<String> = readableDatabase.rawQuery("SELECT recState FROM calls WHERE recState LIKE 'media:%'", null).use { r -> buildSet { while (r.moveToNext()) add(r.getString(0)) } }
+    fun usedRecordings(): Set<String> = readableDatabase.rawQuery("SELECT recState FROM calls WHERE recState LIKE 'media:%' OR recState LIKE 'file:%'", null).use { r -> buildSet { while (r.moveToNext()) add(r.getString(0)) } }
     fun markSynced(id: String) = set(id, ContentValues().apply { put("synced", 1); putNull("error") })
     fun markRejected(id: String, why: String) = set(id, ContentValues().apply { put("synced", 2); put("error", why) })
     fun markMissing(id: String) = set(id, ContentValues().apply { put("synced", 0) })
