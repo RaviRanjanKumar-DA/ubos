@@ -222,6 +222,8 @@ const page = must(await A('POST', 'website/pages', { title: 'Shop' }), 'page');
 must(await A('PATCH', `website/pages/${page.id}`, { isHidden: false }), 'page');
 check('a page of its own called "shop" wins', (await siteNow()).shop === null);
 await A('DELETE', `website/pages/${page.id}`);
+const cors = await fetch(`${API}/public/store/mycompany/${SLUG}/quote`, { method: 'OPTIONS', headers: { Origin: 'https://my-own-shop.in', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } });
+check('it can be ordered from the business\'s own domain, without cookies', cors.headers.get('access-control-allow-origin') === '*' && !cors.headers.get('access-control-allow-credentials'));
 
 // ── Access ──
 check('another organization sees and changes nothing', !has((await call('/api/v1/store/orders?view=all', { token: abc, tenant: 'abc', workspace: (await call('/api/v1/auth/me', { token: abc, tenant: 'abc' })).body.workspaces[0].id })).body, d2) && (await call(`/api/v1/store/orders/${d2.id}/cancel`, { token: abc, tenant: 'abc', workspace: (await call('/api/v1/auth/me', { token: abc, tenant: 'abc' })).body.workspaces[0].id, method: 'POST', body: { reason: 'attack' } })).status === 404);
