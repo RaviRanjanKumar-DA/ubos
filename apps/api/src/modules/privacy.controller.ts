@@ -193,6 +193,8 @@ export class PrivacyController {
       const handedIn = await tx.assessmentFile.findMany({ where: { attemptId: { in: papers } }, select: { key: true } });
       await tx.assessmentFile.deleteMany({ where: { attemptId: { in: papers } } });
       await tx.assessmentAttempt.updateMany({ where: { id: { in: papers } }, data: { answers: {}, remark: null } });
+      // No more news to the phones they used.
+      await tx.portalDevice.deleteMany({ where: { sessionId: { in: (await tx.portalSession.findMany({ where: { customerId: c.id }, select: { id: true } })).map((x) => x.id) } } });
       // What they wrote in a community goes, with its photos; answers of others stay.
       const inside = (await tx.communityMember.findMany({ where: { customerId: c.id }, select: { id: true } })).map((m) => m.id);
       const photos = await tx.communityPhoto.findMany({ where: { memberId: { in: inside } }, select: { fileKey: true } });

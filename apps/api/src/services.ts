@@ -3,6 +3,7 @@ import { ShipmentTracker } from './modules/orders/shipment-tracker';
 import { ReviewService } from './modules/reviews/review-service';
 import { FileRunner } from './modules/files/file-runner';
 import { CommunityRunner } from './modules/community/community-runner';
+import { OwnAppRunner } from './modules/own-app/own-app-runner';
 import { TrainingRunner } from './modules/training/training-runner';
 import { RecruitRunner } from './modules/recruitment/recruit-runner';
 import { SocialRunner } from './modules/social/social-runner';
@@ -66,7 +67,7 @@ export function registerServices(c: Container): void {
   c.provide(WebhookDispatcher, (get) => new WebhookDispatcher(get(DbService)));
   c.provide(RecordingCopier, (get) => new RecordingCopier(get(DbService)));
   c.provide(SandboxSweeper, (get) => new SandboxSweeper(get(DbService)));
-  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders), get(SiteDomains), get(CourseReminders), get(BatchRunner), get(MembershipRunner), get(PurchaseReminders), get(TaxDocReminders), get(LotReminders), get(ShipmentTracker), get(WhatsAppShopService), get(SocialRunner), get(ReviewService), get(RecruitRunner), get(FileRunner), get(TrainingRunner), get(CommunityRunner)));
+  c.provide(SchedulerService, (get) => new SchedulerService(get(DbService), get(Mailer), get(IntakeService), get(CallingService), get(MailService), get(ChatbotService), get(CollectionsReminders), get(AccessReminders), get(EventReminders), get(HrReminders), get(BillingLifecycle), get(ReportScheduleRunner), get(AccountingService), get(CalendarService), get(BusinessReminders), get(SiteDomains), get(CourseReminders), get(BatchRunner), get(MembershipRunner), get(PurchaseReminders), get(TaxDocReminders), get(LotReminders), get(ShipmentTracker), get(WhatsAppShopService), get(SocialRunner), get(ReviewService), get(RecruitRunner), get(FileRunner), get(TrainingRunner), get(CommunityRunner), get(OwnAppRunner)));
   c.provide(BillingLifecycle, (get) => new BillingLifecycle(get(DbService), get(Mailer)));
   c.provide(PlatformGuard, (get) => new PlatformGuard(get(SessionService), get(DbService)));
   c.provide(UpdateChecker, () => new UpdateChecker());
@@ -86,6 +87,7 @@ export function registerServices(c: Container): void {
   c.provide(CustomService, (get) => new CustomService(get(DbService)));
   c.provide(EventReminders, (get) => new EventReminders(get(DbService), get(Mailer)));
   c.provide(ReviewService, (get) => new ReviewService(get(DbService), get(Mailer)));
+  c.provide(OwnAppRunner, (get) => new OwnAppRunner(get(DbService)));
   c.provide(CommunityRunner, (get) => new CommunityRunner(get(DbService), get(Mailer)));
   c.provide(TrainingRunner, (get) => new TrainingRunner(get(DbService), get(Mailer)));
   c.provide(FileRunner, (get) => new FileRunner(get(DbService)));

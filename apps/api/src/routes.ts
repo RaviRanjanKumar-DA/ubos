@@ -62,6 +62,7 @@ import { PurchaseOrdersRoutes } from './modules/purchases/purchase-orders.contro
 import { EInvoicesRoutes } from './modules/tax-docs/e-invoices.controller';
 import { EwayBillsRoutes } from './modules/tax-docs/eway-bills.controller';
 import { GstReturnsRoutes } from './modules/finance/gst-returns.controller';
+import { OwnAppRoutes, PortalAppRoutes } from './modules/own-app/own-app.controller';
 import { BankRoutes } from './modules/books/bank.controller';
 import { BooksRoutes } from './modules/books/books.controller';
 import { PurchaseBillsRoutes } from './modules/purchases/purchase-bills.controller';
@@ -205,6 +206,8 @@ export const expressRoutes = [
   PurchaseBillsRoutes,
   GstReturnsRoutes,
   BankRoutes,
+  OwnAppRoutes,
+  PortalAppRoutes,
   BooksRoutes,
   EInvoicesRoutes,
   EwayBillsRoutes,
