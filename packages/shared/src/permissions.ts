@@ -58,6 +58,7 @@ export const PERMISSIONS = {
   'hr.leave.approve': 'Approve leave and attendance corrections',
   'hr.leave.manage': 'Set leave types, adjust balances and record leave for others',
   'files.manage': 'Shared files: rules for outside links, and taking over a folder',
+  'training.manage': 'Staff training: give courses to staff and see how far they are',
   'hr.recruit.manage': 'Hiring: job openings, candidates, interviews and offer letters (with pay)',
   'payroll.view': 'See payroll runs, payslips and the salary register of everyone',
   'payroll.manage': 'Set salary structures, payroll settings and one-off pay; prepare payroll runs',
@@ -201,6 +202,7 @@ export const FEATURES = {
   'svc.tests': 'Tests & assignments',
   'svc.batches': 'Batches & attendance',
   'svc.certificates': 'Certificates',
+  'svc.training': 'Staff training',
   'svc.affiliates': 'Affiliate program',
   'svc.purchases': 'Purchases & suppliers',
   'svc.gst': 'GST return reports',
@@ -266,6 +268,7 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'hr.leave.approve': 'svc.hr_attendance',
   'hr.leave.manage': 'svc.hr_attendance',
   'files.manage': 'svc.files',
+  'training.manage': 'svc.training',
   'hr.recruit.manage': 'svc.recruitment',
   'payroll.view': 'svc.hr_payroll',
   'payroll.manage': 'svc.hr_payroll',
@@ -542,6 +545,6 @@ export const ROLE_PRESETS: (RoleTemplate & { hint: string })[] = [
   },
   {
     name: 'HR', hint: 'Employees, attendance, leave, assets and payroll only.',
-    grants: grants('ORGANIZATION', ['hr.employee.view', 'hr.employee.manage', 'hr.sensitive.view', 'hr.asset.manage', 'hr.attendance.view', 'hr.attendance.manage', 'hr.leave.approve', 'hr.leave.manage', 'hr.recruit.manage', 'payroll.view', 'payroll.manage']),
+    grants: grants('ORGANIZATION', ['hr.employee.view', 'hr.employee.manage', 'hr.sensitive.view', 'hr.asset.manage', 'hr.attendance.view', 'hr.attendance.manage', 'hr.leave.approve', 'hr.leave.manage', 'hr.recruit.manage', 'training.manage', 'payroll.view', 'payroll.manage']),
   },
 ];

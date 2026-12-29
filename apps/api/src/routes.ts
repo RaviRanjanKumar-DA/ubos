@@ -83,6 +83,7 @@ import { PublicTrackingRoutes, WebsiteTrackingRoutes } from './modules/marketing
 import { AppsRoutes } from './modules/marketplace/apps.controller';
 import { AppBuilderRoutes } from './modules/marketplace/builder.controller';
 import { FileRoutes } from './modules/files/files.controller';
+import { MyTrainingRoutes, TrainingRoutes } from './modules/training/training.controller';
 import { FileLinkRoutes, PublicFileRoutes } from './modules/files/links.controller';
 import { InterviewRoutes } from './modules/recruitment/interviews.controller';
 import { OfferRoutes } from './modules/recruitment/offers.controller';
@@ -298,7 +299,7 @@ export const expressRoutes = [
   ReviewsRoutes,
   PublicReviewRoutes,
   FileLinkRoutes,
-  FileRoutes,
+  MyTrainingRoutes, TrainingRoutes, FileRoutes,
   PublicFileRoutes,
   RecruitRoutes,
   InterviewRoutes,

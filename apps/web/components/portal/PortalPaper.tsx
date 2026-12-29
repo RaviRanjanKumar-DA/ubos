@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ASSESSMENT_LIMITS, byPerson, isBlank, type Answer, type Mark, type Question } from '@ubos/shared';
 import { askConfirm } from '@ubos/ui/Dialogs';
+import { t } from '@/lib/i18n';
 import { portalApi, PortalError } from '@/lib/portal';
 
 interface PaperFile { id: string; questionId: string; name: string; bytes: number }
@@ -22,8 +23,8 @@ export function PortalPaper({ org, id, onBack }: { org: string; id: string; onBa
   return (
     <section>
       {err && <div className="error">{err}</div>}
-      {!p ? !err && <p className="muted">Loading…</p> : p.status === 'open' ? <Writing org={org} p={p} onDone={load} onBack={onBack} /> : <Outcome org={org} p={p} />}
-      {(!p || p.status !== 'open') && <button className="btn ghost mt-4" onClick={onBack}>Back to tests</button>}
+      {!p ? !err && <p className="muted">{t('Loading…')}</p> : p.status === 'open' ? <Writing org={org} p={p} onDone={load} onBack={onBack} /> : <Outcome org={org} p={p} />}
+      {(!p || p.status !== 'open') && <button className="btn ghost mt-4" onClick={onBack}>{t('Back to tests')}</button>}
     </section>
   );
 }
@@ -67,7 +68,7 @@ function Writing({ org, p, onDone, onBack }: { org: string; p: Paper; onDone: ()
   const handIn = useCallback(async (asked: boolean) => {
     setBusy('hand'); setErr('');
     const ok = await flush();
-    if (asked && !ok) { setErr('Some answers are not saved yet. Check your internet and try again.'); setBusy(''); return; }
+    if (asked && !ok) { setErr(t('Some answers are not saved yet. Check your internet and try again.')); setBusy(''); return; }
     try { await portalApi(org, `${base}/hand-in`, { method: 'POST' }); } catch (e) { if (!(e instanceof PortalError && e.status === 409)) { setErr(fail(e)); setBusy(''); return; } }
     await onDone();
   }, [flush, org, base, onDone]);
@@ -85,9 +86,9 @@ function Writing({ org, p, onDone, onBack }: { org: string; p: Paper; onDone: ()
 
   const given = (q: Question) => !isBlank(answers[q.id]) || files.some((f) => f.questionId === q.id);
   const empty = p.questions.filter((q) => !given(q)).length;
-  const ask = async () => { if (await askConfirm(empty ? `Hand in now? You have not answered ${empty} of ${p.questions.length} questions.` : 'Hand in now? You cannot change your answers afterwards.', 'Hand in')) handIn(true); };
+  const ask = async () => { if (await askConfirm(empty ? t('Hand in now? You have not answered {n} of {of} questions.', { n: empty, of: p.questions.length }) : t('Hand in now? You cannot change your answers afterwards.'), t('Hand in'))) handIn(true); };
   const add = async (q: string, file: File) => {
-    if (file.size > ASSESSMENT_LIMITS.fileBytes) { setErr('Choose a file under 20 MB'); return; }
+    if (file.size > ASSESSMENT_LIMITS.fileBytes) { setErr(t('Choose a file under 20 MB')); return; }
     setBusy(q); setErr('');
     try { const f = await portalApi<PaperFile>(org, `${base}/answers/${q}/files?name=${encodeURIComponent(file.name)}`, { method: 'POST', file }); setFiles((x) => [...x, f]); } catch (e) { setErr(fail(e)); }
     setBusy('');
@@ -97,8 +98,8 @@ function Writing({ org, p, onDone, onBack }: { org: string; p: Paper; onDone: ()
     <>
       <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-3 bg-card px-1 py-2">
         <h3 className="portal-h2 m-0 flex-1">{p.title}</h3>
-        <span className="small muted" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'failed' ? 'Not saved yet, trying again' : ''}</span>
-        {left !== null && <b className={`tabular-nums ${left < 60 ? 'text-bad' : ''}`} role="timer" aria-label="Time left">{clock(left)}</b>}
+        <span className="small muted" role="status">{state === 'saving' ? t('Saving…') : state === 'saved' ? t('Saved') : state === 'failed' ? t('Not saved yet, trying again') : ''}</span>
+        {left !== null && <b className={`tabular-nums ${left < 60 ? 'text-bad' : ''}`} role="timer" aria-label={t('Time left')}>{clock(left)}</b>}
       </div>
       {err && <div className="error">{err}</div>}
       {p.instructions && <p className="text-sm whitespace-pre-wrap">{p.instructions}</p>}
@@ -106,7 +107,7 @@ function Writing({ org, p, onDone, onBack }: { org: string; p: Paper; onDone: ()
         {p.questions.map((q, i) => (
           <li key={q.id}>
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 p-0 font-medium break-words whitespace-pre-wrap">{i + 1}. {q.text} <span className="small muted font-normal">({q.marks} {q.marks === 1 ? 'mark' : 'marks'}{q.type === 'multi' ? ', choose all that are right' : ''})</span></legend>
+              <legend className="mb-2 p-0 font-medium break-words whitespace-pre-wrap">{i + 1}. {q.text} <span className="small muted font-normal">({q.marks === 1 ? t('1 mark') : t('{n} marks', { n: q.marks })}{q.type === 'multi' ? `, ${t('choose all that are right')}` : ''})</span></legend>
               {q.options ? (
                 <div className="flex flex-col gap-2">
                   {q.options.map((o) => {
@@ -118,16 +119,16 @@ function Writing({ org, p, onDone, onBack }: { org: string; p: Paper; onDone: ()
                       </label>
                     );
                   })}
-                  {q.type === 'single' && !!answers[q.id]?.choice?.length && <div><button type="button" className="link-btn small" onClick={() => give(q.id, { choice: [] }, true)}>Clear my choice</button></div>}
+                  {q.type === 'single' && !!answers[q.id]?.choice?.length && <div><button type="button" className="link-btn small" onClick={() => give(q.id, { choice: [] }, true)}>{t('Clear my choice')}</button></div>}
                 </div>
               ) : q.type === 'number' || q.type === 'short' ? (
-                <input className="input max-w-sm" aria-label={`Answer to question ${i + 1}`} inputMode={q.type === 'number' ? 'decimal' : 'text'} maxLength={500} value={answers[q.id]?.text ?? ''} onChange={(e) => give(q.id, { text: e.target.value }, false)} />
+                <input className="input max-w-sm" aria-label={t('Answer to question {n}', { n: i + 1 })} inputMode={q.type === 'number' ? 'decimal' : 'text'} maxLength={500} value={answers[q.id]?.text ?? ''} onChange={(e) => give(q.id, { text: e.target.value }, false)} />
               ) : (
                 <>
-                  {q.type === 'long' && <textarea className="input" rows={7} aria-label={`Answer to question ${i + 1}`} maxLength={ASSESSMENT_LIMITS.answerMax} value={answers[q.id]?.text ?? ''} onChange={(e) => give(q.id, { text: e.target.value }, false)} />}
+                  {q.type === 'long' && <textarea className="input" rows={7} aria-label={t('Answer to question {n}', { n: i + 1 })} maxLength={ASSESSMENT_LIMITS.answerMax} value={answers[q.id]?.text ?? ''} onChange={(e) => give(q.id, { text: e.target.value }, false)} />}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {files.filter((f) => f.questionId === q.id).map((f) => <span key={f.id} className="badge grey">{f.name} <button type="button" className="link-btn" aria-label={`Remove ${f.name}`} onClick={() => drop(f)}>✕</button></span>)}
-                    {files.filter((f) => f.questionId === q.id).length < ASSESSMENT_LIMITS.filesPerQuestion && <label className="btn sm outline cursor-pointer">{busy === q.id ? 'Uploading…' : 'Add photo or PDF'}<input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) add(q.id, f); }} /></label>}
+                    {files.filter((f) => f.questionId === q.id).map((f) => <span key={f.id} className="badge grey">{f.name} <button type="button" className="link-btn" aria-label={t('Remove {name}', { name: f.name })} onClick={() => drop(f)}>✕</button></span>)}
+                    {files.filter((f) => f.questionId === q.id).length < ASSESSMENT_LIMITS.filesPerQuestion && <label className="btn sm outline cursor-pointer">{busy === q.id ? t('Uploading…') : t('Add photo or PDF')}<input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) add(q.id, f); }} /></label>}
                   </div>
                 </>
               )}
@@ -135,7 +136,7 @@ function Writing({ org, p, onDone, onBack }: { org: string; p: Paper; onDone: ()
           </li>
         ))}
       </ol>
-      <div className="row mt-6"><button className="btn" disabled={!!busy} onClick={ask}>{busy === 'hand' ? 'Handing in…' : 'Hand in'}</button><button className="btn ghost" onClick={async () => { await flush(); onBack(); }}>Finish later</button><span className="small muted">{p.questions.length - empty} of {p.questions.length} answered</span></div>
+      <div className="row mt-6"><button className="btn" disabled={!!busy} onClick={ask}>{busy === 'hand' ? t('Handing in…') : t('Hand in')}</button><button className="btn ghost" onClick={async () => { await flush(); onBack(); }}>{t('Finish later')}</button><span className="small muted">{t('{n} of {of} answered', { n: p.questions.length - empty, of: p.questions.length })}</span></div>
     </>
   );
 }
@@ -154,8 +155,8 @@ function Outcome({ org, p }: { org: string; p: Paper }) {
     <>
       <h3 className="portal-h2">{p.title}</h3>
       {err && <div className="error">{err}</div>}
-      {p.status === 'submitted' ? <p>Your paper is handed in. Your teacher is checking it, and the result will show here.</p> : (
-        <p className="text-lg"><b>{p.score} of {p.maxScore}</b> ({Math.round(p.percent ?? 0)}%) <span className={`badge ${p.passed ? 'ok' : 'warn'}`}>{p.passed ? 'Passed' : 'Not passed'}</span></p>
+      {p.status === 'submitted' ? <p>{t('Your paper is handed in. Your teacher is checking it, and the result will show here.')}</p> : (
+        <p className="text-lg"><b>{t('{done} of {of}', { done: p.score!, of: p.maxScore! })}</b> ({Math.round(p.percent ?? 0)}%) <span className={`badge ${p.passed ? 'ok' : 'warn'}`}>{p.passed ? t('Passed') : t('Not passed')}</span></p>
       )}
       {p.remark && <p className="whitespace-pre-wrap">{p.remark}</p>}
       <ol className="m-0 flex list-none flex-col gap-4 p-0">
@@ -164,10 +165,10 @@ function Outcome({ org, p }: { org: string; p: Paper }) {
           return (
             <li key={q.id} className="border-0 border-t border-solid border-border pt-3 text-sm">
               <p className="m-0 font-medium break-words whitespace-pre-wrap">{i + 1}. {q.text} {m && <span className={`badge ${m.right === true ? 'ok' : m.right === false ? 'bad' : 'grey'}`}>{m.marks} / {q.marks}</span>}</p>
-              <p className="m-0 mt-1 break-words whitespace-pre-wrap"><span className="muted">Your answer: </span>{words(q, p.answers[q.id]) || (!fs.length && '—')}{fs.map((f) => <button key={f.id} className="link-btn ml-2" onClick={() => open(f)}>{f.name}</button>)}</p>
-              {p.shown && !byPerson(q) && <p className="m-0 mt-1"><span className="muted">Right answer: </span>{right(q)}</p>}
+              <p className="m-0 mt-1 break-words whitespace-pre-wrap"><span className="muted">{t('Your answer')}: </span>{words(q, p.answers[q.id]) || (!fs.length && '—')}{fs.map((f) => <button key={f.id} className="link-btn ml-2" onClick={() => open(f)}>{f.name}</button>)}</p>
+              {p.shown && !byPerson(q) && <p className="m-0 mt-1"><span className="muted">{t('Right answer')}: </span>{right(q)}</p>}
               {p.shown && q.explain && <p className="m-0 mt-1 muted whitespace-pre-wrap">{q.explain}</p>}
-              {m?.note && <p className="m-0 mt-1 whitespace-pre-wrap"><span className="muted">Teacher: </span>{m.note}</p>}
+              {m?.note && <p className="m-0 mt-1 whitespace-pre-wrap"><span className="muted">{t('Teacher')}: </span>{m.note}</p>}
             </li>
           );
         })}

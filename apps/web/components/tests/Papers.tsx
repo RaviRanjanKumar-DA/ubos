@@ -27,7 +27,7 @@ export function Papers({ path, run, first }: { path: string; run: Run; first: st
     <Card title={t('Papers handed in')} actions={<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={todo} onChange={(e) => setTodo(e.target.checked)} />{t('Only those to check')}</label>}>
       <Message kind="error">{error?.message}</Message>
       <DataTable rows={rows ?? (error ? [] : null)} rowKey={(r) => r.id} empty={t('Nothing here yet.')} columns={[
-        { key: 'name', label: t('Student'), render: (r) => (r.customer ? <><Link href={`/app/customers/${r.customer.id}`}>{r.customer.name}</Link><div className="text-xs text-muted-foreground">{t('Try {n}', { n: r.number })}</div></> : '—') },
+        { key: 'name', label: t('Student'), render: (r) => (r.customer ? <><Link href={`/app/customers/${r.customer.id}`}>{r.customer.name}</Link><div className="text-xs text-muted-foreground">{t('Try {n}', { n: r.number })}</div></> : r.staff ? <>{r.staff}<div className="text-xs text-muted-foreground">{t('Staff')} · {t('Try {n}', { n: r.number })}</div></> : '—') },
         { key: 'state', label: t('Status'), render: (r) => <PaperState r={r} /> },
         { key: 'score', label: t('Marks'), align: 'right', render: (r) => (r.status === 'checked' ? score(r) : '—') },
         { key: 'at', label: t('Handed in'), render: (r) => (r.submittedAt ? istWhen(r.submittedAt) : '—') },
@@ -70,7 +70,7 @@ function Marking({ path, a, run, onBack }: { path: string; a: PaperData; run: Ru
   const written = a.questions.some((q) => q.type === 'long' && !isBlank(a.answers[q.id]));
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
-      <Card className="m-0" title={a.customer?.name ?? t('Student')} actions={<><PaperState r={a} />{written && me.features.includes('module.ai') && <Button size="sm" variant="outline" disabled={!!busy} onClick={suggest}>{busy === 'ai' ? t('Reading…') : t('Suggest marks with AI')}</Button>}</>}>
+      <Card className="m-0" title={a.customer?.name ?? a.staff ?? t('Student')} actions={<><PaperState r={a} />{written && me.features.includes('module.ai') && <Button size="sm" variant="outline" disabled={!!busy} onClick={suggest}>{busy === 'ai' ? t('Reading…') : t('Suggest marks with AI')}</Button>}</>}>
         <p className="m-0 text-sm text-muted-foreground">{t('Try {n}', { n: a.number })} · {a.submittedAt && istWhen(a.submittedAt)}{a.status === 'checked' && ` · ${score(a)}`}</p>
         <Message kind="error">{err}</Message>
         {helped && <p className="m-0 mt-2 text-sm">{t('These marks are only a suggestion. Read them, change what is wrong, then save.')}</p>}

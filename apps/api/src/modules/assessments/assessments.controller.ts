@@ -1,16 +1,18 @@
 import type { Response } from 'express';
 import { z } from 'zod';
-import { ANSWER_MARKS_SCHEMA, ASSESSMENT_KINDS, ASSESSMENT_LIMITS, isBlank, NEGATIVE_MARKS, TEST_QUESTION_TYPES, questionProblem, readQuestions, SHOW_ANSWERS, totalOf, type Mark, type Question } from '@ubos/shared';
+import { ANSWER_MARKS_SCHEMA, ASSESSMENT_KINDS, ASSESSMENT_LIMITS, isBlank, NEGATIVE_MARKS, TEST_QUESTION_TYPES, questionProblem, readQuestions, SHOW_ANSWERS, totalOf, traineeOf, type Mark, type Question } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { Mailer } from '../../auth/mailer';
 import { auth, ctx, tenantId } from '../../common/context';
 import { DbService } from '../../common/db.service';
 import { parse, parsePatch } from '../../common/errors';
+import { notify } from '../../common/notify';
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { controller, param } from '../../http/router';
 import { AiService } from '../ai/ai.service';
 import { webBase } from '../connected/providers';
 import { rateLimit } from '../integration-runtime';
+import { settle, staffNames } from '../training/training-core';
 import { answersOf, finishLate, FULL, json, marksOf, paper, QUESTIONS, questionOf, sendFile, type Attempt } from './assessment-core';
 
 const MANAGE = 'events.manage';
@@ -37,6 +39,9 @@ function columns(q: QuestionInput) {
   return { type: q.type, text: q.text, marks: q.marks, data: json({ ...data, ...(q.explain ? { explain: q.explain } : {}) }) };
 }
 
+/** Course products, and courses made for staff only (8.30), whose product is archived. */
+const COURSES = { accessKind: 'course', OR: [{ isArchived: false }, { course: { forStaff: true } }] };
+
 /** Tests, quizzes and assignments (8.12): made here, taken in the customer portal, checked by themselves where they can be. */
 export class AssessmentsController {
   constructor(private db: DbService, private ai: AiService, private mailer: Mailer) {}
@@ -45,7 +50,7 @@ export class AssessmentsController {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       await finishLate(tx, { assessment: { workspaceId: ws } });
-      const courses = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: 'course' }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
+      const courses = await tx.package.findMany({ where: { workspaceId: ws, ...COURSES }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
       const rows = await tx.assessment.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { createdAt: 'desc' }, take: 500, include: { package: { select: { name: true } }, _count: { select: { questions: { where: { isArchived: false } } } } } });
       const by = rows.length ? await tx.assessmentAttempt.groupBy({ by: ['assessmentId', 'status'], where: { assessmentId: { in: rows.map((r) => r.id) } }, _count: { _all: true } }) : [];
       const n = (id: string, ...s: string[]) => by.filter((b) => b.assessmentId === id && s.includes(b.status)).reduce((x, b) => x + b._count._all, 0);
@@ -57,7 +62,7 @@ export class AssessmentsController {
     const input = parse(Create, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
-      const p = await tx.package.findFirst({ where: { id: input.packageId, workspaceId: ws, isArchived: false, accessKind: 'course' }, select: { id: true } });
+      const p = await tx.package.findFirst({ where: { id: input.packageId, workspaceId: ws, ...COURSES }, select: { id: true } });
       if (!p) throw new NotFoundException({ code: 'PACKAGE_NOT_FOUND', message: 'That course is not in this business line' });
       const a = await tx.assessment.create({ data: { ...input, tenantId: tenantId(), workspaceId: ws, createdById: auth().userId } });
       await this.note(tx, a, 'assessment.created', { title: a.title });
@@ -139,7 +144,8 @@ export class AssessmentsController {
       await finishLate(tx, { assessmentId: id });
       const rows = await tx.assessmentAttempt.findMany({ where: { assessmentId: id }, orderBy: { startedAt: 'desc' }, take: 2000, select: { id: true, customerId: true, number: true, status: true, startedAt: true, submittedAt: true, score: true, maxScore: true, percent: true, passed: true } });
       const cs = new Map((await tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId) } }, select: { id: true, code: true, name: true } })).map((c) => [c.id, c]));
-      return rows.map(({ customerId, ...r }) => ({ ...r, customer: cs.get(customerId) ?? null }));
+      const staff = await staffNames(tx, rows.map((r) => r.customerId));
+      return rows.map(({ customerId, ...r }) => ({ ...r, customer: cs.get(customerId) ?? null, staff: staff.get(customerId) ?? null }));
     });
   }
 
@@ -147,7 +153,7 @@ export class AssessmentsController {
     return this.db.tenant(async (tx) => {
       const a = await this.paperOf(tx, id, attemptId);
       const c = await tx.customer.findUnique({ where: { id: a.customerId }, select: { id: true, code: true, name: true } });
-      return { id: a.id, number: a.number, status: a.status, customer: c, startedAt: a.startedAt, submittedAt: a.submittedAt, score: a.score, maxScore: a.maxScore, percent: a.percent, passed: a.passed, remark: a.remark, questions: paper(a), answers: answersOf(a), marks: marksOf(a), files: a.files.map((f) => ({ id: f.id, questionId: f.questionId, name: f.name, bytes: f.bytes })) };
+      return { id: a.id, number: a.number, status: a.status, customer: c, staff: (await staffNames(tx, [a.customerId])).get(a.customerId) ?? null, startedAt: a.startedAt, submittedAt: a.submittedAt, score: a.score, maxScore: a.maxScore, percent: a.percent, passed: a.passed, remark: a.remark, questions: paper(a), answers: answersOf(a), marks: marksOf(a), files: a.files.map((f) => ({ id: f.id, questionId: f.questionId, name: f.name, bytes: f.bytes })) };
     });
   }
 
@@ -168,6 +174,12 @@ export class AssessmentsController {
       await tx.assessmentAttempt.update({ where: { id: a.id }, data: { marks: json(marks), remark: input.remark || null, score: r.score, maxScore: r.max, percent: r.percent, passed: r.passed, status: r.waiting ? 'submitted' : 'checked', checkedAt: r.waiting ? null : new Date(), checkedById: auth().userId } });
       await this.note(tx, a.assessment, 'assessment.marked', { attemptId: a.id, score: r.score, before: a.score, waiting: r.waiting });
       if (!first) return null;
+      const trainee = traineeOf(a.customerId);
+      if (trainee) {
+        await settle(tx, trainee);
+        await notify(tx, [trainee], { type: 'reminder', title: `Your result: ${a.assessment.title}`, body: `You got ${r.score} of ${r.max} marks.`, link: '/app/training' });
+        return null;
+      }
       const [c, portal] = await Promise.all([tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true, email: true, emailOptOut: true } }), tx.portalSetting.findFirst({ where: { isEnabled: true, showAccess: true }, select: { id: true } })]);
       if (!c?.email || c.emailOptOut || !portal) return null;
       const org = ctx().tenant!;

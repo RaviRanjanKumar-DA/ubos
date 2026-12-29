@@ -5,16 +5,14 @@ import { checkHuman } from '../../common/bot-guard';
 import { StreamableFile } from '../../http/streamable';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { addWatch, amountInWords, courseDone, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier, planDue } from '@ubos/shared';
-import { studentCourses } from '../courses/course-core';
+import { amountInWords, certificateNumber, GST_STATES, nextPartnerCode, PORTAL, portalColor, portalIdentifier, planDue } from '@ubos/shared';
+import { finishLesson, myCourses, openLesson, playVideo, Progress, readLesson, videoProgress } from '../courses/learn';
 import { sendLessonFile } from '../courses/courses.controller';
 import * as tests from '../assessments/assessment-core';
 import { studentBatches } from '../batches/batch-core';
 import { customerMemberships } from '../memberships/memberships.controller';
 import { endMembership } from '../memberships/membership-core';
-import { alwaysSays, markVideoDevice, videoDevice } from '../events/video-files';
-import { customerMark, protectionOf, seatLost, takeSeat } from '../events/video-protection';
-import { customerLibrary, customerVideo, playable } from '../events/videos.controller';
+import { customerLibrary } from '../events/videos.controller';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { ctx } from '../../common/context';
@@ -42,7 +40,6 @@ const Login = z.object({ identifier: z.string().trim().min(3).max(160) });
 const Verify = z.union([z.object({ challenge: z.string().uuid(), code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }), z.object({ token: z.string().min(20).max(100) })]);
 const NewTicket = z.object({ subject: z.string().trim().min(3).max(140), description: z.string().trim().min(3).max(5000), workspaceId: z.string().uuid().optional() });
 const Reply = z.object({ body: z.string().trim().min(1).max(5000) });
-const Progress = z.object({ watchedSeconds: z.number().min(0).max(100_000).optional(), position: z.number().min(0).max(1_000_000).optional(), duration: z.number().min(0).max(1_000_000).optional(), watched: z.boolean().optional() });
 
 /** On a bill paid in parts: what to pay now, when that is less than everything. */
 function partOf(i: { duePaise: number; paidPaise: number; creditedPaise: number; refundedPaise: number; instalments: { dueAt: Date; amountPaise: number }[] }) {
@@ -403,84 +400,16 @@ export class PortalController {
     return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return customerLibrary(tx, me.customerId); });
   }
 
-  /** Opens a video: counts the view and returns how to play it (our stream, an embedded player, or a link). */
-  play(org: string, id: string, req: Request, res: Response, authz?: string) {
-    return this.signedIn(org, authz, async (tx, me) => {
-      this.need(me, 'access');
-      const v = await customerVideo(tx, me.customerId, id);
-      const device = markVideoDevice(req, res, v.tenantId), guard = await protectionOf(tx, v.workspaceId);
-      const how = playable(v, org.toLowerCase(), { viewer: me.customerId, device, strict: alwaysSays(req) });
-      if (guard.oneScreen) await takeSeat(tx, v.tenantId, me.customerId, device);
-      const now = new Date();
-      const seen = await tx.videoView.upsert({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } }, create: { tenantId: v.tenantId, videoId: id, customerId: me.customerId, opens: 1 }, update: { opens: { increment: 1 }, lastAt: now } });
-      return { ...how, mark: await customerMark(tx, me.customerId, guard), title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
-    });
-  }
-
-  /** Progress from our player (about every 30 seconds), or "mark as watched" for embedded and linked videos. */
+  // ── Studying a course: the rules live in courses/learn.ts, shared with staff training (8.30) ──
+  play(org: string, id: string, req: Request, res: Response, authz?: string) { return this.studying(org, authz, (tx, me) => playVideo(tx, me, org.toLowerCase(), id, req, res)); }
   progress(org: string, id: string, body: unknown, req: Request, authz?: string) {
     const input = parse(Progress, body);
-    return this.signedIn(org, authz, async (tx, me) => {
-      this.need(me, 'access');
-      const v = await customerVideo(tx, me.customerId, id);
-      // Our own player reports what was really watched, so an uploaded video cannot simply be ticked off.
-      if (input.watched && v.source === 'upload') throw new BadRequestException({ code: 'WATCH_VIDEO', message: 'Watch the video to finish it' });
-      const prev = await tx.videoView.findUnique({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } } });
-      if (!prev) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the video first' });
-      const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : addWatch({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
-      await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: new Date(), ...(next.completed && !prev.completedAt ? { completedAt: new Date() } : {}) } });
-      if (v.source === 'upload' && !v.durationSec && input.duration && input.duration > 0) await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
-      const taken = v.source === 'upload' && (await protectionOf(tx, v.workspaceId)).oneScreen && (await seatLost(tx, v.tenantId, me.customerId, videoDevice(req, v.tenantId)));
-      return { percent: next.percent, completed: next.completed, taken };
-    });
+    return this.studying(org, authz, (tx, me) => videoProgress(tx, me, id, input, req));
   }
-
-  /** The published courses this customer can study now, with every lesson: open, finished, or when it opens. */
-  courses(org: string, authz?: string) {
-    return this.signedIn(org, authz, async (tx, me) => {
-      this.need(me, 'access');
-      return (await studentCourses(tx, me.customerId)).map(({ course: c, lessons, states, steps, accessUntil }) => ({
-        id: c.id, name: c.package.name, about: c.about, accessUntil, ...courseDone(lessons.map((l) => l.id), steps.done),
-        chapters: c.chapters.map((ch) => ({ id: ch.id, title: ch.title, lessons: lessons.filter((l) => l.chapterId === ch.id).map((l) => ({ id: l.id, title: l.title, kind: l.kind, durationSec: l.video?.durationSec ?? null, seen: steps.seen.has(l.id), ...states.get(l.id)! })) })).filter((ch) => ch.lessons.length),
-      }));
-    });
-  }
-
-  /** Opens a lesson: its text, and what to play or show. A video then plays through /videos/<videoId>/play. */
-  lesson(org: string, id: string, lessonId: string, authz?: string) {
-    return this.signedIn(org, authz, async (tx, me) => {
-      const l = await this.openLesson(tx, me, id, lessonId);
-      if (l.kind !== 'video') await tx.lessonProgress.createMany({ data: { tenantId: l.tenantId, lessonId: l.id, customerId: me.customerId }, skipDuplicates: true });
-      return { id: l.id, title: l.title, kind: l.kind, body: l.body, videoId: l.videoId, fileName: l.fileName, fileType: l.fileType, done: l.done };
-    });
-  }
-
-  /** A text or file lesson is finished when the student says so; a video lesson when the video was watched. */
-  finishLesson(org: string, id: string, lessonId: string, authz?: string) {
-    return this.signedIn(org, authz, async (tx, me) => {
-      const l = await this.openLesson(tx, me, id, lessonId);
-      if (l.kind === 'video') throw new BadRequestException({ code: 'WATCH_VIDEO', message: 'Watch the video to finish this lesson' });
-      const r = await tx.lessonProgress.updateMany({ where: { lessonId: l.id, customerId: me.customerId, doneAt: null }, data: { doneAt: new Date() } });
-      if (!r.count && !l.done) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the lesson first' });
-      return { done: true };
-    });
-  }
-
-  async lessonFile(org: string, id: string, lessonId: string, res: Response, authz?: string) {
-    const l = await this.signedIn(org, authz, (tx, me) => this.openLesson(tx, me, id, lessonId));
-    if (l.kind !== 'file') throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found' });
-    return sendLessonFile(res, l);
-  }
-
-  private async openLesson(tx: Tx, me: Me, id: string, lessonId: string) {
-    this.need(me, 'access');
-    const [c] = await studentCourses(tx, me.customerId, { id });
-    const l = c?.lessons.find((x) => x.id === lessonId);
-    if (!l) throw new NotFoundException({ code: 'LESSON_NOT_FOUND', message: 'This lesson is not available to you' });
-    const s = c.states.get(l.id)!;
-    if (!s.open) throw new ForbiddenException({ code: 'LESSON_SHUT', message: s.needs ? 'Finish the lesson before this one first' : 'This lesson is not open yet' });
-    return { ...l, done: s.done };
-  }
+  courses(org: string, authz?: string) { return this.studying(org, authz, myCourses); }
+  lesson(org: string, id: string, lessonId: string, authz?: string) { return this.studying(org, authz, (tx, me) => readLesson(tx, me, id, lessonId)); }
+  finishLesson(org: string, id: string, lessonId: string, authz?: string) { return this.studying(org, authz, (tx, me) => finishLesson(tx, me, id, lessonId)); }
+  async lessonFile(org: string, id: string, lessonId: string, res: Response, authz?: string) { return sendLessonFile(res, await this.studying(org, authz, (tx, me) => openLesson(tx, me, id, lessonId))); }
 
   // ── Tests and assignments (8.12): the rules live in assessments/assessment-core.ts ──
   tests(org: string, authz?: string) { return this.studying(org, authz, (tx, id) => tests.studentTests(tx, id)); }
