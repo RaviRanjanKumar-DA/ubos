@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/gst-returns/layout,_N_T_/app/gst-returns/page,_N_T_/app/gst-returns"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/b8b983b65c5aa2a648fa1d0041fe12e16fdd05b4ee13f4ef817af2e6bfd7f06c/$/app/gst-returns",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/gst-returns/page"
+    },
+    "isFallback": false
+  }
+}

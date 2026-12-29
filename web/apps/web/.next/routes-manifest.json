@@ -1160,6 +1160,12 @@
       "namedRegex": "^/app/grid(?:/)?$"
     },
     {
+      "page": "/app/gst-returns",
+      "regex": "^/app/gst\\-returns(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/gst\\-returns(?:/)?$"
+    },
+    {
       "page": "/app/hr",
       "regex": "^/app/hr(?:/)?$",
       "routeKeys": {},

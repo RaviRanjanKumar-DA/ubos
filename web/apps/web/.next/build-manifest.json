@@ -5,8 +5,8 @@
   "devFiles": [],
   "ampDevFiles": [],
   "lowPriorityFiles": [
-    "static/-womlQMe8Y6E8-4vmVNJB/_buildManifest.js",
-    "static/-womlQMe8Y6E8-4vmVNJB/_ssgManifest.js"
+    "static/sEKSU01xNdEkFXvHhnC55/_buildManifest.js",
+    "static/sEKSU01xNdEkFXvHhnC55/_ssgManifest.js"
   ],
   "rootMainFiles": [
     "static/chunks/webpack-d2588eafc645bbb2.js",
