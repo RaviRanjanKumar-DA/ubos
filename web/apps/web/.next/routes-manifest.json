@@ -515,6 +515,30 @@
       "namedRegex": "^/app/projects/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/purchases/bills/[id]",
+      "regex": "^/app/purchases/bills/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/purchases/bills/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/purchases/orders/[id]",
+      "regex": "^/app/purchases/orders/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/purchases/orders/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/purchases/suppliers/[id]",
+      "regex": "^/app/purchases/suppliers/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/purchases/suppliers/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/records/[key]",
       "regex": "^/app/records/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -759,6 +783,14 @@
         "nxtPid": "nxtPid"
       },
       "namedRegex": "^/print/invoice/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/print/purchase-order/[id]",
+      "regex": "^/print/purchase\\-order/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/print/purchase\\-order/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
       "page": "/print/quote/[id]",
@@ -1342,6 +1374,24 @@
       "regex": "^/app/projects(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/projects(?:/)?$"
+    },
+    {
+      "page": "/app/purchases",
+      "regex": "^/app/purchases(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/purchases(?:/)?$"
+    },
+    {
+      "page": "/app/purchases/new",
+      "regex": "^/app/purchases/new(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/purchases/new(?:/)?$"
+    },
+    {
+      "page": "/app/purchases/orders/new",
+      "regex": "^/app/purchases/orders/new(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/purchases/orders/new(?:/)?$"
     },
     {
       "page": "/app/reports",

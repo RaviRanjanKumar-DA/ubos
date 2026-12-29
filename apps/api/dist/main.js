@@ -2356,6 +2356,9 @@ var require_permissions = __commonJS({
       "finance.invoice.issue": "Issue and cancel invoices",
       "finance.settings": "Change billing details (GSTIN, address, invoice numbering)",
       "finance.expense.manage": "Record and change expenses",
+      "purchase.view": "See suppliers, purchase orders and bills, and what is owed to whom (the whole business line)",
+      "purchase.manage": "Add suppliers, purchase orders and purchase bills; receive and send back goods",
+      "purchase.pay": "Record payments to suppliers and see their bank account",
       "finance.pnl.view": "See profit and loss",
       "finance.accounting": "Connect and sync accounting (Tally, Zoho Books)",
       "crm.lead.transfer": "Move a lead to another business line",
@@ -2413,6 +2416,7 @@ var require_permissions = __commonJS({
       { label: "Business setup & papers", prefix: "business." },
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
+      { label: "Purchases & suppliers", prefix: "purchase." },
       { label: "Projects & time", prefix: "project." },
       { label: "Payroll", prefix: "payroll." },
       { label: "Sales incentives", prefix: "incentive." }
@@ -2466,7 +2470,8 @@ var require_permissions = __commonJS({
       "svc.tests": "Tests & assignments",
       "svc.batches": "Batches & attendance",
       "svc.certificates": "Certificates",
-      "svc.affiliates": "Affiliate program"
+      "svc.affiliates": "Affiliate program",
+      "svc.purchases": "Purchases & suppliers"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2530,6 +2535,9 @@ var require_permissions = __commonJS({
       "finance.invoice.issue": "svc.invoices",
       "finance.settings": "svc.invoices",
       "finance.expense.manage": "svc.expenses",
+      "purchase.view": "svc.purchases",
+      "purchase.manage": "svc.purchases",
+      "purchase.pay": "svc.purchases",
       "finance.pnl.view": "svc.pnl",
       "finance.accounting": "svc.accounting",
       "crm.lead.transfer": "module.crm",
@@ -2609,6 +2617,9 @@ var require_permissions = __commonJS({
           { key: "finance.settings", scope: "WORKSPACE" },
           { key: "finance.expense.manage", scope: "WORKSPACE" },
           { key: "finance.pnl.view", scope: "WORKSPACE" },
+          { key: "purchase.view", scope: "WORKSPACE" },
+          { key: "purchase.manage", scope: "WORKSPACE" },
+          { key: "purchase.pay", scope: "WORKSPACE" },
           { key: "crm.lead.transfer", scope: "WORKSPACE" },
           { key: "support.ticket.view", scope: "WORKSPACE" },
           { key: "custom.record.view", scope: "WORKSPACE" },
@@ -2712,6 +2723,7 @@ var require_permissions = __commonJS({
         grants: [
           { key: "finance.invoice.view", scope: "ORGANIZATION" },
           { key: "finance.pnl.view", scope: "ORGANIZATION" },
+          { key: "purchase.view", scope: "ORGANIZATION" },
           { key: "dashboard.view", scope: "ORGANIZATION" },
           { key: "crm.lead.view", scope: "ORGANIZATION" },
           { key: "crm.access.view", scope: "ORGANIZATION" },
@@ -2763,8 +2775,8 @@ var require_permissions = __commonJS({
       },
       {
         name: "Accounts",
-        hint: "Invoices, collections, expenses, profit & loss and accounting sync. No leads or calls.",
-        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "finance.pnl.view", "finance.accounting"])
+        hint: "Invoices, collections, purchases, expenses, profit & loss and accounting sync. No leads or calls.",
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "purchase.view", "purchase.manage", "purchase.pay", "finance.pnl.view", "finance.accounting"])
       },
       {
         name: "Operations",
@@ -7471,7 +7483,7 @@ var require_orders = __commonJS({
     exports2.safeTrackingUrl = safeTrackingUrl;
     exports2.ORDER_STATUSES = ["draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"];
     exports2.DISPATCH_STATUSES = ["shipped", "delivered", "returned"];
-    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "return"];
+    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "return", "sent_back"];
     exports2.ORDER_STATUS_LABELS = {
       draft: "Draft",
       confirmed: "Confirmed",
@@ -9286,8 +9298,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
@@ -9693,6 +9705,7 @@ var require_nav = __commonJS({
         ]),
         ...section("Expenses & books", [
           { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
+          { href: "/app/purchases", label: "Purchases & suppliers", icon: "tag", perm: "purchase.view", feature: "svc.purchases" },
           { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
           { href: "/app/accounting", label: "Accounting sync", icon: "refresh", perm: "finance.accounting" }
         ]),
@@ -11623,6 +11636,7 @@ var require_site_features = __commonJS({
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
+          { id: "purchases", title: "Purchases and suppliers", text: "Order from suppliers, enter their bills with GST, bring the goods into stock and see whom you still have to pay.", points: ["Purchase orders by email", "Goods into stock in parts", "Payments and what is due per supplier", "Goods sent back"], pages: ["/app/purchases"], added: "2026-12-24" },
           { id: "loyalty", title: "Loyalty points", text: "Customers earn points on what they pay and use them on a later invoice. You decide the rate, the value and when points expire.", points: ["Points per \u20B9100 paid", "A limit per invoice", "Off until you switch it on"], pages: ["/app/loyalty"], added: "2026-12-24" },
           { id: "affiliates", title: "Affiliate links", text: "Customers and partners share your events, forms and pages with their own link and earn a commission on what is sold through it.", points: ["Join from the customer portal", "Commission waits for your approval", "You choose which pages can be shared"], added: "2026-12-24" },
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
@@ -11808,6 +11822,90 @@ var require_video_space = __commonJS({
   }
 });
 
+// packages/shared/dist/purchases.js
+var require_purchases = __commonJS({
+  "packages/shared/dist/purchases.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.reorderQty = exports2.arrivedStatus = exports2.MAX_ROUND_PAISE = exports2.billDueOn = exports2.msmePayBy = exports2.ITC_PAY_DAYS = exports2.MSME_PLAIN_DAYS = exports2.MSME_MAX_DAYS = exports2.MSME_KINDS = exports2.ORDER_OPEN = exports2.PURCHASE_ORDER_STATUSES = void 0;
+    exports2.billWarning = billWarning;
+    exports2.computePurchase = computePurchase;
+    exports2.computeReturn = computeReturn;
+    exports2.shareMoney = shareMoney;
+    exports2.orderText = orderText;
+    var attendance_1 = require_attendance();
+    var business_setup_1 = require_business_setup();
+    var gst_1 = require_gst();
+    exports2.PURCHASE_ORDER_STATUSES = { draft: "Draft", sent: "Sent", part: "Partly arrived", received: "All arrived", closed: "Closed", cancelled: "Cancelled" };
+    exports2.ORDER_OPEN = ["draft", "sent", "part"];
+    exports2.MSME_KINDS = { no: "No, or not known", micro: "Micro enterprise", small: "Small enterprise" };
+    exports2.MSME_MAX_DAYS = 45, exports2.MSME_PLAIN_DAYS = 15;
+    exports2.ITC_PAY_DAYS = 180;
+    var msmePayBy = (from, msme, payDays) => msme === "micro" || msme === "small" ? (0, attendance_1.addDays)(from, payDays === null ? exports2.MSME_PLAIN_DAYS : Math.min(payDays, exports2.MSME_MAX_DAYS)) : null;
+    exports2.msmePayBy = msmePayBy;
+    var billDueOn = (billedOn, s) => s.payDays === null ? (0, exports2.msmePayBy)(billedOn, s.msme, null) : (0, attendance_1.addDays)(billedOn, s.payDays);
+    exports2.billDueOn = billDueOn;
+    function billWarning(b, today) {
+      if (b.payBy && (0, business_setup_1.dayGap)(today, b.payBy) <= 7)
+        return { kind: "msme", day: b.payBy, late: b.payBy < today };
+      const last = (0, attendance_1.addDays)(b.billedOn, exports2.ITC_PAY_DAYS);
+      if (b.gstClaimable && !b.reverseCharge && b.gstPaise > 0 && (0, business_setup_1.dayGap)(today, last) <= 30)
+        return { kind: "itc", day: last, late: last < today };
+      return null;
+    }
+    exports2.MAX_ROUND_PAISE = 1e3;
+    function computePurchase(items, o) {
+      const c = (0, gst_1.computeInvoice)(items, { intraState: o.intraState, registered: true });
+      const tax = c.cgstPaise + c.sgstPaise + c.igstPaise;
+      const exact = o.reverseCharge ? c.taxablePaise : c.taxablePaise + tax;
+      const totalPaise = o.typedTotalPaise ?? Math.round(exact / 100) * 100;
+      const roundOffPaise = totalPaise - exact;
+      return Math.abs(roundOffPaise) > exports2.MAX_ROUND_PAISE ? null : { ...c, roundOffPaise, totalPaise };
+    }
+    function computeReturn(items, lines, o) {
+      const out = [];
+      for (const l of lines) {
+        const i = items.find((x) => x.id === l.itemId);
+        if (!i || l.qty < 1 || i.returnedQty + l.qty > i.qty)
+          return null;
+        const share = (paise) => Math.round(paise * (i.returnedQty + l.qty) / i.qty) - Math.round(paise * i.returnedQty / i.qty);
+        out.push({ itemId: i.id, qty: l.qty, taxablePaise: share(i.taxablePaise), cgstPaise: share(i.cgstPaise), sgstPaise: share(i.sgstPaise), igstPaise: share(i.igstPaise) });
+      }
+      const sum = (f) => out.reduce((n, l) => n + f(l), 0);
+      const head = { taxablePaise: sum((l) => l.taxablePaise), cgstPaise: sum((l) => l.cgstPaise), sgstPaise: sum((l) => l.sgstPaise), igstPaise: sum((l) => l.igstPaise) };
+      const exact = head.taxablePaise + (o.reverseCharge ? 0 : head.cgstPaise + head.sgstPaise + head.igstPaise);
+      const all = items.every((i) => i.returnedQty + (lines.find((l) => l.itemId === i.id)?.qty ?? 0) === i.qty);
+      const totalPaise = all ? o.leftPaise : Math.min(o.leftPaise, Math.round(exact / 100) * 100);
+      return { lines: out, ...head, roundOffPaise: totalPaise - exact, totalPaise };
+    }
+    function shareMoney(bills, money) {
+      const paid = new Map(bills.map((b) => [b.id, 0]));
+      const give = (b, paise) => {
+        const n = Math.min(paise, b.owedPaise - paid.get(b.id));
+        paid.set(b.id, paid.get(b.id) + n);
+        return paise - n;
+      };
+      let pool = 0;
+      for (const m of money) {
+        const b = m.billId ? bills.find((x) => x.id === m.billId) : void 0;
+        pool += m.kind === "refund" ? -m.paise : b ? give(b, m.paise) : m.paise;
+      }
+      if (pool < 0)
+        return null;
+      for (const b of [...bills].sort((x, y) => x.billedOn.localeCompare(y.billedOn)))
+        pool = give(b, pool);
+      return { paid, advancePaise: pool };
+    }
+    var arrivedStatus = (items, before) => items.every((i) => i.receivedQty >= i.qty) ? "received" : items.some((i) => i.receivedQty > 0) ? "part" : before === "draft" ? "draft" : "sent";
+    exports2.arrivedStatus = arrivedStatus;
+    var reorderQty = (available, reorderLevel) => Math.max(1, reorderLevel * 2 - available);
+    exports2.reorderQty = reorderQty;
+    function orderText(o) {
+      return [`Hello ${o.supplier},`, "", `Please send us the following. Purchase order ${o.number}:`, "", ...o.items.map((i, n) => `${n + 1}. ${i.description}: ${i.qty} x ${i.rate}`), "", `Total with GST: ${o.total}`, ...o.expected ? [`Needed by: ${o.expected}`] : [], ...o.address ? [`Deliver to: ${o.address}`] : [], ...o.note ? ["", o.note] : [], "", "Please write the order number on your bill.", "", o.buyer].join("\n");
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11916,6 +12014,7 @@ var require_dist = __commonJS({
     __exportStar(require_video_protection(), exports2);
     __exportStar(require_direct_bills(), exports2);
     __exportStar(require_video_space(), exports2);
+    __exportStar(require_purchases(), exports2);
   }
 });
 
@@ -179410,6 +179509,12 @@ var require_expenses_controller = __commonJS({
         const income = q.basis === "invoiced" ? (await tx.invoice.findMany({ where: { workspaceId: { in: r.workspaces }, status: "issued", issuedAt: span }, select: { issuedAt: true, workspaceId: true, taxablePaise: true } })).map((i) => ({ at: i.issuedAt, workspaceId: i.workspaceId, paise: i.taxablePaise })) : (await tx.payment.findMany({ where: { workspaceId: { in: r.workspaces }, isVoided: false, receivedAt: span }, select: { receivedAt: true, workspaceId: true, amountPaise: true } })).map((p) => ({ at: p.receivedAt, workspaceId: p.workspaceId, paise: p.amountPaise }));
         income.push(...q.basis === "invoiced" ? (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: "issued", issuedAt: span }, select: { kind: true, issuedAt: true, workspaceId: true, taxablePaise: true } })).map((c) => ({ at: c.issuedAt, workspaceId: c.workspaceId, paise: c.kind === "debit" ? c.taxablePaise : -c.taxablePaise })) : (await tx.creditNote.findMany({ where: { workspaceId: { in: r.workspaces }, status: "issued", refundedAt: span }, select: { refundedAt: true, workspaceId: true, refundPaise: true } })).map((c) => ({ at: c.refundedAt, workspaceId: c.workspaceId, paise: -c.refundPaise })));
         const costs = await tx.expense.findMany({ where: { isVoided: false, spentAt: span, OR: [{ workspaceId: { in: r.workspaces } }, ...r.orgWide ? [{ workspaceId: null }] : []] }, include: { category: { select: { name: true } } } });
+        const bought = { workspaceId: { in: r.workspaces } }, days = { gte: q.from, lte: q.to };
+        const cost = (day, workspaceId, sign, claim, b) => costs.push({ spentAt: noon(day), workspaceId, amountPaise: sign * (b.taxablePaise + (claim ? 0 : b.cgstPaise + b.sgstPaise + b.igstPaise)), gstPaise: 0, category: { name: "Purchases" } });
+        for (const b of await tx.purchaseBill.findMany({ where: { ...bought, kind: "bill", status: "open", billedOn: days } }))
+          cost(b.billedOn, b.workspaceId, 1, b.gstClaimable, b);
+        for (const x of await tx.purchaseReturn.findMany({ where: { ...bought, returnedOn: days }, include: { bill: { select: { gstClaimable: true } } } }))
+          cost(x.returnedOn, x.workspaceId, -1, x.bill.gstClaimable, x);
         const net = (e) => e.amountPaise - e.gstPaise;
         const months = /* @__PURE__ */ new Map();
         const m = (d) => {
@@ -180013,6 +180118,981 @@ var require_direct_bills_controller = __commonJS({
       r.get("options", { perm: WORK }, () => c.options());
       r.get("customers", { perm: WORK }, (req) => c.customers((0, router_12.query)(req)));
       r.post("", { perm: WORK }, (req) => c.create(req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/orders/stock.js
+var require_stock = __commonJS({
+  "apps/api/dist/modules/orders/stock.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.changeStock = changeStock;
+    exports2.managersOf = managersOf;
+    var exceptions_12 = require_exceptions();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    async function changeStock(tx, c) {
+      const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
+      await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
+    VALUES (gen_random_uuid()::text, ${(0, context_1.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
+    ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
+      const rows = await tx.$queryRaw`UPDATE "StockLevel"
+    SET "onHand" = "onHand" + ${dOn}::int, "reserved" = "reserved" + ${dRes}::int, "updatedAt" = now()
+    WHERE "tenantId" = ${(0, context_1.tenantId)()} AND "packageId" = ${c.packageId} AND "locationId" = ${c.locationId}
+      AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
+    RETURNING "onHand", "reserved"`;
+      if (!rows.length) {
+        const p = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
+        const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
+        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
+      }
+      const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
+      const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
+      await tx.stockMove.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
+      if (dOn - dRes < 0)
+        await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
+      return after;
+    }
+    async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
+      const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
+      if (!p || !(0, shared_1.isLowStock)(after, p.reorderLevel))
+        return;
+      const today = /* @__PURE__ */ new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const marked = await tx.stockLevel.updateMany({ where: { packageId, locationId, OR: [{ lowAlertAt: null }, { lowAlertAt: { lt: today } }] }, data: { lowAlertAt: /* @__PURE__ */ new Date() } });
+      if (!marked.count)
+        return;
+      const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
+      await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_1.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
+    }
+    async function managersOf(tx, workspaceId, perm = "inventory.manage") {
+      const users = await tx.user.findMany({
+        where: { isActive: true },
+        take: 5e3,
+        select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
+      });
+      return users.filter((u) => {
+        const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
+        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })[perm];
+      }).map((u) => u.id);
+    }
+  }
+});
+
+// apps/api/dist/modules/purchases/purchase-core.js
+var require_purchase_core = __commonJS({
+  "apps/api/dist/modules/purchases/purchase-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.lockSupplier = exports2.lines = exports2.notAfterToday = exports2.today = exports2.money = exports2.MAX_PAISE = exports2.within = exports2.Line = exports2.Reason = exports2.Text = exports2.Day = exports2.Id = exports2.PAY = exports2.MANAGE = exports2.VIEW = void 0;
+    exports2.line = line;
+    exports2.supplierOf = supplierOf;
+    exports2.orderOf = orderOf;
+    exports2.billOf = billOf;
+    exports2.settle = settle;
+    exports2.advances = advances;
+    exports2.nextNumber = nextNumber;
+    exports2.checkProducts = checkProducts;
+    exports2.checkLocation = checkLocation;
+    exports2.arrive = arrive;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var exceptions_12 = require_exceptions();
+    var stock_1 = require_stock();
+    exports2.VIEW = "purchase.view", exports2.MANAGE = "purchase.manage", exports2.PAY = "purchase.pay";
+    exports2.Id = zod_1.z.string().uuid();
+    exports2.Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day").refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), "Choose a day");
+    var Text = (max) => zod_1.z.string().trim().max(max).nullable().default(null).transform((v) => v || null);
+    exports2.Text = Text;
+    exports2.Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) }).strict();
+    exports2.Line = zod_1.z.object({
+      packageId: exports2.Id.nullable().default(null),
+      description: zod_1.z.string().trim().min(1).max(300),
+      hsnSac: zod_1.z.string().trim().regex(/^\d{4,8}$/, "HSN or SAC is 4 to 8 digits").nullable().default(null),
+      qty: zod_1.z.number().int().min(1).max(1e5),
+      unitPaise: zod_1.z.number().int().min(0).max(1e9),
+      discountPaise: zod_1.z.number().int().min(0).default(0),
+      gstBp: zod_1.z.number().int().refine((n) => shared_1.GST_RATES_BP.includes(n), "Choose a GST rate")
+    }).strict();
+    var within = (i) => i.discountPaise <= i.qty * i.unitPaise;
+    exports2.within = within;
+    exports2.MAX_PAISE = 2e9;
+    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    exports2.money = money;
+    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+    exports2.today = today;
+    var notAfterToday = (day) => {
+      if (day > (0, exports2.today)())
+        throw new exceptions_12.BadRequestException({ code: "FUTURE_DATE", message: "The date cannot be in the future" });
+    };
+    exports2.notAfterToday = notAfterToday;
+    function line() {
+      const w = (0, context_1.auth)().workspaceId;
+      if (!w)
+        throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+      return w;
+    }
+    var lines = () => (0, context_1.auth)().workspaceId ? [(0, context_1.auth)().workspaceId] : (0, context_1.auth)().accessibleWorkspaceIds;
+    exports2.lines = lines;
+    var missing = (code, what) => new exceptions_12.NotFoundException({ code, message: `${what} not found` });
+    async function supplierOf(tx, id, usable = false) {
+      const s = exports2.Id.safeParse(id).success ? await tx.supplier.findUnique({ where: { id } }) : null;
+      if (!s)
+        throw missing("SUPPLIER_NOT_FOUND", "Supplier");
+      if (usable && s.isArchived)
+        throw new exceptions_12.BadRequestException({ code: "ARCHIVED", message: "This supplier is archived" });
+      return s;
+    }
+    async function orderOf(tx, id) {
+      const o = exports2.Id.safeParse(id).success ? await tx.purchaseOrder.findFirst({ where: { id, workspaceId: { in: (0, exports2.lines)() } }, include: { supplier: true, items: { orderBy: { position: "asc" } } } }) : null;
+      if (!o)
+        throw missing("ORDER_NOT_FOUND", "Purchase order");
+      return o;
+    }
+    async function billOf(tx, id) {
+      const b = exports2.Id.safeParse(id).success ? await tx.purchaseBill.findFirst({ where: { id, workspaceId: { in: (0, exports2.lines)() } }, include: { supplier: true, items: { orderBy: { position: "asc" } } } }) : null;
+      if (!b)
+        throw missing("BILL_NOT_FOUND", "Purchase bill");
+      return b;
+    }
+    var lockSupplier = (tx, supplierId) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier:${supplierId}`}))`;
+    exports2.lockSupplier = lockSupplier;
+    async function settle(tx, workspaceId, supplierId) {
+      const [bills, given] = await Promise.all([
+        tx.purchaseBill.findMany({ where: { workspaceId, supplierId, status: "open" }, orderBy: [{ billedOn: "asc" }, { createdAt: "asc" }], select: { id: true, billedOn: true, totalPaise: true, returnedPaise: true, paidPaise: true } }),
+        tx.supplierPayment.findMany({ where: { workspaceId, supplierId, isVoided: false }, orderBy: { createdAt: "asc" }, select: { billId: true, kind: true, amountPaise: true, tdsPaise: true } })
+      ]);
+      const r = (0, shared_1.shareMoney)(bills.map((b) => ({ id: b.id, billedOn: b.billedOn, owedPaise: b.totalPaise - b.returnedPaise })), given.map((g) => ({ billId: g.billId, kind: g.kind, paise: g.amountPaise + g.tdsPaise })));
+      if (!r)
+        throw new exceptions_12.BadRequestException({ code: "ADVANCE_USED", message: "The supplier paid this money back already. Remove that entry first." });
+      for (const b of bills)
+        if (r.paid.get(b.id) !== b.paidPaise)
+          await tx.purchaseBill.update({ where: { id: b.id }, data: { paidPaise: r.paid.get(b.id) } });
+      return r.advancePaise;
+    }
+    async function advances(tx, where) {
+      const [given, used] = await Promise.all([
+        tx.supplierPayment.groupBy({ by: ["supplierId", "kind"], where: { ...where, isVoided: false }, _sum: { amountPaise: true, tdsPaise: true } }),
+        tx.purchaseBill.groupBy({ by: ["supplierId"], where: { ...where, status: "open" }, _sum: { paidPaise: true } })
+      ]);
+      const out = /* @__PURE__ */ new Map();
+      const add = (id, n) => out.set(id, (out.get(id) ?? 0) + n);
+      for (const g of given)
+        add(g.supplierId, (g.kind === "refund" ? -1 : 1) * ((g._sum.amountPaise ?? 0) + (g._sum.tdsPaise ?? 0)));
+      for (const u of used)
+        add(u.supplierId, -(u._sum.paidPaise ?? 0));
+      return out;
+    }
+    async function nextNumber(tx, prefix) {
+      const fy = (0, shared_1.financialYear)(/* @__PURE__ */ new Date()), key = `${prefix}-BUY`;
+      const s = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix: key, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix: key, fy, next: 2 }, update: { next: { increment: 1 } } });
+      return `${prefix}/${fy}/${String(s.next - 1).padStart(4, "0")}`;
+    }
+    async function checkProducts(tx, workspaceId, ids) {
+      const want = [...new Set(ids.filter((x) => !!x))];
+      const found = want.length ? await tx.package.findMany({ where: { id: { in: want }, workspaceId }, select: { id: true, trackStock: true } }) : [];
+      if (found.length !== want.length)
+        throw new exceptions_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
+      return new Set(found.filter((p) => p.trackStock).map((p) => p.id));
+    }
+    async function checkLocation(tx, workspaceId, id) {
+      if (!(0, context_1.auth)().features.has("module.inventory"))
+        throw new exceptions_12.BadRequestException({ code: "NO_INVENTORY", message: "Inventory is not part of your plan" });
+      if (!await tx.stockLocation.findFirst({ where: { id, workspaceId, isArchived: false } }))
+        throw new exceptions_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
+    }
+    async function arrive(tx, o, arrived, locationId) {
+      if (!shared_1.ORDER_OPEN.includes(o.status))
+        throw new exceptions_12.BadRequestException({ code: "ORDER_CLOSED", message: "Nothing more can arrive on this order" });
+      if (locationId)
+        await checkLocation(tx, o.workspaceId, locationId);
+      const counted = await checkProducts(tx, o.workspaceId, o.items.map((i) => i.packageId));
+      for (const l of arrived) {
+        const i = o.items.find((x) => x.id === l.itemId);
+        if (!i)
+          throw new exceptions_12.BadRequestException({ code: "NOT_ON_ORDER", message: "That line is not on this order" });
+        if (i.receivedQty + l.qty > i.qty)
+          throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: `Only ${i.qty - i.receivedQty} of \u201C${i.description}\u201D are still to come` });
+        i.receivedQty += l.qty;
+        await tx.purchaseOrderItem.update({ where: { id: i.id }, data: { receivedQty: i.receivedQty } });
+        if (locationId && i.packageId && counted.has(i.packageId))
+          await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId, kind: "receive", onHand: l.qty, note: `Purchase order ${o.number}` });
+      }
+      await tx.purchaseOrder.update({ where: { id: o.id }, data: { status: (0, shared_1.arrivedStatus)(o.items, o.status) } });
+    }
+  }
+});
+
+// apps/api/dist/modules/purchases/suppliers.controller.js
+var require_suppliers_controller = __commonJS({
+  "apps/api/dist/modules/purchases/suppliers.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SuppliersRoutes = exports2.SuppliersController = exports2.Given = void 0;
+    exports2.recordGiven = recordGiven;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var purchase_core_1 = require_purchase_core();
+    var blank = (v) => typeof v === "string" && !v.trim() ? null : v;
+    var Supplier = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(160),
+      contactName: (0, purchase_core_1.Text)(120),
+      mobile: (0, purchase_core_1.Text)(20),
+      email: zod_1.z.preprocess(blank, zod_1.z.string().trim().toLowerCase().email().max(160).nullable()).default(null),
+      gstin: zod_1.z.preprocess(blank, zod_1.z.string().trim().toUpperCase().refine(shared_1.validGstin, "That GSTIN is not valid").nullable()).default(null),
+      stateCode: zod_1.z.preprocess(blank, zod_1.z.string().refine((s) => !!shared_1.GST_STATES[s], "Choose a state").nullable()).default(null),
+      address: (0, purchase_core_1.Text)(500),
+      payDays: zod_1.z.number().int().min(0).max(365).nullable().default(null),
+      msme: zod_1.z.enum(Object.keys(shared_1.MSME_KINDS)).default("no"),
+      udyam: zod_1.z.preprocess(blank, zod_1.z.string().trim().toUpperCase().regex(/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/, "A Udyam number looks like UDYAM-MH-01-0000001").nullable()).default(null),
+      upiId: zod_1.z.preprocess(blank, zod_1.z.string().trim().regex(/^[\w.-]{2,80}@[A-Za-z][\w.-]{1,40}$/, "That UPI ID is not valid").nullable()).default(null),
+      account: zod_1.z.preprocess(blank, zod_1.z.string().trim().regex(/^\d{6,20}$/, "An account number is 6 to 20 digits").nullable()).optional(),
+      // left out = unchanged
+      ifsc: zod_1.z.preprocess(blank, zod_1.z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "That IFSC is not valid").nullable()).default(null),
+      note: (0, purchase_core_1.Text)(1e3),
+      isArchived: zod_1.z.boolean().default(false)
+    }).strict();
+    exports2.Given = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1).max(purchase_core_1.MAX_PAISE), tdsPaise: zod_1.z.number().int().min(0).max(purchase_core_1.MAX_PAISE).default(0), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]), reference: (0, purchase_core_1.Text)(80), paidOn: purchase_core_1.Day.optional() }).strict();
+    var Payment = exports2.Given.extend({ billId: purchase_core_1.Id.nullable().default(null), kind: zod_1.z.enum(["paid", "refund"]).default("paid"), note: (0, purchase_core_1.Text)(300) }).strict().refine((p) => p.kind === "paid" || !p.tdsPaise && !p.billId, { message: "Money back has no bill and no TDS", path: ["kind"] });
+    var Opening = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1).max(purchase_core_1.MAX_PAISE), asOf: purchase_core_1.Day, dueOn: purchase_core_1.Day.nullable().default(null) }).strict();
+    var ListQ = zod_1.z.object({ q: zod_1.z.string().trim().max(80).default(""), archived: zod_1.z.enum(["0", "1"]).default("0") });
+    var SECRETS = ["upiId", "account", "ifsc"];
+    async function recordGiven(db, tx, s, workspaceId, p) {
+      const paidOn = p.paidOn ?? (0, purchase_core_1.today)();
+      (0, purchase_core_1.notAfterToday)(paidOn);
+      const row = await tx.supplierPayment.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId, supplierId: s.id, billId: p.billId ?? null, kind: p.kind ?? "paid", amountPaise: p.amountPaise, tdsPaise: p.tdsPaise, mode: p.mode, reference: p.reference, paidOn, note: p.note ?? null, createdById: (0, context_1.auth)().userId } });
+      const advancePaise = await (0, purchase_core_1.settle)(tx, workspaceId, s.id);
+      await db.audit(tx, { workspaceId, entity: "supplier_payment", entityId: row.id, action: `supplier_payment.${row.kind === "refund" ? "received_back" : "recorded"}`, newValue: { supplier: s.name, amountPaise: row.amountPaise, tdsPaise: row.tdsPaise, mode: row.mode, reference: row.reference } });
+      return { id: row.id, advancePaise };
+    }
+    var SuppliersController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      list(q) {
+        const f = (0, errors_12.parse)(ListQ, q);
+        return this.db.tenant(async (tx) => {
+          const has = { contains: f.q, mode: "insensitive" };
+          const rows = await tx.supplier.findMany({ where: { isArchived: f.archived === "1", ...f.q ? { OR: [{ name: has }, { contactName: has }, { gstin: { equals: f.q.toUpperCase() } }, { mobile: { contains: f.q } }] } : {} }, orderBy: { name: "asc" }, take: 500, select: { id: true, name: true, contactName: true, mobile: true, gstin: true, stateCode: true, payDays: true, msme: true, isArchived: true } });
+          const where = { workspaceId: { in: (0, purchase_core_1.lines)() } };
+          const [due, adv] = await Promise.all([tx.purchaseBill.groupBy({ by: ["supplierId"], where: { ...where, status: "open" }, _sum: { duePaise: true } }), (0, purchase_core_1.advances)(tx, where)]);
+          const owed = new Map(due.map((d) => [d.supplierId, d._sum.duePaise ?? 0]));
+          return rows.map((s) => ({ ...s, duePaise: owed.get(s.id) ?? 0, advancePaise: adv.get(s.id) ?? 0 }));
+        });
+      }
+      async taken(tx, gstin, except) {
+        const other = gstin ? await tx.supplier.findFirst({ where: { gstin, isArchived: false, ...except ? { id: { not: except } } : {} }, select: { name: true } }) : null;
+        if (other)
+          throw new exceptions_12.ConflictException({ code: "DUPLICATE", message: `${other.name} already has this GSTIN` });
+      }
+      data(input) {
+        const { account, mobile, gstin, ...rest } = input;
+        const phone = mobile ? (0, shared_1.normalizeMobile)(mobile) : mobile;
+        if (mobile && !phone)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+        return { ...rest, ...mobile !== void 0 ? { mobile: phone } : {}, ...gstin !== void 0 ? { gstin, ...gstin ? { stateCode: gstin.slice(0, 2) } : {} } : {}, ...account !== void 0 ? { accountEnc: account && (0, crypto_12.encrypt)(account), accountLast4: account && account.slice(-4) } : {} };
+      }
+      /** Changing where money goes is the classic way to steal it, so it takes the right to pay. */
+      mayBank(input) {
+        if (SECRETS.some((k) => k in input && input[k]) && !(0, context_1.auth)().permissions[purchase_core_1.PAY])
+          throw new exceptions_12.BadRequestException({ code: "CANNOT_SET_BANK", message: "Bank details can be changed only by someone who may pay suppliers" });
+      }
+      add(body) {
+        const input = (0, errors_12.parse)(Supplier, body);
+        this.mayBank(input);
+        return this.db.tenant(async (tx) => {
+          await this.taken(tx, input.gstin);
+          const s = await tx.supplier.create({ data: { ...this.data(input), tenantId: (0, context_1.tenantId)(), createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "supplier", entityId: s.id, action: "supplier.added", newValue: { name: s.name, gstin: s.gstin } });
+          return { id: s.id };
+        });
+      }
+      edit(id, body) {
+        const input = (0, errors_12.parsePatch)(Supplier.partial(), body);
+        return this.db.tenant(async (tx) => {
+          const old = await (0, purchase_core_1.supplierOf)(tx, id);
+          const same = { upiId: old.upiId, ifsc: old.ifsc };
+          const bank = SECRETS.filter((k) => input[k] !== void 0 && (k === "account" ? !!input.account || !!old.accountEnc : input[k] !== same[k]));
+          if (bank.length && !(0, context_1.auth)().permissions[purchase_core_1.PAY])
+            throw new exceptions_12.BadRequestException({ code: "CANNOT_SET_BANK", message: "Bank details can be changed only by someone who may pay suppliers" });
+          if (input.gstin && input.gstin !== old.gstin)
+            await this.taken(tx, input.gstin, id);
+          const s = await tx.supplier.update({ where: { id }, data: this.data(input) });
+          await this.db.audit(tx, { entity: "supplier", entityId: id, action: bank.length ? "supplier.bank_changed" : "supplier.changed", oldValue: { name: old.name, gstin: old.gstin, payDays: old.payDays, msme: old.msme, isArchived: old.isArchived, account: old.accountLast4, upiId: old.upiId }, newValue: { name: s.name, gstin: s.gstin, payDays: s.payDays, msme: s.msme, isArchived: s.isArchived, account: s.accountLast4, upiId: s.upiId } });
+          return { ok: true };
+        });
+      }
+      /** The supplier with everything bought, paid and still owed. */
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const { accountEnc, tenantId: _t, createdById: _c, ...s } = await (0, purchase_core_1.supplierOf)(tx, id);
+          const where = { workspaceId: { in: (0, purchase_core_1.lines)() }, supplierId: id }, perms = (0, context_1.auth)().permissions;
+          const [bills, orders, payments, adv] = await Promise.all([
+            tx.purchaseBill.findMany({ where, orderBy: [{ billedOn: "desc" }, { createdAt: "desc" }], take: 200, select: { id: true, kind: true, number: true, status: true, billedOn: true, dueOn: true, totalPaise: true, returnedPaise: true, duePaise: true } }),
+            tx.purchaseOrder.findMany({ where, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, number: true, status: true, orderedOn: true, totalPaise: true } }),
+            tx.supplierPayment.findMany({ where, orderBy: [{ paidOn: "desc" }, { createdAt: "desc" }], take: 200 }),
+            (0, purchase_core_1.advances)(tx, where)
+          ]);
+          const due = await tx.purchaseBill.aggregate({ where: { ...where, status: "open" }, _sum: { duePaise: true } });
+          const names = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(payments.map((p) => p.createdById))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+          const mayPay = !!perms[purchase_core_1.PAY];
+          return {
+            ...s,
+            ...mayPay ? {} : { upiId: null, ifsc: null, accountLast4: null },
+            hasAccount: mayPay && !!accountEnc,
+            canManage: !!perms[purchase_core_1.MANAGE],
+            canPay: mayPay,
+            duePaise: due._sum.duePaise ?? 0,
+            advancePaise: adv.get(id) ?? 0,
+            bills,
+            orders,
+            payments: payments.map((p) => ({ id: p.id, billId: p.billId, kind: p.kind, amountPaise: p.amountPaise, tdsPaise: p.tdsPaise, mode: p.mode, reference: p.reference, paidOn: p.paidOn, note: p.note, isVoided: p.isVoided, voidReason: p.voidReason, by: names.get(p.createdById) ?? null }))
+          };
+        });
+      }
+      account(id) {
+        return this.db.tenant(async (tx) => {
+          const s = await (0, purchase_core_1.supplierOf)(tx, id);
+          await this.db.audit(tx, { entity: "supplier", entityId: id, action: "supplier.account_seen", newValue: { name: s.name } });
+          return { account: s.accountEnc ? (0, crypto_12.decrypt)(s.accountEnc) : null };
+        });
+      }
+      /** What was owed before UBOS. Once per supplier and business line. */
+      opening(id, body) {
+        const input = (0, errors_12.parse)(Opening, body), workspaceId = (0, purchase_core_1.line)();
+        (0, purchase_core_1.notAfterToday)(input.asOf);
+        return this.db.tenant(async (tx) => {
+          await (0, purchase_core_1.lockSupplier)(tx, id);
+          const s = await (0, purchase_core_1.supplierOf)(tx, id, true);
+          if (await tx.purchaseBill.count({ where: { workspaceId, supplierId: id, kind: "opening", status: "open" } }))
+            throw new exceptions_12.ConflictException({ code: "HAS_OPENING", message: "The old balance is already entered. Cancel it to enter another." });
+          const b = await tx.purchaseBill.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId, supplierId: id, kind: "opening", number: "Old balance", fy: "", billedOn: input.asOf, dueOn: input.dueOn, totalPaise: input.amountPaise, createdById: (0, context_1.auth)().userId } });
+          await (0, purchase_core_1.settle)(tx, workspaceId, id);
+          await this.db.audit(tx, { workspaceId, entity: "purchase_bill", entityId: b.id, action: "purchase_bill.old_balance", newValue: { supplier: s.name, totalPaise: b.totalPaise } });
+          return { id: b.id };
+        });
+      }
+      pay(id, body) {
+        const input = (0, errors_12.parse)(Payment, body), workspaceId = (0, purchase_core_1.line)();
+        return this.db.tenant(async (tx) => {
+          await (0, purchase_core_1.lockSupplier)(tx, id);
+          const s = await (0, purchase_core_1.supplierOf)(tx, id);
+          if (input.billId) {
+            const b = await (0, purchase_core_1.billOf)(tx, input.billId);
+            if (b.supplierId !== id || b.workspaceId !== workspaceId || b.status !== "open")
+              throw new exceptions_12.BadRequestException({ code: "BILL_NOT_OPEN", message: "That bill cannot be paid" });
+            if (input.amountPaise + input.tdsPaise > b.duePaise)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: `Only ${(0, purchase_core_1.money)(b.duePaise)} is due on this bill` });
+          }
+          if (input.kind === "refund") {
+            const left = (await (0, purchase_core_1.advances)(tx, { workspaceId: { in: [workspaceId] }, supplierId: id })).get(id) ?? 0;
+            if (input.amountPaise > left)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: left ? `The supplier holds only ${(0, purchase_core_1.money)(left)} of yours` : "The supplier holds no money of yours" });
+          }
+          return recordGiven(this.db, tx, s, workspaceId, input);
+        });
+      }
+      voidPayment(id, body) {
+        const { reason } = (0, errors_12.parse)(purchase_core_1.Reason, body);
+        return this.db.tenant(async (tx) => {
+          const find = () => tx.supplierPayment.findFirst({ where: { id: purchase_core_1.Id.safeParse(id).success ? id : "", workspaceId: { in: (0, purchase_core_1.lines)() } }, include: { supplier: { select: { name: true } } } });
+          const first = await find();
+          if (!first)
+            throw new exceptions_12.NotFoundException({ code: "PAYMENT_NOT_FOUND", message: "Payment not found" });
+          await (0, purchase_core_1.lockSupplier)(tx, first.supplierId);
+          const p = await find();
+          if (p.isVoided)
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_VOIDED", message: "This entry is already removed" });
+          await tx.supplierPayment.update({ where: { id }, data: { isVoided: true, voidReason: reason } });
+          await (0, purchase_core_1.settle)(tx, p.workspaceId, p.supplierId);
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "supplier_payment", entityId: id, action: "supplier_payment.voided", oldValue: { supplier: p.supplier.name, amountPaise: p.amountPaise }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+      async owed(tx) {
+        const day = (0, purchase_core_1.today)(), now = /* @__PURE__ */ new Date();
+        const rows = await tx.purchaseBill.findMany({ where: { workspaceId: { in: (0, purchase_core_1.lines)() }, status: "open", duePaise: { gt: 0 } }, orderBy: [{ dueOn: { sort: "asc", nulls: "last" } }, { billedOn: "asc" }], take: 5e3, include: { supplier: { select: { name: true, msme: true } } } });
+        return rows.map((b) => ({
+          id: b.id,
+          number: b.number,
+          kind: b.kind,
+          supplierId: b.supplierId,
+          supplier: b.supplier.name,
+          billedOn: b.billedOn,
+          dueOn: b.dueOn,
+          totalPaise: b.totalPaise,
+          returnedPaise: b.returnedPaise,
+          paidPaise: b.paidPaise,
+          duePaise: b.duePaise,
+          late: b.dueOn ? Math.max(0, (0, shared_1.dayGap)(b.dueOn, day)) : 0,
+          bucket: (0, shared_1.ageBucket)(b.dueOn ? /* @__PURE__ */ new Date(`${b.dueOn}T12:00:00+05:30`) : null, now),
+          warning: (0, shared_1.billWarning)({ ...b, gstPaise: b.cgstPaise + b.sgstPaise + b.igstPaise }, day)
+        }));
+      }
+      /** Who is owed how much, and what to pay first. */
+      payables() {
+        return this.db.tenant(async (tx) => {
+          const rows = await this.owed(tx), day = (0, purchase_core_1.today)();
+          const ageing = Object.fromEntries(shared_1.AGE_BUCKETS.map((b) => [b, 0]));
+          const by = /* @__PURE__ */ new Map();
+          const sum = (f) => rows.filter(f).reduce((n, r) => n + r.duePaise, 0);
+          for (const r of rows) {
+            ageing[r.bucket] += r.duePaise;
+            const s = by.get(r.supplierId) ?? { supplierId: r.supplierId, name: r.supplier, duePaise: 0, latePaise: 0, bills: 0, nextDue: null, advancePaise: 0 };
+            s.duePaise += r.duePaise;
+            s.bills++;
+            if (r.late)
+              s.latePaise += r.duePaise;
+            if (r.dueOn && (!s.nextDue || r.dueOn < s.nextDue))
+              s.nextDue = r.dueOn;
+            by.set(r.supplierId, s);
+          }
+          const adv = [...await (0, purchase_core_1.advances)(tx, { workspaceId: { in: (0, purchase_core_1.lines)() } })].filter(([, n]) => n > 0);
+          const names = new Map((await tx.supplier.findMany({ where: { id: { in: adv.map(([id]) => id) } }, select: { id: true, name: true } })).map((s) => [s.id, s.name]));
+          for (const [id, n] of adv)
+            by.set(id, { ...by.get(id) ?? { supplierId: id, name: names.get(id) ?? "", duePaise: 0, latePaise: 0, bills: 0, nextDue: null }, advancePaise: n });
+          return { rows, ageing, totalPaise: sum(() => true), latePaise: sum((r) => r.late > 0), weekPaise: sum((r) => !!r.dueOn && !r.late && (0, shared_1.dayGap)(day, r.dueOn) <= 7), advancePaise: adv.reduce((n, [, x]) => n + x, 0), suppliers: [...by.values()].sort((a, b) => b.duePaise - a.duePaise || a.name.localeCompare(b.name)), canPay: !!(0, context_1.auth)().permissions[purchase_core_1.PAY], canManage: !!(0, context_1.auth)().permissions[purchase_core_1.MANAGE] };
+        });
+      }
+      payablesCsv() {
+        return this.db.tenant(async (tx) => "\uFEFF" + (0, shared_1.toCsv)([
+          ["Supplier", "Bill", "Bill date", "Due date", "Days late", "Total", "Sent back", "Paid", "Due", "Small supplier: pay by"],
+          ...(await this.owed(tx)).map((r) => [r.supplier, r.number, r.billedOn, r.dueOn, r.late, r.totalPaise / 100, r.returnedPaise / 100, r.paidPaise / 100, r.duePaise / 100, r.warning?.kind === "msme" ? r.warning.day : null])
+        ]));
+      }
+    };
+    exports2.SuppliersController = SuppliersController;
+    var csv = (name) => ({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" });
+    exports2.SuppliersRoutes = (0, router_12.controller)({ prefix: "api/v1/purchases", feature: "svc.purchases", create: (get) => new SuppliersController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("payables", { perm: purchase_core_1.VIEW }, () => c.payables());
+      r.get("payables.csv", { perm: purchase_core_1.VIEW, headers: csv("to-pay.csv") }, () => c.payablesCsv());
+      r.get("suppliers", { perm: purchase_core_1.VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.post("suppliers", { perm: purchase_core_1.MANAGE }, (req) => c.add(req.body));
+      r.get("suppliers/:id", { perm: purchase_core_1.VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.patch("suppliers/:id", { perm: purchase_core_1.MANAGE }, (req) => c.edit((0, router_12.param)(req, "id"), req.body));
+      r.get("suppliers/:id/account", { perm: purchase_core_1.PAY }, (req) => c.account((0, router_12.param)(req, "id")));
+      r.post("suppliers/:id/opening", { perm: purchase_core_1.MANAGE }, (req) => c.opening((0, router_12.param)(req, "id"), req.body));
+      r.post("suppliers/:id/payments", { perm: purchase_core_1.PAY }, (req) => c.pay((0, router_12.param)(req, "id"), req.body));
+      r.post("payments/:id/void", { perm: purchase_core_1.PAY, status: 200 }, (req) => c.voidPayment((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/purchases/purchase-orders.controller.js
+var require_purchase_orders_controller = __commonJS({
+  "apps/api/dist/modules/purchases/purchase-orders.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PurchaseOrdersRoutes = exports2.PurchaseOrdersController = exports2.inOwnState = void 0;
+    exports2.buyer = buyer;
+    exports2.gstAllowed = gstAllowed;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var purchase_core_1 = require_purchase_core();
+    var Order = zod_1.z.object({ supplierId: purchase_core_1.Id, orderedOn: purchase_core_1.Day.optional(), expectedOn: purchase_core_1.Day.nullable().default(null), items: zod_1.z.array(purchase_core_1.Line.refine(purchase_core_1.within, "A discount cannot be more than the amount")).min(1).max(100), note: (0, purchase_core_1.Text)(1e3) }).strict();
+    var ListQ = zod_1.z.object({ view: zod_1.z.enum(["open", "all"]).default("open"), q: zod_1.z.string().trim().max(80).default("") });
+    var Arrived = zod_1.z.object({ locationId: purchase_core_1.Id.nullable().default(null), lines: zod_1.z.array(zod_1.z.object({ itemId: purchase_core_1.Id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, "A line is there twice") }).strict();
+    async function buyer(tx, workspaceId) {
+      const p = await tx.billingProfile.findUnique({ where: { workspaceId } });
+      return { stateCode: p?.stateCode ?? null, registered: !!p?.gstin, profile: p };
+    }
+    var inOwnState = (own, supplier) => !own || !supplier.stateCode || own === supplier.stateCode;
+    exports2.inOwnState = inOwnState;
+    function gstAllowed(supplier, items, reverseCharge = false) {
+      if (!supplier.gstin && !reverseCharge && items.some((i) => i.gstBp))
+        throw new exceptions_12.BadRequestException({ code: "NO_GSTIN", message: "This supplier has no GSTIN, so they cannot charge GST. Set GST to 0% or add their GSTIN." });
+    }
+    var PurchaseOrdersController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      /** What the order and bill forms need: products with the price last paid, what is running low, stock locations. */
+      options() {
+        const ws = (0, purchase_core_1.line)(), stock = (0, context_1.auth)().features.has("module.inventory");
+        return this.db.tenant(async (tx) => {
+          const [own, products, last, locations, levels] = await Promise.all([
+            buyer(tx, ws),
+            tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, code: true, gstRate: true, trackStock: true, reorderLevel: true } }),
+            tx.$queryRaw`SELECT DISTINCT ON (i."packageId") i."packageId", i."unitPaise" FROM "PurchaseBillItem" i JOIN "PurchaseBill" b ON b.id = i."billId" WHERE b."workspaceId" = ${ws} AND b.status = 'open' AND i."packageId" IS NOT NULL ORDER BY i."packageId", b."billedOn" DESC, b."createdAt" DESC`,
+            stock ? tx.stockLocation.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
+            stock ? tx.stockLevel.groupBy({ by: ["packageId"], where: { workspaceId: ws }, _sum: { onHand: true, reserved: true } }) : []
+          ]);
+          const paid = new Map(last.map((l) => [l.packageId, l.unitPaise])), have = new Map(levels.map((l) => [l.packageId, { onHand: l._sum.onHand ?? 0, reserved: l._sum.reserved ?? 0 }]));
+          return {
+            states: shared_1.GST_STATES,
+            rates: shared_1.GST_RATES_BP,
+            own: { stateCode: own.stateCode, registered: own.registered },
+            locations,
+            canPay: !!(0, context_1.auth)().permissions[purchase_core_1.PAY],
+            products: products.map((p) => {
+              const s = have.get(p.id) ?? { onHand: 0, reserved: 0 };
+              return { id: p.id, name: p.name, code: p.code, unitPaise: paid.get(p.id) ?? null, gstBp: Math.round(Number(p.gstRate) * 100), counted: stock && p.trackStock, lowQty: stock && p.trackStock && (0, shared_1.isLowStock)(s, p.reorderLevel) ? (0, shared_1.reorderQty)((0, shared_1.availableQty)(s), p.reorderLevel) : 0 };
+            })
+          };
+        });
+      }
+      list(q) {
+        const f = (0, errors_12.parse)(ListQ, q);
+        return this.db.tenant(async (tx) => {
+          const has = { contains: f.q, mode: "insensitive" };
+          const rows = await tx.purchaseOrder.findMany({ where: { workspaceId: { in: (0, purchase_core_1.lines)() }, ...f.view === "open" ? { status: { in: shared_1.ORDER_OPEN } } : {}, ...f.q ? { OR: [{ number: has }, { supplier: { name: has } }] } : {} }, orderBy: { createdAt: "desc" }, take: 300, include: { supplier: { select: { name: true } }, items: { select: { qty: true, receivedQty: true } } } });
+          return rows.map((o) => ({ id: o.id, number: o.number, status: o.status, supplier: o.supplier.name, orderedOn: o.orderedOn, expectedOn: o.expectedOn, late: !!o.expectedOn && o.expectedOn < (0, purchase_core_1.today)() && shared_1.ORDER_OPEN.includes(o.status), totalPaise: o.totalPaise, qty: o.items.reduce((n, i) => n + i.qty, 0), arrived: o.items.reduce((n, i) => n + i.receivedQty, 0) }));
+        });
+      }
+      async sums(tx, ws, input) {
+        const s = await (0, purchase_core_1.supplierOf)(tx, input.supplierId, true);
+        if (input.expectedOn && input.expectedOn < (input.orderedOn ?? (0, purchase_core_1.today)()))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_RANGE", message: "The goods cannot be expected before they are ordered" });
+        gstAllowed(s, input.items);
+        await (0, purchase_core_1.checkProducts)(tx, ws, input.items.map((i) => i.packageId));
+        const { lines: _l, ...head } = (0, shared_1.computePurchase)(input.items, { intraState: (0, exports2.inOwnState)((await buyer(tx, ws)).stateCode, s) });
+        return { s, head: { ...head, supplierId: s.id, orderedOn: input.orderedOn ?? (0, purchase_core_1.today)(), expectedOn: input.expectedOn, note: input.note }, items: input.items.map((i, position) => ({ ...i, tenantId: (0, context_1.tenantId)(), position })) };
+      }
+      add(body) {
+        const input = (0, errors_12.parse)(Order, body), workspaceId = (0, purchase_core_1.line)();
+        return this.db.tenant(async (tx) => {
+          const { s, head, items } = await this.sums(tx, workspaceId, input);
+          const o = await tx.purchaseOrder.create({ data: { ...head, tenantId: (0, context_1.tenantId)(), workspaceId, number: await (0, purchase_core_1.nextNumber)(tx, "PO"), createdById: (0, context_1.auth)().userId, items: { create: items } } });
+          await this.db.audit(tx, { workspaceId, entity: "purchase_order", entityId: o.id, action: "purchase_order.made", newValue: { number: o.number, supplier: s.name, totalPaise: o.totalPaise } });
+          return { id: o.id, number: o.number };
+        });
+      }
+      /** An order can be changed until it is sent. */
+      edit(id, body) {
+        const input = (0, errors_12.parse)(Order, body);
+        return this.db.tenant(async (tx) => {
+          const old = await (0, purchase_core_1.orderOf)(tx, id);
+          await (0, purchase_core_1.lockSupplier)(tx, old.supplierId);
+          if ((await (0, purchase_core_1.orderOf)(tx, id)).status !== "draft")
+            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "This order was already sent. Cancel it and make a new one." });
+          const { head, items } = await this.sums(tx, old.workspaceId, input);
+          await tx.purchaseOrderItem.deleteMany({ where: { orderId: id } });
+          const o = await tx.purchaseOrder.update({ where: { id }, data: { ...head, items: { create: items } } });
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "purchase_order", entityId: id, action: "purchase_order.changed", oldValue: { totalPaise: old.totalPaise }, newValue: { totalPaise: o.totalPaise } });
+          return { id };
+        });
+      }
+      async sheet(tx, id) {
+        const { tenantId: _t, supplier: s, ...o } = await (0, purchase_core_1.orderOf)(tx, id);
+        const { profile: p } = await buyer(tx, o.workspaceId);
+        const from = { legalName: p?.legalName ?? (0, context_1.ctx)().tenant.name, gstin: p?.gstin ?? null, address: p?.address ?? null, stateCode: p?.stateCode ?? null, phone: p?.phone ?? null, email: p?.email ?? null };
+        const text = (0, shared_1.orderText)({ number: o.number, buyer: from.legalName, supplier: s.contactName ?? s.name, expected: o.expectedOn, address: from.address, note: o.note, total: (0, purchase_core_1.money)(o.totalPaise), items: o.items.map((i) => ({ description: i.description, qty: i.qty, rate: (0, purchase_core_1.money)(i.unitPaise) })) });
+        return { o, s, from, text };
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const { o, s, from, text } = await this.sheet(tx, id);
+          const bills = await tx.purchaseBill.findMany({ where: { orderId: id }, orderBy: { createdAt: "asc" }, select: { id: true, number: true, status: true, billedOn: true, totalPaise: true, duePaise: true } });
+          return { ...o, buyer: from, text, words: (0, shared_1.amountInWords)(o.totalPaise), supplier: { id: s.id, name: s.name, contactName: s.contactName, mobile: s.mobile, email: s.email, gstin: s.gstin, address: s.address, stateCode: s.stateCode }, bills, canManage: !!(0, context_1.auth)().permissions[purchase_core_1.MANAGE], canStock: (0, context_1.auth)().features.has("module.inventory") };
+        });
+      }
+      async markSent(tx, id, how) {
+        const o = await (0, purchase_core_1.orderOf)(tx, id);
+        if (!shared_1.ORDER_OPEN.includes(o.status))
+          throw new exceptions_12.BadRequestException({ code: "ORDER_CLOSED", message: "This order is closed" });
+        await tx.purchaseOrder.updateMany({ where: { id, status: "draft" }, data: { status: "sent" } });
+        await tx.purchaseOrder.update({ where: { id }, data: { sentAt: /* @__PURE__ */ new Date() } });
+        await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "purchase_order", entityId: id, action: "purchase_order.sent", newValue: { number: o.number, how } });
+      }
+      sent(id) {
+        return this.db.tenant(async (tx) => {
+          await this.markSent(tx, id, "by hand");
+          return { ok: true };
+        });
+      }
+      async email(id) {
+        (0, rate_limit_1.rateLimit)(`po-mail:${(0, context_1.tenantId)()}`, 30);
+        const { o, s, from, text } = await this.db.tenant((tx) => this.sheet(tx, id));
+        if (!s.email)
+          throw new exceptions_12.BadRequestException({ code: "NO_ADDRESS", message: `${s.name} has no email address` });
+        if (!shared_1.ORDER_OPEN.includes(o.status))
+          throw new exceptions_12.BadRequestException({ code: "ORDER_CLOSED", message: "This order is closed" });
+        await this.mailer.send(s.email, `Purchase order ${o.number} from ${from.legalName}`, text, void 0, { fromName: from.legalName });
+        await this.db.tenant((tx) => this.markSent(tx, id, "email"));
+        return { ok: true, to: s.email };
+      }
+      received(id, body) {
+        const input = (0, errors_12.parse)(Arrived, body);
+        return this.db.tenant(async (tx) => {
+          const first = await (0, purchase_core_1.orderOf)(tx, id);
+          await (0, purchase_core_1.lockSupplier)(tx, first.supplierId);
+          const o = await (0, purchase_core_1.orderOf)(tx, id);
+          await (0, purchase_core_1.arrive)(tx, o, input.lines, input.locationId);
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "purchase_order", entityId: id, action: "purchase_order.arrived", newValue: { number: o.number, pieces: input.lines.reduce((n, l) => n + l.qty, 0), stocked: !!input.locationId } });
+          return { ok: true };
+        });
+      }
+      /** The rest will not come: close it. Nothing came at all: cancel it. */
+      stop(id, body) {
+        const { reason } = (0, errors_12.parse)(purchase_core_1.Reason, body);
+        return this.db.tenant(async (tx) => {
+          const first = await (0, purchase_core_1.orderOf)(tx, id);
+          await (0, purchase_core_1.lockSupplier)(tx, first.supplierId);
+          const o = await (0, purchase_core_1.orderOf)(tx, id);
+          if (!shared_1.ORDER_OPEN.includes(o.status))
+            throw new exceptions_12.BadRequestException({ code: "ORDER_CLOSED", message: "This order is closed" });
+          const status = o.items.some((i) => i.receivedQty || i.billedQty) ? "closed" : "cancelled";
+          await tx.purchaseOrder.update({ where: { id }, data: { status, closeReason: reason } });
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "purchase_order", entityId: id, action: `purchase_order.${status}`, newValue: { number: o.number, reason } });
+          return { status };
+        });
+      }
+      /** For whoever works in the store: what is on its way, without prices. */
+      incoming() {
+        return this.db.tenant(async (tx) => (await tx.purchaseOrder.findMany({ where: { workspaceId: { in: (0, purchase_core_1.lines)() }, status: { in: ["sent", "part"] } }, orderBy: [{ expectedOn: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], take: 200, select: { id: true, number: true, expectedOn: true, supplier: { select: { name: true } }, items: { orderBy: { position: "asc" }, select: { id: true, description: true, qty: true, receivedQty: true } } } })).map((o) => ({ ...o, supplier: o.supplier.name })));
+      }
+    };
+    exports2.PurchaseOrdersController = PurchaseOrdersController;
+    exports2.PurchaseOrdersRoutes = (0, router_12.controller)({ prefix: "api/v1/purchases", feature: "svc.purchases", create: (get) => new PurchaseOrdersController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("options", { perm: purchase_core_1.MANAGE }, () => c.options());
+      r.get("orders", { perm: purchase_core_1.VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.post("orders", { perm: purchase_core_1.MANAGE }, (req) => c.add(req.body));
+      r.get("orders/:id", { perm: purchase_core_1.VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.put("orders/:id", { perm: purchase_core_1.MANAGE }, (req) => c.edit((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/sent", { perm: purchase_core_1.MANAGE, status: 200 }, (req) => c.sent((0, router_12.param)(req, "id")));
+      r.post("orders/:id/email", { perm: purchase_core_1.MANAGE, status: 200 }, (req) => c.email((0, router_12.param)(req, "id")));
+      r.post("orders/:id/received", { perm: purchase_core_1.MANAGE, status: 200 }, (req) => c.received((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/stop", { perm: purchase_core_1.MANAGE, status: 200 }, (req) => c.stop((0, router_12.param)(req, "id"), req.body));
+      r.get("incoming", { perm: "inventory.manage" }, () => c.incoming());
+      r.post("incoming/:id", { perm: "inventory.manage", status: 200 }, (req) => c.received((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/common/read-body.js
+var require_read_body = __commonJS({
+  "apps/api/dist/common/read-body.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.readBody = readBody;
+    var exceptions_12 = require_exceptions();
+    function readBody(req, max) {
+      return new Promise((resolve, reject) => {
+        const parts = [];
+        let size = 0;
+        req.on("data", (c) => {
+          size += c.length;
+          if (size <= max)
+            parts.push(c);
+          else
+            parts.length = 0;
+        });
+        req.on("end", () => size > max ? reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: `Choose a file under ${Math.round(max / 1024 / 1024)} MB` })) : resolve(Buffer.concat(parts)));
+        req.on("error", reject);
+      });
+    }
+  }
+});
+
+// apps/api/dist/modules/business/papers.js
+var require_papers = __commonJS({
+  "apps/api/dist/modules/business/papers.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.storePaper = storePaper;
+    exports2.sendPaper = sendPaper;
+    var node_crypto_1 = require("node:crypto");
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var context_1 = require_context();
+    var rate_limit_1 = require_rate_limit();
+    var read_body_1 = require_read_body();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var streamable_1 = require_streamable();
+    async function storePaper(req, fileName) {
+      (0, rate_limit_1.rateLimit)(`business-doc:${(0, context_1.tenantId)()}`, 30);
+      const data = await (0, read_body_1.readBody)(req, shared_1.EVIDENCE_MAX_BYTES);
+      if (!data.length)
+        throw new exceptions_12.BadRequestException({ code: "EMPTY_FILE", message: "The file is empty" });
+      const ext = (0, shared_1.evidenceType)(fileName, data.subarray(0, 512));
+      if (!ext)
+        throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, PNG, JPG, Word, Excel, CSV or text file (its contents must match its type)" });
+      const fileKey = `${(0, context_1.tenantId)()}/business/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+      await storage_1.storage.put(fileKey, data);
+      return { fileKey, fileName: `${(0, shared_1.safeFileName)(fileName).replace(/\.[A-Za-z0-9]{2,5}$/, "")}.${ext}`, mimeType: shared_1.EVIDENCE_TYPES[ext].mime, sizeBytes: data.length, sha256: (0, node_crypto_1.createHash)("sha256").update(data).digest("hex") };
+    }
+    async function sendPaper(res, f) {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      return new streamable_1.StreamableFile(await storage_1.storage.get(f.fileKey), { type: f.mimeType, disposition: `attachment; filename="${(0, shared_1.safeFileName)(f.fileName)}"` });
+    }
+  }
+});
+
+// apps/api/dist/modules/purchases/purchase-bills.controller.js
+var require_purchase_bills_controller = __commonJS({
+  "apps/api/dist/modules/purchases/purchase-bills.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PurchaseBillsRoutes = exports2.PurchaseBillsController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var papers_1 = require_papers();
+    var stock_1 = require_stock();
+    var purchase_core_1 = require_purchase_core();
+    var purchase_orders_controller_1 = require_purchase_orders_controller();
+    var suppliers_controller_1 = require_suppliers_controller();
+    var Bill = zod_1.z.object({
+      supplierId: purchase_core_1.Id,
+      orderId: purchase_core_1.Id.nullable().default(null),
+      number: zod_1.z.string().trim().min(1).max(40),
+      billedOn: purchase_core_1.Day,
+      dueOn: purchase_core_1.Day.nullable().optional(),
+      // left out = from the agreed days
+      items: zod_1.z.array(purchase_core_1.Line.extend({ orderItemId: purchase_core_1.Id.nullable().default(null) }).strict().refine(purchase_core_1.within, "A discount cannot be more than the amount")).min(1).max(100),
+      reverseCharge: zod_1.z.boolean().default(false),
+      gstClaimable: zod_1.z.boolean().default(true),
+      totalPaise: zod_1.z.number().int().min(1).max(purchase_core_1.MAX_PAISE).nullable().default(null),
+      locationId: purchase_core_1.Id.nullable().default(null),
+      arrived: zod_1.z.boolean().default(false),
+      // the goods of the order came with this bill
+      note: (0, purchase_core_1.Text)(1e3),
+      pay: suppliers_controller_1.Given.nullable().default(null)
+    }).strict();
+    var Back = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300), returnedOn: purchase_core_1.Day.optional(), lines: zod_1.z.array(zod_1.z.object({ itemId: purchase_core_1.Id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, "A line is there twice") }).strict();
+    var ListQ = zod_1.z.object({ view: zod_1.z.enum(["all", "unpaid", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).default("") });
+    var Range = zod_1.z.object({ from: purchase_core_1.Day, to: purchase_core_1.Day }).refine((r) => r.from <= r.to, "The start date is after the end date");
+    var PurchaseBillsController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      list(q) {
+        const f = (0, errors_12.parse)(ListQ, q);
+        return this.db.tenant(async (tx) => {
+          const has = { contains: f.q, mode: "insensitive" };
+          const rows = await tx.purchaseBill.findMany({ where: { workspaceId: { in: (0, purchase_core_1.lines)() }, ...f.view === "unpaid" ? { status: "open", duePaise: { gt: 0 } } : f.view === "cancelled" ? { status: "cancelled" } : { status: "open" }, ...f.q ? { OR: [{ number: has }, { supplier: { name: has } }] } : {} }, orderBy: [{ billedOn: "desc" }, { createdAt: "desc" }], take: 300, include: { supplier: { select: { name: true } } } });
+          return rows.map((b) => ({ id: b.id, kind: b.kind, number: b.number, status: b.status, supplier: b.supplier.name, billedOn: b.billedOn, dueOn: b.dueOn, late: b.duePaise > 0 && !!b.dueOn && b.dueOn < (0, purchase_core_1.today)(), totalPaise: b.totalPaise, duePaise: b.duePaise, hasFile: !!b.fileKey }));
+        });
+      }
+      add(body) {
+        const input = (0, errors_12.parse)(Bill, body), workspaceId = (0, purchase_core_1.line)();
+        if (input.pay && !(0, context_1.auth)().permissions[purchase_core_1.PAY])
+          throw new exceptions_12.BadRequestException({ code: "CANNOT_PAY", message: "You can enter the bill; someone who may pay suppliers has to record the payment" });
+        (0, purchase_core_1.notAfterToday)(input.billedOn);
+        if (input.dueOn && input.dueOn < input.billedOn)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_RANGE", message: "A bill cannot be due before its own date" });
+        const fy = (0, shared_1.financialYear)(/* @__PURE__ */ new Date(`${input.billedOn}T12:00:00+05:30`));
+        return this.db.tenant(async (tx) => {
+          await (0, purchase_core_1.lockSupplier)(tx, input.supplierId);
+          const s = await (0, purchase_core_1.supplierOf)(tx, input.supplierId, true), own = await (0, purchase_orders_controller_1.buyer)(tx, workspaceId);
+          (0, purchase_orders_controller_1.gstAllowed)(s, input.items, input.reverseCharge);
+          const twin = await tx.purchaseBill.findFirst({ where: { supplierId: s.id, fy, kind: "bill", status: "open", number: { equals: input.number, mode: "insensitive" } }, select: { billedOn: true } });
+          if (twin)
+            throw new exceptions_12.ConflictException({ code: "DUPLICATE_BILL", message: `Bill ${input.number} of ${s.name} is already entered (${twin.billedOn})` });
+          const sums = (0, shared_1.computePurchase)(input.items, { intraState: (0, purchase_orders_controller_1.inOwnState)(own.stateCode, s), reverseCharge: input.reverseCharge, typedTotalPaise: input.totalPaise });
+          if (!sums)
+            throw new exceptions_12.BadRequestException({ code: "TOTAL_MISMATCH", message: `The total differs from the items by more than ${(0, purchase_core_1.money)(shared_1.MAX_ROUND_PAISE)}. Check quantities, rates and GST.` });
+          if (sums.totalPaise <= 0 || sums.totalPaise > purchase_core_1.MAX_PAISE)
+            throw new exceptions_12.BadRequestException({ code: "ZERO_TOTAL", message: "Check the amounts of this bill" });
+          const counted = await (0, purchase_core_1.checkProducts)(tx, workspaceId, input.items.map((i) => i.packageId));
+          if (input.locationId)
+            await (0, purchase_core_1.checkLocation)(tx, workspaceId, input.locationId);
+          const order = input.orderId ? await (0, purchase_core_1.orderOf)(tx, input.orderId) : null;
+          if (order && (order.supplierId !== s.id || order.workspaceId !== workspaceId || order.status === "cancelled"))
+            throw new exceptions_12.BadRequestException({ code: "WRONG_ORDER", message: "That order is not from this supplier, or it is cancelled" });
+          const came = /* @__PURE__ */ new Map();
+          for (const i of input.items) {
+            if (!i.orderItemId)
+              continue;
+            const o = order?.items.find((x) => x.id === i.orderItemId);
+            if (!o || came.has(o.id) || o.packageId && o.packageId !== i.packageId)
+              throw new exceptions_12.BadRequestException({ code: "NOT_ON_ORDER", message: "A line does not match the order" });
+            came.set(o.id, Math.max(0, Math.min(i.qty, o.qty - o.receivedQty)));
+            await tx.purchaseOrderItem.update({ where: { id: o.id }, data: { billedQty: { increment: i.qty } } });
+          }
+          const arriving = (input.locationId || input.arrived) && order && ["draft", "sent", "part"].includes(order.status) ? [...came].filter(([, qty]) => qty > 0) : [];
+          const { lines: calc, ...head } = sums;
+          const b = await tx.purchaseBill.create({
+            data: {
+              ...head,
+              tenantId: (0, context_1.tenantId)(),
+              workspaceId,
+              supplierId: s.id,
+              orderId: order?.id ?? null,
+              number: input.number,
+              fy,
+              billedOn: input.billedOn,
+              dueOn: input.dueOn === void 0 ? (0, shared_1.billDueOn)(input.billedOn, s) : input.dueOn,
+              payBy: (0, shared_1.msmePayBy)(input.billedOn, s.msme, s.payDays),
+              supplierGstin: s.gstin,
+              reverseCharge: input.reverseCharge,
+              gstClaimable: input.gstClaimable && own.registered,
+              locationId: input.locationId,
+              note: input.note,
+              createdById: (0, context_1.auth)().userId,
+              items: { create: input.items.map((i, position) => ({ ...i, ...calc[position], tenantId: (0, context_1.tenantId)(), position, arrivedQty: arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0, stockedQty: !input.locationId || !i.packageId || !counted.has(i.packageId) ? 0 : i.orderItemId ? arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0 : i.qty })) }
+            },
+            include: { items: true }
+          });
+          if (arriving.length)
+            await (0, purchase_core_1.arrive)(tx, order, arriving.map(([itemId, qty]) => ({ itemId, qty })), input.locationId);
+          for (const i of b.items)
+            if (i.stockedQty && !i.orderItemId)
+              await (0, stock_1.changeStock)(tx, { workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "receive", onHand: i.stockedQty, note: `Purchase bill ${b.number}, ${s.name}`.slice(0, 200) });
+          await this.db.audit(tx, { workspaceId, entity: "purchase_bill", entityId: b.id, action: "purchase_bill.entered", newValue: { number: b.number, supplier: s.name, totalPaise: b.totalPaise, gstPaise: b.cgstPaise + b.sgstPaise + b.igstPaise } });
+          if (input.pay) {
+            if (input.pay.amountPaise + input.pay.tdsPaise > b.totalPaise)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: "That is more than the bill" });
+            await (0, suppliers_controller_1.recordGiven)(this.db, tx, s, workspaceId, { ...input.pay, billId: b.id });
+          } else
+            await (0, purchase_core_1.settle)(tx, workspaceId, s.id);
+          return { id: b.id };
+        }).catch((e) => {
+          if (e.code === "P2002")
+            throw new exceptions_12.ConflictException({ code: "DUPLICATE_BILL", message: "This bill is already entered" });
+          throw e;
+        });
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const { tenantId: _t, supplier: s, fileKey, createdById, ...b } = await (0, purchase_core_1.billOf)(tx, id);
+          const [returns, payments, order, location, by] = await Promise.all([
+            tx.purchaseReturn.findMany({ where: { billId: id }, orderBy: { createdAt: "asc" }, select: { id: true, number: true, returnedOn: true, reason: true, totalPaise: true, lines: true } }),
+            tx.supplierPayment.findMany({ where: { billId: id, isVoided: false }, orderBy: { createdAt: "asc" }, select: { id: true, amountPaise: true, tdsPaise: true, mode: true, reference: true, paidOn: true } }),
+            b.orderId ? tx.purchaseOrder.findUnique({ where: { id: b.orderId }, select: { id: true, number: true } }) : null,
+            b.locationId ? tx.stockLocation.findUnique({ where: { id: b.locationId }, select: { name: true } }) : null,
+            tx.user.findUnique({ where: { id: createdById }, select: { name: true } })
+          ]);
+          return { ...b, hasFile: !!fileKey, supplier: { id: s.id, name: s.name, gstin: s.gstin, msme: s.msme }, returns, payments, order, location: location?.name ?? null, by: by?.name ?? null, canManage: !!(0, context_1.auth)().permissions[purchase_core_1.MANAGE], canPay: !!(0, context_1.auth)().permissions[purchase_core_1.PAY] };
+        });
+      }
+      async locked(tx, id) {
+        await (0, purchase_core_1.lockSupplier)(tx, (await (0, purchase_core_1.billOf)(tx, id)).supplierId);
+        const b = await (0, purchase_core_1.billOf)(tx, id);
+        if (b.status !== "open")
+          throw new exceptions_12.BadRequestException({ code: "CANCELLED", message: "This bill is cancelled" });
+        return b;
+      }
+      /** Takes a wrong bill back: out of stock, off the order, and money given for it becomes an advance. */
+      cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(purchase_core_1.Reason, body);
+        return this.db.tenant(async (tx) => {
+          const b = await this.locked(tx, id);
+          if (b.returnedPaise > 0 || b.items.some((i) => i.returnedQty))
+            throw new exceptions_12.BadRequestException({ code: "HAS_RETURN", message: "Goods of this bill were sent back, so it cannot be cancelled any more" });
+          for (const i of b.items)
+            if (i.stockedQty)
+              await (0, stock_1.changeStock)(tx, { workspaceId: b.workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "adjust", onHand: -i.stockedQty, note: `Purchase bill ${b.number} cancelled` });
+          if (b.orderId) {
+            for (const i of b.items)
+              if (i.orderItemId)
+                await tx.purchaseOrderItem.update({ where: { id: i.orderItemId }, data: { billedQty: { decrement: i.qty }, receivedQty: { decrement: i.arrivedQty } } });
+            const o = await (0, purchase_core_1.orderOf)(tx, b.orderId);
+            if (["sent", "part", "received"].includes(o.status))
+              await tx.purchaseOrder.update({ where: { id: o.id }, data: { status: o.items.some((i) => i.receivedQty) ? o.items.every((i) => i.receivedQty >= i.qty) ? "received" : "part" : "sent" } });
+          }
+          await tx.purchaseBill.update({ where: { id }, data: { status: "cancelled", cancelReason: reason, paidPaise: 0 } });
+          await (0, purchase_core_1.settle)(tx, b.workspaceId, b.supplierId);
+          await this.db.audit(tx, { workspaceId: b.workspaceId, entity: "purchase_bill", entityId: id, action: "purchase_bill.cancelled", oldValue: { number: b.number, totalPaise: b.totalPaise }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+      /** Goods sent back: less is owed, and they leave the stock they went into. What was paid too much becomes an advance. */
+      sendBack(id, body) {
+        const input = (0, errors_12.parse)(Back, body), returnedOn = input.returnedOn ?? (0, purchase_core_1.today)();
+        (0, purchase_core_1.notAfterToday)(returnedOn);
+        return this.db.tenant(async (tx) => {
+          const b = await this.locked(tx, id);
+          if (returnedOn < b.billedOn)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_RANGE", message: "Goods cannot go back before they were bought" });
+          const r = (0, shared_1.computeReturn)(b.items, input.lines, { reverseCharge: b.reverseCharge, leftPaise: b.totalPaise - b.returnedPaise });
+          if (!r)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "That is more than was bought and not yet sent back" });
+          const { lines: back, ...head } = r;
+          const n = await tx.purchaseReturn.create({ data: { ...head, tenantId: (0, context_1.tenantId)(), workspaceId: b.workspaceId, billId: id, number: await (0, purchase_core_1.nextNumber)(tx, "PR"), returnedOn, reason: input.reason, lines: back, createdById: (0, context_1.auth)().userId } });
+          for (const l of back) {
+            const i = b.items.find((x) => x.id === l.itemId);
+            await tx.purchaseBillItem.update({ where: { id: i.id }, data: { returnedQty: { increment: l.qty } } });
+            const out = Math.min(l.qty, i.stockedQty - Math.min(i.returnedQty, i.stockedQty));
+            if (out > 0)
+              await (0, stock_1.changeStock)(tx, { workspaceId: b.workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "sent_back", onHand: -out, note: `${n.number}: ${input.reason}` });
+          }
+          await tx.purchaseBill.update({ where: { id }, data: { returnedPaise: { increment: n.totalPaise }, paidPaise: 0 } });
+          const advancePaise = await (0, purchase_core_1.settle)(tx, b.workspaceId, b.supplierId);
+          await this.db.audit(tx, { workspaceId: b.workspaceId, entity: "purchase_bill", entityId: id, action: "purchase_bill.sent_back", newValue: { bill: b.number, number: n.number, totalPaise: n.totalPaise, reason: n.reason } });
+          return { id: n.id, number: n.number, totalPaise: n.totalPaise, advancePaise };
+        });
+      }
+      /** The photo or PDF of the supplier's bill. A new one takes the place of the old. */
+      async attach(id, q, req) {
+        const { name } = (0, errors_12.parse)(zod_1.z.object({ name: zod_1.z.string().trim().min(1).max(200) }), q);
+        await this.db.tenant((tx) => (0, purchase_core_1.billOf)(tx, id));
+        const f = await (0, papers_1.storePaper)(req, name);
+        const old = await this.db.tenant(async (tx) => {
+          const b = await (0, purchase_core_1.billOf)(tx, id);
+          await tx.purchaseBill.update({ where: { id }, data: { fileKey: f.fileKey, fileName: f.fileName, mimeType: f.mimeType } });
+          await this.db.audit(tx, { workspaceId: b.workspaceId, entity: "purchase_bill", entityId: id, action: "purchase_bill.file_added", newValue: { fileName: f.fileName, sha256: f.sha256 } });
+          return b.fileKey;
+        });
+        if (old)
+          await storage_1.storage.remove(old);
+        return { fileName: f.fileName };
+      }
+      async file(id, res) {
+        const b = await this.db.tenant((tx) => (0, purchase_core_1.billOf)(tx, id));
+        if (!b.fileKey)
+          throw new exceptions_12.NotFoundException({ code: "NO_FILE", message: "No file is attached to this bill" });
+        return (0, papers_1.sendPaper)(res, { fileKey: b.fileKey, fileName: b.fileName, mimeType: b.mimeType });
+      }
+      /** Every bill and return of a period with its GST, for the accountant. */
+      register(q) {
+        const { from, to } = (0, errors_12.parse)(Range, q);
+        return this.db.tenant(async (tx) => {
+          const where = { workspaceId: { in: (0, purchase_core_1.lines)() } }, span = { gte: from, lte: to };
+          const [bills, returns] = await Promise.all([
+            tx.purchaseBill.findMany({ where: { ...where, kind: "bill", status: "open", billedOn: span }, orderBy: [{ billedOn: "asc" }, { createdAt: "asc" }], take: 1e4, include: { supplier: { select: { name: true } } } }),
+            tx.purchaseReturn.findMany({ where: { ...where, returnedOn: span }, orderBy: { returnedOn: "asc" }, take: 1e4, include: { bill: { include: { supplier: { select: { name: true } } } } } })
+          ]);
+          const r = (p) => p / 100;
+          const row = (day, kind, number, b, v, sign) => [day, kind, number, b.supplier.name, b.supplierGstin, sign * r(v.taxablePaise), sign * r(v.cgstPaise), sign * r(v.sgstPaise), sign * r(v.igstPaise), sign * r(v.roundOffPaise), sign * r(v.totalPaise), b.reverseCharge ? "yes" : "", b.gstClaimable ? "yes" : ""];
+          return "\uFEFF" + (0, shared_1.toCsv)([
+            ["Date", "Type", "Number", "Supplier", "GSTIN", "Taxable value", "CGST", "SGST", "IGST", "Round off", "Total", "Reverse charge", "GST credit claimed"],
+            ...bills.map((b) => row(b.billedOn, "Bill", b.number, b, b, 1)),
+            ...returns.map((x) => row(x.returnedOn, "Sent back", `${x.number} (${x.bill.number})`, x.bill, x, -1))
+          ]);
+        });
+      }
+    };
+    exports2.PurchaseBillsController = PurchaseBillsController;
+    exports2.PurchaseBillsRoutes = (0, router_12.controller)({ prefix: "api/v1/purchases", feature: "svc.purchases", create: (get) => new PurchaseBillsController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("bills", { perm: purchase_core_1.VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("register.csv", { perm: purchase_core_1.VIEW, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="purchase-register.csv"', "Cache-Control": "no-store" } }, (req) => c.register((0, router_12.query)(req)));
+      r.post("bills", { perm: purchase_core_1.MANAGE }, (req) => c.add(req.body));
+      r.get("bills/:id", { perm: purchase_core_1.VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.post("bills/:id/cancel", { perm: purchase_core_1.MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post("bills/:id/returns", { perm: purchase_core_1.MANAGE }, (req) => c.sendBack((0, router_12.param)(req, "id"), req.body));
+      r.post("bills/:id/file", { perm: purchase_core_1.MANAGE, status: 200 }, (req) => c.attach((0, router_12.param)(req, "id"), (0, router_12.query)(req), req));
+      r.get("bills/:id/file", { perm: purchase_core_1.VIEW }, (req, res) => c.file((0, router_12.param)(req, "id"), res));
     });
   }
 });
@@ -187138,11 +188218,12 @@ var require_scheduler_service = __commonJS({
       courses;
       batches;
       memberships;
+      purchases;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -187162,6 +188243,7 @@ var require_scheduler_service = __commonJS({
         this.courses = courses;
         this.batches = batches;
         this.memberships = memberships;
+        this.purchases = purchases;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -187203,6 +188285,7 @@ var require_scheduler_service = __commonJS({
               await (0, field_controller_1.closeOverdueDuties)(this.db).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, survey_sender_1.sendDueSurveys)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.purchases.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -187497,65 +188580,6 @@ var require_notifications_settings_controller = __commonJS({
       r.delete("dashboards/:id/subscription", { perm: "dashboard.view" }, (req) => c.unsubscribe((0, router_12.param)(req, "id")));
       r.post("automation/run-now", { perm: "org.security.manage", minScope: "ORGANIZATION", status: 200 }, () => c.runNow());
     });
-  }
-});
-
-// apps/api/dist/modules/orders/stock.js
-var require_stock = __commonJS({
-  "apps/api/dist/modules/orders/stock.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.changeStock = changeStock;
-    exports2.managersOf = managersOf;
-    var exceptions_12 = require_exceptions();
-    var shared_1 = require_dist();
-    var context_1 = require_context();
-    var notify_1 = require_notify();
-    async function changeStock(tx, c) {
-      const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
-      await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
-    VALUES (gen_random_uuid()::text, ${(0, context_1.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
-    ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
-      const rows = await tx.$queryRaw`UPDATE "StockLevel"
-    SET "onHand" = "onHand" + ${dOn}::int, "reserved" = "reserved" + ${dRes}::int, "updatedAt" = now()
-    WHERE "tenantId" = ${(0, context_1.tenantId)()} AND "packageId" = ${c.packageId} AND "locationId" = ${c.locationId}
-      AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
-    RETURNING "onHand", "reserved"`;
-      if (!rows.length) {
-        const p = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
-        const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
-        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
-      }
-      const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
-      const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
-      await tx.stockMove.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
-      if (dOn - dRes < 0)
-        await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
-      return after;
-    }
-    async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
-      const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
-      if (!p || !(0, shared_1.isLowStock)(after, p.reorderLevel))
-        return;
-      const today = /* @__PURE__ */ new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const marked = await tx.stockLevel.updateMany({ where: { packageId, locationId, OR: [{ lowAlertAt: null }, { lowAlertAt: { lt: today } }] }, data: { lowAlertAt: /* @__PURE__ */ new Date() } });
-      if (!marked.count)
-        return;
-      const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
-      await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_1.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
-    }
-    async function managersOf(tx, workspaceId, perm = "inventory.manage") {
-      const users = await tx.user.findMany({
-        where: { isActive: true },
-        take: 5e3,
-        select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
-      });
-      return users.filter((u) => {
-        const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
-        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })[perm];
-      }).map((u) => u.id);
-    }
   }
 });
 
@@ -192933,31 +193957,6 @@ var require_sandbox_controller = __commonJS({
   }
 });
 
-// apps/api/dist/common/read-body.js
-var require_read_body = __commonJS({
-  "apps/api/dist/common/read-body.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.readBody = readBody;
-    var exceptions_12 = require_exceptions();
-    function readBody(req, max) {
-      return new Promise((resolve, reject) => {
-        const parts = [];
-        let size = 0;
-        req.on("data", (c) => {
-          size += c.length;
-          if (size <= max)
-            parts.push(c);
-          else
-            parts.length = 0;
-        });
-        req.on("end", () => size > max ? reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: `Choose a file under ${Math.round(max / 1024 / 1024)} MB` })) : resolve(Buffer.concat(parts)));
-        req.on("error", reject);
-      });
-    }
-  }
-});
-
 // apps/api/dist/modules/website/site-domains.js
 var require_site_domains = __commonJS({
   "apps/api/dist/modules/website/site-domains.js"(exports2) {
@@ -193589,10 +194588,11 @@ var require_usage_controller = __commonJS({
           p.partner.groupBy({ ...by, where: { refCode: { not: null }, status: "active" } }),
           p.website.groupBy({ ...by, where: { isPublished: true } }),
           p.invoice.groupBy({ ...by, where: { leadId: null, status: "issued" } }),
+          p.purchaseBill.groupBy({ ...by, where: { kind: "bill", status: "open" } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null;
         return {
@@ -193611,7 +194611,7 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -193704,43 +194704,6 @@ var require_site_domains_controller = __commonJS({
       r.post(":id/check", { status: 200 }, (req) => c.check((0, router_12.param)(req, "id")));
       r.post(":id/taken-off", { status: 200 }, (req) => c.takenOff((0, router_12.param)(req, "id")));
     });
-  }
-});
-
-// apps/api/dist/modules/business/papers.js
-var require_papers = __commonJS({
-  "apps/api/dist/modules/business/papers.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.storePaper = storePaper;
-    exports2.sendPaper = sendPaper;
-    var node_crypto_1 = require("node:crypto");
-    var shared_1 = require_dist();
-    var crypto_12 = require_crypto();
-    var context_1 = require_context();
-    var rate_limit_1 = require_rate_limit();
-    var read_body_1 = require_read_body();
-    var storage_1 = require_storage();
-    var exceptions_12 = require_exceptions();
-    var streamable_1 = require_streamable();
-    async function storePaper(req, fileName) {
-      (0, rate_limit_1.rateLimit)(`business-doc:${(0, context_1.tenantId)()}`, 30);
-      const data = await (0, read_body_1.readBody)(req, shared_1.EVIDENCE_MAX_BYTES);
-      if (!data.length)
-        throw new exceptions_12.BadRequestException({ code: "EMPTY_FILE", message: "The file is empty" });
-      const ext = (0, shared_1.evidenceType)(fileName, data.subarray(0, 512));
-      if (!ext)
-        throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, PNG, JPG, Word, Excel, CSV or text file (its contents must match its type)" });
-      const fileKey = `${(0, context_1.tenantId)()}/business/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
-      await storage_1.storage.put(fileKey, data);
-      return { fileKey, fileName: `${(0, shared_1.safeFileName)(fileName).replace(/\.[A-Za-z0-9]{2,5}$/, "")}.${ext}`, mimeType: shared_1.EVIDENCE_TYPES[ext].mime, sizeBytes: data.length, sha256: (0, node_crypto_1.createHash)("sha256").update(data).digest("hex") };
-    }
-    async function sendPaper(res, f) {
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Cache-Control", "private, no-store");
-      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
-      return new streamable_1.StreamableFile(await storage_1.storage.get(f.fileKey), { type: f.mimeType, disposition: `attachment; filename="${(0, shared_1.safeFileName)(f.fileName)}"` });
-    }
   }
 });
 
@@ -199328,6 +200291,9 @@ var require_routes = __commonJS({
     var loyalty_controller_1 = require_loyalty_controller();
     var invoices_controller_1 = require_invoices_controller();
     var direct_bills_controller_1 = require_direct_bills_controller();
+    var suppliers_controller_1 = require_suppliers_controller();
+    var purchase_orders_controller_1 = require_purchase_orders_controller();
+    var purchase_bills_controller_1 = require_purchase_bills_controller();
     var payment_links_1 = require_payment_links();
     var grid_controller_1 = require_grid_controller();
     var attendance_controller_1 = require_attendance_controller();
@@ -199441,6 +200407,9 @@ var require_routes = __commonJS({
       payment_links_1.PaymentLinksRoutes,
       invoices_controller_1.InvoicesRoutes,
       direct_bills_controller_1.DirectBillsRoutes,
+      suppliers_controller_1.SuppliersRoutes,
+      purchase_orders_controller_1.PurchaseOrdersRoutes,
+      purchase_bills_controller_1.PurchaseBillsRoutes,
       credit_notes_controller_1.CreditNotesRoutes,
       loyalty_controller_1.LoyaltyRoutes,
       chatbot_controller_1.ChatbotRoutes,
@@ -199583,6 +200552,50 @@ var require_routes = __commonJS({
       messaging_controller_1.UnsubscribeRoutes,
       automation_controller_1.AutomationRoutes
     ];
+  }
+});
+
+// apps/api/dist/modules/purchases/purchase-reminders.js
+var require_purchase_reminders = __commonJS({
+  "apps/api/dist/modules/purchases/purchase-reminders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PurchaseReminders = void 0;
+    var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var stock_1 = require_stock();
+    var purchase_core_1 = require_purchase_core();
+    var PurchaseReminders = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run(force) {
+        if (!force && Number((/* @__PURE__ */ new Date()).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })) < 9)
+          return 0;
+        const day = (0, purchase_core_1.today)();
+        return this.db.tenant(async (tx) => {
+          const open = await tx.purchaseBill.findMany({ where: { status: "open", duePaise: { gt: 0 }, OR: [{ dueOn: { not: null } }, { payBy: { not: null } }] }, take: 5e3, select: { id: true, workspaceId: true, dueOn: true, payBy: true, duePaise: true, supplier: { select: { name: true } } } });
+          if (!open.length || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.purchases"))
+            return 0;
+          const fresh = /* @__PURE__ */ new Map();
+          for (const b of open) {
+            const when = b.dueOn && b.payBy ? b.dueOn < b.payBy ? b.dueOn : b.payBy : b.dueOn ?? b.payBy;
+            const stage = (0, shared_1.dueStage)((0, shared_1.dayGap)(day, when));
+            if (stage && (await tx.reminderMark.createMany({ data: [{ tenantId: (0, context_1.tenantId)(), key: `buy:${b.id}:${when}:${stage}` }], skipDuplicates: true })).count)
+              fresh.set(b.workspaceId, [...fresh.get(b.workspaceId) ?? [], b]);
+          }
+          for (const [ws, bills] of fresh) {
+            const total = (0, purchase_core_1.money)(bills.reduce((n, b) => n + b.duePaise, 0)), names = [...new Set(bills.map((b) => b.supplier.name))];
+            await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, ws, purchase_core_1.PAY), { type: "reminder", title: bills.length === 1 ? `${total} to pay to ${names[0]}` : `${bills.length} supplier bills to pay: ${total}`, body: `${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}. Due within a week, or already late.`, link: "/app/purchases" });
+          }
+          return fresh.size;
+        });
+      }
+    };
+    exports2.PurchaseReminders = PurchaseReminders;
   }
 });
 
@@ -200361,6 +201374,7 @@ var require_services2 = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.registerServices = registerServices;
+    var purchase_reminders_1 = require_purchase_reminders();
     var jwt_1 = require_jwt();
     var login_service_1 = require_login_service();
     var mailer_1 = require_mailer2();
@@ -200412,7 +201426,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -200431,6 +201445,7 @@ var require_services2 = __commonJS({
       c.provide(mail_service_1.MailService, (get) => new mail_service_1.MailService(get(db_service_12.DbService)));
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(purchase_reminders_1.PurchaseReminders, (get) => new purchase_reminders_1.PurchaseReminders(get(db_service_12.DbService)));
       c.provide(collections_1.CollectionsReminders, (get) => new collections_1.CollectionsReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(payment_links_1.RazorpayWebhooks, (get) => new payment_links_1.RazorpayWebhooks(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(hr_controller_1.HrReminders, (get) => new hr_controller_1.HrReminders(get(db_service_12.DbService)));

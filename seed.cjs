@@ -1920,6 +1920,9 @@ var require_permissions = __commonJS({
       "finance.invoice.issue": "Issue and cancel invoices",
       "finance.settings": "Change billing details (GSTIN, address, invoice numbering)",
       "finance.expense.manage": "Record and change expenses",
+      "purchase.view": "See suppliers, purchase orders and bills, and what is owed to whom (the whole business line)",
+      "purchase.manage": "Add suppliers, purchase orders and purchase bills; receive and send back goods",
+      "purchase.pay": "Record payments to suppliers and see their bank account",
       "finance.pnl.view": "See profit and loss",
       "finance.accounting": "Connect and sync accounting (Tally, Zoho Books)",
       "crm.lead.transfer": "Move a lead to another business line",
@@ -1977,6 +1980,7 @@ var require_permissions = __commonJS({
       { label: "Business setup & papers", prefix: "business." },
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
+      { label: "Purchases & suppliers", prefix: "purchase." },
       { label: "Projects & time", prefix: "project." },
       { label: "Payroll", prefix: "payroll." },
       { label: "Sales incentives", prefix: "incentive." }
@@ -2030,7 +2034,8 @@ var require_permissions = __commonJS({
       "svc.tests": "Tests & assignments",
       "svc.batches": "Batches & attendance",
       "svc.certificates": "Certificates",
-      "svc.affiliates": "Affiliate program"
+      "svc.affiliates": "Affiliate program",
+      "svc.purchases": "Purchases & suppliers"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2094,6 +2099,9 @@ var require_permissions = __commonJS({
       "finance.invoice.issue": "svc.invoices",
       "finance.settings": "svc.invoices",
       "finance.expense.manage": "svc.expenses",
+      "purchase.view": "svc.purchases",
+      "purchase.manage": "svc.purchases",
+      "purchase.pay": "svc.purchases",
       "finance.pnl.view": "svc.pnl",
       "finance.accounting": "svc.accounting",
       "crm.lead.transfer": "module.crm",
@@ -2173,6 +2181,9 @@ var require_permissions = __commonJS({
           { key: "finance.settings", scope: "WORKSPACE" },
           { key: "finance.expense.manage", scope: "WORKSPACE" },
           { key: "finance.pnl.view", scope: "WORKSPACE" },
+          { key: "purchase.view", scope: "WORKSPACE" },
+          { key: "purchase.manage", scope: "WORKSPACE" },
+          { key: "purchase.pay", scope: "WORKSPACE" },
           { key: "crm.lead.transfer", scope: "WORKSPACE" },
           { key: "support.ticket.view", scope: "WORKSPACE" },
           { key: "custom.record.view", scope: "WORKSPACE" },
@@ -2276,6 +2287,7 @@ var require_permissions = __commonJS({
         grants: [
           { key: "finance.invoice.view", scope: "ORGANIZATION" },
           { key: "finance.pnl.view", scope: "ORGANIZATION" },
+          { key: "purchase.view", scope: "ORGANIZATION" },
           { key: "dashboard.view", scope: "ORGANIZATION" },
           { key: "crm.lead.view", scope: "ORGANIZATION" },
           { key: "crm.access.view", scope: "ORGANIZATION" },
@@ -2327,8 +2339,8 @@ var require_permissions = __commonJS({
       },
       {
         name: "Accounts",
-        hint: "Invoices, collections, expenses, profit & loss and accounting sync. No leads or calls.",
-        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "finance.pnl.view", "finance.accounting"])
+        hint: "Invoices, collections, purchases, expenses, profit & loss and accounting sync. No leads or calls.",
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "purchase.view", "purchase.manage", "purchase.pay", "finance.pnl.view", "finance.accounting"])
       },
       {
         name: "Operations",
@@ -7035,7 +7047,7 @@ var require_orders = __commonJS({
     exports2.safeTrackingUrl = safeTrackingUrl;
     exports2.ORDER_STATUSES = ["draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"];
     exports2.DISPATCH_STATUSES = ["shipped", "delivered", "returned"];
-    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "return"];
+    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "return", "sent_back"];
     exports2.ORDER_STATUS_LABELS = {
       draft: "Draft",
       confirmed: "Confirmed",
@@ -8850,8 +8862,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
@@ -9257,6 +9269,7 @@ var require_nav = __commonJS({
         ]),
         ...section("Expenses & books", [
           { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
+          { href: "/app/purchases", label: "Purchases & suppliers", icon: "tag", perm: "purchase.view", feature: "svc.purchases" },
           { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
           { href: "/app/accounting", label: "Accounting sync", icon: "refresh", perm: "finance.accounting" }
         ]),
@@ -11187,6 +11200,7 @@ var require_site_features = __commonJS({
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
+          { id: "purchases", title: "Purchases and suppliers", text: "Order from suppliers, enter their bills with GST, bring the goods into stock and see whom you still have to pay.", points: ["Purchase orders by email", "Goods into stock in parts", "Payments and what is due per supplier", "Goods sent back"], pages: ["/app/purchases"], added: "2026-12-24" },
           { id: "loyalty", title: "Loyalty points", text: "Customers earn points on what they pay and use them on a later invoice. You decide the rate, the value and when points expire.", points: ["Points per \u20B9100 paid", "A limit per invoice", "Off until you switch it on"], pages: ["/app/loyalty"], added: "2026-12-24" },
           { id: "affiliates", title: "Affiliate links", text: "Customers and partners share your events, forms and pages with their own link and earn a commission on what is sold through it.", points: ["Join from the customer portal", "Commission waits for your approval", "You choose which pages can be shared"], added: "2026-12-24" },
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
@@ -11372,6 +11386,90 @@ var require_video_space = __commonJS({
   }
 });
 
+// packages/shared/dist/purchases.js
+var require_purchases = __commonJS({
+  "packages/shared/dist/purchases.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.reorderQty = exports2.arrivedStatus = exports2.MAX_ROUND_PAISE = exports2.billDueOn = exports2.msmePayBy = exports2.ITC_PAY_DAYS = exports2.MSME_PLAIN_DAYS = exports2.MSME_MAX_DAYS = exports2.MSME_KINDS = exports2.ORDER_OPEN = exports2.PURCHASE_ORDER_STATUSES = void 0;
+    exports2.billWarning = billWarning;
+    exports2.computePurchase = computePurchase;
+    exports2.computeReturn = computeReturn;
+    exports2.shareMoney = shareMoney;
+    exports2.orderText = orderText;
+    var attendance_1 = require_attendance();
+    var business_setup_1 = require_business_setup();
+    var gst_1 = require_gst();
+    exports2.PURCHASE_ORDER_STATUSES = { draft: "Draft", sent: "Sent", part: "Partly arrived", received: "All arrived", closed: "Closed", cancelled: "Cancelled" };
+    exports2.ORDER_OPEN = ["draft", "sent", "part"];
+    exports2.MSME_KINDS = { no: "No, or not known", micro: "Micro enterprise", small: "Small enterprise" };
+    exports2.MSME_MAX_DAYS = 45, exports2.MSME_PLAIN_DAYS = 15;
+    exports2.ITC_PAY_DAYS = 180;
+    var msmePayBy = (from, msme, payDays) => msme === "micro" || msme === "small" ? (0, attendance_1.addDays)(from, payDays === null ? exports2.MSME_PLAIN_DAYS : Math.min(payDays, exports2.MSME_MAX_DAYS)) : null;
+    exports2.msmePayBy = msmePayBy;
+    var billDueOn = (billedOn, s) => s.payDays === null ? (0, exports2.msmePayBy)(billedOn, s.msme, null) : (0, attendance_1.addDays)(billedOn, s.payDays);
+    exports2.billDueOn = billDueOn;
+    function billWarning(b, today) {
+      if (b.payBy && (0, business_setup_1.dayGap)(today, b.payBy) <= 7)
+        return { kind: "msme", day: b.payBy, late: b.payBy < today };
+      const last = (0, attendance_1.addDays)(b.billedOn, exports2.ITC_PAY_DAYS);
+      if (b.gstClaimable && !b.reverseCharge && b.gstPaise > 0 && (0, business_setup_1.dayGap)(today, last) <= 30)
+        return { kind: "itc", day: last, late: last < today };
+      return null;
+    }
+    exports2.MAX_ROUND_PAISE = 1e3;
+    function computePurchase(items, o) {
+      const c = (0, gst_1.computeInvoice)(items, { intraState: o.intraState, registered: true });
+      const tax = c.cgstPaise + c.sgstPaise + c.igstPaise;
+      const exact = o.reverseCharge ? c.taxablePaise : c.taxablePaise + tax;
+      const totalPaise = o.typedTotalPaise ?? Math.round(exact / 100) * 100;
+      const roundOffPaise = totalPaise - exact;
+      return Math.abs(roundOffPaise) > exports2.MAX_ROUND_PAISE ? null : { ...c, roundOffPaise, totalPaise };
+    }
+    function computeReturn(items, lines, o) {
+      const out = [];
+      for (const l of lines) {
+        const i = items.find((x) => x.id === l.itemId);
+        if (!i || l.qty < 1 || i.returnedQty + l.qty > i.qty)
+          return null;
+        const share = (paise) => Math.round(paise * (i.returnedQty + l.qty) / i.qty) - Math.round(paise * i.returnedQty / i.qty);
+        out.push({ itemId: i.id, qty: l.qty, taxablePaise: share(i.taxablePaise), cgstPaise: share(i.cgstPaise), sgstPaise: share(i.sgstPaise), igstPaise: share(i.igstPaise) });
+      }
+      const sum = (f) => out.reduce((n, l) => n + f(l), 0);
+      const head = { taxablePaise: sum((l) => l.taxablePaise), cgstPaise: sum((l) => l.cgstPaise), sgstPaise: sum((l) => l.sgstPaise), igstPaise: sum((l) => l.igstPaise) };
+      const exact = head.taxablePaise + (o.reverseCharge ? 0 : head.cgstPaise + head.sgstPaise + head.igstPaise);
+      const all = items.every((i) => i.returnedQty + (lines.find((l) => l.itemId === i.id)?.qty ?? 0) === i.qty);
+      const totalPaise = all ? o.leftPaise : Math.min(o.leftPaise, Math.round(exact / 100) * 100);
+      return { lines: out, ...head, roundOffPaise: totalPaise - exact, totalPaise };
+    }
+    function shareMoney(bills, money) {
+      const paid = new Map(bills.map((b) => [b.id, 0]));
+      const give = (b, paise) => {
+        const n = Math.min(paise, b.owedPaise - paid.get(b.id));
+        paid.set(b.id, paid.get(b.id) + n);
+        return paise - n;
+      };
+      let pool = 0;
+      for (const m of money) {
+        const b = m.billId ? bills.find((x) => x.id === m.billId) : void 0;
+        pool += m.kind === "refund" ? -m.paise : b ? give(b, m.paise) : m.paise;
+      }
+      if (pool < 0)
+        return null;
+      for (const b of [...bills].sort((x, y) => x.billedOn.localeCompare(y.billedOn)))
+        pool = give(b, pool);
+      return { paid, advancePaise: pool };
+    }
+    var arrivedStatus = (items, before) => items.every((i) => i.receivedQty >= i.qty) ? "received" : items.some((i) => i.receivedQty > 0) ? "part" : before === "draft" ? "draft" : "sent";
+    exports2.arrivedStatus = arrivedStatus;
+    var reorderQty = (available, reorderLevel) => Math.max(1, reorderLevel * 2 - available);
+    exports2.reorderQty = reorderQty;
+    function orderText(o) {
+      return [`Hello ${o.supplier},`, "", `Please send us the following. Purchase order ${o.number}:`, "", ...o.items.map((i, n) => `${n + 1}. ${i.description}: ${i.qty} x ${i.rate}`), "", `Total with GST: ${o.total}`, ...o.expected ? [`Needed by: ${o.expected}`] : [], ...o.address ? [`Deliver to: ${o.address}`] : [], ...o.note ? ["", o.note] : [], "", "Please write the order number on your bill.", "", o.buyer].join("\n");
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11480,6 +11578,7 @@ var require_dist = __commonJS({
     __exportStar(require_video_protection(), exports2);
     __exportStar(require_direct_bills(), exports2);
     __exportStar(require_video_space(), exports2);
+    __exportStar(require_purchases(), exports2);
   }
 });
 

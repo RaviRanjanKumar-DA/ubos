@@ -101,4 +101,5 @@ __exportStar(require("./site-features"), exports);
 __exportStar(require("./video-protection"), exports);
 __exportStar(require("./direct-bills"), exports);
 __exportStar(require("./video-space"), exports);
+__exportStar(require("./purchases"), exports);
 //# sourceMappingURL=index.js.map
