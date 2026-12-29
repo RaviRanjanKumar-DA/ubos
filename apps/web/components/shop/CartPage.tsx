@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { GST_STATES, productPath, type StoreProduct } from '@ubos/shared';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { useCart, usePastOrders } from '@/lib/cart';
-import { inr } from '@/lib/money';
+import { priceInr } from '@/lib/money';
 import { shopDay, shopSay, type ShopInfo, type ShopPlace, type ShopQuote } from '@/lib/shop';
 import { shopPost, ShopError } from '@/lib/shop-api';
 import { FIELD, Labelled, Main, MAIN, Plain, Stepper, Wrong } from './bits';
@@ -59,9 +59,9 @@ export function CartPage({ place, store: s, products }: { place: ShopPlace; stor
               const p = products.find((x) => x.id === i.id), line = quote?.lines.find((l) => l.id === i.id), short = quote?.short.find((x) => x.id === i.id), gone = quote?.gone.includes(i.id);
               return (
                 <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-0 border-b border-solid border-neutral-200 py-3">
-                  <span className="min-w-0 flex-1 basis-40">{p ? <a className="font-medium text-inherit no-underline" href={`${place.base}${productPath(p)}`}>{line?.name ?? p.name}</a> : t('No longer sold')}{line && <span className="block text-sm text-neutral-600">{inr(line.unitPaise)}</span>}{(short || gone) && <b className="block text-sm text-red-700">{gone ? t('No longer sold') : short!.left ? t('Only {n} left', { n: short!.left }) : t('Sold out')}</b>}</span>
+                  <span className="min-w-0 flex-1 basis-40">{p ? <a className="font-medium text-inherit no-underline" href={`${place.base}${productPath(p)}`}>{line?.name ?? p.name}</a> : t('No longer sold')}{line && <span className="block text-sm text-neutral-600">{priceInr(line.unitPaise)}</span>}{(short || gone) && <b className="block text-sm text-red-700">{gone ? t('No longer sold') : short!.left ? t('Only {n} left', { n: short!.left }) : t('Sold out')}</b>}</span>
                   {p && !gone && <Stepper value={i.qty} max={Math.max(1, Math.min(1000, p.left ?? 1000))} onChange={(n) => cart.put(i.id, n)} less={t('Less')} more={t('More')} />}
-                  {line && <b className="min-w-20 text-right">{inr(line.unitPaise * line.qty)}</b>}
+                  {line && <b className="min-w-20 text-right">{priceInr(line.unitPaise * line.qty)}</b>}
                   <button type="button" onClick={() => cart.put(i.id, 0)} className="cursor-pointer border-0 bg-transparent p-1 text-sm text-neutral-700 underline [font-family:inherit]">{t('Remove')}</button>
                 </li>
               );
@@ -89,7 +89,7 @@ export function CartPage({ place, store: s, products }: { place: ShopPlace; stor
         <fieldset className="m-0 grid gap-3 border-0 p-0 sm:grid-cols-2">
           <legend className="mb-2 p-0 text-lg font-bold">{t('How would you like to pay?')}</legend>
           {s.takesOnline && pick(pay === 'online', () => setPay('online'), 'pay', t('Pay now'), t('UPI, card or net banking'))}
-          {s.takesCod && pick(pay === 'cod', () => setPay('cod'), 'pay', t('Cash on delivery'), [t('Pay when it arrives'), s.codFeePaise > 0 && t('fee {amount}', { amount: inr(s.codFeePaise) })].filter(Boolean).join(', '))}
+          {s.takesCod && pick(pay === 'cod', () => setPay('cod'), 'pay', t('Cash on delivery'), [t('Pay when it arrives'), s.codFeePaise > 0 && t('fee {amount}', { amount: priceInr(s.codFeePaise) })].filter(Boolean).join(', '))}
         </fieldset>
         {earlier}
       </div>
@@ -100,7 +100,7 @@ export function CartPage({ place, store: s, products }: { place: ShopPlace; stor
         {quote?.problem && <Wrong>{quote.problem.message}</Wrong>}
         <Wrong>{wrong}</Wrong>
         <HumanCheck check={human} />
-        <Main type="submit" className="mt-4 w-full" disabled={busy || blocked || !human.ready}>{busy ? t('Please wait…') : quote ? (!quote.totalPaise ? t('Place the order') : pay === 'online' ? t('Pay {amount}', { amount: inr(quote.totalPaise) }) : t('Order now, pay {amount} on delivery', { amount: inr(quote.totalPaise) })) : t('Please wait…')}</Main>
+        <Main type="submit" className="mt-4 w-full" disabled={busy || blocked || !human.ready}>{busy ? t('Please wait…') : quote ? (!quote.totalPaise ? t('Place the order') : pay === 'online' ? t('Pay {amount}', { amount: priceInr(quote.totalPaise) }) : t('Order now, pay {amount} on delivery', { amount: priceInr(quote.totalPaise) })) : t('Please wait…')}</Main>
         <p className="mb-0 mt-3 text-xs text-neutral-600">{t('With your order you accept our terms on delivery, returns and refunds.')} <a className="text-inherit" href={`${place.base}/terms`} target="_blank">{t('Delivery, returns and contact')}</a></p>
       </aside>
     </form>

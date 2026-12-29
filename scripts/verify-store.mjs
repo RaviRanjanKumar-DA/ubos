@@ -213,6 +213,16 @@ check('starting again closes the first payment page', closed.includes(first4) &&
 await db.storeOrder.updateMany({ where: { email: b4.email, status: 'pending' }, data: { payExpiresAt: new Date(Date.now() - 1000) } });
 check('an order left unpaid holds nothing', (await row(o4b.token)).state === 'left' && (await pub(SLUG)).body.products.find((p) => p.id === compass.id).left === 4 && has(await list('left'), await dbOrder(b4.email)));
 
+// ── On the business's own website (8.9) ──
+const web = must(await A('POST', 'website', { name: `Batraa ${S}` }), 'website');
+const siteNow = async () => (await call(`/public/sites/mycompany/site-${S}`, { tenant: null })).body;
+must(await A('PATCH', 'website', { slug: `site-${S}`, isPublished: true }), 'publish');
+check('the website opens the store at /shop', (await siteNow()).shop === SLUG, await siteNow());
+const page = must(await A('POST', 'website/pages', { title: 'Shop' }), 'page');
+must(await A('PATCH', `website/pages/${page.id}`, { isHidden: false }), 'page');
+check('a page of its own called "shop" wins', (await siteNow()).shop === null);
+await A('DELETE', `website/pages/${page.id}`);
+
 // ── Access ──
 check('another organization sees and changes nothing', !has((await call('/api/v1/store/orders?view=all', { token: abc, tenant: 'abc', workspace: (await call('/api/v1/auth/me', { token: abc, tenant: 'abc' })).body.workspaces[0].id })).body, d2) && (await call(`/api/v1/store/orders/${d2.id}/cancel`, { token: abc, tenant: 'abc', workspace: (await call('/api/v1/auth/me', { token: abc, tenant: 'abc' })).body.workspaces[0].id, method: 'POST', body: { reason: 'attack' } })).status === 404);
 check('the auditor reads but changes nothing', (await V('GET', 'store/orders?view=all')).status === 200 && (await V('POST', `store/orders/${d3.id}/cancel`, { reason: 'attack' })).status === 403);

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { groupProducts, productIdIn, productPath, STORE_LIMITS, whatsappLink } from '@ubos/shared';
 import { JsonLd } from '@/components/JsonLd';
 import { PLAIN } from '@/lib/customer-site';
-import { inr } from '@/lib/money';
+import { priceInr } from '@/lib/money';
 import { PUBLIC_API } from '@/lib/public-api';
 import { photoUrl, shopSay, type ShopData, type ShopPlace } from '@/lib/shop';
 import { readProduct } from '@/lib/shop-data';
@@ -37,7 +37,7 @@ export async function shopMeta(d: ShopData, place: ShopPlace, path: string[]): P
 /** An order can still be opened when its shop has closed. */
 export const isOrder = (path: string[]) => path.length === 2 && path[0] === 'o';
 export const OLD_ORDER: Metadata = { ...PLAIN, title: { absolute: 'Order' }, robots: { index: false }, referrer: 'no-referrer', openGraph: null, twitter: null };
-export const OldOrder = ({ place, token }: { place: ShopPlace; token: string }) => <div className="mx-auto w-full max-w-6xl px-4 py-8 text-neutral-900" style={{ ['--shop' as string]: '#1f2937', ['--shop-ink' as string]: '#ffffff' }}><OrderPage place={place} token={token} closed /></div>;
+export const OldOrder = ({ place, token }: { place: ShopPlace; token: string }) => <div className="min-h-screen bg-white text-neutral-900" style={{ ['--shop' as string]: '#1f2937', ['--shop-ink' as string]: '#ffffff' }}><div className="mx-auto w-full max-w-6xl px-4 py-8"><OrderPage place={place} token={token} closed /></div></div>;
 
 /** What stands inside the frame: the shop's own (ShopFrame) or that of the business's website. */
 export async function ShopPage({ d, place, path }: { d: ShopData; place: ShopPlace; path: string[] }) {
@@ -58,7 +58,7 @@ export async function ShopPage({ d, place, path }: { d: ShopData; place: ShopPla
 
   const p = d.products.find((x) => v.kind === 'product' && x.id === v.id)!, g = groupProducts(d.products).find((x) => x.all.some((y) => y.id === p.id))!, more = await readProduct(place.org, place.slug, p.id), save = p.mrpPaise - p.pricePaise;
   const facts = [
-    s.ships && (s.shipPaise ? `${t('Delivery {amount}', { amount: inr(s.shipPaise) })}${s.freeFromPaise ? `, ${t('free from {amount}', { amount: inr(s.freeFromPaise) })}` : ''}` : t('Free delivery')), s.ships && (s.sendDays ? t('Leaves our shop within {n} days', { n: s.sendDays }) : t('Leaves our shop the same day')),
+    s.ships && (s.shipPaise ? `${t('Delivery {amount}', { amount: priceInr(s.shipPaise) })}${s.freeFromPaise ? `, ${t('free from {amount}', { amount: priceInr(s.freeFromPaise) })}` : ''}` : t('Free delivery')), s.ships && (s.sendDays ? t('Leaves our shop within {n} days', { n: s.sendDays }) : t('Leaves our shop the same day')),
     s.pickup && t('Collect from our shop'), s.takesCod && t('Cash on delivery possible'), s.returnDays > 0 && t('Can be sent back within {n} days', { n: s.returnDays }), more?.madeIn && t('Made in {country}', { country: more.madeIn }),
   ].filter((x): x is string => !!x);
   return wrap(
@@ -68,8 +68,8 @@ export async function ShopPage({ d, place, path }: { d: ShopData; place: ShopPla
         <ProductPhotos urls={p.photos.map((x) => photoUrl(PUBLIC_API, place, x))} name={p.name} />
         <div>
           <h1 className="m-0 text-2xl font-bold md:text-3xl">{p.group ?? p.name}</h1>
-          <p className="mb-1 mt-3 text-2xl font-bold">{inr(p.pricePaise)}{save > 0 && <s className="ml-3 text-base font-normal text-neutral-600">{inr(p.mrpPaise)}</s>}</p>
-          <p className="m-0 text-sm text-neutral-600">{[save > 0 && t('You save {amount}', { amount: inr(save) }), !!more?.gstBp && t('Price includes GST')].filter(Boolean).join(' · ')}</p>
+          <p className="mb-1 mt-3 text-2xl font-bold">{priceInr(p.pricePaise)}{save > 0 && <s className="ml-3 text-base font-normal text-neutral-600">{priceInr(p.mrpPaise)}</s>}</p>
+          <p className="m-0 text-sm text-neutral-600">{[save > 0 && t('You save {amount}', { amount: priceInr(save) }), !!more?.gstBp && t('Price includes GST')].filter(Boolean).join(' · ')}</p>
           {p.left !== null && p.left <= STORE_LIMITS.fewLeft && <p className={`mb-0 mt-3 font-semibold ${p.left ? 'text-amber-800' : 'text-red-700'}`}>{p.left ? t('Only {n} left', { n: p.left }) : t('Sold out')}</p>}
           <AddToCart place={place} product={p} all={g.all} />
           <ul className="m-0 mt-6 grid list-none gap-2 p-0 text-sm text-neutral-700">{facts.map((x) => <li key={x} className="flex gap-2"><span aria-hidden style={{ color: s.color }}>✓</span>{x}</li>)}</ul>

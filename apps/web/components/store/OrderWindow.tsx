@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { errorText } from '@/lib/download';
 import { t } from '@/lib/i18n';
 import { istWhen } from '@/lib/ist';
-import { inr } from '@/lib/money';
+import { priceInr } from '@/lib/money';
 import { useApi } from '@/lib/query';
 import { STORE, type StoreHome, type StoreOne } from '@/lib/store';
 import { ArrivedForm } from './ArrivedForm';
@@ -40,7 +40,7 @@ export function OrderWindow({ id, home, onClose, onChanged }: { id: string; home
         <p className="m-0 flex flex-wrap items-center gap-2 text-sm"><Badge tone={STORE_STATES[o.state].tone}>{t(STORE_STATES[o.state].label)}</Badge><Badge>{o.pay === 'cod' ? t('Cash on delivery') : t('Online')}</Badge>{istWhen(o.createdAt)}<Link href={`/app/leads/${o.leadId}`}>{t('Customer history')}</Link>{o.invoice && <Link href={`/app/invoices/${o.invoice.id}`}>{t('Bill {number}', { number: o.invoice.number })}</Link>}</p>
         <Message kind="notice">{msg}</Message><Message kind="error">{err}</Message>
         {o.problem && <div className={`${box} border-red-300`}><b>{t('This order needs a look')}</b><p className="mb-2 mt-1">{o.problem}</p>{o.canManage && <Button size="sm" disabled={busy} onClick={() => act(`orders/${id}/again`, null, t('Done. The order goes on.'))}>{t('Try again')}</Button>}</div>}
-        {o.owedPaise > 0 && <div className={`${box} border-red-300`}><b>{t('Pay back {amount}', { amount: inr(o.owedPaise) })}</b>{step?.kind === 'refund' ? <RefundForm o={o} online={home.online} busy={busy} onSend={(b) => act(`orders/${id}/refund`, b, t('Paid back. The customer has been told.'))} onClose={() => setStep(null)} /> : o.canManage && <p className="mb-0 mt-2"><Button size="sm" onClick={() => setStep({ kind: 'refund' })}>{t('Pay back')}</Button></p>}</div>}
+        {o.owedPaise > 0 && <div className={`${box} border-red-300`}><b>{t('Pay back {amount}', { amount: priceInr(o.owedPaise) })}</b>{step?.kind === 'refund' ? <RefundForm o={o} online={home.online} busy={busy} onSend={(b) => act(`orders/${id}/refund`, b, t('Paid back. The customer has been told.'))} onClose={() => setStep(null)} /> : o.canManage && <p className="mb-0 mt-2"><Button size="sm" onClick={() => setStep({ kind: 'refund' })}>{t('Pay back')}</Button></p>}</div>}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
           <div className="text-sm">
             <b>{o.way === 'pickup' ? t('Collects it') : t('Send to')}</b>
@@ -50,12 +50,12 @@ export function OrderWindow({ id, home, onClose, onChanged }: { id: string; home
             {o.paymentRef && <p className="mb-0 mt-2 text-xs text-muted-foreground">{t('Payment')}: {o.paymentRef}{o.refundRef && <><br />{t('Paid back')}: {o.refundRef}</>}</p>}
             {o.cancelReason && <p className="mb-0 mt-2">{t('Cancelled')}: {o.cancelReason}</p>}
           </div>
-          <div className="text-sm"><ul className="m-0 mb-3 grid list-none gap-1.5 p-0">{o.lines.map((l, i) => <li key={i} className="flex justify-between gap-3"><span>{l.qty} × {l.name}{l.back > 0 && <span className="text-muted-foreground"> ({t('{n} came back', { n: l.back })})</span>}</span><span>{inr(l.qty * l.unitPaise)}</span></li>)}</ul><ShopSum t={t} o={o} /></div>
+          <div className="text-sm"><ul className="m-0 mb-3 grid list-none gap-1.5 p-0">{o.lines.map((l, i) => <li key={i} className="flex justify-between gap-3"><span>{l.qty} × {l.name}{l.back > 0 && <span className="text-muted-foreground"> ({t('{n} came back', { n: l.back })})</span>}</span><span>{priceInr(l.qty * l.unitPaise)}</span></li>)}</ul><ShopSum t={t} o={o} /></div>
         </div>
         {o.returns.map((r) => (
           <div key={r.id} className={box}>
             <p className="m-0 flex flex-wrap items-center gap-2"><b>{t('Return')}</b><Badge tone={STORE_RETURNS[r.status].tone}>{t(STORE_RETURNS[r.status].label)}</Badge><span className="text-sm text-muted-foreground">{istWhen(r.createdAt)}</span></p>
-            <p className="mb-0 mt-1 text-sm">{r.items.map((x) => `${x.qty} × ${o.lines[x.line]?.name ?? ''}`).join(', ')}<br />{t(RETURN_REASONS[r.reason])}{r.note && `: ${r.note}`}{r.reply && <><br />{t('Our answer')}: {r.reply}</>}{r.creditPaise > 0 && <><br />{t('Credit note')}: {inr(r.creditPaise)}</>}</p>
+            <p className="mb-0 mt-1 text-sm">{r.items.map((x) => `${x.qty} × ${o.lines[x.line]?.name ?? ''}`).join(', ')}<br />{t(RETURN_REASONS[r.reason])}{r.note && `: ${r.note}`}{r.reply && <><br />{t('Our answer')}: {r.reply}</>}{r.creditPaise > 0 && <><br />{t('Credit note')}: {priceInr(r.creditPaise)}</>}</p>
             {o.canManage && r.status === 'asked' && <p className="mb-0 mt-2 flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => answer(r.id, true)}>{t('Take it back')}</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => answer(r.id, false)}>{t('Refuse')}</Button></p>}
             {o.canManage && r.status === 'agreed' && (step?.kind === 'arrived' && step.id === r.id ? <ArrivedForm o={o} r={r} busy={busy} onSend={(b) => act(`returns/${r.id}/arrived`, b, t('Noted. A credit note was made for the goods.'))} onClose={() => setStep(null)} /> : <p className="mb-0 mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={() => setStep({ kind: 'arrived', id: r.id })}>{t('The goods are here')}</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => answer(r.id, false)}>{t('Refuse')}</Button></p>)}
           </div>

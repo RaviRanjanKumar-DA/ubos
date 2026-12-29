@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { RETURN_REASONS, STORE_STATES, type ReturnReason, type StoreState } from '@ubos/shared';
 import { useCart } from '@/lib/cart';
-import { inr } from '@/lib/money';
+import { priceInr } from '@/lib/money';
 import { shopDay, shopSay, type ShopOrder, type ShopPlace } from '@/lib/shop';
 import { orderPost, readOrder, ShopError } from '@/lib/shop-api';
 import { FIELD, Labelled, Main, MAIN, Note, Plain, PLAIN_BTN, Wrong } from './bits';
@@ -36,11 +36,11 @@ export function OrderPage({ place, token, closed = false }: { place: ShopPlace; 
         <p className="mb-0 mt-2 text-lg">{checking ? t('Checking your payment… this page refreshes by itself.') : o.state === 'unpaid' && cameBack.current ? t('We have not heard about your payment yet. If you have paid, please do not pay again.') : t(HEAD[o.state])}</p>
         <p className="mb-0 mt-1 text-sm text-neutral-600">{day(o.createdAt)} · {t(STORE_STATES[o.state].label)}</p>
         <Wrong>{wrong}</Wrong>
-        {o.state === 'unpaid' && o.payUrl && !checking && <p className="mb-0 mt-4"><a className={MAIN} href={o.payUrl}>{t('Pay {amount}', { amount: inr(o.totalPaise) })}</a></p>}
+        {o.state === 'unpaid' && o.payUrl && !checking && <p className="mb-0 mt-4"><a className={MAIN} href={o.payUrl}>{t('Pay {amount}', { amount: priceInr(o.totalPaise) })}</a></p>}
         {!closed && (o.state === 'left' || o.state === 'cancelled') && <p className="mb-0 mt-4"><Main onClick={() => { o.lines.forEach((l) => cart.put(l.id, l.qty)); window.location.assign(`${place.base}/cart`); }}>{t('Put it back in the cart')}</Main></p>}
         {o.state === 'new' && (o.way === 'pickup' ? <Note>{t('You can collect it from our shop.')} {o.store.pickupText}</Note> : o.expectedAt && <Note>{t('Should leave our shop by {day}', { day: day(o.expectedAt) })}</Note>)}
-        {open && o.pay === 'cod' && !o.paid && <Note>{t('Please keep {amount} ready.', { amount: inr(o.totalPaise) })}</Note>}
-        {o.owedPaise > 0 ? <Note>{t('You will get {amount} back.', { amount: inr(o.owedPaise) })}</Note> : o.refunded && <Note>{t('Your money was paid back.')}</Note>}
+        {open && o.pay === 'cod' && !o.paid && <Note>{t('Please keep {amount} ready.', { amount: priceInr(o.totalPaise) })}</Note>}
+        {o.owedPaise > 0 ? <Note>{t('You will get {amount} back.', { amount: priceInr(o.owedPaise) })}</Note> : o.refunded && <Note>{t('Your money was paid back.')}</Note>}
         {o.parcels.map((p, i) => (
           <div key={i} className="mt-4 rounded-lg border border-solid border-neutral-200 p-4">
             <b>{p.deliveredAt ? t('Arrived on {day}', { day: day(p.deliveredAt) }) : t('Sent on {day}', { day: day(p.at) })}</b>
@@ -58,7 +58,7 @@ export function OrderPage({ place, token, closed = false }: { place: ShopPlace; 
         {care && <p className="mb-0 mt-8 text-sm text-neutral-700">{t('If something is not right, please contact {name}. We answer within 48 hours and settle it within a month.', { name: care })}</p>}
       </div>
       <aside className="h-fit rounded-xl bg-neutral-100 p-5">
-        <ul className="m-0 mb-4 grid list-none gap-2 p-0">{o.lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{l.qty} × {l.name}</span><span className="whitespace-nowrap">{inr(l.qty * l.unitPaise)}</span></li>)}</ul>
+        <ul className="m-0 mb-4 grid list-none gap-2 p-0">{o.lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{l.qty} × {l.name}</span><span className="whitespace-nowrap">{priceInr(l.qty * l.unitPaise)}</span></li>)}</ul>
         <ShopSum t={t} o={o} />
         {!closed && <a className={`${PLAIN_BTN} mt-5`} href={place.base || '/'}>{t('Look at the products')}</a>}
       </aside>
@@ -72,7 +72,7 @@ function ReturnForm({ t, o, busy, onSend, onClose }: { t: ReturnType<typeof shop
   return (
     <form onSubmit={(e: FormEvent) => { e.preventDefault(); onSend({ reason, note, items }); }} className="mt-5 grid gap-4 rounded-xl border border-solid border-neutral-200 p-5">
       <b>{t('How many?')}</b>
-      {o.lines.map((l, i) => l.canComeBack > 0 && <label key={i} className="flex items-center justify-between gap-4"><span>{l.name}</span><select className={`${FIELD} w-24`} value={qty[i] ?? 0} onChange={(e) => setQty({ ...qty, [i]: Number(e.target.value) })}>{Array.from({ length: Math.min(l.canComeBack, 100) + 1 }, (_, n) => <option key={n}>{n}</option>)}</select></label>)}
+      {o.lines.map((l, i) => l.canComeBack > 0 && <label key={i} className="flex items-center justify-between gap-4"><span>{l.name}</span><span className="w-24 shrink-0"><select className={FIELD} value={qty[i] ?? 0} onChange={(e) => setQty({ ...qty, [i]: Number(e.target.value) })}>{Array.from({ length: Math.min(l.canComeBack, 100) + 1 }, (_, n) => <option key={n}>{n}</option>)}</select></span></label>)}
       <Labelled label={t('What is the reason?')}><select className={FIELD} required value={reason} onChange={(e) => setReason(e.target.value as ReturnReason)}><option value="">{t('Choose')}</option>{Object.entries(RETURN_REASONS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select></Labelled>
       <Labelled label={t('Tell us more')}><textarea className={FIELD} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Labelled>
       <div className="flex flex-wrap gap-3"><Main type="submit" disabled={busy || !items.length}>{t('Ask for the return')}</Main><Plain onClick={onClose}>{t('Back')}</Plain></div>

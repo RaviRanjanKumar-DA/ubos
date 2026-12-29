@@ -4,6 +4,9 @@ import { CURRENCIES, formatMoney, toMinor } from '@ubos/shared';
 export const inr = (paise: number | null | undefined, digits = 0) =>
   `${(paise ?? 0) < 0 ? '-' : ''}₹${(Math.abs(paise ?? 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: 2 })}`;
 
+/** A price as shops write it: ₹500, but ₹499.90 and not ₹499.9. */
+export const priceInr = (paise: number) => inr(paise, paise % 100 ? 2 : 0);
+
 /** Paise from a rupee amount typed by the user (empty → null). */
 export const toPaise = (rupees: string | number) => {
   const n = Number(rupees);

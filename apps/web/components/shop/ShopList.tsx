@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { groupProducts, productPath, type StoreProduct } from '@ubos/shared';
-import { inr } from '@/lib/money';
+import { priceInr } from '@/lib/money';
 import { PUBLIC_API } from '@/lib/public-api';
 import { photoUrl, shopSay, type ShopPlace } from '@/lib/shop';
 import { FIELD, Plain } from './bits';
@@ -39,7 +39,7 @@ function ProductCards({ place, rows }: { place: ShopPlace; rows: ReturnType<type
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {photo ? <img src={photoUrl(PUBLIC_API, place, photo)} alt="" loading="lazy" decoding="async" className="block aspect-square w-full rounded-xl bg-neutral-100 object-cover" /> : <NoPhoto name={name} />}
               <span className="mt-2 line-clamp-2 leading-snug">{name}</span>
-              <span className="mt-1 block font-bold">{inr(from ? Math.min(...all.map((x) => x.pricePaise)) : p.pricePaise)}{from ? '+' : p.mrpPaise > p.pricePaise && <s className="ml-2 text-sm font-normal text-neutral-600">{inr(p.mrpPaise)}</s>}</span>
+              <span className="mt-1 block font-bold">{priceInr(from ? Math.min(...all.map((x) => x.pricePaise)) : p.pricePaise)}{from ? '+' : p.mrpPaise > p.pricePaise && <s className="ml-2 text-sm font-normal text-neutral-600">{priceInr(p.mrpPaise)}</s>}</span>
               {all.every((x) => x.left === 0) ? <span className="text-sm font-semibold text-red-700">{t('Sold out')}</span> : all.length > 1 && <span className="text-sm text-neutral-600">{t('{n} choices', { n: all.length })}</span>}
             </a>
           </li>
