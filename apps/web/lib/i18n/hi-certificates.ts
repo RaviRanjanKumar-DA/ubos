@@ -60,6 +60,7 @@ export const hiCertificates: Record<string, string> = {
   'Older': 'पुराने',
   'Certificates': 'Certificate',
   'Give certificates for courses and events. Anyone can check one with its QR code.': 'कोर्स और event के certificate दें। QR code से कोई भी जाँच सकता है कि certificate असली है।',
+  'Certificates belong to a business line.': 'Certificate किसी एक business line के होते हैं।',
   'Given': 'दिए गए',
   'Classic (double border)': 'Classic (दोहरा बॉर्डर)',
   'Modern (colour band)': 'Modern (रंगीन पट्टी)',

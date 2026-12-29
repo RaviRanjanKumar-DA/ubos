@@ -31,6 +31,9 @@ class Store(private val ctx: Context) {
     var dialLead: String get() = p.getString("dialLead", "") ?: ""; set(v) = p.edit().putString("dialLead", v).apply()
     var dialNumber: String get() = p.getString("dialNumber", "") ?: ""; set(v) = p.edit().putString("dialNumber", v).apply()
 
+    /** The folder in which this phone keeps its call recordings, chosen by the person ("" = found by itself). */
+    var recFolder: String get() = p.getString("recFolder", "") ?: ""; set(v) = p.edit().putString("recFolder", v).apply()
+
     /** Sign-in screen: the number typed last time, and whether to stay signed in. */
     var phone: String get() = p.getString("phone", "") ?: ""; set(v) = p.edit().putString("phone", v).apply()
     var email: String get() = p.getString("email", "") ?: ""; set(v) = p.edit().putString("email", v).apply()
