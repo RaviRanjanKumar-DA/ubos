@@ -7,6 +7,7 @@ import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -23,6 +24,9 @@ import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
@@ -108,7 +112,7 @@ class WebActivity : Activity() {
             if (web.isEmpty()) { problem("The website's address is not known yet. Try again after the next sync."); return@work }
             forgetHistory = true
             val v = page ?: browser().also { page = it; body.addView(it, 0) }
-            v.loadUrl(if (s == null) web + path else "$web/login/callback?org=${Uri.encode(s.org)}&to=${Uri.encode(path)}" + (store.workspaceId?.let { "&ws=${Uri.encode(it)}" } ?: ""))
+            v.loadUrl(if (s == null) web + path else "$web/login/callback?org=${Uri.encode(s.org)}&to=${Uri.encode(path)}" + ((intent.getStringExtra("line") ?: store.workspaceId)?.let { "&ws=${Uri.encode(it)}" } ?: ""))
         }
     }
 
@@ -203,11 +207,30 @@ class WebActivity : Activity() {
         override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
             files?.onReceiveValue(null); files = cb
             val kinds = p.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
+            val pictures = kinds.isEmpty() || kinds.any { it.startsWith("image/") || it.lowercase() in setOf(".jpg", ".jpeg", ".png") }
+            if (pictures && Build.VERSION.SDK_INT >= 29 && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) photoOrFile { choose(kinds, p) } else choose(kinds, p)
+            return true
+        }
+
+        private fun choose(kinds: List<String>, p: FileChooserParams) {
             val i = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(if (kinds.isNotEmpty() && kinds.all { it.startsWith("image/") }) "image/*" else "*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
-            return try { @Suppress("DEPRECATION") startActivityForResult(i, FILE); true } catch (_: Exception) { files = null; toast("No app on this phone can choose files."); false }
+            try { @Suppress("DEPRECATION") startActivityForResult(i, FILE) } catch (_: Exception) { noFile(); toast("No app on this phone can choose files.") }
         }
+
+        /** A class video in full screen: over the whole phone, lying down, and the screen stays on. */
+        override fun onShowCustomView(v: View, cb: CustomViewCallback) {
+            if (full != null) { cb.onCustomViewHidden(); return }
+            full = v to cb
+            v.setBackgroundColor(Color.BLACK)
+            (window.decorView as ViewGroup).addView(v, ViewGroup.LayoutParams(-1, -1))
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            bars(false)
+        }
+
+        override fun onHideCustomView() = endFull()
 
         override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
             if (!ours(Uri.parse(origin))) { cb.invoke(origin, false, false); return }
@@ -225,18 +248,77 @@ class WebActivity : Activity() {
         }
     }
 
+    /** What is shown in full screen, and how the page is told that it ended. */
+    private var full: Pair<View, WebChromeClient.CustomViewCallback>? = null
+
+    private fun endFull() {
+        val (v, cb) = full ?: return
+        full = null
+        (window.decorView as ViewGroup).removeView(v)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        bars(true)
+        cb.onCustomViewHidden()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun bars(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.apply {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (on) show(WindowInsets.Type.systemBars()) else hide(WindowInsets.Type.systemBars())
+        } else window.decorView.apply {
+            val hide = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            systemUiVisibility = if (on) systemUiVisibility and hide.inv() else systemUiVisibility or hide
+        }
+    }
+
+    // ── A paper or picture for the page: from the camera or from the phone ──
+
+    /** Where the camera puts the photo it is taking. */
+    private var photo: Uri? = null
+
+    /** The page is told that nothing was chosen; without an answer its button would stay dead. */
+    private fun noFile() { files?.onReceiveValue(null); files = null }
+
+    private fun photoOrFile(choose: () -> Unit) {
+        val s = Sheet(this, "Add a file").padded()
+        var chosen = false
+        fun way(name: String, icon: Int, go: () -> Unit) = s.box.addView(outline(name, icon) { chosen = true; s.dismiss(); go() }, Ui.lp().apply { bottomMargin = dp(10) })
+        way("Take a photo", R.drawable.ic_photo_camera) { if (has(Manifest.permission.CAMERA)) takePhoto() else requestPermissions(arrayOf(Manifest.permission.CAMERA), PHOTO) }
+        way("Choose from this phone", R.drawable.ic_description, choose)
+        s.setOnDismissListener { if (!chosen) noFile() }
+        s.open()
+    }
+
+    private fun takePhoto() {
+        val v = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "UBOS ${System.currentTimeMillis()}.jpg"); put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg") }
+        val u = runCatching { contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) }.getOrNull()
+        photo = u
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try { requireNotNull(u); @Suppress("DEPRECATION") startActivityForResult(i, PHOTO) } catch (_: Exception) { dropPhoto(); noFile(); toast("The camera could not be opened.") }
+    }
+
+    /** An empty place in the gallery is taken away again. */
+    private fun dropPhoto() { photo?.let { u -> runCatching { contentResolver.delete(u, null, null) } }; photo = null }
+
     private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) {
         when (c) {
             PLACE -> { place?.let { (origin, cb) -> cb.invoke(origin, has(Manifest.permission.ACCESS_FINE_LOCATION) || has(Manifest.permission.ACCESS_COARSE_LOCATION), false) }; place = null }
             MEDIA -> { media?.let { r -> if (r.resources.mapNotNull { PHONE_SIDE[it] }.all(::has)) r.grant(r.resources) else r.deny() }; media = null }
+            PHOTO -> if (has(Manifest.permission.CAMERA)) takePhoto() else { noFile(); toast("Allow the camera to take a photo.") }
             CALL -> { val n = toCall; toCall = null; if (n != null && has(Manifest.permission.CALL_PHONE)) Calls.place(this, n.first, n.second) }
         }
     }
 
     @Deprecated("The activity result library would be the only other way")
     override fun onActivityResult(c: Int, result: Int, d: Intent?) {
+        if (c == PHOTO) {
+            val u = photo
+            if (result == RESULT_OK && u != null) { files?.onReceiveValue(arrayOf(u)); files = null; photo = null } else { dropPhoto(); noFile() }
+            return
+        }
         if (c != FILE) return
         val many = d?.clipData?.let { k -> (0 until k.itemCount).map { k.getItemAt(it).uri } } ?: listOfNotNull(d?.data)
         files?.onReceiveValue(if (result == RESULT_OK && many.isNotEmpty()) many.toTypedArray() else null); files = null
@@ -272,7 +354,7 @@ class WebActivity : Activity() {
 
     @SuppressLint("GestureBackNavigation")
     @Deprecated("The manifest keeps the classic back button for this screen")
-    override fun onBackPressed() { val v = page; if (v != null && cover.visibility != View.VISIBLE && v.canGoBack()) v.goBack() else finish() }
+    override fun onBackPressed() { if (full != null) { endFull(); return }; val v = page; if (v != null && cover.visibility != View.VISIBLE && v.canGoBack()) v.goBack() else finish() }
 
     // ── Files and printing ──
 
@@ -327,14 +409,15 @@ class WebActivity : Activity() {
     }
 
     companion object {
-        private const val FILE = 1; private const val PLACE = 2; private const val MEDIA = 3; private const val CALL = 4
+        private const val FILE = 1; private const val PLACE = 2; private const val MEDIA = 3; private const val CALL = 4; private const val PHOTO = 5
         private val PHONE_SIDE = mapOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE to Manifest.permission.CAMERA, PermissionRequest.RESOURCE_AUDIO_CAPTURE to Manifest.permission.RECORD_AUDIO)
         @Volatile private var front: WebActivity? = null
 
         /** A push arrived while a page is open: a call asked for on it starts at once. */
         fun wake(): Boolean { val a = front ?: return false; a.runOnUiThread { a.listen() }; return true }
 
-        fun open(ctx: Context, path: String, title: String?) = ctx.startActivity(Intent(ctx, WebActivity::class.java).putExtra("path", path).putExtra("title", title))
+        /** `line`: the business line the page belongs to, for pages that open only inside their own. */
+        fun open(ctx: Context, path: String, title: String?, line: String? = null) = ctx.startActivity(Intent(ctx, WebActivity::class.java).putExtra("path", path).putExtra("title", title).putExtra("line", line))
 
         /**
          * Pages make files in the browser and "click" a blob: link, which a page inside an app cannot save. This hands
