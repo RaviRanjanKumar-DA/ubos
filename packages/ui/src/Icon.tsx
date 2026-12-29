@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDown, ArrowUp, Bell, Building2, Calendar, Check, ChevronDown, CircleCheck,
-  CircleDot, ClipboardList, Clock, Code, Download, Filter, Flag, Forward,
+  CircleDot, ClipboardList, Clock, Code, Download, Filter, Flag, Folder, Forward,
   Grid2x2, GripVertical, History, IdCard, LayoutDashboard, LayoutGrid, Link2, List,
   ListChecks, Lock, LockOpen, LogOut, Mail, MapPin, Megaphone, Menu,
   MessageSquare, MessagesSquare, Network, Pencil, Phone, Play, Plus, Receipt,
@@ -70,6 +70,7 @@ const ICONS = {
   history: History,
   receipt: Receipt,
   settings: Settings,
+  folder: Folder,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

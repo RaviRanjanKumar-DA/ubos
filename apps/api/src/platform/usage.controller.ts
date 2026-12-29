@@ -10,7 +10,7 @@ import { NotFoundException } from '../http/exceptions';
 import { controller, param } from '../http/router';
 import { PlatformGuard } from './platform.controller';
 
-const Limit = z.object({ videoLimitGb: z.number().int().min(0).max(MAX_LIMIT_GB).nullable() }).strict();
+const Gb = z.number().int().min(0).max(MAX_LIMIT_GB).nullable(), Limit = z.object({ videoLimitGb: Gb }).strict(), FilesLimit = z.object({ filesLimitGb: Gb }).strict();
 type Counted = { tenantId: string; _count: { _all: number } };
 
 /** Console (8.19): which organizations use which of the newer features, how much room their videos take, and the limits. Numbers only, never a customer's data. */
@@ -20,12 +20,13 @@ export class PlatformUsageController {
   async list() {
     const p = this.db.platform, now = new Date(), by = { by: ['tenantId'] as ['tenantId'], _count: { _all: true as const } };
     const live = { status: { in: MEMBERSHIP_LIVE } };
-    const [tenants, setting, videos, archived, students, ...counts] = await Promise.all([
-      p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: 'asc' }, select: { id: true, name: true, isInternal: true, status: true, videoLimitGb: true } }),
-      p.platformSetting.findUnique({ where: { id: 'default' }, select: { videoLimitGb: true } }),
+    const [tenants, setting, videos, archived, students, files, ...counts] = await Promise.all([
+      p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: 'asc' }, select: { id: true, name: true, isInternal: true, status: true, videoLimitGb: true, filesLimitGb: true } }),
+      p.platformSetting.findUnique({ where: { id: 'default' }, select: { videoLimitGb: true, filesLimitGb: true } }),
       p.classVideo.groupBy({ by: ['tenantId'], where: { isArchived: false }, _count: { _all: true }, _sum: { fileBytes: true } }),
       p.classVideo.groupBy({ by: ['tenantId'], where: { isArchived: true }, _sum: { fileBytes: true } }),
       p.$queryRaw<{ tenantId: string; n: number }[]>`SELECT "tenantId", count(DISTINCT "customerId")::int AS n FROM "CustomerAccess" WHERE status = 'active' AND ("expiresAt" IS NULL OR "expiresAt" > ${now}) GROUP BY 1`,
+      p.sharedFileVersion.groupBy({ by: ['tenantId'], _sum: { bytes: true } }),
       p.course.groupBy({ ...by, where: { isPublished: true } }),
       p.assessment.groupBy({ ...by, where: { isArchived: false } }),
       p.batch.groupBy({ ...by, where: { isArchived: false } }),
@@ -47,26 +48,28 @@ export class PlatformUsageController {
       p.socialPostTarget.groupBy({ ...by, where: { state: 'posted' } }),
       p.reviewRequest.groupBy({ ...by, where: { status: 'sent' } }),
       p.jobCandidate.groupBy(by),
+      p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
       p.classRecording.groupBy({ ...by, where: { status: 'failed' } }),
     ]);
     const map = (rows: Counted[]) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-    const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, failed] = (counts as Counted[][]).map(map);
+    const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, failed] = (counts as Counted[][]).map(map);
     const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
-    const standard = setting?.videoLimitGb ?? null;
+    const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
     return {
-      standardGb: standard, freeBytes: await storage.freeBytes(),
+      standardGb: standard, filesStandardGb: filesStandard, freeBytes: await storage.freeBytes(),
       rows: tenants.map((t) => {
         const v = size.get(t.id), bytes = Number(v?._sum.fileBytes ?? 0), gb = limitGb(t.videoLimitGb, standard), of = (m: Map<string, number>) => m.get(t.id) ?? 0;
         return {
           tenantId: t.id, name: t.name, isInternal: t.isInternal, status: t.status, videoBytes: bytes, archivedBytes: old.get(t.id) ?? 0, ownGb: t.videoLimitGb, limitGb: gb, usedPct: usedPct(bytes, gb), failedRecordings: of(failed),
-          uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) },
+          filesBytes: room.get(t.id) ?? 0, filesOwnGb: t.filesLimitGb, filesLimitGb: limitGb(t.filesLimitGb, filesStandard), filesPct: usedPct(room.get(t.id) ?? 0, limitGb(t.filesLimitGb, filesStandard)),
+          uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) },
         };
       }),
     };
   }
 
-  private audit(tx: Prisma.TransactionClient, tenantId: string | null, oldValue: number | null, newValue: number | null) {
-    return appendAudit(tx, { tenantId, actorType: 'platform_user', actorId: ctx().platformUserId, ip: ctx().ip, entity: tenantId ? 'tenant' : 'platform_setting', entityId: tenantId ?? 'default', action: 'platform.video_limit_changed', oldValue: { gb: oldValue }, newValue: { gb: newValue } });
+  private audit(tx: Prisma.TransactionClient, tenantId: string | null, oldValue: number | null, newValue: number | null, of = 'video') {
+    return appendAudit(tx, { tenantId, actorType: 'platform_user', actorId: ctx().platformUserId, ip: ctx().ip, entity: tenantId ? 'tenant' : 'platform_setting', entityId: tenantId ?? 'default', action: `platform.${of}_limit_changed`, oldValue: { gb: oldValue }, newValue: { gb: newValue } });
   }
 
   /** The limit of everybody without their own. */
@@ -91,10 +94,33 @@ export class PlatformUsageController {
       return { ownGb: videoLimitGb };
     });
   }
+
+  /** The same two for shared files (8.29). */
+  setFilesStandard(body: unknown) {
+    const gb = parse(FilesLimit, body).filesLimitGb || null;
+    return this.db.platform.$transaction(async (tx) => {
+      const old = await tx.platformSetting.findUnique({ where: { id: 'default' }, select: { filesLimitGb: true } });
+      await tx.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', filesLimitGb: gb }, update: { filesLimitGb: gb } });
+      await this.audit(tx, null, old?.filesLimitGb ?? null, gb, 'files');
+      return { filesStandardGb: gb };
+    });
+  }
+  setFilesLimit(id: string, body: unknown) {
+    const { filesLimitGb } = parse(FilesLimit, body);
+    return this.db.platform.$transaction(async (tx) => {
+      const t = await tx.tenant.findUnique({ where: { id: parse(z.string().uuid(), id) }, select: { filesLimitGb: true } });
+      if (!t) throw new NotFoundException({ code: 'TENANT_NOT_FOUND', message: 'Organization not found' });
+      await tx.tenant.update({ where: { id }, data: { filesLimitGb } });
+      await this.audit(tx, id, t.filesLimitGb, filesLimitGb, 'files');
+      return { filesOwnGb: filesLimitGb };
+    });
+  }
 }
 
 export const PlatformUsageRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new PlatformUsageController(get(DbService)) }, (r, c) => {
   r.get('usage', {}, () => c.list());
+  r.put('usage/files-limit', {}, (req) => c.setFilesStandard(req.body));
+  r.put('tenants/:id/files-limit', {}, (req) => c.setFilesLimit(param(req, 'id'), req.body));
   r.put('usage/video-limit', {}, (req) => c.setStandard(req.body));
   r.put('tenants/:id/video-limit', {}, (req) => c.setLimit(param(req, 'id'), req.body));
 });

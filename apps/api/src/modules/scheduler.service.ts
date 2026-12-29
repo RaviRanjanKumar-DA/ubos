@@ -1,5 +1,6 @@
 import { LotReminders } from './orders/lot-reminders';
 import { ShipmentTracker } from './orders/shipment-tracker';
+import { FileRunner } from './files/file-runner';
 import { RecruitRunner } from './recruitment/recruit-runner';
 import { ReviewService } from './reviews/review-service';
 import { SocialRunner } from './social/social-runner';
@@ -59,7 +60,7 @@ export class SchedulerService {
   private running = false;
 
   private lastPurge = 0;
-  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService, private business: BusinessReminders, private domains: SiteDomains, private courses: CourseReminders, private batches: BatchRunner, private memberships: MembershipRunner, private purchases: PurchaseReminders, private taxDocs: TaxDocReminders, private lots: LotReminders, private shipments: ShipmentTracker, private waShop: WhatsAppShopService, private socialPosts: SocialRunner, private reviews: ReviewService, private recruit: RecruitRunner) {}
+  constructor(private db: DbService, private mailer: Mailer, private intake: IntakeService, private calling: CallingService, private mail: MailService, private chatbot: ChatbotService, private collections: CollectionsReminders, private access: AccessReminders, private events: EventReminders, private hr: HrReminders, private billing: BillingLifecycle, private reports: ReportScheduleRunner, private accounting: AccountingService, private calendar: CalendarService, private business: BusinessReminders, private domains: SiteDomains, private courses: CourseReminders, private batches: BatchRunner, private memberships: MembershipRunner, private purchases: PurchaseReminders, private taxDocs: TaxDocReminders, private lots: LotReminders, private shipments: ShipmentTracker, private waShop: WhatsAppShopService, private socialPosts: SocialRunner, private reviews: ReviewService, private recruit: RecruitRunner, private files: FileRunner) {}
 
   onModuleInit() {
     if (process.env.SCHEDULER_DISABLED === 'true') return;
@@ -102,6 +103,7 @@ export class SchedulerService {
           await this.socialPosts.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.reviews.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.recruit.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+          await this.files.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await tellSetupPartners(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
           await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
