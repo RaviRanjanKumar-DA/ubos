@@ -317,15 +317,18 @@ export class PublicSiteController {
     return asTenantWith('svc.website', this.db, org, (t) => this.db.tenant(async (tx) => {
       const s = await tx.website.findFirst({ where: { ...where, isPublished: true } });
       if (!s) return null;
-      const [pages, domain, track] = await Promise.all([
+      const [pages, domain, track, store] = await Promise.all([
         tx.websitePage.findMany({ where: { websiteId: s.id, isHidden: false }, orderBy: [{ sort: 'asc' }, { updatedAt: 'asc' }] }), tx.siteDomain.findFirst({ where: { kind: 'website', targetId: s.id, status: 'live' }, orderBy: { liveAt: 'asc' }, select: { host: true } }),
         s.trackingId ? tx.trackingSite.findFirst({ where: { id: s.trackingId, isActive: true }, select: { publicKey: true } }) : null,
+        tx.store.findFirst({ where: { workspaceId: s.workspaceId, isOpen: true }, select: { slug: true } }),
       ]);
       const site: SiteView = {
         org: t.slug, slug: s.slug, name: s.name, color: s.color, language: s.language as 'en' | 'hi', info: infoOf(s.info),
         pages: pages.map((p): SitePage => ({ slug: p.slug, title: p.title, inMenu: p.inMenu, seoTitle: p.seoTitle, seoDescription: p.seoDescription, blocks: p.blocks as unknown as SiteBlock[] })),
       };
-      return { kind: 'website' as const, site, domain: domain?.host ?? null, trackingKey: track?.publicKey ?? null };
+      // The online store (8.33) opens under /shop of the same address, unless the business has a page of its own there.
+      const features = store ? (await tenantFeatures(tx)).features : null, shop = store && features!.has('svc.store') && features!.has('svc.orders') && !pages.some((p) => p.slug === 'shop') ? store.slug : null;
+      return { kind: 'website' as const, site, shop, domain: domain?.host ?? null, trackingKey: track?.publicKey ?? null };
     }));
   }
 

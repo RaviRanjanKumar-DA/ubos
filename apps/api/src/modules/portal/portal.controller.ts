@@ -1,3 +1,4 @@
+import { portalStoreOrders } from '../store/store.controller';
 import { lotsOnBill } from '../orders/lots';
 import { printedTaxDocs } from '../tax-docs/tax-docs-core';
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '../../http/exceptions';
@@ -441,6 +442,11 @@ export class PortalController {
     return this.signedIn(org, authz, async (tx, me) => { this.need(me, 'access'); return studentBatches(tx, me.customerId); });
   }
 
+  /** What the customer ordered in the online store (8.33). Nothing when the licence has no store. */
+  storeOrders(org: string, authz?: string) {
+    return this.signedIn(org, authz, async (tx, me) => ((await tenantFeatures(tx)).features.has('svc.store') ? portalStoreOrders(tx, me.customerId) : []));
+  }
+
   /** What the customer pays by itself: membership, next payment, and the way out (8.14). */
   memberships(org: string, authz?: string) {
     return this.signedIn(org, authz, (tx, me) => customerMemberships(tx, me.customerId));
@@ -580,6 +586,7 @@ export const PortalRoutes = controller({ prefix: 'portal/v1/:org', create: (get)
   r.delete('tries/:id/files/:fileId', {}, (req) => c.dropTestFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), header(req, 'authorization')));
   r.get('tries/:id/files/:fileId', {}, (req, res) => c.testFile(param(req, 'org'), param(req, 'id'), param(req, 'fileId'), res, header(req, 'authorization')));
   r.get('batches', {}, (req) => c.batches(param(req, 'org'), header(req, 'authorization')));
+  r.get('store-orders', {}, (req) => c.storeOrders(param(req, 'org'), header(req, 'authorization')));
   r.get('memberships', {}, (req) => c.memberships(param(req, 'org'), header(req, 'authorization')));
   r.post('memberships/:id/cancel', { status: 200 }, (req) => c.cancelMembership(param(req, 'org'), param(req, 'id'), header(req, 'authorization')));
   r.get('contracts', {}, (req) => c.contracts(param(req, 'org'), header(req, 'authorization')));
