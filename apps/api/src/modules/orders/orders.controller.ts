@@ -105,13 +105,14 @@ export class OrdersController {
   one(orderId: string) {
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, VIEW);
-      const [lead, location, invoice, quote] = await Promise.all([
+      const [store, lead, location, invoice, quote] = await Promise.all([
+        storeOrderOf(tx, o.id),
         tx.lead.findUnique({ where: { id: o.leadId }, select: { id: true, customer: { select: { name: true, code: true } } } }),
         o.locationId ? tx.stockLocation.findUnique({ where: { id: o.locationId }, select: { id: true, name: true } }) : null,
         o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
         o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null,
       ]);
-      return { ...this.view(o), customer: lead?.customer, location, invoice, quote, lots: await lotsSent(tx, o.id) };
+      return { ...this.view(o), customer: lead?.customer, location, invoice, quote, storeOrderId: store?.id ?? null, lots: await lotsSent(tx, o.id) };
     });
   }
 

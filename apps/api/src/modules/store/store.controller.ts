@@ -155,6 +155,16 @@ export class StoreController {
       return { ok: true };
     });
   }
+  /** A photo for the team, also while the store is closed. */
+  async teamPhoto(id: string, photoId: string, res: Response) {
+    const x = await this.db.tenant(async (tx) => {
+      const p = await this.product(tx, id);
+      return photoId === id ? p.photoKey && { key: p.photoKey, type: p.photoType ?? 'image/jpeg' } : tx.productPhoto.findFirst({ where: { packageId: id, id: Id.safeParse(photoId).success ? photoId : id }, select: { key: true, type: true } });
+    });
+    if (!x) throw new NotFoundException({ code: 'PHOTO_NOT_FOUND', message: 'Photo not found' });
+    res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'private, max-age=3600');
+    return new StreamableFile(await storage.get(x.key), { type: x.type });
+  }
   /** Takes a photo away. When it was the first one, the next takes its place. */
   async dropPhoto(id: string, photoId: string) {
     const key = await this.db.tenant(async (tx) => {
@@ -287,6 +297,7 @@ export const StoreRoutes = controller({ prefix: 'api/v1/store', feature: 'svc.st
   r.post('products', { perm: PRODUCTS, status: 200 }, (req) => c.many(req.body));
   r.patch('products/:id', { perm: PRODUCTS }, (req) => c.saveProduct(param(req, 'id'), req.body));
   r.post('products/:id/photos', { perm: PRODUCTS, status: 200 }, (req) => c.addPhoto(param(req, 'id'), req));
+  r.get('products/:id/photos/:photo', { perm: VIEW }, (req, res) => c.teamPhoto(param(req, 'id'), param(req, 'photo'), res));
   r.delete('products/:id/photos/:photo', { perm: PRODUCTS }, (req) => c.dropPhoto(param(req, 'id'), param(req, 'photo')));
   r.get('orders', { perm: VIEW }, (req) => c.list(query(req)));
   r.get('orders/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));

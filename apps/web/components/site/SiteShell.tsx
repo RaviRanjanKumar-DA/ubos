@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { SITE_SOCIALS, pictureSrc, whatsappLink, type SiteSocial, type SiteView } from '@ubos/shared';
 import { PUBLIC_API } from '@/lib/public-api';
+import { shopSay } from '@/lib/shop';
 import { SITE_TEXT, SiteLink } from './SiteBlocks';
 
 type Site = Pick<SiteView, 'name' | 'color' | 'language' | 'info' | 'pages'>;
 
 /** Name or logo, menu, the page, and the footer. The menu on phones is a plain <details>, so it needs no script. */
-export function SiteShell({ site, base, current, children }: { site: Site; base: string; current: string; children: ReactNode }) {
+export function SiteShell({ site, base, current, shop = false, children }: { site: Site; base: string; current: string; shop?: boolean; children: ReactNode }) {
   const words = SITE_TEXT[site.language];
-  const menu = site.pages.filter((p) => p.inMenu);
+  const menu = [...site.pages.filter((p) => p.inMenu), ...(shop ? [{ slug: 'shop', title: shopSay(site.language)('Shop') }] : [])];
   const link = (p: (typeof menu)[number], cls: string) => <SiteLink key={p.slug} to={`/${p.slug}`} base={base} className={`${cls} text-neutral-900 no-underline hover:underline ${p.slug === current ? 'font-bold' : ''}`}>{p.title}</SiteLink>;
   const socials = (Object.entries(site.info.socials) as [SiteSocial, string][]).filter(([, v]) => v);
   const wa = whatsappLink(site.info.whatsapp);
