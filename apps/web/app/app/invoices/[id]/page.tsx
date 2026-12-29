@@ -14,10 +14,11 @@ import { BillLines, BillTotals } from '@/components/finance/BillLines';
 import { readLines, type BillLine } from '@/lib/bill-lines';
 import { fromIstInput, toIstInput } from '@/lib/ist';
 import { inr, toPaise } from '@/lib/money';
+import type { PrintedTaxDocs } from '@/lib/tax-docs';
 
 interface Item { id: string; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; description: string; hsnSac: string | null; qty: number; unitPaise: number; discountPaise: number; gstBp: number }
 interface Pay { id: string; receiptNumber: string | null; amountPaise: number; mode: string; reference: string | null; receivedAt: string; isVoided: boolean; voidReason: string | null }
-interface Inv {
+interface Inv extends PrintedTaxDocs {
   id: string; number: string | null; status: string; leadId: string | null; issuedAt: string | null; dueAt: string | null; placeOfSupply: string; customerName: string; customerGstin: string | null; customerAddress: string | null; notes: string | null; terms: string | null;
   subtotalPaise: number; discountPaise: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; paidPaise: number; creditedPaise: number; debitedPaise: number; refundedPaise: number; duePaise: number; creditNotes: CreditNote[]; cancelReason: string | null;
   items: Item[]; payments: Pay[]; customer: { id: string; mobile: string | null; isWalkIn: boolean }; sellerNow: { stateCode: string; gstin: string | null; legalName: string } | null; states: Record<string, string>; rates: number[]; canEdit: boolean; canIssue: boolean;
@@ -59,6 +60,8 @@ export default function InvoiceDetail() {
         <div>
           <div className="small muted"><Link href="/app/invoices">Invoices</Link> / {inv.leadId ? <Link href={`/app/leads/${inv.leadId}`}>{inv.customerName}</Link> : inv.customer.isWalkIn ? inv.customerName : <Link href={`/app/customers/${inv.customer.id}`}>{inv.customerName}</Link>}{!inv.leadId && ' · Direct bill'}</div>
           <h1>{inv.number ?? 'Draft invoice'}</h1>
+          {inv.eInvoice && <div className="small muted">E-invoice {inv.eInvoice.irn.slice(0, 12)}…{inv.eInvoice.ackNo ? ` · Ack. no. ${inv.eInvoice.ackNo}` : ''}</div>}
+          {inv.ewayBill && <div className="small muted">E-way bill {inv.ewayBill.number}</div>}
           {inv.cancelReason && <div className="small muted">Cancelled: {inv.cancelReason}</div>}
         </div>
         <div className="row">

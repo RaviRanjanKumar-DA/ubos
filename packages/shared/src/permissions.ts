@@ -75,6 +75,7 @@ export const PERMISSIONS = {
   'purchase.pay': 'Record payments to suppliers and see their bank account',
   'gst.view': 'See the GSTR-1 and GSTR-3B reports and download them (the whole business line)',
   'gst.file': 'Mark GST returns as filed and choose monthly or quarterly returns',
+  'taxdoc.manage': 'Prepare e-invoices and e-way bills and enter their numbers (the whole business line)',
   'finance.pnl.view': 'See profit and loss',
   'finance.accounting': 'Connect and sync accounting (Tally, Zoho Books)',
   'crm.lead.transfer': 'Move a lead to another business line',
@@ -137,6 +138,7 @@ export const PERMISSION_GROUPS: { label: string; prefix: string }[] = [
   { label: 'Inventory', prefix: 'inventory.' },
   { label: 'Purchases & suppliers', prefix: 'purchase.' },
   { label: 'GST returns', prefix: 'gst.' },
+  { label: 'E-invoices & e-way bills', prefix: 'taxdoc.' },
   { label: 'Projects & time', prefix: 'project.' },
   { label: 'Payroll', prefix: 'payroll.' },
   { label: 'Sales incentives', prefix: 'incentive.' },
@@ -200,6 +202,7 @@ export const FEATURES = {
   'svc.affiliates': 'Affiliate program',
   'svc.purchases': 'Purchases & suppliers',
   'svc.gst': 'GST return reports',
+  'svc.einvoice': 'E-invoices & e-way bills',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 
@@ -271,6 +274,7 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'purchase.pay': 'svc.purchases',
   'gst.view': 'svc.gst',
   'gst.file': 'svc.gst',
+  'taxdoc.manage': 'svc.einvoice',
   'finance.pnl.view': 'svc.pnl',
   'finance.accounting': 'svc.accounting',
   'crm.lead.transfer': 'module.crm',
@@ -363,6 +367,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       { key: 'purchase.pay', scope: 'WORKSPACE' },
       { key: 'gst.view', scope: 'WORKSPACE' },
       { key: 'gst.file', scope: 'WORKSPACE' },
+      { key: 'taxdoc.manage', scope: 'WORKSPACE' },
       { key: 'crm.lead.transfer', scope: 'WORKSPACE' },
       { key: 'support.ticket.view', scope: 'WORKSPACE' },
       { key: 'custom.record.view', scope: 'WORKSPACE' },
@@ -514,7 +519,7 @@ export const ROLE_PRESETS: (RoleTemplate & { hint: string })[] = [
   },
   {
     name: 'Accounts', hint: 'Invoices, collections, purchases, GST returns, expenses, profit & loss and accounting sync. No leads or calls.',
-    grants: grants('WORKSPACE', ['finance.invoice.view', 'finance.invoice.manage', 'finance.invoice.issue', 'finance.settings', 'finance.expense.manage', 'purchase.view', 'purchase.manage', 'purchase.pay', 'gst.view', 'gst.file', 'finance.pnl.view', 'finance.accounting']),
+    grants: grants('WORKSPACE', ['finance.invoice.view', 'finance.invoice.manage', 'finance.invoice.issue', 'finance.settings', 'finance.expense.manage', 'purchase.view', 'purchase.manage', 'purchase.pay', 'gst.view', 'gst.file', 'taxdoc.manage', 'finance.pnl.view', 'finance.accounting']),
   },
   {
     name: 'Operations', hint: 'Sales orders to dispatch, stock, projects and timesheets. No leads, calls or accounts.',

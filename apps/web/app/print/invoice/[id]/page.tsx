@@ -3,13 +3,15 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { amountInWords, GST_STATES } from '@ubos/shared';
+import { TaxDocsPrint } from '@/components/tax-docs/TaxDocsPrint';
 import { api } from '@/lib/api';
 import { portalApi } from '@/lib/portal';
 import { inr } from '@/lib/money';
+import type { PrintedTaxDocs } from '@/lib/tax-docs';
 
 interface Item { id: string; description: string; hsnSac: string | null; qty: number; unitPaise: number; discountPaise: number; gstBp: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; totalPaise: number }
 interface Seller { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null; bankDetails: string | null }
-interface Inv { id: string; number: string | null; status: string; issuedAt: string | null; dueAt: string | null; placeOfSupply: string; seller: Seller | null; customerName: string; customerGstin: string | null; customerAddress: string | null; taxablePaise: number; discountPaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; paidPaise: number; notes: string | null; terms: string | null; items: Item[]; customer: { code: string; mobile: string | null; email: string | null } }
+interface Inv extends PrintedTaxDocs { id: string; number: string | null; status: string; issuedAt: string | null; dueAt: string | null; placeOfSupply: string; seller: Seller | null; customerName: string; customerGstin: string | null; customerAddress: string | null; taxablePaise: number; discountPaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; paidPaise: number; notes: string | null; terms: string | null; items: Item[]; customer: { code: string; mobile: string | null; email: string | null } }
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -53,6 +55,7 @@ export default function InvoicePrint() {
             {v.dueAt && <div className="small">Due: {day(v.dueAt)}</div>}
           </div>
         </div>
+        <TaxDocsPrint v={v} />
         <div className="print-parties">
           <div>
             <div className="small muted">Billed to</div>

@@ -9,6 +9,7 @@ import { istDate } from '../../common/ist';
 import { noteOnLead } from '../../common/lead-ops';
 import { invoiceScope } from '../../common/scope';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
+import { refuseIfRegistered, printedTaxDocs } from '../tax-docs/tax-docs-core';
 import { controller, param, query } from '../../http/router';
 import { refreshInvoiceDue } from './collections';
 import { givePointsBack, takePointsForRefund, undoPointsForRefund } from './loyalty';
@@ -35,6 +36,7 @@ export async function printableCreditNote(tx: Tx, where: Prisma.CreditNoteWhereI
   const { invoice: _i, createdById: _c, tenantId: _t, workspaceId: _w, ...safe } = n;
   return {
     ...safe, words: amountInWords(n.totalPaise), reasonText: noteReason(n.reason), seller: i.seller, placeOfSupply: i.placeOfSupply, stateName: GST_STATES[i.placeOfSupply] ?? '',
+    ...(await printedTaxDocs(tx, i.id, n.kind === 'debit' ? 'DBN' : 'CRN', n.id)),
     customerName: i.customerName, customerGstin: i.customerGstin, customerAddress: i.customerAddress, customer, invoice: { id: i.id, number: i.number, issuedAt: i.issuedAt },
   };
 }
@@ -116,6 +118,7 @@ export class CreditNotesController {
     return this.db.tenant(async (tx) => {
       const n = await this.locked(tx, id);
       if (n.status !== 'issued') throw new BadRequestException({ code: 'ALREADY_CANCELLED', message: 'This note is already cancelled' });
+      await refuseIfRegistered(tx, n.kind === 'debit' ? 'DBN' : 'CRN', id);
       if (n.refundPaise > 0) throw new BadRequestException({ code: 'HAS_REFUND', message: 'Remove the refund on this credit note first' });
       const debit = n.kind === 'debit';
       const others = debit ? null : await tx.invoice.findUniqueOrThrow({ where: { id: n.invoiceId }, select: { refundedPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, totalPaise: true } });

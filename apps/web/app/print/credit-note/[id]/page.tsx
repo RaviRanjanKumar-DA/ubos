@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { GST_STATES } from '@ubos/shared';
+import { TaxDocsPrint } from '@/components/tax-docs/TaxDocsPrint';
 import { api } from '@/lib/api';
 import { inr } from '@/lib/money';
 import { portalApi } from '@/lib/portal';
+import type { PrintedTaxDocs } from '@/lib/tax-docs';
 
 interface Item { id: string; description: string; hsnSac: string | null; qty: number | null; gstBp: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; totalPaise: number }
-interface Note {
+interface Note extends PrintedTaxDocs {
   id: string; kind: string; number: string; status: string; issuedAt: string; reasonText: string; note: string | null; withGst: boolean; words: string; placeOfSupply: string; stateName: string; customerName: string; customerGstin: string | null; customerAddress: string | null;
   taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; items: Item[]; invoice: { id: string; number: string; issuedAt: string };
   seller: { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null }; customer: { code: string; mobile: string | null; email: string | null };
@@ -53,6 +55,7 @@ export default function CreditNotePrint() {
             <div className="small">Against invoice <b>{v.invoice.number}</b> of {day(v.invoice.issuedAt)}</div>
           </div>
         </div>
+        <TaxDocsPrint v={v} />
         <div className="print-parties">
           <div>
             <div className="small muted">Issued to</div>

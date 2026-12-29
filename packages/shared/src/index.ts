@@ -87,3 +87,4 @@ export * from './direct-bills';
 export * from './video-space';
 export * from './purchases';
 export * from './gst-returns';
+export * from './tax-docs';

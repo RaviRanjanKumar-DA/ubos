@@ -10,6 +10,7 @@ import { noteOnLead } from '../../common/lead-ops';
 import { recordInvoicePayment } from './invoice-payments';
 import { invoiceScope, scopeFilter } from '../../common/scope';
 import { controller, param, query } from '../../http/router';
+import { printedTaxDocs, refuseIfRegistered } from '../tax-docs/tax-docs-core';
 
 const VIEW = 'finance.invoice.view', WORK = 'finance.invoice.manage', ISSUE = 'finance.invoice.issue', SETUP = 'finance.settings';
 const Gstin = z.string().trim().toUpperCase().refine(validGstin, 'That GSTIN is not valid');
@@ -190,6 +191,7 @@ export class InvoicesController {
       const inv = await this.find(tx, id, ISSUE);
       if (inv.status === 'cancelled') throw new BadRequestException({ code: 'ALREADY_CANCELLED', message: 'This invoice is already cancelled' });
       if (await tx.creditNote.count({ where: { invoiceId: id, status: 'issued' } })) throw new BadRequestException({ code: 'HAS_CREDIT_NOTES', message: 'Cancel the credit and debit notes on this invoice first' });
+      await refuseIfRegistered(tx, 'INV', id);
       if (inv.paidPaise > 0) throw new BadRequestException({ code: 'HAS_PAYMENTS', message: 'Void the payments on this invoice first' });
       if (await tx.paymentLink.count({ where: { invoiceId: id, status: 'created' } })) throw new BadRequestException({ code: 'OPEN_LINK', message: 'Cancel the open payment link first, so the customer cannot pay a cancelled invoice' });
       await tx.invoice.update({ where: { id }, data: { status: 'cancelled', cancelReason: reason, cancelledAt: new Date() } });
@@ -258,7 +260,7 @@ export class InvoicesController {
         tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { id: true, code: true, mobile: true, email: true, stateCode: true, isWalkIn: true } }),
         tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: 'asc' }, include: { items: { orderBy: { position: 'asc' } } } }),
       ]);
-      return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, customer: c, organization: ctx().tenant?.name, states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
+      return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, ...(await printedTaxDocs(tx, id)), customer: c, organization: ctx().tenant?.name, states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
     });
   }
 

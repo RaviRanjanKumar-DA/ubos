@@ -98,6 +98,7 @@ export const NAV: NavGroup[] = [
   { id: 'finance', title: 'Accounts & Finance', icon: 'finance', feature: 'module.finance', items: [
     ...section('Billing & payments', [
       { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
+      { href: '/app/tax-docs', label: 'E-invoices & e-way bills', icon: 'receipt', perm: 'taxdoc.manage', feature: 'svc.einvoice' },
       { href: '/app/checkout', label: 'Checkout & coupons', icon: 'tag', perm: 'finance.invoice.view', feature: 'svc.checkout' },
       { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
     ]),
