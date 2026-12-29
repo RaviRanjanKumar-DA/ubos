@@ -4,7 +4,7 @@ export const ORDER_STATUSES = ['draft', 'confirmed', 'partially_dispatched', 'di
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const DISPATCH_STATUSES = ['shipped', 'delivered', 'returned'] as const;
 export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
-export const STOCK_MOVE_KINDS = ['receive', 'adjust', 'transfer_in', 'transfer_out', 'reserve', 'release', 'dispatch', 'return'] as const;
+export const STOCK_MOVE_KINDS = ['receive', 'adjust', 'transfer_in', 'transfer_out', 'reserve', 'release', 'dispatch', 'return', 'sent_back'] as const;
 export type StockMoveKind = (typeof STOCK_MOVE_KINDS)[number];
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   draft: 'Draft', confirmed: 'Confirmed', partially_dispatched: 'Part dispatched', dispatched: 'Dispatched', delivered: 'Delivered', cancelled: 'Cancelled',

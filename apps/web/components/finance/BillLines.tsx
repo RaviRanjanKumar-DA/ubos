@@ -6,18 +6,18 @@ import { emptyLine, type BillLine } from '@/lib/bill-lines';
 import { t } from '@/lib/i18n';
 import { inr } from '@/lib/money';
 
-export interface BillProduct { id: string; name: string; code: string | null; unitPaise: number; gstBp: number }
+export interface BillProduct { id: string; name: string; code: string | null; unitPaise: number | null; gstBp: number }
 
 /** The lines of a bill: the item on its own line, its numbers below. Choosing a known product fills its price and GST. */
 export function BillLines({ lines, rates, disabled, products = [], onChange }: { lines: BillLine[]; rates: number[]; disabled?: boolean; products?: BillProduct[]; onChange: (l: BillLine[]) => void }) {
   const set = (i: number, p: Partial<BillLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const name = (i: number, description: string) => {
     const p = products.find((x) => x.name === description);
-    set(i, p ? { description, unit: String(p.unitPaise / 100), gstBp: p.gstBp } : { description });
+    set(i, p ? { description, packageId: p.id, ...(p.unitPaise === null ? {} : { unit: String(p.unitPaise / 100) }), gstBp: rates.includes(p.gstBp) ? p.gstBp : rates[0] } : { description, packageId: null });
   };
   return (
     <div className="flex flex-col gap-3">
-      {products.length > 0 && <datalist id="bill-products">{products.map((p) => <option key={p.id} value={p.name}>{inr(p.unitPaise)}{p.code ? ` · ${p.code}` : ''}</option>)}</datalist>}
+      {products.length > 0 && <datalist id="bill-products">{products.map((p) => <option key={p.id} value={p.name}>{[p.unitPaise === null ? '' : inr(p.unitPaise), p.code].filter(Boolean).join(' · ')}</option>)}</datalist>}
       {lines.map((l, i) => (
         <div key={i} className="grid grid-cols-6 items-end gap-2 border-0 border-b border-solid border-border pb-3 md:grid-cols-[1fr_4.5rem_1fr_1fr_6rem_2.5rem]">
           <Field label={t('Item')} className="col-span-full"><Input required maxLength={300} list={products.length ? 'bill-products' : undefined} disabled={disabled} value={l.description} onChange={(e) => name(i, e.target.value)} /></Field>
