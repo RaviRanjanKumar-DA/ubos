@@ -26,6 +26,7 @@ Platform (you: console.ubos.app)
 | `docs/integrations/` | Integration catalogue and activate/deactivate rules |
 | `docs/api/` | API conventions |
 | `docs/roadmap/` | Phase plan |
+| `docs/legal/` | Trademark, patent, company, GST and Udyam registration guide (Hindi), and drafts of customer, data and HR policies |
 | `docs/DECISIONS.md` | Questions the owner must answer before build starts |
 | `packages/database/prisma/schema.prisma` | Draft multi-tenant data model |
 | `apps/api` | Express API (TypeScript): tenant resolution, auth, multi-role RBAC, workspaces, leads, integrations, audit, Platform Console |

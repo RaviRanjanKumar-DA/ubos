@@ -30,14 +30,26 @@ const Answers = z.object({ show: z.enum(['all', 'low', 'open']).default('all'), 
 const PAGE = 50;
 const istDate = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 
+function surveyLines() {
+  const a = auth();
+  return { workspaceId: a.workspaceId ? a.workspaceId : { in: a.accessibleWorkspaceIds } };
+}
+
+/** Answers this person may see: the whole business line for managers; others see answers about their own tickets and leads, or that they asked for. */
+export async function surveyScope(tx: Tx): Promise<Prisma.SurveyResponseWhereInput> {
+  const s = auth().permissions['support.ticket.view'];
+  if (s === 'WORKSPACE' || s === 'ORGANIZATION') return surveyLines();
+  return { ...surveyLines(), OR: [{ ticket: await ticketScope(tx, 'support.ticket.view') }, { lead: await scopeFilter(tx, 'crm.lead.view') }, { createdById: auth().userId }] };
+}
+
 /** Surveys and ratings (8.3): the surveys of a business line, asking a customer, and what customers answered. */
 export class SurveysController {
   constructor(private db: DbService, private mailer: Mailer) {}
 
   list() {
     return this.db.tenant(async (tx) => {
-      const rows = await tx.survey.findMany({ where: { isArchived: false, ...this.lines() }, orderBy: { createdAt: 'asc' }, take: 100 });
-      const seen = await this.visible(tx);
+      const rows = await tx.survey.findMany({ where: { isArchived: false, ...surveyLines() }, orderBy: { createdAt: 'asc' }, take: 100 });
+      const seen = await surveyScope(tx);
       const by = await tx.surveyResponse.groupBy({ by: ['surveyId'], where: { AND: [seen, { status: 'answered' }] }, _avg: { rating: true }, _count: true });
       const low = await tx.surveyResponse.groupBy({ by: ['surveyId'], where: { AND: [seen, { status: 'answered', isLow: true, handledAt: null }] }, _count: true });
       return {
@@ -126,7 +138,7 @@ export class SurveysController {
   results(id: string) {
     return this.db.tenant(async (tx) => {
       const s = await this.survey(tx, id);
-      const where = { AND: [await this.visible(tx), { surveyId: id }] };
+      const where = { AND: [await surveyScope(tx), { surveyId: id }] };
       const [answered, asked, waiting, notSent] = await Promise.all([
         tx.surveyResponse.findMany({ where: { AND: [where, { status: 'answered' }] }, orderBy: { answeredAt: 'desc' }, take: 10_000, select: { rating: true, kind: true, answers: true } }),
         tx.surveyResponse.count({ where: { AND: [where, { kind: 'invite', status: { in: ['sent', 'answered'] } }] } }),
@@ -142,7 +154,7 @@ export class SurveysController {
     const { show, page } = parse(Answers, q);
     return this.db.tenant(async (tx) => {
       await this.survey(tx, id);
-      const where: Prisma.SurveyResponseWhereInput = { AND: [await this.visible(tx), { surveyId: id, status: 'answered', ...(show === 'all' ? {} : { isLow: true }), ...(show === 'open' ? { handledAt: null } : {}) }] };
+      const where: Prisma.SurveyResponseWhereInput = { AND: [await surveyScope(tx), { surveyId: id, status: 'answered', ...(show === 'all' ? {} : { isLow: true }), ...(show === 'open' ? { handledAt: null } : {}) }] };
       const [total, rows] = await Promise.all([tx.surveyResponse.count({ where }), this.rows(tx, where, (page - 1) * PAGE, PAGE)]);
       return { total, pages: Math.max(1, Math.ceil(total / PAGE)), canWork: !!auth().permissions['support.ticket.work'], rows };
     });
@@ -152,7 +164,7 @@ export class SurveysController {
     if (!auth().permissions['support.ticket.view']) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'You cannot see surveys' });
     return this.db.tenant(async (tx) => {
       const s = await this.survey(tx, id);
-      const rows = await this.rows(tx, { AND: [await this.visible(tx), { surveyId: id, status: 'answered' }] }, 0, 10_000);
+      const rows = await this.rows(tx, { AND: [await surveyScope(tx), { surveyId: id, status: 'answered' }] }, 0, 10_000);
       const qs = s.questions as unknown as SurveyQuestion[];
       await this.db.audit(tx, { workspaceId: s.workspaceId, entity: 'survey', entityId: id, action: 'survey.exported', newValue: { rows: rows.length } });
       return toCsv([['Date (IST)', 'Customer', 'Customer code', 'Stars', 'Comment', ...qs.map((q) => q.label), 'Follow-up'], ...rows.map((r) => [
@@ -165,7 +177,7 @@ export class SurveysController {
   handle(responseId: string, body: unknown) {
     const { note } = parse(z.object({ note: z.string().trim().min(2, 'Write what you did').max(500) }).strict(), body);
     return this.db.tenant(async (tx) => {
-      const r = await tx.surveyResponse.findFirst({ where: { AND: [await this.visible(tx), { id: responseId, status: 'answered', isLow: true }] } });
+      const r = await tx.surveyResponse.findFirst({ where: { AND: [await surveyScope(tx), { id: responseId, status: 'answered', isLow: true }] } });
       if (!r) throw new NotFoundException({ code: 'ANSWER_NOT_FOUND', message: 'Answer not found' });
       const done = await tx.surveyResponse.updateMany({ where: { id: r.id, handledAt: null }, data: { handledAt: new Date(), handledById: auth().userId, handledNote: note } });
       if (!done.count) throw new ConflictException({ code: 'ALREADY_DONE', message: 'Someone has already followed this up' });
@@ -179,8 +191,8 @@ export class SurveysController {
     return this.db.tenant(async (tx) => {
       const seen = await tx.customer.findFirst({ where: { id: customerId, ...(await customerScope(tx, 'crm.customer.view')) }, select: { id: true } });
       if (!seen) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
-      const rows = await tx.surveyResponse.findMany({ where: { AND: [await this.visible(tx), { customerId, status: { in: ['sent', 'answered'] } }] }, orderBy: { createdAt: 'desc' }, take: 20, include: { survey: { select: { name: true } } } });
-      const surveys = auth().permissions['support.ticket.work'] ? await tx.survey.findMany({ where: { isActive: true, isArchived: false, ...this.lines() }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' } }) : [];
+      const rows = await tx.surveyResponse.findMany({ where: { AND: [await surveyScope(tx), { customerId, status: { in: ['sent', 'answered'] } }] }, orderBy: { createdAt: 'desc' }, take: 20, include: { survey: { select: { name: true } } } });
+      const surveys = auth().permissions['support.ticket.work'] ? await tx.survey.findMany({ where: { isActive: true, isArchived: false, ...surveyLines() }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' } }) : [];
       return { surveys, rows: rows.map((r) => ({ id: r.id, survey: r.survey.name, status: r.status, rating: r.rating, comment: r.comment, sentAt: r.sentAt, answeredAt: r.answeredAt })) };
     });
   }
@@ -197,20 +209,8 @@ export class SurveysController {
     }));
   }
 
-  private lines() {
-    const a = auth();
-    return { workspaceId: a.workspaceId ? a.workspaceId : { in: a.accessibleWorkspaceIds } };
-  }
-
-  /** Whole business line for managers; others see answers about their own tickets and leads, or that they asked for. */
-  private async visible(tx: Tx): Promise<Prisma.SurveyResponseWhereInput> {
-    const s = auth().permissions['support.ticket.view'];
-    if (s === 'WORKSPACE' || s === 'ORGANIZATION') return this.lines();
-    return { ...this.lines(), OR: [{ ticket: await ticketScope(tx, 'support.ticket.view') }, { lead: await scopeFilter(tx, 'crm.lead.view') }, { createdById: auth().userId }] };
-  }
-
   private async survey(tx: Tx, id: string) {
-    const s = await tx.survey.findFirst({ where: { id, isArchived: false, ...this.lines() } });
+    const s = await tx.survey.findFirst({ where: { id, isArchived: false, ...surveyLines() } });
     if (!s) throw new NotFoundException({ code: 'SURVEY_NOT_FOUND', message: 'Survey not found' });
     return s;
   }
