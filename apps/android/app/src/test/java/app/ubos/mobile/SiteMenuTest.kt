@@ -49,4 +49,17 @@ class SiteMenuTest {
         assertEquals(listOf("/app/orders", "/app/projects"), main("/app/projects" to "projects", "/app/orders" to "sales"))
         assertEquals(emptyList<String>(), main("/app/unknown" to "x"))
     }
+
+    @Test fun aModuleShowsItsSections() {
+        fun page(name: String, section: String?) = Page("/app/$name", name, "", "x", section)
+        val two = Module("x", "X", null, listOf(page("a", "One"), page("b", "One"), page("c", "Two")))
+        assertEquals(listOf("One" to 2, "Two" to 1), two.sections.map { it.first to it.second.size })
+        val one = Module("x", "X", null, listOf(page("a", "One"), page("b", "One")))
+        assertEquals(listOf(null to 2), one.sections.map { it.first to it.second.size })
+    }
+
+    @Test fun aTeachersBarOpensTheBatches() {
+        val pages = listOf(Page("/app/chat", "", "", "work"), Page("/app/events", "", "", "events"), Page("/app/batches", "", "", "events"))
+        assertEquals(listOf("/app/batches", "/app/chat"), SiteMenu.main(pages).map { it.href })
+    }
 }
