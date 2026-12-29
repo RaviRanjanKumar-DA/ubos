@@ -35,7 +35,9 @@ def nodes():
 
 
 def find(text, exact=True):
-    return next((n for n in nodes() if (n.get('text') == text or n.get('content-desc') == text if exact else text in n.get('text', ''))), None)
+    hits = [n for n in nodes() if (n.get('text') == text or n.get('content-desc') == text if exact else text in n.get('text', ''))]
+    # A heading can have the same words as a button ("Customers" in the menu): the button is meant.
+    return next((n for n in hits if n.get('clickable') == 'true'), hits[0] if hits else None)
 
 
 def box(text):
@@ -80,6 +82,11 @@ adb('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1')
 adb('logcat', '-c')
 
 
+def open_module(title, page):
+    """In a long menu the pages are inside their module; a short menu shows them at once."""
+    if find(page) is None: tap(title, scroll=True)
+
+
 def pair(token, picture=None):
     adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity'); time.sleep(4)
     if picture: shot(picture)
@@ -90,6 +97,20 @@ def pair(token, picture=None):
     tap('Connect'); time.sleep(8)
 
 
+# The whole login fits on one screen: on this phone, and on a narrow one (1080 x 2412, 360 dp wide).
+def login_fits(picture):
+    adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity'); time.sleep(4); shot(picture)
+    if find('Server: api.ubos.in', exact=False) is None: raise SystemExit(f'The login does not fit on one screen ({picture})')
+    page = next((n for n in nodes() if n.get('class', '').endswith('ScrollView')), None)
+    if page is None or page.get('scrollable') == 'true': raise SystemExit(f'The login has to be scrolled ({picture})')
+    adb('shell', 'am', 'force-stop', PKG)
+
+
+login_fits('01a-login')
+adb('shell', 'wm', 'size', '1080x2412'); adb('shell', 'wm', 'density', '480'); time.sleep(3)
+login_fits('01b-login-narrow')
+adb('shell', 'wm', 'size', 'reset'); adb('shell', 'wm', 'density', 'reset'); time.sleep(3)
+
 pair(rm, '01-login')
 shot('02-home')
 tap('Leads'); shot('03-leads')
@@ -97,6 +118,7 @@ tap('All mine', exact=False); shot('04-leads-all')
 tap('Follow-ups'); shot('05-follow-ups')
 tap('Calls'); time.sleep(3); shot('06-calls')
 tap('Menu'); time.sleep(3); shot('07-menu')
+open_module('Leads & Sales', 'Customers'); time.sleep(1); shot('07a-menu-module')
 tap('Customers', scroll=True); time.sleep(9); shot('07b-customers-page')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
 tap('Home'); tap('Calendar & Tasks', scroll=True); time.sleep(8); shot('07c-calendar-page')
@@ -105,6 +127,40 @@ tap('Search'); adb('shell', 'input', 'text', lead['name'].split()[0]); time.slee
 adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE'); time.sleep(1); tap('Back')
 tap('Leads'); tap('Add a lead'); shot('08-add-lead')
 adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+
+# Call recordings: a call with a lead and a personal one, both recorded into a folder the app cannot know. Once the
+# folder is chosen the lead's recording must reach UBOS, and nothing of the personal call.
+def press(*texts):
+    """Taps the first of these words, however the phone writes them (its file picker is not ours)."""
+    for _ in range(10):
+        for n in nodes():
+            if n.get('text', '').lower() in texts:
+                a, b, c, d = map(int, re.findall(r'\d+', n.get('bounds')))
+                adb('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2)); time.sleep(2)
+                return
+        time.sleep(1)
+    shot('stuck'); raise SystemExit(f'None of {texts} is on the screen: {[n.get("text") for n in nodes() if n.get("text")]}')
+
+
+def recorded_call(number, name):
+    began = int(time.time() * 1000) - 6000
+    print(adb('shell', 'content', 'insert', '--uri', 'content://call_log/calls', '--bind', f'number:s:{number}', '--bind', 'type:i:2', '--bind', f'date:l:{began}', '--bind', 'duration:i:5', '--bind', 'new:i:0'))
+    adb('shell', f'mkdir -p /sdcard/MyRecorder && dd if=/dev/urandom of=/sdcard/MyRecorder/{name} bs=1000 count=30')
+    time.sleep(8)
+
+
+number = api(f'/api/v1/leads/{lead["id"]}', admin, workspace=vastu)['mobile']
+recorded_call(number, 'clip-1.m4a')
+recorded_call('+919000000001', 'clip-2.m4a')
+tap('Skip') # the question how the call with the lead went; the personal call is not asked about
+tap('Calls'); tap('Sync calls and recordings'); shot('08a-recordings')
+tap('Choose folder'); time.sleep(3); shot('08b-choose-folder')
+press('myrecorder'); press('use this folder'); press('allow'); time.sleep(10); shot('08c-recordings-synced')
+made = [c for c in api('/api/v1/calls?limit=500', admin) if c['channel'] == 'sim']
+print([(c['phone'], c['talkSec'], c['recording']) for c in made])
+if [c['recording'] for c in made if c['talkSec'] == 5] != ['ready']: raise SystemExit("The recording of the lead's call did not reach UBOS")
+if any('9000000001' in (c['phone'] or '') for c in made): raise SystemExit('A personal call reached UBOS')
+tap('Back')
 
 # A notification from UBOS while the app is on screen (its own sync brings it: no Firebase here).
 from datetime import datetime, timedelta, timezone
@@ -130,14 +186,15 @@ for i, l in enumerate(some):
     if i == 0: api(f'/api/v1/invoices/{inv["id"]}/payments', manager, {'mode': 'upi', 'amountPaise': 1770000}, vastu)
 
 
-def sign_in_as(name, role):
-    made = api('/api/v1/roles', admin, {'name': role, 'grants': PRESETS[role]['grants']})
+def sign_in_as(name, role, grants=None, before=None):
+    made = api('/api/v1/roles', admin, {'name': role, 'grants': grants or PRESETS[role]['grants']})
     email = f'{role.lower()}@mycompany.local'
     user = api('/api/v1/users', admin, {'name': name, 'email': email, 'sendInvite': False, 'roles': [{'roleId': made['id'], 'workspaceId': None}]})
     first = api('/api/v1/auth/login', body={'identifier': email, 'password': user['temporaryPassword']})['accessToken']
     api('/api/v1/auth/password', first, {'currentPassword': user['temporaryPassword'], 'newPassword': PASSWORD + '-9'})
     mine = api('/api/v1/auth/login', body={'identifier': email, 'password': PASSWORD + '-9'})['accessToken']
     api('/api/v1/tasks', admin, {'type': 'task', 'title': 'Send the monthly report', 'dueAt': due, 'assigneeId': user['id']}, vastu)
+    if before: before(user['id'])
     adb('uninstall', PKG); print(adb('install', '-g', APK))
     pair(mine)
 
@@ -150,6 +207,21 @@ tap('Home'); tap('Invoices'); time.sleep(9); shot('16-accounts-invoices')
 sign_in_as('Imran Shaikh', 'Operations'); shot('17-operations-home')
 if find('Leads') is not None or find('Invoices') is not None: raise SystemExit('Operations sees sales or accounts')
 tap('Menu'); time.sleep(3); shot('18-operations-menu')
+
+
+def classes(teacher):
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    course = api('/api/v1/products', admin, {'name': 'Vastu basics', 'mrpPaise': 500000, 'gstRate': 18, 'accessKind': 'course', 'validityDays': 365}, vastu)
+    start = (today - timedelta(days=10)).strftime('%Y-%m-%d')
+    batch = api('/api/v1/batches', admin, {'packageId': course['id'], 'startsOn': start, 'days': list(range(7)), 'name': 'Morning batch', 'startTime': '07:00', 'endTime': '08:30', 'room': 'Room 2', 'teacherId': teacher}, vastu)
+    student = api(f'/api/v1/leads/{lead["id"]}', admin, workspace=vastu)['customerId']
+    api(f'/api/v1/batches/{batch["id"]}/students', admin, {'customerIds': [student], 'joinedOn': start}, vastu)
+
+
+# A teacher sees only their own classes, and takes attendance on the phone.
+sign_in_as('Meera Joshi', 'Teacher', [{'key': 'events.checkin', 'scope': 'WORKSPACE'}], classes); shot('19-teacher-home')
+if find('Leads') is not None or find('Invoices') is not None: raise SystemExit('A teacher sees sales or accounts')
+tap('Morning batch', exact=False, scroll=True); time.sleep(9); shot('20-batch-attendance')
 
 crash = [l for l in adb('logcat', '-d', '-s', 'AndroidRuntime:E').splitlines() if 'AndroidRuntime' in l]
 if crash:
