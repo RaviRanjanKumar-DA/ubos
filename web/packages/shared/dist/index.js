@@ -103,4 +103,5 @@ __exportStar(require("./direct-bills"), exports);
 __exportStar(require("./video-space"), exports);
 __exportStar(require("./purchases"), exports);
 __exportStar(require("./gst-returns"), exports);
+__exportStar(require("./tax-docs"), exports);
 //# sourceMappingURL=index.js.map

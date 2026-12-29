@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/tax-docs/layout,_N_T_/app/tax-docs/page,_N_T_/app/tax-docs"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/9c8d7a2dc6e0021dd2e5a80cc0ace799ea75dc7c0eecafcc90dbcfc3a2ed3828/$/app/tax-docs",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/tax-docs/page"
+    },
+    "isFallback": false
+  }
+}

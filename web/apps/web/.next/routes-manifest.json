@@ -1460,6 +1460,12 @@
       "namedRegex": "^/app/surveys(?:/)?$"
     },
     {
+      "page": "/app/tax-docs",
+      "regex": "^/app/tax\\-docs(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/tax\\-docs(?:/)?$"
+    },
+    {
       "page": "/app/tests",
       "regex": "^/app/tests(?:/)?$",
       "routeKeys": {},

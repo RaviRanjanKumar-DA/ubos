@@ -2361,6 +2361,7 @@ var require_permissions = __commonJS({
       "purchase.pay": "Record payments to suppliers and see their bank account",
       "gst.view": "See the GSTR-1 and GSTR-3B reports and download them (the whole business line)",
       "gst.file": "Mark GST returns as filed and choose monthly or quarterly returns",
+      "taxdoc.manage": "Prepare e-invoices and e-way bills and enter their numbers (the whole business line)",
       "finance.pnl.view": "See profit and loss",
       "finance.accounting": "Connect and sync accounting (Tally, Zoho Books)",
       "crm.lead.transfer": "Move a lead to another business line",
@@ -2420,6 +2421,7 @@ var require_permissions = __commonJS({
       { label: "Inventory", prefix: "inventory." },
       { label: "Purchases & suppliers", prefix: "purchase." },
       { label: "GST returns", prefix: "gst." },
+      { label: "E-invoices & e-way bills", prefix: "taxdoc." },
       { label: "Projects & time", prefix: "project." },
       { label: "Payroll", prefix: "payroll." },
       { label: "Sales incentives", prefix: "incentive." }
@@ -2475,7 +2477,8 @@ var require_permissions = __commonJS({
       "svc.certificates": "Certificates",
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
-      "svc.gst": "GST return reports"
+      "svc.gst": "GST return reports",
+      "svc.einvoice": "E-invoices & e-way bills"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2544,6 +2547,7 @@ var require_permissions = __commonJS({
       "purchase.pay": "svc.purchases",
       "gst.view": "svc.gst",
       "gst.file": "svc.gst",
+      "taxdoc.manage": "svc.einvoice",
       "finance.pnl.view": "svc.pnl",
       "finance.accounting": "svc.accounting",
       "crm.lead.transfer": "module.crm",
@@ -2628,6 +2632,7 @@ var require_permissions = __commonJS({
           { key: "purchase.pay", scope: "WORKSPACE" },
           { key: "gst.view", scope: "WORKSPACE" },
           { key: "gst.file", scope: "WORKSPACE" },
+          { key: "taxdoc.manage", scope: "WORKSPACE" },
           { key: "crm.lead.transfer", scope: "WORKSPACE" },
           { key: "support.ticket.view", scope: "WORKSPACE" },
           { key: "custom.record.view", scope: "WORKSPACE" },
@@ -2785,7 +2790,7 @@ var require_permissions = __commonJS({
       {
         name: "Accounts",
         hint: "Invoices, collections, purchases, GST returns, expenses, profit & loss and accounting sync. No leads or calls.",
-        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "finance.pnl.view", "finance.accounting"])
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"])
       },
       {
         name: "Operations",
@@ -9307,8 +9312,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
@@ -9705,6 +9710,7 @@ var require_nav = __commonJS({
       { id: "finance", title: "Accounts & Finance", icon: "finance", feature: "module.finance", items: [
         ...section("Billing & payments", [
           { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
+          { href: "/app/tax-docs", label: "E-invoices & e-way bills", icon: "receipt", perm: "taxdoc.manage", feature: "svc.einvoice" },
           { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.checkout" },
           { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" }
         ]),
@@ -11648,6 +11654,7 @@ var require_site_features = __commonJS({
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
           { id: "purchases", title: "Purchases and suppliers", text: "Order from suppliers, enter their bills with GST, bring the goods into stock and see whom you still have to pay.", points: ["Purchase orders by email", "Goods into stock in parts", "Payments and what is due per supplier", "Goods sent back"], pages: ["/app/purchases"], added: "2026-12-24" },
           { id: "gst-returns", title: "GST return reports", text: "The numbers for GSTR-1 and GSTR-3B, made from your bills, credit notes and purchases, with a list of what still has to be corrected.", points: ["Table by table, as on the return", "CSV and JSON files for your accountant", "Filed months are kept as filed"], pages: ["/app/gst-returns"], added: "2026-12-24" },
+          { id: "einvoice", title: "E-invoices and e-way bills", text: "UBOS makes the file for the free government portals, and brings the number and QR code back onto the bill.", points: ["Many bills in one file", "QR code on the printed bill", "Reminders before the last day"], pages: ["/app/tax-docs"], added: "2026-12-24", waits: "Upload one file on the real e-invoice and e-way bill portals first. It was only checked against their published format." },
           { id: "loyalty", title: "Loyalty points", text: "Customers earn points on what they pay and use them on a later invoice. You decide the rate, the value and when points expire.", points: ["Points per \u20B9100 paid", "A limit per invoice", "Off until you switch it on"], pages: ["/app/loyalty"], added: "2026-12-24" },
           { id: "affiliates", title: "Affiliate links", text: "Customers and partners share your events, forms and pages with their own link and earn a commission on what is sold through it.", points: ["Join from the customer portal", "Commission waits for your approval", "You choose which pages can be shared"], added: "2026-12-24" },
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
@@ -12204,6 +12211,209 @@ var require_gst_returns = __commonJS({
   }
 });
 
+// packages/shared/dist/tax-docs.js
+var require_tax_docs = __commonJS({
+  "packages/shared/dist/tax-docs.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ewayFile = exports2.validTransporter = exports2.VEHICLE = exports2.TRANSPORT = exports2.goodsOf = exports2.ewayLimitPaise = exports2.IRN_DAYS = exports2.pinIn = exports2.PINCODE = exports2.isService = void 0;
+    exports2.addressLines = addressLines;
+    exports2.einvoiceGaps = einvoiceGaps;
+    exports2.einvoiceJson = einvoiceJson;
+    exports2.readIrnFile = readIrnFile;
+    exports2.readSignedQr = readSignedQr;
+    exports2.ewayValidTo = ewayValidTo;
+    exports2.ewayJson = ewayJson;
+    var business_setup_1 = require_business_setup();
+    var gst_1 = require_gst();
+    var rs = (paise) => Math.round(paise) / 100;
+    var dmy = (day) => day.split("-").reverse().join("/");
+    var isService = (hsn) => !!hsn?.startsWith("99");
+    exports2.isService = isService;
+    exports2.PINCODE = /^[1-9]\d{5}$/;
+    var pinIn = (address) => address?.match(/(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)/g)?.pop()?.replace(/\s/, "") ?? "";
+    exports2.pinIn = pinIn;
+    function addressLines(address) {
+      const all = address.replace(/\s+/g, " ").trim();
+      if (all.length <= 100)
+        return [all, ""];
+      const cut = all.lastIndexOf(" ", 100), at = cut > 50 ? cut : 100;
+      return [all.slice(0, at).trim(), all.slice(at).trim().slice(0, 100)];
+    }
+    exports2.IRN_DAYS = 30;
+    var usable = (p) => p.address.trim().length >= 3 && p.place.trim().length >= 3 && exports2.PINCODE.test(p.pincode);
+    function einvoiceGaps(d, o) {
+      const out = [];
+      if (!usable(d.seller))
+        out.push("SELLER_ADDRESS");
+      if (d.isExport ? d.buyer.address.trim().length < 3 || d.buyer.place.trim().length < 3 : !usable(d.buyer))
+        out.push("BUYER_ADDRESS");
+      if (d.items.some((i) => !i.hsn || i.hsn.length < 6))
+        out.push("HSN");
+      if (!/^[A-Z1-9][A-Z0-9/-]{0,15}$/i.test(d.number))
+        out.push("NUMBER");
+      if (o.limited && (0, business_setup_1.dayGap)(d.day, o.today) > exports2.IRN_DAYS)
+        out.push("TOO_OLD");
+      return out;
+    }
+    var party = (p) => {
+      const [Addr1, Addr2] = addressLines(p.address);
+      return { LglNm: p.name.slice(0, 100), Addr1, ...Addr2.length >= 3 ? { Addr2 } : {}, Loc: p.place.slice(0, 50), Pin: Number(p.pincode), Stcd: p.stateCode };
+    };
+    function einvoiceJson(d) {
+      const withTax = d.igstPaise > 0;
+      return {
+        Version: "1.1",
+        TranDtls: { TaxSch: "GST", SupTyp: d.isExport ? withTax ? "EXPWP" : "EXPWOP" : "B2B", RegRev: "N", IgstOnIntra: "N" },
+        DocDtls: { Typ: d.type, No: d.number, Dt: dmy(d.day) },
+        SellerDtls: { Gstin: d.seller.gstin, ...party(d.seller) },
+        BuyerDtls: d.isExport ? { Gstin: "URP", Pos: "96", ...party(d.buyer), Pin: 999999, Stcd: "96" } : { Gstin: d.buyer.gstin, Pos: d.pos, ...party(d.buyer) },
+        ItemList: d.items.map((i, n) => {
+          const qty = i.qty || 1, gross = i.unitPaise === null ? i.taxablePaise + i.discountPaise : qty * i.unitPaise;
+          return {
+            SlNo: String(n + 1),
+            PrdDesc: i.description.slice(0, 300),
+            IsServc: (0, exports2.isService)(i.hsn) ? "Y" : "N",
+            HsnCd: i.hsn,
+            Qty: qty,
+            Unit: "OTH",
+            UnitPrice: Math.round(gross / qty * 10) / 1e3,
+            TotAmt: rs(gross),
+            Discount: rs(i.discountPaise),
+            AssAmt: rs(i.taxablePaise),
+            GstRt: i.gstBp / 100,
+            IgstAmt: rs(i.igstPaise),
+            CgstAmt: rs(i.cgstPaise),
+            SgstAmt: rs(i.sgstPaise),
+            CesRt: 0,
+            CesAmt: 0,
+            TotItemVal: rs(i.totalPaise)
+          };
+        }),
+        ValDtls: { AssVal: rs(d.taxablePaise), CgstVal: rs(d.cgstPaise), SgstVal: rs(d.sgstPaise), IgstVal: rs(d.igstPaise), CesVal: 0, RndOffAmt: rs(d.roundOffPaise), TotInvVal: rs(d.totalPaise) },
+        ...d.against ? { RefDtls: { PrecDocDtls: [{ InvNo: d.against.number, InvDt: dmy(d.against.day) }] } } : {}
+      };
+    }
+    function readIrnFile(text) {
+      let root;
+      try {
+        root = JSON.parse(text.replace(/^\ufeff/, ""));
+      } catch {
+        return [];
+      }
+      const out = /* @__PURE__ */ new Map();
+      const walk = (v, depth) => {
+        if (depth > 8 || typeof v !== "object" || v === null)
+          return;
+        if (Array.isArray(v)) {
+          for (const x of v)
+            walk(x, depth + 1);
+          return;
+        }
+        const o = v, at = (k) => o[k] ?? o[k.toLowerCase()] ?? o[k[0].toLowerCase() + k.slice(1)];
+        const irn = at("Irn"), qr = at("SignedQRCode");
+        if (typeof irn === "string" && typeof qr === "string")
+          out.set(irn, { irn, ackNo: at("AckNo") ? String(at("AckNo")) : null, ackAt: typeof at("AckDt") === "string" ? String(at("AckDt")) : null, signedQr: qr });
+        else
+          for (const x of Object.values(o))
+            walk(x, depth + 1);
+      };
+      walk(root, 0);
+      return [...out.values()];
+    }
+    function readSignedQr(jwt) {
+      try {
+        const part = jwt.trim().split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const bytes = Uint8Array.from(atob(part), (c) => c.charCodeAt(0)), body = JSON.parse(new TextDecoder().decode(bytes));
+        const d = typeof body.data === "string" ? JSON.parse(body.data) : body.data ?? body;
+        const s = (k) => d[k] === void 0 || d[k] === null ? "" : String(d[k]);
+        const f = { sellerGstin: s("SellerGstin"), buyerGstin: s("BuyerGstin"), number: s("DocNo"), type: s("DocTyp"), totalPaise: Math.round(Number(s("TotInvVal")) * 100), irn: s("Irn") };
+        return f.number && f.sellerGstin && /^[0-9a-f]{64}$/i.test(f.irn) && Number.isFinite(f.totalPaise) ? f : null;
+      } catch {
+        return null;
+      }
+    }
+    var LAKH_STATES = /* @__PURE__ */ new Set(["03", "07", "08", "10", "20", "23", "27", "33"]);
+    var ewayLimitPaise = (from, to) => from === to && LAKH_STATES.has(from) ? 1e7 : 5e6;
+    exports2.ewayLimitPaise = ewayLimitPaise;
+    var goodsOf = (items) => items.filter((i) => i.hsn && !(0, exports2.isService)(i.hsn));
+    exports2.goodsOf = goodsOf;
+    exports2.TRANSPORT = { "1": "Road", "2": "Rail", "3": "Air", "4": "Ship" };
+    exports2.VEHICLE = /^[A-Z0-9]{7,15}$/;
+    var validTransporter = (id) => (0, gst_1.validGstin)(id) || /^[0-9]{2}[A-Z0-9]{13}$/.test(id);
+    exports2.validTransporter = validTransporter;
+    function ewayValidTo(day, km, oversized = false) {
+      const days = Math.max(1, Math.ceil(km / (oversized ? 20 : 200)));
+      return new Date(Date.parse(day) + days * 864e5).toISOString().slice(0, 10);
+    }
+    function ewayJson({ doc: d, from, to, ...e }) {
+      const goods = (0, exports2.goodsOf)(d.items), sum = (k) => goods.reduce((n, i) => n + i[k], 0);
+      const totals = { t: sum("taxablePaise"), i: sum("igstPaise"), c: sum("cgstPaise"), s: sum("sgstPaise") };
+      const [fromAddr1, fromAddr2] = addressLines(from.address), [toAddr1, toAddr2] = addressLines(to.address);
+      const elsewhere = { from: from.pincode !== d.seller.pincode || from.stateCode !== d.seller.stateCode, to: !!d.buyer.pincode && to.pincode !== d.buyer.pincode };
+      return {
+        userGstin: d.seller.gstin,
+        supplyType: "O",
+        subSupplyType: d.isExport ? 3 : 1,
+        subSupplyDesc: "",
+        docType: "INV",
+        docNo: d.number,
+        docDate: dmy(d.day),
+        transType: elsewhere.from ? elsewhere.to ? 4 : 3 : elsewhere.to ? 2 : 1,
+        fromGstin: d.seller.gstin,
+        fromTrdName: d.seller.name.slice(0, 100),
+        fromAddr1,
+        fromAddr2,
+        fromPlace: from.place.slice(0, 50),
+        fromPincode: Number(from.pincode),
+        fromStateCode: Number(d.seller.stateCode),
+        actualFromStateCode: Number(from.stateCode),
+        toGstin: d.buyer.gstin ?? "URP",
+        toTrdName: d.buyer.name.slice(0, 100),
+        toAddr1,
+        toAddr2,
+        toPlace: to.place.slice(0, 50),
+        toPincode: Number(to.pincode),
+        toStateCode: d.isExport ? 99 : Number(d.pos),
+        actualToStateCode: Number(to.stateCode),
+        totalValue: rs(totals.t),
+        cgstValue: rs(totals.c),
+        sgstValue: rs(totals.s),
+        igstValue: rs(totals.i),
+        cessValue: 0,
+        TotNonAdvolVal: 0,
+        OthValue: rs(d.totalPaise - totals.t - totals.c - totals.s - totals.i),
+        totInvValue: rs(d.totalPaise),
+        transMode: Number(e.mode),
+        transDistance: String(e.km),
+        transporterName: e.transporterName ?? "",
+        transporterId: e.transporterId ?? "",
+        transDocNo: e.transDocNo ?? "",
+        transDocDate: e.transDocDay ? dmy(e.transDocDay) : "",
+        vehicleNo: e.vehicleNo ?? "",
+        vehicleType: e.oversized ? "O" : "R",
+        mainHsnCode: Number(goods[0]?.hsn ?? 0),
+        itemList: goods.map((i, n) => ({
+          itemNo: n + 1,
+          productName: i.description.slice(0, 100),
+          productDesc: i.description.slice(0, 100),
+          hsnCode: Number(i.hsn),
+          quantity: i.qty ?? 1,
+          qtyUnit: "OTH",
+          taxableAmount: rs(i.taxablePaise),
+          sgstRate: i.igstPaise || d.pos !== d.seller.stateCode ? 0 : i.gstBp / 200,
+          cgstRate: i.igstPaise || d.pos !== d.seller.stateCode ? 0 : i.gstBp / 200,
+          igstRate: i.igstPaise ? i.gstBp / 100 : 0,
+          cessRate: 0,
+          cessNonAdvol: 0
+        }))
+      };
+    }
+    var ewayFile = (bills) => ({ version: "1.0.0621", billLists: bills.map(ewayJson) });
+    exports2.ewayFile = ewayFile;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12314,6 +12524,7 @@ var require_dist = __commonJS({
     __exportStar(require_video_space(), exports2);
     __exportStar(require_purchases(), exports2);
     __exportStar(require_gst_returns(), exports2);
+    __exportStar(require_tax_docs(), exports2);
   }
 });
 
@@ -164306,6 +164517,96 @@ var require_invoice_payments = __commonJS({
   }
 });
 
+// apps/api/dist/modules/tax-docs/tax-docs-core.js
+var require_tax_docs_core = __commonJS({
+  "apps/api/dist/modules/tax-docs/tax-docs-core.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ewayInput = exports2.sellerOf = exports2.NOTE_WITH = exports2.WITH = exports2.today = exports2.MANAGE = void 0;
+    exports2.taxLines = taxLines;
+    exports2.placesOf = placesOf;
+    exports2.exportsOf = exportsOf;
+    exports2.billDoc = billDoc;
+    exports2.noteDoc = noteDoc;
+    exports2.refuseIfRegistered = refuseIfRegistered;
+    exports2.printedTaxDocs = printedTaxDocs;
+    var qrcode_1 = __importDefault(require_lib4());
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var per_workspace_1 = require_per_workspace();
+    var exceptions_12 = require_exceptions();
+    exports2.MANAGE = "taxdoc.manage";
+    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+    exports2.today = today;
+    async function taxLines() {
+      const mine = await (0, per_workspace_1.perWorkspace)((0, context_1.auth)(), exports2.MANAGE, async (ws) => ws), one = (0, context_1.auth)().workspaceId;
+      return one ? mine.filter((w) => w === one) : mine;
+    }
+    exports2.WITH = { items: { orderBy: { position: "asc" } } };
+    exports2.NOTE_WITH = { items: { orderBy: { position: "asc" } }, invoice: { include: exports2.WITH } };
+    var sellerOf = (i) => i.seller;
+    exports2.sellerOf = sellerOf;
+    async function placesOf(tx, gstins) {
+      const want = [...new Set(gstins.filter((g) => !!g))];
+      return new Map((want.length ? await tx.gstAddress.findMany({ where: { gstin: { in: want } } }) : []).map((a) => [a.gstin, a]));
+    }
+    async function exportsOf(tx, bills) {
+      const ids = [...new Set(bills.map((b) => b.quoteId).filter((q) => !!q))];
+      const abroad = new Set((ids.length ? await tx.quote.findMany({ where: { id: { in: ids }, currency: { not: "INR" } }, select: { id: true } }) : []).map((q) => q.id));
+      return new Set(bills.filter((b) => b.quoteId && abroad.has(b.quoteId)).map((b) => b.id));
+    }
+    var party = (gstin, name, address, stateCode, places) => {
+      const known = gstin ? places.get(gstin) : void 0;
+      return { gstin, name, stateCode, address: known?.address ?? address ?? "", place: known?.place ?? "", pincode: known?.pincode ?? (0, shared_1.pinIn)(address) };
+    };
+    var sums = (d) => ({ taxablePaise: d.taxablePaise, igstPaise: d.igstPaise, cgstPaise: d.cgstPaise, sgstPaise: d.sgstPaise, roundOffPaise: d.roundOffPaise, totalPaise: d.totalPaise });
+    function billDoc(i, places, isExport) {
+      const s = (0, exports2.sellerOf)(i);
+      return {
+        type: "INV",
+        number: i.number,
+        day: (0, ist_1.istDate)(i.issuedAt),
+        pos: i.placeOfSupply,
+        isExport,
+        ...sums(i),
+        seller: party(s.gstin, s.legalName, s.address, s.stateCode, places),
+        buyer: party(i.customerGstin, i.customerName, i.customerAddress, i.customerGstin?.slice(0, 2) ?? i.placeOfSupply, places),
+        items: i.items.map((x) => ({ description: x.description, hsn: x.hsnSac, qty: x.qty, unitPaise: x.unitPaise, discountPaise: x.discountPaise, gstBp: x.gstBp, taxablePaise: x.taxablePaise, igstPaise: x.igstPaise, cgstPaise: x.cgstPaise, sgstPaise: x.sgstPaise, totalPaise: x.totalPaise }))
+      };
+    }
+    function noteDoc(n, places, isExport) {
+      return {
+        ...billDoc(n.invoice, places, isExport),
+        type: n.kind === "debit" ? "DBN" : "CRN",
+        number: n.number,
+        day: (0, ist_1.istDate)(n.issuedAt),
+        ...sums(n),
+        against: { number: n.invoice.number, day: (0, ist_1.istDate)(n.invoice.issuedAt) },
+        items: n.items.map((x) => ({ description: x.description, hsn: x.hsnSac, qty: x.qty, unitPaise: null, discountPaise: 0, gstBp: x.gstBp, taxablePaise: x.taxablePaise, igstPaise: x.igstPaise, cgstPaise: x.cgstPaise, sgstPaise: x.sgstPaise, totalPaise: x.totalPaise }))
+      };
+    }
+    var ewayInput = (doc, d) => ({ ...d, doc, from: { ...d.from, gstin: doc.seller.gstin }, to: { ...d.to, gstin: doc.buyer.gstin } });
+    exports2.ewayInput = ewayInput;
+    async function refuseIfRegistered(tx, type, docId) {
+      if (await tx.eInvoice.count({ where: { docType: type, docId, status: "registered" } }))
+        throw new exceptions_12.BadRequestException({ code: "HAS_IRN", message: "This has an e-invoice number. Cancel it on the e-invoice portal within 24 hours and mark that under E-invoices; after that, make a credit note instead." });
+      if (type === "INV" && await tx.ewayBill.count({ where: { invoiceId: docId, status: "active" } }))
+        throw new exceptions_12.BadRequestException({ code: "HAS_EWAY", message: "This has an e-way bill. Cancel it on the e-way bill portal first and mark that under E-way bills." });
+    }
+    async function printedTaxDocs(tx, invoiceId, type = "INV", docId = invoiceId) {
+      const [e, w] = await Promise.all([
+        tx.eInvoice.findFirst({ where: { docType: type, docId, status: "registered" }, select: { irn: true, ackNo: true, ackAt: true, signedQr: true } }),
+        type === "INV" ? tx.ewayBill.findFirst({ where: { invoiceId, status: "active" }, select: { number: true, validTo: true } }) : null
+      ]);
+      return { eInvoice: e && { irn: e.irn, ackNo: e.ackNo, ackAt: e.ackAt, qrSvg: e.signedQr ? await qrcode_1.default.toString(e.signedQr, { type: "svg", margin: 0, errorCorrectionLevel: "L" }) : null }, ewayBill: w };
+    }
+  }
+});
+
 // apps/api/dist/modules/finance/invoices.controller.js
 var require_invoices_controller = __commonJS({
   "apps/api/dist/modules/finance/invoices.controller.js"(exports2) {
@@ -164325,6 +164626,7 @@ var require_invoices_controller = __commonJS({
     var invoice_payments_1 = require_invoice_payments();
     var scope_1 = require_scope();
     var router_12 = require_router2();
+    var tax_docs_core_1 = require_tax_docs_core();
     var VIEW = "finance.invoice.view";
     var WORK = "finance.invoice.manage";
     var ISSUE = "finance.invoice.issue";
@@ -164536,6 +164838,7 @@ var require_invoices_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This invoice is already cancelled" });
           if (await tx.creditNote.count({ where: { invoiceId: id, status: "issued" } }))
             throw new exceptions_12.BadRequestException({ code: "HAS_CREDIT_NOTES", message: "Cancel the credit and debit notes on this invoice first" });
+          await (0, tax_docs_core_1.refuseIfRegistered)(tx, "INV", id);
           if (inv.paidPaise > 0)
             throw new exceptions_12.BadRequestException({ code: "HAS_PAYMENTS", message: "Void the payments on this invoice first" });
           if (await tx.paymentLink.count({ where: { invoiceId: id, status: "created" } }))
@@ -164615,7 +164918,7 @@ var require_invoices_controller = __commonJS({
             tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { id: true, code: true, mobile: true, email: true, stateCode: true, isWalkIn: true } }),
             tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: "asc" }, include: { items: { orderBy: { position: "asc" } } } })
           ]);
-          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
+          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
         });
       }
       forLead(id) {
@@ -179898,6 +180201,7 @@ var require_credit_notes_controller = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var scope_1 = require_scope();
     var exceptions_12 = require_exceptions();
+    var tax_docs_core_1 = require_tax_docs_core();
     var router_12 = require_router2();
     var collections_1 = require_collections2();
     var loyalty_1 = require_loyalty2();
@@ -179928,6 +180232,7 @@ var require_credit_notes_controller = __commonJS({
         seller: i.seller,
         placeOfSupply: i.placeOfSupply,
         stateName: shared_1.GST_STATES[i.placeOfSupply] ?? "",
+        ...await (0, tax_docs_core_1.printedTaxDocs)(tx, i.id, n.kind === "debit" ? "DBN" : "CRN", n.id),
         customerName: i.customerName,
         customerGstin: i.customerGstin,
         customerAddress: i.customerAddress,
@@ -180035,6 +180340,7 @@ var require_credit_notes_controller = __commonJS({
           const n = await this.locked(tx, id);
           if (n.status !== "issued")
             throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This note is already cancelled" });
+          await (0, tax_docs_core_1.refuseIfRegistered)(tx, n.kind === "debit" ? "DBN" : "CRN", id);
           if (n.refundPaise > 0)
             throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "Remove the refund on this credit note first" });
           const debit = n.kind === "debit";
@@ -181075,6 +181381,385 @@ var require_purchase_orders_controller = __commonJS({
       r.post("orders/:id/stop", { perm: purchase_core_1.MANAGE, status: 200 }, (req) => c.stop((0, router_12.param)(req, "id"), req.body));
       r.get("incoming", { perm: "inventory.manage" }, () => c.incoming());
       r.post("incoming/:id", { perm: "inventory.manage", status: 200 }, (req) => c.received((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/tax-docs/e-invoices.controller.js
+var require_e_invoices_controller = __commonJS({
+  "apps/api/dist/modules/tax-docs/e-invoices.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.EInvoicesRoutes = exports2.EInvoicesController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var tax_docs_core_1 = require_tax_docs_core();
+    var MOST = 500;
+    var Id = zod_1.z.string().uuid();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day").refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), "Choose a day");
+    var Gstin = zod_1.z.string().trim().toUpperCase().refine(shared_1.validGstin, "That GSTIN is not valid");
+    var Type = zod_1.z.enum(["INV", "CRN", "DBN"]);
+    var Ref = zod_1.z.object({ type: Type, id: Id }).strict();
+    var Setting = zod_1.z.object({ gstin: Gstin, eInvoice: zod_1.z.enum(["none", "over5", "over10"]), from: Day.nullable().default(null) }).strict();
+    var Address = zod_1.z.object({ gstin: Gstin, address: zod_1.z.string().trim().min(3).max(200), place: zod_1.z.string().trim().min(3).max(50), pincode: zod_1.z.string().trim().regex(shared_1.PINCODE, "A PIN code has 6 digits") }).strict();
+    var Irn = zod_1.z.string().trim().toLowerCase().regex(/^[0-9a-f]{64}$/, "An IRN has 64 letters and digits");
+    var AckNo = zod_1.z.string().trim().regex(/^\d{10,20}$/, "The acknowledgement number has only digits").nullable().default(null);
+    var Qr = zod_1.z.string().trim().min(20).max(6e3);
+    var Answers = zod_1.z.object({ answers: zod_1.z.array(zod_1.z.object({ irn: Irn, ackNo: AckNo, ackAt: zod_1.z.string().trim().max(30).nullable().default(null), signedQr: Qr }).strict()).min(1).max(40) }).strict();
+    var Typed = Ref.extend({ irn: Irn, ackNo: AckNo, ackAt: zod_1.z.string().trim().max(30).nullable().default(null), signedQr: Qr.nullable().default(null) }).strict();
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) }).strict();
+    var EInvoicesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async settings(tx, lines) {
+        const own = [...new Set((await tx.billingProfile.findMany({ where: { workspaceId: { in: lines }, gstin: { not: null } }, select: { gstin: true } })).map((p) => p.gstin))];
+        const rows = new Map((await tx.gstSetting.findMany({ where: { gstin: { in: own } } })).map((s) => [s.gstin, s]));
+        return own.map((gstin) => ({ gstin, eInvoice: rows.get(gstin)?.eInvoice ?? "none", from: rows.get(gstin)?.eInvoiceFrom ?? null }));
+      }
+      /** Bills and notes that need a number: sold to a GSTIN or abroad, by a GSTIN that makes e-invoices, since the day it started. */
+      async documents(tx, lines, only) {
+        const on = (await this.settings(tx, lines)).filter((s) => s.eInvoice !== "none");
+        if (!on.length)
+          return [];
+        const ids = (t) => only?.filter((o) => t.includes(o.type)).map((o) => o.id);
+        const start = /* @__PURE__ */ new Date(`${on.map((s) => s.from ?? "2000-01-01").sort()[0]}T00:00:00+05:30`), seller = { OR: on.map((s) => ({ seller: { path: ["gstin"], equals: s.gstin } })) };
+        const buyer = { OR: [{ customerGstin: { not: null } }, { quoteId: { not: null } }] };
+        const [bills, notes] = await Promise.all([
+          tx.invoice.findMany({ where: { AND: [seller, buyer], workspaceId: { in: lines }, status: "issued", issuedAt: { gte: start }, ...only ? { id: { in: ids(["INV"]) } } : { eInvoices: { none: { docType: "INV", status: { not: "sent" } } } } }, orderBy: { issuedAt: "asc" }, take: MOST, include: tax_docs_core_1.WITH }),
+          tx.creditNote.findMany({ where: { workspaceId: { in: lines }, status: "issued", withGst: true, issuedAt: { gte: start }, invoice: { AND: [seller, buyer] }, ...only ? { id: { in: ids(["CRN", "DBN"]) } } : {} }, orderBy: { issuedAt: "asc" }, take: 2e3, include: tax_docs_core_1.NOTE_WITH })
+        ]);
+        const done = new Set((await tx.eInvoice.findMany({ where: { docId: { in: notes.map((n) => n.id) }, status: { not: "sent" } }, select: { docId: true } })).map((e) => e.docId));
+        const invoices = [...bills, ...notes.map((n) => n.invoice)], abroad = await (0, tax_docs_core_1.exportsOf)(tx, invoices), places = await (0, tax_docs_core_1.placesOf)(tx, invoices.flatMap((i) => [(0, tax_docs_core_1.sellerOf)(i).gstin, i.customerGstin]));
+        const since = new Map(on.map((s) => [s.gstin, s.from ?? "2000-01-01"]));
+        return [
+          ...bills.map((b) => ({ doc: (0, tax_docs_core_1.billDoc)(b, places, abroad.has(b.id)), type: "INV", id: b.id, invoiceId: b.id, workspaceId: b.workspaceId })),
+          ...notes.filter((n) => only || !done.has(n.id)).map((n) => {
+            const doc = (0, tax_docs_core_1.noteDoc)(n, places, abroad.has(n.invoiceId));
+            return { doc, type: doc.type, id: n.id, invoiceId: n.invoiceId, workspaceId: n.workspaceId };
+          })
+        ].filter((f) => (f.doc.buyer.gstin || f.doc.isExport) && f.doc.day >= since.get(f.doc.seller.gstin)).slice(0, MOST);
+      }
+      list() {
+        return this.db.tenant(async (tx) => {
+          const lines = await (0, tax_docs_core_1.taxLines)(), settings = await this.settings(tx, lines), limited = new Set(settings.filter((s) => s.eInvoice === "over10").map((s) => s.gstin));
+          const docs = await this.documents(tx, lines), sent = new Map((await tx.eInvoice.findMany({ where: { docId: { in: docs.map((d) => d.id) }, status: "sent" }, select: { docId: true, sentAt: true } })).map((e) => [e.docId, e.sentAt]));
+          const done = await tx.eInvoice.findMany({ where: { workspaceId: { in: lines }, status: { not: "sent" } }, orderBy: { updatedAt: "desc" }, take: 200, select: { id: true, docType: true, invoiceId: true, number: true, status: true, irn: true, ackNo: true, ackAt: true, signedQr: true, cancelReason: true, invoice: { select: { customerName: true } } } });
+          const addresses = [...await (0, tax_docs_core_1.placesOf)(tx, [...settings.map((s) => s.gstin), ...docs.map((d) => d.doc.buyer.gstin)])].map(([gstin, a]) => ({ gstin, address: a.address, place: a.place, pincode: a.pincode }));
+          return {
+            settings,
+            today: (0, tax_docs_core_1.today)(),
+            addresses,
+            waiting: docs.map(({ doc: d, type, id, invoiceId }) => {
+              const old = limited.has(d.seller.gstin);
+              return { type, id, invoiceId, number: d.number, day: d.day, name: d.buyer.name, totalPaise: d.totalPaise, isExport: d.isExport, seller: d.seller, buyer: d.buyer, gaps: (0, shared_1.einvoiceGaps)(d, { today: (0, tax_docs_core_1.today)(), limited: old }), daysLeft: old ? shared_1.IRN_DAYS - (0, shared_1.dayGap)(d.day, (0, tax_docs_core_1.today)()) : null, sentAt: sent.get(id) ?? null };
+            }),
+            done: done.map(({ signedQr, invoice, ...e }) => ({ ...e, name: invoice.customerName, hasQr: !!signedQr }))
+          };
+        });
+      }
+      saveSetting(body) {
+        const { gstin, eInvoice, from } = (0, errors_12.parse)(Setting, body);
+        return this.db.tenant(async (tx) => {
+          const old = (await this.settings(tx, await (0, tax_docs_core_1.taxLines)())).find((s) => s.gstin === gstin);
+          if (!old)
+            throw new exceptions_12.NotFoundException({ code: "GSTIN_NOT_FOUND", message: "None of your business lines bills with this GSTIN" });
+          const data = { eInvoice, eInvoiceFrom: eInvoice === "none" ? null : from ?? (0, tax_docs_core_1.today)(), ...eInvoice === "none" ? {} : { aboveFiveCrore: true } };
+          await tx.gstSetting.upsert({ where: { tenantId_gstin: { tenantId: (0, context_1.tenantId)(), gstin } }, create: { ...data, tenantId: (0, context_1.tenantId)(), gstin }, update: data });
+          await this.db.audit(tx, { entity: "gst_setting", entityId: gstin, action: "gst_setting.e_invoice", oldValue: { eInvoice: old.eInvoice, from: old.from }, newValue: { eInvoice, from: data.eInvoiceFrom } });
+          return { ok: true };
+        });
+      }
+      /** The address the portals get for one GSTIN: ours, or a customer's that is on a bill of these business lines. */
+      saveAddress(body) {
+        const { gstin, ...data } = (0, errors_12.parse)(Address, body);
+        return this.db.tenant(async (tx) => {
+          const lines = { workspaceId: { in: await (0, tax_docs_core_1.taxLines)() } };
+          if (!await tx.billingProfile.count({ where: { ...lines, gstin } }) && !await tx.invoice.count({ where: { ...lines, customerGstin: gstin } }))
+            throw new exceptions_12.NotFoundException({ code: "GSTIN_NOT_FOUND", message: "This GSTIN is on none of your bills" });
+          const old = await tx.gstAddress.findUnique({ where: { tenantId_gstin: { tenantId: (0, context_1.tenantId)(), gstin } }, select: { address: true, place: true, pincode: true } });
+          await tx.gstAddress.upsert({ where: { tenantId_gstin: { tenantId: (0, context_1.tenantId)(), gstin } }, create: { ...data, tenantId: (0, context_1.tenantId)(), gstin }, update: data });
+          await this.db.audit(tx, { entity: "gst_address", entityId: gstin, action: "gst_address.saved", oldValue: old, newValue: data });
+          return { ok: true };
+        });
+      }
+      /** The list the portal's bulk upload takes. One file is for one GSTIN, because one signs in there per GSTIN. */
+      file(body) {
+        const { docs } = (0, errors_12.parse)(zod_1.z.object({ docs: zod_1.z.array(Ref).min(1).max(MOST) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const lines = await (0, tax_docs_core_1.taxLines)(), found = await this.documents(tx, lines, docs), limited = new Set((await this.settings(tx, lines)).filter((s) => s.eInvoice === "over10").map((s) => s.gstin));
+          if (found.length !== new Set(docs.map((d) => d.id)).size)
+            throw new exceptions_12.NotFoundException({ code: "DOCUMENT_NOT_FOUND", message: "One of these bills needs no e-invoice, or is cancelled" });
+          if (new Set(found.map((f) => f.doc.seller.gstin)).size > 1)
+            throw new exceptions_12.BadRequestException({ code: "TWO_GSTINS", message: "Make a separate file for each of your GSTINs" });
+          const bad = found.find((f) => (0, shared_1.einvoiceGaps)(f.doc, { today: (0, tax_docs_core_1.today)(), limited: limited.has(f.doc.seller.gstin) }).length);
+          if (bad)
+            throw new exceptions_12.BadRequestException({ code: "INCOMPLETE", message: `${bad.doc.number} is not ready yet` });
+          if (await tx.eInvoice.count({ where: { docId: { in: found.map((f) => f.id) }, status: { not: "sent" } } }))
+            throw new exceptions_12.ConflictException({ code: "ALREADY_REGISTERED", message: "One of these already has its number" });
+          const now = /* @__PURE__ */ new Date();
+          for (const f of found)
+            await tx.eInvoice.upsert({ where: { tenantId_docType_docId: { tenantId: (0, context_1.tenantId)(), docType: f.type, docId: f.id } }, create: { tenantId: (0, context_1.tenantId)(), workspaceId: f.workspaceId, docType: f.type, docId: f.id, invoiceId: f.invoiceId, number: f.doc.number, sentAt: now, createdById: (0, context_1.auth)().userId }, update: { sentAt: now } });
+          await this.db.audit(tx, { entity: "e_invoice", entityId: found[0].id, action: "e_invoice.file_made", newValue: { documents: found.map((f) => f.doc.number) } });
+          return found.map((f) => (0, shared_1.einvoiceJson)(f.doc));
+        });
+      }
+      async register(tx, f, a) {
+        const key = { tenantId_docType_docId: { tenantId: (0, context_1.tenantId)(), docType: f.type, docId: f.id } }, old = await tx.eInvoice.findUnique({ where: key });
+        if (old && old.status !== "sent")
+          return false;
+        const data = { status: "registered", irn: a.irn, ackNo: a.ackNo, ackAt: a.ackAt, signedQr: a.signedQr };
+        await tx.eInvoice.upsert({ where: key, create: { ...data, tenantId: (0, context_1.tenantId)(), workspaceId: f.workspaceId, docType: f.type, docId: f.id, invoiceId: f.invoiceId, number: f.doc.number, createdById: (0, context_1.auth)().userId }, update: data });
+        await this.db.audit(tx, { workspaceId: f.workspaceId, entity: "e_invoice", entityId: f.id, action: "e_invoice.registered", newValue: { number: f.doc.number, irn: a.irn, ackNo: a.ackNo } });
+        return true;
+      }
+      /** The QR code has to speak of this very document. */
+      fits(f, a) {
+        const q = (0, shared_1.readSignedQr)(a.signedQr);
+        return !!q && q.irn.toLowerCase() === a.irn && q.number === f.doc.number && q.sellerGstin === f.doc.seller.gstin && q.type === f.type && Math.abs(q.totalPaise - f.doc.totalPaise) <= 100;
+      }
+      /** The portal's answer to a file: every document is found by what its QR code says. */
+      answers(body) {
+        const { answers } = (0, errors_12.parse)(Answers, body);
+        return this.db.tenant(async (tx) => {
+          const lines = await (0, tax_docs_core_1.taxLines)(), waiting = await this.documents(tx, lines), result = { registered: [], already: [], unknown: [] };
+          for (const a of answers) {
+            const f = waiting.find((w) => this.fits(w, a));
+            const known = await tx.eInvoice.findFirst({ where: { irn: a.irn, workspaceId: { in: lines } }, select: { number: true } });
+            if (known)
+              result.already.push(known.number);
+            else if (f && await this.register(tx, f, a))
+              result.registered.push(f.doc.number);
+            else
+              result.unknown.push((0, shared_1.readSignedQr)(a.signedQr)?.number ?? a.irn.slice(0, 12));
+          }
+          return result;
+        }).catch(this.twice);
+      }
+      /** One number typed by hand, for a bill registered on the portal itself. */
+      typed(body) {
+        const { type, id, ...a } = (0, errors_12.parse)(Typed, body);
+        return this.db.tenant(async (tx) => {
+          const [f] = await this.documents(tx, await (0, tax_docs_core_1.taxLines)(), [{ type, id }]);
+          if (!f || f.type !== type)
+            throw new exceptions_12.NotFoundException({ code: "DOCUMENT_NOT_FOUND", message: "This bill needs no e-invoice, or is cancelled" });
+          if (a.signedQr && !this.fits(f, { irn: a.irn, signedQr: a.signedQr }))
+            throw new exceptions_12.BadRequestException({ code: "WRONG_QR", message: "That QR code belongs to another bill" });
+          if (!await this.register(tx, f, a))
+            throw new exceptions_12.ConflictException({ code: "ALREADY_REGISTERED", message: "This already has its number" });
+          return { ok: true };
+        }).catch(this.twice);
+      }
+      twice = (e) => {
+        if (e.code === "P2002")
+          throw new exceptions_12.ConflictException({ code: "ALREADY_REGISTERED", message: "This number is already on another bill" });
+        throw e;
+      };
+      /** Cancelled on the portal (possible for 24 hours). The bill's own number cannot be registered again. */
+      cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const e = Id.safeParse(id).success ? await tx.eInvoice.findFirst({ where: { id, workspaceId: { in: await (0, tax_docs_core_1.taxLines)() } } }) : null;
+          if (!e)
+            throw new exceptions_12.NotFoundException({ code: "EINVOICE_NOT_FOUND", message: "E-invoice not found" });
+          if (e.status !== "registered")
+            throw new exceptions_12.BadRequestException({ code: "NOT_REGISTERED", message: "Only a registered e-invoice can be cancelled" });
+          if (e.docType === "INV" && await tx.ewayBill.count({ where: { invoiceId: e.invoiceId, status: "active" } }))
+            throw new exceptions_12.BadRequestException({ code: "HAS_EWAY", message: "Cancel its e-way bill first" });
+          await tx.eInvoice.update({ where: { id }, data: { status: "cancelled", cancelReason: reason } });
+          await this.db.audit(tx, { workspaceId: e.workspaceId, entity: "e_invoice", entityId: e.docId, action: "e_invoice.cancelled", oldValue: { number: e.number, irn: e.irn }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.EInvoicesController = EInvoicesController;
+    exports2.EInvoicesRoutes = (0, router_12.controller)({ prefix: "api/v1/e-invoices", feature: "svc.einvoice", create: (get) => new EInvoicesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { perm: tax_docs_core_1.MANAGE }, () => c.list());
+      r.put("settings", { perm: tax_docs_core_1.MANAGE }, (req) => c.saveSetting(req.body));
+      r.put("addresses", { perm: tax_docs_core_1.MANAGE }, (req) => c.saveAddress(req.body));
+      r.post("file", { perm: tax_docs_core_1.MANAGE, status: 200, headers: { "Cache-Control": "no-store" } }, (req) => c.file(req.body));
+      r.post("answers", { perm: tax_docs_core_1.MANAGE, status: 200 }, (req) => c.answers(req.body));
+      r.post("typed", { perm: tax_docs_core_1.MANAGE }, (req) => c.typed(req.body));
+      r.post(":id/cancel", { perm: tax_docs_core_1.MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/tax-docs/eway-bills.controller.js
+var require_eway_bills_controller = __commonJS({
+  "apps/api/dist/modules/tax-docs/eway-bills.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.EwayBillsRoutes = exports2.EwayBillsController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var ist_1 = require_ist();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var tax_docs_core_1 = require_tax_docs_core();
+    var Id = zod_1.z.string().uuid();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day").refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), "Choose a day");
+    var Place = zod_1.z.object({ name: zod_1.z.string().trim().min(1).max(160), address: zod_1.z.string().trim().min(3).max(200), place: zod_1.z.string().trim().min(3).max(50), pincode: zod_1.z.string().trim().regex(shared_1.PINCODE, "A PIN code has 6 digits"), stateCode: zod_1.z.string().refine((s) => !!shared_1.GST_STATES[s], "Choose a state") }).strict();
+    var Text = (max) => zod_1.z.string().trim().max(max).nullable().default(null).transform((v) => v || null);
+    var Code = (max) => zod_1.z.string().max(max * 2).nullable().default(null).transform((v) => v?.replace(/[\s-]/g, "").toUpperCase() || null);
+    var Details = zod_1.z.object({
+      from: Place,
+      to: Place,
+      mode: zod_1.z.enum(Object.keys(shared_1.TRANSPORT)).default("1"),
+      km: zod_1.z.number().int().min(0).max(4e3).default(0),
+      oversized: zod_1.z.boolean().default(false),
+      vehicleNo: Code(15).refine((v) => !v || shared_1.VEHICLE.test(v), "Write the vehicle number like MH12AB1234"),
+      transporterId: Code(15).refine((v) => !v || (0, shared_1.validTransporter)(v), "The transporter ID is a GSTIN or a 15-character TRANSIN"),
+      transporterName: Text(100),
+      transDocNo: Text(15),
+      transDocDay: Day.nullable().default(null)
+    }).strict().superRefine((d, c) => {
+      if (d.mode === "1" && !d.vehicleNo && !d.transporterId)
+        c.addIssue({ code: "custom", path: ["vehicleNo"], message: "Give the vehicle number, or the transporter ID when the transporter fills it in" });
+      if (d.mode !== "1" && !d.transDocNo)
+        c.addIssue({ code: "custom", path: ["transDocNo"], message: "Give the number of the railway receipt, airway bill or bill of lading" });
+    });
+    var New = zod_1.z.object({ invoiceId: Id, details: Details }).strict();
+    var Numbered = zod_1.z.object({ number: zod_1.z.string().transform((n) => n.replace(/\s/g, "")).refine((n) => /^\d{12}$/.test(n), "An e-way bill number has 12 digits"), madeOn: Day, validTo: Day.nullable().default(null) }).strict();
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) }).strict();
+    var MONTH_MS = 30 * 864e5;
+    var EwayBillsController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async invoice(tx, id) {
+        const i = Id.safeParse(id).success ? await tx.invoice.findFirst({ where: { id, workspaceId: { in: await (0, tax_docs_core_1.taxLines)() }, status: "issued" }, include: tax_docs_core_1.WITH }) : null;
+        if (!i)
+          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found, or it is not issued" });
+        if (!(0, tax_docs_core_1.sellerOf)(i).gstin)
+          throw new exceptions_12.BadRequestException({ code: "NO_GSTIN", message: "This bill was made without a GSTIN of yours" });
+        if (!(0, shared_1.goodsOf)(i.items.map((x) => ({ hsn: x.hsnSac }))).length)
+          throw new exceptions_12.BadRequestException({ code: "NO_GOODS", message: "This bill has no goods with an HSN code. Services need no e-way bill." });
+        return i;
+      }
+      async find(tx, id) {
+        const b = Id.safeParse(id).success ? await tx.ewayBill.findFirst({ where: { id, workspaceId: { in: await (0, tax_docs_core_1.taxLines)() } }, include: { invoice: { include: tax_docs_core_1.WITH } } }) : null;
+        if (!b)
+          throw new exceptions_12.NotFoundException({ code: "EWAY_NOT_FOUND", message: "E-way bill not found" });
+        return b;
+      }
+      /** Bills of the last 30 days with goods above the usual limit, and everything already prepared. */
+      list() {
+        return this.db.tenant(async (tx) => {
+          const workspaceId = { in: await (0, tax_docs_core_1.taxLines)() };
+          const [recent, rows] = await Promise.all([
+            tx.invoice.findMany({ where: { workspaceId, status: "issued", issuedAt: { gte: new Date(Date.now() - MONTH_MS) }, totalPaise: { gt: 5e6 }, ewayBills: { none: {} } }, orderBy: { issuedAt: "desc" }, take: 1e3, include: tax_docs_core_1.WITH }),
+            tx.ewayBill.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 300, include: { invoice: { select: { number: true, customerName: true, totalPaise: true } } } })
+          ]);
+          const waiting = recent.filter((i) => {
+            const s = (0, tax_docs_core_1.sellerOf)(i), goods = (0, shared_1.goodsOf)(i.items.map((x) => ({ hsn: x.hsnSac, totalPaise: x.totalPaise })));
+            return s.gstin && goods.reduce((n, g) => n + g.totalPaise, 0) > (0, shared_1.ewayLimitPaise)(s.stateCode, i.placeOfSupply);
+          });
+          return {
+            today: (0, tax_docs_core_1.today)(),
+            waiting: waiting.slice(0, 200).map((i) => ({ invoiceId: i.id, number: i.number, day: (0, ist_1.istDate)(i.issuedAt), name: i.customerName, totalPaise: i.totalPaise, pos: i.placeOfSupply })),
+            rows: rows.map((b) => {
+              const d = b.details;
+              return { id: b.id, invoiceId: b.invoiceId, invoice: b.invoice.number, name: b.invoice.customerName, totalPaise: b.invoice.totalPaise, status: b.status, number: b.number, madeOn: b.madeOn, validTo: b.validTo, cancelReason: b.cancelReason, to: d.to.place, km: d.km, vehicleNo: d.vehicleNo, suggestTo: d.km ? (0, shared_1.ewayValidTo)(b.madeOn ?? (0, tax_docs_core_1.today)(), d.km, d.oversized) : null };
+            })
+          };
+        });
+      }
+      /** What the form starts with: what was typed for this bill, or the addresses known for both sides. */
+      start(q) {
+        const { invoiceId } = (0, errors_12.parse)(zod_1.z.object({ invoiceId: Id }), q);
+        return this.db.tenant(async (tx) => {
+          const i = await this.invoice(tx, invoiceId), open = await tx.ewayBill.findFirst({ where: { invoiceId, status: { not: "cancelled" } } });
+          const doc = (0, tax_docs_core_1.billDoc)(i, await (0, tax_docs_core_1.placesOf)(tx, [(0, tax_docs_core_1.sellerOf)(i).gstin, i.customerGstin]), false), plain = ({ gstin: _g, ...p }) => p;
+          return { invoiceId, number: doc.number, id: open?.id ?? null, status: open?.status ?? null, details: open ? open.details : { from: plain(doc.seller), to: plain(doc.buyer), mode: "1", km: 0, vehicleNo: null, oversized: false, transporterId: null, transporterName: null, transDocNo: null, transDocDay: null } };
+        });
+      }
+      add(body) {
+        const { invoiceId, details } = (0, errors_12.parse)(New, body);
+        return this.db.tenant(async (tx) => {
+          const i = await this.invoice(tx, invoiceId);
+          const b = await tx.ewayBill.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: i.workspaceId, invoiceId, details, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: i.workspaceId, entity: "eway_bill", entityId: b.id, action: "eway_bill.prepared", newValue: { invoice: i.number, vehicleNo: details.vehicleNo, to: details.to.place } });
+          return { id: b.id };
+        }).catch((e) => {
+          if (e.code === "P2002")
+            throw new exceptions_12.ConflictException({ code: "ALREADY_PREPARED", message: "This bill already has its e-way bill papers" });
+          throw e;
+        });
+      }
+      change(id, body) {
+        const { details } = (0, errors_12.parse)(zod_1.z.object({ details: Details }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const b = await this.find(tx, id);
+          if (!(await tx.ewayBill.updateMany({ where: { id, status: "ready" }, data: { details } })).count)
+            throw new exceptions_12.BadRequestException({ code: "NOT_READY", message: "It already has its number. Change the vehicle on the portal." });
+          await this.db.audit(tx, { workspaceId: b.workspaceId, entity: "eway_bill", entityId: id, action: "eway_bill.changed", newValue: { vehicleNo: details.vehicleNo, to: details.to.place } });
+          return { ok: true };
+        });
+      }
+      file(q) {
+        const { ids } = (0, errors_12.parse)(zod_1.z.object({ ids: zod_1.z.string().transform((s) => s.split(",")).pipe(zod_1.z.array(Id).min(1).max(100)) }), q);
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.ewayBill.findMany({ where: { id: { in: ids }, workspaceId: { in: await (0, tax_docs_core_1.taxLines)() }, status: "ready" }, include: { invoice: { include: tax_docs_core_1.WITH } } });
+          if (rows.length !== new Set(ids).size)
+            throw new exceptions_12.NotFoundException({ code: "EWAY_NOT_FOUND", message: "One of these already has its number, or is cancelled" });
+          if (new Set(rows.map((r) => (0, tax_docs_core_1.sellerOf)(r.invoice).gstin)).size > 1)
+            throw new exceptions_12.BadRequestException({ code: "TWO_GSTINS", message: "Make a separate file for each of your GSTINs" });
+          const bills = rows.map((r) => r.invoice), abroad = await (0, tax_docs_core_1.exportsOf)(tx, bills), places = await (0, tax_docs_core_1.placesOf)(tx, bills.flatMap((i) => [(0, tax_docs_core_1.sellerOf)(i).gstin, i.customerGstin]));
+          return JSON.stringify((0, shared_1.ewayFile)(rows.map((r) => (0, tax_docs_core_1.ewayInput)((0, tax_docs_core_1.billDoc)(r.invoice, places, abroad.has(r.invoiceId)), r.details))));
+        });
+      }
+      /** The number from the portal, or a new last day after it was extended there. */
+      numbered(id, body) {
+        const input = (0, errors_12.parse)(Numbered, body);
+        if (input.madeOn > (0, tax_docs_core_1.today)())
+          throw new exceptions_12.BadRequestException({ code: "FUTURE_DATE", message: "The date cannot be in the future" });
+        if (input.validTo && input.validTo < input.madeOn)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_RANGE", message: "It cannot end before it was made" });
+        return this.db.tenant(async (tx) => {
+          const b = await this.find(tx, id);
+          if (input.madeOn < (0, ist_1.istDate)(b.invoice.issuedAt))
+            throw new exceptions_12.BadRequestException({ code: "INVALID_RANGE", message: "It cannot be older than the bill" });
+          if (!(await tx.ewayBill.updateMany({ where: { id, status: { not: "cancelled" } }, data: { ...input, status: "active" } })).count)
+            throw new exceptions_12.BadRequestException({ code: "CANCELLED", message: "This e-way bill is cancelled" });
+          await this.db.audit(tx, { workspaceId: b.workspaceId, entity: "eway_bill", entityId: id, action: "eway_bill.numbered", oldValue: { number: b.number, validTo: b.validTo }, newValue: input });
+          return { ok: true };
+        }).catch((e) => {
+          if (e.code === "P2002")
+            throw new exceptions_12.ConflictException({ code: "NUMBER_TAKEN", message: "This number is already on another bill" });
+          throw e;
+        });
+      }
+      cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const b = await this.find(tx, id);
+          if (!(await tx.ewayBill.updateMany({ where: { id, status: { not: "cancelled" } }, data: { status: "cancelled", cancelReason: reason } })).count)
+            throw new exceptions_12.BadRequestException({ code: "CANCELLED", message: "This e-way bill is already cancelled" });
+          await this.db.audit(tx, { workspaceId: b.workspaceId, entity: "eway_bill", entityId: id, action: "eway_bill.cancelled", oldValue: { number: b.number }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.EwayBillsController = EwayBillsController;
+    exports2.EwayBillsRoutes = (0, router_12.controller)({ prefix: "api/v1/eway-bills", feature: "svc.einvoice", create: (get) => new EwayBillsController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { perm: tax_docs_core_1.MANAGE }, () => c.list());
+      r.get("start", { perm: tax_docs_core_1.MANAGE }, (req) => c.start((0, router_12.query)(req)));
+      r.get("file.json", { perm: tax_docs_core_1.MANAGE, headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": 'attachment; filename="eway-bills.json"', "Cache-Control": "no-store" } }, (req) => c.file((0, router_12.query)(req)));
+      r.post("", { perm: tax_docs_core_1.MANAGE }, (req) => c.add(req.body));
+      r.put(":id", { perm: tax_docs_core_1.MANAGE }, (req) => c.change((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/number", { perm: tax_docs_core_1.MANAGE, status: 200 }, (req) => c.numbered((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/cancel", { perm: tax_docs_core_1.MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -188775,11 +189460,12 @@ var require_scheduler_service = __commonJS({
       batches;
       memberships;
       purchases;
+      taxDocs;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -188800,6 +189486,7 @@ var require_scheduler_service = __commonJS({
         this.batches = batches;
         this.memberships = memberships;
         this.purchases = purchases;
+        this.taxDocs = taxDocs;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -188842,6 +189529,7 @@ var require_scheduler_service = __commonJS({
               await this.hr.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, survey_sender_1.sendDueSurveys)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.purchases.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.taxDocs.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -191358,6 +192046,7 @@ var require_portal_controller = __commonJS({
     })();
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PortalRoutes = exports2.PortalController = void 0;
+    var tax_docs_core_1 = require_tax_docs_core();
     var exceptions_12 = require_exceptions();
     var bot_guard_1 = require_bot_guard();
     var streamable_1 = require_streamable();
@@ -191587,7 +192276,7 @@ ${t.name}`);
             throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
           const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
           const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
-          return { ...safe, customer: c };
+          return { ...safe, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), customer: c };
         });
       }
       /** One credit note, in the same shape as the printable one. */
@@ -195146,10 +195835,12 @@ var require_usage_controller = __commonJS({
           p.invoice.groupBy({ ...by, where: { leadId: null, status: "issued" } }),
           p.purchaseBill.groupBy({ ...by, where: { kind: "bill", status: "open" } }),
           p.gstReturn.groupBy(by),
+          p.eInvoice.groupBy({ ...by, where: { status: "registered" } }),
+          p.ewayBill.groupBy({ ...by, where: { number: { not: null } } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null;
         return {
@@ -195168,7 +195859,7 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -200850,6 +201541,8 @@ var require_routes = __commonJS({
     var direct_bills_controller_1 = require_direct_bills_controller();
     var suppliers_controller_1 = require_suppliers_controller();
     var purchase_orders_controller_1 = require_purchase_orders_controller();
+    var e_invoices_controller_1 = require_e_invoices_controller();
+    var eway_bills_controller_1 = require_eway_bills_controller();
     var gst_returns_controller_1 = require_gst_returns_controller();
     var purchase_bills_controller_1 = require_purchase_bills_controller();
     var payment_links_1 = require_payment_links();
@@ -200969,6 +201662,8 @@ var require_routes = __commonJS({
       purchase_orders_controller_1.PurchaseOrdersRoutes,
       purchase_bills_controller_1.PurchaseBillsRoutes,
       gst_returns_controller_1.GstReturnsRoutes,
+      e_invoices_controller_1.EInvoicesRoutes,
+      eway_bills_controller_1.EwayBillsRoutes,
       credit_notes_controller_1.CreditNotesRoutes,
       loyalty_controller_1.LoyaltyRoutes,
       chatbot_controller_1.ChatbotRoutes,
@@ -201111,6 +201806,57 @@ var require_routes = __commonJS({
       messaging_controller_1.UnsubscribeRoutes,
       automation_controller_1.AutomationRoutes
     ];
+  }
+});
+
+// apps/api/dist/modules/tax-docs/tax-doc-reminders.js
+var require_tax_doc_reminders = __commonJS({
+  "apps/api/dist/modules/tax-docs/tax-doc-reminders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TaxDocReminders = void 0;
+    var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var notify_1 = require_notify();
+    var stock_1 = require_stock();
+    var tax_docs_core_1 = require_tax_docs_core();
+    var TaxDocReminders = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run(force) {
+        if (!force && Number((/* @__PURE__ */ new Date()).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })) < 9)
+          return 0;
+        const day = (0, tax_docs_core_1.today)(), tomorrow = (0, ist_1.istDate)(new Date(Date.now() + 864e5));
+        return this.db.tenant(async (tx) => {
+          const ending = await tx.ewayBill.findMany({ where: { status: "active", validTo: { in: [day, tomorrow] } }, take: 2e3, select: { id: true, workspaceId: true, number: true, validTo: true, invoice: { select: { number: true } } } });
+          const strict = await tx.gstSetting.findMany({ where: { eInvoice: "over10" }, select: { gstin: true, eInvoiceFrom: true } });
+          if (!ending.length && !strict.length || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.einvoice"))
+            return 0;
+          const first = async (key) => (await tx.reminderMark.createMany({ data: [{ tenantId: (0, context_1.tenantId)(), key }], skipDuplicates: true })).count > 0;
+          let told = 0;
+          for (const b of ending)
+            if (await first(`eway:${b.id}:${b.validTo}`)) {
+              await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, b.workspaceId, tax_docs_core_1.MANAGE), { type: "reminder", title: `E-way bill ${b.number} ends ${b.validTo === day ? "today" : "tomorrow"}`, body: `For invoice ${b.invoice.number}. If the goods are still on the way, extend it on the portal: from 8 hours before it ends to 8 hours after.`, link: "/app/tax-docs?tab=eway" });
+              told++;
+            }
+          const late = !strict.length ? [] : await tx.invoice.findMany({ where: { status: "issued", customerGstin: { not: null }, OR: strict.map((s) => ({ seller: { path: ["gstin"], equals: s.gstin }, issuedAt: { gte: new Date(Math.max(Date.now() - (shared_1.IRN_DAYS + 1) * 864e5, Date.parse(`${s.eInvoiceFrom ?? "2000-01-01"}T00:00:00+05:30`))) } })), issuedAt: { lt: new Date(Date.now() - (shared_1.IRN_DAYS - 5) * 864e5) }, eInvoices: { none: { docType: "INV", status: { not: "sent" } } } }, take: 2e3, select: { id: true, workspaceId: true, number: true, issuedAt: true } });
+          const fresh = /* @__PURE__ */ new Map();
+          for (const i of late)
+            if ((0, shared_1.dayGap)((0, ist_1.istDate)(i.issuedAt), day) <= shared_1.IRN_DAYS && await first(`irn:${i.id}`))
+              fresh.set(i.workspaceId, [...fresh.get(i.workspaceId) ?? [], i]);
+          for (const [ws, bills] of fresh) {
+            await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, ws, tax_docs_core_1.MANAGE), { type: "reminder", title: bills.length === 1 ? `${bills[0].number} still needs its e-invoice` : `${bills.length} bills still need their e-invoice`, body: `${bills.slice(0, 5).map((b) => b.number).join(", ")}. The portal takes a bill only up to ${shared_1.IRN_DAYS} days after its date.`, link: "/app/tax-docs" });
+            told++;
+          }
+          return told;
+        });
+      }
+    };
+    exports2.TaxDocReminders = TaxDocReminders;
   }
 });
 
@@ -201933,6 +202679,7 @@ var require_services2 = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.registerServices = registerServices;
+    var tax_doc_reminders_1 = require_tax_doc_reminders();
     var purchase_reminders_1 = require_purchase_reminders();
     var jwt_1 = require_jwt();
     var login_service_1 = require_login_service();
@@ -201985,7 +202732,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -202004,6 +202751,7 @@ var require_services2 = __commonJS({
       c.provide(mail_service_1.MailService, (get) => new mail_service_1.MailService(get(db_service_12.DbService)));
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(tax_doc_reminders_1.TaxDocReminders, (get) => new tax_doc_reminders_1.TaxDocReminders(get(db_service_12.DbService)));
       c.provide(purchase_reminders_1.PurchaseReminders, (get) => new purchase_reminders_1.PurchaseReminders(get(db_service_12.DbService)));
       c.provide(collections_1.CollectionsReminders, (get) => new collections_1.CollectionsReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(payment_links_1.RazorpayWebhooks, (get) => new payment_links_1.RazorpayWebhooks(get(db_service_12.DbService), get(mailer_1.Mailer)));

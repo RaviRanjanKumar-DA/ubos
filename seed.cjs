@@ -1925,6 +1925,7 @@ var require_permissions = __commonJS({
       "purchase.pay": "Record payments to suppliers and see their bank account",
       "gst.view": "See the GSTR-1 and GSTR-3B reports and download them (the whole business line)",
       "gst.file": "Mark GST returns as filed and choose monthly or quarterly returns",
+      "taxdoc.manage": "Prepare e-invoices and e-way bills and enter their numbers (the whole business line)",
       "finance.pnl.view": "See profit and loss",
       "finance.accounting": "Connect and sync accounting (Tally, Zoho Books)",
       "crm.lead.transfer": "Move a lead to another business line",
@@ -1984,6 +1985,7 @@ var require_permissions = __commonJS({
       { label: "Inventory", prefix: "inventory." },
       { label: "Purchases & suppliers", prefix: "purchase." },
       { label: "GST returns", prefix: "gst." },
+      { label: "E-invoices & e-way bills", prefix: "taxdoc." },
       { label: "Projects & time", prefix: "project." },
       { label: "Payroll", prefix: "payroll." },
       { label: "Sales incentives", prefix: "incentive." }
@@ -2039,7 +2041,8 @@ var require_permissions = __commonJS({
       "svc.certificates": "Certificates",
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
-      "svc.gst": "GST return reports"
+      "svc.gst": "GST return reports",
+      "svc.einvoice": "E-invoices & e-way bills"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -2108,6 +2111,7 @@ var require_permissions = __commonJS({
       "purchase.pay": "svc.purchases",
       "gst.view": "svc.gst",
       "gst.file": "svc.gst",
+      "taxdoc.manage": "svc.einvoice",
       "finance.pnl.view": "svc.pnl",
       "finance.accounting": "svc.accounting",
       "crm.lead.transfer": "module.crm",
@@ -2192,6 +2196,7 @@ var require_permissions = __commonJS({
           { key: "purchase.pay", scope: "WORKSPACE" },
           { key: "gst.view", scope: "WORKSPACE" },
           { key: "gst.file", scope: "WORKSPACE" },
+          { key: "taxdoc.manage", scope: "WORKSPACE" },
           { key: "crm.lead.transfer", scope: "WORKSPACE" },
           { key: "support.ticket.view", scope: "WORKSPACE" },
           { key: "custom.record.view", scope: "WORKSPACE" },
@@ -2349,7 +2354,7 @@ var require_permissions = __commonJS({
       {
         name: "Accounts",
         hint: "Invoices, collections, purchases, GST returns, expenses, profit & loss and accounting sync. No leads or calls.",
-        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "finance.pnl.view", "finance.accounting"])
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"])
       },
       {
         name: "Operations",
@@ -8871,8 +8876,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory"
       },
       {
         key: "hr",
@@ -9269,6 +9274,7 @@ var require_nav = __commonJS({
       { id: "finance", title: "Accounts & Finance", icon: "finance", feature: "module.finance", items: [
         ...section("Billing & payments", [
           { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
+          { href: "/app/tax-docs", label: "E-invoices & e-way bills", icon: "receipt", perm: "taxdoc.manage", feature: "svc.einvoice" },
           { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.checkout" },
           { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" }
         ]),
@@ -11212,6 +11218,7 @@ var require_site_features = __commonJS({
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
           { id: "purchases", title: "Purchases and suppliers", text: "Order from suppliers, enter their bills with GST, bring the goods into stock and see whom you still have to pay.", points: ["Purchase orders by email", "Goods into stock in parts", "Payments and what is due per supplier", "Goods sent back"], pages: ["/app/purchases"], added: "2026-12-24" },
           { id: "gst-returns", title: "GST return reports", text: "The numbers for GSTR-1 and GSTR-3B, made from your bills, credit notes and purchases, with a list of what still has to be corrected.", points: ["Table by table, as on the return", "CSV and JSON files for your accountant", "Filed months are kept as filed"], pages: ["/app/gst-returns"], added: "2026-12-24" },
+          { id: "einvoice", title: "E-invoices and e-way bills", text: "UBOS makes the file for the free government portals, and brings the number and QR code back onto the bill.", points: ["Many bills in one file", "QR code on the printed bill", "Reminders before the last day"], pages: ["/app/tax-docs"], added: "2026-12-24", waits: "Upload one file on the real e-invoice and e-way bill portals first. It was only checked against their published format." },
           { id: "loyalty", title: "Loyalty points", text: "Customers earn points on what they pay and use them on a later invoice. You decide the rate, the value and when points expire.", points: ["Points per \u20B9100 paid", "A limit per invoice", "Off until you switch it on"], pages: ["/app/loyalty"], added: "2026-12-24" },
           { id: "affiliates", title: "Affiliate links", text: "Customers and partners share your events, forms and pages with their own link and earn a commission on what is sold through it.", points: ["Join from the customer portal", "Commission waits for your approval", "You choose which pages can be shared"], added: "2026-12-24" },
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
@@ -11768,6 +11775,209 @@ var require_gst_returns = __commonJS({
   }
 });
 
+// packages/shared/dist/tax-docs.js
+var require_tax_docs = __commonJS({
+  "packages/shared/dist/tax-docs.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ewayFile = exports2.validTransporter = exports2.VEHICLE = exports2.TRANSPORT = exports2.goodsOf = exports2.ewayLimitPaise = exports2.IRN_DAYS = exports2.pinIn = exports2.PINCODE = exports2.isService = void 0;
+    exports2.addressLines = addressLines;
+    exports2.einvoiceGaps = einvoiceGaps;
+    exports2.einvoiceJson = einvoiceJson;
+    exports2.readIrnFile = readIrnFile;
+    exports2.readSignedQr = readSignedQr;
+    exports2.ewayValidTo = ewayValidTo;
+    exports2.ewayJson = ewayJson;
+    var business_setup_1 = require_business_setup();
+    var gst_1 = require_gst();
+    var rs = (paise) => Math.round(paise) / 100;
+    var dmy = (day) => day.split("-").reverse().join("/");
+    var isService = (hsn) => !!hsn?.startsWith("99");
+    exports2.isService = isService;
+    exports2.PINCODE = /^[1-9]\d{5}$/;
+    var pinIn = (address) => address?.match(/(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)/g)?.pop()?.replace(/\s/, "") ?? "";
+    exports2.pinIn = pinIn;
+    function addressLines(address) {
+      const all = address.replace(/\s+/g, " ").trim();
+      if (all.length <= 100)
+        return [all, ""];
+      const cut = all.lastIndexOf(" ", 100), at = cut > 50 ? cut : 100;
+      return [all.slice(0, at).trim(), all.slice(at).trim().slice(0, 100)];
+    }
+    exports2.IRN_DAYS = 30;
+    var usable = (p) => p.address.trim().length >= 3 && p.place.trim().length >= 3 && exports2.PINCODE.test(p.pincode);
+    function einvoiceGaps(d, o) {
+      const out = [];
+      if (!usable(d.seller))
+        out.push("SELLER_ADDRESS");
+      if (d.isExport ? d.buyer.address.trim().length < 3 || d.buyer.place.trim().length < 3 : !usable(d.buyer))
+        out.push("BUYER_ADDRESS");
+      if (d.items.some((i) => !i.hsn || i.hsn.length < 6))
+        out.push("HSN");
+      if (!/^[A-Z1-9][A-Z0-9/-]{0,15}$/i.test(d.number))
+        out.push("NUMBER");
+      if (o.limited && (0, business_setup_1.dayGap)(d.day, o.today) > exports2.IRN_DAYS)
+        out.push("TOO_OLD");
+      return out;
+    }
+    var party = (p) => {
+      const [Addr1, Addr2] = addressLines(p.address);
+      return { LglNm: p.name.slice(0, 100), Addr1, ...Addr2.length >= 3 ? { Addr2 } : {}, Loc: p.place.slice(0, 50), Pin: Number(p.pincode), Stcd: p.stateCode };
+    };
+    function einvoiceJson(d) {
+      const withTax = d.igstPaise > 0;
+      return {
+        Version: "1.1",
+        TranDtls: { TaxSch: "GST", SupTyp: d.isExport ? withTax ? "EXPWP" : "EXPWOP" : "B2B", RegRev: "N", IgstOnIntra: "N" },
+        DocDtls: { Typ: d.type, No: d.number, Dt: dmy(d.day) },
+        SellerDtls: { Gstin: d.seller.gstin, ...party(d.seller) },
+        BuyerDtls: d.isExport ? { Gstin: "URP", Pos: "96", ...party(d.buyer), Pin: 999999, Stcd: "96" } : { Gstin: d.buyer.gstin, Pos: d.pos, ...party(d.buyer) },
+        ItemList: d.items.map((i, n) => {
+          const qty = i.qty || 1, gross = i.unitPaise === null ? i.taxablePaise + i.discountPaise : qty * i.unitPaise;
+          return {
+            SlNo: String(n + 1),
+            PrdDesc: i.description.slice(0, 300),
+            IsServc: (0, exports2.isService)(i.hsn) ? "Y" : "N",
+            HsnCd: i.hsn,
+            Qty: qty,
+            Unit: "OTH",
+            UnitPrice: Math.round(gross / qty * 10) / 1e3,
+            TotAmt: rs(gross),
+            Discount: rs(i.discountPaise),
+            AssAmt: rs(i.taxablePaise),
+            GstRt: i.gstBp / 100,
+            IgstAmt: rs(i.igstPaise),
+            CgstAmt: rs(i.cgstPaise),
+            SgstAmt: rs(i.sgstPaise),
+            CesRt: 0,
+            CesAmt: 0,
+            TotItemVal: rs(i.totalPaise)
+          };
+        }),
+        ValDtls: { AssVal: rs(d.taxablePaise), CgstVal: rs(d.cgstPaise), SgstVal: rs(d.sgstPaise), IgstVal: rs(d.igstPaise), CesVal: 0, RndOffAmt: rs(d.roundOffPaise), TotInvVal: rs(d.totalPaise) },
+        ...d.against ? { RefDtls: { PrecDocDtls: [{ InvNo: d.against.number, InvDt: dmy(d.against.day) }] } } : {}
+      };
+    }
+    function readIrnFile(text) {
+      let root;
+      try {
+        root = JSON.parse(text.replace(/^\ufeff/, ""));
+      } catch {
+        return [];
+      }
+      const out = /* @__PURE__ */ new Map();
+      const walk = (v, depth) => {
+        if (depth > 8 || typeof v !== "object" || v === null)
+          return;
+        if (Array.isArray(v)) {
+          for (const x of v)
+            walk(x, depth + 1);
+          return;
+        }
+        const o = v, at = (k) => o[k] ?? o[k.toLowerCase()] ?? o[k[0].toLowerCase() + k.slice(1)];
+        const irn = at("Irn"), qr = at("SignedQRCode");
+        if (typeof irn === "string" && typeof qr === "string")
+          out.set(irn, { irn, ackNo: at("AckNo") ? String(at("AckNo")) : null, ackAt: typeof at("AckDt") === "string" ? String(at("AckDt")) : null, signedQr: qr });
+        else
+          for (const x of Object.values(o))
+            walk(x, depth + 1);
+      };
+      walk(root, 0);
+      return [...out.values()];
+    }
+    function readSignedQr(jwt) {
+      try {
+        const part = jwt.trim().split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const bytes = Uint8Array.from(atob(part), (c) => c.charCodeAt(0)), body = JSON.parse(new TextDecoder().decode(bytes));
+        const d = typeof body.data === "string" ? JSON.parse(body.data) : body.data ?? body;
+        const s = (k) => d[k] === void 0 || d[k] === null ? "" : String(d[k]);
+        const f = { sellerGstin: s("SellerGstin"), buyerGstin: s("BuyerGstin"), number: s("DocNo"), type: s("DocTyp"), totalPaise: Math.round(Number(s("TotInvVal")) * 100), irn: s("Irn") };
+        return f.number && f.sellerGstin && /^[0-9a-f]{64}$/i.test(f.irn) && Number.isFinite(f.totalPaise) ? f : null;
+      } catch {
+        return null;
+      }
+    }
+    var LAKH_STATES = /* @__PURE__ */ new Set(["03", "07", "08", "10", "20", "23", "27", "33"]);
+    var ewayLimitPaise = (from, to) => from === to && LAKH_STATES.has(from) ? 1e7 : 5e6;
+    exports2.ewayLimitPaise = ewayLimitPaise;
+    var goodsOf = (items) => items.filter((i) => i.hsn && !(0, exports2.isService)(i.hsn));
+    exports2.goodsOf = goodsOf;
+    exports2.TRANSPORT = { "1": "Road", "2": "Rail", "3": "Air", "4": "Ship" };
+    exports2.VEHICLE = /^[A-Z0-9]{7,15}$/;
+    var validTransporter = (id) => (0, gst_1.validGstin)(id) || /^[0-9]{2}[A-Z0-9]{13}$/.test(id);
+    exports2.validTransporter = validTransporter;
+    function ewayValidTo(day, km, oversized = false) {
+      const days = Math.max(1, Math.ceil(km / (oversized ? 20 : 200)));
+      return new Date(Date.parse(day) + days * 864e5).toISOString().slice(0, 10);
+    }
+    function ewayJson({ doc: d, from, to, ...e }) {
+      const goods = (0, exports2.goodsOf)(d.items), sum = (k) => goods.reduce((n, i) => n + i[k], 0);
+      const totals = { t: sum("taxablePaise"), i: sum("igstPaise"), c: sum("cgstPaise"), s: sum("sgstPaise") };
+      const [fromAddr1, fromAddr2] = addressLines(from.address), [toAddr1, toAddr2] = addressLines(to.address);
+      const elsewhere = { from: from.pincode !== d.seller.pincode || from.stateCode !== d.seller.stateCode, to: !!d.buyer.pincode && to.pincode !== d.buyer.pincode };
+      return {
+        userGstin: d.seller.gstin,
+        supplyType: "O",
+        subSupplyType: d.isExport ? 3 : 1,
+        subSupplyDesc: "",
+        docType: "INV",
+        docNo: d.number,
+        docDate: dmy(d.day),
+        transType: elsewhere.from ? elsewhere.to ? 4 : 3 : elsewhere.to ? 2 : 1,
+        fromGstin: d.seller.gstin,
+        fromTrdName: d.seller.name.slice(0, 100),
+        fromAddr1,
+        fromAddr2,
+        fromPlace: from.place.slice(0, 50),
+        fromPincode: Number(from.pincode),
+        fromStateCode: Number(d.seller.stateCode),
+        actualFromStateCode: Number(from.stateCode),
+        toGstin: d.buyer.gstin ?? "URP",
+        toTrdName: d.buyer.name.slice(0, 100),
+        toAddr1,
+        toAddr2,
+        toPlace: to.place.slice(0, 50),
+        toPincode: Number(to.pincode),
+        toStateCode: d.isExport ? 99 : Number(d.pos),
+        actualToStateCode: Number(to.stateCode),
+        totalValue: rs(totals.t),
+        cgstValue: rs(totals.c),
+        sgstValue: rs(totals.s),
+        igstValue: rs(totals.i),
+        cessValue: 0,
+        TotNonAdvolVal: 0,
+        OthValue: rs(d.totalPaise - totals.t - totals.c - totals.s - totals.i),
+        totInvValue: rs(d.totalPaise),
+        transMode: Number(e.mode),
+        transDistance: String(e.km),
+        transporterName: e.transporterName ?? "",
+        transporterId: e.transporterId ?? "",
+        transDocNo: e.transDocNo ?? "",
+        transDocDate: e.transDocDay ? dmy(e.transDocDay) : "",
+        vehicleNo: e.vehicleNo ?? "",
+        vehicleType: e.oversized ? "O" : "R",
+        mainHsnCode: Number(goods[0]?.hsn ?? 0),
+        itemList: goods.map((i, n) => ({
+          itemNo: n + 1,
+          productName: i.description.slice(0, 100),
+          productDesc: i.description.slice(0, 100),
+          hsnCode: Number(i.hsn),
+          quantity: i.qty ?? 1,
+          qtyUnit: "OTH",
+          taxableAmount: rs(i.taxablePaise),
+          sgstRate: i.igstPaise || d.pos !== d.seller.stateCode ? 0 : i.gstBp / 200,
+          cgstRate: i.igstPaise || d.pos !== d.seller.stateCode ? 0 : i.gstBp / 200,
+          igstRate: i.igstPaise ? i.gstBp / 100 : 0,
+          cessRate: 0,
+          cessNonAdvol: 0
+        }))
+      };
+    }
+    var ewayFile = (bills) => ({ version: "1.0.0621", billLists: bills.map(ewayJson) });
+    exports2.ewayFile = ewayFile;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -11878,6 +12088,7 @@ var require_dist = __commonJS({
     __exportStar(require_video_space(), exports2);
     __exportStar(require_purchases(), exports2);
     __exportStar(require_gst_returns(), exports2);
+    __exportStar(require_tax_docs(), exports2);
   }
 });
 
