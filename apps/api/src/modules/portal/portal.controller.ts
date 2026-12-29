@@ -506,6 +506,9 @@ export class PortalController {
   // ── helpers ──
 
   /** Runs `fn` for the customer whose session token came with the request. */
+  /** For parts of the portal that live in their own module: runs as the signed-in customer. */
+  asCustomer<T>(org: string, authz: string | undefined, fn: (tx: Tx, customerId: string) => Promise<T>) { return this.signedIn(org, authz, (tx, me) => fn(tx, me.customerId)); }
+
   private signedIn<T>(org: string, authz: string | undefined, fn: (tx: Tx, me: Me) => Promise<T>): Promise<T> {
     const token = authz?.startsWith('Bearer ') ? authz.slice(7).trim() : '';
     return asTenant(this.db, org, (t) => this.db.tenant(async (tx) => {

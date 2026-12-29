@@ -6,6 +6,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '../.
 import { alwaysSays, markVideoDevice, videoDevice } from '../events/video-files';
 import { customerMark, protectionOf, seatLost, takeSeat } from '../events/video-protection';
 import { customerVideo, playable } from '../events/videos.controller';
+import { studied } from '../community/community-core';
 import { studentCourses } from './course-core';
 
 // Studying a course, the same for a customer in the portal and for staff in training (8.30). `learner` is a customer's id or a trainee key.
@@ -31,6 +32,7 @@ export async function videoProgress(tx: Tx, learner: string, id: string, input: 
   if (!prev) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the video first' });
   const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : addWatch({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
   await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: new Date(), ...(next.completed && !prev.completedAt ? { completedAt: new Date() } : {}) } });
+  if (next.completed && !prev.completedAt) await studied(tx, learner, v.packageId, 'lesson', id);
   if (v.source === 'upload' && !v.durationSec && input.duration && input.duration > 0) await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
   const taken = v.source === 'upload' && (await protectionOf(tx, v.workspaceId)).oneScreen && (await seatLost(tx, v.tenantId, learner, videoDevice(req, v.tenantId)));
   return { percent: next.percent, completed: next.completed, taken };
@@ -51,7 +53,7 @@ export async function openLesson(tx: Tx, learner: string, id: string, lessonId: 
   if (!l) throw new NotFoundException({ code: 'LESSON_NOT_FOUND', message: 'This lesson is not available to you' });
   const s = c.states.get(l.id)!;
   if (!s.open) throw new ForbiddenException({ code: 'LESSON_SHUT', message: s.needs ? 'Finish the lesson before this one first' : 'This lesson is not open yet' });
-  return { ...l, done: s.done };
+  return { ...l, done: s.done, packageId: c.course.packageId };
 }
 
 /** Its text, and what to play or show. A video then plays through /videos/<videoId>/play. */
@@ -66,6 +68,7 @@ export async function finishLesson(tx: Tx, learner: string, id: string, lessonId
   const l = await openLesson(tx, learner, id, lessonId);
   if (l.kind === 'video') throw new BadRequestException({ code: 'WATCH_VIDEO', message: 'Watch the video to finish this lesson' });
   const r = await tx.lessonProgress.updateMany({ where: { lessonId: l.id, customerId: learner, doneAt: null }, data: { doneAt: new Date() } });
+  if (r.count) await studied(tx, learner, l.packageId, 'lesson', l.id);
   if (!r.count && !l.done) throw new BadRequestException({ code: 'NOT_OPENED', message: 'Open the lesson first' });
   return { done: true };
 }

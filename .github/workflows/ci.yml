@@ -145,6 +145,8 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:training
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:community
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:productivity
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:process
