@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [{
       userAgent: '*',
       allow: '/',
-      disallow: ['/app/', '/console', '/print/', '/api/', '/login/callback', '/portal/', '/sign/', '/certificate/', '/survey/', '/offer/', '/files/', '/service-partner', '/chat/', '/b/*/cancel/', '/e/*/t/', '/pay/*/o/'],
+      disallow: ['/app/', '/counter', '/console', '/print/', '/api/', '/login/callback', '/portal/', '/sign/', '/certificate/', '/survey/', '/offer/', '/files/', '/service-partner', '/chat/', '/b/*/cancel/', '/e/*/t/', '/pay/*/o/'],
     }],
     sitemap: absUrl('/sitemap.xml'),
     host: SITE.url,

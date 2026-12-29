@@ -100,7 +100,15 @@ async function takeOut(tx: Tx, counter: Counter, saleId: string, number: string,
 export async function sell(db: DbService, tx: Tx, workspaceId: string, input: SaleInput) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pos-sale:${tenantId()}:${input.clientId}`}))`;
   const done = await tx.posSale.findUnique({ where: { tenantId_clientId: { tenantId: tenantId(), clientId: input.clientId } }, include: { invoice: { select: { number: true } } } });
-  if (done) return { id: done.id, number: done.invoice.number!, flags: done.flags, again: true };
+  if (done) {
+    // The answer never reached the device, so it printed a number of its own: somebody has to know which bill that is.
+    const printed = input.offline && counterNumber((await shiftOf(tx, workspaceId, input.shiftId)).counter.code, input.offline.fy, input.offline.n);
+    if (printed && !done.offline && !done.flags.includes('number')) {
+      done.flags.push('number');
+      await tx.posSale.update({ where: { id: done.id }, data: { flags: done.flags, flagNote: [done.flagNote, `The printed bill says ${printed}`].filter(Boolean).join('\n') } });
+    }
+    return { id: done.id, number: done.invoice.number!, flags: done.flags, again: true };
+  }
   const late = !!input.offline, flags = new Set<PosFlag>(), notes: string[] = [];
   const shift = late ? await shiftOf(tx, workspaceId, input.shiftId) : await ownShift(tx, workspaceId, input.shiftId, input.device), counter = shift.counter;
   const seller = await tx.billingProfile.findUnique({ where: { workspaceId } });

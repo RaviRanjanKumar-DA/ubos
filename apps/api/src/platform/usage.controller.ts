@@ -37,7 +37,7 @@ export class PlatformUsageController {
       p.loyaltySetting.groupBy({ ...by, where: { enabled: true } }),
       p.partner.groupBy({ ...by, where: { refCode: { not: null }, status: 'active' } }),
       p.website.groupBy({ ...by, where: { isPublished: true } }),
-      p.invoice.groupBy({ ...by, where: { leadId: null, status: 'issued' } }),
+      p.invoice.groupBy({ ...by, where: { leadId: null, status: 'issued', posSale: null } }),
       p.purchaseBill.groupBy({ ...by, where: { kind: 'bill', status: 'open' } }),
       p.gstReturn.groupBy(by),
       p.eInvoice.groupBy({ ...by, where: { status: 'registered' } }),

@@ -73,7 +73,7 @@ export default function ProductsPage() {
 }
 
 type Act = (fn: () => Promise<unknown>, text: string) => Promise<boolean>;
-const blank = { name: '', code: '', category: '', unit: 'unit', mrp: '', gstRate: '18', description: '', accessKind: 'none', validityDays: '', renewBeforeDays: '30', remindCustomer: false, tiers: [] as TierRow[], suggestIds: [] as string[] };
+const blank = { name: '', code: '', barcode: '', hsnSac: '', category: '', unit: 'unit', mrp: '', gstRate: '18', description: '', accessKind: 'none', validityDays: '', renewBeforeDays: '30', remindCustomer: false, tiers: [] as TierRow[], suggestIds: [] as string[] };
 type TierRow = { qty: string; price: string };
 const toRows = (t?: Tier[], cur = 'INR'): TierRow[] => (t ?? []).map((x) => ({ qty: String(x.minQty), price: amountText(x.pricePaise, cur) }));
 const fromRows = (r: TierRow[], cur = 'INR'): Tier[] => r.filter((x) => x.qty && x.price).map((x) => ({ minQty: Number(x.qty), pricePaise: toAmount(x.price, cur) ?? 0 }));
@@ -94,15 +94,16 @@ function TierRows({ rows, onChange, disabled }: { rows: TierRow[]; onChange: (r:
     </div>
   );
 }
+type Codes = { barcode?: string | null; hsnSac?: string | null };
 type AccessFields = { accessKind?: string; validityDays?: number | null; renewBeforeDays?: number; remindCustomer?: boolean };
 
 function ProductsTab({ products, archived, manage, act }: { products: Product[]; archived: Product[]; manage: boolean; act: Act }) {
   const [form, setForm] = useState<typeof blank & { id?: string }>(blank);
   const [showArchived, setShowArchived] = useState(false);
-  const edit = (p: Product) => setForm({ id: p.id, name: p.name, code: p.code ?? '', category: p.category ?? '', unit: p.unit, mrp: String(p.mrpPaise / 100), gstRate: String(p.gstRate), description: p.description ?? '', accessKind: (p as Product & AccessFields).accessKind ?? 'none', validityDays: (p as Product & AccessFields).validityDays ? String((p as Product & AccessFields).validityDays) : '', renewBeforeDays: String((p as Product & AccessFields).renewBeforeDays ?? 30), remindCustomer: (p as Product & AccessFields).remindCustomer ?? false, tiers: toRows(p.priceTiers), suggestIds: p.suggestIds ?? [] });
+  const edit = (p: Product) => setForm({ id: p.id, name: p.name, code: p.code ?? '', barcode: (p as Product & Codes).barcode ?? '', hsnSac: (p as Product & Codes).hsnSac ?? '', category: p.category ?? '', unit: p.unit, mrp: String(p.mrpPaise / 100), gstRate: String(p.gstRate), description: p.description ?? '', accessKind: (p as Product & AccessFields).accessKind ?? 'none', validityDays: (p as Product & AccessFields).validityDays ? String((p as Product & AccessFields).validityDays) : '', renewBeforeDays: String((p as Product & AccessFields).renewBeforeDays ?? 30), remindCustomer: (p as Product & AccessFields).remindCustomer ?? false, tiers: toRows(p.priceTiers), suggestIds: p.suggestIds ?? [] });
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const body = { name: form.name, code: form.code || null, category: form.category || null, unit: form.unit || 'unit', mrpPaise: toPaise(form.mrp) ?? 0, gstRate: Number(form.gstRate), description: form.description || null, accessKind: form.accessKind, validityDays: form.validityDays ? Number(form.validityDays) : null, renewBeforeDays: Number(form.renewBeforeDays) || 30, remindCustomer: form.remindCustomer, priceTiers: fromRows(form.tiers), suggestIds: form.suggestIds };
+    const body = { name: form.name, code: form.code || null, barcode: form.barcode.trim() || null, hsnSac: form.hsnSac.trim() || null, category: form.category || null, unit: form.unit || 'unit', mrpPaise: toPaise(form.mrp) ?? 0, gstRate: Number(form.gstRate), description: form.description || null, accessKind: form.accessKind, validityDays: form.validityDays ? Number(form.validityDays) : null, renewBeforeDays: Number(form.renewBeforeDays) || 30, remindCustomer: form.remindCustomer, priceTiers: fromRows(form.tiers), suggestIds: form.suggestIds };
     act(() => api(form.id ? `/api/v1/products/${form.id}` : '/api/v1/products', { method: form.id ? 'PATCH' : 'POST', body }), form.id ? 'Product saved.' : 'Product added.').then((ok) => ok && setForm(blank));
   };
   const rows = showArchived ? archived : products;
@@ -143,6 +144,10 @@ function ProductsTab({ products, archived, manage, act }: { products: Product[];
           <div className="grid cols-2">
             <div className="field"><label>Code / SKU</label><input className="input" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
             <div className="field"><label>Category</label><input className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} list="cats" /></div>
+          </div>
+          <div className="grid cols-2">
+            <div className="field"><label htmlFor="p-bc">Barcode</label><input id="p-bc" className="input" maxLength={40} value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="Scan it here" /></div>
+            <div className="field"><label htmlFor="p-hsn">HSN / SAC</label><input id="p-hsn" className="input" inputMode="numeric" maxLength={8} value={form.hsnSac} onChange={(e) => setForm({ ...form, hsnSac: e.target.value.replace(/\D/g, '') })} /></div>
           </div>
           <datalist id="cats">{[...new Set(products.map((p) => p.category).filter(Boolean))].map((c) => <option key={c!} value={c!} />)}</datalist>
           <div className="grid cols-3">

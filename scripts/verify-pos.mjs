@@ -115,12 +115,14 @@ const o1 = await sell(offline([line(soap, 1, 118_00)], [{ mode: 'cash', amountPa
 check('bills made without internet keep the number that was printed', [o1, o2, o3].map((o) => o.body.number).join() === [1, 2, 3].map((n) => `${counter.code}/${fy}/000${n}`).join() && [o1, o2, o3].every((o) => o.body.flags.length === 0), [o1.body, o2.body, o3.body]);
 const clash = await sell(offline([line(soap, 1, 118_00)], [{ mode: 'cash', amountPaise: 118_00 }], 2));
 check('a number that is taken gets the next one, and somebody is told', clash.body.number === `${counter.code}/${fy}/0004` && clash.body.flags.join() === 'number' && (await start()).series.next === 5, clash.body);
+const lost = sale([line(visit, 1, 236_00)], [{ mode: 'cash', amountPaise: 236_00 }]), lostA = await sell(lost), lostB = await sell({ ...lost, offline: { fy, n: 5 } });
+check('an answer that got lost does not make a second bill, and the printed number is noted', lostA.body.number === lostB.body.number && lostB.body.flags.join() === 'number' && (await receipt(lostA.body.id)).flagNote.includes(`${counter.code}/${fy}/0005`), lostB.body);
 const short = await sell(offline([line(soap, 9, 100_00), line(phone, 1, 11_800_00)], [{ mode: 'cash', amountPaise: 12_700_00 }], 5)), shortR = await receipt(short.body.id);
 check('goods that are gone are billed; what does not fit is marked', short.status === 201 && short.body.flags.sort().join() === 'price,stock' && (await stock(soap)) === 0 && shortR.flagNote.includes('5 of 9'), [short.body, shortR.flagNote]);
 const future = await sell(offline([line(visit, 1, 236_00)], [{ mode: 'cash', amountPaise: 236_00 }], 6, { soldAt: new Date(Date.now() + 86_400_000 * 3).toISOString() }));
 check('a wrong clock does not date the bill', future.body.flags.join() === 'clock' && new Date((await receipt(future.body.id)).soldAt) <= new Date(), future.body);
 const list = (await get(`${P}/sales?view=check`)).body;
-check('the manager sees what to look at and ticks it off', list.toCheck === 3 && (await post(`${P}/sales/${short.body.id}/checked`)).status === 200 && (await get(`${P}/sales?view=check`)).body.toCheck === 2, list);
+check('the manager sees what to look at and ticks it off', list.toCheck === 4 && (await post(`${P}/sales/${short.body.id}/checked`)).status === 200 && (await get(`${P}/sales?view=check`)).body.toCheck === 3, list);
 const gone = await back(short.body.id, [{ itemId: shortR.lines[0].id, qty: 9 }]);
 check('only pieces that left the stock come back into it', gone.status === 201 && (await stock(soap)) === 4, gone.body);
 
