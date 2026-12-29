@@ -118,6 +118,7 @@ export const NAV: NavGroup[] = [
       { href: '/app/expenses', label: 'Expenses', icon: 'list', perm: 'finance.expense.manage' },
       { href: '/app/purchases', label: 'Purchases & suppliers', icon: 'tag', perm: 'purchase.view', feature: 'svc.purchases' },
       { href: '/app/pnl', label: 'Profit & loss', icon: 'trend', perm: 'finance.pnl.view' },
+      { href: '/app/books', label: 'Books & balance sheet', icon: 'receipt', perm: 'books.view', feature: 'svc.books' },
       { href: '/app/accounting', label: 'Accounting sync', icon: 'refresh', perm: 'finance.accounting' },
       { href: '/app/gst-returns', label: 'GST returns', icon: 'checklist', perm: 'gst.view', feature: 'svc.gst' },
     ]),

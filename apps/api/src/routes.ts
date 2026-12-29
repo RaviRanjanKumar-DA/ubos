@@ -62,6 +62,8 @@ import { PurchaseOrdersRoutes } from './modules/purchases/purchase-orders.contro
 import { EInvoicesRoutes } from './modules/tax-docs/e-invoices.controller';
 import { EwayBillsRoutes } from './modules/tax-docs/eway-bills.controller';
 import { GstReturnsRoutes } from './modules/finance/gst-returns.controller';
+import { BankRoutes } from './modules/books/bank.controller';
+import { BooksRoutes } from './modules/books/books.controller';
 import { PurchaseBillsRoutes } from './modules/purchases/purchase-bills.controller';
 import { PaymentLinksRoutes } from './modules/finance/payment-links';
 import { GridRoutes } from './modules/grid.controller';
@@ -202,6 +204,8 @@ export const expressRoutes = [
   PurchaseOrdersRoutes,
   PurchaseBillsRoutes,
   GstReturnsRoutes,
+  BankRoutes,
+  BooksRoutes,
   EInvoicesRoutes,
   EwayBillsRoutes,
   CreditNotesRoutes, LoyaltyRoutes,

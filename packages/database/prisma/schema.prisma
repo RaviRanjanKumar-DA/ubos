@@ -7683,3 +7683,101 @@ model StoreReturn {
   @@index([tenantId, orderId])
   @@index([tenantId, status])
 }
+
+// ── The books (8.34) ──
+// The ledger itself is not stored: it is worked out from bills, payments, expenses, purchases and payroll. Stored is only what
+// UBOS cannot know: own accounts, entries by hand, the bank statement, and the balances of closed years.
+
+model BooksSetting {
+  tenantId    String   @id
+  startsOn    String // YYYY-MM-DD: papers before this day are in the opening balances
+  modes       Json     @default("{}") // payment mode -> account
+  categories  Json     @default("{}") // expense category -> account
+  payroll     Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+}
+
+model BooksAccount {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  group       String
+  last4       String?
+  isArchived  Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, name])
+}
+
+model BooksEntry {
+  id          String    @id @default(uuid())
+  tenantId    String
+  number      String
+  day         String // YYYY-MM-DD
+  kind        String // in | out | move | journal | stock | opening
+  lines       Json      @default("[]") // [{ a: account, p: paise }], + debit, - credit
+  stockPaise  BigInt? // stock: what it is worth
+  note        String
+  bankLineId  String?   @unique // written from a line of the bank statement
+  isVoided    Boolean   @default(false)
+  voidReason  String?
+  voidedById  String?
+  voidedAt    DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  @@unique([tenantId, number])
+  @@index([tenantId, day])
+}
+
+model BooksClose {
+  id           String    @id @default(uuid())
+  tenantId     String
+  closesOn     String // the last day of the closed year
+  balances     Json // account -> paise, carried into the next year
+  createdById  String
+  createdAt    DateTime  @default(now())
+  reopenedAt   DateTime?
+  reopenedById String?
+
+  @@index([tenantId, closesOn])
+}
+
+model BankLine {
+  id           String      @id @default(uuid())
+  tenantId     String
+  account      String
+  importId     String
+  position     Int
+  day          String
+  text         String
+  ref          String?
+  paise        BigInt // + came in, - went out
+  balancePaise BigInt?
+  lineKey      String
+  status       String      @default("open") // open | done | ignored
+  createdById  String
+  createdAt    DateTime    @default(now())
+  matches      BankMatch[]
+
+  @@unique([tenantId, account, lineKey])
+  @@index([tenantId, account, status, day])
+}
+
+model BankMatch {
+  id          String   @id @default(uuid())
+  tenantId    String
+  lineId      String
+  line        BankLine @relation(fields: [lineId], references: [id])
+  legKey      String // the payment in the books; each can be on a statement once
+  postingKey  String
+  paise       BigInt
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, legKey])
+  @@index([tenantId, lineId])
+}
