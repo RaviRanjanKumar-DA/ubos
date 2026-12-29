@@ -86,3 +86,4 @@ export * from './video-protection';
 export * from './direct-bills';
 export * from './video-space';
 export * from './purchases';
+export * from './gst-returns';

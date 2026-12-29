@@ -4,7 +4,7 @@ export const USAGE_PATH = '/platform/v1/usage';
 /** What is counted, in the order of the page. */
 export const USES = [
   ['students', 'Students with access'], ['course', 'Published courses'], ['video', 'Class videos'], ['test', 'Tests'], ['batch', 'Batches'], ['certificate', 'Certificates given'],
-  ['membership', 'Running memberships'], ['checkout', 'Paid checkout orders'], ['directBill', 'Bills without a lead'], ['purchase', 'Purchase bills'], ['loyalty', 'Loyalty points on'], ['survey', 'Survey answers'], ['affiliate', 'Affiliates'], ['website', 'Live websites'],
+  ['membership', 'Running memberships'], ['checkout', 'Paid checkout orders'], ['directBill', 'Bills without a lead'], ['purchase', 'Purchase bills'], ['gstReturn', 'GST returns filed'], ['loyalty', 'Loyalty points on'], ['survey', 'Survey answers'], ['affiliate', 'Affiliates'], ['website', 'Live websites'],
 ] as const;
 export type Use = (typeof USES)[number][0];
 

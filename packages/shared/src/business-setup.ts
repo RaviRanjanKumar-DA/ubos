@@ -100,7 +100,7 @@ export const DUE_KINDS: Record<DueKind, string> = { gst: 'GST', tds: 'TDS', payr
 export interface DueDate { key: string; title: string; period: string; dueOn: string; kind: DueKind }
 
 // Quarterly GSTR-3B is due on the 22nd in these states and on the 24th in the others.
-const QRMP_22 = new Set(['22', '23', '24', '25', '26', '27', '29', '30', '31', '32', '33', '34', '35', '36', '37']);
+export const QRMP_22 = new Set(['22', '23', '24', '25', '26', '27', '29', '30', '31', '32', '33', '34', '35', '36', '37']);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;

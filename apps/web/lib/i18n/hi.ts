@@ -1,3 +1,4 @@
+import { hiGst } from './hi-gst';
 import { hiPurchases } from './hi-purchases';
 import { hiDirectBills } from './hi-direct-bills';
 import { hiVideoProtection } from './hi-video-protection';
@@ -301,4 +302,5 @@ export const hi: Record<string, string> = {
   ...hiVideoProtection,
   ...hiDirectBills,
   ...hiPurchases,
+  ...hiGst,
 };
