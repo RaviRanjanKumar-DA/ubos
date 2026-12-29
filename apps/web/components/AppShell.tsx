@@ -46,9 +46,9 @@ const inPhoneApp = () => /\bUBOS-Android\//.test(navigator.userAgent);
 
 /** Gives each list cell its column name, so wide tables can show as cards on a phone. Tables with typing boxes (edit grids) stay as tables. */
 function stampTables(root: HTMLElement) {
-  root.querySelectorAll<HTMLTableElement>('table.table:not(.compact):not(.lb-table)').forEach((t) => {
+  root.querySelectorAll<HTMLTableElement>('table.table:not(.compact):not(.lb-table), table[data-slot="table"]').forEach((t) => {
     const heads = [...t.querySelectorAll('thead th')].map((h) => h.textContent?.trim() ?? '');
-    if (!heads.length || t.querySelector('tbody input.input')) { t.removeAttribute('data-cards'); return; }
+    if (!heads.length || t.querySelector('tbody input.input, tbody input[data-slot="input"]')) { t.removeAttribute('data-cards'); return; }
     t.setAttribute('data-cards', '');
     t.querySelectorAll('tbody tr').forEach((row) => {
       let col = 0;
