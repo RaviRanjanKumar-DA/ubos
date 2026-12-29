@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GST_RATES_BP, GST_STATES, normalizeMobile, validGstin, WALK_IN_NAME } from '@ubos/shared';
+import type { PermissionKey } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { controller, query } from '../../http/router';
@@ -20,8 +21,37 @@ const Find = z.object({ q: z.string().trim().max(80).default(''), id: z.string()
 
 /** The one record of the organization that bills without any contact details hang on. */
 async function walkIn(tx: Tx) {
+  const known = await tx.customer.findFirst({ where: { isWalkIn: true } });
+  if (known) return known; // no lock, so that several counters can bill at the same moment
   const code = await nextCustomerCode(tx); // also the lock that keeps it one record
   return (await tx.customer.findFirst({ where: { isWalkIn: true } })) ?? tx.customer.create({ data: { tenantId: tenantId(), code, name: WALK_IN_NAME, isWalkIn: true } });
+}
+
+/** Customers that may be put on a bill by name: not merged, erased or the walk-in record, and in the person's scope. */
+export async function billCustomers(tx: Tx, perm: PermissionKey): Promise<Prisma.CustomerWhereInput> {
+  return { AND: [{ mergedIntoId: null, erasedAt: null, isWalkIn: false }, await customerScope(tx, perm)] };
+}
+export interface BuyerIn { customerId?: string | null; buyer?: { name: string; mobile: string; email: string } | null; customerGstin?: string | null; customerAddress?: string | null }
+
+/** Who the bill is for. Somebody typed in who is already known (by mobile, email or GSTIN) is linked, not made twice; what is known about them is not shown. */
+export async function billBuyer(db: DbService, tx: Tx, b: BuyerIn, from = 'direct bill') {
+  if (b.customerId) {
+    const c = await tx.customer.findFirst({ where: { AND: [{ id: b.customerId }, await billCustomers(tx, WORK)] }, select: { id: true } });
+    if (!c) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
+    return { customerId: c.id };
+  }
+  const typed = b.buyer ?? { name: '', mobile: '', email: '' };
+  const mobile = typed.mobile ? normalizeMobile(typed.mobile) : null, email = typed.email || null, gstin = b.customerGstin ?? null;
+  if (typed.mobile && !mobile) throw new BadRequestException({ code: 'INVALID_MOBILE', message: 'Enter a valid mobile number' });
+  const own = { customerGstin: gstin, customerAddress: b.customerAddress ?? '' };
+  if (!mobile && !email && !gstin) return { customerId: (await walkIn(tx)).id, name: typed.name || WALK_IN_NAME, ...own };
+  if (typed.name.length < 2) throw new BadRequestException({ code: 'NAME_NEEDED', message: 'Enter the customer’s name' });
+  const code = await nextCustomerCode(tx); // locked before looking, so two bills at once cannot make the same person twice
+  const found = (await findCustomer(tx, { mobile, email }))?.customer ?? (gstin && !mobile && !email ? await tx.customer.findFirst({ where: { gstin, mergedIntoId: null, erasedAt: null, isWalkIn: false }, orderBy: { createdAt: 'asc' } }) : null);
+  if (found) return { customerId: found.id, name: typed.name, ...own };
+  const c = await tx.customer.create({ data: { tenantId: tenantId(), code, name: typed.name, mobile, email } });
+  await db.audit(tx, { entity: 'customer', entityId: c.id, action: 'customer.created', newValue: { name: c.name, from } });
+  return { customerId: c.id, name: typed.name, ...own };
 }
 
 /** Bills without a lead (8.18): a known customer, a new one, or nobody in particular. */
@@ -45,40 +75,15 @@ export class DirectBillsController {
     });
   }
 
-  private async known(tx: Tx): Promise<Prisma.CustomerWhereInput> {
-    return { AND: [{ mergedIntoId: null, erasedAt: null, isWalkIn: false }, await customerScope(tx, WORK)] };
-  }
-
   customers(q: unknown) {
     const f = parse(Find, q);
     if (!f.id && f.q.length < 2) return Promise.resolve([]);
     return this.db.tenant(async (tx) => {
       const has = { contains: f.q, mode: 'insensitive' as const }, digits = f.q.replace(/\D/g, '');
       const match: Prisma.CustomerWhereInput = f.id ? { id: f.id } : { OR: [{ name: has }, { company: has }, { code: { equals: f.q.toUpperCase() } }, { gstin: { equals: f.q.toUpperCase() } }, ...(digits.length >= 4 ? [{ mobile: { contains: digits } }] : [])] };
-      const [rows, fa] = await Promise.all([tx.customer.findMany({ where: { AND: [await this.known(tx), match] }, orderBy: { updatedAt: 'desc' }, take: 8, select: { id: true, name: true, code: true, mobile: true, gstin: true, billingAddress: true, stateCode: true } }), fieldAccess(tx)]);
+      const [rows, fa] = await Promise.all([tx.customer.findMany({ where: { AND: [await billCustomers(tx, WORK), match] }, orderBy: { updatedAt: 'desc' }, take: 8, select: { id: true, name: true, code: true, mobile: true, gstin: true, billingAddress: true, stateCode: true } }), fieldAccess(tx)]);
       return rows.map((c) => ({ ...c, mobile: contact(fa, 'mobile', c.mobile) }));
     });
-  }
-
-  /** Who the bill is for. Somebody typed in who is already known (by mobile, email or GSTIN) is linked, not made twice; what is known about them is not shown. */
-  private async buyer(tx: Tx, b: z.infer<typeof Bill>) {
-    if (b.customerId) {
-      const c = await tx.customer.findFirst({ where: { AND: [{ id: b.customerId }, await this.known(tx)] }, select: { id: true } });
-      if (!c) throw new NotFoundException({ code: 'CUSTOMER_NOT_FOUND', message: 'Customer not found' });
-      return { customerId: c.id };
-    }
-    const typed = b.buyer ?? { name: '', mobile: '', email: '' };
-    const mobile = typed.mobile ? normalizeMobile(typed.mobile) : null, email = typed.email || null, gstin = b.customerGstin ?? null;
-    if (typed.mobile && !mobile) throw new BadRequestException({ code: 'INVALID_MOBILE', message: 'Enter a valid mobile number' });
-    const own = { customerGstin: gstin, customerAddress: b.customerAddress ?? '' };
-    if (!mobile && !email && !gstin) return { customerId: (await walkIn(tx)).id, name: typed.name || WALK_IN_NAME, ...own };
-    if (typed.name.length < 2) throw new BadRequestException({ code: 'NAME_NEEDED', message: 'Enter the customer’s name' });
-    const code = await nextCustomerCode(tx); // locked before looking, so two bills at once cannot make the same person twice
-    const found = (await findCustomer(tx, { mobile, email }))?.customer ?? (gstin && !mobile && !email ? await tx.customer.findFirst({ where: { gstin, mergedIntoId: null, erasedAt: null, isWalkIn: false }, orderBy: { createdAt: 'asc' } }) : null);
-    if (found) return { customerId: found.id, name: typed.name, ...own };
-    const c = await tx.customer.create({ data: { tenantId: tenantId(), code, name: typed.name, mobile, email } });
-    await this.db.audit(tx, { entity: 'customer', entityId: c.id, action: 'customer.created', newValue: { name: c.name, from: 'direct bill' } });
-    return { customerId: c.id, name: typed.name, ...own };
   }
 
   /** Makes the bill; with `issue` it gets its number at once, and with `pay` the money is recorded too. All of it or nothing. */
@@ -86,7 +91,7 @@ export class DirectBillsController {
     const input = parse(Bill, body), workspaceId = this.ws();
     if (input.issue && !auth().permissions[ISSUE]) throw new BadRequestException({ code: 'CANNOT_ISSUE', message: 'You can save a draft; someone who may issue invoices has to issue it' });
     return this.db.tenant(async (tx) => {
-      const { customerId, name, ...own } = { name: undefined, ...(await this.buyer(tx, input)) };
+      const { customerId, name, ...own } = { name: undefined, ...(await billBuyer(this.db, tx, input)) };
       const { customerId: _c, buyer: _b, issue, pay, ...details } = input;
       const draft = await draftInvoice(this.db, tx, { id: null, workspaceId, customerId, name }, { ...details, ...own }, null);
       if (!issue) return { id: draft.id, number: null };

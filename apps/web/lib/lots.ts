@@ -19,6 +19,6 @@ export const FRESH_TONE: Record<Freshness, Tone> = { none: 'grey', fresh: 'ok', 
 export const FRESH_NAMES: Record<Freshness, string> = { none: 'No expiry date', fresh: 'Good', soon: 'Ends soon', expired: 'Expired' };
 export const LOT_KIND_NAMES: [LotKind, string][] = [['none', 'No numbers'], ['batch', 'Batch and expiry'], ['serial', 'Serial number per piece']];
 /** Names of the stock moves, for the ledger and the story of a number. */
-export const MOVE_NAMES: Record<string, string> = { receive: 'Received', assign: 'Number given', adjust: 'Count', transfer_in: 'Transfer in', transfer_out: 'Transfer out', reserve: 'Held for order', release: 'Hold released', dispatch: 'Dispatched', return: 'Returned', sent_back: 'Sent back to supplier' };
+export const MOVE_NAMES: Record<string, string> = { receive: 'Received', assign: 'Number given', adjust: 'Count', sale: 'Sold at the counter', transfer_in: 'Transfer in', transfer_out: 'Transfer out', reserve: 'Held for order', release: 'Hold released', dispatch: 'Dispatched', return: 'Returned', sent_back: 'Sent back to supplier' };
 /** Rows without a number are left out; empty dates count as none. */
 export const cleanLots = (lots: LotIn[]) => lots.filter((l) => l.code.trim()).map((l) => ({ code: l.code.trim(), qty: l.qty, mfgOn: l.mfgOn || null, expiresOn: l.expiresOn || null }));

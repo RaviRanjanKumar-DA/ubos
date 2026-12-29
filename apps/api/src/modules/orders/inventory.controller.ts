@@ -69,6 +69,8 @@ export class InventoryController {
       if (input.isArchived) {
         const held = await tx.stockLevel.findFirst({ where: { locationId: l.id, OR: [{ onHand: { gt: 0 } }, { reserved: { gt: 0 } }] } });
         if (held) throw new BadRequestException({ code: 'HAS_STOCK', message: 'Move or count out the stock in this location before archiving it' });
+        const till = await tx.posCounter.findFirst({ where: { locationId: l.id, isArchived: false }, select: { name: true } });
+        if (till) throw new BadRequestException({ code: 'HAS_COUNTER', message: `The shop counter ${till.name} sells from this location` });
         const open = await tx.salesOrder.findFirst({ where: { locationId: l.id, status: { in: ['draft', 'confirmed', 'partially_dispatched'] } }, select: { number: true } });
         if (open) throw new BadRequestException({ code: 'HAS_ORDERS', message: `Order ${open.number} is sent from this location` });
       }

@@ -23,6 +23,9 @@ export interface LotChange {
 interface Move extends LotChange { workspaceId: string; packageId: string; locationId: string; kind: string; orderId?: string | null; dispatchId?: string | null; note?: string | null }
 interface Product { name: string; lotKind: string }
 
+/** Goods that go to a customer: nothing expired. */
+const SOLD = new Set(['dispatch', 'sale']);
+
 export const today = () => istDate(new Date());
 const bad = (code: string, message: string, details?: Record<string, unknown>): never => { throw new BadRequestException({ code, message, details }); };
 /** One change of a product's numbers at a time. */
@@ -86,7 +89,7 @@ export async function moveLots(tx: Tx, m: Move, p: Product, change: number, onHa
   for (const c of chosen) {
     const l = have.find((x) => x.lotId === c.lotId);
     if (!l || l.qty < c.qty) return bad('LOT_SHORT', `${p.name}: there are not that many pieces of ${l?.code ?? 'this number'} here`);
-    if (m.kind === 'dispatch' && l.expiresOn && l.expiresOn < day) bad('LOT_EXPIRED', `${l.code} of ${p.name} expired on ${l.expiresOn}. It cannot be sent.`);
+    if (SOLD.has(m.kind) && l.expiresOn && l.expiresOn < day) bad('LOT_EXPIRED', `${l.code} of ${p.name} expired on ${l.expiresOn}. It cannot be sent.`);
   }
   const rest = need - chosen.reduce((n, l) => n + l.qty, 0);
   if (rest < 0) bad('LOT_PROBLEM', `${p.name}: ${LOT_PROBLEMS.TOO_MANY}`);
@@ -99,7 +102,7 @@ export async function moveLots(tx: Tx, m: Move, p: Product, change: number, onHa
     if (theirs.length && theirs.length === rest) take = [...take, ...theirs.map((l) => ({ lotId: l.lotId, qty: 1 }))];
     else if (loose < rest) bad('SERIAL_REQUIRED', `Choose the serial numbers of ${p.name}: ${need} needed`, { packageId: m.packageId });
   } else if (rest > 0) {
-    const r = pickLots(left, loose, rest, { today: day, expiredToo: m.kind !== 'dispatch', first: came });
+    const r = pickLots(left, loose, rest, { today: day, expiredToo: !SOLD.has(m.kind), first: came });
     if (r.short) bad('LOT_EXPIRED', `${r.short} of the pieces of ${p.name} left here have expired and cannot be sent`);
     take = [...take, ...r.take];
   }
@@ -115,10 +118,23 @@ export async function lotsSent(tx: Tx, orderId: string): Promise<SentLot[]> {
   const rows = await tx.stockLotMove.findMany({ where: { orderId, kind: 'dispatch' }, orderBy: { createdAt: 'asc' }, take: 5000, include: { lot: { select: { packageId: true, code: true, expiresOn: true } } } });
   return rows.map((r) => ({ dispatchId: r.dispatchId!, ...r.lot, qty: -r.qty }));
 }
+/** The numbers that went out with a sale at the counter (8.32), without what came back. */
+export async function lotsSold(tx: Tx, invoiceId: string) {
+  const sale = await tx.posSale.findUnique({ where: { invoiceId }, select: { id: true, items: { select: { packageId: true, name: true } } } });
+  if (!sale) return [];
+  const moves = await tx.stockLotMove.findMany({ where: { sourceId: sale.id }, orderBy: { createdAt: 'asc' }, take: 5000, include: { lot: { select: { id: true, packageId: true, code: true, expiresOn: true } } } });
+  const out = new Map<string, { lotId: string; packageId: string; code: string; expiresOn: string | null; qty: number; name: string }>();
+  for (const { lot, qty } of moves) {
+    const l = out.get(lot.id) ?? { lotId: lot.id, packageId: lot.packageId, code: lot.code, expiresOn: lot.expiresOn, qty: 0, name: sale.items.find((i) => i.packageId === lot.packageId)?.name ?? '' };
+    out.set(lot.id, { ...l, qty: l.qty - qty });
+  }
+  return [...out.values()].filter((l) => l.qty > 0);
+}
 /** Batch and serial numbers for a printed bill made from an order; returned goods are left out. */
 export async function lotsOnBill(tx: Tx, invoiceId: string) {
   const o = await tx.salesOrder.findFirst({ where: { invoiceId }, select: { id: true, items: { select: { packageId: true, name: true } }, dispatches: { where: { status: { not: 'returned' } }, select: { id: true } } } });
-  if (!o?.dispatches.length) return [];
+  if (!o) return lotsSold(tx, invoiceId);
+  if (!o.dispatches.length) return [];
   const live = new Set(o.dispatches.map((d) => d.id));
   return (await lotsSent(tx, o.id)).filter((l) => live.has(l.dispatchId)).map(({ dispatchId: _d, packageId, ...l }) => ({ ...l, name: o.items.find((i) => i.packageId === packageId)?.name ?? '' }));
 }

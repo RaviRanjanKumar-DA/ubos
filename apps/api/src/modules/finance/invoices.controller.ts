@@ -53,8 +53,15 @@ export async function draftInvoice(db: DbService, tx: Tx, lead: { id: string | n
   return inv;
 }
 
-/** Gives a draft its number and freezes it. The caller has already checked who may issue it. */
-export async function issueInvoice(db: DbService, tx: Tx, inv: Prisma.InvoiceGetPayload<{ include: { items: true } }>) {
+/** Numbers run without gaps per series and financial year: taken under a lock that is held until the bill is saved. */
+export async function nextInvoiceNumber(tx: Tx, prefix: string, fy: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${tenantId()}:${prefix}:${fy}`}))`;
+  const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: tenantId(), prefix, fy } }, create: { tenantId: tenantId(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
+  return `${prefix}/${fy}/${String(series.next - 1).padStart(4, '0')}`;
+}
+
+/** Gives a draft its number and freezes it. The caller has already checked who may issue it. `given`: a counter without internet has already printed the bill with a number of its own series (8.32). */
+export async function issueInvoice(db: DbService, tx: Tx, inv: Prisma.InvoiceGetPayload<{ include: { items: true } }>, given?: { number: string; at: Date }) {
   if (inv.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'This invoice has already been issued' });
   if (inv.totalPaise <= 0) throw new BadRequestException({ code: 'ZERO_TOTAL', message: 'An invoice needs an amount' });
   const seller = await tx.billingProfile.findUnique({ where: { workspaceId: inv.workspaceId } });
@@ -62,11 +69,9 @@ export async function issueInvoice(db: DbService, tx: Tx, inv: Prisma.InvoiceGet
   const direct = !inv.leadId;
   const gap = direct ? buyerGap({ registered: !!seller.gstin, name: inv.customerName, address: inv.customerAddress, gstin: inv.customerGstin, taxablePaise: inv.taxablePaise }) : null;
   if (gap) throw new BadRequestException({ code: 'BUYER_DETAILS', message: gap });
-  const now = new Date();
+  const now = given?.at ?? new Date();
   const fy = financialYear(now);
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${tenantId()}:${seller.invoicePrefix}:${fy}`}))`;
-  const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: tenantId(), prefix: seller.invoicePrefix, fy } }, create: { tenantId: tenantId(), prefix: seller.invoicePrefix, fy, next: 2 }, update: { next: { increment: 1 } } });
-  const number = `${seller.invoicePrefix}/${fy}/${String(series.next - 1).padStart(4, '0')}`;
+  const number = given?.number ?? await nextInvoiceNumber(tx, seller.invoicePrefix, fy);
   // The bill is worked out again with today's billing details, then frozen.
   const items = inv.items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, gstBp: i.gstBp }));
   const { lines, ...head } = computeInvoice(items, { intraState: inv.placeOfSupply === seller.stateCode, registered: !!seller.gstin });
@@ -111,6 +116,8 @@ export class InvoicesController {
     const input = parse(Profile, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
+      const taken = [input.invoicePrefix, input.creditPrefix, input.debitPrefix];
+      if (await tx.posCounter.count({ where: { code: { in: taken } } })) throw new BadRequestException({ code: 'PREFIX_TAKEN', message: 'A shop counter already begins its bill numbers with these letters' });
       const data = { legalName: input.legalName, gstin: input.gstin ?? null, stateCode: input.stateCode, address: input.address, email: input.email ?? null, phone: input.phone ?? null, invoicePrefix: input.invoicePrefix, creditPrefix: input.creditPrefix, debitPrefix: input.debitPrefix, autoRemind: input.autoRemind, terms: input.terms ?? null, bankDetails: input.bankDetails ?? null };
       const p = await tx.billingProfile.upsert({ where: { workspaceId: ws }, create: { ...data, tenantId: tenantId(), workspaceId: ws }, update: data });
       await this.db.audit(tx, { workspaceId: ws, entity: 'billing_profile', entityId: p.id, action: 'billing_profile.saved', newValue: { legalName: p.legalName, gstin: p.gstin, stateCode: p.stateCode } });
@@ -191,6 +198,7 @@ export class InvoicesController {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${id}`}))`;
       const inv = await this.find(tx, id, ISSUE);
       if (inv.status === 'cancelled') throw new BadRequestException({ code: 'ALREADY_CANCELLED', message: 'This invoice is already cancelled' });
+      if (await tx.posSale.count({ where: { invoiceId: id } })) throw new BadRequestException({ code: 'COUNTER_SALE', message: 'This bill was made at the shop counter. Take the goods back there instead, so that stock and drawer stay right.' });
       if (await tx.creditNote.count({ where: { invoiceId: id, status: 'issued' } })) throw new BadRequestException({ code: 'HAS_CREDIT_NOTES', message: 'Cancel the credit and debit notes on this invoice first' });
       await refuseIfRegistered(tx, 'INV', id);
       if (inv.paidPaise > 0) throw new BadRequestException({ code: 'HAS_PAYMENTS', message: 'Void the payments on this invoice first' });

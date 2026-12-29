@@ -104,6 +104,7 @@ export const NAV: NavGroup[] = [
   { id: 'finance', title: 'Accounts & Finance', icon: 'finance', feature: 'module.finance', items: [
     ...section('Billing & payments', [
       { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
+      { href: '/app/pos', label: 'Shop counter (POS)', icon: 'receipt', perm: 'pos.sell', feature: 'svc.pos' },
       { href: '/app/tax-docs', label: 'E-invoices & e-way bills', icon: 'receipt', perm: 'taxdoc.manage', feature: 'svc.einvoice' },
       { href: '/app/checkout', label: 'Checkout & coupons', icon: 'tag', perm: 'finance.invoice.view', feature: 'svc.checkout' },
       { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
@@ -265,7 +266,7 @@ export function modulePages(moduleKey: string, features: Iterable<string>): NavL
 /** Pages that fit some businesses and not others. Everything else always stays in the menu. */
 export const BUSINESS_PAGES = [
   '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/shipments', '/app/incentives', '/app/my-incentives',
-  '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
+  '/app/ivr', '/app/campaigns', '/app/pos', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
   '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
 ];
 /** Pages that can never be put away: without them a person could not find the way back. */

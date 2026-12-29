@@ -9,12 +9,19 @@ import { activity, applyStageChange } from '../common/lead-ops';
 import { notify } from '../common/notify';
 import { Mailer } from '../auth/mailer';
 import { emitEvent } from '../common/events';
-import { BASE_CURRENCY, formatMoney, fromInrPaise, toInrPaise } from '@ubos/shared';
+import { BASE_CURRENCY, cleanBarcode, formatMoney, fromInrPaise, toInrPaise } from '@ubos/shared';
 import { assertCurrency, rateFor } from '../common/currency';
 import { applyBundles, approvalLimit, cleanTiers, discountLimit, nextTier, ownDiscountPct, priceByRules, MAX_BUNDLE_ITEMS, type BundleRule, type PriceTier } from '@ubos/shared';
 import { controller, param, query } from '../http/router';
 
 const Paise = z.number().int().min(0).max(10_000_000_000);
+export const Barcode = z.string().trim().refine((b) => cleanBarcode(b) === b, 'A barcode is 3 to 40 letters or digits without spaces');
+export const Hsn = z.string().trim().regex(/^\d{4,8}$/, 'HSN or SAC is 4 to 8 digits');
+/** One barcode, one product: otherwise the counter could not tell what was scanned. */
+export async function barcodeFree(tx: Tx, workspaceId: string, barcode: string | null | undefined, not?: string) {
+  const other = barcode ? await tx.package.findFirst({ where: { workspaceId, barcode, ...(not ? { id: { not } } : {}) }, select: { name: true, isArchived: true } }) : null;
+  if (other) throw new BadRequestException({ code: 'BARCODE_TAKEN', message: `${other.name}${other.isArchived ? ' (archived)' : ''} already has this barcode` });
+}
 const ProductBody = z.object({
   name: z.string().trim().min(2).max(80), code: z.string().trim().max(30).nullable().optional(), description: z.string().trim().max(1000).nullable().optional(),
   category: z.string().trim().max(40).nullable().optional(), unit: z.string().trim().min(1).max(20).default('unit'),
@@ -22,6 +29,7 @@ const ProductBody = z.object({
   accessKind: z.enum(['none', 'course', 'software', 'service']).default('none'), validityDays: z.number().int().min(1).max(3660).nullable().optional(), renewBeforeDays: z.number().int().min(1).max(180).default(30), remindCustomer: z.boolean().default(false),
   priceTiers: z.array(z.object({ minQty: z.number().int(), pricePaise: Paise })).max(10).optional(),
   suggestIds: z.array(z.string().uuid()).max(10).optional(),
+  barcode: Barcode.nullable().optional(), hsnSac: Hsn.nullable().optional(), // 8.32
 });
 const ProductPatch = ProductBody.partial().extend({ isArchived: z.boolean().optional() });
 const PriceListBody = z.object({
@@ -83,6 +91,7 @@ export class SalesController {
     return this.db.tenant(async (tx) => {
       const dup = await tx.package.findFirst({ where: { workspaceId: ws, name: { equals: input.name, mode: 'insensitive' }, isArchived: false } });
       if (dup) throw new BadRequestException({ code: 'DUPLICATE_PRODUCT', message: 'A product with this name already exists in this business line' });
+      await barcodeFree(tx, ws, input.barcode);
       const extra = await this.productExtras(tx, ws, input, input.mrpPaise, null, []);
       const p = await tx.package.create({ data: { tenantId: tenantId(), workspaceId: ws, ...input, ...extra } });
       await this.db.audit(tx, { workspaceId: ws, entity: 'product', entityId: p.id, action: 'product.created', newValue: input });
@@ -96,6 +105,7 @@ export class SalesController {
       const p = await tx.package.findUnique({ where: { id } });
       if (!p) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found' });
       this.assertManage(p.workspaceId);
+      await barcodeFree(tx, p.workspaceId, input.barcode, id);
       const extra = await this.productExtras(tx, p.workspaceId, input, input.mrpPaise ?? p.mrpPaise, id, p.priceTiers);
       const updated = await tx.package.update({ where: { id }, data: { ...input, ...extra } });
       await this.db.audit(tx, {

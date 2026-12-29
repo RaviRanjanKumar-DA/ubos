@@ -65,7 +65,7 @@ export const BUSINESS_PACKS: BusinessPack[] = [
     ],
     email: { name: 'visit_details', subject: ['Your visit', 'आपकी visit'], body: ['Hello {{1}},\n\nThank you for choosing us. Please bring your old reports and the list of medicines you take now.\n\nReply to this email to change the time.', 'नमस्ते {{1}},\n\nहमें चुनने के लिए धन्यवाद। कृपया पुरानी reports और अभी चल रही दवाइयों की सूची साथ लाएँ।\n\nसमय बदलना हो तो इस email का जवाब दें।'] },
     process: { name: 'Treatment', steps: [{ name: 'Explain the plan and take consent', days: 0 }, { name: 'Take the payment', days: 1 }, { name: 'Book the next visits', days: 1 }, { name: 'Call after three days', days: 3, how: 'Ask how the patient is feeling. Tell the doctor if anything is wrong.' }, { name: 'Ask for a review', days: 10 }] },
-    pages: ['/app/booking', '/app/inventory', '/app/gallery', '/app/access'],
+    pages: ['/app/booking', '/app/pos', '/app/inventory', '/app/gallery', '/app/access'],
   },
   {
     key: 'retail', label: 'Shop / Retail', example: 'Clothing, electronics, furniture, grocery, wholesale', pipeline: 'Sales',
@@ -83,7 +83,7 @@ export const BUSINESS_PACKS: BusinessPack[] = [
     ],
     email: { name: 'order_received', subject: ['We have your order', 'आपका order मिल गया'], body: ['Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.', 'नमस्ते {{1}},\n\nआपके order के लिए धन्यवाद। हम इसे तैयार कर रहे हैं और भेजते ही बता देंगे।\n\nकुछ बदलना हो तो इस email का जवाब दें।'] },
     process: { name: 'Order delivery', steps: [{ name: 'Check stock and pack', days: 1 }, { name: 'Make the bill', days: 1 }, { name: 'Take the full payment', days: 1 }, { name: 'Hand over or send', days: 2 }, { name: 'Ask if everything is fine', days: 5 }] },
-    pages: ['/app/orders', '/app/shipments', '/app/inventory', '/app/gallery', '/app/partners', '/app/field'],
+    pages: ['/app/pos', '/app/orders', '/app/shipments', '/app/inventory', '/app/gallery', '/app/partners', '/app/field'],
   },
   {
     key: 'design_services', label: 'Agency', example: 'Marketing, design, branding, photography, video', pipeline: 'New clients',

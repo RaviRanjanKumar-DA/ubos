@@ -97,3 +97,5 @@ export * from './recruitment';
 export * from './files';
 export * from './training';
 export * from './community';
+export * from './barcodes';
+export * from './pos';
