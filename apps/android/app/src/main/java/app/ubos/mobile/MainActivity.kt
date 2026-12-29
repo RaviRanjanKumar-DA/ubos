@@ -386,7 +386,7 @@ class MainActivity : Activity() {
 
     companion object {
         /** Names that would not fit under a picture in the bar. */
-        private val SHORT = mapOf("/app/orders" to "Orders", "/app/hr/attendance" to "Attendance", "/app/field" to "Visits", "/app/events" to "Events", "/app/knowledge" to "Knowledge", "/app/email-campaigns" to "Campaigns", "/app/partners" to "Partners", "/app/chat" to "Chat", "/app/me/attendance" to "Attendance")
+        private val SHORT = mapOf("/app/orders" to "Orders", "/app/hr/attendance" to "Attendance", "/app/field" to "Visits", "/app/events" to "Events", "/app/batches" to "Batches", "/app/support-calls" to "Support", "/app/knowledge" to "Knowledge", "/app/email-campaigns" to "Campaigns", "/app/partners" to "Partners", "/app/chat" to "Chat", "/app/me/attendance" to "Attendance")
         @Volatile private var inFront: MainActivity? = null
         /** A push arrived: if this screen, or a page of the website, is open it syncs at once. */
         fun wake(): Boolean { val a = inFront ?: return WebActivity.wake(); a.runOnUiThread { a.refresh() }; return true }
@@ -403,7 +403,7 @@ class MainActivity : Activity() {
         val line = store.workspaceId
         work({ Web(this).menu() }, { menuAt = 0; menuProblem = it; if (tab == "menu") redraw() }) {
             if (line != store.workspaceId) return@work // another business line was chosen meanwhile
-            val news = menuProblem != null || menu?.pages != it.pages || menu?.workspaceId != it.workspaceId || menu?.workspaces?.size != it.workspaces.size || menu?.role != it.role
+            val news = menuProblem != null || menu?.modules != it.modules || menu?.shorter != it.shorter || menu?.workspaceId != it.workspaceId || menu?.workspaces?.size != it.workspaces.size || menu?.role != it.role
             menuProblem = null; menu = it
             arrange()
             if (news && (tab == "menu" || tab == "home")) redraw()
