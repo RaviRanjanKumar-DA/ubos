@@ -59,9 +59,11 @@ export function postNote(h: Head, kind: 'credit' | 'debit', v: Taxed) {
   return post(kind === 'credit' ? 'credit_note' : 'debit_note', h, [{ a: 'sales', p: s * v.taxable }, { a: 'gst_out', p: s * v.gst }, { a: 'rounding', p: s * (v.total - v.taxable - v.gst) }, { a: 'debtors', p: -s * v.total }]);
 }
 const money = (m: BookMap, key: string, mode: string) => m.moved(key) ?? m.mode(mode);
+/** What the business pays by card or online leaves its bank account; only customers' payments come through the gateway. */
+const paidFrom = (m: BookMap, key: string, mode: string) => money(m, key, mode === 'card' || mode === 'online' ? 'bank' : mode);
 export const postRefund = (h: Head, m: BookMap, mode: string, paise: number) => post('refund', h, [{ a: 'debtors', p: paise }, { a: money(m, h.key, mode), p: -paise }], mode === 'cheque');
 export const postPayment = (h: Head, m: BookMap, mode: string, paise: number, onBill: boolean) => post('payment', h, [{ a: money(m, h.key, mode), p: paise }, { a: onBill ? 'debtors' : 'customer_advance', p: -paise }], mode === 'cheque');
-export const postExpense = (h: Head, m: BookMap, categoryId: string, mode: string, paise: number, gst: number) => post('expense', h, [{ a: m.category(categoryId), p: paise - gst }, { a: 'gst_in', p: gst }, { a: money(m, h.key, mode), p: -paise }], mode === 'cheque');
+export const postExpense = (h: Head, m: BookMap, categoryId: string, mode: string, paise: number, gst: number) => post('expense', h, [{ a: m.category(categoryId), p: paise - gst }, { a: 'gst_in', p: gst }, { a: paidFrom(m, h.key, mode), p: -paise }], mode === 'cheque');
 /** A purchase bill, or goods sent back with `sign` -1. Under reverse charge the supplier gets no GST: it is owed to the government. */
 export function postPurchase(h: Head, v: Taxed, o: { claimable: boolean; reverse: boolean }, sign: 1 | -1 = 1) {
   const owed = v.taxable + (o.reverse ? 0 : v.gst);
@@ -71,7 +73,7 @@ export function postPurchase(h: Head, v: Taxed, o: { claimable: boolean; reverse
 }
 export function postSupplierPayment(h: Head, m: BookMap, kind: 'paid' | 'refund', mode: string, paise: number, tds: number) {
   const s = kind === 'paid' ? 1 : -1;
-  return post('supplier_payment', h, [{ a: 'suppliers', p: s * (paise + tds) }, { a: 'tds_suppliers', p: -s * tds }, { a: money(m, h.key, mode), p: -s * paise }], mode === 'cheque');
+  return post('supplier_payment', h, [{ a: 'suppliers', p: s * (paise + tds) }, { a: 'tds_suppliers', p: -s * tds }, { a: paidFrom(m, h.key, mode), p: -s * paise }], mode === 'cheque');
 }
 /** One month's payroll. `dues` are PF, ESI, professional tax and TDS taken from the salaries; `less` is what else was taken off (e.g. an advance). */
 export const postPayroll = (h: Head, v: { gross: number; dues: number; less: number; net: number; employer: number }) => post('payroll', h, [{ a: 'salaries', p: v.gross - v.less }, { a: 'employer_dues', p: v.employer }, { a: 'staff_dues', p: -(v.dues + v.employer) }, { a: 'salary_due', p: -(v.gross - v.less - v.dues) }]);

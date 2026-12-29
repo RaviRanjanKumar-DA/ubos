@@ -162,13 +162,17 @@ await L(ln('CHQ BOOK').id, 'file', { account: 'bank_charges', gstPaise: R(18) })
 check('bank charges with GST', (await balances())('bank_charges') === R(100) + R(20) + R(100));
 check('a line is done only once', (await L(ln('RAZORPAY').id, 'file', { account: 'gateway' })).body.code === 'LINE_DONE' && (await L(ln('RAZORPAY').id, 'match', { keys: ['x'] })).body.code === 'LINE_DONE');
 // One transfer for two suppliers' payments, one of them thought to come from the other bank account
-const e2 = (await post('/api/v1/expenses', { categoryId: rent.id, spentOn: today, amountPaise: R(500), description: 'Water', mode: 'card' })).body;
+const e2 = (await post('/api/v1/expenses', { categoryId: rent.id, spentOn: today, amountPaise: R(500), description: 'Water', mode: 'upi' })).body;
+await put(`${B}/settings`, { modes: { upi: hdfc } });
 open = await bank();
 const found = (await get(`${B}/bank/lines/${ln('IMPS').id}/payments`)).body;
 check('payments to choose from', found.some((x) => x.key === `sp:${sp.id}`) && found.some((x) => x.key === `exp:${e2.id}`) && !found.some((x) => x.key === `exp:${exp.id}`), found);
 check('they must add up', (await L(ln('IMPS').id, 'match', { keys: [`sp:${sp.id}`] })).body.code === 'SUM_DIFFERENT' && (await L(ln('IMPS').id, 'match', { keys: [`exp:${exp.id}`] })).body.code === 'PAYMENT_TAKEN');
 d = await moved(async () => { check('several payments for one line', (await L(ln('IMPS').id, 'match', { keys: [`sp:${sp.id}`, `exp:${e2.id}`] })).status === 201); });
-check('a payment found on this statement lies in this account', d('bank') === -R(500) && d('gateway') === R(500));
+check('a payment found on this statement lies in this account', d('bank') === -R(500) && d(hdfc) === R(500), [d('bank'), d(hdfc)]);
+await put(`${B}/settings`, { modes: { upi: 'bank' } });
+d = await moved(() => post('/api/v1/expenses', { categoryId: rent.id, spentOn: today, amountPaise: R(300), description: 'Paid with our card', mode: 'card' }));
+check('what the business pays by card leaves the bank, not the gateway', d('bank') === -R(300) && d('gateway') === 0);
 d = await moved(() => L(ln('SELF').id, 'file', { account: hdfc }));
 check('money moved to another own account', d(hdfc) === R(250) && d('bank') === -R(250));
 const other = mk([[today, 'FROM CURRENT ACCOUNT', '', 0, 250]]); const i2 = (await imp(other.csv, hdfc)).body;

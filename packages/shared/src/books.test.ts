@@ -44,3 +44,10 @@ describe('years', () => {
     expect(s.map((x) => x.lines[0].p)).toEqual([1000, -300]); expect(profitLoss(balancesOf(s, '2026-04-02', '2026-06-30'), accounts).profitPaise).toBe(-300);
   });
 });
+
+describe('money paid by card', () => {
+  it('leaves the bank, while a customer’s card payment comes through the gateway', () => {
+    expect(postExpense(h('exp:9'), map, 'rent', 'card', 500, 0).lines).toContainEqual({ a: 'bank', p: -500 });
+    expect(postPayment(h('pay:9'), map, 'card', 500, true).lines).toContainEqual({ a: 'gateway', p: 500 });
+  });
+});
