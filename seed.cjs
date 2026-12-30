@@ -2043,7 +2043,8 @@ var require_permissions = __commonJS({
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
       "svc.einvoice": "E-invoices & e-way bills",
-      "svc.lots": "Batches, serial numbers & expiry dates"
+      "svc.lots": "Batches, serial numbers & expiry dates",
+      "svc.courier": "Courier booking & tracking"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -3311,6 +3312,15 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       // Other popular tools
+      shiprocket: {
+        steps: [
+          "In Shiprocket \u2192 Settings \u2192 API \u2192 Configure, create an API user with an email that is not your Shiprocket login. Shiprocket sends its password to your registered email.",
+          "Paste that email and password here, then press Save & activate.",
+          "In Shiprocket, add your pickup address (Settings \u2192 Pickup addresses) and money in the wallet. Courier charges are taken from that wallet, not by UBOS.",
+          "Open a sent order in UBOS and press Book courier. UBOS asks Shiprocket for the tracking by itself; no webhook is needed."
+        ],
+        fields: [{ key: "email", label: "API user email", type: "text", required: true }, { key: "password", label: "API user password", type: "secret", required: true }]
+      },
       calendly: {
         steps: ["In Calendly \u2192 Integrations \u2192 API & Webhooks, create a personal access token.", "Paste it; bookings become leads with a meeting on the calendar."],
         fields: [{ key: "apiKey", label: "Personal access token", type: "secret", required: true }, workspaceField],
@@ -8849,8 +8859,8 @@ var require_licence_modules = __commonJS({
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
-        services: [svc("svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
-        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, incentives, follow-up tasks"
+        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks"
       },
       {
         key: "followups",
@@ -9228,7 +9238,8 @@ var require_nav = __commonJS({
           { href: "/app/products", label: "Products & prices", icon: "tag", perm: "crm.lead.view" },
           { href: "/app/gallery", label: "Gallery", icon: "share", perm: "crm.lead.view" },
           { href: "/app/contracts", label: "Contracts", icon: "form", perm: "crm.lead.view" },
-          { href: "/app/orders", label: "Sales orders", icon: "receipt", perm: "crm.order.view" }
+          { href: "/app/orders", label: "Sales orders", icon: "receipt", perm: "crm.order.view" },
+          { href: "/app/shipments", label: "Courier", icon: "pin", perm: "crm.order.view", feature: "svc.courier" }
         ]),
         ...section("Processes & approvals", [
           { href: "/app/processes", label: "Processes", icon: "tree", perm: "crm.lead.view" },
@@ -9429,6 +9440,7 @@ var require_nav = __commonJS({
       "/app/contracts",
       "/app/access",
       "/app/orders",
+      "/app/shipments",
       "/app/incentives",
       "/app/my-incentives",
       "/app/ivr",
@@ -10589,7 +10601,7 @@ var require_business_packs = __commonJS({
         ],
         email: { name: "order_received", subject: ["We have your order", "\u0906\u092A\u0915\u093E order \u092E\u093F\u0932 \u0917\u092F\u093E"], body: ["Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0947 order \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0939\u092E \u0907\u0938\u0947 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 \u092D\u0947\u091C\u0924\u0947 \u0939\u0940 \u092C\u0924\u093E \u0926\u0947\u0902\u0917\u0947\u0964\n\n\u0915\u0941\u091B \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
         process: { name: "Order delivery", steps: [{ name: "Check stock and pack", days: 1 }, { name: "Make the bill", days: 1 }, { name: "Take the full payment", days: 1 }, { name: "Hand over or send", days: 2 }, { name: "Ask if everything is fine", days: 5 }] },
-        pages: ["/app/orders", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
+        pages: ["/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
       },
       {
         key: "design_services",
@@ -11225,6 +11237,7 @@ var require_site_features = __commonJS({
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
           { id: "orders-stock", title: "Sales orders and stock", text: "Turn a quote into an order, hold the stock, dispatch in parts with tracking, and see what is left at every location.", points: ["Orders cannot oversell your stock", "Dispatch notes with tracking", "Stock per location"], pages: ["/app/orders", "/app/inventory"] },
           { id: "batches-expiry", title: "Batches, serial numbers and expiry dates", text: "Know which batch lies where and what ends soon. What expires first is sent first, and expired goods are never dispatched.", points: ["Batch or one serial number per piece", "A warning before the expiry date", "Which customer got which number"], added: "2026-12-24" },
+          { id: "courier", title: "Courier booking and tracking", text: "Compare courier prices on the order, book the parcel, print the label and follow it until it arrives, with your own Shiprocket account.", points: ["Cheapest and fastest marked", "Cash on delivery", "Tracking link by email", "A message when a delivery fails"], pages: ["/app/shipments"], added: "2026-12-24", waits: "Book one real parcel with a Shiprocket account first. It was only tested with a stand-in." },
           { id: "contracts", title: "Contracts and e-signature", text: "Contract templates filled from the lead, sent for signing by email, signed on any phone, with every step recorded.", points: ["Templates with merge fields", "Several signers", "Signed PDF with audit trail", "Trigger automations when signed"], pages: ["/app/contracts"] },
           { id: "forecast", title: "Forecast and goals", text: "Deal values and expected close dates roll up into a forecast per person and team, with goals, quotas and a leaderboard.", points: ["Forecast by category", "Goals and quotas", "Win chance per deal", "Leaderboard"], pages: ["/app/forecast", "/app/goals"] }
         ]
@@ -12032,6 +12045,77 @@ var require_lots = __commonJS({
   }
 });
 
+// packages/shared/dist/courier.js
+var require_courier = __commonJS({
+  "packages/shared/dist/courier.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TRACK_DAYS = exports2.trackAgainHours = exports2.parcelValue = exports2.sortRates = exports2.chargedGrams = exports2.SHIPMENT_PROBLEMS = exports2.SHIPMENT_ENDED = exports2.SHIPMENT_NAMES = exports2.SHIPMENT_STATUSES = void 0;
+    exports2.shipmentStatus = shipmentStatus;
+    exports2.courierPhone = courierPhone;
+    exports2.bestRates = bestRates;
+    exports2.SHIPMENT_STATUSES = ["new", "booked", "moving", "out", "failed", "delivered", "returning", "back", "lost", "cancelled"];
+    exports2.SHIPMENT_NAMES = {
+      new: "Booking not finished",
+      booked: "Waiting for pickup",
+      moving: "On its way",
+      out: "Out for delivery",
+      failed: "Delivery failed",
+      delivered: "Delivered",
+      returning: "Coming back",
+      back: "Came back",
+      lost: "Lost or damaged",
+      cancelled: "Booking cancelled"
+    };
+    exports2.SHIPMENT_ENDED = ["delivered", "back", "lost", "cancelled"];
+    exports2.SHIPMENT_PROBLEMS = ["new", "failed", "returning", "back", "lost"];
+    function shipmentStatus(text) {
+      const s = (text ?? "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
+      if (!s)
+        return null;
+      if (/\bRTO\b|RETURN TO ORIGIN|RETURNED? TO (SELLER|SHIPPER)/.test(s))
+        return /DELIVERED|ACKNOWLEDGED/.test(s) && !/UNDELIVERED|NOT DELIVERED/.test(s) ? "back" : "returning";
+      if (/\b(LOST|DAMAGED|DESTROYED|DISPOSED)\b/.test(s))
+        return "lost";
+      if (/UNDELIVERED|NOT DELIVERED|DELIVERY FAILED|FAILED DELIVERY|\bNDR\b/.test(s))
+        return "failed";
+      if (/OUT FOR DELIVERY/.test(s))
+        return "out";
+      if (/OUT FOR PICKUP|PICKUP|AWB ASSIGNED|LABEL GENERATED|MANIFEST|NOT PICKED|\bNEW\b/.test(s) && !/PICKED UP|PICKUP (DONE|COMPLETE)/.test(s))
+        return "booked";
+      if (/CANCELL?ED/.test(s))
+        return "cancelled";
+      if (/PARTIAL/.test(s))
+        return "failed";
+      if (/DELIVERED|FULFILLED/.test(s))
+        return "delivered";
+      if (/PICKED UP|SHIPPED|TRANSIT|REACHED|ARRIVED|DELAYED|MISROUTED|PICKUP (DONE|COMPLETE)|IN FLIGHT|CUSTOM/.test(s))
+        return "moving";
+      return null;
+    }
+    var chargedGrams = (b) => Math.max(b.weightG, Math.ceil(b.lengthCm * b.breadthCm * b.heightCm / 5));
+    exports2.chargedGrams = chargedGrams;
+    function courierPhone(raw) {
+      const d = (raw ?? "").replace(/\D/g, "");
+      const n = d.length === 12 && d.startsWith("91") ? d.slice(2) : d.length === 11 && d.startsWith("0") ? d.slice(1) : d;
+      return /^[6-9]\d{9}$/.test(n) ? n : null;
+    }
+    var sortRates = (rates) => [...rates].sort((a, b) => a.ratePaise - b.ratePaise || (a.days ?? 99) - (b.days ?? 99));
+    exports2.sortRates = sortRates;
+    function bestRates(rates) {
+      if (rates.length < 2)
+        return { cheapest: null, fastest: null };
+      const quick = [...rates].filter((r) => r.days != null).sort((a, b) => a.days - b.days || a.ratePaise - b.ratePaise)[0];
+      return { cheapest: (0, exports2.sortRates)(rates)[0].id, fastest: quick?.id ?? null };
+    }
+    var parcelValue = (lines) => lines.reduce((n, l) => n + Math.round(l.qty * l.pricePaise * (1 + l.gstRate / 100)), 0);
+    exports2.parcelValue = parcelValue;
+    var trackAgainHours = (s) => s === "out" ? 1 : s === "booked" ? 4 : 3;
+    exports2.trackAgainHours = trackAgainHours;
+    exports2.TRACK_DAYS = 60;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12144,6 +12228,7 @@ var require_dist = __commonJS({
     __exportStar(require_gst_returns(), exports2);
     __exportStar(require_tax_docs(), exports2);
     __exportStar(require_lots(), exports2);
+    __exportStar(require_courier(), exports2);
   }
 });
 
@@ -12563,7 +12648,15 @@ async function reset() {
   const tables = await prisma.$queryRawUnsafe(
     `SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname='public' AND tablename <> '_prisma_migrations'`
   );
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
+  for (let left = 5; ; left--) {
+    try {
+      await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
+      break;
+    } catch (e) {
+      if (!left || !String(e).includes("40P01")) throw e;
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
+  }
   await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" ENABLE TRIGGER audit_append_only');
 }
 async function main() {

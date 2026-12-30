@@ -2479,7 +2479,8 @@ var require_permissions = __commonJS({
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
       "svc.einvoice": "E-invoices & e-way bills",
-      "svc.lots": "Batches, serial numbers & expiry dates"
+      "svc.lots": "Batches, serial numbers & expiry dates",
+      "svc.courier": "Courier booking & tracking"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -3747,6 +3748,15 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       // Other popular tools
+      shiprocket: {
+        steps: [
+          "In Shiprocket \u2192 Settings \u2192 API \u2192 Configure, create an API user with an email that is not your Shiprocket login. Shiprocket sends its password to your registered email.",
+          "Paste that email and password here, then press Save & activate.",
+          "In Shiprocket, add your pickup address (Settings \u2192 Pickup addresses) and money in the wallet. Courier charges are taken from that wallet, not by UBOS.",
+          "Open a sent order in UBOS and press Book courier. UBOS asks Shiprocket for the tracking by itself; no webhook is needed."
+        ],
+        fields: [{ key: "email", label: "API user email", type: "text", required: true }, { key: "password", label: "API user password", type: "secret", required: true }]
+      },
       calendly: {
         steps: ["In Calendly \u2192 Integrations \u2192 API & Webhooks, create a personal access token.", "Paste it; bookings become leads with a meeting on the calendar."],
         fields: [{ key: "apiKey", label: "Personal access token", type: "secret", required: true }, workspaceField],
@@ -9285,8 +9295,8 @@ var require_licence_modules = __commonJS({
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
-        services: [svc("svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
-        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, incentives, follow-up tasks"
+        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks"
       },
       {
         key: "followups",
@@ -9664,7 +9674,8 @@ var require_nav = __commonJS({
           { href: "/app/products", label: "Products & prices", icon: "tag", perm: "crm.lead.view" },
           { href: "/app/gallery", label: "Gallery", icon: "share", perm: "crm.lead.view" },
           { href: "/app/contracts", label: "Contracts", icon: "form", perm: "crm.lead.view" },
-          { href: "/app/orders", label: "Sales orders", icon: "receipt", perm: "crm.order.view" }
+          { href: "/app/orders", label: "Sales orders", icon: "receipt", perm: "crm.order.view" },
+          { href: "/app/shipments", label: "Courier", icon: "pin", perm: "crm.order.view", feature: "svc.courier" }
         ]),
         ...section("Processes & approvals", [
           { href: "/app/processes", label: "Processes", icon: "tree", perm: "crm.lead.view" },
@@ -9865,6 +9876,7 @@ var require_nav = __commonJS({
       "/app/contracts",
       "/app/access",
       "/app/orders",
+      "/app/shipments",
       "/app/incentives",
       "/app/my-incentives",
       "/app/ivr",
@@ -11025,7 +11037,7 @@ var require_business_packs = __commonJS({
         ],
         email: { name: "order_received", subject: ["We have your order", "\u0906\u092A\u0915\u093E order \u092E\u093F\u0932 \u0917\u092F\u093E"], body: ["Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0947 order \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0939\u092E \u0907\u0938\u0947 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 \u092D\u0947\u091C\u0924\u0947 \u0939\u0940 \u092C\u0924\u093E \u0926\u0947\u0902\u0917\u0947\u0964\n\n\u0915\u0941\u091B \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
         process: { name: "Order delivery", steps: [{ name: "Check stock and pack", days: 1 }, { name: "Make the bill", days: 1 }, { name: "Take the full payment", days: 1 }, { name: "Hand over or send", days: 2 }, { name: "Ask if everything is fine", days: 5 }] },
-        pages: ["/app/orders", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
+        pages: ["/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
       },
       {
         key: "design_services",
@@ -11661,6 +11673,7 @@ var require_site_features = __commonJS({
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
           { id: "orders-stock", title: "Sales orders and stock", text: "Turn a quote into an order, hold the stock, dispatch in parts with tracking, and see what is left at every location.", points: ["Orders cannot oversell your stock", "Dispatch notes with tracking", "Stock per location"], pages: ["/app/orders", "/app/inventory"] },
           { id: "batches-expiry", title: "Batches, serial numbers and expiry dates", text: "Know which batch lies where and what ends soon. What expires first is sent first, and expired goods are never dispatched.", points: ["Batch or one serial number per piece", "A warning before the expiry date", "Which customer got which number"], added: "2026-12-24" },
+          { id: "courier", title: "Courier booking and tracking", text: "Compare courier prices on the order, book the parcel, print the label and follow it until it arrives, with your own Shiprocket account.", points: ["Cheapest and fastest marked", "Cash on delivery", "Tracking link by email", "A message when a delivery fails"], pages: ["/app/shipments"], added: "2026-12-24", waits: "Book one real parcel with a Shiprocket account first. It was only tested with a stand-in." },
           { id: "contracts", title: "Contracts and e-signature", text: "Contract templates filled from the lead, sent for signing by email, signed on any phone, with every step recorded.", points: ["Templates with merge fields", "Several signers", "Signed PDF with audit trail", "Trigger automations when signed"], pages: ["/app/contracts"] },
           { id: "forecast", title: "Forecast and goals", text: "Deal values and expected close dates roll up into a forecast per person and team, with goals, quotas and a leaderboard.", points: ["Forecast by category", "Goals and quotas", "Win chance per deal", "Leaderboard"], pages: ["/app/forecast", "/app/goals"] }
         ]
@@ -12468,6 +12481,77 @@ var require_lots = __commonJS({
   }
 });
 
+// packages/shared/dist/courier.js
+var require_courier = __commonJS({
+  "packages/shared/dist/courier.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TRACK_DAYS = exports2.trackAgainHours = exports2.parcelValue = exports2.sortRates = exports2.chargedGrams = exports2.SHIPMENT_PROBLEMS = exports2.SHIPMENT_ENDED = exports2.SHIPMENT_NAMES = exports2.SHIPMENT_STATUSES = void 0;
+    exports2.shipmentStatus = shipmentStatus;
+    exports2.courierPhone = courierPhone;
+    exports2.bestRates = bestRates;
+    exports2.SHIPMENT_STATUSES = ["new", "booked", "moving", "out", "failed", "delivered", "returning", "back", "lost", "cancelled"];
+    exports2.SHIPMENT_NAMES = {
+      new: "Booking not finished",
+      booked: "Waiting for pickup",
+      moving: "On its way",
+      out: "Out for delivery",
+      failed: "Delivery failed",
+      delivered: "Delivered",
+      returning: "Coming back",
+      back: "Came back",
+      lost: "Lost or damaged",
+      cancelled: "Booking cancelled"
+    };
+    exports2.SHIPMENT_ENDED = ["delivered", "back", "lost", "cancelled"];
+    exports2.SHIPMENT_PROBLEMS = ["new", "failed", "returning", "back", "lost"];
+    function shipmentStatus(text) {
+      const s = (text ?? "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
+      if (!s)
+        return null;
+      if (/\bRTO\b|RETURN TO ORIGIN|RETURNED? TO (SELLER|SHIPPER)/.test(s))
+        return /DELIVERED|ACKNOWLEDGED/.test(s) && !/UNDELIVERED|NOT DELIVERED/.test(s) ? "back" : "returning";
+      if (/\b(LOST|DAMAGED|DESTROYED|DISPOSED)\b/.test(s))
+        return "lost";
+      if (/UNDELIVERED|NOT DELIVERED|DELIVERY FAILED|FAILED DELIVERY|\bNDR\b/.test(s))
+        return "failed";
+      if (/OUT FOR DELIVERY/.test(s))
+        return "out";
+      if (/OUT FOR PICKUP|PICKUP|AWB ASSIGNED|LABEL GENERATED|MANIFEST|NOT PICKED|\bNEW\b/.test(s) && !/PICKED UP|PICKUP (DONE|COMPLETE)/.test(s))
+        return "booked";
+      if (/CANCELL?ED/.test(s))
+        return "cancelled";
+      if (/PARTIAL/.test(s))
+        return "failed";
+      if (/DELIVERED|FULFILLED/.test(s))
+        return "delivered";
+      if (/PICKED UP|SHIPPED|TRANSIT|REACHED|ARRIVED|DELAYED|MISROUTED|PICKUP (DONE|COMPLETE)|IN FLIGHT|CUSTOM/.test(s))
+        return "moving";
+      return null;
+    }
+    var chargedGrams = (b) => Math.max(b.weightG, Math.ceil(b.lengthCm * b.breadthCm * b.heightCm / 5));
+    exports2.chargedGrams = chargedGrams;
+    function courierPhone(raw) {
+      const d = (raw ?? "").replace(/\D/g, "");
+      const n = d.length === 12 && d.startsWith("91") ? d.slice(2) : d.length === 11 && d.startsWith("0") ? d.slice(1) : d;
+      return /^[6-9]\d{9}$/.test(n) ? n : null;
+    }
+    var sortRates = (rates) => [...rates].sort((a, b) => a.ratePaise - b.ratePaise || (a.days ?? 99) - (b.days ?? 99));
+    exports2.sortRates = sortRates;
+    function bestRates(rates) {
+      if (rates.length < 2)
+        return { cheapest: null, fastest: null };
+      const quick = [...rates].filter((r) => r.days != null).sort((a, b) => a.days - b.days || a.ratePaise - b.ratePaise)[0];
+      return { cheapest: (0, exports2.sortRates)(rates)[0].id, fastest: quick?.id ?? null };
+    }
+    var parcelValue = (lines) => lines.reduce((n, l) => n + Math.round(l.qty * l.pricePaise * (1 + l.gstRate / 100)), 0);
+    exports2.parcelValue = parcelValue;
+    var trackAgainHours = (s) => s === "out" ? 1 : s === "booked" ? 4 : 3;
+    exports2.trackAgainHours = trackAgainHours;
+    exports2.TRACK_DAYS = 60;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12580,6 +12664,7 @@ var require_dist = __commonJS({
     __exportStar(require_gst_returns(), exports2);
     __exportStar(require_tax_docs(), exports2);
     __exportStar(require_lots(), exports2);
+    __exportStar(require_courier(), exports2);
   }
 });
 
@@ -167258,8 +167343,9 @@ var require_mobile_web = __commonJS({
       const here = a.assignments.filter((r) => !(r.validFrom && r.validFrom > now) && !(r.validTo && r.validTo < now) && (workspaceId === null || r.workspaceId === null || r.workspaceId === workspaceId));
       return [...new Set(here.map((r) => r.roleName))].slice(0, 2).join(", ") || null;
     }
+    var ORDER_PAGES = ["/app/orders", "/app/shipments", "/app/store", "/app/inventory"];
     function ordersApart(groups) {
-      const alone = groups.filter((g) => g.items.every((i) => i.href === "/app/orders" || i.href === "/app/inventory"));
+      const alone = groups.filter((g) => g.items.every((i) => ORDER_PAGES.includes(i.href)));
       if (!alone.length)
         return groups;
       const own = { id: "orders", title: "Orders & Stock", icon: "receipt", items: alone.flatMap((g) => g.items.map((i) => ({ ...i, section: null }))) };
@@ -184627,6 +184713,7 @@ var require_integrations_controller = __commonJS({
       n8n: { name: "n8n", description: "Self-hosted automations with other apps", category: "AI & automation", phase: "Phase 2" },
       pabbly: { name: "Pabbly Connect", description: "Automations with other apps", category: "AI & automation", phase: "Phase 2" },
       // Productivity
+      shiprocket: { name: "Shiprocket", description: "Compare courier prices, book parcels and follow them from the order", category: "Website & e-commerce", phase: "Phase 8" },
       google_meet: { name: "Google Meet & Calendar", description: "Meeting links and calendar sync on tasks", category: "Productivity", phase: "Phase 2" },
       zoom: { name: "Zoom", description: "Class recordings go into the course by themselves", category: "Productivity", phase: "Phase 5" },
       ms_teams: { name: "Microsoft Teams & Outlook", description: "Meeting links and calendar sync", category: "Productivity", phase: "Phase 5" },
@@ -184652,7 +184739,7 @@ var require_integrations_controller = __commonJS({
       kylas: { name: "Kylas", description: "Import leads, deals and call history", category: "Other CRMs", phase: "Phase 5" }
     };
     exports2.INTEGRATION_KEYS = Object.keys(CATALOGUE);
-    exports2.LIVE_NOW = /* @__PURE__ */ new Set(["razorpay", "acres99", "magicbricks", "housing", "sulekha", "facebook_leads", "website_api", "google_sheets", "indiamart", "justdial", "google_forms", "google_ads", "wordpress", "shopify", "woocommerce", "calendly", "zapier", "make", "n8n", "pabbly", "callerdesk", "exotel", "knowlarity", "twilio", "whatsapp", "sms_dlt", "zoom"]);
+    exports2.LIVE_NOW = /* @__PURE__ */ new Set(["razorpay", "acres99", "magicbricks", "housing", "sulekha", "facebook_leads", "website_api", "google_sheets", "indiamart", "justdial", "google_forms", "google_ads", "wordpress", "shopify", "woocommerce", "calendly", "zapier", "make", "n8n", "pabbly", "callerdesk", "exotel", "knowlarity", "twilio", "whatsapp", "sms_dlt", "zoom", "shiprocket"]);
     for (const k of exports2.LIVE_NOW)
       CATALOGUE[k].phase = "Live";
     (0, calling_service_1.registerCallProviders)(Object.entries(CATALOGUE).filter(([, c]) => c.category === "Calling").map(([k]) => k));
@@ -189671,11 +189758,12 @@ var require_scheduler_service = __commonJS({
       purchases;
       taxDocs;
       lots;
+      shipments;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -189698,6 +189786,7 @@ var require_scheduler_service = __commonJS({
         this.purchases = purchases;
         this.taxDocs = taxDocs;
         this.lots = lots;
+        this.shipments = shipments;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -189742,6 +189831,7 @@ var require_scheduler_service = __commonJS({
               await this.purchases.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.taxDocs.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.lots.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.shipments.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -190035,6 +190125,878 @@ var require_notifications_settings_controller = __commonJS({
       r.put("dashboards/:id/subscription", { perm: "dashboard.view" }, (req) => c.subscribe((0, router_12.param)(req, "id"), req.body));
       r.delete("dashboards/:id/subscription", { perm: "dashboard.view" }, (req) => c.unsubscribe((0, router_12.param)(req, "id")));
       r.post("automation/run-now", { perm: "org.security.manage", minScope: "ORGANIZATION", status: 200 }, () => c.runNow());
+    });
+  }
+});
+
+// apps/api/dist/modules/orders/orders.controller.js
+var require_orders_controller = __commonJS({
+  "apps/api/dist/modules/orders/orders.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.OrdersRoutes = exports2.OrdersController = void 0;
+    exports2.restatus = restatus;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var lead_ops_1 = require_lead_ops();
+    var notify_1 = require_notify();
+    var invoices_controller_1 = require_invoices_controller();
+    var lots_1 = require_lots2();
+    var stock_1 = require_stock();
+    var router_12 = require_router2();
+    var VIEW = "crm.order.view";
+    var MANAGE = "crm.order.manage";
+    var DISPATCH = "crm.order.dispatch";
+    var id = zod_1.z.string().uuid();
+    var Head = zod_1.z.object({ locationId: id.nullable().optional(), shipTo: zod_1.z.string().trim().max(500).nullable().optional(), expectedAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional() }).strict();
+    var Lines = zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100);
+    var NewOrder = Head.extend({ leadId: id, items: Lines }).strict();
+    var EditOrder = Head.extend({ items: Lines.optional() }).strict();
+    var FromQuote = Head.pick({ locationId: true, shipTo: true, expectedAt: true }).strict();
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var NewDispatch = zod_1.z.object({
+      items: zod_1.z.array(zod_1.z.object({ itemId: id, qty: zod_1.z.number().int().min(0).max(1e5), lots: lots_1.LotsOut }).strict()).min(1).max(100),
+      carrier: zod_1.z.string().trim().max(80).nullable().optional(),
+      trackingNo: zod_1.z.string().trim().max(80).regex(/^[A-Za-z0-9 _./-]*$/, "Letters, digits and - / . only").nullable().optional(),
+      trackingUrl: zod_1.z.string().trim().max(500).nullable().optional(),
+      note: zod_1.z.string().trim().max(1e3).nullable().optional()
+    }).strict();
+    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["all", "open", "draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() }).strict();
+    var OPEN = ["confirmed", "partially_dispatched", "dispatched"];
+    var OrdersController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async find(tx, orderId, perm) {
+        if (!id.safeParse(orderId).success)
+          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        const o = await tx.salesOrder.findFirst({ where: { id: orderId, lead: await (0, scope_1.scopeFilter)(tx, perm) }, include: { items: { orderBy: { position: "asc" } }, dispatches: { orderBy: { createdAt: "asc" } } } });
+        if (!o)
+          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        return o;
+      }
+      /** Numbers run per organization and year without gaps, under a lock (SO-2026-0001, DN-2026-0001). */
+      async nextNumber(tx, kind) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${(0, context_1.tenantId)()}`}))`;
+        const prefix = `${kind}-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
+        const n = kind === "SO" ? await tx.salesOrder.count({ where: { number: { startsWith: prefix } } }) : await tx.dispatch.count({ where: { number: { startsWith: prefix } } });
+        return `${prefix}${String(n + 1).padStart(4, "0")}`;
+      }
+      async location(tx, workspaceId, locationId) {
+        if (!locationId)
+          return (await tx.stockLocation.findFirst({ where: { workspaceId, isArchived: false }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] }))?.id ?? null;
+        const l = await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId, isArchived: false } });
+        if (!l)
+          throw new exceptions_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
+        return l.id;
+      }
+      /** Products of the lead's business line, priced from the product (offer price, else MRP). */
+      async productLines(tx, workspaceId, lines) {
+        const products = await tx.package.findMany({ where: { id: { in: lines.map((l) => l.packageId) }, workspaceId, isArchived: false } });
+        return lines.map((l, position) => {
+          const p = products.find((x) => x.id === l.packageId);
+          if (!p)
+            throw new exceptions_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
+          return { tenantId: (0, context_1.tenantId)(), packageId: p.id, name: p.name, qty: l.qty, pricePaise: p.offerPaise ?? p.mrpPaise, gstRate: Number(p.gstRate), position };
+        });
+      }
+      totals(items) {
+        const subtotalPaise = items.reduce((n, i) => n + i.qty * i.pricePaise, 0);
+        const taxPaise = items.reduce((n, i) => n + Math.round(i.qty * i.pricePaise * i.gstRate / 100), 0);
+        return { subtotalPaise, taxPaise, totalPaise: subtotalPaise + taxPaise };
+      }
+      view(o) {
+        const a = (0, context_1.auth)().permissions;
+        return {
+          ...o,
+          dispatches: o.dispatches.map((d) => ({ ...d, trackingUrl: (0, shared_1.safeTrackingUrl)(d.trackingUrl) })),
+          can: { manage: !!a[MANAGE], dispatch: !!a[DISPATCH], invoice: !!a["finance.invoice.manage"] }
+        };
+      }
+      list(query) {
+        const q = (0, errors_12.parse)(ListQ, query);
+        return this.db.tenant(async (tx) => {
+          const where = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
+          if (q.status === "open")
+            where.status = { in: OPEN };
+          else if (q.status !== "all")
+            where.status = q.status;
+          if (q.q)
+            where.OR = [{ number: { contains: q.q.toUpperCase() } }, { lead: { customer: { name: { contains: q.q, mode: "insensitive" } } } }];
+          const rows = await tx.salesOrder.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: { lead: { select: { customer: { select: { name: true } } } }, items: { select: { qty: true, dispatchedQty: true } } } });
+          return rows.map(({ lead, items, ...o }) => ({ ...o, customer: lead.customer.name, units: items.reduce((n, i) => n + i.qty, 0), sent: items.reduce((n, i) => n + i.dispatchedQty, 0) }));
+        });
+      }
+      forLead(leadId) {
+        if (!id.safeParse(leadId).success)
+          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        return this.db.tenant(async (tx) => tx.salesOrder.findMany({ where: { leadId, lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, currency: true, createdAt: true, quoteId: true } }));
+      }
+      one(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, VIEW);
+          const [lead, location, invoice, quote] = await Promise.all([
+            tx.lead.findUnique({ where: { id: o.leadId }, select: { id: true, customer: { select: { name: true, code: true } } } }),
+            o.locationId ? tx.stockLocation.findUnique({ where: { id: o.locationId }, select: { id: true, name: true } }) : null,
+            o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
+            o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null
+          ]);
+          return { ...this.view(o), customer: lead?.customer, location, invoice, quote, lots: await (0, lots_1.lotsSent)(tx, o.id) };
+        });
+      }
+      /** The batches and serial numbers one can choose from when sending this order. */
+      lots(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, DISPATCH), open = o.items.filter((i) => i.packageId && i.trackStock && i.dispatchedQty < i.qty);
+          const products = o.locationId && open.length ? await tx.package.findMany({ where: { id: { in: open.map((i) => i.packageId) }, lotKind: { not: "none" } }, select: { id: true, lotKind: true } }) : [];
+          const out = [];
+          for (const p of products) {
+            const lots = await (0, lots_1.lotsAt)(tx, p.id, o.locationId), level = await tx.stockLevel.findFirst({ where: { packageId: p.id, locationId: o.locationId }, select: { onHand: true } });
+            out.push({ packageId: p.id, lotKind: p.lotKind, loose: (level?.onHand ?? 0) - lots.reduce((n, l) => n + l.qty, 0), lots: lots.filter((l) => !l.expiresOn || l.expiresOn >= (0, lots_1.today)()).sort((a, b) => (a.expiresOn ?? "9").localeCompare(b.expiresOn ?? "9") || a.code.localeCompare(b.code)) });
+          }
+          return out;
+        });
+      }
+      create(body) {
+        const input = (0, errors_12.parse)(NewOrder, body);
+        return this.db.tenant(async (tx) => {
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } });
+          if (!lead)
+            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+          const items = await this.productLines(tx, lead.workspaceId, input.items);
+          const o = await tx.salesOrder.create({
+            data: { tenantId: (0, context_1.tenantId)(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, "SO"), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: (0, context_1.auth)().userId, ...this.totals(items), items: { create: items } }
+          });
+          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, totalPaise: o.totalPaise } });
+          return o;
+        });
+      }
+      fromQuote(quoteId, body) {
+        const input = (0, errors_12.parse)(FromQuote, body ?? {});
+        if (!id.safeParse(quoteId).success)
+          throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
+        return this.db.tenant(async (tx) => {
+          const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: "asc" } } } });
+          const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } }) : null;
+          if (!q || !lead)
+            throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
+          if (!["approved", "sent", "accepted"].includes(q.status))
+            throw new exceptions_12.BadRequestException({ code: "QUOTE_NOT_READY", message: "Only an approved, sent or accepted quote can become an order" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOQ:${quoteId}`}))`;
+          const existing = await tx.salesOrder.findFirst({ where: { quoteId, status: { not: "cancelled" } }, select: { id: true, number: true } });
+          if (existing)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_ORDERED", message: `This quote already has order ${existing.number}`, details: { id: existing.id } });
+          const tracked = new Map((await tx.package.findMany({ where: { id: { in: q.items.map((i) => i.packageId).filter(Boolean) }, workspaceId: lead.workspaceId }, select: { id: true } })).map((p) => [p.id, true]));
+          const items = q.items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), packageId: i.packageId && tracked.has(i.packageId) ? i.packageId : null, name: i.name, qty: i.qty, pricePaise: i.pricePaise, gstRate: i.gstRate, position }));
+          const t = this.totals(items);
+          const o = await tx.salesOrder.create({
+            data: {
+              tenantId: (0, context_1.tenantId)(),
+              workspaceId: lead.workspaceId,
+              number: await this.nextNumber(tx, "SO"),
+              leadId: lead.id,
+              customerId: lead.customerId,
+              quoteId: q.id,
+              currency: q.currency,
+              locationId: await this.location(tx, lead.workspaceId, input.locationId),
+              shipTo: input.shipTo ?? null,
+              expectedAt: input.expectedAt ?? null,
+              notes: q.notes,
+              createdById: (0, context_1.auth)().userId,
+              subtotalPaise: q.subtotalPaise - q.discountPaise,
+              taxPaise: q.taxPaise,
+              totalPaise: q.totalPaise || t.totalPaise,
+              items: { create: items }
+            }
+          });
+          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "remark", remark: `Sales order ${o.number} made from quote ${q.number}` }) });
+          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, quote: q.number, totalPaise: o.totalPaise } });
+          return o;
+        });
+      }
+      update(orderId, body) {
+        const input = (0, errors_12.parse)(EditOrder, body);
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          if (o.status !== "draft")
+            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "Only a draft order can be changed" });
+          if (input.items && o.quoteId)
+            throw new exceptions_12.BadRequestException({ code: "FROM_QUOTE", message: "Items of an order made from a quote follow the quote. Change the quote instead." });
+          const data = {};
+          if (input.locationId !== void 0)
+            data.locationId = await this.location(tx, o.workspaceId, input.locationId);
+          if (input.shipTo !== void 0)
+            data.shipTo = input.shipTo;
+          if (input.expectedAt !== void 0)
+            data.expectedAt = input.expectedAt;
+          if (input.notes !== void 0)
+            data.notes = input.notes;
+          if (input.items) {
+            const items = await this.productLines(tx, o.workspaceId, input.items);
+            await tx.salesOrderItem.deleteMany({ where: { orderId: o.id } });
+            Object.assign(data, this.totals(items), { items: { create: items } });
+          }
+          await tx.salesOrder.update({ where: { id: o.id }, data });
+          return this.view(await this.find(tx, o.id, MANAGE));
+        });
+      }
+      /** Reserves stock for every product that is counted, at the order's location. All or nothing. */
+      confirm(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: "draft" }, data: { status: "confirmed", confirmedAt: /* @__PURE__ */ new Date() } });
+          if (!claimed.count)
+            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "This order is already confirmed or cancelled" });
+          const products = new Map((await tx.package.findMany({ where: { id: { in: o.items.map((i) => i.packageId).filter(Boolean) } }, select: { id: true, trackStock: true } })).map((p) => [p.id, p.trackStock]));
+          const tracked = o.items.filter((i) => i.packageId && products.get(i.packageId));
+          if (tracked.length && !o.locationId)
+            throw new exceptions_12.BadRequestException({ code: "LOCATION_REQUIRED", message: "Choose the stock location this order is sent from" });
+          for (const i of tracked) {
+            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "reserve", reserved: i.qty, orderId: o.id, note: o.number });
+            await tx.salesOrderItem.update({ where: { id: i.id }, data: { trackStock: true, reservedQty: i.qty } });
+          }
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.confirmed", newValue: { number: o.number, reservedLines: tracked.length } });
+          return this.view(await this.find(tx, o.id, MANAGE));
+        });
+      }
+      /** Releases what is still held. Not possible once something is on its way or delivered (return it first). */
+      cancel(orderId, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          if (o.dispatches.some((d) => d.status !== "returned"))
+            throw new exceptions_12.BadRequestException({ code: "HAS_DISPATCHES", message: "Part of this order has been sent. Mark those dispatches returned first." });
+          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: { in: ["draft", "confirmed"] } }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelReason: reason } });
+          if (!claimed.count)
+            throw new exceptions_12.BadRequestException({ code: "CANNOT_CANCEL", message: "This order cannot be cancelled now" });
+          for (const i of o.items.filter((x) => x.trackStock && x.reservedQty > 0 && x.packageId && o.locationId)) {
+            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "release", reserved: -i.reservedQty, orderId: o.id, note: `${o.number} cancelled` });
+            await tx.salesOrderItem.update({ where: { id: i.id }, data: { reservedQty: 0 } });
+          }
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.cancelled", newValue: { number: o.number, reason } });
+          return { ok: true };
+        });
+      }
+      dispatch(orderId, body) {
+        const input = (0, errors_12.parse)(NewDispatch, body);
+        const trackingUrl = input.trackingUrl ? (0, shared_1.safeTrackingUrl)(input.trackingUrl) : null;
+        if (input.trackingUrl && !trackingUrl)
+          throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The tracking link must be an https address" });
+        return this.db.tenant(async (tx) => {
+          const o0 = await this.find(tx, orderId, DISPATCH);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`DISPATCH:${o0.id}`}))`;
+          const o = await this.find(tx, orderId, DISPATCH);
+          if (!["confirmed", "partially_dispatched"].includes(o.status))
+            throw new exceptions_12.BadRequestException({ code: "NOT_DISPATCHABLE", message: o.status === "draft" ? "Confirm the order first" : "Nothing is left to send on this order" });
+          const take = input.items.filter((t) => t.qty > 0);
+          const problems = (0, shared_1.dispatchProblems)(o.items, take);
+          if (problems.length)
+            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: problems.join(". ") });
+          const d = await tx.dispatch.create({ data: { tenantId: (0, context_1.tenantId)(), orderId: o.id, number: await this.nextNumber(tx, "DN"), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take.map(({ itemId, qty }) => ({ itemId, qty })), createdById: (0, context_1.auth)().userId } });
+          for (const t of take) {
+            const line = o.items.find((i) => i.id === t.itemId);
+            if (line.trackStock && line.packageId && o.locationId) {
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "dispatch", onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number, lots: t.lots });
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
+            } else
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
+          }
+          await restatus(tx, o.id);
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.dispatched", newValue: { order: o.number, dispatch: d.number, units: take.reduce((n, t) => n + t.qty, 0) } });
+          const lead = await tx.lead.findUnique({ where: { id: o.leadId } });
+          if (lead?.ownerId)
+            await (0, notify_1.notify)(tx, [lead.ownerId], { type: "order", title: `${o.number} dispatched (${d.number})`, body: input.carrier ? `Sent with ${input.carrier}${input.trackingNo ? `, ${input.trackingNo}` : ""}.` : null, link: `/app/orders/${o.id}` });
+          return d;
+        });
+      }
+      delivered(dispatchId) {
+        return this.db.tenant(async (tx) => {
+          const d = await this.dispatchOf(tx, dispatchId);
+          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt: /* @__PURE__ */ new Date() } });
+          if (!done.count)
+            throw new exceptions_12.BadRequestException({ code: "NOT_SHIPPED", message: "Only a dispatch on its way can be marked delivered" });
+          await restatus(tx, d.orderId);
+          await this.db.audit(tx, { entity: "dispatch", entityId: d.id, action: "order.delivered", newValue: { dispatch: d.number } });
+          return { ok: true };
+        });
+      }
+      /** Goods came back: they are counted in stock again and held for the order (cancel the order to free them). */
+      returned(dispatchId, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const d = await this.dispatchOf(tx, dispatchId);
+          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: { in: ["shipped", "delivered"] } }, data: { status: "returned", returnedAt: /* @__PURE__ */ new Date(), note: [d.note, `Returned: ${reason}`].filter(Boolean).join("\n").slice(0, 1500) } });
+          if (!done.count)
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_RETURNED", message: "This dispatch was already returned" });
+          const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: d.orderId }, include: { items: true } });
+          for (const t of d.items) {
+            const line = o.items.find((i) => i.id === t.itemId);
+            if (!line)
+              continue;
+            if (line.trackStock && line.packageId && o.locationId) {
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "return", onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}`, back: true });
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
+            } else
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
+          }
+          await restatus(tx, o.id);
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.returned", newValue: { dispatch: d.number, reason } });
+          return { ok: true };
+        });
+      }
+      /** A draft GST invoice for the whole order (needs the invoice permission too). One live invoice per order and quote. */
+      invoice(orderId) {
+        if (!(0, context_1.auth)().permissions["finance.invoice.manage"])
+          throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: o.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
+          if (!lead)
+            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+          if (o.status === "draft" || o.status === "cancelled")
+            throw new exceptions_12.BadRequestException({ code: "NOT_CONFIRMED", message: "Confirm the order first" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOINV:${o.id}`}))`;
+          const current = o.invoiceId ? await tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, status: true } }) : null;
+          if (current && current.status !== "cancelled")
+            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "This order already has an invoice", details: { id: current.id } });
+          const byQuote = o.quoteId ? await tx.invoice.findFirst({ where: { quoteId: o.quoteId, status: { not: "cancelled" } }, select: { id: true } }) : null;
+          if (byQuote)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "The quote of this order already has an invoice", details: { id: byQuote.id } });
+          const foreign = o.currency !== shared_1.BASE_CURRENCY;
+          const q = foreign && o.quoteId ? await tx.quote.findUnique({ where: { id: o.quoteId }, select: { fxRate: true } }) : null;
+          const items = o.items.map((i) => ({ description: i.name.slice(0, 300), hsnSac: null, qty: i.qty, unitPaise: foreign ? (0, shared_1.toInrPaise)(i.pricePaise, o.currency, q?.fxRate ?? 1) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
+          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items, notes: `Sales order ${o.number}`, terms: null }, o.quoteId);
+          await tx.salesOrder.update({ where: { id: o.id }, data: { invoiceId: inv.id } });
+          return inv;
+        });
+      }
+      async dispatchOf(tx, dispatchId) {
+        const d = id.safeParse(dispatchId).success ? await tx.dispatch.findUnique({ where: { id: dispatchId } }) : null;
+        if (!d)
+          throw new exceptions_12.NotFoundException({ code: "DISPATCH_NOT_FOUND", message: "Dispatch not found" });
+        await this.find(tx, d.orderId, DISPATCH);
+        return d;
+      }
+    };
+    exports2.OrdersController = OrdersController;
+    async function restatus(tx, orderId) {
+      const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
+      const next = (0, shared_1.orderStatusFrom)(o.status, o.items, o.dispatches);
+      if (next !== o.status)
+        await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === "delivered" ? /* @__PURE__ */ new Date() : null } });
+    }
+    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.orders", create: (get) => new OrdersController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("leads/:id/orders", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
+      r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.get("orders/:id/lots", { perm: DISPATCH }, (req) => c.lots((0, router_12.param)(req, "id")));
+      r.post("orders", { perm: MANAGE }, (req) => c.create(req.body));
+      r.post("orders/from-quote/:quoteId", { perm: MANAGE }, (req) => c.fromQuote((0, router_12.param)(req, "quoteId"), req.body));
+      r.put("orders/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/confirm", { perm: MANAGE, status: 200 }, (req) => c.confirm((0, router_12.param)(req, "id")));
+      r.post("orders/:id/cancel", { perm: MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/dispatches", { perm: DISPATCH }, (req) => c.dispatch((0, router_12.param)(req, "id"), req.body));
+      r.post("dispatches/:id/delivered", { perm: DISPATCH, status: 200 }, (req) => c.delivered((0, router_12.param)(req, "id")));
+      r.post("dispatches/:id/returned", { perm: DISPATCH, status: 200 }, (req) => c.returned((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/invoice", { perm: MANAGE }, (req) => c.invoice((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/orders/shiprocket.js
+var require_shiprocket = __commonJS({
+  "apps/api/dist/modules/orders/shiprocket.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.Shiprocket = exports2.CourierError = void 0;
+    var env_12 = require_env();
+    var ssrf_1 = require_ssrf();
+    var base = () => `${(0, env_12.isDevMode)() && process.env.SHIPROCKET_STANDIN_URL?.replace(/\/$/, "") || "https://apiv2.shiprocket.in"}/v1/external`;
+    var CourierError = class extends Error {
+      auth;
+      constructor(message, auth = false) {
+        super(message);
+        this.auth = auth;
+      }
+    };
+    exports2.CourierError = CourierError;
+    var signIns = /* @__PURE__ */ new Map();
+    var TOKEN_MS = 8 * 864e5;
+    var REFUSED_MS = 10 * 6e4;
+    function reason(body) {
+      const b = body;
+      const parts = [b?.response?.data?.awb_assign_error, b?.message, ...Object.values(b?.errors ?? {}).flat()].filter((x) => typeof x === "string" && !!x.trim());
+      return [...new Set(parts)].join(" ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+    }
+    async function http(path, init) {
+      const res = await (0, ssrf_1.publicFetch)(base() + path, { ...init, signal: AbortSignal.timeout(25e3), headers: { "Content-Type": "application/json", Accept: "application/json", ...init.headers } }).catch(() => {
+        throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    }
+    var Shiprocket = class {
+      tenantId;
+      cfg;
+      constructor(tenantId, cfg) {
+        this.tenantId = tenantId;
+        this.cfg = cfg;
+      }
+      async token(fresh = false) {
+        const { email, password } = this.cfg.values, key = `${this.tenantId}:${email}`, known = signIns.get(key);
+        const refused = () => new CourierError("Shiprocket did not accept the API user email or password. Check them under Integrations \u2192 Shiprocket.", true);
+        if (!fresh && known && known.password === password && known.until > Date.now()) {
+          if (!known.token)
+            throw refused();
+          return known.token;
+        }
+        const r = await http("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        const token = typeof r.body?.token === "string" ? r.body.token : null;
+        if (!token && r.status >= 500)
+          throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
+        signIns.set(key, { password, token, until: Date.now() + (token ? TOKEN_MS : REFUSED_MS) });
+        if (!token)
+          throw refused();
+        return token;
+      }
+      async call(method, path, body) {
+        const go = async (fresh) => http(path, { method, headers: { Authorization: `Bearer ${await this.token(fresh)}` }, ...body ? { body: JSON.stringify(body) } : {} });
+        let r = await go(false);
+        if (r.status === 401)
+          r = await go(true);
+        if (r.status === 401 || r.status === 403)
+          throw new CourierError("This Shiprocket API user may not do this. Check its rights in Shiprocket.", true);
+        if (r.status >= 500 || !r.body)
+          throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
+        return { ok: r.status < 300, body: r.body };
+      }
+      async pickups() {
+        const r = await this.call("GET", "/settings/company/pickup");
+        const rows = r.body.data?.shipping_address ?? [];
+        return rows.map((a) => ({ name: String(a.pickup_location ?? ""), pincode: String(a.pin_code ?? ""), city: String(a.city ?? "") })).filter((a) => a.name && /^\d{6}$/.test(a.pincode));
+      }
+      /** Who takes this parcel, for how much and how fast. */
+      async rates(q) {
+        const p = new URLSearchParams({ pickup_postcode: q.from, delivery_postcode: q.to, weight: String(q.box.weightG / 1e3), length: String(q.box.lengthCm), breadth: String(q.box.breadthCm), height: String(q.box.heightCm), cod: q.cod ? "1" : "0", declared_value: String(Math.round(q.valuePaise / 100)) });
+        const r = await this.call("GET", `/courier/serviceability/?${p}`);
+        const rows = r.body.data?.available_courier_companies ?? [];
+        if (!r.ok && !/service|courier/i.test(reason(r.body)))
+          throw new CourierError(reason(r.body) || "Shiprocket gave no prices");
+        return rows.filter((c) => Number(c.courier_company_id) > 0 && Number(c.rate) >= 0 && c.rate != null).map((c) => ({
+          id: Number(c.courier_company_id),
+          name: String(c.courier_name ?? "").slice(0, 80),
+          ratePaise: Math.round(Number(c.rate) * 100),
+          days: Number(c.estimated_delivery_days) > 0 ? Number(c.estimated_delivery_days) : null,
+          by: c.etd ? String(c.etd).slice(0, 30) : null,
+          rating: Number(c.rating) > 0 ? Number(c.rating) : null,
+          cod: Number(c.cod) === 1
+        })).filter((c) => !q.cod || c.cod);
+      }
+      async createOrder(o) {
+        const [first, ...rest] = o.to.name.split(" ");
+        const r = await this.call("POST", "/orders/create/adhoc", {
+          order_id: o.reference,
+          order_date: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 16).replace("T", " "),
+          pickup_location: o.pickup,
+          billing_customer_name: first,
+          billing_last_name: rest.join(" "),
+          billing_address: o.to.address,
+          billing_city: o.to.city,
+          billing_pincode: o.to.pincode,
+          billing_state: o.to.state,
+          billing_country: "India",
+          billing_email: o.to.email ?? "",
+          billing_phone: o.to.phone,
+          shipping_is_billing: true,
+          order_items: o.lines.map((l) => ({ name: l.name.slice(0, 200), sku: l.sku, units: l.qty, selling_price: l.unitPaise / 100, tax: l.gstRate })),
+          payment_method: o.cod ? "COD" : "Prepaid",
+          sub_total: o.valuePaise / 100,
+          length: o.box.lengthCm,
+          breadth: o.box.breadthCm,
+          height: o.box.heightCm,
+          weight: o.box.weightG / 1e3
+        });
+        if (!r.body.order_id || !r.body.shipment_id)
+          throw new CourierError(reason(r.body) || "Shiprocket did not take this parcel");
+        return { orderId: String(r.body.order_id), shipmentId: String(r.body.shipment_id) };
+      }
+      /** From here on the courier charge is taken from the customer's Shiprocket wallet. */
+      async assign(shipmentId, courierId) {
+        const r = await this.call("POST", "/courier/assign/awb", { shipment_id: Number(shipmentId), courier_id: courierId });
+        const d = r.body.response?.data ?? {};
+        if (Number(r.body.awb_assign_status) !== 1 || !d.awb_code)
+          throw new CourierError(reason(r.body) || "This courier did not take the parcel. Choose another one.");
+        return { awb: String(d.awb_code).slice(0, 80), courier: String(d.courier_name ?? "").slice(0, 80) };
+      }
+      async askPickup(shipmentId) {
+        const r = await this.call("POST", "/courier/generate/pickup", { shipment_id: [Number(shipmentId)] });
+        if (Number(r.body.pickup_status) !== 1 && !/already/i.test(reason(r.body)))
+          throw new CourierError(reason(r.body) || "The pickup could not be asked for");
+      }
+      async label(shipmentId) {
+        const r = await this.call("POST", "/courier/generate/label", { shipment_id: [Number(shipmentId)] });
+        if (typeof r.body.label_url !== "string")
+          throw new CourierError(reason(r.body) || "Shiprocket gave no label");
+        return r.body.label_url;
+      }
+      async cancel(orderId) {
+        const r = await this.call("POST", "/orders/cancel", { ids: [Number(orderId)] }), why = reason(r.body);
+        if (!r.ok && !/already.*cancel/i.test(why))
+          throw new CourierError(why || "Shiprocket did not cancel this booking");
+      }
+      async track(awb) {
+        const r = await this.call("GET", `/courier/track/awb/${encodeURIComponent(awb)}`);
+        const d = r.body.tracking_data ?? {};
+        const now = d.shipment_track?.[0], date = (v) => /^\d{4}-\d{2}-\d{2}/.test(String(v ?? "")) && !String(v).startsWith("0000") ? String(v) : null;
+        const time = (v) => {
+          const s = date(v), at = s && s.length > 10 ? /* @__PURE__ */ new Date(`${s.slice(0, 19).replace(" ", "T")}+05:30`) : null;
+          return at && !Number.isNaN(at.getTime()) ? at : null;
+        };
+        return {
+          text: now?.current_status ? String(now.current_status).slice(0, 120) : null,
+          expectedOn: date(now?.edd ?? d.etd)?.slice(0, 10) ?? null,
+          deliveredAt: time(now?.delivered_date),
+          steps: (d.shipment_track_activities ?? []).slice(0, 60).map((a) => ({ at: time(a.date)?.toISOString() ?? "", text: String(a.activity ?? a.status ?? "").slice(0, 200), place: String(a.location ?? "").slice(0, 120) }))
+        };
+      }
+    };
+    exports2.Shiprocket = Shiprocket;
+  }
+});
+
+// apps/api/dist/modules/orders/shipment-core.js
+var require_shipment_core = __commonJS({
+  "apps/api/dist/modules/orders/shipment-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.freeDispatch = exports2.trackingPage = void 0;
+    exports2.courierAccount = courierAccount;
+    exports2.applyTracking = applyTracking;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var integration_runtime_1 = require_integration_runtime();
+    var orders_controller_1 = require_orders_controller();
+    var shiprocket_1 = require_shiprocket();
+    var HOUR = 36e5;
+    var trackingPage = (awb) => `https://shiprocket.co/tracking/${encodeURIComponent(awb)}`;
+    exports2.trackingPage = trackingPage;
+    async function courierAccount(tx) {
+      const conn = await tx.integrationConnection.findFirst({ where: { key: "shiprocket", workspaceId: null, status: "active" } }), cfg = (0, integration_runtime_1.readConfig)(conn?.configEncrypted);
+      return conn && cfg.values.email && cfg.values.password ? new shiprocket_1.Shiprocket((0, context_1.tenantId)(), cfg) : null;
+    }
+    var freeDispatch = (tx, s) => tx.dispatch.updateMany({ where: { id: s.dispatchId, trackingNo: s.awb }, data: { carrier: null, trackingNo: null, trackingUrl: null } });
+    exports2.freeDispatch = freeDispatch;
+    async function applyTracking(db, tx, id, t) {
+      const s = await tx.shipment.findUniqueOrThrow({ where: { id }, include: { dispatch: { include: { order: { include: { lead: { select: { ownerId: true } } } } } } } });
+      if (shared_1.SHIPMENT_ENDED.includes(s.status) || s.status === "new")
+        return s;
+      const next = (0, shared_1.shipmentStatus)(t.text) ?? s.status, ended = shared_1.SHIPMENT_ENDED.includes(next), now = Date.now();
+      const deliveredAt = next === "delivered" ? t.deliveredAt ?? /* @__PURE__ */ new Date() : null;
+      const done = await tx.shipment.updateMany({ where: { id, status: s.status }, data: {
+        status: next,
+        statusText: t.text ?? s.statusText,
+        expectedOn: t.expectedOn ?? s.expectedOn,
+        checkedAt: /* @__PURE__ */ new Date(),
+        deliveredAt,
+        ...t.steps.length ? { steps: t.steps } : {},
+        nextCheckAt: ended || now - s.createdAt.getTime() > shared_1.TRACK_DAYS * 24 * HOUR ? null : new Date(now + (0, shared_1.trackAgainHours)(next) * HOUR)
+      } });
+      if (!done.count || next === s.status)
+        return tx.shipment.findUniqueOrThrow({ where: { id } });
+      const d = s.dispatch, o = d.order;
+      if (next === "delivered" && (await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt } })).count)
+        await (0, orders_controller_1.restatus)(tx, o.id);
+      if (next === "cancelled")
+        await (0, exports2.freeDispatch)(tx, s);
+      await db.audit(tx, { workspaceId: s.workspaceId, entity: "shipment", entityId: id, action: "courier.status", oldValue: { status: s.status }, newValue: { status: next, dispatch: d.number, says: t.text } });
+      if (next !== "moving" && next !== "booked") {
+        const todo = next === "failed" ? "Call the customer and check the address." : next === "back" ? "Check the goods, then mark the dispatch returned so they are in stock again." : null;
+        await (0, notify_1.notify)(tx, [...new Set([o.lead.ownerId, s.createdById].filter((u) => !!u))], { type: "order", title: `${o.number}: ${shared_1.SHIPMENT_NAMES[next].toLowerCase()}`, body: [s.courier, s.awb, todo].filter(Boolean).join(" \xB7 "), link: `/app/orders/${o.id}` });
+      }
+      return tx.shipment.findUniqueOrThrow({ where: { id } });
+    }
+  }
+});
+
+// apps/api/dist/modules/orders/shipments.controller.js
+var require_shipments_controller = __commonJS({
+  "apps/api/dist/modules/orders/shipments.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ShipmentsRoutes = exports2.ShipmentsController = void 0;
+    var crypto_12 = require("crypto");
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var shipment_core_1 = require_shipment_core();
+    var shiprocket_1 = require_shiprocket();
+    var VIEW = "crm.order.view";
+    var DISPATCH = "crm.order.dispatch";
+    var Id = zod_1.z.string().uuid();
+    var Pin = zod_1.z.string().regex(/^[1-9]\d{5}$/, "A PIN code has 6 digits");
+    var Box = zod_1.z.object({ weightG: zod_1.z.number().int().min(10).max(5e5), lengthCm: zod_1.z.number().int().min(1).max(500), breadthCm: zod_1.z.number().int().min(1).max(500), heightCm: zod_1.z.number().int().min(1).max(500) }).strict();
+    var Prices = zod_1.z.object({ dispatchId: Id, fromPincode: Pin, pincode: Pin, box: Box, cod: zod_1.z.boolean().default(false) }).strict();
+    var Book = zod_1.z.object({
+      dispatchId: Id,
+      pickup: zod_1.z.string().trim().min(1).max(100),
+      courierId: zod_1.z.number().int().positive(),
+      ratePaise: zod_1.z.number().int().min(0).max(1e7).nullable().default(null),
+      cod: zod_1.z.boolean().default(false),
+      tell: zod_1.z.boolean().default(false),
+      box: Box,
+      to: zod_1.z.object({
+        name: zod_1.z.string().trim().min(2).max(80),
+        phone: zod_1.z.string().trim().max(20).transform((v, c) => {
+          const p = (0, shared_1.courierPhone)(v);
+          if (!p)
+            c.addIssue({ code: "custom", message: "The courier needs an Indian mobile number" });
+          return p ?? "";
+        }),
+        email: zod_1.z.string().trim().toLowerCase().email().max(200).nullable().default(null),
+        address: zod_1.z.string().trim().min(10, "Write the full address").max(180),
+        city: zod_1.z.string().trim().min(2).max(50),
+        state: zod_1.z.string().refine((s) => Object.values(shared_1.GST_STATES).includes(s), "Choose the state"),
+        pincode: Pin
+      }).strict()
+    }).strict();
+    var ListQ = zod_1.z.object({ view: zod_1.z.enum(["open", "problem", "delivered", "all"]).default("open"), q: zod_1.z.string().trim().max(60).default("") }).strict();
+    var BUSY_MS = 12e4;
+    var ShipmentsController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      async dispatch(tx, id) {
+        const d = await tx.dispatch.findFirst({ where: { id, order: { lead: await (0, scope_1.scopeFilter)(tx, DISPATCH) } }, include: { order: { include: { items: true, lead: { select: { customer: true } } } } } });
+        if (!d)
+          throw new exceptions_12.NotFoundException({ code: "DISPATCH_NOT_FOUND", message: "Dispatch not found" });
+        const lines = d.items.flatMap((t) => {
+          const i = d.order.items.find((x) => x.id === t.itemId);
+          return i && t.qty > 0 ? [{ name: i.name, sku: (i.packageId ?? i.id).slice(0, 36), qty: t.qty, pricePaise: i.pricePaise, gstRate: Number(i.gstRate) }] : [];
+        });
+        return { d, o: d.order, customer: d.order.lead.customer, lines, valuePaise: (0, shared_1.parcelValue)(lines) };
+      }
+      async own(tx, id, perm = DISPATCH) {
+        const s = Id.safeParse(id).success ? await tx.shipment.findFirst({ where: { id, dispatch: { order: { lead: await (0, scope_1.scopeFilter)(tx, perm) } } } }) : null;
+        if (!s)
+          throw new exceptions_12.NotFoundException({ code: "SHIPMENT_NOT_FOUND", message: "Courier booking not found" });
+        return s;
+      }
+      async account(tx) {
+        const a = await (0, shipment_core_1.courierAccount)(tx);
+        if (!a)
+          throw new exceptions_12.BadRequestException({ code: "COURIER_OFF", message: "Connect your Shiprocket account under Integrations first" });
+        return a;
+      }
+      /** What the courier refuses is told in its own words. */
+      async ask(job) {
+        try {
+          return await job();
+        } catch (e) {
+          if (e instanceof shiprocket_1.CourierError)
+            throw new exceptions_12.BadRequestException({ code: "COURIER_REFUSED", message: e.message });
+          throw e;
+        }
+      }
+      /** One person at a time works on a booking. */
+      async claim(tx, id) {
+        const now = /* @__PURE__ */ new Date();
+        if (!(await tx.shipment.updateMany({ where: { id, OR: [{ busyUntil: null }, { busyUntil: { lt: now } }] }, data: { busyUntil: new Date(now.getTime() + BUSY_MS) } })).count)
+          throw new exceptions_12.ConflictException({ code: "BUSY", message: "Somebody is working on this booking right now. Try again in two minutes." });
+      }
+      save(id, data) {
+        return this.db.tenant((tx) => tx.shipment.update({ where: { id }, data }));
+      }
+      list(q) {
+        const f = (0, errors_12.parse)(ListQ, q), workspaceId = (0, context_1.auth)().workspaceId;
+        return this.db.tenant(async (tx) => {
+          const mine = { ...workspaceId ? { workspaceId } : {}, dispatch: { order: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) } } };
+          const views = { open: { status: { in: ["new", "booked", "moving", "out", "failed", "returning"] } }, problem: { status: { in: shared_1.SHIPMENT_PROBLEMS } }, delivered: { status: "delivered" }, all: {} };
+          const has = { contains: f.q, mode: "insensitive" };
+          const rows = await tx.shipment.findMany({ where: { AND: [mine, views[f.view], f.q ? { OR: [{ awb: has }, { courier: has }, { dispatch: { number: has } }, { dispatch: { order: { number: has } } }, { dispatch: { order: { lead: { customer: { name: has } } } } }] } : {}] }, orderBy: { createdAt: "desc" }, take: 200, include: { dispatch: { select: { number: true, status: true, order: { select: { id: true, number: true, lead: { select: { customer: { select: { name: true } } } } } } } } } });
+          const [cod, spent] = await Promise.all([
+            tx.shipment.aggregate({ where: { AND: [mine, { isCod: true, status: { in: ["booked", "moving", "out", "failed"] } }] }, _sum: { valuePaise: true } }),
+            tx.shipment.aggregate({ where: { AND: [mine, { awb: { not: null }, status: { not: "cancelled" }, createdAt: { gte: new Date(Date.now() - 30 * 864e5) } }] }, _sum: { ratePaise: true }, _count: true })
+          ]);
+          return {
+            connected: !!await (0, shipment_core_1.courierAccount)(tx),
+            problems: await tx.shipment.count({ where: { AND: [mine, views.problem] } }),
+            codPaise: cod._sum.valuePaise ?? 0,
+            spentPaise: spent._sum.ratePaise ?? 0,
+            booked: spent._count,
+            rows: rows.map((s) => ({ ...this.view(s), dispatch: s.dispatch.number, dispatchStatus: s.dispatch.status, order: { id: s.dispatch.order.id, number: s.dispatch.order.number }, customer: s.dispatch.order.lead.customer.name }))
+          };
+        });
+      }
+      view(s) {
+        const to = s.to;
+        return { id: s.id, dispatchId: s.dispatchId, status: s.status, statusText: s.statusText, awb: s.awb, courier: s.courier, ratePaise: s.ratePaise, valuePaise: s.valuePaise, isCod: s.isCod, pickupAsked: s.pickupAsked, expectedOn: s.expectedOn, city: to.city ?? null, steps: s.steps, error: s.error, createdAt: s.createdAt, checkedAt: s.checkedAt, deliveredAt: s.deliveredAt, link: s.awb ? (0, shipment_core_1.trackingPage)(s.awb) : null };
+      }
+      /** The bookings of one order, newest first. */
+      forOrder(orderId) {
+        return this.db.tenant(async (tx) => (Id.safeParse(orderId).success ? await tx.shipment.findMany({ where: { dispatch: { orderId, order: { lead: await (0, scope_1.scopeFilter)(tx, VIEW) } } }, orderBy: { createdAt: "desc" }, take: 100 }) : []).map((s) => this.view(s)));
+      }
+      /** What the form starts with: the customer's address, the last box used and the pickup addresses at Shiprocket. */
+      async start(dispatchId) {
+        const { account, ...form } = await this.db.tenant(async (tx) => {
+          const { d, o, customer: c, valuePaise } = await this.dispatch(tx, (0, errors_12.parse)(Id, dispatchId));
+          const last = await tx.shipment.findFirst({ where: { workspaceId: o.workspaceId }, orderBy: { createdAt: "desc" }, select: { box: true, pickup: true } }), open = await tx.shipment.findFirst({ where: { dispatchId: d.id, status: "new" } });
+          const address = o.shipTo ?? c.billingAddress ?? "";
+          const to = open ? open.to : { name: c.name, phone: (0, shared_1.courierPhone)(c.mobile) ?? "", email: c.email, address: address.replace(/\s+/g, " ").slice(0, 180), city: c.city ?? "", state: shared_1.GST_STATES[c.stateCode ?? ""] ?? "", pincode: (0, shared_1.pinIn)(address) };
+          return { account: await (0, shipment_core_1.courierAccount)(tx), number: d.number, valuePaise, foreign: o.currency !== shared_1.BASE_CURRENCY, to, cod: open?.isCod ?? false, box: (open ?? last)?.box ?? null, pickup: (open ?? last)?.pickup ?? null };
+        });
+        const base = { ...form, states: Object.values(shared_1.GST_STATES), connected: !!account, pickups: [], problem: null };
+        if (!account)
+          return base;
+        try {
+          return { ...base, pickups: await account.pickups() };
+        } catch (e) {
+          if (e instanceof shiprocket_1.CourierError)
+            return { ...base, problem: e.message };
+          throw e;
+        }
+      }
+      async prices(body) {
+        const p = (0, errors_12.parse)(Prices, body);
+        const { account, valuePaise } = await this.db.tenant(async (tx) => ({ valuePaise: (await this.dispatch(tx, p.dispatchId)).valuePaise, account: await this.account(tx) }));
+        return this.ask(() => account.rates({ from: p.fromPincode, to: p.pincode, box: p.box, cod: p.cod, valuePaise }));
+      }
+      async book(body) {
+        const p = (0, errors_12.parse)(Book, body);
+        if (p.tell && !p.to.email)
+          throw new exceptions_12.BadRequestException({ code: "EMAIL_REQUIRED", message: "Write the customer's email, or do not send the tracking link" });
+        const job = await this.db.tenant(async (tx) => {
+          const { d, o, lines, valuePaise } = await this.dispatch(tx, p.dispatchId), account = await this.account(tx);
+          if (d.status !== "shipped")
+            throw new exceptions_12.BadRequestException({ code: "NOT_SHIPPED", message: "This dispatch has already ended" });
+          if (o.currency !== shared_1.BASE_CURRENCY)
+            throw new exceptions_12.BadRequestException({ code: "INR_ONLY", message: "Only orders in rupees can be booked, for delivery inside India" });
+          if (!lines.length || valuePaise < 100)
+            throw new exceptions_12.BadRequestException({ code: "NO_VALUE", message: "The goods need a value of at least \u20B91" });
+          const live = await tx.shipment.findFirst({ where: { dispatchId: d.id, status: { not: "cancelled" } } });
+          if (live && live.status !== "new")
+            throw new exceptions_12.ConflictException({ code: "ALREADY_BOOKED", message: "A courier is already booked for this dispatch" });
+          const data = { reference: `${d.number}-${(0, crypto_12.randomBytes)(3).toString("hex").toUpperCase()}`, to: p.to, box: p.box, valuePaise, isCod: p.cod, pickup: p.pickup, ratePaise: p.ratePaise, error: null };
+          if (live) {
+            await this.claim(tx, live.id);
+            await tx.shipment.update({ where: { id: live.id }, data });
+          }
+          const s = live ?? await tx.shipment.create({ data: { ...data, tenantId: (0, context_1.tenantId)(), workspaceId: o.workspaceId, dispatchId: d.id, createdById: (0, context_1.auth)().userId, busyUntil: new Date(Date.now() + BUSY_MS) } });
+          return { id: s.id, old: live?.providerOrder ?? null, reference: data.reference, account, lines, valuePaise, d, o };
+        }).catch((e) => {
+          if (e.code === "P2002")
+            throw new exceptions_12.ConflictException({ code: "BUSY", message: "Somebody is booking this dispatch right now" });
+          throw e;
+        });
+        try {
+          if (job.old) {
+            await job.account.cancel(job.old);
+            await this.save(job.id, { providerOrder: null, providerId: null });
+          }
+          const made = await job.account.createOrder({ reference: job.reference, pickup: p.pickup, to: p.to, box: p.box, cod: p.cod, valuePaise: job.valuePaise, lines: job.lines.map((l) => ({ name: l.name, sku: l.sku, qty: l.qty, gstRate: l.gstRate, unitPaise: Math.round(l.pricePaise * (1 + l.gstRate / 100)) })) });
+          await this.save(job.id, { providerOrder: made.orderId, providerId: made.shipmentId });
+          const got = await job.account.assign(made.shipmentId, p.courierId);
+          await this.db.tenant(async (tx) => {
+            await tx.shipment.update({ where: { id: job.id }, data: { ...got, status: "booked", nextCheckAt: new Date(Date.now() + (0, shared_1.trackAgainHours)("booked") * 36e5) } });
+            await tx.dispatch.update({ where: { id: job.d.id }, data: { carrier: got.courier, trackingNo: got.awb, trackingUrl: (0, shipment_core_1.trackingPage)(got.awb) } });
+            await this.db.audit(tx, { workspaceId: job.o.workspaceId, entity: "shipment", entityId: job.id, action: "courier.booked", newValue: { dispatch: job.d.number, courier: got.courier, awb: got.awb, cod: p.cod, valuePaise: job.valuePaise } });
+          });
+          let problem = null;
+          try {
+            await job.account.askPickup(made.shipmentId);
+            await this.save(job.id, { pickupAsked: true, busyUntil: null });
+          } catch (e) {
+            if (!(e instanceof shiprocket_1.CourierError))
+              throw e;
+            problem = e.message;
+            await this.save(job.id, { error: e.message, busyUntil: null });
+          }
+          if (p.tell)
+            await this.mailer.send(p.to.email, `Your parcel is on its way: ${job.o.number}`, [`Hello ${p.to.name},`, "", `Your order ${job.o.number} goes with ${got.courier}. Tracking number: ${got.awb}`, `Follow it here: ${(0, shipment_core_1.trackingPage)(got.awb)}`, ...p.cod ? ["", `Please keep \u20B9${(job.valuePaise / 100).toLocaleString("en-IN")} ready. You pay when it arrives.`] : []].join("\n")).catch(() => void 0);
+          return { id: job.id, ...got, problem };
+        } catch (e) {
+          await this.save(job.id, { busyUntil: null, ...e instanceof shiprocket_1.CourierError ? { error: e.message } : {} }).catch(() => void 0);
+          if (e instanceof shiprocket_1.CourierError)
+            throw new exceptions_12.BadRequestException({ code: "COURIER_REFUSED", message: e.message });
+          throw e;
+        }
+      }
+      async pickup(id) {
+        const { s, account } = await this.db.tenant(async (tx) => ({ s: await this.own(tx, id), account: await this.account(tx) }));
+        if (s.status !== "booked")
+          throw new exceptions_12.BadRequestException({ code: "NOT_WAITING", message: "This parcel is not waiting for a pickup" });
+        await this.ask(() => account.askPickup(s.providerId));
+        await this.save(s.id, { pickupAsked: true, error: null });
+        return { ok: true };
+      }
+      async label(id) {
+        const { s, account } = await this.db.tenant(async (tx) => ({ s: await this.own(tx, id), account: await this.account(tx) }));
+        if (!s.awb || s.status === "cancelled")
+          throw new exceptions_12.BadRequestException({ code: "NOT_BOOKED", message: "There is no label yet" });
+        const url = (0, shared_1.safeTrackingUrl)(await this.ask(() => account.label(s.providerId)));
+        if (!url)
+          throw new exceptions_12.BadRequestException({ code: "COURIER_REFUSED", message: "Shiprocket gave no label" });
+        return { url };
+      }
+      async refresh(id) {
+        const { s, account } = await this.db.tenant(async (tx) => ({ s: await this.own(tx, id, VIEW), account: await this.account(tx) }));
+        if (!s.awb)
+          throw new exceptions_12.BadRequestException({ code: "NOT_BOOKED", message: "This booking is not finished" });
+        const t = await this.ask(() => account.track(s.awb));
+        return this.view(await this.db.tenant((tx) => (0, shipment_core_1.applyTracking)(this.db, tx, s.id, t)));
+      }
+      /** Before the courier has the parcel. Shiprocket pays the charge back into the wallet. */
+      async cancel(id) {
+        const { s, account } = await this.db.tenant(async (tx) => {
+          const s2 = await this.own(tx, id), account2 = await this.account(tx);
+          if (s2.status !== "new" && s2.status !== "booked")
+            throw new exceptions_12.BadRequestException({ code: "TOO_LATE", message: "The courier already has this parcel. Ask Shiprocket to send it back." });
+          await this.claim(tx, s2.id);
+          return { s: s2, account: account2 };
+        });
+        try {
+          if (s.providerOrder)
+            await account.cancel(s.providerOrder);
+        } catch (e) {
+          await this.save(s.id, { busyUntil: null });
+          if (e instanceof shiprocket_1.CourierError)
+            throw new exceptions_12.BadRequestException({ code: "COURIER_REFUSED", message: e.message });
+          throw e;
+        }
+        return this.db.tenant(async (tx) => {
+          await tx.shipment.update({ where: { id: s.id }, data: { status: "cancelled", busyUntil: null, nextCheckAt: null } });
+          if (s.awb)
+            await (0, shipment_core_1.freeDispatch)(tx, s);
+          await this.db.audit(tx, { workspaceId: s.workspaceId, entity: "shipment", entityId: s.id, action: "courier.cancelled", newValue: { awb: s.awb } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.ShipmentsController = ShipmentsController;
+    exports2.ShipmentsRoutes = (0, router_12.controller)({ prefix: "api/v1/shipments", feature: "svc.courier", create: (get) => new ShipmentsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("order/:id", { perm: VIEW }, (req) => c.forOrder((0, router_12.param)(req, "id")));
+      r.get("start/:id", { perm: DISPATCH }, (req) => c.start((0, router_12.param)(req, "id")));
+      r.post("prices", { perm: DISPATCH, status: 200 }, (req) => c.prices(req.body));
+      r.post("", { perm: DISPATCH }, (req) => c.book(req.body));
+      r.post(":id/pickup", { perm: DISPATCH, status: 200 }, (req) => c.pickup((0, router_12.param)(req, "id")));
+      r.get(":id/label", { perm: DISPATCH }, (req) => c.label((0, router_12.param)(req, "id")));
+      r.post(":id/refresh", { perm: VIEW, status: 200 }, (req) => c.refresh((0, router_12.param)(req, "id")));
+      r.post(":id/cancel", { perm: DISPATCH, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id")));
     });
   }
 });
@@ -190416,385 +191378,6 @@ var require_inventory_controller = __commonJS({
       r.post("adjust", { perm: MANAGE }, (req) => c.adjust(req.body));
       r.post("transfer", { perm: MANAGE }, (req) => c.transfer(req.body));
       r.get("moves", { perm: VIEW }, (req) => c.moves((0, router_12.query)(req)));
-    });
-  }
-});
-
-// apps/api/dist/modules/orders/orders.controller.js
-var require_orders_controller = __commonJS({
-  "apps/api/dist/modules/orders/orders.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.OrdersRoutes = exports2.OrdersController = void 0;
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var scope_1 = require_scope();
-    var lead_ops_1 = require_lead_ops();
-    var notify_1 = require_notify();
-    var invoices_controller_1 = require_invoices_controller();
-    var lots_1 = require_lots2();
-    var stock_1 = require_stock();
-    var router_12 = require_router2();
-    var VIEW = "crm.order.view";
-    var MANAGE = "crm.order.manage";
-    var DISPATCH = "crm.order.dispatch";
-    var id = zod_1.z.string().uuid();
-    var Head = zod_1.z.object({ locationId: id.nullable().optional(), shipTo: zod_1.z.string().trim().max(500).nullable().optional(), expectedAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional() }).strict();
-    var Lines = zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100);
-    var NewOrder = Head.extend({ leadId: id, items: Lines }).strict();
-    var EditOrder = Head.extend({ items: Lines.optional() }).strict();
-    var FromQuote = Head.pick({ locationId: true, shipTo: true, expectedAt: true }).strict();
-    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
-    var NewDispatch = zod_1.z.object({
-      items: zod_1.z.array(zod_1.z.object({ itemId: id, qty: zod_1.z.number().int().min(0).max(1e5), lots: lots_1.LotsOut }).strict()).min(1).max(100),
-      carrier: zod_1.z.string().trim().max(80).nullable().optional(),
-      trackingNo: zod_1.z.string().trim().max(80).regex(/^[A-Za-z0-9 _./-]*$/, "Letters, digits and - / . only").nullable().optional(),
-      trackingUrl: zod_1.z.string().trim().max(500).nullable().optional(),
-      note: zod_1.z.string().trim().max(1e3).nullable().optional()
-    }).strict();
-    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["all", "open", "draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() }).strict();
-    var OPEN = ["confirmed", "partially_dispatched", "dispatched"];
-    var OrdersController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      async find(tx, orderId, perm) {
-        if (!id.safeParse(orderId).success)
-          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-        const o = await tx.salesOrder.findFirst({ where: { id: orderId, lead: await (0, scope_1.scopeFilter)(tx, perm) }, include: { items: { orderBy: { position: "asc" } }, dispatches: { orderBy: { createdAt: "asc" } } } });
-        if (!o)
-          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-        return o;
-      }
-      /** Numbers run per organization and year without gaps, under a lock (SO-2026-0001, DN-2026-0001). */
-      async nextNumber(tx, kind) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${(0, context_1.tenantId)()}`}))`;
-        const prefix = `${kind}-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
-        const n = kind === "SO" ? await tx.salesOrder.count({ where: { number: { startsWith: prefix } } }) : await tx.dispatch.count({ where: { number: { startsWith: prefix } } });
-        return `${prefix}${String(n + 1).padStart(4, "0")}`;
-      }
-      async location(tx, workspaceId, locationId) {
-        if (!locationId)
-          return (await tx.stockLocation.findFirst({ where: { workspaceId, isArchived: false }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] }))?.id ?? null;
-        const l = await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId, isArchived: false } });
-        if (!l)
-          throw new exceptions_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
-        return l.id;
-      }
-      /** Products of the lead's business line, priced from the product (offer price, else MRP). */
-      async productLines(tx, workspaceId, lines) {
-        const products = await tx.package.findMany({ where: { id: { in: lines.map((l) => l.packageId) }, workspaceId, isArchived: false } });
-        return lines.map((l, position) => {
-          const p = products.find((x) => x.id === l.packageId);
-          if (!p)
-            throw new exceptions_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
-          return { tenantId: (0, context_1.tenantId)(), packageId: p.id, name: p.name, qty: l.qty, pricePaise: p.offerPaise ?? p.mrpPaise, gstRate: Number(p.gstRate), position };
-        });
-      }
-      totals(items) {
-        const subtotalPaise = items.reduce((n, i) => n + i.qty * i.pricePaise, 0);
-        const taxPaise = items.reduce((n, i) => n + Math.round(i.qty * i.pricePaise * i.gstRate / 100), 0);
-        return { subtotalPaise, taxPaise, totalPaise: subtotalPaise + taxPaise };
-      }
-      view(o) {
-        const a = (0, context_1.auth)().permissions;
-        return {
-          ...o,
-          dispatches: o.dispatches.map((d) => ({ ...d, trackingUrl: (0, shared_1.safeTrackingUrl)(d.trackingUrl) })),
-          can: { manage: !!a[MANAGE], dispatch: !!a[DISPATCH], invoice: !!a["finance.invoice.manage"] }
-        };
-      }
-      list(query) {
-        const q = (0, errors_12.parse)(ListQ, query);
-        return this.db.tenant(async (tx) => {
-          const where = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
-          if (q.status === "open")
-            where.status = { in: OPEN };
-          else if (q.status !== "all")
-            where.status = q.status;
-          if (q.q)
-            where.OR = [{ number: { contains: q.q.toUpperCase() } }, { lead: { customer: { name: { contains: q.q, mode: "insensitive" } } } }];
-          const rows = await tx.salesOrder.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: { lead: { select: { customer: { select: { name: true } } } }, items: { select: { qty: true, dispatchedQty: true } } } });
-          return rows.map(({ lead, items, ...o }) => ({ ...o, customer: lead.customer.name, units: items.reduce((n, i) => n + i.qty, 0), sent: items.reduce((n, i) => n + i.dispatchedQty, 0) }));
-        });
-      }
-      forLead(leadId) {
-        if (!id.safeParse(leadId).success)
-          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-        return this.db.tenant(async (tx) => tx.salesOrder.findMany({ where: { leadId, lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, currency: true, createdAt: true, quoteId: true } }));
-      }
-      one(orderId) {
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, VIEW);
-          const [lead, location, invoice, quote] = await Promise.all([
-            tx.lead.findUnique({ where: { id: o.leadId }, select: { id: true, customer: { select: { name: true, code: true } } } }),
-            o.locationId ? tx.stockLocation.findUnique({ where: { id: o.locationId }, select: { id: true, name: true } }) : null,
-            o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
-            o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null
-          ]);
-          return { ...this.view(o), customer: lead?.customer, location, invoice, quote, lots: await (0, lots_1.lotsSent)(tx, o.id) };
-        });
-      }
-      /** The batches and serial numbers one can choose from when sending this order. */
-      lots(orderId) {
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, DISPATCH), open = o.items.filter((i) => i.packageId && i.trackStock && i.dispatchedQty < i.qty);
-          const products = o.locationId && open.length ? await tx.package.findMany({ where: { id: { in: open.map((i) => i.packageId) }, lotKind: { not: "none" } }, select: { id: true, lotKind: true } }) : [];
-          const out = [];
-          for (const p of products) {
-            const lots = await (0, lots_1.lotsAt)(tx, p.id, o.locationId), level = await tx.stockLevel.findFirst({ where: { packageId: p.id, locationId: o.locationId }, select: { onHand: true } });
-            out.push({ packageId: p.id, lotKind: p.lotKind, loose: (level?.onHand ?? 0) - lots.reduce((n, l) => n + l.qty, 0), lots: lots.filter((l) => !l.expiresOn || l.expiresOn >= (0, lots_1.today)()).sort((a, b) => (a.expiresOn ?? "9").localeCompare(b.expiresOn ?? "9") || a.code.localeCompare(b.code)) });
-          }
-          return out;
-        });
-      }
-      create(body) {
-        const input = (0, errors_12.parse)(NewOrder, body);
-        return this.db.tenant(async (tx) => {
-          const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } });
-          if (!lead)
-            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-          const items = await this.productLines(tx, lead.workspaceId, input.items);
-          const o = await tx.salesOrder.create({
-            data: { tenantId: (0, context_1.tenantId)(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, "SO"), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: (0, context_1.auth)().userId, ...this.totals(items), items: { create: items } }
-          });
-          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, totalPaise: o.totalPaise } });
-          return o;
-        });
-      }
-      fromQuote(quoteId, body) {
-        const input = (0, errors_12.parse)(FromQuote, body ?? {});
-        if (!id.safeParse(quoteId).success)
-          throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
-        return this.db.tenant(async (tx) => {
-          const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: "asc" } } } });
-          const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } }) : null;
-          if (!q || !lead)
-            throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
-          if (!["approved", "sent", "accepted"].includes(q.status))
-            throw new exceptions_12.BadRequestException({ code: "QUOTE_NOT_READY", message: "Only an approved, sent or accepted quote can become an order" });
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOQ:${quoteId}`}))`;
-          const existing = await tx.salesOrder.findFirst({ where: { quoteId, status: { not: "cancelled" } }, select: { id: true, number: true } });
-          if (existing)
-            throw new exceptions_12.ConflictException({ code: "ALREADY_ORDERED", message: `This quote already has order ${existing.number}`, details: { id: existing.id } });
-          const tracked = new Map((await tx.package.findMany({ where: { id: { in: q.items.map((i) => i.packageId).filter(Boolean) }, workspaceId: lead.workspaceId }, select: { id: true } })).map((p) => [p.id, true]));
-          const items = q.items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), packageId: i.packageId && tracked.has(i.packageId) ? i.packageId : null, name: i.name, qty: i.qty, pricePaise: i.pricePaise, gstRate: i.gstRate, position }));
-          const t = this.totals(items);
-          const o = await tx.salesOrder.create({
-            data: {
-              tenantId: (0, context_1.tenantId)(),
-              workspaceId: lead.workspaceId,
-              number: await this.nextNumber(tx, "SO"),
-              leadId: lead.id,
-              customerId: lead.customerId,
-              quoteId: q.id,
-              currency: q.currency,
-              locationId: await this.location(tx, lead.workspaceId, input.locationId),
-              shipTo: input.shipTo ?? null,
-              expectedAt: input.expectedAt ?? null,
-              notes: q.notes,
-              createdById: (0, context_1.auth)().userId,
-              subtotalPaise: q.subtotalPaise - q.discountPaise,
-              taxPaise: q.taxPaise,
-              totalPaise: q.totalPaise || t.totalPaise,
-              items: { create: items }
-            }
-          });
-          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "remark", remark: `Sales order ${o.number} made from quote ${q.number}` }) });
-          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, quote: q.number, totalPaise: o.totalPaise } });
-          return o;
-        });
-      }
-      update(orderId, body) {
-        const input = (0, errors_12.parse)(EditOrder, body);
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          if (o.status !== "draft")
-            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "Only a draft order can be changed" });
-          if (input.items && o.quoteId)
-            throw new exceptions_12.BadRequestException({ code: "FROM_QUOTE", message: "Items of an order made from a quote follow the quote. Change the quote instead." });
-          const data = {};
-          if (input.locationId !== void 0)
-            data.locationId = await this.location(tx, o.workspaceId, input.locationId);
-          if (input.shipTo !== void 0)
-            data.shipTo = input.shipTo;
-          if (input.expectedAt !== void 0)
-            data.expectedAt = input.expectedAt;
-          if (input.notes !== void 0)
-            data.notes = input.notes;
-          if (input.items) {
-            const items = await this.productLines(tx, o.workspaceId, input.items);
-            await tx.salesOrderItem.deleteMany({ where: { orderId: o.id } });
-            Object.assign(data, this.totals(items), { items: { create: items } });
-          }
-          await tx.salesOrder.update({ where: { id: o.id }, data });
-          return this.view(await this.find(tx, o.id, MANAGE));
-        });
-      }
-      /** Reserves stock for every product that is counted, at the order's location. All or nothing. */
-      confirm(orderId) {
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: "draft" }, data: { status: "confirmed", confirmedAt: /* @__PURE__ */ new Date() } });
-          if (!claimed.count)
-            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "This order is already confirmed or cancelled" });
-          const products = new Map((await tx.package.findMany({ where: { id: { in: o.items.map((i) => i.packageId).filter(Boolean) } }, select: { id: true, trackStock: true } })).map((p) => [p.id, p.trackStock]));
-          const tracked = o.items.filter((i) => i.packageId && products.get(i.packageId));
-          if (tracked.length && !o.locationId)
-            throw new exceptions_12.BadRequestException({ code: "LOCATION_REQUIRED", message: "Choose the stock location this order is sent from" });
-          for (const i of tracked) {
-            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "reserve", reserved: i.qty, orderId: o.id, note: o.number });
-            await tx.salesOrderItem.update({ where: { id: i.id }, data: { trackStock: true, reservedQty: i.qty } });
-          }
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.confirmed", newValue: { number: o.number, reservedLines: tracked.length } });
-          return this.view(await this.find(tx, o.id, MANAGE));
-        });
-      }
-      /** Releases what is still held. Not possible once something is on its way or delivered (return it first). */
-      cancel(orderId, body) {
-        const { reason } = (0, errors_12.parse)(Reason, body);
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          if (o.dispatches.some((d) => d.status !== "returned"))
-            throw new exceptions_12.BadRequestException({ code: "HAS_DISPATCHES", message: "Part of this order has been sent. Mark those dispatches returned first." });
-          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: { in: ["draft", "confirmed"] } }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelReason: reason } });
-          if (!claimed.count)
-            throw new exceptions_12.BadRequestException({ code: "CANNOT_CANCEL", message: "This order cannot be cancelled now" });
-          for (const i of o.items.filter((x) => x.trackStock && x.reservedQty > 0 && x.packageId && o.locationId)) {
-            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "release", reserved: -i.reservedQty, orderId: o.id, note: `${o.number} cancelled` });
-            await tx.salesOrderItem.update({ where: { id: i.id }, data: { reservedQty: 0 } });
-          }
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.cancelled", newValue: { number: o.number, reason } });
-          return { ok: true };
-        });
-      }
-      dispatch(orderId, body) {
-        const input = (0, errors_12.parse)(NewDispatch, body);
-        const trackingUrl = input.trackingUrl ? (0, shared_1.safeTrackingUrl)(input.trackingUrl) : null;
-        if (input.trackingUrl && !trackingUrl)
-          throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The tracking link must be an https address" });
-        return this.db.tenant(async (tx) => {
-          const o0 = await this.find(tx, orderId, DISPATCH);
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`DISPATCH:${o0.id}`}))`;
-          const o = await this.find(tx, orderId, DISPATCH);
-          if (!["confirmed", "partially_dispatched"].includes(o.status))
-            throw new exceptions_12.BadRequestException({ code: "NOT_DISPATCHABLE", message: o.status === "draft" ? "Confirm the order first" : "Nothing is left to send on this order" });
-          const take = input.items.filter((t) => t.qty > 0);
-          const problems = (0, shared_1.dispatchProblems)(o.items, take);
-          if (problems.length)
-            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: problems.join(". ") });
-          const d = await tx.dispatch.create({ data: { tenantId: (0, context_1.tenantId)(), orderId: o.id, number: await this.nextNumber(tx, "DN"), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take.map(({ itemId, qty }) => ({ itemId, qty })), createdById: (0, context_1.auth)().userId } });
-          for (const t of take) {
-            const line = o.items.find((i) => i.id === t.itemId);
-            if (line.trackStock && line.packageId && o.locationId) {
-              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "dispatch", onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number, lots: t.lots });
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
-            } else
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
-          }
-          await this.restatus(tx, o.id);
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.dispatched", newValue: { order: o.number, dispatch: d.number, units: take.reduce((n, t) => n + t.qty, 0) } });
-          const lead = await tx.lead.findUnique({ where: { id: o.leadId } });
-          if (lead?.ownerId)
-            await (0, notify_1.notify)(tx, [lead.ownerId], { type: "order", title: `${o.number} dispatched (${d.number})`, body: input.carrier ? `Sent with ${input.carrier}${input.trackingNo ? `, ${input.trackingNo}` : ""}.` : null, link: `/app/orders/${o.id}` });
-          return d;
-        });
-      }
-      delivered(dispatchId) {
-        return this.db.tenant(async (tx) => {
-          const d = await this.dispatchOf(tx, dispatchId);
-          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt: /* @__PURE__ */ new Date() } });
-          if (!done.count)
-            throw new exceptions_12.BadRequestException({ code: "NOT_SHIPPED", message: "Only a dispatch on its way can be marked delivered" });
-          await this.restatus(tx, d.orderId);
-          await this.db.audit(tx, { entity: "dispatch", entityId: d.id, action: "order.delivered", newValue: { dispatch: d.number } });
-          return { ok: true };
-        });
-      }
-      /** Goods came back: they are counted in stock again and held for the order (cancel the order to free them). */
-      returned(dispatchId, body) {
-        const { reason } = (0, errors_12.parse)(Reason, body);
-        return this.db.tenant(async (tx) => {
-          const d = await this.dispatchOf(tx, dispatchId);
-          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: { in: ["shipped", "delivered"] } }, data: { status: "returned", returnedAt: /* @__PURE__ */ new Date(), note: [d.note, `Returned: ${reason}`].filter(Boolean).join("\n").slice(0, 1500) } });
-          if (!done.count)
-            throw new exceptions_12.BadRequestException({ code: "ALREADY_RETURNED", message: "This dispatch was already returned" });
-          const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: d.orderId }, include: { items: true } });
-          for (const t of d.items) {
-            const line = o.items.find((i) => i.id === t.itemId);
-            if (!line)
-              continue;
-            if (line.trackStock && line.packageId && o.locationId) {
-              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "return", onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}`, back: true });
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
-            } else
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
-          }
-          await this.restatus(tx, o.id);
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.returned", newValue: { dispatch: d.number, reason } });
-          return { ok: true };
-        });
-      }
-      /** A draft GST invoice for the whole order (needs the invoice permission too). One live invoice per order and quote. */
-      invoice(orderId) {
-        if (!(0, context_1.auth)().permissions["finance.invoice.manage"])
-          throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          const lead = await tx.lead.findFirst({ where: { AND: [{ id: o.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
-          if (!lead)
-            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-          if (o.status === "draft" || o.status === "cancelled")
-            throw new exceptions_12.BadRequestException({ code: "NOT_CONFIRMED", message: "Confirm the order first" });
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOINV:${o.id}`}))`;
-          const current = o.invoiceId ? await tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, status: true } }) : null;
-          if (current && current.status !== "cancelled")
-            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "This order already has an invoice", details: { id: current.id } });
-          const byQuote = o.quoteId ? await tx.invoice.findFirst({ where: { quoteId: o.quoteId, status: { not: "cancelled" } }, select: { id: true } }) : null;
-          if (byQuote)
-            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "The quote of this order already has an invoice", details: { id: byQuote.id } });
-          const foreign = o.currency !== shared_1.BASE_CURRENCY;
-          const q = foreign && o.quoteId ? await tx.quote.findUnique({ where: { id: o.quoteId }, select: { fxRate: true } }) : null;
-          const items = o.items.map((i) => ({ description: i.name.slice(0, 300), hsnSac: null, qty: i.qty, unitPaise: foreign ? (0, shared_1.toInrPaise)(i.pricePaise, o.currency, q?.fxRate ?? 1) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
-          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items, notes: `Sales order ${o.number}`, terms: null }, o.quoteId);
-          await tx.salesOrder.update({ where: { id: o.id }, data: { invoiceId: inv.id } });
-          return inv;
-        });
-      }
-      async dispatchOf(tx, dispatchId) {
-        const d = id.safeParse(dispatchId).success ? await tx.dispatch.findUnique({ where: { id: dispatchId } }) : null;
-        if (!d)
-          throw new exceptions_12.NotFoundException({ code: "DISPATCH_NOT_FOUND", message: "Dispatch not found" });
-        await this.find(tx, d.orderId, DISPATCH);
-        return d;
-      }
-      async restatus(tx, orderId) {
-        const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
-        const next = (0, shared_1.orderStatusFrom)(o.status, o.items, o.dispatches);
-        if (next !== o.status)
-          await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === "delivered" ? /* @__PURE__ */ new Date() : null } });
-      }
-    };
-    exports2.OrdersController = OrdersController;
-    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.orders", create: (get) => new OrdersController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
-      r.get("leads/:id/orders", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
-      r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
-      r.get("orders/:id/lots", { perm: DISPATCH }, (req) => c.lots((0, router_12.param)(req, "id")));
-      r.post("orders", { perm: MANAGE }, (req) => c.create(req.body));
-      r.post("orders/from-quote/:quoteId", { perm: MANAGE }, (req) => c.fromQuote((0, router_12.param)(req, "quoteId"), req.body));
-      r.put("orders/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/confirm", { perm: MANAGE, status: 200 }, (req) => c.confirm((0, router_12.param)(req, "id")));
-      r.post("orders/:id/cancel", { perm: MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/dispatches", { perm: DISPATCH }, (req) => c.dispatch((0, router_12.param)(req, "id"), req.body));
-      r.post("dispatches/:id/delivered", { perm: DISPATCH, status: 200 }, (req) => c.delivered((0, router_12.param)(req, "id")));
-      r.post("dispatches/:id/returned", { perm: DISPATCH, status: 200 }, (req) => c.returned((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/invoice", { perm: MANAGE }, (req) => c.invoice((0, router_12.param)(req, "id")));
     });
   }
 });
@@ -193328,6 +193911,8 @@ var require_privacy_controller = __commonJS({
           await tx.customer.update({ where: { id: c.id }, data: { name: `Erased customer ${c.code}`, mobile: null, alternateMobiles: [], email: null, alternateEmails: [], city: null, gstin: null, billingAddress: null, panEncrypted: null, panLast4: null, panHash: null, aadhaarLast4: null, customFields: {}, whatsappOptOut: true, smsOptOut: true, emailOptOut: true, erasedAt: /* @__PURE__ */ new Date(), erasedById: (0, context_1.auth)().userId } });
           await tx.lead.updateMany({ where: { id: { in: leadIds } }, data: { customFields: {} } });
           await tx.leadActivity.updateMany({ where: { leadId: { in: leadIds }, remark: { not: null } }, data: { remark: ERASED } });
+          await tx.salesOrder.updateMany({ where: { leadId: { in: leadIds }, shipTo: { not: null } }, data: { shipTo: ERASED } });
+          await tx.shipment.updateMany({ where: { dispatch: { order: { leadId: { in: leadIds } } } }, data: { to: {}, steps: [] } });
           await tx.followUp.updateMany({ where: { leadId: { in: leadIds }, note: { not: null } }, data: { note: null } });
           await tx.task.updateMany({ where: { leadId: { in: leadIds }, notes: { not: null } }, data: { notes: null } });
           await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null } });
@@ -196229,10 +196814,11 @@ var require_usage_controller = __commonJS({
           p.eInvoice.groupBy({ ...by, where: { status: "registered" } }),
           p.ewayBill.groupBy({ ...by, where: { number: { not: null } } }),
           p.stockLot.groupBy(by),
+          p.shipment.groupBy({ ...by, where: { awb: { not: null } } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null;
         return {
@@ -196251,7 +196837,7 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -201963,6 +202549,7 @@ var require_routes = __commonJS({
     var oauth_controller_2 = require_oauth_controller2();
     var messaging_controller_1 = require_messaging_controller();
     var notifications_settings_controller_1 = require_notifications_settings_controller();
+    var shipments_controller_1 = require_shipments_controller();
     var lots_controller_1 = require_lots_controller();
     var inventory_controller_1 = require_inventory_controller();
     var orders_controller_1 = require_orders_controller();
@@ -202150,6 +202737,7 @@ var require_routes = __commonJS({
       orders_controller_1.OrdersRoutes,
       inventory_controller_1.InventoryRoutes,
       lots_controller_1.LotsRoutes,
+      shipments_controller_1.ShipmentsRoutes,
       projects_controller_1.ProjectsRoutes,
       payroll_controller_1.PayrollRoutes,
       payroll_controller_1.MyPayslipsRoutes,
@@ -202249,6 +202837,49 @@ var require_lot_reminders = __commonJS({
       }
     };
     exports2.LotReminders = LotReminders;
+  }
+});
+
+// apps/api/dist/modules/orders/shipment-tracker.js
+var require_shipment_tracker = __commonJS({
+  "apps/api/dist/modules/orders/shipment-tracker.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ShipmentTracker = void 0;
+    var auth_for_1 = require_auth_for();
+    var shipment_core_1 = require_shipment_core();
+    var shiprocket_1 = require_shiprocket();
+    var AT_ONCE = 20;
+    var HOUR = 36e5;
+    var ShipmentTracker = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run(force) {
+        const now = /* @__PURE__ */ new Date();
+        const job = await this.db.tenant(async (tx) => {
+          const due = await tx.shipment.findMany({ where: { nextCheckAt: force ? { not: null } : { lte: now }, awb: { not: null } }, orderBy: { nextCheckAt: "asc" }, take: AT_ONCE, select: { id: true, awb: true } });
+          if (!due.length)
+            return null;
+          const account = (await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.courier") ? await (0, shipment_core_1.courierAccount)(tx) : null;
+          await tx.shipment.updateMany({ where: { id: { in: due.map((s) => s.id) } }, data: { nextCheckAt: new Date(now.getTime() + (account ? 1 : 6) * HOUR) } });
+          return account && { due, account };
+        });
+        for (const s of job?.due ?? []) {
+          try {
+            const t = await job.account.track(s.awb);
+            await this.db.tenant((tx) => (0, shipment_core_1.applyTracking)(this.db, tx, s.id, t));
+          } catch (e) {
+            if (e instanceof shiprocket_1.CourierError)
+              break;
+            throw e;
+          }
+        }
+        return job?.due.length ?? 0;
+      }
+    };
+    exports2.ShipmentTracker = ShipmentTracker;
   }
 });
 
@@ -203123,6 +203754,7 @@ var require_services2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.registerServices = registerServices;
     var lot_reminders_1 = require_lot_reminders();
+    var shipment_tracker_1 = require_shipment_tracker();
     var tax_doc_reminders_1 = require_tax_doc_reminders();
     var purchase_reminders_1 = require_purchase_reminders();
     var jwt_1 = require_jwt();
@@ -203176,7 +203808,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -203195,6 +203827,7 @@ var require_services2 = __commonJS({
       c.provide(mail_service_1.MailService, (get) => new mail_service_1.MailService(get(db_service_12.DbService)));
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(shipment_tracker_1.ShipmentTracker, (get) => new shipment_tracker_1.ShipmentTracker(get(db_service_12.DbService)));
       c.provide(lot_reminders_1.LotReminders, (get) => new lot_reminders_1.LotReminders(get(db_service_12.DbService)));
       c.provide(tax_doc_reminders_1.TaxDocReminders, (get) => new tax_doc_reminders_1.TaxDocReminders(get(db_service_12.DbService)));
       c.provide(purchase_reminders_1.PurchaseReminders, (get) => new purchase_reminders_1.PurchaseReminders(get(db_service_12.DbService)));

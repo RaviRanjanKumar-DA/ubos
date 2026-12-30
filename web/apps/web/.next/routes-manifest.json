@@ -1448,6 +1448,12 @@
       "namedRegex": "^/app/setup(?:/)?$"
     },
     {
+      "page": "/app/shipments",
+      "regex": "^/app/shipments(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/shipments(?:/)?$"
+    },
+    {
       "page": "/app/support-calls",
       "regex": "^/app/support\\-calls(?:/)?$",
       "routeKeys": {},

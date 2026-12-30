@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/shipments/layout,_N_T_/app/shipments/page,_N_T_/app/shipments"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/19a487c233bffb3826f57b7d81c6abd8493951d5ac8a84c1c03219478949aa59/$/app/shipments",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/shipments/page"
+    },
+    "isFallback": false
+  }
+}
