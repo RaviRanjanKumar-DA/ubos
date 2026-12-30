@@ -15,6 +15,18 @@ UBOS must be reachable on a public https address before Facebook can deliver lea
 
 Only new leads arrive. Earlier leads are not fetched.
 
+## Posting to social media (slice 8.26)
+
+**Facebook and Instagram** use the same Meta app and redirect address as above. Request Advanced Access also for `pages_manage_posts`, `instagram_basic` and `instagram_content_publish`. The Instagram account must be a professional account that is linked to the Facebook page. Until Meta approves, only people with a role in the app can connect.
+
+**LinkedIn**
+
+1. At linkedin.com/developers create an app and add the products **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn**.
+2. Redirect address: `https://<api address>/connect/linkedin/callback`.
+3. Set `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET`.
+4. Company pages need LinkedIn's approval for the **Community Management API**. Only after that set `LINKEDIN_PAGES=true`.
+5. LinkedIn ends each API version after about a year: set `LINKEDIN_VERSION` (like `202611`) to a newer one in time.
+
 ## Gmail
 
 Reuses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from sign-in (`docs/LOGIN_SETUP.md`).

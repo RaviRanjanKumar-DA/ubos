@@ -205,6 +205,7 @@ export const FEATURES = {
   'svc.einvoice': 'E-invoices & e-way bills',
   'svc.lots': 'Batches, serial numbers & expiry dates',
   'svc.courier': 'Courier booking & tracking',
+  'svc.social': 'Social media post calendar',
   'svc.whatsapp_shop': 'WhatsApp shop: catalogue, orders & payment in the chat',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;

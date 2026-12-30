@@ -6761,3 +6761,79 @@ model WhatsAppPayment {
   @@index([tenantId, conversationId])
   @@index([tenantId, nextCheckAt])
 }
+
+// ── Post calendar for Instagram, Facebook and LinkedIn (8.26) ──
+
+model SocialAccount {
+  id             String             @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  network        String // facebook | instagram | linkedin
+  externalId     String // page, Instagram account, or LinkedIn urn
+  name           String
+  tokenEncrypted String?
+  expiresAt      DateTime? // LinkedIn only: about 60 days
+  warnedAt       DateTime?
+  status         String             @default("active") // active | expired | disconnected
+  lastError      String?
+  connectedById  String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  targets        SocialPostTarget[]
+
+  @@unique([tenantId, network, externalId])
+  @@index([tenantId, workspaceId])
+}
+
+model SocialPost {
+  id          String             @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  text        String
+  link        String?
+  photoIds    String[]           @default([])
+  publishAt   DateTime? // empty = a draft
+  createdById String
+  updatedById String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  targets     SocialPostTarget[]
+
+  @@index([tenantId, workspaceId, publishAt])
+}
+
+// One post on one account. Without an account somebody posts it by hand and is reminded at the time.
+model SocialPostTarget {
+  id         String         @id @default(uuid())
+  tenantId   String
+  postId     String
+  post       SocialPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  network    String
+  accountId  String?
+  account    SocialAccount? @relation(fields: [accountId], references: [id])
+  state      String         @default("waiting") // waiting | sending | posted | failed | unsure | todo
+  startedAt  DateTime?
+  externalId String?
+  url        String?
+  error      String?
+  postedAt   DateTime?
+  postedById String? // who marked it as posted by hand
+  createdAt  DateTime       @default(now())
+
+  @@index([tenantId, postId])
+  @@index([tenantId, state])
+}
+
+// Public by nature: Instagram fetches the picture from this address. The id cannot be guessed.
+model SocialPhoto {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  key         String
+  width       Int
+  height      Int
+  bytes       Int
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, workspaceId, createdAt])
+}

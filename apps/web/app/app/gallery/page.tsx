@@ -5,27 +5,11 @@ import { api, API_URL, ApiError, apiUpload } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
 import { PickWorkspace } from '@/components/PickWorkspace';
 import { inr, toPaise } from '@/lib/money';
+import { shrink } from '@/lib/shrink-photo';
 
 interface Item { id: string; name: string; category: string | null; mrpPaise: number; showInGallery: boolean; offerPaise: number | null; brochureUrl: string | null; hasPhoto: boolean; updatedAt: string }
 interface Gallery { slug: string; title: string; intro: string | null; whatsappNumber: string | null; isActive: boolean }
 interface Data { gallery: Gallery | null; url: string | null; photoBase: string | null; workspaceName: string; items: Item[] }
-
-/** Shrinks a chosen picture in the browser, so phone photos upload quickly and stay under the limit. */
-function shrink(file: File): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const s = Math.min(1, 1200 / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      c.toBlob((b) => (b ? resolve(b) : reject(new Error('That picture could not be read'))), 'image/jpeg', 0.82);
-    };
-    img.onerror = () => reject(new Error('Choose a JPG, PNG or WebP photo'));
-    img.src = url;
-  });
-}
 
 export default function GalleryPage() {
   const { me, can, version } = useShell();
