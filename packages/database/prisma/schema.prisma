@@ -737,11 +737,16 @@ model Package {
   reorderLevel    Int? // alert when what can be promised falls to this
   lotKind         String            @default("none") // none | batch | serial: how pieces are told apart (8.23)
   expiryWarnDays  Int? // days before the end to warn; empty = 30
+  barcode         String? // what the scanner reads (8.32); one product per business line
+  hsnSac          String? // printed on bills made at the counter
+  posItems        PosSaleItem[]
   priceItems      PriceListItem[]
   batches         Batch[]
   memberPlans     MembershipPlan[]
   checkoutPages   CheckoutPage[]    @relation("CheckoutProduct")
   checkoutOffers  CheckoutPage[]    @relation("CheckoutOffer")
+
+  @@unique([tenantId, workspaceId, barcode])
 }
 
 // A price list of a business line (e.g. "Standard", "Festive offer"); prices fall back to the product MRP.
@@ -2322,6 +2327,7 @@ model Invoice {
   creditNotes     CreditNote[]
   eInvoices       EInvoice[]
   ewayBills       EwayBill[]
+  posSale         PosSale?
   reminderStage   Int                 @default(0)
   lastReminderAt  DateTime?
 
@@ -7409,4 +7415,146 @@ model CommunityPoint {
 
   @@unique([memberId, kind, ref])
   @@index([tenantId, communityId, day])
+}
+
+// ── Shop counter (8.32) ──
+
+// A till: which paper it prints on, which stock it sells from and what a cashier may do there.
+model PosCounter {
+  id             String     @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  name           String
+  code           String // begins the numbers of bills made without internet: C1/26-27/0001
+  locationId     String? // stock is taken from here; empty = the counter does not touch the stock
+  paper          String     @default("80") // 58 | 80 | a4
+  pricesWithGst  Boolean    @default(false) // the product prices already contain GST
+  upiVpa         String?
+  footer         String?
+  maxDiscountPct Int        @default(10) // more than this needs pos.manage
+  allowCredit    Boolean    @default(false) // a known customer may pay later
+  sellShort      Boolean    @default(false) // sell even when the stock says there is none
+  isArchived     Boolean    @default(false)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  shifts         PosShift[]
+  sales          PosSale[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, workspaceId])
+}
+
+// From opening the drawer to counting it. A counter has one open shift at a time, on one device.
+model PosShift {
+  id            String        @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  counterId     String
+  counter       PosCounter    @relation(fields: [counterId], references: [id])
+  deviceKey     String // sha256 of the key the device keeps; only it may bill without internet
+  status        String        @default("open") // open | closed
+  openedById    String
+  openedAt      DateTime      @default(now())
+  openingPaise  Int           @default(0)
+  closedById    String?
+  closedAt      DateTime?
+  countedPaise  Int?
+  expectedPaise Int? // as it was when the drawer was counted
+  note          String?
+  moves         PosCashMove[]
+  sales         PosSale[]
+  returns       PosReturn[]
+
+  @@index([tenantId, workspaceId, openedAt])
+  @@index([tenantId, counterId, status])
+}
+
+// Cash put into the drawer or taken out of it without a sale.
+model PosCashMove {
+  id          String   @id @default(uuid())
+  tenantId    String
+  shiftId     String
+  shift       PosShift @relation(fields: [shiftId], references: [id])
+  kind        String // in | out
+  amountPaise Int
+  reason      String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, shiftId])
+}
+
+model PosSale {
+  id           String        @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  clientId     String // made by the device, so that a sale sent twice is one sale
+  counterId    String
+  counter      PosCounter    @relation(fields: [counterId], references: [id])
+  shiftId      String
+  shift        PosShift      @relation(fields: [shiftId], references: [id])
+  invoiceId    String        @unique
+  invoice      Invoice       @relation(fields: [invoiceId], references: [id])
+  soldAt       DateTime // by the clock of the device when there was no internet
+  offline      Boolean       @default(false)
+  billOffPaise Int           @default(0)
+  cashPaise    Int           @default(0) // what stayed in the drawer
+  upiPaise     Int           @default(0)
+  cardPaise    Int           @default(0)
+  bankPaise    Int           @default(0)
+  givenPaise   Int           @default(0) // cash handed over; the change is the difference
+  flags        String[]      @default([]) // POS_FLAGS: somebody should look at it
+  flagNote     String?
+  checkedById  String?
+  checkedAt    DateTime?
+  createdById  String
+  createdAt    DateTime      @default(now())
+  items        PosSaleItem[]
+  returns      PosReturn[]
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId, workspaceId, soldAt])
+  @@index([tenantId, shiftId])
+}
+
+model PosSaleItem {
+  id            String   @id @default(uuid())
+  tenantId      String
+  saleId        String
+  sale          PosSale  @relation(fields: [saleId], references: [id])
+  invoiceItemId String
+  packageId     String?
+  package       Package? @relation(fields: [packageId], references: [id])
+  position      Int
+  name          String
+  qty           Int
+  returnedQty   Int      @default(0)
+  unitPaise     Int // for one piece, with GST
+  offPaise      Int      @default(0) // on this line only
+  stockQty      Int      @default(0) // how many pieces were really taken out of the stock
+  serials       String[] @default([])
+
+  @@index([tenantId, saleId])
+  @@index([tenantId, packageId])
+}
+
+// Goods brought back; the money side is a credit note.
+model PosReturn {
+  id           String   @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  saleId       String
+  sale         PosSale  @relation(fields: [saleId], references: [id])
+  shiftId      String
+  shift        PosShift @relation(fields: [shiftId], references: [id])
+  creditNoteId String   @unique
+  totalPaise   Int
+  refundPaise  Int      @default(0)
+  refundMode   String?
+  items        Json // [{ itemId, name, qty, toStock }]
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, saleId])
+  @@index([tenantId, shiftId])
 }

@@ -104,6 +104,7 @@ export const NAV: NavGroup[] = [
   { id: 'finance', title: 'Accounts & Finance', icon: 'finance', feature: 'module.finance', items: [
     ...section('Billing & payments', [
       { href: '/app/invoices', label: 'Invoices', icon: 'receipt', perm: 'finance.invoice.view' },
+      { href: '/app/pos', label: 'Shop counter (POS)', icon: 'receipt', perm: 'pos.sell', feature: 'svc.pos' },
       { href: '/app/tax-docs', label: 'E-invoices & e-way bills', icon: 'receipt', perm: 'taxdoc.manage', feature: 'svc.einvoice' },
       { href: '/app/checkout', label: 'Checkout & coupons', icon: 'tag', perm: 'finance.invoice.view', feature: 'svc.checkout' },
       { href: '/app/collections', label: 'Collections', icon: 'finance', perm: 'finance.invoice.view' },
@@ -117,7 +118,7 @@ export const NAV: NavGroup[] = [
       { href: '/app/purchases', label: 'Purchases & suppliers', icon: 'tag', perm: 'purchase.view', feature: 'svc.purchases' },
       { href: '/app/pnl', label: 'Profit & loss', icon: 'trend', perm: 'finance.pnl.view' },
       { href: '/app/accounting', label: 'Accounting sync', icon: 'refresh', perm: 'finance.accounting' },
-      { href: '/app/gst-returns', label: 'GST returns', icon: 'clipboard', perm: 'gst.view', feature: 'svc.gst' },
+      { href: '/app/gst-returns', label: 'GST returns', icon: 'checklist', perm: 'gst.view', feature: 'svc.gst' },
     ]),
     ...section('Stock', [
       { href: '/app/inventory', label: 'Inventory', icon: 'integrations', perm: 'inventory.view', feature: 'module.inventory' },
@@ -265,7 +266,7 @@ export function modulePages(moduleKey: string, features: Iterable<string>): NavL
 /** Pages that fit some businesses and not others. Everything else always stays in the menu. */
 export const BUSINESS_PAGES = [
   '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/shipments', '/app/incentives', '/app/my-incentives',
-  '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
+  '/app/ivr', '/app/campaigns', '/app/pos', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
   '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
 ];
 /** Pages that can never be put away: without them a person could not find the way back. */

@@ -66,8 +66,9 @@ const nextConfig = {
       // Icons and logos in public/ have fixed names (no hash), so browsers keep them a week and refresh in the background.
       // Built JS/CSS under /_next/static already get a one-year immutable cache from Next.
       { source: '/:file(icon-192.png|icon-512.png|icon-maskable-512.png|logo.svg|email-logo.png)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }] },
+      { source: '/counter-sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
       { source: '/downloads/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600' }] },
-      ...['/app/:path*', '/login', '/oauth/:path*', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
+      ...['/app/:path*', '/counter', '/login', '/oauth/:path*', '/console/:path*', '/print/:path*'].map((source) => ({ source, headers: noFraming })),
       ...['/', '/pricing', '/features', '/features/:path*', '/industries', '/industries/:path*', '/legal/:path*', '/signup'].map((source) => ({ source, headers: sameOrigin })),
       ...(tagged ? TAG_PAGES.map((source) => ({ source, headers: tagged })) : []),
     ];

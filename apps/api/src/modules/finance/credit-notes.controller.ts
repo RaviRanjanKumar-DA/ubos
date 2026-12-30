@@ -54,8 +54,8 @@ export class CreditNotesController {
   }
 
   /** Finds the note, waits for its invoice's lock, then reads both again. */
-  private async locked(tx: Tx, id: string) {
-    const where = { AND: [{ id }, { invoice: await invoiceScope(tx, ISSUE as never) }] };
+  private async locked(tx: Tx, id: string, perm: PermissionKey = ISSUE) {
+    const where = { AND: [{ id }, { invoice: await invoiceScope(tx, perm) }] };
     const first = await tx.creditNote.findFirst({ where, select: { invoiceId: true } });
     if (!first) throw new NotFoundException({ code: 'CREDIT_NOTE_NOT_FOUND', message: 'Credit note not found' });
     await this.lock(tx, first.invoiceId);
@@ -137,22 +137,25 @@ export class CreditNotesController {
   /** Notes that money was paid back (UBOS does not send the money). Never more than is owed to the customer. */
   refund(id: string, body: unknown) {
     const input = parse(Refund, body);
+    return this.db.tenant((tx) => this.payBack(tx, id, input, ISSUE));
+  }
+
+  /** The same inside the caller's transaction (the shop counter gives money back with the goods). */
+  async payBack(tx: Tx, id: string, input: z.infer<typeof Refund>, perm: PermissionKey) {
     const at = input.refundedAt ?? new Date();
     if (istDate(at) > istDate(new Date())) throw new BadRequestException({ code: 'FUTURE_DATE', message: 'The refund date cannot be in the future' });
-    return this.db.tenant(async (tx) => {
-      const n = await this.locked(tx, id);
-      if (n.status !== 'issued') throw new BadRequestException({ code: 'ALREADY_CANCELLED', message: 'This credit note is cancelled' });
-      if (n.kind === 'debit') throw new BadRequestException({ code: 'DEBIT_NOTE', message: 'Money is paid back on a credit note, not a debit note' });
-      if (n.refundPaise > 0) throw new BadRequestException({ code: 'HAS_REFUND', message: 'A refund is already recorded on this credit note' });
-      const most = Math.min(n.totalPaise, Math.max(0, -n.invoice.duePaise));
-      if (input.amountPaise > most) throw new BadRequestException({ code: 'TOO_MUCH', message: most ? `At most ${money(most)} can be paid back` : 'Nothing is owed to the customer on this invoice' });
-      await tx.creditNote.update({ where: { id }, data: { refundPaise: input.amountPaise, refundMode: input.mode, refundReference: input.reference || null, refundedAt: at } });
-      await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { increment: input.amountPaise } } });
-      await takePointsForRefund(tx, n.invoice, id, input.amountPaise);
-      await this.log(tx, n.invoice, id, `${money(input.amountPaise)} paid back on credit note ${n.number} (${input.mode})`);
-      await this.db.audit(tx, { workspaceId: n.workspaceId, entity: 'credit_note', entityId: id, action: 'credit_note.refunded', newValue: { number: n.number, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null } });
-      return { ok: true };
-    });
+    const n = await this.locked(tx, id, perm);
+    if (n.status !== 'issued') throw new BadRequestException({ code: 'ALREADY_CANCELLED', message: 'This credit note is cancelled' });
+    if (n.kind === 'debit') throw new BadRequestException({ code: 'DEBIT_NOTE', message: 'Money is paid back on a credit note, not a debit note' });
+    if (n.refundPaise > 0) throw new BadRequestException({ code: 'HAS_REFUND', message: 'A refund is already recorded on this credit note' });
+    const most = Math.min(n.totalPaise, Math.max(0, -n.invoice.duePaise));
+    if (input.amountPaise > most) throw new BadRequestException({ code: 'TOO_MUCH', message: most ? `At most ${money(most)} can be paid back` : 'Nothing is owed to the customer on this invoice' });
+    await tx.creditNote.update({ where: { id }, data: { refundPaise: input.amountPaise, refundMode: input.mode, refundReference: input.reference || null, refundedAt: at } });
+    await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { increment: input.amountPaise } } });
+    await takePointsForRefund(tx, n.invoice, id, input.amountPaise);
+    await this.log(tx, n.invoice, id, `${money(input.amountPaise)} paid back on credit note ${n.number} (${input.mode})`);
+    await this.db.audit(tx, { workspaceId: n.workspaceId, entity: 'credit_note', entityId: id, action: 'credit_note.refunded', newValue: { number: n.number, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null } });
+    return { ok: true };
   }
 
   undoRefund(id: string, body: unknown) {
