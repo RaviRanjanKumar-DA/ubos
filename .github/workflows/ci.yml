@@ -9,10 +9,11 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     # Service images come from mirrors without Docker Hub's anonymous pull limit (429 "Too Many Requests" on
-    # shared GitHub runners, 16 Dec 2026): the official postgres image on Amazon ECR Public, mailpit on GHCR.
+    # shared GitHub runners, 16 Dec 2026): the official postgres image from Google's mirror of Docker
+    # Hub (Amazon's refused with "Data limit exceeded", 30 Dec 2026), mailpit on GHCR.
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: ubos
           POSTGRES_PASSWORD: ubos

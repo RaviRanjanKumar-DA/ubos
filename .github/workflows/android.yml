@@ -69,7 +69,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: ubos
           POSTGRES_PASSWORD: ubos
