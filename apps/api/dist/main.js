@@ -2320,6 +2320,7 @@ var require_permissions = __commonJS({
       "crm.order.view": "See sales orders and their dispatches (of leads in your scope)",
       "crm.order.manage": "Make sales orders from quotes, confirm (reserves stock), cancel, and invoice them",
       "crm.order.dispatch": "Pack and dispatch orders, and mark dispatches delivered or returned",
+      "store.manage": "Online store: settings, and the bills, returns, cash on delivery and refunds of its orders",
       "inventory.view": "See stock per product and location, stock moves and low-stock lists",
       "inventory.manage": "Receive, adjust and transfer stock; stock locations and reorder levels",
       "project.view": "See projects, their tasks, milestones and hours (own = projects you are on)",
@@ -2492,6 +2493,7 @@ var require_permissions = __commonJS({
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
       "svc.courier": "Courier booking & tracking",
+      "svc.store": "Online store",
       "svc.social": "Social media post calendar",
       "svc.reviews": "Google reviews: asking and replying",
       "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
@@ -2523,6 +2525,7 @@ var require_permissions = __commonJS({
       "crm.order.view": "svc.orders",
       "crm.order.manage": "svc.orders",
       "crm.order.dispatch": "svc.orders",
+      "store.manage": "svc.store",
       "inventory.view": "module.inventory",
       "inventory.manage": "module.inventory",
       "project.view": "module.projects",
@@ -2624,6 +2627,7 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "WORKSPACE" },
           { key: "crm.order.manage", scope: "WORKSPACE" },
           { key: "crm.order.dispatch", scope: "WORKSPACE" },
+          { key: "store.manage", scope: "WORKSPACE" },
           { key: "inventory.view", scope: "WORKSPACE" },
           { key: "inventory.manage", scope: "WORKSPACE" },
           { key: "project.view", scope: "WORKSPACE" },
@@ -9327,8 +9331,8 @@ var require_licence_modules = __commonJS({
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
-        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files")],
-        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks, shared files"
+        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.store", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files")],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, online store, courier booking, incentives, follow-up tasks, shared files"
       },
       {
         key: "followups",
@@ -9790,6 +9794,7 @@ var require_nav = __commonJS({
           { href: "/app/products", label: "Products & prices", icon: "tag", perm: "crm.lead.view" },
           { href: "/app/gallery", label: "Gallery", icon: "share", perm: "crm.lead.view" },
           { href: "/app/contracts", label: "Contracts", icon: "form", perm: "crm.lead.view" },
+          { href: "/app/store", label: "Online store", icon: "share", perm: "crm.order.view", feature: "svc.store" },
           { href: "/app/orders", label: "Sales orders", icon: "receipt", perm: "crm.order.view" },
           { href: "/app/shipments", label: "Courier", icon: "pin", perm: "crm.order.view", feature: "svc.courier" }
         ]),
@@ -10002,6 +10007,7 @@ var require_nav = __commonJS({
       "/app/booking",
       "/app/contracts",
       "/app/access",
+      "/app/store",
       "/app/orders",
       "/app/shipments",
       "/app/incentives",
@@ -11165,7 +11171,7 @@ var require_business_packs = __commonJS({
         ],
         email: { name: "order_received", subject: ["We have your order", "\u0906\u092A\u0915\u093E order \u092E\u093F\u0932 \u0917\u092F\u093E"], body: ["Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0947 order \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0939\u092E \u0907\u0938\u0947 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 \u092D\u0947\u091C\u0924\u0947 \u0939\u0940 \u092C\u0924\u093E \u0926\u0947\u0902\u0917\u0947\u0964\n\n\u0915\u0941\u091B \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
         process: { name: "Order delivery", steps: [{ name: "Check stock and pack", days: 1 }, { name: "Make the bill", days: 1 }, { name: "Take the full payment", days: 1 }, { name: "Hand over or send", days: 2 }, { name: "Ask if everything is fine", days: 5 }] },
-        pages: ["/app/pos", "/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
+        pages: ["/app/pos", "/app/store", "/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
       },
       {
         key: "design_services",
@@ -11792,6 +11798,7 @@ var require_site_features = __commonJS({
         features: [
           { id: "quotes-invoices", title: "Quotes, invoices and GST", text: "Products and price lists, quotes, GST invoices, Razorpay payment links with receipts, and payment reminders for what is due.", points: ["GST invoices with receipts", "Razorpay payment links", "Collections and reminders", "Tally and Zoho Books sync"], pages: ["/app/products", "/app/invoices", "/app/collections", "/app/accounting", "/app/gallery"] },
           { id: "checkout-pages", title: "Checkout pages and coupons", text: "Sell a product from one link. The buyer fills in the details, uses a coupon, pays through Razorpay and gets the GST bill and receipt.", points: ["Coupons with dates and limits", "Payment in 2 to 12 parts, with reminders", "A second offer on the same page", "See who left without paying"], pages: ["/app/checkout"], added: "2026-12-24" },
+          { id: "online-store", title: "Online store", text: "Your own shop on the internet, on your own domain if you like: customers fill a cart and pay online or on delivery, and the order, the stock and the GST bill are done by themselves.", points: ["UPI, cards and cash on delivery", "Sizes, photos, coupons and delivery by PIN code", "Cancelling, returns and refunds"], pages: ["/app/store"], added: "2026-12-29" },
           { id: "shop-counter", title: "Shop counter (POS) with barcodes", text: "Scan, take the money and print the GST bill on a thermal printer. When the internet goes, the counter carries on and sends the bills later.", points: ["Works without internet", "Cash, UPI QR and card in one bill", "Barcode labels from any printer", "Drawer count at the end of the shift"], pages: ["/app/pos"], added: "2026-12-29" },
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
@@ -13340,14 +13347,14 @@ var require_pos = __commonJS({
       }
       return parts;
     }
-    function posBill(lines, billOffPaise, registered) {
+    function posBill(lines, billOffPaise, registered, intraState = true) {
       const share = shareOff(lines, billOffPaise);
       const net = (paise, gstBp) => registered ? paise * 1e4 / (1e4 + gstBp) : paise;
       const items = lines.map((l, i) => {
         const taxable = Math.round(net(Math.max(0, l.qty * l.unitPaise - l.offPaise - share[i]), l.gstBp)), unitPaise = Math.max(Math.round(net(l.unitPaise, l.gstBp)), Math.ceil(taxable / l.qty));
         return { qty: l.qty, unitPaise, discountPaise: l.qty * unitPaise - taxable, gstBp: l.gstBp };
       });
-      const calc = (0, gst_1.computeInvoice)(items, { intraState: true, registered });
+      const calc = (0, gst_1.computeInvoice)(items, { intraState, registered });
       const shelfPaise = lines.reduce((n, l) => n + l.qty * l.unitPaise, 0), offPaise = lines.reduce((n, l, i) => n + Math.min(l.offPaise, l.qty * l.unitPaise) + share[i], 0);
       return { items, share, shelfPaise, offPaise, ...calc };
     }
@@ -13407,6 +13414,99 @@ var require_pos = __commonJS({
       }
       return { exact, rows };
     }
+  }
+});
+
+// packages/shared/dist/store.js
+var require_store = __commonJS({
+  "packages/shared/dist/store.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.returnUntil = exports2.productIdIn = exports2.productPath = exports2.couponItems = exports2.orderLines = exports2.deliveryFee = exports2.servesPin = exports2.STORE_RETURNS = exports2.RETURN_REASONS = exports2.STORE_STATES = exports2.STORE_PAYS = exports2.STORE_WAYS = exports2.STORE_LIMITS = void 0;
+    exports2.storeState = storeState;
+    exports2.readAreas = readAreas;
+    exports2.feeLines = feeLines;
+    exports2.storeSum = storeSum;
+    exports2.parcelPaise = parcelPaise;
+    exports2.groupProducts = groupProducts;
+    var checkout_pages_1 = require_checkout_pages();
+    var pos_1 = require_pos();
+    exports2.STORE_LIMITS = { products: 2e3, cartLines: 50, qty: 1e3, photos: 6, holdMinutes: 30, openCod: 3, areas: 500, returnDays: 60, fewLeft: 5 };
+    exports2.STORE_WAYS = { ship: "Delivery", pickup: "Collect from the shop" };
+    exports2.STORE_PAYS = { online: "Online payment", cod: "Cash on delivery" };
+    exports2.STORE_STATES = {
+      unpaid: { label: "Not paid yet", tone: "grey" },
+      left: { label: "Left without paying", tone: "grey" },
+      new: { label: "To send", tone: "warn" },
+      part: { label: "Partly sent", tone: "warn" },
+      sent: { label: "On the way", tone: "brand" },
+      delivered: { label: "Delivered", tone: "ok" },
+      cancelled: { label: "Cancelled", tone: "bad" }
+    };
+    function storeState(o, sales, now) {
+      if (o.status === "cancelled")
+        return "cancelled";
+      if (o.status !== "placed")
+        return o.status === "pending" && o.payExpiresAt && new Date(o.payExpiresAt) > now ? "unpaid" : "left";
+      return sales === "partially_dispatched" ? "part" : sales === "dispatched" ? "sent" : sales === "delivered" ? "delivered" : sales === "cancelled" ? "cancelled" : "new";
+    }
+    exports2.RETURN_REASONS = { damaged: "It is damaged or does not work", wrong: "I got the wrong thing", different: "It is not as described", size: "It does not fit", mind: "I do not want it any more" };
+    exports2.STORE_RETURNS = { asked: { label: "Asked", tone: "warn" }, agreed: { label: "Waiting for the goods", tone: "brand" }, refused: { label: "Refused", tone: "bad" }, done: { label: "Goods back", tone: "ok" } };
+    function readAreas(text) {
+      const parts = text.split(/[\s,;]+/).filter(Boolean);
+      return parts.every((p) => /^[1-9]\d{0,5}$/.test(p)) ? [...new Set(parts)] : null;
+    }
+    var servesPin = (areas, pin) => !areas.length || areas.some((a) => pin.startsWith(a));
+    exports2.servesPin = servesPin;
+    var deliveryFee = (goodsPaise, r, way) => way === "pickup" || r.freeFromPaise !== null && goodsPaise >= r.freeFromPaise ? 0 : r.shipPaise;
+    exports2.deliveryFee = deliveryFee;
+    function feeLines(lines, feePaise, name) {
+      if (feePaise <= 0)
+        return [];
+      const by = /* @__PURE__ */ new Map();
+      for (const l of lines)
+        by.set(l.gstBp, (by.get(l.gstBp) ?? 0) + Math.max(0, l.qty * l.unitPaise - l.offPaise));
+      const all = [...by.values()].reduce((a, b) => a + b, 0), rates = [...by].filter(([, v]) => v > 0 || !all).sort((a, b) => b[1] - a[1]);
+      let left = feePaise;
+      return rates.map(([gstBp, worth], i) => {
+        const part = i === rates.length - 1 ? left : all ? Math.round(feePaise * worth / all) : 0;
+        left -= part;
+        return { name, qty: 1, unitPaise: part, offPaise: 0, gstBp };
+      }).filter((l) => l.unitPaise > 0);
+    }
+    function storeSum(goods, o) {
+      const priced = (0, checkout_pages_1.applyCoupon)((0, exports2.couponItems)(goods), o.coupon), lines = goods.map((l, i) => ({ ...l, offPaise: priced[i].offPaise }));
+      const goodsPaise = lines.reduce((n, l) => n + l.qty * l.unitPaise, 0), offPaise = lines.reduce((n, l) => n + l.offPaise, 0);
+      const shipPaise = (0, exports2.deliveryFee)(goodsPaise - offPaise, o.rule, o.way), codPaise = o.pay === "cod" ? o.rule.codFeePaise : 0;
+      const billLines = (0, exports2.orderLines)(lines, shipPaise, codPaise), bill = (0, pos_1.posBill)(billLines, 0, o.registered, o.intraState);
+      return { lines, goodsPaise, offPaise, shipPaise, codPaise, totalPaise: bill.totalPaise, bill, billLines };
+    }
+    var orderLines = (lines, shipPaise, codPaise) => [...lines, ...feeLines(lines, shipPaise, "Delivery"), ...feeLines(lines, codPaise, "Cash on delivery fee")];
+    exports2.orderLines = orderLines;
+    var couponItems = (lines) => lines.map((l) => ({ packageId: l.packageId, name: l.name, pricePaise: l.qty * l.unitPaise }));
+    exports2.couponItems = couponItems;
+    function parcelPaise(o, parcel, before) {
+      const worth = (qty) => o.lines.reduce((n, l, i) => n + Math.round((l.qty * l.unitPaise - l.offPaise) * (qty[i] ?? 0) / l.qty), 0);
+      const last = o.lines.every((l, i) => (parcel[i] ?? 0) + (before[i] ?? 0) >= l.qty);
+      return last ? Math.max(0, o.totalPaise - worth(before)) : worth(parcel);
+    }
+    function groupProducts(list) {
+      const out = /* @__PURE__ */ new Map();
+      for (const p of list) {
+        const k = p.group ? `g:${p.group.toLowerCase()}` : p.id, had = out.get(k);
+        if (had)
+          had.push(p);
+        else
+          out.set(k, [p]);
+      }
+      return [...out.values()].map((all) => ({ name: all[0].group ?? all[0].name, main: all.find((p) => p.left !== 0) ?? all[0], all }));
+    }
+    var productPath = (p) => `/p/${p.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "product"}-${p.id}`;
+    exports2.productPath = productPath;
+    var productIdIn = (part) => /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(part)?.[1] ?? null;
+    exports2.productIdIn = productIdIn;
+    var returnUntil = (deliveredAt, days) => deliveredAt && days > 0 ? new Date(new Date(deliveredAt).getTime() + days * 864e5) : null;
+    exports2.returnUntil = returnUntil;
   }
 });
 
@@ -13533,6 +13633,7 @@ var require_dist = __commonJS({
     __exportStar(require_community(), exports2);
     __exportStar(require_barcodes(), exports2);
     __exportStar(require_pos(), exports2);
+    __exportStar(require_store(), exports2);
   }
 });
 
@@ -40479,7 +40580,7 @@ var require_app = __commonJS({
       }).filter(Boolean);
       const lanAccess = process.env.ALLOW_LAN_ORIGINS === "true";
       const openCors = (0, cors_1.default)({ origin: "*", credentials: false, allowedHeaders: ["Content-Type"], methods: ["GET", "POST"] });
-      app.use(/^\/public\/(?:lp|forms|site-images)(?=\/)/, (req, res, next) => !req.headers.origin || webOrigins.includes(req.headers.origin) ? next() : openCors(req, res, next));
+      app.use(/^\/public\/(?:lp|forms|site-images|store)(?=\/)/, (req, res, next) => !req.headers.origin || webOrigins.includes(req.headers.origin) ? next() : openCors(req, res, next));
       app.use((0, cors_1.default)({
         origin: (origin, done) => done(null, !origin || webOrigins.includes(origin) || lanAccess && (0, shared_1.isLanOrigin)(origin, webPorts)),
         credentials: true,
@@ -173908,7 +174009,7 @@ var require_customers_controller = __commonJS({
     });
     var MergeBody = zod_1.z.object({ primaryId: zod_1.z.string().uuid(), duplicateId: zod_1.z.string().uuid(), reason: zod_1.z.string().trim().max(300).optional() });
     var DismissBody = zod_1.z.object({ aId: zod_1.z.string().uuid(), bId: zod_1.z.string().uuid() });
-    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "loyaltyEntry", "partner", "certificate", "surveyResponse", "reviewRequest", "assessmentAttempt", "membership", "checkoutOrder"];
+    var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "loyaltyEntry", "partner", "certificate", "surveyResponse", "reviewRequest", "assessmentAttempt", "membership", "checkoutOrder", "storeOrder"];
     var PROGRESS = { lessonProgress: "lessonId", videoView: "videoId", batchStudent: "batchId", studentParent: "tenantId", videoSeat: "tenantId", communityMember: "communityId" };
     var mover = (tx, k) => tx[k];
     var CustomersController = class {
@@ -176507,9 +176608,11 @@ var require_checkout_core = __commonJS({
   "apps/api/dist/modules/checkout/checkout-core.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.usesOf = exports2.offerOf = exports2.WITH_PRODUCTS = exports2.checkoutUrl = exports2.rupees = void 0;
+    exports2.usesOf = exports2.offerOf = exports2.WITH_PRODUCTS = exports2.lock = exports2.checkoutUrl = exports2.rupees = void 0;
     exports2.gateway = gateway;
     exports2.itemsOf = itemsOf;
+    exports2.couponUses = couponUses;
+    exports2.findCoupon = findCoupon;
     exports2.quote = quote;
     exports2.placeOrder = placeOrder;
     exports2.openPayment = openPayment;
@@ -176540,6 +176643,7 @@ var require_checkout_core = __commonJS({
     var checkoutUrl = (org, slug) => `${(0, providers_1.webBase)()}/pay/${encodeURIComponent(org)}/${slug}`;
     exports2.checkoutUrl = checkoutUrl;
     var lock = (tx, key) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+    exports2.lock = lock;
     exports2.WITH_PRODUCTS = { package: true, offerPackage: true };
     async function gateway(tx) {
       const conn = await tx.integrationConnection.findFirst({ where: { key: "razorpay", workspaceId: null, status: "active" } });
@@ -176553,17 +176657,27 @@ var require_checkout_core = __commonJS({
     }
     var usesOf = (couponId, now = /* @__PURE__ */ new Date()) => ({ couponId, OR: [{ status: "paid" }, { status: "pending", payExpiresAt: { gt: now } }] });
     exports2.usesOf = usesOf;
+    var storeUsesOf = (couponId, now = /* @__PURE__ */ new Date()) => ({ couponId, OR: [{ status: "placed" }, { status: "pending", payExpiresAt: { gt: now } }] });
+    async function couponUses(tx, couponId, customerId) {
+      const count = async (who) => await tx.checkoutOrder.count({ where: { ...(0, exports2.usesOf)(couponId), ...who } }) + await tx.storeOrder.count({ where: { ...storeUsesOf(couponId), ...who } });
+      return { all: await count({}), mine: customerId ? await count({ customerId }) : 0 };
+    }
+    async function findCoupon(tx, workspaceId, raw, items, customerId) {
+      const coupon = await tx.coupon.findFirst({ where: { workspaceId, code: (0, shared_1.couponCode)(raw), isArchived: false } });
+      if (coupon && customerId)
+        await (0, exports2.lock)(tx, `coupon:${coupon.id}`);
+      const why = coupon ? (0, shared_1.couponProblem)(coupon, items, await couponUses(tx, coupon.id, customerId), /* @__PURE__ */ new Date()) : "This coupon is not valid";
+      if (!coupon || why)
+        throw new exceptions_12.BadRequestException({ code: "COUPON", message: why });
+      return coupon;
+    }
     async function quote(tx, p, pick, customerId) {
       const items = itemsOf(p, pick.offer);
       let coupon = null;
       if (pick.coupon) {
-        coupon = p.takesCoupons ? await tx.coupon.findFirst({ where: { workspaceId: p.workspaceId, code: (0, shared_1.couponCode)(pick.coupon), isArchived: false } }) : null;
-        if (coupon && customerId)
-          await lock(tx, `coupon:${coupon.id}`);
-        const [all, mine] = coupon ? await Promise.all([tx.checkoutOrder.count({ where: (0, exports2.usesOf)(coupon.id) }), customerId ? tx.checkoutOrder.count({ where: { ...(0, exports2.usesOf)(coupon.id), customerId } }) : 0]) : [0, 0];
-        const why = coupon ? (0, shared_1.couponProblem)(coupon, items, { all, mine }, /* @__PURE__ */ new Date()) : "This coupon is not valid";
-        if (why)
-          throw new exceptions_12.BadRequestException({ code: "COUPON", message: why });
+        if (!p.takesCoupons)
+          throw new exceptions_12.BadRequestException({ code: "COUPON", message: "This coupon is not valid" });
+        coupon = await findCoupon(tx, p.workspaceId, pick.coupon, items, customerId);
       }
       const priced = (0, shared_1.applyCoupon)(items, coupon);
       return { items: priced, coupon, ...(0, shared_1.checkoutTotals)(priced) };
@@ -176628,7 +176742,7 @@ var require_checkout_core = __commonJS({
     }
     async function settleOrder(db, mailer, id, pay) {
       const o = await db.tenant(async (tx) => {
-        await lock(tx, `checkout:${id}`);
+        await (0, exports2.lock)(tx, `checkout:${id}`);
         const o2 = await tx.checkoutOrder.findUniqueOrThrow({ where: { id }, include: { page: true } });
         if (o2.status === "paid")
           return null;
@@ -176680,7 +176794,7 @@ var require_checkout_core = __commonJS({
       try {
         const who = (0, context_1.ctx)().auth ?? (0, per_workspace_1.asWorkspace)(await (0, auth_for_1.authFor)(db, org, o.page.createdById), o.workspaceId);
         await context_1.contextStore.run({ traceId: `checkout-bill-${id}`, ip: null, tenant: org, auth: who }, () => db.tenant(async (tx) => {
-          await lock(tx, `checkout-bill:${id}`);
+          await (0, exports2.lock)(tx, `checkout-bill:${id}`);
           if ((await tx.checkoutOrder.findUniqueOrThrow({ where: { id }, select: { invoiceId: true } })).invoiceId)
             return;
           const lead = await tx.lead.findUniqueOrThrow({ where: { id: o.leadId } });
@@ -176743,6 +176857,1250 @@ var require_checkout_core = __commonJS({
     }
     async function portalUrl(tx) {
       return (await tx.portalSetting.findFirst({ select: { isEnabled: true } }))?.isEnabled ? `${(0, providers_1.webBase)()}/portal/${(0, context_1.ctx)().tenant.slug}` : null;
+    }
+  }
+});
+
+// apps/api/dist/modules/finance/credit-notes.controller.js
+var require_credit_notes_controller = __commonJS({
+  "apps/api/dist/modules/finance/credit-notes.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CreditNotesRoutes = exports2.CreditNotesController = void 0;
+    exports2.printableCreditNote = printableCreditNote;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var ist_1 = require_ist();
+    var lead_ops_1 = require_lead_ops();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var tax_docs_core_1 = require_tax_docs_core();
+    var router_12 = require_router2();
+    var collections_1 = require_collections2();
+    var loyalty_1 = require_loyalty2();
+    var VIEW = "finance.invoice.view";
+    var ISSUE = "finance.invoice.issue";
+    var Make = zod_1.z.object({
+      kind: zod_1.z.enum(["credit", "debit"]).default("credit"),
+      reason: zod_1.z.string(),
+      note: zod_1.z.string().trim().max(500).nullable().optional(),
+      withGst: zod_1.z.boolean().default(true),
+      lines: zod_1.z.array(zod_1.z.object({ itemId: zod_1.z.string().uuid(), taxablePaise: zod_1.z.number().int().min(1).max(2e9), qty: zod_1.z.number().int().min(1).max(1e5).nullable().optional() }).strict()).min(1).max(100)
+    }).strict().refine((v) => v.reason in (v.kind === "debit" ? shared_1.DEBIT_REASONS : shared_1.CREDIT_REASONS), { message: "Choose a reason", path: ["reason"] }).refine((v) => v.reason !== "other" || (v.note ?? "").length >= 3, { message: "Write the reason", path: ["note"] });
+    var Refund = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1).max(2e9), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]), reference: zod_1.z.string().trim().max(80).nullable().optional(), refundedAt: zod_1.z.coerce.date().optional() }).strict();
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var ListQ = zod_1.z.object({ q: zod_1.z.string().trim().max(80).optional() });
+    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    async function printableCreditNote(tx, where) {
+      const n = await tx.creditNote.findFirst({ where, include: { items: { orderBy: { position: "asc" } }, invoice: true } });
+      if (!n)
+        return null;
+      const i = n.invoice;
+      const customer = await tx.customer.findUniqueOrThrow({ where: { id: i.customerId }, select: { code: true, mobile: true, email: true } });
+      const { invoice: _i, createdById: _c, tenantId: _t, workspaceId: _w, ...safe } = n;
+      return {
+        ...safe,
+        words: (0, shared_1.amountInWords)(n.totalPaise),
+        reasonText: (0, shared_1.noteReason)(n.reason),
+        seller: i.seller,
+        placeOfSupply: i.placeOfSupply,
+        stateName: shared_1.GST_STATES[i.placeOfSupply] ?? "",
+        ...await (0, tax_docs_core_1.printedTaxDocs)(tx, i.id, n.kind === "debit" ? "DBN" : "CRN", n.id),
+        customerName: i.customerName,
+        customerGstin: i.customerGstin,
+        customerAddress: i.customerAddress,
+        customer,
+        invoice: { id: i.id, number: i.number, issuedAt: i.issuedAt }
+      };
+    }
+    var CreditNotesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      lock(tx, invoiceId) {
+        return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`;
+      }
+      async invoice(tx, id, perm) {
+        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await (0, scope_1.invoiceScope)(tx, perm)] }, include: { items: { orderBy: { position: "asc" } } } });
+        if (!inv)
+          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
+        return inv;
+      }
+      /** Finds the note, waits for its invoice's lock, then reads both again. */
+      async locked(tx, id, perm = ISSUE) {
+        const where = { AND: [{ id }, { invoice: await (0, scope_1.invoiceScope)(tx, perm) }] };
+        const first = await tx.creditNote.findFirst({ where, select: { invoiceId: true } });
+        if (!first)
+          throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
+        await this.lock(tx, first.invoiceId);
+        return tx.creditNote.findUniqueOrThrow({ where: { id }, include: { invoice: true } });
+      }
+      async log(tx, inv, noteId, remark) {
+        await (0, lead_ops_1.noteOnLead)(tx, inv.leadId, (0, context_1.auth)().userId, { type: "payment", remark, data: { invoiceId: inv.id, creditNoteId: noteId } });
+      }
+      create(invoiceId, body) {
+        const input = (0, errors_12.parse)(Make, body);
+        return this.db.tenant((tx) => this.issue(tx, invoiceId, input, ISSUE));
+      }
+      /** Makes the note inside the caller's transaction. Loyalty points come through here too, with their own reason. */
+      async issue(tx, invoiceId, input, perm) {
+        await this.lock(tx, invoiceId);
+        const inv = await this.invoice(tx, invoiceId, perm);
+        if (inv.status !== "issued")
+          throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "A credit or debit note can only be made on an issued invoice" });
+        const seller = await tx.billingProfile.findUniqueOrThrow({ where: { workspaceId: inv.workspaceId } });
+        const now = /* @__PURE__ */ new Date();
+        const debit = input.kind === "debit";
+        const lastDay = (0, shared_1.creditNoteLastDay)((0, ist_1.istDate)(inv.issuedAt));
+        const hasGst = inv.cgstPaise + inv.sgstPaise + inv.igstPaise > 0;
+        const withGst = hasGst && (debit || input.withGst);
+        if (!debit && withGst && (0, ist_1.istDate)(now) > lastDay)
+          throw new exceptions_12.BadRequestException({ code: "GST_TOO_LATE", message: `GST on this invoice could be reduced only until ${lastDay}. Make the credit note without GST.` });
+        const before = await tx.creditNoteItem.findMany({ where: { creditNote: { invoiceId, status: "issued", kind: "credit" } } });
+        const calc = debit ? (0, shared_1.computeDebit)(inv.items, input.lines, { intraState: !inv.igstPaise, registered: hasGst }) : (0, shared_1.computeCredit)(inv, before, input.lines, withGst);
+        if (!calc.ok) {
+          const over = calc.code === "TOO_MUCH" ? calc : null;
+          const item = inv.items.find((i) => i.id === over?.itemId);
+          throw new exceptions_12.BadRequestException({ code: calc.code, message: over ? `Only ${money(over.leftPaise ?? 0)} is left to credit on "${item?.description}"` : calc.code === "NOTHING" ? "Enter an amount" : "That line is not on this invoice" });
+        }
+        if (calc.totalPaise <= 0)
+          throw new exceptions_12.BadRequestException({ code: "NOTHING", message: "The amount is too small" });
+        if (debit && inv.totalPaise + inv.debitedPaise + calc.totalPaise > 2e9)
+          throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: "That is more than one invoice can hold" });
+        if (!debit) {
+          for (const l of input.lines)
+            if (l.qty && l.qty > inv.items.find((i) => i.id === l.itemId).qty)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "More pieces than were on the invoice" });
+        }
+        const newDue = inv.duePaise - calc.totalPaise;
+        if (!debit && await tx.paymentLink.count({ where: { invoiceId, status: "created", amountPaise: { gt: Math.max(0, newDue) } } }))
+          throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
+        const fy = (0, shared_1.financialYear)(now), prefix = debit ? seller.debitPrefix : seller.creditPrefix;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${prefix}:${fy}`}))`;
+        const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
+        const number = `${prefix}/${fy}/${String(series.next - 1).padStart(4, "0")}`;
+        const { ok: _ok, lines, ...head } = calc;
+        const n = await tx.creditNote.create({
+          data: {
+            tenantId: (0, context_1.tenantId)(),
+            workspaceId: inv.workspaceId,
+            invoiceId,
+            kind: input.kind,
+            number,
+            reason: input.reason,
+            note: input.note || null,
+            withGst,
+            issuedAt: now,
+            createdById: (0, context_1.auth)().userId,
+            ...head,
+            items: { create: lines.map((l, position) => {
+              const i = inv.items.find((x) => x.id === l.itemId);
+              return { tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac, qty: input.lines.find((x) => x.itemId === l.itemId)?.qty ?? null, gstBp: i.gstBp, ...l };
+            }) }
+          }
+        });
+        const after = await tx.invoice.update({ where: { id: invoiceId }, data: debit ? { debitedPaise: { increment: n.totalPaise } } : { creditedPaise: { increment: n.totalPaise } }, select: { duePaise: true } });
+        await (0, collections_1.refreshInvoiceDue)(tx, invoiceId);
+        await this.log(tx, inv, n.id, `${debit ? "Debit" : "Credit"} note ${number} of ${money(n.totalPaise)} on invoice ${inv.number}`);
+        await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "credit_note", entityId: n.id, action: `${input.kind}_note.issued`, newValue: { number, invoice: inv.number, reason: n.reason, totalPaise: n.totalPaise, cgst: n.cgstPaise, sgst: n.sgstPaise, igst: n.igstPaise } });
+        return { id: n.id, number, totalPaise: n.totalPaise, duePaise: after.duePaise };
+      }
+      /** A wrong note is cancelled, never deleted, and its number is not used again. */
+      cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const n = await this.locked(tx, id);
+          if (n.status !== "issued")
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This note is already cancelled" });
+          await (0, tax_docs_core_1.refuseIfRegistered)(tx, n.kind === "debit" ? "DBN" : "CRN", id);
+          if (n.refundPaise > 0)
+            throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "Remove the refund on this credit note first" });
+          const debit = n.kind === "debit";
+          const others = debit ? null : await tx.invoice.findUniqueOrThrow({ where: { id: n.invoiceId }, select: { refundedPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, totalPaise: true } });
+          if (others && others.refundedPaise > Math.max(0, others.paidPaise + others.creditedPaise - n.totalPaise - others.totalPaise - others.debitedPaise))
+            throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "Money was already paid back because of this credit note. Remove that refund first." });
+          if (debit && await tx.paymentLink.count({ where: { invoiceId: n.invoiceId, status: "created", amountPaise: { gt: Math.max(0, n.invoice.duePaise - n.totalPaise) } } }))
+            throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
+          await tx.creditNote.update({ where: { id }, data: { status: "cancelled", cancelReason: reason, cancelledAt: /* @__PURE__ */ new Date() } });
+          await tx.invoice.update({ where: { id: n.invoiceId }, data: debit ? { debitedPaise: { decrement: n.totalPaise } } : { creditedPaise: { decrement: n.totalPaise } } });
+          await (0, collections_1.refreshInvoiceDue)(tx, n.invoiceId);
+          if (n.reason === "points")
+            await (0, loyalty_1.givePointsBack)(tx, id);
+          await this.log(tx, n.invoice, id, `${debit ? "Debit" : "Credit"} note ${n.number} cancelled: ${reason}`);
+          await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: `${n.kind}_note.cancelled`, newValue: { number: n.number, reason } });
+          return { ok: true };
+        });
+      }
+      /** Notes that money was paid back (UBOS does not send the money). Never more than is owed to the customer. */
+      refund(id, body) {
+        const input = (0, errors_12.parse)(Refund, body);
+        return this.db.tenant((tx) => this.payBack(tx, id, input, ISSUE));
+      }
+      /** The same inside the caller's transaction (the shop counter gives money back with the goods). */
+      async payBack(tx, id, input, perm) {
+        const at = input.refundedAt ?? /* @__PURE__ */ new Date();
+        if ((0, ist_1.istDate)(at) > (0, ist_1.istDate)(/* @__PURE__ */ new Date()))
+          throw new exceptions_12.BadRequestException({ code: "FUTURE_DATE", message: "The refund date cannot be in the future" });
+        const n = await this.locked(tx, id, perm);
+        if (n.status !== "issued")
+          throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This credit note is cancelled" });
+        if (n.kind === "debit")
+          throw new exceptions_12.BadRequestException({ code: "DEBIT_NOTE", message: "Money is paid back on a credit note, not a debit note" });
+        if (n.refundPaise > 0)
+          throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "A refund is already recorded on this credit note" });
+        const most = Math.min(n.totalPaise, Math.max(0, -n.invoice.duePaise));
+        if (input.amountPaise > most)
+          throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: most ? `At most ${money(most)} can be paid back` : "Nothing is owed to the customer on this invoice" });
+        await tx.creditNote.update({ where: { id }, data: { refundPaise: input.amountPaise, refundMode: input.mode, refundReference: input.reference || null, refundedAt: at } });
+        await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { increment: input.amountPaise } } });
+        await (0, loyalty_1.takePointsForRefund)(tx, n.invoice, id, input.amountPaise);
+        await this.log(tx, n.invoice, id, `${money(input.amountPaise)} paid back on credit note ${n.number} (${input.mode})`);
+        await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refunded", newValue: { number: n.number, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null } });
+        return { ok: true };
+      }
+      undoRefund(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const n = await this.locked(tx, id);
+          if (!n.refundPaise)
+            throw new exceptions_12.BadRequestException({ code: "NO_REFUND", message: "No refund is recorded on this credit note" });
+          if (await tx.accountingRecord.count({ where: { entity: "refund", entityId: id, state: "synced" } }))
+            throw new exceptions_12.BadRequestException({ code: "IN_ACCOUNTS", message: "This refund is already in Tally. Correct it there." });
+          await tx.creditNote.update({ where: { id }, data: { refundPaise: 0, refundMode: null, refundReference: null, refundedAt: null } });
+          await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { decrement: n.refundPaise } } });
+          await (0, loyalty_1.undoPointsForRefund)(tx, id);
+          await this.log(tx, n.invoice, id, `Refund of ${money(n.refundPaise)} on credit note ${n.number} removed: ${reason}`);
+          await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refund_removed", oldValue: { amountPaise: n.refundPaise, mode: n.refundMode, reference: n.refundReference }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+      list(q) {
+        const { q: text } = (0, errors_12.parse)(ListQ, q);
+        return this.db.tenant(async (tx) => {
+          const has = text ? { contains: text, mode: "insensitive" } : void 0;
+          const rows = await tx.creditNote.findMany({
+            where: { AND: [{ invoice: await (0, scope_1.invoiceScope)(tx, VIEW) }, has ? { OR: [{ number: has }, { invoice: { number: has } }, { invoice: { customerName: has } }] } : {}] },
+            orderBy: { issuedAt: "desc" },
+            take: 300,
+            select: { id: true, kind: true, number: true, status: true, reason: true, issuedAt: true, totalPaise: true, refundPaise: true, invoice: { select: { id: true, number: true, customerName: true } } }
+          });
+          return { rows };
+        });
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const n = await printableCreditNote(tx, { AND: [{ id }, { invoice: await (0, scope_1.invoiceScope)(tx, VIEW) }] });
+          if (!n)
+            throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
+          return n;
+        });
+      }
+    };
+    exports2.CreditNotesController = CreditNotesController;
+    exports2.CreditNotesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new CreditNotesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.post("invoices/:id/credit-notes", { perm: ISSUE }, (req) => c.create((0, router_12.param)(req, "id"), req.body));
+      r.get("credit-notes", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("credit-notes/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.post("credit-notes/:id/cancel", { perm: ISSUE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post("credit-notes/:id/refund", { perm: ISSUE, status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
+      r.post("credit-notes/:id/refund/undo", { perm: ISSUE, status: 200 }, (req) => c.undoRefund((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/orders/stock.js
+var require_stock = __commonJS({
+  "apps/api/dist/modules/orders/stock.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.changeStock = changeStock;
+    exports2.managersOf = managersOf;
+    var exceptions_12 = require_exceptions();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var lots_1 = require_lots2();
+    async function changeStock(tx, c) {
+      const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
+      const p = dOn ? await tx.package.findUniqueOrThrow({ where: { id: c.packageId }, select: { name: true, lotKind: true } }) : null, numbered = !!p && p.lotKind !== "none";
+      if (numbered)
+        await (0, lots_1.lockLots)(tx, c.packageId);
+      await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
+    VALUES (gen_random_uuid()::text, ${(0, context_1.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
+    ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
+      const rows = await tx.$queryRaw`UPDATE "StockLevel"
+    SET "onHand" = "onHand" + ${dOn}::int, "reserved" = "reserved" + ${dRes}::int, "updatedAt" = now()
+    WHERE "tenantId" = ${(0, context_1.tenantId)()} AND "packageId" = ${c.packageId} AND "locationId" = ${c.locationId}
+      AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
+    RETURNING "onHand", "reserved"`;
+      if (!rows.length) {
+        const p2 = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
+        const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
+        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p2?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
+      }
+      const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
+      const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
+      await tx.stockMove.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
+      const lots = numbered ? await (0, lots_1.moveLots)(tx, c, p, dOn, after.onHand) : [];
+      if (dOn - dRes < 0)
+        await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
+      return { ...after, lots };
+    }
+    async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
+      const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
+      if (!p || !(0, shared_1.isLowStock)(after, p.reorderLevel))
+        return;
+      const today = /* @__PURE__ */ new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const marked = await tx.stockLevel.updateMany({ where: { packageId, locationId, OR: [{ lowAlertAt: null }, { lowAlertAt: { lt: today } }] }, data: { lowAlertAt: /* @__PURE__ */ new Date() } });
+      if (!marked.count)
+        return;
+      const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
+      await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_1.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
+    }
+    async function managersOf(tx, workspaceId, perm = "inventory.manage") {
+      const users = await tx.user.findMany({
+        where: { isActive: true },
+        take: 5e3,
+        select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
+      });
+      return users.filter((u) => {
+        const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
+        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })[perm];
+      }).map((u) => u.id);
+    }
+  }
+});
+
+// apps/api/dist/modules/orders/orders.controller.js
+var require_orders_controller = __commonJS({
+  "apps/api/dist/modules/orders/orders.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.OrdersRoutes = exports2.OrdersController = void 0;
+    exports2.restatus = restatus;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var lead_ops_1 = require_lead_ops();
+    var notify_1 = require_notify();
+    var invoices_controller_1 = require_invoices_controller();
+    var lots_1 = require_lots2();
+    var stock_1 = require_stock();
+    var mailer_1 = require_mailer2();
+    var store_core_1 = require_store_core();
+    var router_12 = require_router2();
+    var VIEW = "crm.order.view";
+    var MANAGE = "crm.order.manage";
+    var DISPATCH = "crm.order.dispatch";
+    var id = zod_1.z.string().uuid();
+    var Head = zod_1.z.object({ locationId: id.nullable().optional(), shipTo: zod_1.z.string().trim().max(500).nullable().optional(), expectedAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional() }).strict();
+    var Lines = zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100);
+    var NewOrder = Head.extend({ leadId: id, items: Lines }).strict();
+    var EditOrder = Head.extend({ items: Lines.optional() }).strict();
+    var FromQuote = Head.pick({ locationId: true, shipTo: true, expectedAt: true }).strict();
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var NewDispatch = zod_1.z.object({
+      items: zod_1.z.array(zod_1.z.object({ itemId: id, qty: zod_1.z.number().int().min(0).max(1e5), lots: lots_1.LotsOut }).strict()).min(1).max(100),
+      carrier: zod_1.z.string().trim().max(80).nullable().optional(),
+      trackingNo: zod_1.z.string().trim().max(80).regex(/^[A-Za-z0-9 _./-]*$/, "Letters, digits and - / . only").nullable().optional(),
+      trackingUrl: zod_1.z.string().trim().max(500).nullable().optional(),
+      note: zod_1.z.string().trim().max(1e3).nullable().optional()
+    }).strict();
+    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["all", "open", "draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() }).strict();
+    var OPEN = ["confirmed", "partially_dispatched", "dispatched"];
+    var OrdersController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async find(tx, orderId, perm) {
+        if (!id.safeParse(orderId).success)
+          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        const o = await tx.salesOrder.findFirst({ where: { id: orderId, lead: await (0, scope_1.scopeFilter)(tx, perm) }, include: { items: { orderBy: { position: "asc" } }, dispatches: { orderBy: { createdAt: "asc" } } } });
+        if (!o)
+          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        return o;
+      }
+      /** Numbers run per organization and year without gaps, under a lock (SO-2026-0001, DN-2026-0001). */
+      async nextNumber(tx, kind) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${(0, context_1.tenantId)()}`}))`;
+        const prefix = `${kind}-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
+        const n = kind === "SO" ? await tx.salesOrder.count({ where: { number: { startsWith: prefix } } }) : await tx.dispatch.count({ where: { number: { startsWith: prefix } } });
+        return `${prefix}${String(n + 1).padStart(4, "0")}`;
+      }
+      async location(tx, workspaceId, locationId) {
+        if (!locationId)
+          return (await tx.stockLocation.findFirst({ where: { workspaceId, isArchived: false }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] }))?.id ?? null;
+        const l = await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId, isArchived: false } });
+        if (!l)
+          throw new exceptions_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
+        return l.id;
+      }
+      /** Products of the lead's business line, priced from the product (offer price, else MRP). */
+      async productLines(tx, workspaceId, lines) {
+        const products = await tx.package.findMany({ where: { id: { in: lines.map((l) => l.packageId) }, workspaceId, isArchived: false } });
+        return lines.map((l, position) => {
+          const p = products.find((x) => x.id === l.packageId);
+          if (!p)
+            throw new exceptions_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
+          return { tenantId: (0, context_1.tenantId)(), packageId: p.id, name: p.name, qty: l.qty, pricePaise: p.offerPaise ?? p.mrpPaise, gstRate: Number(p.gstRate), position };
+        });
+      }
+      totals(items) {
+        const subtotalPaise = items.reduce((n, i) => n + i.qty * i.pricePaise, 0);
+        const taxPaise = items.reduce((n, i) => n + Math.round(i.qty * i.pricePaise * i.gstRate / 100), 0);
+        return { subtotalPaise, taxPaise, totalPaise: subtotalPaise + taxPaise };
+      }
+      view(o) {
+        const a = (0, context_1.auth)().permissions;
+        return {
+          ...o,
+          dispatches: o.dispatches.map((d) => ({ ...d, trackingUrl: (0, shared_1.safeTrackingUrl)(d.trackingUrl) })),
+          can: { manage: !!a[MANAGE], dispatch: !!a[DISPATCH], invoice: !!a["finance.invoice.manage"] }
+        };
+      }
+      list(query) {
+        const q = (0, errors_12.parse)(ListQ, query);
+        return this.db.tenant(async (tx) => {
+          const where = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
+          if (q.status === "open")
+            where.status = { in: OPEN };
+          else if (q.status !== "all")
+            where.status = q.status;
+          if (q.q)
+            where.OR = [{ number: { contains: q.q.toUpperCase() } }, { lead: { customer: { name: { contains: q.q, mode: "insensitive" } } } }];
+          const rows = await tx.salesOrder.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: { lead: { select: { customer: { select: { name: true } } } }, items: { select: { qty: true, dispatchedQty: true } } } });
+          return rows.map(({ lead, items, ...o }) => ({ ...o, customer: lead.customer.name, units: items.reduce((n, i) => n + i.qty, 0), sent: items.reduce((n, i) => n + i.dispatchedQty, 0) }));
+        });
+      }
+      forLead(leadId) {
+        if (!id.safeParse(leadId).success)
+          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        return this.db.tenant(async (tx) => tx.salesOrder.findMany({ where: { leadId, lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, currency: true, createdAt: true, quoteId: true } }));
+      }
+      one(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, VIEW);
+          const [store, lead, location, invoice, quote] = await Promise.all([
+            storeOrderOf(tx, o.id),
+            tx.lead.findUnique({ where: { id: o.leadId }, select: { id: true, customer: { select: { name: true, code: true } } } }),
+            o.locationId ? tx.stockLocation.findUnique({ where: { id: o.locationId }, select: { id: true, name: true } }) : null,
+            o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
+            o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null
+          ]);
+          return { ...this.view(o), customer: lead?.customer, location, invoice, quote, storeOrderId: store?.id ?? null, lots: await (0, lots_1.lotsSent)(tx, o.id) };
+        });
+      }
+      /** The batches and serial numbers one can choose from when sending this order. */
+      lots(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, DISPATCH), open = o.items.filter((i) => i.packageId && i.trackStock && i.dispatchedQty < i.qty);
+          const products = o.locationId && open.length ? await tx.package.findMany({ where: { id: { in: open.map((i) => i.packageId) }, lotKind: { not: "none" } }, select: { id: true, lotKind: true } }) : [];
+          const out = [];
+          for (const p of products) {
+            const lots = await (0, lots_1.lotsAt)(tx, p.id, o.locationId), level = await tx.stockLevel.findFirst({ where: { packageId: p.id, locationId: o.locationId }, select: { onHand: true } });
+            out.push({ packageId: p.id, lotKind: p.lotKind, loose: (level?.onHand ?? 0) - lots.reduce((n, l) => n + l.qty, 0), lots: lots.filter((l) => !l.expiresOn || l.expiresOn >= (0, lots_1.today)()).sort((a, b) => (a.expiresOn ?? "9").localeCompare(b.expiresOn ?? "9") || a.code.localeCompare(b.code)) });
+          }
+          return out;
+        });
+      }
+      create(body) {
+        const input = (0, errors_12.parse)(NewOrder, body);
+        return this.db.tenant((tx) => this.createIn(tx, input));
+      }
+      /** The same inside a transaction of the caller (orders that come from WhatsApp, 8.25). */
+      async createIn(tx, input) {
+        const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } });
+        if (!lead)
+          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        const items = await this.productLines(tx, lead.workspaceId, input.items);
+        return this.write(tx, lead, items, { ...input, ...this.totals(items) });
+      }
+      /** Writes a draft order with prices that are already agreed (the online store, 8.33). The caller has checked everything. */
+      async write(tx, lead, items, input) {
+        const { subtotalPaise, taxPaise, totalPaise } = input;
+        const o = await tx.salesOrder.create({
+          data: { tenantId: (0, context_1.tenantId)(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, "SO"), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: (0, context_1.auth)().userId, subtotalPaise, taxPaise, totalPaise, items: { create: items.map((i) => ({ ...i, tenantId: (0, context_1.tenantId)() })) } }
+        });
+        await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, totalPaise: o.totalPaise } });
+        return o;
+      }
+      fromQuote(quoteId, body) {
+        const input = (0, errors_12.parse)(FromQuote, body ?? {});
+        if (!id.safeParse(quoteId).success)
+          throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
+        return this.db.tenant(async (tx) => {
+          const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: "asc" } } } });
+          const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } }) : null;
+          if (!q || !lead)
+            throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
+          if (!["approved", "sent", "accepted"].includes(q.status))
+            throw new exceptions_12.BadRequestException({ code: "QUOTE_NOT_READY", message: "Only an approved, sent or accepted quote can become an order" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOQ:${quoteId}`}))`;
+          const existing = await tx.salesOrder.findFirst({ where: { quoteId, status: { not: "cancelled" } }, select: { id: true, number: true } });
+          if (existing)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_ORDERED", message: `This quote already has order ${existing.number}`, details: { id: existing.id } });
+          const tracked = new Map((await tx.package.findMany({ where: { id: { in: q.items.map((i) => i.packageId).filter(Boolean) }, workspaceId: lead.workspaceId }, select: { id: true } })).map((p) => [p.id, true]));
+          const items = q.items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), packageId: i.packageId && tracked.has(i.packageId) ? i.packageId : null, name: i.name, qty: i.qty, pricePaise: i.pricePaise, gstRate: i.gstRate, position }));
+          const t = this.totals(items);
+          const o = await tx.salesOrder.create({
+            data: {
+              tenantId: (0, context_1.tenantId)(),
+              workspaceId: lead.workspaceId,
+              number: await this.nextNumber(tx, "SO"),
+              leadId: lead.id,
+              customerId: lead.customerId,
+              quoteId: q.id,
+              currency: q.currency,
+              locationId: await this.location(tx, lead.workspaceId, input.locationId),
+              shipTo: input.shipTo ?? null,
+              expectedAt: input.expectedAt ?? null,
+              notes: q.notes,
+              createdById: (0, context_1.auth)().userId,
+              subtotalPaise: q.subtotalPaise - q.discountPaise,
+              taxPaise: q.taxPaise,
+              totalPaise: q.totalPaise || t.totalPaise,
+              items: { create: items }
+            }
+          });
+          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "remark", remark: `Sales order ${o.number} made from quote ${q.number}` }) });
+          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, quote: q.number, totalPaise: o.totalPaise } });
+          return o;
+        });
+      }
+      update(orderId, body) {
+        const input = (0, errors_12.parse)(EditOrder, body);
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          if (o.status !== "draft")
+            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "Only a draft order can be changed" });
+          if (input.items && await storeOrderOf(tx, o.id))
+            throw new exceptions_12.BadRequestException({ code: "STORE_ORDER", message: "The customer ordered this in the online store. Cancel it there, and ask them to order again." });
+          if (input.items && o.quoteId)
+            throw new exceptions_12.BadRequestException({ code: "FROM_QUOTE", message: "Items of an order made from a quote follow the quote. Change the quote instead." });
+          const data = {};
+          if (input.locationId !== void 0)
+            data.locationId = await this.location(tx, o.workspaceId, input.locationId);
+          if (input.shipTo !== void 0)
+            data.shipTo = input.shipTo;
+          if (input.expectedAt !== void 0)
+            data.expectedAt = input.expectedAt;
+          if (input.notes !== void 0)
+            data.notes = input.notes;
+          if (input.items) {
+            const items = await this.productLines(tx, o.workspaceId, input.items);
+            await tx.salesOrderItem.deleteMany({ where: { orderId: o.id } });
+            Object.assign(data, this.totals(items), { items: { create: items } });
+          }
+          await tx.salesOrder.update({ where: { id: o.id }, data });
+          return this.view(await this.find(tx, o.id, MANAGE));
+        });
+      }
+      /** Reserves stock for every product that is counted, at the order's location. All or nothing. */
+      confirm(orderId) {
+        return this.db.tenant((tx) => this.confirmIn(tx, orderId));
+      }
+      async confirmIn(tx, orderId) {
+        const o = await this.find(tx, orderId, MANAGE);
+        const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: "draft" }, data: { status: "confirmed", confirmedAt: /* @__PURE__ */ new Date() } });
+        if (!claimed.count)
+          throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "This order is already confirmed or cancelled" });
+        const products = new Map((await tx.package.findMany({ where: { id: { in: o.items.map((i) => i.packageId).filter(Boolean) } }, select: { id: true, trackStock: true } })).map((p) => [p.id, p.trackStock]));
+        const tracked = o.items.filter((i) => i.packageId && products.get(i.packageId));
+        if (tracked.length && !o.locationId)
+          throw new exceptions_12.BadRequestException({ code: "LOCATION_REQUIRED", message: "Choose the stock location this order is sent from" });
+        for (const i of tracked) {
+          await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "reserve", reserved: i.qty, orderId: o.id, note: o.number });
+          await tx.salesOrderItem.update({ where: { id: i.id }, data: { trackStock: true, reservedQty: i.qty } });
+        }
+        await tx.storeOrder.updateMany({ where: { salesOrderId: o.id }, data: { problem: null } });
+        await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.confirmed", newValue: { number: o.number, reservedLines: tracked.length } });
+        return this.view(await this.find(tx, o.id, MANAGE));
+      }
+      /** Releases what is still held. Not possible once something is on its way or delivered (return it first). */
+      cancel(orderId, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          if (await storeOrderOf(tx, orderId))
+            throw new exceptions_12.BadRequestException({ code: "STORE_ORDER", message: "This order came from the online store. Cancel it there, so that the bill and the money are put right too." });
+          return this.cancelIn(tx, orderId, reason);
+        });
+      }
+      async cancelIn(tx, orderId, reason) {
+        const o = await this.find(tx, orderId, MANAGE);
+        if (o.dispatches.some((d) => d.status !== "returned"))
+          throw new exceptions_12.BadRequestException({ code: "HAS_DISPATCHES", message: "Part of this order has been sent. Mark those dispatches returned first." });
+        const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: { in: ["draft", "confirmed"] } }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelReason: reason } });
+        if (!claimed.count)
+          throw new exceptions_12.BadRequestException({ code: "CANNOT_CANCEL", message: "This order cannot be cancelled now" });
+        for (const i of o.items.filter((x) => x.trackStock && x.reservedQty > 0 && x.packageId && o.locationId)) {
+          await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "release", reserved: -i.reservedQty, orderId: o.id, note: `${o.number} cancelled` });
+          await tx.salesOrderItem.update({ where: { id: i.id }, data: { reservedQty: 0 } });
+        }
+        await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.cancelled", newValue: { number: o.number, reason } });
+        return { ok: true };
+      }
+      dispatch(orderId, body) {
+        const input = (0, errors_12.parse)(NewDispatch, body);
+        const trackingUrl = input.trackingUrl ? (0, shared_1.safeTrackingUrl)(input.trackingUrl) : null;
+        if (input.trackingUrl && !trackingUrl)
+          throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The tracking link must be an https address" });
+        return this.db.tenant(async (tx) => {
+          const o0 = await this.find(tx, orderId, DISPATCH);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`DISPATCH:${o0.id}`}))`;
+          const o = await this.find(tx, orderId, DISPATCH);
+          if (!["confirmed", "partially_dispatched"].includes(o.status))
+            throw new exceptions_12.BadRequestException({ code: "NOT_DISPATCHABLE", message: o.status === "draft" ? "Confirm the order first" : "Nothing is left to send on this order" });
+          const take = input.items.filter((t) => t.qty > 0);
+          const problems = (0, shared_1.dispatchProblems)(o.items, take);
+          if (problems.length)
+            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: problems.join(". ") });
+          const d = await tx.dispatch.create({ data: { tenantId: (0, context_1.tenantId)(), orderId: o.id, number: await this.nextNumber(tx, "DN"), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take.map(({ itemId, qty }) => ({ itemId, qty })), createdById: (0, context_1.auth)().userId } });
+          for (const t of take) {
+            const line = o.items.find((i) => i.id === t.itemId);
+            if (line.trackStock && line.packageId && o.locationId) {
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "dispatch", onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number, lots: t.lots });
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
+            } else
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
+          }
+          await restatus(tx, o.id);
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.dispatched", newValue: { order: o.number, dispatch: d.number, units: take.reduce((n, t) => n + t.qty, 0) } });
+          const lead = await tx.lead.findUnique({ where: { id: o.leadId } });
+          if (lead?.ownerId)
+            await (0, notify_1.notify)(tx, [lead.ownerId], { type: "order", title: `${o.number} dispatched (${d.number})`, body: input.carrier ? `Sent with ${input.carrier}${input.trackingNo ? `, ${input.trackingNo}` : ""}.` : null, link: `/app/orders/${o.id}` });
+          return d;
+        });
+      }
+      delivered(dispatchId) {
+        return this.db.tenant(async (tx) => {
+          const d = await this.dispatchOf(tx, dispatchId);
+          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt: /* @__PURE__ */ new Date() } });
+          if (!done.count)
+            throw new exceptions_12.BadRequestException({ code: "NOT_SHIPPED", message: "Only a dispatch on its way can be marked delivered" });
+          await restatus(tx, d.orderId);
+          await this.db.audit(tx, { entity: "dispatch", entityId: d.id, action: "order.delivered", newValue: { dispatch: d.number } });
+          return { ok: true };
+        });
+      }
+      /** Goods came back: they are counted in stock again and held for the order (cancel the order to free them). */
+      returned(dispatchId, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          const d = await this.dispatchOf(tx, dispatchId);
+          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: { in: ["shipped", "delivered"] } }, data: { status: "returned", returnedAt: /* @__PURE__ */ new Date(), note: [d.note, `Returned: ${reason}`].filter(Boolean).join("\n").slice(0, 1500) } });
+          if (!done.count)
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_RETURNED", message: "This dispatch was already returned" });
+          const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: d.orderId }, include: { items: true } });
+          for (const t of d.items) {
+            const line = o.items.find((i) => i.id === t.itemId);
+            if (!line)
+              continue;
+            if (line.trackStock && line.packageId && o.locationId) {
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "return", onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}`, back: true });
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
+            } else
+              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
+          }
+          await restatus(tx, o.id);
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.returned", newValue: { dispatch: d.number, reason } });
+          return { ok: true };
+        });
+      }
+      /** A draft GST invoice for the whole order (needs the invoice permission too). One live invoice per order and quote. */
+      invoice(orderId) {
+        if (!(0, context_1.auth)().permissions["finance.invoice.manage"])
+          throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, MANAGE);
+          const lead = await tx.lead.findFirst({ where: { AND: [{ id: o.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
+          if (!lead)
+            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+          if (await storeOrderOf(tx, o.id))
+            throw new exceptions_12.BadRequestException({ code: "STORE_ORDER", message: "The bill of an online store order is made in the store, with its delivery fee and coupon" });
+          if (o.status === "draft" || o.status === "cancelled")
+            throw new exceptions_12.BadRequestException({ code: "NOT_CONFIRMED", message: "Confirm the order first" });
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOINV:${o.id}`}))`;
+          const current = o.invoiceId ? await tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, status: true } }) : null;
+          if (current && current.status !== "cancelled")
+            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "This order already has an invoice", details: { id: current.id } });
+          const byQuote = o.quoteId ? await tx.invoice.findFirst({ where: { quoteId: o.quoteId, status: { not: "cancelled" } }, select: { id: true } }) : null;
+          if (byQuote)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "The quote of this order already has an invoice", details: { id: byQuote.id } });
+          const foreign = o.currency !== shared_1.BASE_CURRENCY;
+          const q = foreign && o.quoteId ? await tx.quote.findUnique({ where: { id: o.quoteId }, select: { fxRate: true } }) : null;
+          const items = o.items.map((i) => ({ description: i.name.slice(0, 300), hsnSac: null, qty: i.qty, unitPaise: foreign ? (0, shared_1.toInrPaise)(i.pricePaise, o.currency, q?.fxRate ?? 1) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
+          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items, notes: `Sales order ${o.number}`, terms: null }, o.quoteId);
+          await tx.salesOrder.update({ where: { id: o.id }, data: { invoiceId: inv.id } });
+          return inv;
+        });
+      }
+      async dispatchOf(tx, dispatchId) {
+        const d = id.safeParse(dispatchId).success ? await tx.dispatch.findUnique({ where: { id: dispatchId } }) : null;
+        if (!d)
+          throw new exceptions_12.NotFoundException({ code: "DISPATCH_NOT_FOUND", message: "Dispatch not found" });
+        await this.find(tx, d.orderId, DISPATCH);
+        return d;
+      }
+    };
+    exports2.OrdersController = OrdersController;
+    var storeOrderOf = (tx, salesOrderId) => tx.storeOrder.findFirst({ where: { salesOrderId }, select: { id: true } });
+    async function restatus(tx, orderId) {
+      const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
+      const next = (0, shared_1.orderStatusFrom)(o.status, o.items, o.dispatches);
+      if (next !== o.status)
+        await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === "delivered" ? /* @__PURE__ */ new Date() : null } });
+    }
+    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.orders", create: (get) => Object.assign(new OrdersController(get(db_service_12.DbService)), { sent: (id2) => (0, store_core_1.storeOrderSent)(get(db_service_12.DbService), get(mailer_1.Mailer), id2) }) }, (r, c) => {
+      r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("leads/:id/orders", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
+      r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.get("orders/:id/lots", { perm: DISPATCH }, (req) => c.lots((0, router_12.param)(req, "id")));
+      r.post("orders", { perm: MANAGE }, (req) => c.create(req.body));
+      r.post("orders/from-quote/:quoteId", { perm: MANAGE }, (req) => c.fromQuote((0, router_12.param)(req, "quoteId"), req.body));
+      r.put("orders/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/confirm", { perm: MANAGE, status: 200 }, (req) => c.confirm((0, router_12.param)(req, "id")));
+      r.post("orders/:id/cancel", { perm: MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/dispatches", { perm: DISPATCH }, async (req) => {
+        const d = await c.dispatch((0, router_12.param)(req, "id"), req.body);
+        await c.sent(d.orderId);
+        return d;
+      });
+      r.post("dispatches/:id/delivered", { perm: DISPATCH, status: 200 }, (req) => c.delivered((0, router_12.param)(req, "id")));
+      r.post("dispatches/:id/returned", { perm: DISPATCH, status: 200 }, (req) => c.returned((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/invoice", { perm: MANAGE }, (req) => c.invoice((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/store/store-core.js
+var require_store_core = __commonJS({
+  "apps/api/dist/modules/store/store-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.canComeBack = exports2.backQty = exports2.owedPaise = exports2.forSale = exports2.orderLink = exports2.linesOf = exports2.WITH = void 0;
+    exports2.storeHome = storeHome;
+    exports2.stockLeft = stockLeft;
+    exports2.productsOf = productsOf;
+    exports2.quoteCart = quoteCart;
+    exports2.placeOrder = placeOrder;
+    exports2.openPayment = openPayment;
+    exports2.asStore = asStore;
+    exports2.storeOrder = storeOrder;
+    exports2.acceptOrder = acceptOrder;
+    exports2.billOrder = billOrder;
+    exports2.startOrder = startOrder;
+    exports2.storePaymentReceived = storePaymentReceived;
+    exports2.storeParcel = storeParcel;
+    exports2.storeOrderSent = storeOrderSent;
+    exports2.cancelOrder = cancelOrder;
+    exports2.checkBack = checkBack;
+    exports2.goodsBack = goodsBack;
+    exports2.refundOrder = refundOrder;
+    exports2.codReceived = codReceived;
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var affiliates_1 = require_affiliates2();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var lead_ops_1 = require_lead_ops();
+    var logger_12 = require_logger();
+    var notify_1 = require_notify();
+    var per_workspace_1 = require_per_workspace();
+    var exceptions_12 = require_exceptions();
+    var checkout_core_1 = require_checkout_core();
+    var providers_1 = require_providers();
+    var credit_notes_controller_1 = require_credit_notes_controller();
+    var invoice_payments_1 = require_invoice_payments();
+    var invoices_controller_1 = require_invoices_controller();
+    var payment_links_1 = require_payment_links();
+    var orders_controller_1 = require_orders_controller();
+    var stock_1 = require_stock();
+    var log = new logger_12.Logger("Store");
+    var bad = (code, message, details) => {
+      throw new exceptions_12.BadRequestException({ code, message, details });
+    };
+    exports2.WITH = { store: true, salesOrder: { include: { items: { orderBy: { position: "asc" } }, dispatches: { orderBy: { createdAt: "asc" } } } }, invoice: { include: { items: { orderBy: { position: "asc" } } } }, returns: { orderBy: { createdAt: "desc" } }, coupon: { select: { code: true } } };
+    var linesOf = (o) => o.lines;
+    exports2.linesOf = linesOf;
+    async function storeHome(tx, s) {
+      const site = await tx.website.findFirst({ where: { workspaceId: s.workspaceId, isPublished: true }, select: { id: true } });
+      const taken = site && await tx.websitePage.findFirst({ where: { websiteId: site.id, slug: "shop", isHidden: false }, select: { id: true } });
+      const domain = site && !taken ? await tx.siteDomain.findFirst({ where: { kind: "website", targetId: site.id, status: "live" }, orderBy: { liveAt: "asc" }, select: { host: true } }) : null;
+      return domain ? `https://${domain.host}/shop` : `${(0, providers_1.webBase)()}/s/${encodeURIComponent((0, context_1.ctx)().tenant.slug)}/${s.slug}`;
+    }
+    var orderLink = async (tx, o) => `${await storeHome(tx, o.store)}/o/${(0, crypto_12.decrypt)(o.tokenEnc)}`;
+    exports2.orderLink = orderLink;
+    var PRODUCT = { id: true, name: true, description: true, category: true, unit: true, mrpPaise: true, offerPaise: true, gstRate: true, hsnSac: true, trackStock: true, photoKey: true, updatedAt: true, variantGroup: true, variantName: true, madeIn: true, photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }], select: { id: true } } };
+    var forSale = (s) => ({ workspaceId: s.workspaceId, inStore: true, isArchived: false });
+    exports2.forSale = forSale;
+    var isRegistered = async (tx, s) => await tx.billingProfile.findUnique({ where: { workspaceId: s.workspaceId }, select: { gstin: true, stateCode: true } }) ?? bad("NO_BILLING_PROFILE", "This shop cannot take orders right now");
+    var gstOf = (p) => Math.round(Number(p.gstRate) * 100);
+    async function stockLeft(tx, s, ids) {
+      const locationId = s.locationId ?? await new orders_controller_1.OrdersController(void 0).location(tx, s.workspaceId, null);
+      const waiting = await tx.storeOrder.findMany({ where: { storeId: s.id, OR: [{ status: "pending", payExpiresAt: { gt: /* @__PURE__ */ new Date() } }, { status: "placed", OR: [{ salesOrderId: null }, { salesOrder: { status: "draft" } }] }] }, select: { lines: true } });
+      const levels = locationId ? await tx.stockLevel.findMany({ where: { packageId: { in: ids }, locationId }, select: { packageId: true, onHand: true, reserved: true } }) : [];
+      const left = new Map(ids.map((id) => [id, 0]));
+      for (const l of levels)
+        left.set(l.packageId, l.onHand - l.reserved);
+      for (const o of waiting)
+        for (const l of (0, exports2.linesOf)(o))
+          if (left.has(l.packageId))
+            left.set(l.packageId, left.get(l.packageId) - l.qty);
+      return left;
+    }
+    async function productsOf(tx, s, where = {}) {
+      const { gstin } = await isRegistered(tx, s);
+      const rows = await tx.package.findMany({ where: { AND: [(0, exports2.forSale)(s), where] }, orderBy: [{ category: "asc" }, { name: "asc" }], take: shared_1.STORE_LIMITS.products, select: PRODUCT });
+      const left = await stockLeft(tx, s, rows.filter((p) => p.trackStock).map((p) => p.id));
+      return rows.map((p) => {
+        const price = (offerPaise) => (0, shared_1.shelfPrice)({ mrpPaise: p.mrpPaise, offerPaise, gstBp: gstOf(p) }, { withGst: s.pricesWithGst, registered: !!gstin });
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          group: p.variantGroup,
+          variant: p.variantName,
+          category: p.category,
+          unit: p.unit,
+          madeIn: p.madeIn,
+          pricePaise: price(p.offerPaise),
+          mrpPaise: price(null),
+          left: p.trackStock ? Math.max(0, left.get(p.id) ?? 0) : null,
+          photos: [...p.photoKey ? [`${p.id}?v=${p.updatedAt.getTime()}`] : [], ...p.photos.map((x) => x.id)],
+          gstBp: gstOf(p)
+        };
+      });
+    }
+    async function quoteCart(tx, s, pick, customerId) {
+      const seller = await isRegistered(tx, s), qty = /* @__PURE__ */ new Map();
+      for (const i of pick.items)
+        qty.set(i.id, (qty.get(i.id) ?? 0) + i.qty);
+      const products = await productsOf(tx, s, { id: { in: [...qty.keys()] } });
+      const gone = [...qty.keys()].filter((id) => !products.some((p) => p.id === id));
+      const short = products.filter((p) => p.left !== null && p.left < qty.get(p.id)).map((p) => ({ id: p.id, name: p.name, left: p.left }));
+      const lines = [...qty.keys()].flatMap((id) => {
+        const p = products.find((x) => x.id === id);
+        return p ? [{ packageId: id, name: [p.name, p.variant && !p.name.toLowerCase().includes(p.variant.toLowerCase()) ? p.variant : null].filter(Boolean).join(", "), qty: qty.get(id), unitPaise: p.pricePaise, offPaise: 0, gstBp: p.gstBp }] : [];
+      });
+      let coupon = null, couponProblem = null;
+      if (pick.coupon && lines.length)
+        try {
+          coupon = await (0, checkout_core_1.findCoupon)(tx, s.workspaceId, pick.coupon, (0, shared_1.couponItems)(lines), customerId);
+        } catch (e) {
+          if (customerId || !(e instanceof exceptions_12.BadRequestException))
+            throw e;
+          couponProblem = e.message;
+        }
+      const place = pick.way === "pickup" ? seller.stateCode : pick.stateCode ?? seller.stateCode;
+      const sum = lines.length ? (0, shared_1.storeSum)(lines, { coupon, way: pick.way, pay: pick.pay, rule: s, registered: !!seller.gstin, intraState: place === seller.stateCode }) : null;
+      const total = sum?.totalPaise ?? 0, goods = sum ? sum.goodsPaise - sum.offPaise : 0;
+      const problem2 = goods < s.minOrderPaise ? { code: "MIN_ORDER", message: `The smallest order is ${(0, checkout_core_1.rupees)(s.minOrderPaise)}` } : pick.way === "ship" && pick.pincode && !(0, shared_1.servesPin)(s.areas, pick.pincode) ? { code: "PIN", message: `We do not deliver to ${pick.pincode}` } : pick.pay === "cod" && s.codMaxPaise !== null && total > s.codMaxPaise ? { code: "COD_LIMIT", message: `Cash on delivery is possible up to ${(0, checkout_core_1.rupees)(s.codMaxPaise)}` } : null;
+      return { sum, place, coupon, couponProblem, gone, short, problem: problem2 };
+    }
+    async function placeOrder(db, tx, s, b, pick, seenPaise) {
+      await (0, checkout_core_1.lock)(tx, `store:${s.id}`);
+      const old = await tx.storeOrder.findMany({ where: { storeId: s.id, customerId: b.customerId, status: "pending" } });
+      if (old.length)
+        await tx.storeOrder.updateMany({ where: { id: { in: old.map((o2) => o2.id) }, status: "pending" }, data: { status: "replaced" } });
+      const q = await quoteCart(tx, s, pick, b.customerId);
+      if (q.gone.length)
+        throw new exceptions_12.ConflictException({ code: "GONE", message: "Something in your cart is no longer sold. Please check your cart.", details: { gone: q.gone } });
+      if (q.short.length)
+        throw new exceptions_12.ConflictException({ code: "SHORT", message: q.short.map((x) => x.left > 0 ? `Only ${x.left} of ${x.name} left` : `${x.name} is sold out`).join(". "), details: { short: q.short } });
+      if (q.problem)
+        return bad(q.problem.code, q.problem.message);
+      const sum = q.sum;
+      if (sum.totalPaise !== seenPaise)
+        throw new exceptions_12.ConflictException({ code: "PRICE_CHANGED", message: "The price has changed. Please look at your cart again." });
+      if (pick.pay === "cod" && await tx.storeOrder.count({ where: { customerId: b.customerId, pay: "cod", status: "placed", OR: [{ salesOrderId: null }, { salesOrder: { status: { notIn: ["delivered", "cancelled"] } } }] } }) >= shared_1.STORE_LIMITS.openCod)
+        bad("COD_OPEN", "You already have orders with cash on delivery on their way. Please pay this one online, or wait until they have arrived.");
+      const token = (0, crypto_12.randomToken)(24), now = /* @__PURE__ */ new Date(), free = sum.totalPaise === 0, placed = pick.pay === "cod" || free;
+      const o = await tx.storeOrder.create({ data: {
+        ...b,
+        tenantId: (0, context_1.tenantId)(),
+        workspaceId: s.workspaceId,
+        storeId: s.id,
+        couponId: q.coupon?.id ?? null,
+        status: placed ? "placed" : "pending",
+        placedAt: placed ? now : null,
+        way: pick.way,
+        pay: pick.pay,
+        stateCode: q.place,
+        lines: sum.lines,
+        goodsPaise: sum.goodsPaise,
+        offPaise: sum.offPaise,
+        shipPaise: sum.shipPaise,
+        codPaise: sum.codPaise,
+        totalPaise: sum.totalPaise,
+        tokenHash: (0, crypto_12.sha256)(token),
+        tokenEnc: (0, crypto_12.encrypt)(token),
+        payExpiresAt: placed ? null : new Date(now.getTime() + shared_1.STORE_LIMITS.holdMinutes * 6e4)
+      } });
+      await db.audit(tx, { workspaceId: s.workspaceId, entity: "store_order", entityId: o.id, action: "store_order.placed", newValue: { totalPaise: o.totalPaise, pay: o.pay, coupon: q.coupon?.code ?? null }, actorType: "customer", actorId: b.customerId });
+      return { order: o, token, home: await storeHome(tx, s), closed: old.map((x) => x.payLinkId).filter(Boolean) };
+    }
+    async function openPayment(db, name, o, backTo, closed) {
+      const cfg = await db.tenant(checkout_core_1.gateway);
+      if (!cfg)
+        return bad("GATEWAY_OFF", "Online payment is not available right now. Please contact us.");
+      for (const id of closed)
+        await (0, payment_links_1.razorpay)(cfg, `/v1/payment_links/${encodeURIComponent(id)}/cancel`).catch(() => void 0);
+      const made = await (0, payment_links_1.razorpay)(cfg, "/v1/payment_links", {
+        amount: o.totalPaise,
+        currency: "INR",
+        accept_partial: false,
+        description: `Order at ${name}`.slice(0, 2048),
+        reference_id: `ST-${o.id.slice(0, 8)}-${Date.now().toString(36)}`.slice(0, 40),
+        expire_by: Math.floor(o.payExpiresAt.getTime() / 1e3),
+        customer: { name: o.name, ...o.mobile ? { contact: o.mobile } : {}, ...o.email ? { email: o.email } : {} },
+        notify: { sms: false, email: false },
+        reminder_enable: false,
+        callback_url: backTo,
+        callback_method: "get",
+        notes: { ubos_store_order_id: o.id }
+      });
+      await db.tenant((tx) => tx.storeOrder.update({ where: { id: o.id }, data: { payLinkId: made.id, payUrl: made.short_url } }));
+      return made.short_url;
+    }
+    var NEEDS = ["crm.order.view", "crm.order.manage", "crm.order.dispatch", "finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue"];
+    async function asStore(db, o, fn) {
+      const c = (0, context_1.ctx)(), who = c.auth?.workspaceId === o.workspaceId ? c.auth : (0, per_workspace_1.asWorkspace)(c.auth ?? await (0, auth_for_1.authFor)(db, c.tenant, o.store.createdById), o.workspaceId);
+      const permissions = { ...who.permissions };
+      for (const k of NEEDS)
+        if (permissions[k] !== "ORGANIZATION")
+          permissions[k] = "WORKSPACE";
+      return context_1.contextStore.run({ traceId: c.traceId, ip: c.ip, tenant: c.tenant, auth: { ...who, permissions } }, fn);
+    }
+    async function storeOrder(tx, id, wait = true) {
+      if (wait)
+        await (0, checkout_core_1.lock)(tx, `store-order:${id}`);
+      const o = await tx.storeOrder.findUnique({ where: { id }, include: exports2.WITH });
+      if (!o)
+        throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+      return o;
+    }
+    var words = (e, doing) => {
+      if (!(e instanceof exceptions_12.HttpException))
+        log.error(e instanceof Error ? e.stack ?? e.message : String(e));
+      return (e instanceof exceptions_12.HttpException ? e.message : `Something went wrong while ${doing}`).slice(0, 300);
+    };
+    var fullAddress = (o) => o.address ? [o.address, o.city, shared_1.GST_STATES[o.stateCode], o.pincode].filter(Boolean).join(", ") : "";
+    var liveInvoice = (o) => o.invoice && o.invoice.status !== "cancelled" ? o.invoice : null;
+    async function acceptOrder(db, id) {
+      const first = await db.tenant((tx) => storeOrder(tx, id, false)), orders = new orders_controller_1.OrdersController(db);
+      if (first.status !== "placed")
+        return null;
+      let why = null;
+      try {
+        await asStore(db, first, async () => {
+          const so = await db.tenant(async (tx) => {
+            const o = await storeOrder(tx, id);
+            if (o.salesOrder)
+              return o.salesOrder;
+            const lines = (0, exports2.linesOf)(o), { gstin, stateCode } = await isRegistered(tx, o.store), bill = (0, shared_1.posBill)((0, shared_1.orderLines)(lines, o.shipPaise, o.codPaise), 0, !!gstin, o.stateCode === stateCode);
+            const made = await orders.write(tx, { id: o.leadId, workspaceId: o.workspaceId, customerId: o.customerId }, lines.map((l, position) => ({ packageId: l.packageId, name: l.name, qty: l.qty, gstRate: gstin ? l.gstBp / 100 : 0, pricePaise: Math.round(bill.lines[position].taxablePaise / l.qty), position })), {
+              locationId: o.store.locationId,
+              shipTo: o.way === "pickup" ? "Collects from the shop" : `${o.name}, ${fullAddress(o)}`.slice(0, 500),
+              expectedAt: o.way === "ship" ? new Date(o.placedAt.getTime() + o.store.sendDays * 864e5) : null,
+              notes: ["Online store", shared_1.STORE_PAYS[o.pay], o.note].filter(Boolean).join("\n"),
+              subtotalPaise: bill.taxablePaise,
+              taxPaise: bill.cgstPaise + bill.sgstPaise + bill.igstPaise,
+              totalPaise: o.totalPaise
+            });
+            await tx.storeOrder.update({ where: { id }, data: { salesOrderId: made.id } });
+            return made;
+          });
+          if (so.status === "draft")
+            await db.tenant((tx) => orders.confirmIn(tx, so.id));
+        });
+      } catch (e) {
+        why = words(e, "taking the order on");
+      }
+      await problem(db, first, why);
+      return why;
+    }
+    async function problem(db, o, why) {
+      await db.tenant(async (tx) => {
+        const { count } = await tx.storeOrder.updateMany({ where: { id: o.id, ...why ? { OR: [{ problem: null }, { problem: { not: why } }] } : { problem: { not: null } } }, data: { problem: why } });
+        if (count && why)
+          await (0, notify_1.notify)(tx, await team(tx, o), { type: "reminder", title: `Look at an order in ${o.store.name}`, body: `${o.name}, ${(0, checkout_core_1.rupees)(o.totalPaise)}: ${why}`, link: `/app/store?order=${o.id}` });
+      });
+    }
+    async function team(tx, o) {
+      const lead = await tx.lead.findUnique({ where: { id: o.leadId }, select: { ownerId: true } });
+      return [...new Set([lead?.ownerId, ...await (0, stock_1.managersOf)(tx, o.workspaceId, "store.manage")].filter((u) => !!u))];
+    }
+    async function billOrder(db, id) {
+      const first = await db.tenant((tx) => storeOrder(tx, id, false));
+      if (liveInvoice(first) || first.status !== "placed" || !first.totalPaise)
+        return null;
+      let why = null;
+      try {
+        await asStore(db, first, () => db.tenant(async (tx) => {
+          const o = await storeOrder(tx, id);
+          if (liveInvoice(o))
+            return;
+          const lead = await tx.lead.findUniqueOrThrow({ where: { id: o.leadId }, select: { id: true } }), seller = await isRegistered(tx, o.store), lines = (0, exports2.linesOf)(o), all = (0, shared_1.orderLines)(lines, o.shipPaise, o.codPaise);
+          const odd = lines.find((l) => !shared_1.GST_RATES_BP.includes(l.gstBp));
+          if (odd)
+            bad("GST_RATE", `The GST rate of ${odd.name} is not a valid rate`);
+          const hsn = new Map((await tx.package.findMany({ where: { id: { in: lines.map((l) => l.packageId) } }, select: { id: true, hsnSac: true } })).map((p) => [p.id, p.hsnSac]));
+          const bill = (0, shared_1.posBill)(all, 0, !!seller.gstin, o.stateCode === seller.stateCode), before = await tx.customer.findUniqueOrThrow({ where: { id: o.customerId }, select: { gstin: true, billingAddress: true, stateCode: true } });
+          const draft = {
+            items: bill.items.map((it, i) => ({ ...it, description: all[i].name.slice(0, 300), hsnSac: i < lines.length ? hsn.get(lines[i].packageId) ?? null : null })),
+            placeOfSupply: o.stateCode,
+            customerGstin: o.gstin,
+            customerAddress: fullAddress(o),
+            notes: [o.salesOrder && `Order ${o.salesOrder.number}`, o.coupon && `Coupon ${o.coupon.code}: ${(0, checkout_core_1.rupees)(o.offPaise)} off, GST included`, o.pay === "cod" ? "Cash on delivery" : null].filter(Boolean).join("\n") || null
+          };
+          const inv = await (0, invoices_controller_1.issueInvoice)(db, tx, await (0, invoices_controller_1.draftInvoice)(db, tx, { id: lead.id, workspaceId: o.workspaceId, customerId: o.customerId, name: o.name }, draft, null));
+          await tx.customer.update({ where: { id: o.customerId }, data: before });
+          await tx.storeOrder.update({ where: { id }, data: { invoiceId: inv.id } });
+          if (o.salesOrderId)
+            await tx.salesOrder.update({ where: { id: o.salesOrderId }, data: { invoiceId: inv.id } });
+          if (o.paidPaise)
+            await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: o.paidPaise, mode: "online", reference: o.paymentRef, receivedAt: o.paidAt, userId: null, source: "gateway" });
+        }));
+      } catch (e) {
+        why = words(e, "making the bill");
+      }
+      if (why || first.salesOrder && first.salesOrder.status !== "draft")
+        await problem(db, first, why);
+      return why;
+    }
+    async function startOrder(db, mailer, id, extra = "") {
+      await acceptOrder(db, id);
+      const o = await db.tenant((tx) => storeOrder(tx, id, false));
+      if (o.pay === "online")
+        await billOrder(db, id);
+      const { link, done } = await db.tenant(async (tx) => {
+        const done2 = await storeOrder(tx, id, false), what = (0, exports2.linesOf)(done2).map((l) => `${l.qty} \xD7 ${l.name}`).join(", ");
+        await (0, lead_ops_1.noteOnLead)(tx, done2.leadId, done2.store.createdById, { type: "note", remark: `Ordered in ${done2.store.name}: ${what} for ${(0, checkout_core_1.rupees)(done2.totalPaise)} (${shared_1.STORE_PAYS[done2.pay].toLowerCase()})`, data: { storeOrderId: id } });
+        await (0, notify_1.notify)(tx, await team(tx, done2), { type: "order", title: `New order in ${done2.store.name}: ${(0, checkout_core_1.rupees)(done2.totalPaise)}`, body: `${done2.name}: ${what}.${extra}`.slice(0, 500), link: `/app/store?order=${id}` });
+        if (done2.pay === "online")
+          await (0, affiliates_1.commissionOnTicket)(tx, { title: done2.store.name, workspaceId: done2.workspaceId }, { id, tenantId: done2.tenantId, leadId: done2.leadId, partnerId: done2.partnerId, amountPaise: done2.totalPaise }, "Online store");
+        return { done: done2, link: await (0, exports2.orderLink)(tx, done2) };
+      });
+      await tell(mailer, done, `Your order${done.salesOrder ? ` ${done.salesOrder.number}` : ""} at ${done.store.name}`, [
+        "Thank you for your order:",
+        ...(0, exports2.linesOf)(done).map((l) => `- ${l.qty} \xD7 ${l.name}: ${(0, checkout_core_1.rupees)(l.qty * l.unitPaise)}`),
+        ...done.offPaise ? [`- Coupon: -${(0, checkout_core_1.rupees)(done.offPaise)}`] : [],
+        ...done.shipPaise ? [`- Delivery: ${(0, checkout_core_1.rupees)(done.shipPaise)}`] : [],
+        ...done.codPaise ? [`- Cash on delivery fee: ${(0, checkout_core_1.rupees)(done.codPaise)}`] : [],
+        "",
+        done.pay === "cod" ? `Please keep ${(0, checkout_core_1.rupees)(done.totalPaise)} ready when it arrives.` : done.paidPaise ? `We received ${(0, checkout_core_1.rupees)(done.paidPaise)}.` : "There is nothing to pay.",
+        "",
+        "See where your order is, or cancel it:",
+        link
+      ]);
+    }
+    async function tell(mailer, o, subject, text) {
+      if (o.email)
+        await mailer.send(o.email, subject, [`Hello ${o.name},`, "", ...text, "", "Thank you,", o.store.name].join("\n"), void 0, { fromName: o.store.name }).catch(() => void 0);
+    }
+    async function storePaymentReceived(db, mailer, linkId, pay) {
+      const o = await db.tenant((tx) => tx.storeOrder.findFirst({ where: { payLinkId: linkId }, select: { id: true } }));
+      if (!o)
+        return null;
+      const was = await db.tenant(async (tx) => {
+        const x = await storeOrder(tx, o.id);
+        if (x.paidAt)
+          return null;
+        const now = /* @__PURE__ */ new Date(), cancelled = x.status === "cancelled";
+        await tx.storeOrder.update({ where: { id: x.id }, data: { paidAt: now, paidPaise: pay.amount, paymentRef: pay.id, ...cancelled ? {} : { status: "placed", placedAt: now } } });
+        await db.audit(tx, { workspaceId: x.workspaceId, entity: "store_order", entityId: x.id, action: "store_order.paid", newValue: { amountPaise: pay.amount, reference: pay.id }, actorType: "customer", actorId: x.customerId });
+        if (cancelled)
+          await (0, notify_1.notify)(tx, await team(tx, x), { type: "reminder", title: `Paid after it was cancelled: ${x.store.name}`, body: `${x.name} paid ${(0, checkout_core_1.rupees)(pay.amount)} for an order that was cancelled. Pay it back.`, link: `/app/store?order=${x.id}` });
+        return { ...x, cancelled };
+      });
+      if (!was)
+        return { duplicate: true };
+      if (!was.cancelled)
+        await startOrder(db, mailer, o.id, pay.amount !== was.totalPaise ? " The amount paid differs from the order; check this payment." : was.status === "replaced" ? " They had started a second order; check that they did not pay twice." : "");
+      return {};
+    }
+    var sentBefore = (o, d) => o.salesOrder.dispatches.filter((x) => x.id !== d.id && x.status !== "returned" && x.createdAt < d.createdAt);
+    var qtyOf = (o, list) => o.salesOrder.items.map((i) => list.reduce((n, d) => n + (d.items.find((x) => x.itemId === i.id)?.qty ?? 0), 0));
+    async function storeParcel(tx, d) {
+      const found = await tx.storeOrder.findUnique({ where: { salesOrderId: d.orderId }, include: exports2.WITH });
+      if (!found)
+        return null;
+      const to = found.address ? { name: found.name, phone: (0, shared_1.courierPhone)(found.mobile) ?? "", email: found.email, address: found.address.replace(/\s+/g, " ").slice(0, 180), city: found.city ?? "", state: shared_1.GST_STATES[found.stateCode] ?? "", pincode: found.pincode ?? "" } : null;
+      return { valuePaise: (0, shared_1.parcelPaise)({ lines: (0, exports2.linesOf)(found), totalPaise: found.totalPaise }, qtyOf(found, [d]), qtyOf(found, sentBefore(found, d))), cod: found.pay === "cod" && (found.invoice ? found.invoice.duePaise > 0 : true), to };
+    }
+    async function storeOrderSent(db, mailer, salesOrderId) {
+      const found = await db.tenant((tx) => tx.storeOrder.findUnique({ where: { salesOrderId }, select: { id: true } }));
+      if (!found)
+        return;
+      await billOrder(db, found.id);
+      const { o, link } = await db.tenant(async (tx) => {
+        const o2 = await storeOrder(tx, found.id, false);
+        return { o: o2, link: await (0, exports2.orderLink)(tx, o2) };
+      });
+      await tell(mailer, o, o.way === "pickup" ? `Your order ${o.salesOrder.number} is ready` : `Your order ${o.salesOrder.number} is on its way`, [o.salesOrder.status === "partially_dispatched" ? "The first part of your order has left our shop." : o.way === "pickup" ? "Your order has been handed over." : "Your order has left our shop.", ...o.pay === "cod" && o.way === "ship" ? ["Please keep the amount ready for the courier."] : [], "", "Follow it here:", link]);
+    }
+    var owedPaise = (o) => {
+      const inv = liveInvoice(o);
+      return inv ? Math.max(0, -inv.duePaise) : o.status === "cancelled" ? Math.max(0, o.paidPaise - o.refundPaise) : 0;
+    };
+    exports2.owedPaise = owedPaise;
+    async function cancelOrder(db, mailer, id, by, reason) {
+      const first = await db.tenant((tx) => storeOrder(tx, id, false)), orders = new orders_controller_1.OrdersController(db), notes = new credit_notes_controller_1.CreditNotesController(db);
+      await asStore(db, first, () => db.tenant(async (tx) => {
+        const o2 = await storeOrder(tx, id);
+        if (o2.status !== "placed")
+          bad("CANNOT_CANCEL", "This order cannot be cancelled now");
+        if (o2.salesOrder?.dispatches.some((d) => d.status !== "returned"))
+          bad("ALREADY_SENT", by === "buyer" ? "Your order is already on its way. You can send it back once it has arrived." : "Part of this order has been sent. Mark those dispatches returned first.");
+        if (o2.salesOrder && o2.salesOrder.status !== "cancelled")
+          await orders.cancelIn(tx, o2.salesOrder.id, reason);
+        const inv = liveInvoice(o2);
+        if (inv) {
+          const had = await tx.creditNoteItem.groupBy({ by: ["itemId"], where: { creditNote: { invoiceId: inv.id, status: "issued", kind: "credit" } }, _sum: { taxablePaise: true } });
+          const lines = inv.items.map((i) => ({ itemId: i.id, taxablePaise: i.taxablePaise - (had.find((h) => h.itemId === i.id)?._sum.taxablePaise ?? 0), qty: i.qty })).filter((l) => l.taxablePaise > 0);
+          if (lines.length)
+            await notes.issue(tx, inv.id, { kind: "credit", reason: "other", note: `Order cancelled: ${reason}`.slice(0, 500), withGst: (0, ist_1.istDate)(/* @__PURE__ */ new Date()) <= (0, shared_1.creditNoteLastDay)((0, ist_1.istDate)(inv.issuedAt)), lines }, "finance.invoice.issue");
+        }
+        await tx.storeOrder.update({ where: { id }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelledBy: by, cancelReason: reason.slice(0, 500), problem: null } });
+        await (0, affiliates_1.cancelTicketCommissions)(tx, [id], "The order was cancelled");
+        await tx.storeReturn.updateMany({ where: { orderId: id, status: { in: ["asked", "agreed"] } }, data: { status: "refused", reply: "The order was cancelled", answeredAt: /* @__PURE__ */ new Date() } });
+        await db.audit(tx, { workspaceId: o2.workspaceId, entity: "store_order", entityId: id, action: "store_order.cancelled", newValue: { by, reason }, ...by === "buyer" ? { actorType: "customer", actorId: o2.customerId } : {} });
+        if (by === "buyer")
+          await (0, notify_1.notify)(tx, await team(tx, o2), { type: "order", title: `Order cancelled by the customer: ${o2.salesOrder?.number ?? o2.store.name}`, body: `${o2.name}, ${(0, checkout_core_1.rupees)(o2.totalPaise)}.${o2.paidPaise ? " The money has to be paid back." : ""}`, link: `/app/store?order=${id}` });
+      }));
+      const { o, link } = await db.tenant(async (tx) => {
+        const o2 = await storeOrder(tx, id, false);
+        return { o: o2, link: await (0, exports2.orderLink)(tx, o2) };
+      });
+      await tell(mailer, o, `Your order ${o.salesOrder?.number ?? ""} was cancelled`.replace("  ", " "), [by === "team" ? `We had to cancel your order. ${reason}` : "Your order is cancelled, as you asked.", ...(0, exports2.owedPaise)(o) ? [`You will get ${(0, checkout_core_1.rupees)((0, exports2.owedPaise)(o))} back.`] : [], "", link]);
+      return { owedPaise: (0, exports2.owedPaise)(o) };
+    }
+    var backQty = (o) => (0, exports2.linesOf)(o).map((_, i) => o.returns.filter((r) => r.status === "done").reduce((n, r) => n + (r.items.find((x) => x.line === i)?.qty ?? 0), 0));
+    exports2.backQty = backQty;
+    var canComeBack = (o) => {
+      const back = (0, exports2.backQty)(o), there = o.salesOrder ? qtyOf(o, o.salesOrder.dispatches.filter((d) => d.status === "delivered")) : [];
+      return (0, exports2.linesOf)(o).map((_, i) => Math.max(0, (there[i] ?? 0) - back[i]));
+    };
+    exports2.canComeBack = canComeBack;
+    function checkBack(o, items) {
+      const can = (0, exports2.canComeBack)(o), lines = (0, exports2.linesOf)(o);
+      if (new Set(items.map((i) => i.line)).size !== items.length)
+        bad("TWICE", "A line is there twice");
+      for (const i of items)
+        if (!lines[i.line] || i.qty > can[i.line])
+          bad("TOO_MANY", `${lines[i.line]?.name ?? "That line"}: only ${can[i.line] ?? 0} can come back`);
+    }
+    async function goodsBack(db, returnId, input) {
+      const { orderId } = await db.tenant((tx) => tx.storeReturn.findUniqueOrThrow({ where: { id: returnId }, select: { orderId: true } }));
+      const first = await db.tenant((tx) => storeOrder(tx, orderId, false)), notes = new credit_notes_controller_1.CreditNotesController(db);
+      return asStore(db, first, () => db.tenant(async (tx) => {
+        const o = await storeOrder(tx, orderId), r = o.returns.find((x) => x.id === returnId), inv = liveInvoice(o), lines = (0, exports2.linesOf)(o);
+        if (r.status !== "asked" && r.status !== "agreed")
+          return bad("RETURN_ENDED", "This return has already ended");
+        if (!inv)
+          return bad("NO_BILL", "Make the bill of this order first");
+        checkBack(o, input.items);
+        const back = (0, exports2.backQty)(o), had = await tx.creditNoteItem.groupBy({ by: ["itemId"], where: { creditNote: { invoiceId: inv.id, status: "issued", kind: "credit" } }, _sum: { taxablePaise: true } });
+        const credited = (itemId) => had.find((h) => h.itemId === itemId)?._sum.taxablePaise ?? 0;
+        const credit = [
+          ...input.items.map((i) => {
+            const it = inv.items[i.line];
+            return { itemId: it.id, qty: i.qty, taxablePaise: (0, shared_1.returnValue)({ taxablePaise: it.taxablePaise, qty: lines[i.line].qty, returnedQty: back[i.line], creditedPaise: credited(it.id) }, i.qty) };
+          }),
+          ...input.withDelivery ? inv.items.slice(lines.length).map((it) => ({ itemId: it.id, qty: null, taxablePaise: it.taxablePaise - credited(it.id) })) : []
+        ].filter((l) => l.taxablePaise > 0);
+        const note = credit.length ? await notes.issue(tx, inv.id, { kind: "credit", reason: "return", note: r.note, withGst: (0, ist_1.istDate)(/* @__PURE__ */ new Date()) <= (0, shared_1.creditNoteLastDay)((0, ist_1.istDate)(inv.issuedAt)), lines: credit }, "finance.invoice.issue") : null;
+        const so = o.salesOrder;
+        for (const i of [...input.items].sort((a, b) => lines[a.line].packageId.localeCompare(lines[b.line].packageId))) {
+          const item = so.items[i.line];
+          if (!i.toStock || !item.trackStock || !item.packageId || !so.locationId)
+            continue;
+          let left = i.qty;
+          for (const d of so.dispatches.filter((x) => x.status === "delivered")) {
+            const qty = Math.min(left, d.items.find((x) => x.itemId === item.id)?.qty ?? 0);
+            if (!qty)
+              continue;
+            left -= qty;
+            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: item.packageId, locationId: so.locationId, kind: "return", onHand: qty, orderId: so.id, dispatchId: d.id, note: `${so.number}: sent back`, back: true });
+          }
+        }
+        await tx.storeReturn.update({ where: { id: r.id }, data: { status: "done", doneAt: /* @__PURE__ */ new Date(), items: input.items.map(({ line, qty }) => ({ line, qty })), creditNoteId: note?.id ?? null, creditPaise: note?.totalPaise ?? 0 } });
+        await db.audit(tx, { workspaceId: o.workspaceId, entity: "store_order", entityId: o.id, action: "store_order.goods_back", newValue: { creditNote: note?.number ?? null, totalPaise: note?.totalPaise ?? 0, items: input.items } });
+        return { number: note?.number ?? null, totalPaise: note?.totalPaise ?? 0, owedPaise: (0, exports2.owedPaise)(await storeOrder(tx, o.id, false)) };
+      }));
+    }
+    async function refundOrder(db, mailer, id, input) {
+      const o = await db.tenant((tx) => storeOrder(tx, id, false)), amount = (0, exports2.owedPaise)(o);
+      if (!amount)
+        bad("NOTHING", "Nothing is owed to the customer on this order");
+      if (amount !== input.amountPaise)
+        throw new exceptions_12.ConflictException({ code: "CHANGED", message: `${(0, checkout_core_1.rupees)(amount)} is owed now. Please look at the order again.` });
+      let reference = input.reference;
+      if (input.mode === "razorpay") {
+        if (!o.paymentRef)
+          bad("NOT_ONLINE", "This order was not paid online");
+        const cfg = await db.tenant(checkout_core_1.gateway);
+        if (!cfg)
+          return bad("GATEWAY_OFF", "Razorpay is not connected (Integrations \u2192 Razorpay)");
+        const already = liveInvoice(o)?.refundedPaise ?? o.refundPaise;
+        const made = await (0, payment_links_1.razorpay)(cfg, `/v1/payments/${encodeURIComponent(o.paymentRef)}/refund`, { amount, speed: "normal", notes: { ubos_store_order_id: o.id } }, "POST", { "X-Refund-Idempotency": `ubos-${o.id}-${already}-${amount}` });
+        if (made.status === "failed")
+          bad("REFUND_FAILED", "Razorpay could not pay this back. Look at the payment in your Razorpay dashboard.");
+        reference = made.id;
+      }
+      const notes = new credit_notes_controller_1.CreditNotesController(db), mode = input.mode === "razorpay" ? "online" : input.mode;
+      await asStore(db, o, () => db.tenant(async (tx) => {
+        const now = await storeOrder(tx, id), inv = liveInvoice(now);
+        if ((0, exports2.owedPaise)(now) < amount)
+          throw new exceptions_12.ConflictException({ code: "CHANGED", message: "This was paid back already" });
+        if (!inv)
+          await tx.storeOrder.update({ where: { id }, data: { refundPaise: { increment: amount }, refundRef: reference } });
+        else {
+          let left = amount;
+          for (const n of await tx.creditNote.findMany({ where: { invoiceId: inv.id, status: "issued", kind: "credit", refundPaise: 0 }, orderBy: { issuedAt: "asc" } })) {
+            const part = Math.min(left, n.totalPaise);
+            if (part)
+              await notes.payBack(tx, n.id, { amountPaise: part, mode, reference }, "finance.invoice.issue");
+            left -= part;
+          }
+          if (left)
+            bad("NO_NOTE", "There is no credit note for this amount. Record the refund in Credit notes.");
+          await tx.storeOrder.update({ where: { id }, data: { refundRef: reference } });
+        }
+        await db.audit(tx, { workspaceId: now.workspaceId, entity: "store_order", entityId: id, action: "store_order.refunded", newValue: { amountPaise: amount, mode: input.mode, reference } });
+      }));
+      await tell(mailer, o, `${(0, checkout_core_1.rupees)(amount)} paid back: ${o.salesOrder?.number ?? o.store.name}`, [`We have paid ${(0, checkout_core_1.rupees)(amount)} back to you${input.mode === "razorpay" ? ". It reaches the account you paid with in 5 to 7 working days" : ""}.`]);
+      return { ok: true, amountPaise: amount, reference };
+    }
+    async function codReceived(db, id, input) {
+      const why = await billOrder(db, id);
+      if (why)
+        bad("NO_BILL", why);
+      const first = await db.tenant((tx) => storeOrder(tx, id, false));
+      return asStore(db, first, () => db.tenant(async (tx) => {
+        const o = await storeOrder(tx, id), at = liveInvoice(o);
+        if (o.pay !== "cod" || !at)
+          return bad("NOT_COD", "This order is not waiting for cash on delivery");
+        await new credit_notes_controller_1.CreditNotesController(db).lock(tx, at.id);
+        const inv = await tx.invoice.findUniqueOrThrow({ where: { id: at.id } });
+        if (inv.duePaise <= 0)
+          return bad("NOTHING_DUE", "Nothing is open on this order");
+        await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: inv.duePaise, mode: input.mode, reference: input.reference, receivedAt: input.receivedAt, userId: (0, context_1.ctx)().auth.userId, source: "invoice" });
+        await (0, affiliates_1.commissionOnTicket)(tx, { title: o.store.name, workspaceId: o.workspaceId }, { id, tenantId: o.tenantId, leadId: o.leadId, partnerId: o.partnerId, amountPaise: inv.duePaise }, "Online store");
+        await db.audit(tx, { workspaceId: o.workspaceId, entity: "store_order", entityId: id, action: "store_order.cod_received", newValue: { amountPaise: inv.duePaise, mode: input.mode, reference: input.reference } });
+        return inv.duePaise;
+      }));
     }
   }
 });
@@ -176833,6 +178191,7 @@ var require_payment_links = __commonJS({
     var integration_runtime_1 = require_integration_runtime();
     var invoice_payments_1 = require_invoice_payments();
     var checkout_core_1 = require_checkout_core();
+    var store_core_1 = require_store_core();
     var event_core_1 = require_event_core();
     var membership_core_1 = require_membership_core();
     var router_12 = require_router2();
@@ -176841,10 +178200,10 @@ var require_payment_links = __commonJS({
     var MakeLink = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(100).optional(), expiresInDays: zod_1.z.number().int().min(1).max(90).default(15), notifyCustomer: zod_1.z.boolean().default(false) });
     var base = (cfg) => (cfg.values.apiBase || "https://api.razorpay.com").replace(/\/$/, "");
     var authHeader = (cfg) => `Basic ${Buffer.from(`${cfg.values.keyId}:${cfg.values.apiSecret}`).toString("base64")}`;
-    async function razorpay(cfg, path, body, method = "POST") {
+    async function razorpay(cfg, path, body, method = "POST", headers = {}) {
       const url = `${base(cfg)}${path}`;
       await (0, integration_runtime_1.assertPublicUrl)(url);
-      const res = await (0, integration_runtime_1.publicFetch)(url, { method, signal: AbortSignal.timeout(15e3), headers: { Authorization: authHeader(cfg), "Content-Type": "application/json" }, ...method === "POST" ? { body: JSON.stringify(body ?? {}) } : {} }).catch((e) => {
+      const res = await (0, integration_runtime_1.publicFetch)(url, { method, signal: AbortSignal.timeout(15e3), headers: { Authorization: authHeader(cfg), "Content-Type": "application/json", ...headers }, ...method === "POST" ? { body: JSON.stringify(body ?? {}) } : {} }).catch((e) => {
         throw new exceptions_12.HttpException({ code: "GATEWAY_UNREACHABLE", message: `Razorpay could not be reached: ${e instanceof Error ? e.message : e}` }, 502);
       });
       const out = await res.json().catch(() => ({}));
@@ -176938,6 +178297,9 @@ var require_payment_links = __commonJS({
         const sale = await (0, checkout_core_1.checkoutPaymentReceived)(this.db, this.mailer, linkId, { id: pay.id, amount: pay.amount });
         if (sale)
           return { ok: true, ...sale };
+        const order = await (0, store_core_1.storePaymentReceived)(this.db, this.mailer, linkId, { id: pay.id, amount: pay.amount });
+        if (order)
+          return { ok: true, ...order };
         return this.db.tenant(async (tx) => {
           const link = await tx.paymentLink.findFirst({ where: { provider: "razorpay", providerId: linkId } });
           if (!link)
@@ -177838,13 +179200,14 @@ var require_checkout_controller = __commonJS({
             tx.checkoutOrder.groupBy({ by: ["couponId"], where: { workspaceId, couponId: { not: null }, status: "paid" }, _count: true, _sum: { offPaise: true, totalPaise: true } }),
             (0, checkout_core_1.gateway)(tx)
           ]);
+          const inStore = new Map((await tx.storeOrder.groupBy({ by: ["couponId"], where: { workspaceId, couponId: { not: null }, status: "placed" }, _count: true, _sum: { offPaise: true, totalPaise: true } })).map((u) => [u.couponId, u]));
           const uses = new Map(used.map((u) => [u.couponId, u]));
           return {
             pages: pages.map((p) => {
               const mine = sold.filter((s) => s.pageId === p.id), paid = mine.find((s) => s.status === "paid");
               return { ...this.pageView(p), started: mine.reduce((n, s) => n + (s.status === "replaced" ? 0 : s._count), 0), sold: paid?._count ?? 0, soldPaise: paid?._sum.totalPaise ?? 0 };
             }),
-            coupons: coupons.map(({ createdById: _c, tenantId: _t, ...c }) => ({ ...c, uses: uses.get(c.id)?._count ?? 0, offPaise: uses.get(c.id)?._sum.offPaise ?? 0, soldPaise: uses.get(c.id)?._sum.totalPaise ?? 0 })),
+            coupons: coupons.map(({ createdById: _c, tenantId: _t, ...c }) => ({ ...c, uses: (uses.get(c.id)?._count ?? 0) + (inStore.get(c.id)?._count ?? 0), offPaise: (uses.get(c.id)?._sum.offPaise ?? 0) + (inStore.get(c.id)?._sum.offPaise ?? 0), soldPaise: (uses.get(c.id)?._sum.totalPaise ?? 0) + (inStore.get(c.id)?._sum.totalPaise ?? 0) })),
             products,
             connected: !!open,
             hasBilling: !!billing,
@@ -179475,70 +180838,6 @@ var require_read_upload = __commonJS({
         req.on("end", () => resolve(Buffer.concat(parts)));
         req.on("error", reject);
       });
-    }
-  }
-});
-
-// apps/api/dist/modules/orders/stock.js
-var require_stock = __commonJS({
-  "apps/api/dist/modules/orders/stock.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.changeStock = changeStock;
-    exports2.managersOf = managersOf;
-    var exceptions_12 = require_exceptions();
-    var shared_1 = require_dist();
-    var context_1 = require_context();
-    var notify_1 = require_notify();
-    var lots_1 = require_lots2();
-    async function changeStock(tx, c) {
-      const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
-      const p = dOn ? await tx.package.findUniqueOrThrow({ where: { id: c.packageId }, select: { name: true, lotKind: true } }) : null, numbered = !!p && p.lotKind !== "none";
-      if (numbered)
-        await (0, lots_1.lockLots)(tx, c.packageId);
-      await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
-    VALUES (gen_random_uuid()::text, ${(0, context_1.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
-    ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
-      const rows = await tx.$queryRaw`UPDATE "StockLevel"
-    SET "onHand" = "onHand" + ${dOn}::int, "reserved" = "reserved" + ${dRes}::int, "updatedAt" = now()
-    WHERE "tenantId" = ${(0, context_1.tenantId)()} AND "packageId" = ${c.packageId} AND "locationId" = ${c.locationId}
-      AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
-    RETURNING "onHand", "reserved"`;
-      if (!rows.length) {
-        const p2 = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
-        const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
-        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p2?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
-      }
-      const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
-      const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
-      await tx.stockMove.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
-      const lots = numbered ? await (0, lots_1.moveLots)(tx, c, p, dOn, after.onHand) : [];
-      if (dOn - dRes < 0)
-        await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
-      return { ...after, lots };
-    }
-    async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
-      const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
-      if (!p || !(0, shared_1.isLowStock)(after, p.reorderLevel))
-        return;
-      const today = /* @__PURE__ */ new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const marked = await tx.stockLevel.updateMany({ where: { packageId, locationId, OR: [{ lowAlertAt: null }, { lowAlertAt: { lt: today } }] }, data: { lowAlertAt: /* @__PURE__ */ new Date() } });
-      if (!marked.count)
-        return;
-      const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
-      await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_1.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
-    }
-    async function managersOf(tx, workspaceId, perm = "inventory.manage") {
-      const users = await tx.user.findMany({
-        where: { isActive: true },
-        take: 5e3,
-        select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
-      });
-      return users.filter((u) => {
-        const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
-        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })[perm];
-      }).map((u) => u.id);
     }
   }
 });
@@ -182156,257 +183455,6 @@ var require_expenses_controller = __commonJS({
       r.get("expenses.csv", { perm: WORK, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="expenses.csv"' } }, (req) => c.csv((0, router_12.query)(req)));
       r.get("pnl", { perm: PNL }, (req) => c.profit((0, router_12.query)(req)));
       r.get("pnl.csv", { perm: PNL, headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="profit-and-loss.csv"' } }, (req) => c.profitCsv((0, router_12.query)(req)));
-    });
-  }
-});
-
-// apps/api/dist/modules/finance/credit-notes.controller.js
-var require_credit_notes_controller = __commonJS({
-  "apps/api/dist/modules/finance/credit-notes.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.CreditNotesRoutes = exports2.CreditNotesController = void 0;
-    exports2.printableCreditNote = printableCreditNote;
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var context_1 = require_context();
-    var db_service_12 = require_db_service();
-    var errors_12 = require_errors4();
-    var ist_1 = require_ist();
-    var lead_ops_1 = require_lead_ops();
-    var scope_1 = require_scope();
-    var exceptions_12 = require_exceptions();
-    var tax_docs_core_1 = require_tax_docs_core();
-    var router_12 = require_router2();
-    var collections_1 = require_collections2();
-    var loyalty_1 = require_loyalty2();
-    var VIEW = "finance.invoice.view";
-    var ISSUE = "finance.invoice.issue";
-    var Make = zod_1.z.object({
-      kind: zod_1.z.enum(["credit", "debit"]).default("credit"),
-      reason: zod_1.z.string(),
-      note: zod_1.z.string().trim().max(500).nullable().optional(),
-      withGst: zod_1.z.boolean().default(true),
-      lines: zod_1.z.array(zod_1.z.object({ itemId: zod_1.z.string().uuid(), taxablePaise: zod_1.z.number().int().min(1).max(2e9), qty: zod_1.z.number().int().min(1).max(1e5).nullable().optional() }).strict()).min(1).max(100)
-    }).strict().refine((v) => v.reason in (v.kind === "debit" ? shared_1.DEBIT_REASONS : shared_1.CREDIT_REASONS), { message: "Choose a reason", path: ["reason"] }).refine((v) => v.reason !== "other" || (v.note ?? "").length >= 3, { message: "Write the reason", path: ["note"] });
-    var Refund = zod_1.z.object({ amountPaise: zod_1.z.number().int().min(1).max(2e9), mode: zod_1.z.enum(["cash", "upi", "card", "bank", "cheque", "online"]), reference: zod_1.z.string().trim().max(80).nullable().optional(), refundedAt: zod_1.z.coerce.date().optional() }).strict();
-    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
-    var ListQ = zod_1.z.object({ q: zod_1.z.string().trim().max(80).optional() });
-    var money = (p) => `\u20B9${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-    async function printableCreditNote(tx, where) {
-      const n = await tx.creditNote.findFirst({ where, include: { items: { orderBy: { position: "asc" } }, invoice: true } });
-      if (!n)
-        return null;
-      const i = n.invoice;
-      const customer = await tx.customer.findUniqueOrThrow({ where: { id: i.customerId }, select: { code: true, mobile: true, email: true } });
-      const { invoice: _i, createdById: _c, tenantId: _t, workspaceId: _w, ...safe } = n;
-      return {
-        ...safe,
-        words: (0, shared_1.amountInWords)(n.totalPaise),
-        reasonText: (0, shared_1.noteReason)(n.reason),
-        seller: i.seller,
-        placeOfSupply: i.placeOfSupply,
-        stateName: shared_1.GST_STATES[i.placeOfSupply] ?? "",
-        ...await (0, tax_docs_core_1.printedTaxDocs)(tx, i.id, n.kind === "debit" ? "DBN" : "CRN", n.id),
-        customerName: i.customerName,
-        customerGstin: i.customerGstin,
-        customerAddress: i.customerAddress,
-        customer,
-        invoice: { id: i.id, number: i.number, issuedAt: i.issuedAt }
-      };
-    }
-    var CreditNotesController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      lock(tx, invoiceId) {
-        return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${invoiceId}`}))`;
-      }
-      async invoice(tx, id, perm) {
-        const inv = await tx.invoice.findFirst({ where: { AND: [{ id }, await (0, scope_1.invoiceScope)(tx, perm)] }, include: { items: { orderBy: { position: "asc" } } } });
-        if (!inv)
-          throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
-        return inv;
-      }
-      /** Finds the note, waits for its invoice's lock, then reads both again. */
-      async locked(tx, id, perm = ISSUE) {
-        const where = { AND: [{ id }, { invoice: await (0, scope_1.invoiceScope)(tx, perm) }] };
-        const first = await tx.creditNote.findFirst({ where, select: { invoiceId: true } });
-        if (!first)
-          throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
-        await this.lock(tx, first.invoiceId);
-        return tx.creditNote.findUniqueOrThrow({ where: { id }, include: { invoice: true } });
-      }
-      async log(tx, inv, noteId, remark) {
-        await (0, lead_ops_1.noteOnLead)(tx, inv.leadId, (0, context_1.auth)().userId, { type: "payment", remark, data: { invoiceId: inv.id, creditNoteId: noteId } });
-      }
-      create(invoiceId, body) {
-        const input = (0, errors_12.parse)(Make, body);
-        return this.db.tenant((tx) => this.issue(tx, invoiceId, input, ISSUE));
-      }
-      /** Makes the note inside the caller's transaction. Loyalty points come through here too, with their own reason. */
-      async issue(tx, invoiceId, input, perm) {
-        await this.lock(tx, invoiceId);
-        const inv = await this.invoice(tx, invoiceId, perm);
-        if (inv.status !== "issued")
-          throw new exceptions_12.BadRequestException({ code: "NOT_ISSUED", message: "A credit or debit note can only be made on an issued invoice" });
-        const seller = await tx.billingProfile.findUniqueOrThrow({ where: { workspaceId: inv.workspaceId } });
-        const now = /* @__PURE__ */ new Date();
-        const debit = input.kind === "debit";
-        const lastDay = (0, shared_1.creditNoteLastDay)((0, ist_1.istDate)(inv.issuedAt));
-        const hasGst = inv.cgstPaise + inv.sgstPaise + inv.igstPaise > 0;
-        const withGst = hasGst && (debit || input.withGst);
-        if (!debit && withGst && (0, ist_1.istDate)(now) > lastDay)
-          throw new exceptions_12.BadRequestException({ code: "GST_TOO_LATE", message: `GST on this invoice could be reduced only until ${lastDay}. Make the credit note without GST.` });
-        const before = await tx.creditNoteItem.findMany({ where: { creditNote: { invoiceId, status: "issued", kind: "credit" } } });
-        const calc = debit ? (0, shared_1.computeDebit)(inv.items, input.lines, { intraState: !inv.igstPaise, registered: hasGst }) : (0, shared_1.computeCredit)(inv, before, input.lines, withGst);
-        if (!calc.ok) {
-          const over = calc.code === "TOO_MUCH" ? calc : null;
-          const item = inv.items.find((i) => i.id === over?.itemId);
-          throw new exceptions_12.BadRequestException({ code: calc.code, message: over ? `Only ${money(over.leftPaise ?? 0)} is left to credit on "${item?.description}"` : calc.code === "NOTHING" ? "Enter an amount" : "That line is not on this invoice" });
-        }
-        if (calc.totalPaise <= 0)
-          throw new exceptions_12.BadRequestException({ code: "NOTHING", message: "The amount is too small" });
-        if (debit && inv.totalPaise + inv.debitedPaise + calc.totalPaise > 2e9)
-          throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: "That is more than one invoice can hold" });
-        if (!debit) {
-          for (const l of input.lines)
-            if (l.qty && l.qty > inv.items.find((i) => i.id === l.itemId).qty)
-              throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: "More pieces than were on the invoice" });
-        }
-        const newDue = inv.duePaise - calc.totalPaise;
-        if (!debit && await tx.paymentLink.count({ where: { invoiceId, status: "created", amountPaise: { gt: Math.max(0, newDue) } } }))
-          throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
-        const fy = (0, shared_1.financialYear)(now), prefix = debit ? seller.debitPrefix : seller.creditPrefix;
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${(0, context_1.tenantId)()}:${prefix}:${fy}`}))`;
-        const series = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix, fy, next: 2 }, update: { next: { increment: 1 } } });
-        const number = `${prefix}/${fy}/${String(series.next - 1).padStart(4, "0")}`;
-        const { ok: _ok, lines, ...head } = calc;
-        const n = await tx.creditNote.create({
-          data: {
-            tenantId: (0, context_1.tenantId)(),
-            workspaceId: inv.workspaceId,
-            invoiceId,
-            kind: input.kind,
-            number,
-            reason: input.reason,
-            note: input.note || null,
-            withGst,
-            issuedAt: now,
-            createdById: (0, context_1.auth)().userId,
-            ...head,
-            items: { create: lines.map((l, position) => {
-              const i = inv.items.find((x) => x.id === l.itemId);
-              return { tenantId: (0, context_1.tenantId)(), position, description: i.description, hsnSac: i.hsnSac, qty: input.lines.find((x) => x.itemId === l.itemId)?.qty ?? null, gstBp: i.gstBp, ...l };
-            }) }
-          }
-        });
-        const after = await tx.invoice.update({ where: { id: invoiceId }, data: debit ? { debitedPaise: { increment: n.totalPaise } } : { creditedPaise: { increment: n.totalPaise } }, select: { duePaise: true } });
-        await (0, collections_1.refreshInvoiceDue)(tx, invoiceId);
-        await this.log(tx, inv, n.id, `${debit ? "Debit" : "Credit"} note ${number} of ${money(n.totalPaise)} on invoice ${inv.number}`);
-        await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "credit_note", entityId: n.id, action: `${input.kind}_note.issued`, newValue: { number, invoice: inv.number, reason: n.reason, totalPaise: n.totalPaise, cgst: n.cgstPaise, sgst: n.sgstPaise, igst: n.igstPaise } });
-        return { id: n.id, number, totalPaise: n.totalPaise, duePaise: after.duePaise };
-      }
-      /** A wrong note is cancelled, never deleted, and its number is not used again. */
-      cancel(id, body) {
-        const { reason } = (0, errors_12.parse)(Reason, body);
-        return this.db.tenant(async (tx) => {
-          const n = await this.locked(tx, id);
-          if (n.status !== "issued")
-            throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This note is already cancelled" });
-          await (0, tax_docs_core_1.refuseIfRegistered)(tx, n.kind === "debit" ? "DBN" : "CRN", id);
-          if (n.refundPaise > 0)
-            throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "Remove the refund on this credit note first" });
-          const debit = n.kind === "debit";
-          const others = debit ? null : await tx.invoice.findUniqueOrThrow({ where: { id: n.invoiceId }, select: { refundedPaise: true, paidPaise: true, creditedPaise: true, debitedPaise: true, totalPaise: true } });
-          if (others && others.refundedPaise > Math.max(0, others.paidPaise + others.creditedPaise - n.totalPaise - others.totalPaise - others.debitedPaise))
-            throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "Money was already paid back because of this credit note. Remove that refund first." });
-          if (debit && await tx.paymentLink.count({ where: { invoiceId: n.invoiceId, status: "created", amountPaise: { gt: Math.max(0, n.invoice.duePaise - n.totalPaise) } } }))
-            throw new exceptions_12.BadRequestException({ code: "OPEN_LINK", message: "Cancel the open payment link first: it asks for more than will be due" });
-          await tx.creditNote.update({ where: { id }, data: { status: "cancelled", cancelReason: reason, cancelledAt: /* @__PURE__ */ new Date() } });
-          await tx.invoice.update({ where: { id: n.invoiceId }, data: debit ? { debitedPaise: { decrement: n.totalPaise } } : { creditedPaise: { decrement: n.totalPaise } } });
-          await (0, collections_1.refreshInvoiceDue)(tx, n.invoiceId);
-          if (n.reason === "points")
-            await (0, loyalty_1.givePointsBack)(tx, id);
-          await this.log(tx, n.invoice, id, `${debit ? "Debit" : "Credit"} note ${n.number} cancelled: ${reason}`);
-          await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: `${n.kind}_note.cancelled`, newValue: { number: n.number, reason } });
-          return { ok: true };
-        });
-      }
-      /** Notes that money was paid back (UBOS does not send the money). Never more than is owed to the customer. */
-      refund(id, body) {
-        const input = (0, errors_12.parse)(Refund, body);
-        return this.db.tenant((tx) => this.payBack(tx, id, input, ISSUE));
-      }
-      /** The same inside the caller's transaction (the shop counter gives money back with the goods). */
-      async payBack(tx, id, input, perm) {
-        const at = input.refundedAt ?? /* @__PURE__ */ new Date();
-        if ((0, ist_1.istDate)(at) > (0, ist_1.istDate)(/* @__PURE__ */ new Date()))
-          throw new exceptions_12.BadRequestException({ code: "FUTURE_DATE", message: "The refund date cannot be in the future" });
-        const n = await this.locked(tx, id, perm);
-        if (n.status !== "issued")
-          throw new exceptions_12.BadRequestException({ code: "ALREADY_CANCELLED", message: "This credit note is cancelled" });
-        if (n.kind === "debit")
-          throw new exceptions_12.BadRequestException({ code: "DEBIT_NOTE", message: "Money is paid back on a credit note, not a debit note" });
-        if (n.refundPaise > 0)
-          throw new exceptions_12.BadRequestException({ code: "HAS_REFUND", message: "A refund is already recorded on this credit note" });
-        const most = Math.min(n.totalPaise, Math.max(0, -n.invoice.duePaise));
-        if (input.amountPaise > most)
-          throw new exceptions_12.BadRequestException({ code: "TOO_MUCH", message: most ? `At most ${money(most)} can be paid back` : "Nothing is owed to the customer on this invoice" });
-        await tx.creditNote.update({ where: { id }, data: { refundPaise: input.amountPaise, refundMode: input.mode, refundReference: input.reference || null, refundedAt: at } });
-        await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { increment: input.amountPaise } } });
-        await (0, loyalty_1.takePointsForRefund)(tx, n.invoice, id, input.amountPaise);
-        await this.log(tx, n.invoice, id, `${money(input.amountPaise)} paid back on credit note ${n.number} (${input.mode})`);
-        await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refunded", newValue: { number: n.number, amountPaise: input.amountPaise, mode: input.mode, reference: input.reference ?? null } });
-        return { ok: true };
-      }
-      undoRefund(id, body) {
-        const { reason } = (0, errors_12.parse)(Reason, body);
-        return this.db.tenant(async (tx) => {
-          const n = await this.locked(tx, id);
-          if (!n.refundPaise)
-            throw new exceptions_12.BadRequestException({ code: "NO_REFUND", message: "No refund is recorded on this credit note" });
-          if (await tx.accountingRecord.count({ where: { entity: "refund", entityId: id, state: "synced" } }))
-            throw new exceptions_12.BadRequestException({ code: "IN_ACCOUNTS", message: "This refund is already in Tally. Correct it there." });
-          await tx.creditNote.update({ where: { id }, data: { refundPaise: 0, refundMode: null, refundReference: null, refundedAt: null } });
-          await tx.invoice.update({ where: { id: n.invoiceId }, data: { refundedPaise: { decrement: n.refundPaise } } });
-          await (0, loyalty_1.undoPointsForRefund)(tx, id);
-          await this.log(tx, n.invoice, id, `Refund of ${money(n.refundPaise)} on credit note ${n.number} removed: ${reason}`);
-          await this.db.audit(tx, { workspaceId: n.workspaceId, entity: "credit_note", entityId: id, action: "credit_note.refund_removed", oldValue: { amountPaise: n.refundPaise, mode: n.refundMode, reference: n.refundReference }, newValue: { reason } });
-          return { ok: true };
-        });
-      }
-      list(q) {
-        const { q: text } = (0, errors_12.parse)(ListQ, q);
-        return this.db.tenant(async (tx) => {
-          const has = text ? { contains: text, mode: "insensitive" } : void 0;
-          const rows = await tx.creditNote.findMany({
-            where: { AND: [{ invoice: await (0, scope_1.invoiceScope)(tx, VIEW) }, has ? { OR: [{ number: has }, { invoice: { number: has } }, { invoice: { customerName: has } }] } : {}] },
-            orderBy: { issuedAt: "desc" },
-            take: 300,
-            select: { id: true, kind: true, number: true, status: true, reason: true, issuedAt: true, totalPaise: true, refundPaise: true, invoice: { select: { id: true, number: true, customerName: true } } }
-          });
-          return { rows };
-        });
-      }
-      one(id) {
-        return this.db.tenant(async (tx) => {
-          const n = await printableCreditNote(tx, { AND: [{ id }, { invoice: await (0, scope_1.invoiceScope)(tx, VIEW) }] });
-          if (!n)
-            throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
-          return n;
-        });
-      }
-    };
-    exports2.CreditNotesController = CreditNotesController;
-    exports2.CreditNotesRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.invoices", create: (get) => new CreditNotesController(get(db_service_12.DbService)) }, (r, c) => {
-      r.post("invoices/:id/credit-notes", { perm: ISSUE }, (req) => c.create((0, router_12.param)(req, "id"), req.body));
-      r.get("credit-notes", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
-      r.get("credit-notes/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
-      r.post("credit-notes/:id/cancel", { perm: ISSUE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
-      r.post("credit-notes/:id/refund", { perm: ISSUE, status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
-      r.post("credit-notes/:id/refund/undo", { perm: ISSUE, status: 200 }, (req) => c.undoRefund((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -190035,6 +191083,1099 @@ var require_files_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/orders/shiprocket.js
+var require_shiprocket = __commonJS({
+  "apps/api/dist/modules/orders/shiprocket.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.Shiprocket = exports2.CourierError = void 0;
+    var env_12 = require_env();
+    var ssrf_1 = require_ssrf();
+    var base = () => `${(0, env_12.isDevMode)() && process.env.SHIPROCKET_STANDIN_URL?.replace(/\/$/, "") || "https://apiv2.shiprocket.in"}/v1/external`;
+    var CourierError = class extends Error {
+      auth;
+      constructor(message, auth = false) {
+        super(message);
+        this.auth = auth;
+      }
+    };
+    exports2.CourierError = CourierError;
+    var signIns = /* @__PURE__ */ new Map();
+    var TOKEN_MS = 8 * 864e5;
+    var REFUSED_MS = 10 * 6e4;
+    function reason(body) {
+      const b = body;
+      const parts = [b?.response?.data?.awb_assign_error, b?.message, ...Object.values(b?.errors ?? {}).flat()].filter((x) => typeof x === "string" && !!x.trim());
+      return [...new Set(parts)].join(" ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+    }
+    async function http(path, init) {
+      const res = await (0, ssrf_1.publicFetch)(base() + path, { ...init, signal: AbortSignal.timeout(25e3), headers: { "Content-Type": "application/json", Accept: "application/json", ...init.headers } }).catch(() => {
+        throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    }
+    var Shiprocket = class {
+      tenantId;
+      cfg;
+      constructor(tenantId, cfg) {
+        this.tenantId = tenantId;
+        this.cfg = cfg;
+      }
+      async token(fresh = false) {
+        const { email, password } = this.cfg.values, key = `${this.tenantId}:${email}`, known = signIns.get(key);
+        const refused = () => new CourierError("Shiprocket did not accept the API user email or password. Check them under Integrations \u2192 Shiprocket.", true);
+        if (!fresh && known && known.password === password && known.until > Date.now()) {
+          if (!known.token)
+            throw refused();
+          return known.token;
+        }
+        const r = await http("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        const token = typeof r.body?.token === "string" ? r.body.token : null;
+        if (!token && r.status >= 500)
+          throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
+        signIns.set(key, { password, token, until: Date.now() + (token ? TOKEN_MS : REFUSED_MS) });
+        if (!token)
+          throw refused();
+        return token;
+      }
+      async call(method, path, body) {
+        const go = async (fresh) => http(path, { method, headers: { Authorization: `Bearer ${await this.token(fresh)}` }, ...body ? { body: JSON.stringify(body) } : {} });
+        let r = await go(false);
+        if (r.status === 401)
+          r = await go(true);
+        if (r.status === 401 || r.status === 403)
+          throw new CourierError("This Shiprocket API user may not do this. Check its rights in Shiprocket.", true);
+        if (r.status >= 500 || !r.body)
+          throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
+        return { ok: r.status < 300, body: r.body };
+      }
+      async pickups() {
+        const r = await this.call("GET", "/settings/company/pickup");
+        const rows = r.body.data?.shipping_address ?? [];
+        return rows.map((a) => ({ name: String(a.pickup_location ?? ""), pincode: String(a.pin_code ?? ""), city: String(a.city ?? "") })).filter((a) => a.name && /^\d{6}$/.test(a.pincode));
+      }
+      /** Who takes this parcel, for how much and how fast. */
+      async rates(q) {
+        const p = new URLSearchParams({ pickup_postcode: q.from, delivery_postcode: q.to, weight: String(q.box.weightG / 1e3), length: String(q.box.lengthCm), breadth: String(q.box.breadthCm), height: String(q.box.heightCm), cod: q.cod ? "1" : "0", declared_value: String(Math.round(q.valuePaise / 100)) });
+        const r = await this.call("GET", `/courier/serviceability/?${p}`);
+        const rows = r.body.data?.available_courier_companies ?? [];
+        if (!r.ok && !/service|courier/i.test(reason(r.body)))
+          throw new CourierError(reason(r.body) || "Shiprocket gave no prices");
+        return rows.filter((c) => Number(c.courier_company_id) > 0 && Number(c.rate) >= 0 && c.rate != null).map((c) => ({
+          id: Number(c.courier_company_id),
+          name: String(c.courier_name ?? "").slice(0, 80),
+          ratePaise: Math.round(Number(c.rate) * 100),
+          days: Number(c.estimated_delivery_days) > 0 ? Number(c.estimated_delivery_days) : null,
+          by: c.etd ? String(c.etd).slice(0, 30) : null,
+          rating: Number(c.rating) > 0 ? Number(c.rating) : null,
+          cod: Number(c.cod) === 1
+        })).filter((c) => !q.cod || c.cod);
+      }
+      async createOrder(o) {
+        const [first, ...rest] = o.to.name.split(" ");
+        const r = await this.call("POST", "/orders/create/adhoc", {
+          order_id: o.reference,
+          order_date: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 16).replace("T", " "),
+          pickup_location: o.pickup,
+          billing_customer_name: first,
+          billing_last_name: rest.join(" "),
+          billing_address: o.to.address,
+          billing_city: o.to.city,
+          billing_pincode: o.to.pincode,
+          billing_state: o.to.state,
+          billing_country: "India",
+          billing_email: o.to.email ?? "",
+          billing_phone: o.to.phone,
+          shipping_is_billing: true,
+          order_items: o.lines.map((l) => ({ name: l.name.slice(0, 200), sku: l.sku, units: l.qty, selling_price: l.unitPaise / 100, tax: l.gstRate })),
+          payment_method: o.cod ? "COD" : "Prepaid",
+          sub_total: o.valuePaise / 100,
+          length: o.box.lengthCm,
+          breadth: o.box.breadthCm,
+          height: o.box.heightCm,
+          weight: o.box.weightG / 1e3
+        });
+        if (!r.body.order_id || !r.body.shipment_id)
+          throw new CourierError(reason(r.body) || "Shiprocket did not take this parcel");
+        return { orderId: String(r.body.order_id), shipmentId: String(r.body.shipment_id) };
+      }
+      /** From here on the courier charge is taken from the customer's Shiprocket wallet. */
+      async assign(shipmentId, courierId) {
+        const r = await this.call("POST", "/courier/assign/awb", { shipment_id: Number(shipmentId), courier_id: courierId });
+        const d = r.body.response?.data ?? {};
+        if (Number(r.body.awb_assign_status) !== 1 || !d.awb_code)
+          throw new CourierError(reason(r.body) || "This courier did not take the parcel. Choose another one.");
+        return { awb: String(d.awb_code).slice(0, 80), courier: String(d.courier_name ?? "").slice(0, 80) };
+      }
+      async askPickup(shipmentId) {
+        const r = await this.call("POST", "/courier/generate/pickup", { shipment_id: [Number(shipmentId)] });
+        if (Number(r.body.pickup_status) !== 1 && !/already/i.test(reason(r.body)))
+          throw new CourierError(reason(r.body) || "The pickup could not be asked for");
+      }
+      async label(shipmentId) {
+        const r = await this.call("POST", "/courier/generate/label", { shipment_id: [Number(shipmentId)] });
+        if (typeof r.body.label_url !== "string")
+          throw new CourierError(reason(r.body) || "Shiprocket gave no label");
+        return r.body.label_url;
+      }
+      async cancel(orderId) {
+        const r = await this.call("POST", "/orders/cancel", { ids: [Number(orderId)] }), why = reason(r.body);
+        if (!r.ok && !/already.*cancel/i.test(why))
+          throw new CourierError(why || "Shiprocket did not cancel this booking");
+      }
+      async track(awb) {
+        const r = await this.call("GET", `/courier/track/awb/${encodeURIComponent(awb)}`);
+        const d = r.body.tracking_data ?? {};
+        const now = d.shipment_track?.[0], date = (v) => /^\d{4}-\d{2}-\d{2}/.test(String(v ?? "")) && !String(v).startsWith("0000") ? String(v) : null;
+        const time = (v) => {
+          const s = date(v), at = s && s.length > 10 ? /* @__PURE__ */ new Date(`${s.slice(0, 19).replace(" ", "T")}+05:30`) : null;
+          return at && !Number.isNaN(at.getTime()) ? at : null;
+        };
+        return {
+          text: now?.current_status ? String(now.current_status).slice(0, 120) : null,
+          expectedOn: date(now?.edd ?? d.etd)?.slice(0, 10) ?? null,
+          deliveredAt: time(now?.delivered_date),
+          steps: (d.shipment_track_activities ?? []).slice(0, 60).map((a) => ({ at: time(a.date)?.toISOString() ?? "", text: String(a.activity ?? a.status ?? "").slice(0, 200), place: String(a.location ?? "").slice(0, 120) }))
+        };
+      }
+    };
+    exports2.Shiprocket = Shiprocket;
+  }
+});
+
+// apps/api/dist/modules/orders/shipment-core.js
+var require_shipment_core = __commonJS({
+  "apps/api/dist/modules/orders/shipment-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.freeDispatch = exports2.trackingPage = void 0;
+    exports2.courierAccount = courierAccount;
+    exports2.applyTracking = applyTracking;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var integration_runtime_1 = require_integration_runtime();
+    var orders_controller_1 = require_orders_controller();
+    var shiprocket_1 = require_shiprocket();
+    var HOUR = 36e5;
+    var trackingPage = (awb) => `https://shiprocket.co/tracking/${encodeURIComponent(awb)}`;
+    exports2.trackingPage = trackingPage;
+    async function courierAccount(tx) {
+      const conn = await tx.integrationConnection.findFirst({ where: { key: "shiprocket", workspaceId: null, status: "active" } }), cfg = (0, integration_runtime_1.readConfig)(conn?.configEncrypted);
+      return conn && cfg.values.email && cfg.values.password ? new shiprocket_1.Shiprocket((0, context_1.tenantId)(), cfg) : null;
+    }
+    var freeDispatch = (tx, s) => tx.dispatch.updateMany({ where: { id: s.dispatchId, trackingNo: s.awb }, data: { carrier: null, trackingNo: null, trackingUrl: null } });
+    exports2.freeDispatch = freeDispatch;
+    async function applyTracking(db, tx, id, t) {
+      const s = await tx.shipment.findUniqueOrThrow({ where: { id }, include: { dispatch: { include: { order: { include: { lead: { select: { ownerId: true } } } } } } } });
+      if (shared_1.SHIPMENT_ENDED.includes(s.status) || s.status === "new")
+        return s;
+      const next = (0, shared_1.shipmentStatus)(t.text) ?? s.status, ended = shared_1.SHIPMENT_ENDED.includes(next), now = Date.now();
+      const deliveredAt = next === "delivered" ? t.deliveredAt ?? /* @__PURE__ */ new Date() : null;
+      const done = await tx.shipment.updateMany({ where: { id, status: s.status }, data: {
+        status: next,
+        statusText: t.text ?? s.statusText,
+        expectedOn: t.expectedOn ?? s.expectedOn,
+        checkedAt: /* @__PURE__ */ new Date(),
+        deliveredAt,
+        ...t.steps.length ? { steps: t.steps } : {},
+        nextCheckAt: ended || now - s.createdAt.getTime() > shared_1.TRACK_DAYS * 24 * HOUR ? null : new Date(now + (0, shared_1.trackAgainHours)(next) * HOUR)
+      } });
+      if (!done.count || next === s.status)
+        return tx.shipment.findUniqueOrThrow({ where: { id } });
+      const d = s.dispatch, o = d.order;
+      if (next === "delivered" && (await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt } })).count)
+        await (0, orders_controller_1.restatus)(tx, o.id);
+      if (next === "cancelled")
+        await (0, exports2.freeDispatch)(tx, s);
+      await db.audit(tx, { workspaceId: s.workspaceId, entity: "shipment", entityId: id, action: "courier.status", oldValue: { status: s.status }, newValue: { status: next, dispatch: d.number, says: t.text } });
+      if (next !== "moving" && next !== "booked") {
+        const todo = next === "failed" ? "Call the customer and check the address." : next === "back" ? "Check the goods, then mark the dispatch returned so they are in stock again." : null;
+        await (0, notify_1.notify)(tx, [...new Set([o.lead.ownerId, s.createdById].filter((u) => !!u))], { type: "order", title: `${o.number}: ${shared_1.SHIPMENT_NAMES[next].toLowerCase()}`, body: [s.courier, s.awb, todo].filter(Boolean).join(" \xB7 "), link: `/app/orders/${o.id}` });
+      }
+      return tx.shipment.findUniqueOrThrow({ where: { id } });
+    }
+  }
+});
+
+// apps/api/dist/modules/packages/gallery.js
+var require_gallery = __commonJS({
+  "apps/api/dist/modules/packages/gallery.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicGalleryRoutes = exports2.PublicGalleryController = exports2.GalleryRoutes = exports2.GalleryController = void 0;
+    exports2.photoType = photoType;
+    exports2.readPhoto = readPhoto;
+    var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
+    var streamable_1 = require_streamable();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var storage_1 = require_storage();
+    var crypto_12 = require_crypto();
+    var integration_runtime_1 = require_integration_runtime();
+    var providers_1 = require_providers();
+    var router_12 = require_router2();
+    var MAX_PHOTO = 3 * 1024 * 1024;
+    var Https = zod_1.z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), "Enter a web link");
+    var Settings = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(120), intro: zod_1.z.string().trim().max(1e3).nullable().optional(), whatsappNumber: zod_1.z.string().trim().max(20).nullable().optional(), isActive: zod_1.z.boolean() });
+    var Item = zod_1.z.object({ showInGallery: zod_1.z.boolean().optional(), offerPaise: zod_1.z.number().int().min(0).max(1e10).nullable().optional(), brochureUrl: Https.nullable().optional() });
+    var Enquiry = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), mobile: zod_1.z.string().trim().min(8).max(30), email: zod_1.z.string().trim().email().max(160).optional().or(zod_1.z.literal("")), note: zod_1.z.string().trim().max(1e3).optional().or(zod_1.z.literal("")), itemId: zod_1.z.string().uuid().nullable().optional(), _hp: zod_1.z.string().optional() });
+    function photoType(b) {
+      if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255)
+        return "image/jpeg";
+      if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
+        return "image/png";
+      if (b.length > 12 && b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP")
+        return "image/webp";
+      return null;
+    }
+    function readPhoto(req) {
+      return new Promise((resolve, reject) => {
+        const parts = [];
+        let size = 0;
+        req.on("data", (c) => {
+          size += c.length;
+          if (size <= MAX_PHOTO)
+            parts.push(c);
+        });
+        req.on("end", () => size > MAX_PHOTO ? reject(new exceptions_12.BadRequestException({ code: "PHOTO_TOO_LARGE", message: "Choose a photo under 3 MB" })) : resolve(Buffer.concat(parts)));
+        req.on("error", reject);
+      });
+    }
+    var workspace = () => {
+      const ws = (0, context_1.auth)().workspaceId;
+      if (!ws)
+        throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+      return ws;
+    };
+    var GalleryController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      link(slug) {
+        return `${(0, providers_1.webBase)()}/g/${(0, context_1.ctx)().tenant.slug}/${slug}`;
+      }
+      get() {
+        const ws = workspace();
+        return this.db.tenant(async (tx) => {
+          const [g, w, items] = await Promise.all([
+            tx.workspaceGallery.findUnique({ where: { workspaceId: ws } }),
+            tx.workspace.findUniqueOrThrow({ where: { id: ws }, select: { name: true } }),
+            tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: [{ category: "asc" }, { name: "asc" }], select: { id: true, name: true, category: true, mrpPaise: true, showInGallery: true, offerPaise: true, brochureUrl: true, photoKey: true, updatedAt: true } })
+          ]);
+          return { gallery: g, url: g ? this.link(g.slug) : null, photoBase: g ? `/public/gallery/${(0, context_1.ctx)().tenant.slug}/${g.slug}/photo` : null, workspaceName: w.name, items: items.map(({ photoKey, ...i }) => ({ ...i, hasPhoto: !!photoKey })) };
+        });
+      }
+      save(body) {
+        const input = (0, errors_12.parse)(Settings, body);
+        const ws = workspace();
+        if (input.whatsappNumber && !(0, shared_1.normalizeMobile)(input.whatsappNumber))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid WhatsApp number" });
+        return this.db.tenant(async (tx) => {
+          const g = await tx.workspaceGallery.upsert({ where: { workspaceId: ws }, update: input, create: { ...input, tenantId: (0, context_1.tenantId)(), workspaceId: ws, slug: (0, crypto_12.randomToken)(8).replace(/[^A-Za-z0-9]/g, "").slice(0, 10).toLowerCase() || (0, crypto_12.randomToken)(8) } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "gallery", entityId: g.id, action: "gallery.saved", newValue: { title: g.title, isActive: g.isActive } });
+          return { gallery: g, url: this.link(g.slug) };
+        });
+      }
+      async item(tx, id) {
+        const p = await tx.package.findFirst({ where: { id, workspaceId: workspace() } });
+        if (!p)
+          throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
+        return p;
+      }
+      updateItem(id, body) {
+        const input = (0, errors_12.parse)(Item, body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.item(tx, id);
+          if (input.offerPaise != null && input.offerPaise >= p.mrpPaise)
+            throw new exceptions_12.BadRequestException({ code: "OFFER_TOO_HIGH", message: "The offer price must be below the MRP" });
+          const r = await tx.package.update({ where: { id }, data: input, select: { id: true, showInGallery: true, offerPaise: true, brochureUrl: true } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "gallery.item_updated", newValue: input });
+          return r;
+        });
+      }
+      async photo(id, req) {
+        const data = await readPhoto(req);
+        const type = photoType(data);
+        if (!type)
+          throw new exceptions_12.BadRequestException({ code: "NOT_A_PHOTO", message: "Choose a JPG, PNG or WebP photo" });
+        const key = `${(0, context_1.tenantId)()}/gallery/${id}-${(0, crypto_12.randomToken)(6).replace(/[^A-Za-z0-9]/g, "x")}`;
+        await this.db.tenant((tx) => this.item(tx, id));
+        await storage_1.storage.put(key, data);
+        return this.db.tenant(async (tx) => {
+          const p = await this.item(tx, id);
+          await tx.package.update({ where: { id }, data: { photoKey: key, photoType: type } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "gallery.photo_added", newValue: { type, bytes: data.length } });
+          return { ok: true };
+        });
+      }
+      /** Takes the photo off the product. The file itself is kept. */
+      removePhoto(id) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.item(tx, id);
+          await tx.package.update({ where: { id }, data: { photoKey: null, photoType: null } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "gallery.photo_removed", newValue: {} });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.GalleryController = GalleryController;
+    exports2.GalleryRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new GalleryController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("gallery", { perm: "crm.lead.view" }, () => c.get());
+      r.put("gallery", { perm: "crm.product.manage" }, (req) => c.save(req.body));
+      r.patch("gallery/items/:id", { perm: "crm.product.manage" }, (req) => c.updateItem((0, router_12.param)(req, "id"), req.body));
+      r.post("gallery/items/:id/photo", { perm: "crm.product.manage", status: 200 }, (req) => c.photo((0, router_12.param)(req, "id"), req));
+      r.delete("gallery/items/:id/photo", { perm: "crm.product.manage" }, (req) => c.removePhoto((0, router_12.param)(req, "id")));
+    });
+    var PublicGalleryController = class {
+      db;
+      intake;
+      constructor(db, intake) {
+        this.db = db;
+        this.intake = intake;
+      }
+      async active(tx, slug) {
+        const g = await tx.workspaceGallery.findFirst({ where: { slug, isActive: true } });
+        if (!g)
+          throw new exceptions_12.NotFoundException({ code: "GALLERY_NOT_FOUND", message: "This gallery is not available" });
+        return g;
+      }
+      page(org, slug) {
+        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => this.db.tenant(async (tx) => {
+          const g = await this.active(tx, slug);
+          const items = await tx.package.findMany({ where: { workspaceId: g.workspaceId, showInGallery: true, isArchived: false }, orderBy: [{ category: "asc" }, { name: "asc" }], select: { id: true, name: true, description: true, category: true, unit: true, mrpPaise: true, offerPaise: true, brochureUrl: true, photoKey: true, updatedAt: true } });
+          return { organization: t.name, title: g.title, intro: g.intro, whatsappNumber: g.whatsappNumber, items: items.map(({ photoKey, updatedAt, ...i }) => ({ ...i, photoVersion: photoKey ? updatedAt.getTime() : null })) };
+        }));
+      }
+      photo(org, slug, id, res) {
+        return (0, integration_runtime_1.asTenant)(this.db, org, async () => {
+          const p = await this.db.tenant(async (tx) => {
+            const g = await tx.workspaceGallery.findFirst({ where: { slug } });
+            return g && tx.package.findFirst({ where: { id, workspaceId: g.workspaceId, photoKey: { not: null } }, select: { photoKey: true, photoType: true } });
+          });
+          if (!p?.photoKey)
+            throw new exceptions_12.NotFoundException({ code: "PHOTO_NOT_FOUND", message: "Photo not found" });
+          const data = await storage_1.storage.get(p.photoKey);
+          res.setHeader("Cache-Control", "public, max-age=3600");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+          return new streamable_1.StreamableFile(data, { type: p.photoType ?? "image/jpeg" });
+        });
+      }
+      enquiry(org, slug, body, ip) {
+        const input = (0, errors_12.parse)(Enquiry, body);
+        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`gallery:${t.id}:${ip}`, 10);
+          if (input._hp || await (0, bot_guard_1.checkHuman)(body, ip, `gallery:${t.id}`) === "bot")
+            return { ok: true };
+          const found = await this.db.tenant(async (tx) => {
+            const g = await this.active(tx, slug);
+            const item = input.itemId ? await tx.package.findFirst({ where: { id: input.itemId, workspaceId: g.workspaceId, showInGallery: true, isArchived: false }, select: { name: true } }) : null;
+            return { g, item };
+          });
+          const remark = [found.item ? `Interested in ${found.item.name} (from the gallery)` : "Enquiry from the gallery", input.note || null].filter(Boolean).join("\n");
+          const { _hp, ...record } = input;
+          const out = await this.intake.process({ tenantId: t.id, integrationKey: `gallery:${slug}`, workspaceId: found.g.workspaceId, mode: "add_remark", via: "product gallery", record, externalId: `gallery:${(0, crypto_12.randomToken)(12)}`, input: { name: input.name, mobile: input.mobile, email: input.email || null, remark, source: "gallery" } });
+          if (out.outcome === "rejected")
+            throw new exceptions_12.BadRequestException({ code: "INVALID_DETAILS", message: out.errors[0] ?? "Please check your details" });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.PublicGalleryController = PublicGalleryController;
+    exports2.PublicGalleryRoutes = (0, router_12.controller)({ prefix: "public/gallery", create: (get) => new PublicGalleryController(get(db_service_12.DbService), get(integration_runtime_1.IntakeService)) }, (r, c) => {
+      r.get(":org/:slug", {}, (req) => c.page((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug")));
+      r.get(":org/:slug/photo/:id", {}, (req, res) => c.photo((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), (0, router_12.param)(req, "id"), res));
+      r.post(":org/:slug/enquiry", { status: 200 }, (req) => c.enquiry((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), req.body, req.ip));
+    });
+  }
+});
+
+// apps/api/dist/modules/store/store.controller.js
+var require_store_controller = __commonJS({
+  "apps/api/dist/modules/store/store.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicStoreRoutes = exports2.PublicStoreController = exports2.StoreRoutes = exports2.StoreController = void 0;
+    exports2.portalStoreOrders = portalStoreOrders;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var affiliates_1 = require_affiliates2();
+    var auth_for_1 = require_auth_for();
+    var bot_guard_1 = require_bot_guard();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var lead_intake_1 = require_lead_intake();
+    var notify_1 = require_notify();
+    var scope_1 = require_scope();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var streamable_1 = require_streamable();
+    var checkout_core_1 = require_checkout_core();
+    var integration_runtime_1 = require_integration_runtime();
+    var stock_1 = require_stock();
+    var shipment_core_1 = require_shipment_core();
+    var gallery_1 = require_gallery();
+    var store_core_1 = require_store_core();
+    var VIEW = "crm.order.view";
+    var MANAGE = "store.manage";
+    var PRODUCTS = "crm.product.manage";
+    var L = shared_1.STORE_LIMITS;
+    var Paise = zod_1.z.number().int().min(0).max(1e8).refine((n) => n % 100 === 0, "Use whole rupees");
+    var Id = zod_1.z.string().uuid();
+    var text = (max) => zod_1.z.string().trim().max(max).transform((v) => v || null).nullable();
+    var Mobile = zod_1.z.string().trim().max(20).transform((v, c) => {
+      if (!v)
+        return null;
+      const m = (0, shared_1.normalizeMobile)(v);
+      if (!m)
+        c.addIssue({ code: "custom", message: "Enter a valid mobile number" });
+      return m ?? null;
+    }).nullable();
+    var Email = zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().toLowerCase().email().max(160)]).transform((v) => v || null).nullable();
+    var Settings = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      slug: zod_1.z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/, "Use 3 to 40 small letters, digits and -"),
+      intro: text(500),
+      color: zod_1.z.string().regex(/^#[0-9a-f]{6}$/i),
+      language: zod_1.z.enum(["en", "hi"]),
+      isOpen: zod_1.z.boolean(),
+      pricesWithGst: zod_1.z.boolean(),
+      locationId: Id.nullable(),
+      takesOnline: zod_1.z.boolean(),
+      takesCod: zod_1.z.boolean(),
+      codFeePaise: Paise,
+      codMaxPaise: Paise.nullable(),
+      ships: zod_1.z.boolean(),
+      shipPaise: Paise,
+      freeFromPaise: Paise.nullable(),
+      minOrderPaise: Paise,
+      areas: zod_1.z.string().max(5e3).transform((v, c) => {
+        const a = (0, shared_1.readAreas)(v);
+        if (!a || a.length > L.areas)
+          c.addIssue({ code: "custom", message: "Write PIN codes or their first digits, with commas between them" });
+        return a ?? [];
+      }),
+      sendDays: zod_1.z.number().int().min(0).max(60),
+      pickup: zod_1.z.boolean(),
+      pickupText: text(300),
+      returnDays: zod_1.z.number().int().min(0).max(L.returnDays),
+      returnText: text(2e3),
+      careName: text(120),
+      careMobile: Mobile,
+      careEmail: Email,
+      whatsapp: Mobile
+    }).strict();
+    var Item = zod_1.z.object({ inStore: zod_1.z.boolean(), variantGroup: text(120), variantName: text(60), madeIn: text(60), description: text(5e3) }).strict();
+    var Many = zod_1.z.object({ ids: zod_1.z.array(Id).min(1).max(500), inStore: zod_1.z.boolean() }).strict();
+    var ListQ = zod_1.z.object({ view: zod_1.z.enum(["todo", "sent", "delivered", "cod", "returns", "refund", "left", "all"]).default("todo"), q: zod_1.z.string().trim().max(80).default("") });
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300) }).strict();
+    var Lines = zod_1.z.array(zod_1.z.object({ line: zod_1.z.number().int().min(0).max(100), qty: zod_1.z.number().int().min(1).max(L.qty) }).strict()).min(1).max(100);
+    var REASONS = Object.keys(shared_1.RETURN_REASONS);
+    var AskReturn = zod_1.z.object({ reason: zod_1.z.enum(REASONS), note: text(500).default(null), items: Lines }).strict();
+    var Answer = zod_1.z.object({ agree: zod_1.z.boolean(), reply: text(500).default(null) }).strict();
+    var Arrived = zod_1.z.object({ items: zod_1.z.array(zod_1.z.object({ line: zod_1.z.number().int().min(0).max(100), qty: zod_1.z.number().int().min(1).max(L.qty), toStock: zod_1.z.boolean().default(true) }).strict()).min(1).max(100), withDelivery: zod_1.z.boolean().default(false) }).strict();
+    var Refund = zod_1.z.object({ mode: zod_1.z.enum(["razorpay", "cash", "upi", "bank"]), reference: text(80).default(null), amountPaise: zod_1.z.number().int().min(1) }).strict();
+    var Cod = zod_1.z.object({ ids: zod_1.z.array(Id).min(1).max(200), mode: zod_1.z.enum(["cash", "bank", "upi"]).default("bank"), reference: text(80).default(null), receivedAt: zod_1.z.coerce.date().default(() => /* @__PURE__ */ new Date()) }).strict().refine((v) => v.receivedAt.getTime() <= Date.now() + 864e5, { message: "The date cannot be in the future", path: ["receivedAt"] });
+    var publicStore = (s) => ({
+      slug: s.slug,
+      name: s.name,
+      intro: s.intro,
+      color: s.color,
+      ink: (0, shared_1.inkOn)(s.color),
+      language: s.language,
+      takesOnline: s.takesOnline,
+      takesCod: s.takesCod,
+      codFeePaise: s.codFeePaise,
+      codMaxPaise: s.codMaxPaise,
+      ships: s.ships,
+      shipPaise: s.shipPaise,
+      freeFromPaise: s.freeFromPaise,
+      minOrderPaise: s.minOrderPaise,
+      everywhere: !s.areas.length,
+      sendDays: s.sendDays,
+      pickup: s.pickup,
+      pickupText: s.pickupText,
+      returnDays: s.returnDays,
+      returnText: s.returnText,
+      careName: s.careName,
+      careMobile: s.careMobile,
+      careEmail: s.careEmail,
+      whatsapp: s.whatsapp
+    });
+    var StoreController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      ws() {
+        const w = (0, context_1.auth)().workspaceId;
+        if (!w)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return w;
+      }
+      async get() {
+        const workspaceId = this.ws(), orders = await (0, auth_for_1.licensed)(this.db, "svc.orders");
+        return this.db.tenant(async (tx) => {
+          const [s, w, billing, online, locations, products] = await Promise.all([
+            tx.store.findUnique({ where: { tenantId_workspaceId: { tenantId: (0, context_1.tenantId)(), workspaceId } } }),
+            tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { name: true } }),
+            tx.billingProfile.findUnique({ where: { workspaceId }, select: { gstin: true, legalName: true, address: true, phone: true, email: true } }),
+            (0, checkout_core_1.gateway)(tx),
+            tx.stockLocation.findMany({ where: { workspaceId, isArchived: false }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
+            tx.package.count({ where: { workspaceId, isArchived: false, inStore: true } })
+          ]);
+          const mine = { workspaceId, lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, count = (v) => tx.storeOrder.count({ where: { AND: [mine, this.view(v)] } });
+          const [todo, returns, refund, cod] = await Promise.all([count("todo"), count("returns"), count("refund"), count("cod")]);
+          return {
+            store: s && { ...publicStore(s), isOpen: s.isOpen, pricesWithGst: s.pricesWithGst, locationId: s.locationId, areas: s.areas.join(", ") },
+            url: s && await (0, store_core_1.storeHome)(tx, s),
+            suggest: { name: w.name, slug: (0, shared_1.slugify)(w.name).slice(0, 40) || "shop", careMobile: billing?.phone ?? null, careEmail: billing?.email ?? null },
+            billing: !!billing,
+            registered: !!billing?.gstin,
+            online: !!online,
+            orders,
+            locations,
+            products,
+            counts: { todo, returns, refund, cod },
+            canManage: !!(0, context_1.auth)().permissions[MANAGE],
+            canProducts: !!(0, context_1.auth)().permissions[PRODUCTS],
+            canDispatch: !!(0, context_1.auth)().permissions["crm.order.dispatch"]
+          };
+        });
+      }
+      async save(body) {
+        const workspaceId = this.ws();
+        if (!await (0, auth_for_1.licensed)(this.db, "svc.orders"))
+          throw new exceptions_12.BadRequestException({ code: "NEEDS_ORDERS", message: "The online store needs sales orders in your licence" });
+        return this.db.tenant(async (tx) => {
+          const old = await tx.store.findUnique({ where: { tenantId_workspaceId: { tenantId: (0, context_1.tenantId)(), workspaceId } } });
+          const input = old ? (0, errors_12.parsePatch)(Settings.partial(), body) : (0, errors_12.parse)(Settings, body), s = { ...old, ...input };
+          const refuse = (code, message) => {
+            throw new exceptions_12.BadRequestException({ code, message });
+          };
+          if (input.locationId && !await tx.stockLocation.findFirst({ where: { id: input.locationId, workspaceId, isArchived: false }, select: { id: true } }))
+            refuse("LOCATION_NOT_FOUND", "Choose a stock location of this business line");
+          if (await tx.store.findFirst({ where: { slug: s.slug, workspaceId: { not: workspaceId } }, select: { id: true } }))
+            refuse("SLUG_TAKEN", "Another business line already uses this address");
+          if (s.isOpen) {
+            if (!await tx.billingProfile.findUnique({ where: { workspaceId }, select: { id: true } }))
+              refuse("NO_BILLING_PROFILE", "Add your billing details first (Invoices \u2192 Billing details)");
+            if (!s.takesOnline && !s.takesCod)
+              refuse("NO_PAYMENT", "Choose at least one way to pay");
+            if (!s.ships && !s.pickup)
+              refuse("NO_DELIVERY", "Choose delivery, collection from the shop, or both");
+            if (s.takesOnline && !await (0, checkout_core_1.gateway)(tx))
+              refuse("GATEWAY_OFF", "Razorpay is not connected (Integrations \u2192 Razorpay). Connect it, or switch online payment off.");
+            if (!s.careName || !s.careMobile || !s.careEmail)
+              refuse("NO_CARE", "Buyers must be able to complain: write the name, mobile number and email of the person who looks after complaints (E-Commerce Rules, 2020)");
+          }
+          const saved = old ? await tx.store.update({ where: { id: old.id }, data: input }) : await tx.store.create({ data: { ...input, tenantId: (0, context_1.tenantId)(), workspaceId, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId, entity: "store", entityId: saved.id, action: old ? "store.updated" : "store.created", oldValue: old && Object.fromEntries(Object.keys(input).map((k) => [k, old[k]])), newValue: input });
+          return { ok: true };
+        });
+      }
+      // ── Products ──
+      products() {
+        const workspaceId = this.ws();
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.package.findMany({ where: { workspaceId, isArchived: false }, orderBy: [{ category: "asc" }, { name: "asc" }], take: 5e3, select: { id: true, name: true, description: true, category: true, mrpPaise: true, offerPaise: true, trackStock: true, inStore: true, variantGroup: true, variantName: true, madeIn: true, photoKey: true, updatedAt: true, photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }], select: { id: true } }, accessKind: true } });
+          return rows.map(({ photoKey, updatedAt, photos, ...p }) => ({ ...p, photos: [...photoKey ? [`${p.id}?v=${updatedAt.getTime()}`] : [], ...photos.map((x) => x.id)] }));
+        });
+      }
+      async product(tx, id) {
+        const p = Id.safeParse(id).success ? await tx.package.findFirst({ where: { id, workspaceId: this.ws(), isArchived: false }, include: { photos: { select: { id: true, key: true } } } }) : null;
+        if (!p)
+          throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
+        return p;
+      }
+      saveProduct(id, body) {
+        const input = (0, errors_12.parsePatch)(Item.partial(), body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.product(tx, id);
+          if (input.inStore && !p.inStore && await tx.package.count({ where: { workspaceId: p.workspaceId, inStore: true, isArchived: false } }) >= L.products)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: `At most ${L.products} products in one store` });
+          await tx.package.update({ where: { id }, data: input });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "store.product_updated", newValue: input });
+          return { ok: true };
+        });
+      }
+      many(body) {
+        const { ids, inStore } = (0, errors_12.parse)(Many, body), workspaceId = this.ws();
+        return this.db.tenant(async (tx) => {
+          const { count } = await tx.package.updateMany({ where: { id: { in: ids }, workspaceId, isArchived: false }, data: { inStore } });
+          if (await tx.package.count({ where: { workspaceId, inStore: true, isArchived: false } }) > L.products)
+            throw new exceptions_12.BadRequestException({ code: "TOO_MANY", message: `At most ${L.products} products in one store` });
+          await this.db.audit(tx, { workspaceId, entity: "store", entityId: workspaceId, action: inStore ? "store.products_added" : "store.products_removed", newValue: { count } });
+          return { count };
+        });
+      }
+      async addPhoto(id, req) {
+        const full = (p) => (p.photoKey ? 1 : 0) + p.photos.length >= L.photos;
+        const refuse = () => new exceptions_12.BadRequestException({ code: "TOO_MANY", message: `At most ${L.photos} photos of one product` });
+        const data = await (0, gallery_1.readPhoto)(req), type = (0, gallery_1.photoType)(data);
+        if (!type)
+          throw new exceptions_12.BadRequestException({ code: "NOT_A_PHOTO", message: "Choose a JPG, PNG or WebP photo" });
+        if (full(await this.db.tenant((tx) => this.product(tx, id))))
+          throw refuse();
+        const key = `${(0, context_1.tenantId)()}/store/${id}-${(0, crypto_12.randomToken)(8).replace(/[^A-Za-z0-9]/g, "x")}`;
+        await storage_1.storage.put(key, data);
+        return this.db.tenant(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`photos:${id}`}))`;
+          const p = await this.product(tx, id);
+          if (full(p))
+            throw refuse();
+          if (!p.photoKey)
+            await tx.package.update({ where: { id }, data: { photoKey: key, photoType: type } });
+          else
+            await tx.productPhoto.create({ data: { tenantId: (0, context_1.tenantId)(), packageId: id, key, type, sort: p.photos.length } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "store.photo_added", newValue: { type, bytes: data.length } });
+          return { ok: true };
+        });
+      }
+      /** A photo for the team, also while the store is closed. */
+      async teamPhoto(id, photoId, res) {
+        const x = await this.db.tenant(async (tx) => {
+          const p = await this.product(tx, id);
+          return photoId === id ? p.photoKey && { key: p.photoKey, type: p.photoType ?? "image/jpeg" } : tx.productPhoto.findFirst({ where: { packageId: id, id: Id.safeParse(photoId).success ? photoId : id }, select: { key: true, type: true } });
+        });
+        if (!x)
+          throw new exceptions_12.NotFoundException({ code: "PHOTO_NOT_FOUND", message: "Photo not found" });
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, max-age=3600");
+        return new streamable_1.StreamableFile(await storage_1.storage.get(x.key), { type: x.type });
+      }
+      /** Takes a photo away. When it was the first one, the next takes its place. */
+      async dropPhoto(id, photoId) {
+        const key = await this.db.tenant(async (tx) => {
+          const p = await this.product(tx, id), next = photoId === id ? await tx.productPhoto.findFirst({ where: { packageId: id }, orderBy: [{ sort: "asc" }, { createdAt: "asc" }] }) : null, x = p.photos.find((y) => y.id === photoId);
+          if (photoId !== id && !x)
+            throw new exceptions_12.NotFoundException({ code: "PHOTO_NOT_FOUND", message: "Photo not found" });
+          if (photoId === id)
+            await tx.package.update({ where: { id }, data: { photoKey: next?.key ?? null, photoType: next?.type ?? null } });
+          if (x ?? next)
+            await tx.productPhoto.delete({ where: { id: (x ?? next).id } });
+          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "store.photo_removed", newValue: {} });
+          return x?.key ?? null;
+        });
+        if (key)
+          await storage_1.storage.remove(key).catch(() => void 0);
+        return { ok: true };
+      }
+      // ── Orders ──
+      view(v) {
+        const placed = { status: "placed" }, live = { status: { not: "cancelled" } };
+        switch (v) {
+          case "todo":
+            return { ...placed, OR: [{ salesOrderId: null }, { salesOrder: { status: { in: ["draft", "confirmed", "partially_dispatched"] } } }] };
+          case "sent":
+            return { ...placed, salesOrder: { status: "dispatched" } };
+          case "delivered":
+            return { ...placed, salesOrder: { status: "delivered" } };
+          case "cod":
+            return { ...placed, pay: "cod", salesOrder: { status: { in: ["partially_dispatched", "dispatched", "delivered"] } }, OR: [{ invoiceId: null }, { invoice: { ...live, duePaise: { gt: 0 } } }] };
+          case "returns":
+            return { returns: { some: { status: { in: ["asked", "agreed"] } } } };
+          case "refund":
+            return { OR: [{ invoice: { ...live, duePaise: { lt: 0 } } }, { status: "cancelled", paidPaise: { gt: 0 }, refundPaise: 0, OR: [{ invoiceId: null }, { invoice: { status: "cancelled" } }] }] };
+          case "left":
+            return { status: "pending" };
+          default:
+            return { status: { not: "replaced" } };
+        }
+      }
+      list(raw) {
+        const f = (0, errors_12.parse)(ListQ, raw), workspaceId = this.ws();
+        return this.db.tenant(async (tx) => {
+          const has = { contains: f.q, mode: "insensitive" };
+          const rows = await tx.storeOrder.findMany({ where: { AND: [{ workspaceId, lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, this.view(f.view), f.q ? { OR: [{ name: has }, { mobile: has }, { email: has }, { salesOrder: { number: has } }, { invoice: { number: has } }] } : {}] }, orderBy: { createdAt: "desc" }, take: 300, include: store_core_1.WITH });
+          return rows.map((o) => this.short(o));
+        });
+      }
+      short(o) {
+        const inv = o.invoice?.status === "cancelled" ? null : o.invoice;
+        return {
+          id: o.id,
+          number: o.salesOrder?.number ?? null,
+          state: (0, shared_1.storeState)(o, o.salesOrder?.status ?? null, /* @__PURE__ */ new Date()),
+          createdAt: o.createdAt,
+          name: o.name,
+          mobile: o.mobile,
+          city: o.way === "pickup" ? null : o.city,
+          way: o.way,
+          pay: o.pay,
+          pieces: (0, store_core_1.linesOf)(o).reduce((n, l) => n + l.qty, 0),
+          what: (0, store_core_1.linesOf)(o).map((l) => `${l.qty} \xD7 ${l.name}`).join(", "),
+          totalPaise: o.totalPaise,
+          duePaise: o.status === "placed" ? Math.max(0, inv?.duePaise ?? o.totalPaise - o.paidPaise) : 0,
+          owedPaise: (0, store_core_1.owedPaise)(o),
+          problem: o.problem,
+          asked: o.returns.some((r) => r.status === "asked"),
+          leadId: o.leadId
+        };
+      }
+      async mine(tx, id) {
+        const o = Id.safeParse(id).success ? await tx.storeOrder.findFirst({ where: { id, workspaceId: this.ws(), lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, include: store_core_1.WITH }) : null;
+        if (!o)
+          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        return o;
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.mine(tx, id), inv = o.invoice?.status === "cancelled" ? null : o.invoice, back = (0, store_core_1.backQty)(o), can = (0, store_core_1.canComeBack)(o);
+          return {
+            ...this.short(o),
+            email: o.email,
+            address: o.address,
+            pincode: o.pincode,
+            stateName: shared_1.GST_STATES[o.stateCode] ?? "",
+            gstin: o.gstin,
+            note: o.note,
+            lines: (0, store_core_1.linesOf)(o).map((l, i) => ({ name: l.name, qty: l.qty, unitPaise: l.unitPaise, offPaise: l.offPaise, back: back[i], canComeBack: can[i] })),
+            goodsPaise: o.goodsPaise,
+            offPaise: o.offPaise,
+            coupon: o.coupon?.code ?? null,
+            shipPaise: o.shipPaise,
+            codPaise: o.codPaise,
+            paidPaise: inv?.paidPaise ?? o.paidPaise,
+            paymentRef: o.paymentRef,
+            refundRef: o.refundRef,
+            cancelledBy: o.cancelledBy,
+            cancelReason: o.cancelReason,
+            link: await (0, store_core_1.orderLink)(tx, o),
+            order: o.salesOrder && { id: o.salesOrder.id, number: o.salesOrder.number, status: o.salesOrder.status },
+            invoice: inv && { id: inv.id, number: inv.number },
+            canCancel: o.status === "placed" && !o.salesOrder?.dispatches.some((d) => d.status !== "returned"),
+            returns: o.returns.map((r) => ({ id: r.id, status: r.status, reason: r.reason, note: r.note, reply: r.reply, items: r.items, creditPaise: r.creditPaise, createdAt: r.createdAt })),
+            canManage: !!(0, context_1.auth)().permissions[MANAGE]
+          };
+        });
+      }
+      async own(id) {
+        return this.db.tenant((tx) => this.mine(tx, id));
+      }
+      /** Tries again what could not be done by itself: stock, then the bill. */
+      async again(id) {
+        const o = await this.own(id);
+        if (o.status !== "placed")
+          throw new exceptions_12.BadRequestException({ code: "NOT_OPEN", message: "This order is not open" });
+        const why = await (0, store_core_1.acceptOrder)(this.db, id) ?? (o.pay === "online" || o.salesOrder?.dispatches.length ? await (0, store_core_1.billOrder)(this.db, id) : null);
+        if (why)
+          throw new exceptions_12.BadRequestException({ code: "STILL", message: why });
+        return { ok: true };
+      }
+      async bill(id) {
+        await this.own(id);
+        const why = await (0, store_core_1.billOrder)(this.db, id);
+        if (why)
+          throw new exceptions_12.BadRequestException({ code: "NOT_BILLED", message: why });
+        return { ok: true };
+      }
+      async cancel(id, body) {
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        await this.own(id);
+        return (0, store_core_1.cancelOrder)(this.db, this.mailer, id, "team", reason);
+      }
+      async refund(id, body) {
+        const input = (0, errors_12.parse)(Refund, body);
+        await this.own(id);
+        return (0, store_core_1.refundOrder)(this.db, this.mailer, id, input);
+      }
+      /** Money the courier or the delivery boy has handed over, for many orders at once. Each stands for itself. */
+      async cod(body) {
+        const { ids, ...input } = (0, errors_12.parse)(Cod, body), problems = [];
+        let done = 0, paise = 0;
+        for (const id of [...new Set(ids)]) {
+          const o = await this.own(id);
+          try {
+            paise += await (0, store_core_1.codReceived)(this.db, id, input);
+            done++;
+          } catch (e) {
+            if (!(e instanceof exceptions_12.BadRequestException))
+              throw e;
+            problems.push(`${o.salesOrder?.number ?? o.name}: ${e.message}`);
+          }
+        }
+        return { done, totalPaise: paise, problems };
+      }
+      // ── Returns ──
+      /** A return the customer asked for by phone, or in the shop. */
+      async newReturn(id, body) {
+        const input = (0, errors_12.parse)(AskReturn, body);
+        await this.own(id);
+        return this.db.tenant(async (tx) => {
+          const o = await (0, store_core_1.storeOrder)(tx, id);
+          if (o.returns.some((r2) => r2.status === "asked" || r2.status === "agreed"))
+            throw new exceptions_12.ConflictException({ code: "RETURN_OPEN", message: "There is already an open return on this order" });
+          (0, store_core_1.checkBack)(o, input.items);
+          const r = await tx.storeReturn.create({ data: { ...input, tenantId: (0, context_1.tenantId)(), orderId: id, status: "agreed", answeredAt: /* @__PURE__ */ new Date(), answeredById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "store_order", entityId: id, action: "store_order.return_noted", newValue: input });
+          return { id: r.id };
+        });
+      }
+      async return(id) {
+        const r = Id.safeParse(id).success ? await this.db.tenant((tx) => tx.storeReturn.findUnique({ where: { id } })) : null;
+        if (!r)
+          throw new exceptions_12.NotFoundException({ code: "RETURN_NOT_FOUND", message: "Return not found" });
+        return { r, o: await this.own(r.orderId) };
+      }
+      async answer(id, body) {
+        const input = (0, errors_12.parse)(Answer, body), { o } = await this.return(id);
+        if (!input.agree && (input.reply ?? "").length < 3)
+          throw new exceptions_12.BadRequestException({ code: "REASON", message: "Tell the customer why" });
+        const link = await this.db.tenant(async (tx) => {
+          const { count } = await tx.storeReturn.updateMany({ where: { id, status: input.agree ? "asked" : { in: ["asked", "agreed"] } }, data: { status: input.agree ? "agreed" : "refused", reply: input.reply, answeredAt: /* @__PURE__ */ new Date(), answeredById: (0, context_1.auth)().userId } });
+          if (!count)
+            throw new exceptions_12.BadRequestException({ code: "RETURN_ENDED", message: "This return has already been answered" });
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "store_order", entityId: o.id, action: input.agree ? "store_order.return_agreed" : "store_order.return_refused", newValue: { reply: input.reply } });
+          return (0, store_core_1.orderLink)(tx, o);
+        });
+        if (o.email)
+          await this.mailer.send(o.email, `Your return: ${o.salesOrder?.number ?? o.store.name}`, [`Hello ${o.name},`, "", input.agree ? "We take the goods back. Please send or bring them to us; the money follows once they have arrived." : "We cannot take these goods back.", ...input.reply ? [input.reply] : [], "", link, "", "Thank you,", o.store.name].join("\n"), void 0, { fromName: o.store.name }).catch(() => void 0);
+        return { ok: true };
+      }
+      async arrived(id, body) {
+        const input = (0, errors_12.parse)(Arrived, body);
+        await this.return(id);
+        return (0, store_core_1.goodsBack)(this.db, id, input);
+      }
+    };
+    exports2.StoreController = StoreController;
+    exports2.StoreRoutes = (0, router_12.controller)({ prefix: "api/v1/store", feature: "svc.store", create: (get) => new StoreController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", { perm: VIEW }, () => c.get());
+      r.put("", { perm: MANAGE }, (req) => c.save(req.body));
+      r.get("products", { perm: VIEW }, () => c.products());
+      r.post("products", { perm: PRODUCTS, status: 200 }, (req) => c.many(req.body));
+      r.patch("products/:id", { perm: PRODUCTS }, (req) => c.saveProduct((0, router_12.param)(req, "id"), req.body));
+      r.post("products/:id/photos", { perm: PRODUCTS, status: 200 }, (req) => c.addPhoto((0, router_12.param)(req, "id"), req));
+      r.get("products/:id/photos/:photo", { perm: VIEW }, (req, res) => c.teamPhoto((0, router_12.param)(req, "id"), (0, router_12.param)(req, "photo"), res));
+      r.delete("products/:id/photos/:photo", { perm: PRODUCTS }, (req) => c.dropPhoto((0, router_12.param)(req, "id"), (0, router_12.param)(req, "photo")));
+      r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.post("orders/:id/again", { perm: MANAGE, status: 200 }, (req) => c.again((0, router_12.param)(req, "id")));
+      r.post("orders/:id/bill", { perm: MANAGE, status: 200 }, (req) => c.bill((0, router_12.param)(req, "id")));
+      r.post("orders/:id/cancel", { perm: MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/refund", { perm: MANAGE, status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/returns", { perm: MANAGE }, (req) => c.newReturn((0, router_12.param)(req, "id"), req.body));
+      r.post("returns/:id/answer", { perm: MANAGE, status: 200 }, (req) => c.answer((0, router_12.param)(req, "id"), req.body));
+      r.post("returns/:id/arrived", { perm: MANAGE, status: 200 }, (req) => c.arrived((0, router_12.param)(req, "id"), req.body));
+      r.post("cod", { perm: MANAGE, status: 200 }, (req) => c.cod(req.body));
+    });
+    var Cart = zod_1.z.array(zod_1.z.object({ id: Id, qty: zod_1.z.number().int().min(1).max(L.qty) }).strict()).min(1).max(L.cartLines);
+    var WAYS = Object.keys(shared_1.STORE_WAYS);
+    var PAYS = Object.keys(shared_1.STORE_PAYS);
+    var Pin = zod_1.z.string().trim().regex(/^[1-9]\d{5}$/, "A PIN code has 6 digits");
+    var StateCode = zod_1.z.string().refine((s) => !!shared_1.GST_STATES[s], "Choose your state");
+    var Quote = zod_1.z.object({ items: Cart, coupon: text(40).default(null), way: zod_1.z.enum(WAYS).default("ship"), pay: zod_1.z.enum(PAYS).default("online"), pincode: Pin.nullable().default(null), stateCode: StateCode.nullable().default(null) });
+    var Order = Quote.extend({
+      name: zod_1.z.string().trim().min(2).max(120),
+      mobile: zod_1.z.string().trim().min(8).max(20),
+      email: Email.default(null),
+      address: text(300).default(null),
+      city: text(60).default(null),
+      gstin: zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().toUpperCase().refine(shared_1.validGstin, "That GSTIN is not valid")]).transform((v) => v || null).nullable().default(null),
+      note: text(500).default(null),
+      seenPaise: zod_1.z.number().int().min(0),
+      website: zod_1.z.string().max(200).optional()
+    }).superRefine((o, c) => {
+      if (o.way !== "ship")
+        return;
+      if ((o.address ?? "").length < 8)
+        c.addIssue({ code: "custom", path: ["address"], message: "Write your full address" });
+      if (!o.city)
+        c.addIssue({ code: "custom", path: ["city"], message: "Write your city" });
+      if (!o.pincode)
+        c.addIssue({ code: "custom", path: ["pincode"], message: "Write your PIN code" });
+      if (!o.stateCode)
+        c.addIssue({ code: "custom", path: ["stateCode"], message: "Choose your state" });
+    });
+    var PublicStoreController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      in(org, fn) {
+        return (0, integration_runtime_1.asTenantWith)("svc.store", this.db, org, async (t) => {
+          if (!await (0, auth_for_1.licensed)(this.db, "svc.orders"))
+            throw new exceptions_12.NotFoundException({ code: "STORE_NOT_FOUND", message: "This shop is not available" });
+          return fn(t);
+        });
+      }
+      async open(tx, slug) {
+        const s = await tx.store.findFirst({ where: { slug, isOpen: true, workspaceId: { in: (await tx.workspace.findMany({ where: { isArchived: false }, select: { id: true } })).map((w) => w.id) } } });
+        if (!s)
+          throw new exceptions_12.NotFoundException({ code: "STORE_NOT_FOUND", message: "This shop is not available" });
+        return s;
+      }
+      shop(org, slug) {
+        return this.in(org, () => this.db.tenant(async (tx) => {
+          const s = await this.open(tx, slug), b = await tx.billingProfile.findUnique({ where: { workspaceId: s.workspaceId } }), list = await (0, store_core_1.productsOf)(tx, s);
+          return { store: { ...publicStore(s), takesOnline: s.takesOnline && !!await (0, checkout_core_1.gateway)(tx) }, seller: b && { legalName: b.legalName, address: b.address, gstin: b.gstin, phone: b.phone, email: b.email }, home: await (0, store_core_1.storeHome)(tx, s), products: list.map(({ gstBp: _g, description: _d, madeIn: _m, ...p }) => p) };
+        }));
+      }
+      product(org, slug, id) {
+        return this.in(org, () => this.db.tenant(async (tx) => {
+          const s = await this.open(tx, slug), p = Id.safeParse(id).success ? (await (0, store_core_1.productsOf)(tx, s, { id }))[0] : null;
+          if (!p)
+            throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "This product is not sold here any more" });
+          return { description: p.description, madeIn: p.madeIn, gstBp: p.gstBp };
+        }));
+      }
+      /** Photos of what is for sale. The first photo has the product's own number. */
+      photo(org, slug, id, res) {
+        return this.in(org, async () => {
+          const x = Id.safeParse(id).success ? await this.db.tenant(async (tx) => {
+            const s = await this.open(tx, slug), main = await tx.package.findFirst({ where: { id, ...(0, store_core_1.forSale)(s) }, select: { photoKey: true, photoType: true } });
+            return main?.photoKey ? { key: main.photoKey, type: main.photoType ?? "image/jpeg" } : tx.productPhoto.findFirst({ where: { id, package: (0, store_core_1.forSale)(s) }, select: { key: true, type: true } });
+          }) : null;
+          if (!x)
+            throw new exceptions_12.NotFoundException({ code: "PHOTO_NOT_FOUND", message: "Photo not found" });
+          res.setHeader("Cache-Control", "public, max-age=86400");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+          return new streamable_1.StreamableFile(await storage_1.storage.get(x.key), { type: x.type });
+        });
+      }
+      quote(org, slug, body, ip) {
+        const pick = (0, errors_12.parse)(Quote, body);
+        return this.in(org, (t) => {
+          (0, integration_runtime_1.rateLimit)(`store-quote:${t.id}:${ip}`, 60);
+          if (pick.coupon)
+            (0, integration_runtime_1.rateLimit)(`store-coupon:${t.id}:${ip}`, 20);
+          return this.db.tenant(async (tx) => {
+            const s = await this.open(tx, slug), { sum, coupon, couponProblem, gone, short, problem } = await (0, store_core_1.quoteCart)(tx, s, pick);
+            return { lines: (sum?.lines ?? []).map((l) => ({ id: l.packageId, name: l.name, qty: l.qty, unitPaise: l.unitPaise })), goodsPaise: sum?.goodsPaise ?? 0, offPaise: sum?.offPaise ?? 0, shipPaise: sum?.shipPaise ?? 0, codPaise: sum?.codPaise ?? 0, gstPaise: sum ? sum.bill.cgstPaise + sum.bill.sgstPaise + sum.bill.igstPaise : 0, totalPaise: sum?.totalPaise ?? 0, coupon: coupon?.code ?? null, couponProblem, gone, short, problem };
+          });
+        });
+      }
+      order(org, slug, body, ip) {
+        const input = (0, errors_12.parse)(Order, body);
+        return this.in(org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`store-order:${t.id}:${ip}`, 10);
+          if (input.website || await (0, bot_guard_1.checkHuman)(body, ip, `store:${t.id}`) === "bot")
+            return { ok: true, message: "Thank you" };
+          const step = await this.db.tenant(async (tx) => {
+            const s = await this.open(tx, slug), refuse = (message) => {
+              throw new exceptions_12.BadRequestException({ code: "NOT_OFFERED", message });
+            };
+            if (input.way === "ship" ? !s.ships : !s.pickup)
+              refuse("This way of delivery is not offered");
+            if (input.pay === "cod" ? !s.takesCod : !s.takesOnline || !await (0, checkout_core_1.gateway)(tx))
+              refuse("This way to pay is not offered");
+            const lead = await (0, lead_intake_1.intakeLead)(tx, t.id, s.workspaceId, { name: input.name, mobile: input.mobile, email: input.email, city: input.city, source: "store", remark: `Started an order in ${s.name}` }, "add_remark", "online store");
+            if (lead.errors.length || !lead.leadId || !lead.customerId)
+              throw new exceptions_12.BadRequestException({ code: "INVALID_DETAILS", message: lead.errors.join("; ") || "Please check your details and try again." });
+            (0, integration_runtime_1.rateLimit)(`store-order:${t.id}:${lead.customerId}`, 10);
+            const partner = await (0, affiliates_1.linkPartner)(tx, s.workspaceId, { customerId: lead.customerId, mobile: input.mobile, email: input.email }), ship = input.way === "ship";
+            const buyer = { customerId: lead.customerId, leadId: lead.leadId, partnerId: partner?.id ?? null, name: input.name, mobile: (0, shared_1.normalizeMobile)(input.mobile) ?? input.mobile, email: input.email, address: ship ? input.address : null, city: ship ? input.city : null, pincode: ship ? input.pincode : null, gstin: input.gstin, note: input.note };
+            return { s, ...await (0, store_core_1.placeOrder)(this.db, tx, s, buyer, input, input.seenPaise) };
+          });
+          const link = `${step.home}/o/${step.token}`;
+          if (step.order.status === "pending")
+            return { ok: true, token: step.token, payUrl: await (0, store_core_1.openPayment)(this.db, step.s.name, step.order, link, step.closed) };
+          await (0, store_core_1.startOrder)(this.db, this.mailer, step.order.id);
+          return { ok: true, token: step.token };
+        });
+      }
+      async byToken(tx, token) {
+        const o = await tx.storeOrder.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) }, include: store_core_1.WITH });
+        if (!o || o.status === "replaced")
+          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        return o;
+      }
+      returnable(o) {
+        const at = o.salesOrder?.dispatches.filter((d) => d.status === "delivered").map((d) => d.deliveredAt).filter((d) => !!d).sort((a, b) => b.getTime() - a.getTime())[0] ?? null, until = (0, shared_1.returnUntil)(at, o.store.returnDays);
+        return until && until > /* @__PURE__ */ new Date() && o.status === "placed" && !o.returns.some((r) => r.status === "asked" || r.status === "agreed") && (0, store_core_1.canComeBack)(o).some((n) => n > 0) ? until : null;
+      }
+      /** What the holder of the link sees. Never the full name, number or address that was typed in. */
+      status(org, token) {
+        return this.in(org, () => this.db.tenant(async (tx) => {
+          const o = await this.byToken(tx, token), can = (0, store_core_1.canComeBack)(o), state = (0, shared_1.storeState)(o, o.salesOrder?.status ?? null, /* @__PURE__ */ new Date()), inv = o.invoice?.status === "cancelled" ? null : o.invoice;
+          const parcels = o.salesOrder?.dispatches.length ? await tx.shipment.findMany({ where: { dispatchId: { in: o.salesOrder.dispatches.map((d) => d.id) }, status: { not: "cancelled" } }, select: { dispatchId: true, status: true, expectedOn: true } }) : [];
+          return {
+            store: publicStore(o.store),
+            number: o.salesOrder?.number ?? null,
+            state,
+            createdAt: o.createdAt,
+            way: o.way,
+            pay: o.pay,
+            city: o.city,
+            expectedAt: state === "new" && o.way === "ship" ? o.salesOrder?.expectedAt ?? null : null,
+            lines: (0, store_core_1.linesOf)(o).map((l, i) => ({ id: l.packageId, name: l.name, qty: l.qty, unitPaise: l.unitPaise, canComeBack: can[i] })),
+            goodsPaise: o.goodsPaise,
+            offPaise: o.offPaise,
+            shipPaise: o.shipPaise,
+            codPaise: o.codPaise,
+            totalPaise: o.totalPaise,
+            payUrl: state === "unpaid" ? o.payUrl : null,
+            paid: !!o.paidAt || !!inv && inv.duePaise <= 0,
+            owedPaise: (0, store_core_1.owedPaise)(o),
+            refunded: (inv?.refundedPaise ?? o.refundPaise) > 0,
+            parcels: (o.salesOrder?.dispatches ?? []).filter((d) => d.status !== "returned").map((d) => {
+              const s = parcels.find((p) => p.dispatchId === d.id);
+              return { status: d.status, at: d.createdAt, deliveredAt: d.deliveredAt, carrier: d.carrier, trackingNo: d.trackingNo, trackingUrl: d.trackingUrl ?? (s && d.trackingNo ? (0, shipment_core_1.trackingPage)(d.trackingNo) : null), expectedOn: s?.expectedOn ?? null };
+            }),
+            canCancel: o.status === "placed" && !o.salesOrder?.dispatches.some((d) => d.status !== "returned"),
+            returnUntil: this.returnable(o),
+            returns: o.returns.map((r) => ({ status: r.status, reason: r.reason, reply: r.reply, createdAt: r.createdAt, creditPaise: r.creditPaise }))
+          };
+        }));
+      }
+      cancel(org, token, ip) {
+        return this.in(org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`store-cancel:${t.id}:${ip}`, 5);
+          const o = await this.db.tenant((tx) => this.byToken(tx, token));
+          return (0, store_core_1.cancelOrder)(this.db, this.mailer, o.id, "buyer", "Cancelled by the customer");
+        });
+      }
+      askReturn(org, token, body, ip) {
+        const input = (0, errors_12.parse)(AskReturn, body);
+        return this.in(org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`store-return:${t.id}:${ip}`, 5);
+          return this.db.tenant(async (tx) => {
+            const o = await (0, store_core_1.storeOrder)(tx, (await this.byToken(tx, token)).id);
+            if (!this.returnable(o))
+              throw new exceptions_12.BadRequestException({ code: "NO_RETURN", message: "These goods cannot be sent back any more. Please contact the shop." });
+            (0, store_core_1.checkBack)(o, input.items);
+            await tx.storeReturn.create({ data: { ...input, tenantId: (0, context_1.tenantId)(), orderId: o.id } });
+            await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "store_order", entityId: o.id, action: "store_order.return_asked", newValue: { reason: input.reason, items: input.items }, actorType: "customer", actorId: o.customerId });
+            await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, o.workspaceId, MANAGE), { type: "order", title: `Return asked: ${o.salesOrder?.number ?? ""}`, body: `${o.name}: ${shared_1.RETURN_REASONS[input.reason]}${input.note ? `. ${input.note}` : ""}`, link: `/app/store?order=${o.id}` });
+            return { ok: true };
+          });
+        });
+      }
+    };
+    exports2.PublicStoreController = PublicStoreController;
+    exports2.PublicStoreRoutes = (0, router_12.controller)({ prefix: "public/store", create: (get) => new PublicStoreController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get(":org/o/:token", {}, (req) => c.status((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token")));
+      r.post(":org/o/:token/cancel", { status: 200 }, (req) => c.cancel((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token"), req.ip));
+      r.post(":org/o/:token/return", { status: 200 }, (req) => c.askReturn((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token"), req.body, req.ip));
+      r.get(":org/:slug", {}, (req) => c.shop((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug")));
+      r.get(":org/:slug/product/:id", {}, (req) => c.product((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), (0, router_12.param)(req, "id")));
+      r.get(":org/:slug/photo/:id", {}, (req, res) => c.photo((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), (0, router_12.param)(req, "id"), res));
+      r.post(":org/:slug/quote", { status: 200 }, (req) => c.quote((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), req.body, req.ip));
+      r.post(":org/:slug/order", { status: 200 }, (req) => c.order((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), req.body, req.ip));
+    });
+    async function portalStoreOrders(tx, customerId) {
+      const rows = await tx.storeOrder.findMany({ where: { customerId, status: { in: ["placed", "cancelled"] } }, orderBy: { createdAt: "desc" }, take: 50, include: store_core_1.WITH });
+      return Promise.all(rows.map(async (o) => ({ id: o.id, store: o.store.name, number: o.salesOrder?.number ?? null, state: (0, shared_1.storeState)(o, o.salesOrder?.status ?? null, /* @__PURE__ */ new Date()), createdAt: o.createdAt, what: (0, store_core_1.linesOf)(o).map((l) => `${l.qty} \xD7 ${l.name}`).join(", "), totalPaise: o.totalPaise, link: await (0, store_core_1.orderLink)(tx, o) })));
+    }
+  }
+});
+
 // apps/api/dist/modules/sales.controller.js
 var require_sales_controller = __commonJS({
   "apps/api/dist/modules/sales.controller.js"(exports2) {
@@ -192839,6 +194980,7 @@ var require_portal_controller = __commonJS({
     })();
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PortalRoutes = exports2.PortalController = void 0;
+    var store_controller_1 = require_store_controller();
     var lots_1 = require_lots2();
     var tax_docs_core_1 = require_tax_docs_core();
     var exceptions_12 = require_exceptions();
@@ -193322,6 +195464,10 @@ ${t.name}`);
           return (0, batch_core_1.studentBatches)(tx, me.customerId);
         });
       }
+      /** What the customer ordered in the online store (8.33). Nothing when the licence has no store. */
+      storeOrders(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => (await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.store") ? (0, store_controller_1.portalStoreOrders)(tx, me.customerId) : []);
+      }
       /** What the customer pays by itself: membership, next payment, and the way out (8.14). */
       memberships(org, authz) {
         return this.signedIn(org, authz, (tx, me) => (0, memberships_controller_1.customerMemberships)(tx, me.customerId));
@@ -193460,6 +195606,7 @@ ${t.name}`);
       r.delete("tries/:id/files/:fileId", {}, (req) => c.dropTestFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId"), (0, router_12.header)(req, "authorization")));
       r.get("tries/:id/files/:fileId", {}, (req, res) => c.testFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId"), res, (0, router_12.header)(req, "authorization")));
       r.get("batches", {}, (req) => c.batches((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("store-orders", {}, (req) => c.storeOrders((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.get("memberships", {}, (req) => c.memberships((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
       r.post("memberships/:id/cancel", { status: 200 }, (req) => c.cancelMembership((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
       r.get("contracts", {}, (req) => c.contracts((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
@@ -196798,603 +198945,6 @@ var require_notifications_settings_controller = __commonJS({
   }
 });
 
-// apps/api/dist/modules/orders/orders.controller.js
-var require_orders_controller = __commonJS({
-  "apps/api/dist/modules/orders/orders.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.OrdersRoutes = exports2.OrdersController = void 0;
-    exports2.restatus = restatus;
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var scope_1 = require_scope();
-    var lead_ops_1 = require_lead_ops();
-    var notify_1 = require_notify();
-    var invoices_controller_1 = require_invoices_controller();
-    var lots_1 = require_lots2();
-    var stock_1 = require_stock();
-    var router_12 = require_router2();
-    var VIEW = "crm.order.view";
-    var MANAGE = "crm.order.manage";
-    var DISPATCH = "crm.order.dispatch";
-    var id = zod_1.z.string().uuid();
-    var Head = zod_1.z.object({ locationId: id.nullable().optional(), shipTo: zod_1.z.string().trim().max(500).nullable().optional(), expectedAt: zod_1.z.coerce.date().nullable().optional(), notes: zod_1.z.string().trim().max(2e3).nullable().optional() }).strict();
-    var Lines = zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100);
-    var NewOrder = Head.extend({ leadId: id, items: Lines }).strict();
-    var EditOrder = Head.extend({ items: Lines.optional() }).strict();
-    var FromQuote = Head.pick({ locationId: true, shipTo: true, expectedAt: true }).strict();
-    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
-    var NewDispatch = zod_1.z.object({
-      items: zod_1.z.array(zod_1.z.object({ itemId: id, qty: zod_1.z.number().int().min(0).max(1e5), lots: lots_1.LotsOut }).strict()).min(1).max(100),
-      carrier: zod_1.z.string().trim().max(80).nullable().optional(),
-      trackingNo: zod_1.z.string().trim().max(80).regex(/^[A-Za-z0-9 _./-]*$/, "Letters, digits and - / . only").nullable().optional(),
-      trackingUrl: zod_1.z.string().trim().max(500).nullable().optional(),
-      note: zod_1.z.string().trim().max(1e3).nullable().optional()
-    }).strict();
-    var ListQ = zod_1.z.object({ status: zod_1.z.enum(["all", "open", "draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).optional() }).strict();
-    var OPEN = ["confirmed", "partially_dispatched", "dispatched"];
-    var OrdersController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      async find(tx, orderId, perm) {
-        if (!id.safeParse(orderId).success)
-          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-        const o = await tx.salesOrder.findFirst({ where: { id: orderId, lead: await (0, scope_1.scopeFilter)(tx, perm) }, include: { items: { orderBy: { position: "asc" } }, dispatches: { orderBy: { createdAt: "asc" } } } });
-        if (!o)
-          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-        return o;
-      }
-      /** Numbers run per organization and year without gaps, under a lock (SO-2026-0001, DN-2026-0001). */
-      async nextNumber(tx, kind) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${(0, context_1.tenantId)()}`}))`;
-        const prefix = `${kind}-${(/* @__PURE__ */ new Date()).getFullYear()}-`;
-        const n = kind === "SO" ? await tx.salesOrder.count({ where: { number: { startsWith: prefix } } }) : await tx.dispatch.count({ where: { number: { startsWith: prefix } } });
-        return `${prefix}${String(n + 1).padStart(4, "0")}`;
-      }
-      async location(tx, workspaceId, locationId) {
-        if (!locationId)
-          return (await tx.stockLocation.findFirst({ where: { workspaceId, isArchived: false }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] }))?.id ?? null;
-        const l = await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId, isArchived: false } });
-        if (!l)
-          throw new exceptions_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
-        return l.id;
-      }
-      /** Products of the lead's business line, priced from the product (offer price, else MRP). */
-      async productLines(tx, workspaceId, lines) {
-        const products = await tx.package.findMany({ where: { id: { in: lines.map((l) => l.packageId) }, workspaceId, isArchived: false } });
-        return lines.map((l, position) => {
-          const p = products.find((x) => x.id === l.packageId);
-          if (!p)
-            throw new exceptions_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
-          return { tenantId: (0, context_1.tenantId)(), packageId: p.id, name: p.name, qty: l.qty, pricePaise: p.offerPaise ?? p.mrpPaise, gstRate: Number(p.gstRate), position };
-        });
-      }
-      totals(items) {
-        const subtotalPaise = items.reduce((n, i) => n + i.qty * i.pricePaise, 0);
-        const taxPaise = items.reduce((n, i) => n + Math.round(i.qty * i.pricePaise * i.gstRate / 100), 0);
-        return { subtotalPaise, taxPaise, totalPaise: subtotalPaise + taxPaise };
-      }
-      view(o) {
-        const a = (0, context_1.auth)().permissions;
-        return {
-          ...o,
-          dispatches: o.dispatches.map((d) => ({ ...d, trackingUrl: (0, shared_1.safeTrackingUrl)(d.trackingUrl) })),
-          can: { manage: !!a[MANAGE], dispatch: !!a[DISPATCH], invoice: !!a["finance.invoice.manage"] }
-        };
-      }
-      list(query) {
-        const q = (0, errors_12.parse)(ListQ, query);
-        return this.db.tenant(async (tx) => {
-          const where = { lead: await (0, scope_1.scopeFilter)(tx, VIEW) };
-          if (q.status === "open")
-            where.status = { in: OPEN };
-          else if (q.status !== "all")
-            where.status = q.status;
-          if (q.q)
-            where.OR = [{ number: { contains: q.q.toUpperCase() } }, { lead: { customer: { name: { contains: q.q, mode: "insensitive" } } } }];
-          const rows = await tx.salesOrder.findMany({ where, orderBy: { createdAt: "desc" }, take: 200, include: { lead: { select: { customer: { select: { name: true } } } }, items: { select: { qty: true, dispatchedQty: true } } } });
-          return rows.map(({ lead, items, ...o }) => ({ ...o, customer: lead.customer.name, units: items.reduce((n, i) => n + i.qty, 0), sent: items.reduce((n, i) => n + i.dispatchedQty, 0) }));
-        });
-      }
-      forLead(leadId) {
-        if (!id.safeParse(leadId).success)
-          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-        return this.db.tenant(async (tx) => tx.salesOrder.findMany({ where: { leadId, lead: await (0, scope_1.scopeFilter)(tx, VIEW) }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalPaise: true, currency: true, createdAt: true, quoteId: true } }));
-      }
-      one(orderId) {
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, VIEW);
-          const [lead, location, invoice, quote] = await Promise.all([
-            tx.lead.findUnique({ where: { id: o.leadId }, select: { id: true, customer: { select: { name: true, code: true } } } }),
-            o.locationId ? tx.stockLocation.findUnique({ where: { id: o.locationId }, select: { id: true, name: true } }) : null,
-            o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
-            o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null
-          ]);
-          return { ...this.view(o), customer: lead?.customer, location, invoice, quote, lots: await (0, lots_1.lotsSent)(tx, o.id) };
-        });
-      }
-      /** The batches and serial numbers one can choose from when sending this order. */
-      lots(orderId) {
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, DISPATCH), open = o.items.filter((i) => i.packageId && i.trackStock && i.dispatchedQty < i.qty);
-          const products = o.locationId && open.length ? await tx.package.findMany({ where: { id: { in: open.map((i) => i.packageId) }, lotKind: { not: "none" } }, select: { id: true, lotKind: true } }) : [];
-          const out = [];
-          for (const p of products) {
-            const lots = await (0, lots_1.lotsAt)(tx, p.id, o.locationId), level = await tx.stockLevel.findFirst({ where: { packageId: p.id, locationId: o.locationId }, select: { onHand: true } });
-            out.push({ packageId: p.id, lotKind: p.lotKind, loose: (level?.onHand ?? 0) - lots.reduce((n, l) => n + l.qty, 0), lots: lots.filter((l) => !l.expiresOn || l.expiresOn >= (0, lots_1.today)()).sort((a, b) => (a.expiresOn ?? "9").localeCompare(b.expiresOn ?? "9") || a.code.localeCompare(b.code)) });
-          }
-          return out;
-        });
-      }
-      create(body) {
-        const input = (0, errors_12.parse)(NewOrder, body);
-        return this.db.tenant((tx) => this.createIn(tx, input));
-      }
-      /** The same inside a transaction of the caller (orders that come from WhatsApp, 8.25). */
-      async createIn(tx, input) {
-        const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } });
-        if (!lead)
-          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-        const items = await this.productLines(tx, lead.workspaceId, input.items);
-        const o = await tx.salesOrder.create({
-          data: { tenantId: (0, context_1.tenantId)(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, "SO"), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: (0, context_1.auth)().userId, ...this.totals(items), items: { create: items } }
-        });
-        await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, totalPaise: o.totalPaise } });
-        return o;
-      }
-      fromQuote(quoteId, body) {
-        const input = (0, errors_12.parse)(FromQuote, body ?? {});
-        if (!id.safeParse(quoteId).success)
-          throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
-        return this.db.tenant(async (tx) => {
-          const q = await tx.quote.findUnique({ where: { id: quoteId }, include: { items: { orderBy: { position: "asc" } } } });
-          const lead = q ? await tx.lead.findFirst({ where: { AND: [{ id: q.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } }) : null;
-          if (!q || !lead)
-            throw new exceptions_12.NotFoundException({ code: "QUOTE_NOT_FOUND", message: "Quote not found" });
-          if (!["approved", "sent", "accepted"].includes(q.status))
-            throw new exceptions_12.BadRequestException({ code: "QUOTE_NOT_READY", message: "Only an approved, sent or accepted quote can become an order" });
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOQ:${quoteId}`}))`;
-          const existing = await tx.salesOrder.findFirst({ where: { quoteId, status: { not: "cancelled" } }, select: { id: true, number: true } });
-          if (existing)
-            throw new exceptions_12.ConflictException({ code: "ALREADY_ORDERED", message: `This quote already has order ${existing.number}`, details: { id: existing.id } });
-          const tracked = new Map((await tx.package.findMany({ where: { id: { in: q.items.map((i) => i.packageId).filter(Boolean) }, workspaceId: lead.workspaceId }, select: { id: true } })).map((p) => [p.id, true]));
-          const items = q.items.map((i, position) => ({ tenantId: (0, context_1.tenantId)(), packageId: i.packageId && tracked.has(i.packageId) ? i.packageId : null, name: i.name, qty: i.qty, pricePaise: i.pricePaise, gstRate: i.gstRate, position }));
-          const t = this.totals(items);
-          const o = await tx.salesOrder.create({
-            data: {
-              tenantId: (0, context_1.tenantId)(),
-              workspaceId: lead.workspaceId,
-              number: await this.nextNumber(tx, "SO"),
-              leadId: lead.id,
-              customerId: lead.customerId,
-              quoteId: q.id,
-              currency: q.currency,
-              locationId: await this.location(tx, lead.workspaceId, input.locationId),
-              shipTo: input.shipTo ?? null,
-              expectedAt: input.expectedAt ?? null,
-              notes: q.notes,
-              createdById: (0, context_1.auth)().userId,
-              subtotalPaise: q.subtotalPaise - q.discountPaise,
-              taxPaise: q.taxPaise,
-              totalPaise: q.totalPaise || t.totalPaise,
-              items: { create: items }
-            }
-          });
-          await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, (0, context_1.auth)().userId, { type: "remark", remark: `Sales order ${o.number} made from quote ${q.number}` }) });
-          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, quote: q.number, totalPaise: o.totalPaise } });
-          return o;
-        });
-      }
-      update(orderId, body) {
-        const input = (0, errors_12.parse)(EditOrder, body);
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          if (o.status !== "draft")
-            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "Only a draft order can be changed" });
-          if (input.items && o.quoteId)
-            throw new exceptions_12.BadRequestException({ code: "FROM_QUOTE", message: "Items of an order made from a quote follow the quote. Change the quote instead." });
-          const data = {};
-          if (input.locationId !== void 0)
-            data.locationId = await this.location(tx, o.workspaceId, input.locationId);
-          if (input.shipTo !== void 0)
-            data.shipTo = input.shipTo;
-          if (input.expectedAt !== void 0)
-            data.expectedAt = input.expectedAt;
-          if (input.notes !== void 0)
-            data.notes = input.notes;
-          if (input.items) {
-            const items = await this.productLines(tx, o.workspaceId, input.items);
-            await tx.salesOrderItem.deleteMany({ where: { orderId: o.id } });
-            Object.assign(data, this.totals(items), { items: { create: items } });
-          }
-          await tx.salesOrder.update({ where: { id: o.id }, data });
-          return this.view(await this.find(tx, o.id, MANAGE));
-        });
-      }
-      /** Reserves stock for every product that is counted, at the order's location. All or nothing. */
-      confirm(orderId) {
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: "draft" }, data: { status: "confirmed", confirmedAt: /* @__PURE__ */ new Date() } });
-          if (!claimed.count)
-            throw new exceptions_12.BadRequestException({ code: "NOT_DRAFT", message: "This order is already confirmed or cancelled" });
-          const products = new Map((await tx.package.findMany({ where: { id: { in: o.items.map((i) => i.packageId).filter(Boolean) } }, select: { id: true, trackStock: true } })).map((p) => [p.id, p.trackStock]));
-          const tracked = o.items.filter((i) => i.packageId && products.get(i.packageId));
-          if (tracked.length && !o.locationId)
-            throw new exceptions_12.BadRequestException({ code: "LOCATION_REQUIRED", message: "Choose the stock location this order is sent from" });
-          for (const i of tracked) {
-            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "reserve", reserved: i.qty, orderId: o.id, note: o.number });
-            await tx.salesOrderItem.update({ where: { id: i.id }, data: { trackStock: true, reservedQty: i.qty } });
-          }
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.confirmed", newValue: { number: o.number, reservedLines: tracked.length } });
-          return this.view(await this.find(tx, o.id, MANAGE));
-        });
-      }
-      /** Releases what is still held. Not possible once something is on its way or delivered (return it first). */
-      cancel(orderId, body) {
-        const { reason } = (0, errors_12.parse)(Reason, body);
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          if (o.dispatches.some((d) => d.status !== "returned"))
-            throw new exceptions_12.BadRequestException({ code: "HAS_DISPATCHES", message: "Part of this order has been sent. Mark those dispatches returned first." });
-          const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: { in: ["draft", "confirmed"] } }, data: { status: "cancelled", cancelledAt: /* @__PURE__ */ new Date(), cancelReason: reason } });
-          if (!claimed.count)
-            throw new exceptions_12.BadRequestException({ code: "CANNOT_CANCEL", message: "This order cannot be cancelled now" });
-          for (const i of o.items.filter((x) => x.trackStock && x.reservedQty > 0 && x.packageId && o.locationId)) {
-            await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId: o.locationId, kind: "release", reserved: -i.reservedQty, orderId: o.id, note: `${o.number} cancelled` });
-            await tx.salesOrderItem.update({ where: { id: i.id }, data: { reservedQty: 0 } });
-          }
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "sales_order", entityId: o.id, action: "order.cancelled", newValue: { number: o.number, reason } });
-          return { ok: true };
-        });
-      }
-      dispatch(orderId, body) {
-        const input = (0, errors_12.parse)(NewDispatch, body);
-        const trackingUrl = input.trackingUrl ? (0, shared_1.safeTrackingUrl)(input.trackingUrl) : null;
-        if (input.trackingUrl && !trackingUrl)
-          throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: "The tracking link must be an https address" });
-        return this.db.tenant(async (tx) => {
-          const o0 = await this.find(tx, orderId, DISPATCH);
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`DISPATCH:${o0.id}`}))`;
-          const o = await this.find(tx, orderId, DISPATCH);
-          if (!["confirmed", "partially_dispatched"].includes(o.status))
-            throw new exceptions_12.BadRequestException({ code: "NOT_DISPATCHABLE", message: o.status === "draft" ? "Confirm the order first" : "Nothing is left to send on this order" });
-          const take = input.items.filter((t) => t.qty > 0);
-          const problems = (0, shared_1.dispatchProblems)(o.items, take);
-          if (problems.length)
-            throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: problems.join(". ") });
-          const d = await tx.dispatch.create({ data: { tenantId: (0, context_1.tenantId)(), orderId: o.id, number: await this.nextNumber(tx, "DN"), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take.map(({ itemId, qty }) => ({ itemId, qty })), createdById: (0, context_1.auth)().userId } });
-          for (const t of take) {
-            const line = o.items.find((i) => i.id === t.itemId);
-            if (line.trackStock && line.packageId && o.locationId) {
-              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "dispatch", onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number, lots: t.lots });
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
-            } else
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
-          }
-          await restatus(tx, o.id);
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.dispatched", newValue: { order: o.number, dispatch: d.number, units: take.reduce((n, t) => n + t.qty, 0) } });
-          const lead = await tx.lead.findUnique({ where: { id: o.leadId } });
-          if (lead?.ownerId)
-            await (0, notify_1.notify)(tx, [lead.ownerId], { type: "order", title: `${o.number} dispatched (${d.number})`, body: input.carrier ? `Sent with ${input.carrier}${input.trackingNo ? `, ${input.trackingNo}` : ""}.` : null, link: `/app/orders/${o.id}` });
-          return d;
-        });
-      }
-      delivered(dispatchId) {
-        return this.db.tenant(async (tx) => {
-          const d = await this.dispatchOf(tx, dispatchId);
-          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt: /* @__PURE__ */ new Date() } });
-          if (!done.count)
-            throw new exceptions_12.BadRequestException({ code: "NOT_SHIPPED", message: "Only a dispatch on its way can be marked delivered" });
-          await restatus(tx, d.orderId);
-          await this.db.audit(tx, { entity: "dispatch", entityId: d.id, action: "order.delivered", newValue: { dispatch: d.number } });
-          return { ok: true };
-        });
-      }
-      /** Goods came back: they are counted in stock again and held for the order (cancel the order to free them). */
-      returned(dispatchId, body) {
-        const { reason } = (0, errors_12.parse)(Reason, body);
-        return this.db.tenant(async (tx) => {
-          const d = await this.dispatchOf(tx, dispatchId);
-          const done = await tx.dispatch.updateMany({ where: { id: d.id, status: { in: ["shipped", "delivered"] } }, data: { status: "returned", returnedAt: /* @__PURE__ */ new Date(), note: [d.note, `Returned: ${reason}`].filter(Boolean).join("\n").slice(0, 1500) } });
-          if (!done.count)
-            throw new exceptions_12.BadRequestException({ code: "ALREADY_RETURNED", message: "This dispatch was already returned" });
-          const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: d.orderId }, include: { items: true } });
-          for (const t of d.items) {
-            const line = o.items.find((i) => i.id === t.itemId);
-            if (!line)
-              continue;
-            if (line.trackStock && line.packageId && o.locationId) {
-              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "return", onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}`, back: true });
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
-            } else
-              await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
-          }
-          await restatus(tx, o.id);
-          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "dispatch", entityId: d.id, action: "order.returned", newValue: { dispatch: d.number, reason } });
-          return { ok: true };
-        });
-      }
-      /** A draft GST invoice for the whole order (needs the invoice permission too). One live invoice per order and quote. */
-      invoice(orderId) {
-        if (!(0, context_1.auth)().permissions["finance.invoice.manage"])
-          throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "You cannot create invoices" });
-        return this.db.tenant(async (tx) => {
-          const o = await this.find(tx, orderId, MANAGE);
-          const lead = await tx.lead.findFirst({ where: { AND: [{ id: o.leadId }, await (0, scope_1.scopeFilter)(tx, "finance.invoice.manage")] } });
-          if (!lead)
-            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-          if (o.status === "draft" || o.status === "cancelled")
-            throw new exceptions_12.BadRequestException({ code: "NOT_CONFIRMED", message: "Confirm the order first" });
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOINV:${o.id}`}))`;
-          const current = o.invoiceId ? await tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, status: true } }) : null;
-          if (current && current.status !== "cancelled")
-            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "This order already has an invoice", details: { id: current.id } });
-          const byQuote = o.quoteId ? await tx.invoice.findFirst({ where: { quoteId: o.quoteId, status: { not: "cancelled" } }, select: { id: true } }) : null;
-          if (byQuote)
-            throw new exceptions_12.ConflictException({ code: "ALREADY_INVOICED", message: "The quote of this order already has an invoice", details: { id: byQuote.id } });
-          const foreign = o.currency !== shared_1.BASE_CURRENCY;
-          const q = foreign && o.quoteId ? await tx.quote.findUnique({ where: { id: o.quoteId }, select: { fxRate: true } }) : null;
-          const items = o.items.map((i) => ({ description: i.name.slice(0, 300), hsnSac: null, qty: i.qty, unitPaise: foreign ? (0, shared_1.toInrPaise)(i.pricePaise, o.currency, q?.fxRate ?? 1) : i.pricePaise, discountPaise: 0, gstBp: Math.round(i.gstRate * 100) }));
-          const inv = await (0, invoices_controller_1.draftInvoice)(this.db, tx, lead, { items, notes: `Sales order ${o.number}`, terms: null }, o.quoteId);
-          await tx.salesOrder.update({ where: { id: o.id }, data: { invoiceId: inv.id } });
-          return inv;
-        });
-      }
-      async dispatchOf(tx, dispatchId) {
-        const d = id.safeParse(dispatchId).success ? await tx.dispatch.findUnique({ where: { id: dispatchId } }) : null;
-        if (!d)
-          throw new exceptions_12.NotFoundException({ code: "DISPATCH_NOT_FOUND", message: "Dispatch not found" });
-        await this.find(tx, d.orderId, DISPATCH);
-        return d;
-      }
-    };
-    exports2.OrdersController = OrdersController;
-    async function restatus(tx, orderId) {
-      const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
-      const next = (0, shared_1.orderStatusFrom)(o.status, o.items, o.dispatches);
-      if (next !== o.status)
-        await tx.salesOrder.update({ where: { id: o.id }, data: { status: next, deliveredAt: next === "delivered" ? /* @__PURE__ */ new Date() : null } });
-    }
-    exports2.OrdersRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.orders", create: (get) => new OrdersController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
-      r.get("leads/:id/orders", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
-      r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
-      r.get("orders/:id/lots", { perm: DISPATCH }, (req) => c.lots((0, router_12.param)(req, "id")));
-      r.post("orders", { perm: MANAGE }, (req) => c.create(req.body));
-      r.post("orders/from-quote/:quoteId", { perm: MANAGE }, (req) => c.fromQuote((0, router_12.param)(req, "quoteId"), req.body));
-      r.put("orders/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/confirm", { perm: MANAGE, status: 200 }, (req) => c.confirm((0, router_12.param)(req, "id")));
-      r.post("orders/:id/cancel", { perm: MANAGE, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/dispatches", { perm: DISPATCH }, (req) => c.dispatch((0, router_12.param)(req, "id"), req.body));
-      r.post("dispatches/:id/delivered", { perm: DISPATCH, status: 200 }, (req) => c.delivered((0, router_12.param)(req, "id")));
-      r.post("dispatches/:id/returned", { perm: DISPATCH, status: 200 }, (req) => c.returned((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/invoice", { perm: MANAGE }, (req) => c.invoice((0, router_12.param)(req, "id")));
-    });
-  }
-});
-
-// apps/api/dist/modules/orders/shiprocket.js
-var require_shiprocket = __commonJS({
-  "apps/api/dist/modules/orders/shiprocket.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.Shiprocket = exports2.CourierError = void 0;
-    var env_12 = require_env();
-    var ssrf_1 = require_ssrf();
-    var base = () => `${(0, env_12.isDevMode)() && process.env.SHIPROCKET_STANDIN_URL?.replace(/\/$/, "") || "https://apiv2.shiprocket.in"}/v1/external`;
-    var CourierError = class extends Error {
-      auth;
-      constructor(message, auth = false) {
-        super(message);
-        this.auth = auth;
-      }
-    };
-    exports2.CourierError = CourierError;
-    var signIns = /* @__PURE__ */ new Map();
-    var TOKEN_MS = 8 * 864e5;
-    var REFUSED_MS = 10 * 6e4;
-    function reason(body) {
-      const b = body;
-      const parts = [b?.response?.data?.awb_assign_error, b?.message, ...Object.values(b?.errors ?? {}).flat()].filter((x) => typeof x === "string" && !!x.trim());
-      return [...new Set(parts)].join(" ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
-    }
-    async function http(path, init) {
-      const res = await (0, ssrf_1.publicFetch)(base() + path, { ...init, signal: AbortSignal.timeout(25e3), headers: { "Content-Type": "application/json", Accept: "application/json", ...init.headers } }).catch(() => {
-        throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
-      });
-      return { status: res.status, body: await res.json().catch(() => null) };
-    }
-    var Shiprocket = class {
-      tenantId;
-      cfg;
-      constructor(tenantId, cfg) {
-        this.tenantId = tenantId;
-        this.cfg = cfg;
-      }
-      async token(fresh = false) {
-        const { email, password } = this.cfg.values, key = `${this.tenantId}:${email}`, known = signIns.get(key);
-        const refused = () => new CourierError("Shiprocket did not accept the API user email or password. Check them under Integrations \u2192 Shiprocket.", true);
-        if (!fresh && known && known.password === password && known.until > Date.now()) {
-          if (!known.token)
-            throw refused();
-          return known.token;
-        }
-        const r = await http("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-        const token = typeof r.body?.token === "string" ? r.body.token : null;
-        if (!token && r.status >= 500)
-          throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
-        signIns.set(key, { password, token, until: Date.now() + (token ? TOKEN_MS : REFUSED_MS) });
-        if (!token)
-          throw refused();
-        return token;
-      }
-      async call(method, path, body) {
-        const go = async (fresh) => http(path, { method, headers: { Authorization: `Bearer ${await this.token(fresh)}` }, ...body ? { body: JSON.stringify(body) } : {} });
-        let r = await go(false);
-        if (r.status === 401)
-          r = await go(true);
-        if (r.status === 401 || r.status === 403)
-          throw new CourierError("This Shiprocket API user may not do this. Check its rights in Shiprocket.", true);
-        if (r.status >= 500 || !r.body)
-          throw new CourierError("Shiprocket did not answer. Please try again in a few minutes.");
-        return { ok: r.status < 300, body: r.body };
-      }
-      async pickups() {
-        const r = await this.call("GET", "/settings/company/pickup");
-        const rows = r.body.data?.shipping_address ?? [];
-        return rows.map((a) => ({ name: String(a.pickup_location ?? ""), pincode: String(a.pin_code ?? ""), city: String(a.city ?? "") })).filter((a) => a.name && /^\d{6}$/.test(a.pincode));
-      }
-      /** Who takes this parcel, for how much and how fast. */
-      async rates(q) {
-        const p = new URLSearchParams({ pickup_postcode: q.from, delivery_postcode: q.to, weight: String(q.box.weightG / 1e3), length: String(q.box.lengthCm), breadth: String(q.box.breadthCm), height: String(q.box.heightCm), cod: q.cod ? "1" : "0", declared_value: String(Math.round(q.valuePaise / 100)) });
-        const r = await this.call("GET", `/courier/serviceability/?${p}`);
-        const rows = r.body.data?.available_courier_companies ?? [];
-        if (!r.ok && !/service|courier/i.test(reason(r.body)))
-          throw new CourierError(reason(r.body) || "Shiprocket gave no prices");
-        return rows.filter((c) => Number(c.courier_company_id) > 0 && Number(c.rate) >= 0 && c.rate != null).map((c) => ({
-          id: Number(c.courier_company_id),
-          name: String(c.courier_name ?? "").slice(0, 80),
-          ratePaise: Math.round(Number(c.rate) * 100),
-          days: Number(c.estimated_delivery_days) > 0 ? Number(c.estimated_delivery_days) : null,
-          by: c.etd ? String(c.etd).slice(0, 30) : null,
-          rating: Number(c.rating) > 0 ? Number(c.rating) : null,
-          cod: Number(c.cod) === 1
-        })).filter((c) => !q.cod || c.cod);
-      }
-      async createOrder(o) {
-        const [first, ...rest] = o.to.name.split(" ");
-        const r = await this.call("POST", "/orders/create/adhoc", {
-          order_id: o.reference,
-          order_date: new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 16).replace("T", " "),
-          pickup_location: o.pickup,
-          billing_customer_name: first,
-          billing_last_name: rest.join(" "),
-          billing_address: o.to.address,
-          billing_city: o.to.city,
-          billing_pincode: o.to.pincode,
-          billing_state: o.to.state,
-          billing_country: "India",
-          billing_email: o.to.email ?? "",
-          billing_phone: o.to.phone,
-          shipping_is_billing: true,
-          order_items: o.lines.map((l) => ({ name: l.name.slice(0, 200), sku: l.sku, units: l.qty, selling_price: l.unitPaise / 100, tax: l.gstRate })),
-          payment_method: o.cod ? "COD" : "Prepaid",
-          sub_total: o.valuePaise / 100,
-          length: o.box.lengthCm,
-          breadth: o.box.breadthCm,
-          height: o.box.heightCm,
-          weight: o.box.weightG / 1e3
-        });
-        if (!r.body.order_id || !r.body.shipment_id)
-          throw new CourierError(reason(r.body) || "Shiprocket did not take this parcel");
-        return { orderId: String(r.body.order_id), shipmentId: String(r.body.shipment_id) };
-      }
-      /** From here on the courier charge is taken from the customer's Shiprocket wallet. */
-      async assign(shipmentId, courierId) {
-        const r = await this.call("POST", "/courier/assign/awb", { shipment_id: Number(shipmentId), courier_id: courierId });
-        const d = r.body.response?.data ?? {};
-        if (Number(r.body.awb_assign_status) !== 1 || !d.awb_code)
-          throw new CourierError(reason(r.body) || "This courier did not take the parcel. Choose another one.");
-        return { awb: String(d.awb_code).slice(0, 80), courier: String(d.courier_name ?? "").slice(0, 80) };
-      }
-      async askPickup(shipmentId) {
-        const r = await this.call("POST", "/courier/generate/pickup", { shipment_id: [Number(shipmentId)] });
-        if (Number(r.body.pickup_status) !== 1 && !/already/i.test(reason(r.body)))
-          throw new CourierError(reason(r.body) || "The pickup could not be asked for");
-      }
-      async label(shipmentId) {
-        const r = await this.call("POST", "/courier/generate/label", { shipment_id: [Number(shipmentId)] });
-        if (typeof r.body.label_url !== "string")
-          throw new CourierError(reason(r.body) || "Shiprocket gave no label");
-        return r.body.label_url;
-      }
-      async cancel(orderId) {
-        const r = await this.call("POST", "/orders/cancel", { ids: [Number(orderId)] }), why = reason(r.body);
-        if (!r.ok && !/already.*cancel/i.test(why))
-          throw new CourierError(why || "Shiprocket did not cancel this booking");
-      }
-      async track(awb) {
-        const r = await this.call("GET", `/courier/track/awb/${encodeURIComponent(awb)}`);
-        const d = r.body.tracking_data ?? {};
-        const now = d.shipment_track?.[0], date = (v) => /^\d{4}-\d{2}-\d{2}/.test(String(v ?? "")) && !String(v).startsWith("0000") ? String(v) : null;
-        const time = (v) => {
-          const s = date(v), at = s && s.length > 10 ? /* @__PURE__ */ new Date(`${s.slice(0, 19).replace(" ", "T")}+05:30`) : null;
-          return at && !Number.isNaN(at.getTime()) ? at : null;
-        };
-        return {
-          text: now?.current_status ? String(now.current_status).slice(0, 120) : null,
-          expectedOn: date(now?.edd ?? d.etd)?.slice(0, 10) ?? null,
-          deliveredAt: time(now?.delivered_date),
-          steps: (d.shipment_track_activities ?? []).slice(0, 60).map((a) => ({ at: time(a.date)?.toISOString() ?? "", text: String(a.activity ?? a.status ?? "").slice(0, 200), place: String(a.location ?? "").slice(0, 120) }))
-        };
-      }
-    };
-    exports2.Shiprocket = Shiprocket;
-  }
-});
-
-// apps/api/dist/modules/orders/shipment-core.js
-var require_shipment_core = __commonJS({
-  "apps/api/dist/modules/orders/shipment-core.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.freeDispatch = exports2.trackingPage = void 0;
-    exports2.courierAccount = courierAccount;
-    exports2.applyTracking = applyTracking;
-    var shared_1 = require_dist();
-    var context_1 = require_context();
-    var notify_1 = require_notify();
-    var integration_runtime_1 = require_integration_runtime();
-    var orders_controller_1 = require_orders_controller();
-    var shiprocket_1 = require_shiprocket();
-    var HOUR = 36e5;
-    var trackingPage = (awb) => `https://shiprocket.co/tracking/${encodeURIComponent(awb)}`;
-    exports2.trackingPage = trackingPage;
-    async function courierAccount(tx) {
-      const conn = await tx.integrationConnection.findFirst({ where: { key: "shiprocket", workspaceId: null, status: "active" } }), cfg = (0, integration_runtime_1.readConfig)(conn?.configEncrypted);
-      return conn && cfg.values.email && cfg.values.password ? new shiprocket_1.Shiprocket((0, context_1.tenantId)(), cfg) : null;
-    }
-    var freeDispatch = (tx, s) => tx.dispatch.updateMany({ where: { id: s.dispatchId, trackingNo: s.awb }, data: { carrier: null, trackingNo: null, trackingUrl: null } });
-    exports2.freeDispatch = freeDispatch;
-    async function applyTracking(db, tx, id, t) {
-      const s = await tx.shipment.findUniqueOrThrow({ where: { id }, include: { dispatch: { include: { order: { include: { lead: { select: { ownerId: true } } } } } } } });
-      if (shared_1.SHIPMENT_ENDED.includes(s.status) || s.status === "new")
-        return s;
-      const next = (0, shared_1.shipmentStatus)(t.text) ?? s.status, ended = shared_1.SHIPMENT_ENDED.includes(next), now = Date.now();
-      const deliveredAt = next === "delivered" ? t.deliveredAt ?? /* @__PURE__ */ new Date() : null;
-      const done = await tx.shipment.updateMany({ where: { id, status: s.status }, data: {
-        status: next,
-        statusText: t.text ?? s.statusText,
-        expectedOn: t.expectedOn ?? s.expectedOn,
-        checkedAt: /* @__PURE__ */ new Date(),
-        deliveredAt,
-        ...t.steps.length ? { steps: t.steps } : {},
-        nextCheckAt: ended || now - s.createdAt.getTime() > shared_1.TRACK_DAYS * 24 * HOUR ? null : new Date(now + (0, shared_1.trackAgainHours)(next) * HOUR)
-      } });
-      if (!done.count || next === s.status)
-        return tx.shipment.findUniqueOrThrow({ where: { id } });
-      const d = s.dispatch, o = d.order;
-      if (next === "delivered" && (await tx.dispatch.updateMany({ where: { id: d.id, status: "shipped" }, data: { status: "delivered", deliveredAt } })).count)
-        await (0, orders_controller_1.restatus)(tx, o.id);
-      if (next === "cancelled")
-        await (0, exports2.freeDispatch)(tx, s);
-      await db.audit(tx, { workspaceId: s.workspaceId, entity: "shipment", entityId: id, action: "courier.status", oldValue: { status: s.status }, newValue: { status: next, dispatch: d.number, says: t.text } });
-      if (next !== "moving" && next !== "booked") {
-        const todo = next === "failed" ? "Call the customer and check the address." : next === "back" ? "Check the goods, then mark the dispatch returned so they are in stock again." : null;
-        await (0, notify_1.notify)(tx, [...new Set([o.lead.ownerId, s.createdById].filter((u) => !!u))], { type: "order", title: `${o.number}: ${shared_1.SHIPMENT_NAMES[next].toLowerCase()}`, body: [s.courier, s.awb, todo].filter(Boolean).join(" \xB7 "), link: `/app/orders/${o.id}` });
-      }
-      return tx.shipment.findUniqueOrThrow({ where: { id } });
-    }
-  }
-});
-
 // apps/api/dist/modules/orders/shipments.controller.js
 var require_shipments_controller = __commonJS({
   "apps/api/dist/modules/orders/shipments.controller.js"(exports2) {
@@ -197412,6 +198962,7 @@ var require_shipments_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var shipment_core_1 = require_shipment_core();
+    var store_core_1 = require_store_core();
     var shiprocket_1 = require_shiprocket();
     var VIEW = "crm.order.view";
     var DISPATCH = "crm.order.dispatch";
@@ -197459,7 +199010,8 @@ var require_shipments_controller = __commonJS({
           const i = d.order.items.find((x) => x.id === t.itemId);
           return i && t.qty > 0 ? [{ name: i.name, sku: (i.packageId ?? i.id).slice(0, 36), qty: t.qty, pricePaise: i.pricePaise, gstRate: Number(i.gstRate) }] : [];
         });
-        return { d, o: d.order, customer: d.order.lead.customer, lines, valuePaise: (0, shared_1.parcelValue)(lines) };
+        const store = await (0, store_core_1.storeParcel)(tx, d);
+        return { d, o: d.order, customer: d.order.lead.customer, lines, store, valuePaise: store?.valuePaise ?? (0, shared_1.parcelValue)(lines) };
       }
       async own(tx, id, perm = DISPATCH) {
         const s = Id.safeParse(id).success ? await tx.shipment.findFirst({ where: { id, dispatch: { order: { lead: await (0, scope_1.scopeFilter)(tx, perm) } } } }) : null;
@@ -197524,11 +199076,11 @@ var require_shipments_controller = __commonJS({
       /** What the form starts with: the customer's address, the last box used and the pickup addresses at Shiprocket. */
       async start(dispatchId) {
         const { account, ...form } = await this.db.tenant(async (tx) => {
-          const { d, o, customer: c, valuePaise } = await this.dispatch(tx, (0, errors_12.parse)(Id, dispatchId));
+          const { d, o, customer: c, valuePaise, store } = await this.dispatch(tx, (0, errors_12.parse)(Id, dispatchId));
           const last = await tx.shipment.findFirst({ where: { workspaceId: o.workspaceId }, orderBy: { createdAt: "desc" }, select: { box: true, pickup: true } }), open = await tx.shipment.findFirst({ where: { dispatchId: d.id, status: "new" } });
           const address = o.shipTo ?? c.billingAddress ?? "";
-          const to = open ? open.to : { name: c.name, phone: (0, shared_1.courierPhone)(c.mobile) ?? "", email: c.email, address: address.replace(/\s+/g, " ").slice(0, 180), city: c.city ?? "", state: shared_1.GST_STATES[c.stateCode ?? ""] ?? "", pincode: (0, shared_1.pinIn)(address) };
-          return { account: await (0, shipment_core_1.courierAccount)(tx), number: d.number, valuePaise, foreign: o.currency !== shared_1.BASE_CURRENCY, to, cod: open?.isCod ?? false, box: (open ?? last)?.box ?? null, pickup: (open ?? last)?.pickup ?? null };
+          const to = open ? open.to : store?.to ? store.to : { name: c.name, phone: (0, shared_1.courierPhone)(c.mobile) ?? "", email: c.email, address: address.replace(/\s+/g, " ").slice(0, 180), city: c.city ?? "", state: shared_1.GST_STATES[c.stateCode ?? ""] ?? "", pincode: (0, shared_1.pinIn)(address) };
+          return { account: await (0, shipment_core_1.courierAccount)(tx), number: d.number, valuePaise, foreign: o.currency !== shared_1.BASE_CURRENCY, to, cod: open?.isCod ?? store?.cod ?? false, box: (open ?? last)?.box ?? null, pickup: (open ?? last)?.pickup ?? null };
         });
         const base = { ...form, states: Object.values(shared_1.GST_STATES), connected: !!account, pickups: [], problem: null };
         if (!account)
@@ -199306,202 +200858,6 @@ var require_access2 = __commonJS({
   }
 });
 
-// apps/api/dist/modules/packages/gallery.js
-var require_gallery = __commonJS({
-  "apps/api/dist/modules/packages/gallery.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PublicGalleryRoutes = exports2.PublicGalleryController = exports2.GalleryRoutes = exports2.GalleryController = void 0;
-    var exceptions_12 = require_exceptions();
-    var bot_guard_1 = require_bot_guard();
-    var streamable_1 = require_streamable();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var storage_1 = require_storage();
-    var crypto_12 = require_crypto();
-    var integration_runtime_1 = require_integration_runtime();
-    var providers_1 = require_providers();
-    var router_12 = require_router2();
-    var MAX_PHOTO = 3 * 1024 * 1024;
-    var Https = zod_1.z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), "Enter a web link");
-    var Settings = zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(120), intro: zod_1.z.string().trim().max(1e3).nullable().optional(), whatsappNumber: zod_1.z.string().trim().max(20).nullable().optional(), isActive: zod_1.z.boolean() });
-    var Item = zod_1.z.object({ showInGallery: zod_1.z.boolean().optional(), offerPaise: zod_1.z.number().int().min(0).max(1e10).nullable().optional(), brochureUrl: Https.nullable().optional() });
-    var Enquiry = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), mobile: zod_1.z.string().trim().min(8).max(30), email: zod_1.z.string().trim().email().max(160).optional().or(zod_1.z.literal("")), note: zod_1.z.string().trim().max(1e3).optional().or(zod_1.z.literal("")), itemId: zod_1.z.string().uuid().nullable().optional(), _hp: zod_1.z.string().optional() });
-    function photoType(b) {
-      if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255)
-        return "image/jpeg";
-      if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
-        return "image/png";
-      if (b.length > 12 && b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP")
-        return "image/webp";
-      return null;
-    }
-    function readPhoto(req) {
-      return new Promise((resolve, reject) => {
-        const parts = [];
-        let size = 0;
-        req.on("data", (c) => {
-          size += c.length;
-          if (size <= MAX_PHOTO)
-            parts.push(c);
-        });
-        req.on("end", () => size > MAX_PHOTO ? reject(new exceptions_12.BadRequestException({ code: "PHOTO_TOO_LARGE", message: "Choose a photo under 3 MB" })) : resolve(Buffer.concat(parts)));
-        req.on("error", reject);
-      });
-    }
-    var workspace = () => {
-      const ws = (0, context_1.auth)().workspaceId;
-      if (!ws)
-        throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-      return ws;
-    };
-    var GalleryController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      link(slug) {
-        return `${(0, providers_1.webBase)()}/g/${(0, context_1.ctx)().tenant.slug}/${slug}`;
-      }
-      get() {
-        const ws = workspace();
-        return this.db.tenant(async (tx) => {
-          const [g, w, items] = await Promise.all([
-            tx.workspaceGallery.findUnique({ where: { workspaceId: ws } }),
-            tx.workspace.findUniqueOrThrow({ where: { id: ws }, select: { name: true } }),
-            tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: [{ category: "asc" }, { name: "asc" }], select: { id: true, name: true, category: true, mrpPaise: true, showInGallery: true, offerPaise: true, brochureUrl: true, photoKey: true, updatedAt: true } })
-          ]);
-          return { gallery: g, url: g ? this.link(g.slug) : null, photoBase: g ? `/public/gallery/${(0, context_1.ctx)().tenant.slug}/${g.slug}/photo` : null, workspaceName: w.name, items: items.map(({ photoKey, ...i }) => ({ ...i, hasPhoto: !!photoKey })) };
-        });
-      }
-      save(body) {
-        const input = (0, errors_12.parse)(Settings, body);
-        const ws = workspace();
-        if (input.whatsappNumber && !(0, shared_1.normalizeMobile)(input.whatsappNumber))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid WhatsApp number" });
-        return this.db.tenant(async (tx) => {
-          const g = await tx.workspaceGallery.upsert({ where: { workspaceId: ws }, update: input, create: { ...input, tenantId: (0, context_1.tenantId)(), workspaceId: ws, slug: (0, crypto_12.randomToken)(8).replace(/[^A-Za-z0-9]/g, "").slice(0, 10).toLowerCase() || (0, crypto_12.randomToken)(8) } });
-          await this.db.audit(tx, { workspaceId: ws, entity: "gallery", entityId: g.id, action: "gallery.saved", newValue: { title: g.title, isActive: g.isActive } });
-          return { gallery: g, url: this.link(g.slug) };
-        });
-      }
-      async item(tx, id) {
-        const p = await tx.package.findFirst({ where: { id, workspaceId: workspace() } });
-        if (!p)
-          throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
-        return p;
-      }
-      updateItem(id, body) {
-        const input = (0, errors_12.parse)(Item, body);
-        return this.db.tenant(async (tx) => {
-          const p = await this.item(tx, id);
-          if (input.offerPaise != null && input.offerPaise >= p.mrpPaise)
-            throw new exceptions_12.BadRequestException({ code: "OFFER_TOO_HIGH", message: "The offer price must be below the MRP" });
-          const r = await tx.package.update({ where: { id }, data: input, select: { id: true, showInGallery: true, offerPaise: true, brochureUrl: true } });
-          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "gallery.item_updated", newValue: input });
-          return r;
-        });
-      }
-      async photo(id, req) {
-        const data = await readPhoto(req);
-        const type = photoType(data);
-        if (!type)
-          throw new exceptions_12.BadRequestException({ code: "NOT_A_PHOTO", message: "Choose a JPG, PNG or WebP photo" });
-        const key = `${(0, context_1.tenantId)()}/gallery/${id}-${(0, crypto_12.randomToken)(6).replace(/[^A-Za-z0-9]/g, "x")}`;
-        await this.db.tenant((tx) => this.item(tx, id));
-        await storage_1.storage.put(key, data);
-        return this.db.tenant(async (tx) => {
-          const p = await this.item(tx, id);
-          await tx.package.update({ where: { id }, data: { photoKey: key, photoType: type } });
-          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "gallery.photo_added", newValue: { type, bytes: data.length } });
-          return { ok: true };
-        });
-      }
-      /** Takes the photo off the product. The file itself is kept. */
-      removePhoto(id) {
-        return this.db.tenant(async (tx) => {
-          const p = await this.item(tx, id);
-          await tx.package.update({ where: { id }, data: { photoKey: null, photoType: null } });
-          await this.db.audit(tx, { workspaceId: p.workspaceId, entity: "product", entityId: id, action: "gallery.photo_removed", newValue: {} });
-          return { ok: true };
-        });
-      }
-    };
-    exports2.GalleryController = GalleryController;
-    exports2.GalleryRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.crm", create: (get) => new GalleryController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("gallery", { perm: "crm.lead.view" }, () => c.get());
-      r.put("gallery", { perm: "crm.product.manage" }, (req) => c.save(req.body));
-      r.patch("gallery/items/:id", { perm: "crm.product.manage" }, (req) => c.updateItem((0, router_12.param)(req, "id"), req.body));
-      r.post("gallery/items/:id/photo", { perm: "crm.product.manage", status: 200 }, (req) => c.photo((0, router_12.param)(req, "id"), req));
-      r.delete("gallery/items/:id/photo", { perm: "crm.product.manage" }, (req) => c.removePhoto((0, router_12.param)(req, "id")));
-    });
-    var PublicGalleryController = class {
-      db;
-      intake;
-      constructor(db, intake) {
-        this.db = db;
-        this.intake = intake;
-      }
-      async active(tx, slug) {
-        const g = await tx.workspaceGallery.findFirst({ where: { slug, isActive: true } });
-        if (!g)
-          throw new exceptions_12.NotFoundException({ code: "GALLERY_NOT_FOUND", message: "This gallery is not available" });
-        return g;
-      }
-      page(org, slug) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => this.db.tenant(async (tx) => {
-          const g = await this.active(tx, slug);
-          const items = await tx.package.findMany({ where: { workspaceId: g.workspaceId, showInGallery: true, isArchived: false }, orderBy: [{ category: "asc" }, { name: "asc" }], select: { id: true, name: true, description: true, category: true, unit: true, mrpPaise: true, offerPaise: true, brochureUrl: true, photoKey: true, updatedAt: true } });
-          return { organization: t.name, title: g.title, intro: g.intro, whatsappNumber: g.whatsappNumber, items: items.map(({ photoKey, updatedAt, ...i }) => ({ ...i, photoVersion: photoKey ? updatedAt.getTime() : null })) };
-        }));
-      }
-      photo(org, slug, id, res) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, async () => {
-          const p = await this.db.tenant(async (tx) => {
-            const g = await tx.workspaceGallery.findFirst({ where: { slug } });
-            return g && tx.package.findFirst({ where: { id, workspaceId: g.workspaceId, photoKey: { not: null } }, select: { photoKey: true, photoType: true } });
-          });
-          if (!p?.photoKey)
-            throw new exceptions_12.NotFoundException({ code: "PHOTO_NOT_FOUND", message: "Photo not found" });
-          const data = await storage_1.storage.get(p.photoKey);
-          res.setHeader("Cache-Control", "public, max-age=3600");
-          res.setHeader("X-Content-Type-Options", "nosniff");
-          res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-          return new streamable_1.StreamableFile(data, { type: p.photoType ?? "image/jpeg" });
-        });
-      }
-      enquiry(org, slug, body, ip) {
-        const input = (0, errors_12.parse)(Enquiry, body);
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
-          (0, integration_runtime_1.rateLimit)(`gallery:${t.id}:${ip}`, 10);
-          if (input._hp || await (0, bot_guard_1.checkHuman)(body, ip, `gallery:${t.id}`) === "bot")
-            return { ok: true };
-          const found = await this.db.tenant(async (tx) => {
-            const g = await this.active(tx, slug);
-            const item = input.itemId ? await tx.package.findFirst({ where: { id: input.itemId, workspaceId: g.workspaceId, showInGallery: true, isArchived: false }, select: { name: true } }) : null;
-            return { g, item };
-          });
-          const remark = [found.item ? `Interested in ${found.item.name} (from the gallery)` : "Enquiry from the gallery", input.note || null].filter(Boolean).join("\n");
-          const { _hp, ...record } = input;
-          const out = await this.intake.process({ tenantId: t.id, integrationKey: `gallery:${slug}`, workspaceId: found.g.workspaceId, mode: "add_remark", via: "product gallery", record, externalId: `gallery:${(0, crypto_12.randomToken)(12)}`, input: { name: input.name, mobile: input.mobile, email: input.email || null, remark, source: "gallery" } });
-          if (out.outcome === "rejected")
-            throw new exceptions_12.BadRequestException({ code: "INVALID_DETAILS", message: out.errors[0] ?? "Please check your details" });
-          return { ok: true };
-        });
-      }
-    };
-    exports2.PublicGalleryController = PublicGalleryController;
-    exports2.PublicGalleryRoutes = (0, router_12.controller)({ prefix: "public/gallery", create: (get) => new PublicGalleryController(get(db_service_12.DbService), get(integration_runtime_1.IntakeService)) }, (r, c) => {
-      r.get(":org/:slug", {}, (req) => c.page((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug")));
-      r.get(":org/:slug/photo/:id", {}, (req, res) => c.photo((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), (0, router_12.param)(req, "id"), res));
-      r.post(":org/:slug/enquiry", { status: 200 }, (req) => c.enquiry((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), req.body, req.ip));
-    });
-  }
-});
-
 // apps/api/dist/modules/partners/affiliates.controller.js
 var require_affiliates_controller = __commonJS({
   "apps/api/dist/modules/partners/affiliates.controller.js"(exports2) {
@@ -200247,6 +201603,7 @@ var require_privacy_controller = __commonJS({
           const parent = await tx.studentParent.findUnique({ where: { customerId: c.id }, select: { name: true, relation: true, mobile: true, email: true, canMessage: true, agreedAt: true } });
           const memberships = (await tx.membership.findMany({ where: { customerId: c.id }, select: { plan: { select: { name: true } }, status: true, pricePaise: true, every: true, consentAt: true, startedAt: true, endedAt: true, charges: { select: { amountPaise: true, paidAt: true, paymentId: true } } } })).map(({ plan, ...m }) => ({ plan: plan.name, ...m }));
           const orders = await tx.checkoutOrder.findMany({ where: { customerId: c.id }, select: { page: { select: { title: true } }, name: true, mobile: true, email: true, stateCode: true, gstin: true, address: true, items: true, totalPaise: true, status: true, paidAt: true, createdAt: true } });
+          const storeOrders = await tx.storeOrder.findMany({ where: { customerId: c.id }, select: { name: true, mobile: true, email: true, address: true, city: true, pincode: true, stateCode: true, gstin: true, note: true, lines: true, totalPaise: true, pay: true, status: true, createdAt: true, returns: { select: { reason: true, note: true, status: true, createdAt: true } } } });
           const surveyAnswers = await tx.surveyResponse.findMany({ where: { customerId: c.id, status: "answered" }, select: { rating: true, comment: true, answers: true, answeredAt: true } });
           const messages = await tx.message.findMany({ where: { conversationId: { in: convs.map((x) => x.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, direction: true, body: true, subject: true, createdAt: true } });
           const s = await (0, consent_1.privacySettings)(tx);
@@ -200276,6 +201633,7 @@ var require_privacy_controller = __commonJS({
             parent,
             memberships,
             orders,
+            storeOrders,
             surveyAnswers
           }, null, 2);
         });
@@ -200349,6 +201707,8 @@ var require_privacy_controller = __commonJS({
           await tx.partner.updateMany({ where: { customerId: c.id }, data: { name: ERASED, contactName: null, email: null, mobile: null, city: null, gstin: null, notes: null, payToEnc: null, refCode: null, status: "paused" } });
           await tx.certificate.updateMany({ where: { customerId: c.id }, data: { name: ERASED, email: null, emailStatus: "none", status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokeReason: "Personal data erased" } });
           await tx.checkoutOrder.updateMany({ where: { customerId: c.id }, data: { name: ERASED, mobile: null, email: null, gstin: null, address: null } });
+          await tx.storeOrder.updateMany({ where: { customerId: c.id }, data: { name: ERASED, mobile: null, email: null, gstin: null, address: null, city: null, pincode: null, note: null } });
+          await tx.storeReturn.updateMany({ where: { order: { customerId: c.id } }, data: { note: null } });
           await tx.surveyResponse.updateMany({ where: { customerId: c.id }, data: { comment: null, answers: [], contactName: null, contactPhone: null, handledNote: null, tokenHash: null } });
           await tx.surveyResponse.updateMany({ where: { customerId: c.id, status: "queued" }, data: { status: "skipped", problem: "Customer data erased" } });
           await tx.reviewRequest.deleteMany({ where: { customerId: c.id } });
@@ -202457,10 +203817,11 @@ About the business: ${about}`));
           const s = await tx.website.findFirst({ where: { ...where, isPublished: true } });
           if (!s)
             return null;
-          const [pages, domain, track] = await Promise.all([
+          const [pages, domain, track, store] = await Promise.all([
             tx.websitePage.findMany({ where: { websiteId: s.id, isHidden: false }, orderBy: [{ sort: "asc" }, { updatedAt: "asc" }] }),
             tx.siteDomain.findFirst({ where: { kind: "website", targetId: s.id, status: "live" }, orderBy: { liveAt: "asc" }, select: { host: true } }),
-            s.trackingId ? tx.trackingSite.findFirst({ where: { id: s.trackingId, isActive: true }, select: { publicKey: true } }) : null
+            s.trackingId ? tx.trackingSite.findFirst({ where: { id: s.trackingId, isActive: true }, select: { publicKey: true } }) : null,
+            tx.store.findFirst({ where: { workspaceId: s.workspaceId, isOpen: true }, select: { slug: true } })
           ]);
           const site = {
             org: t.slug,
@@ -202471,7 +203832,8 @@ About the business: ${about}`));
             info: infoOf(s.info),
             pages: pages.map((p) => ({ slug: p.slug, title: p.title, inMenu: p.inMenu, seoTitle: p.seoTitle, seoDescription: p.seoDescription, blocks: p.blocks }))
           };
-          return { kind: "website", site, domain: domain?.host ?? null, trackingKey: track?.publicKey ?? null };
+          const features = store ? (await (0, auth_for_1.tenantFeatures)(tx)).features : null, shop = store && features.has("svc.store") && features.has("svc.orders") && !pages.some((p) => p.slug === "shop") ? store.slug : null;
+          return { kind: "website", site, shop, domain: domain?.host ?? null, trackingKey: track?.publicKey ?? null };
         }));
       }
       /** Pictures of websites are public by nature. The id cannot be guessed, and only pictures are ever stored here. */
@@ -202551,12 +203913,13 @@ var require_usage_controller = __commonJS({
           p.jobCandidate.groupBy(by),
           p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
           p.posSale.groupBy(by),
+          p.storeOrder.groupBy({ ...by, where: { status: "placed" } }),
           p.communityPost.groupBy({ ...by, where: { deletedAt: null } }),
           p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, communityPost, trainee, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, communityPost, trainee, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
         return {
@@ -202580,7 +203943,7 @@ var require_usage_controller = __commonJS({
               filesOwnGb: t.filesLimitGb,
               filesLimitGb: (0, shared_1.limitGb)(t.filesLimitGb, filesStandard),
               filesPct: (0, shared_1.usedPct)(room.get(t.id) ?? 0, (0, shared_1.limitGb)(t.filesLimitGb, filesStandard)),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), posSale: of(posSale), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -209039,6 +210402,7 @@ var require_routes = __commonJS({
     var apps_controller_1 = require_apps_controller();
     var builder_controller_1 = require_builder_controller();
     var files_controller_1 = require_files_controller();
+    var store_controller_1 = require_store_controller();
     var pos_controller_1 = require_pos_controller();
     var community_controller_1 = require_community_controller();
     var portal_community_controller_1 = require_portal_community_controller();
@@ -209255,6 +210619,8 @@ var require_routes = __commonJS({
       reviews_controller_1.ReviewsRoutes,
       reviews_controller_1.PublicReviewRoutes,
       links_controller_1.FileLinkRoutes,
+      store_controller_1.StoreRoutes,
+      store_controller_1.PublicStoreRoutes,
       pos_controller_1.PosRoutes,
       portal_community_controller_1.PortalCommunityRoutes,
       community_controller_1.CommunityRoutes,

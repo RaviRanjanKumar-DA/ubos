@@ -1884,6 +1884,7 @@ var require_permissions = __commonJS({
       "crm.order.view": "See sales orders and their dispatches (of leads in your scope)",
       "crm.order.manage": "Make sales orders from quotes, confirm (reserves stock), cancel, and invoice them",
       "crm.order.dispatch": "Pack and dispatch orders, and mark dispatches delivered or returned",
+      "store.manage": "Online store: settings, and the bills, returns, cash on delivery and refunds of its orders",
       "inventory.view": "See stock per product and location, stock moves and low-stock lists",
       "inventory.manage": "Receive, adjust and transfer stock; stock locations and reorder levels",
       "project.view": "See projects, their tasks, milestones and hours (own = projects you are on)",
@@ -2056,6 +2057,7 @@ var require_permissions = __commonJS({
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
       "svc.courier": "Courier booking & tracking",
+      "svc.store": "Online store",
       "svc.social": "Social media post calendar",
       "svc.reviews": "Google reviews: asking and replying",
       "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
@@ -2087,6 +2089,7 @@ var require_permissions = __commonJS({
       "crm.order.view": "svc.orders",
       "crm.order.manage": "svc.orders",
       "crm.order.dispatch": "svc.orders",
+      "store.manage": "svc.store",
       "inventory.view": "module.inventory",
       "inventory.manage": "module.inventory",
       "project.view": "module.projects",
@@ -2188,6 +2191,7 @@ var require_permissions = __commonJS({
           { key: "crm.order.view", scope: "WORKSPACE" },
           { key: "crm.order.manage", scope: "WORKSPACE" },
           { key: "crm.order.dispatch", scope: "WORKSPACE" },
+          { key: "store.manage", scope: "WORKSPACE" },
           { key: "inventory.view", scope: "WORKSPACE" },
           { key: "inventory.manage", scope: "WORKSPACE" },
           { key: "project.view", scope: "WORKSPACE" },
@@ -8891,8 +8895,8 @@ var require_licence_modules = __commonJS({
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
-        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files")],
-        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks, shared files"
+        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.store", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files")],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, online store, courier booking, incentives, follow-up tasks, shared files"
       },
       {
         key: "followups",
@@ -9354,6 +9358,7 @@ var require_nav = __commonJS({
           { href: "/app/products", label: "Products & prices", icon: "tag", perm: "crm.lead.view" },
           { href: "/app/gallery", label: "Gallery", icon: "share", perm: "crm.lead.view" },
           { href: "/app/contracts", label: "Contracts", icon: "form", perm: "crm.lead.view" },
+          { href: "/app/store", label: "Online store", icon: "share", perm: "crm.order.view", feature: "svc.store" },
           { href: "/app/orders", label: "Sales orders", icon: "receipt", perm: "crm.order.view" },
           { href: "/app/shipments", label: "Courier", icon: "pin", perm: "crm.order.view", feature: "svc.courier" }
         ]),
@@ -9566,6 +9571,7 @@ var require_nav = __commonJS({
       "/app/booking",
       "/app/contracts",
       "/app/access",
+      "/app/store",
       "/app/orders",
       "/app/shipments",
       "/app/incentives",
@@ -10729,7 +10735,7 @@ var require_business_packs = __commonJS({
         ],
         email: { name: "order_received", subject: ["We have your order", "\u0906\u092A\u0915\u093E order \u092E\u093F\u0932 \u0917\u092F\u093E"], body: ["Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0947 order \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0939\u092E \u0907\u0938\u0947 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 \u092D\u0947\u091C\u0924\u0947 \u0939\u0940 \u092C\u0924\u093E \u0926\u0947\u0902\u0917\u0947\u0964\n\n\u0915\u0941\u091B \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
         process: { name: "Order delivery", steps: [{ name: "Check stock and pack", days: 1 }, { name: "Make the bill", days: 1 }, { name: "Take the full payment", days: 1 }, { name: "Hand over or send", days: 2 }, { name: "Ask if everything is fine", days: 5 }] },
-        pages: ["/app/pos", "/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
+        pages: ["/app/pos", "/app/store", "/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
       },
       {
         key: "design_services",
@@ -11356,6 +11362,7 @@ var require_site_features = __commonJS({
         features: [
           { id: "quotes-invoices", title: "Quotes, invoices and GST", text: "Products and price lists, quotes, GST invoices, Razorpay payment links with receipts, and payment reminders for what is due.", points: ["GST invoices with receipts", "Razorpay payment links", "Collections and reminders", "Tally and Zoho Books sync"], pages: ["/app/products", "/app/invoices", "/app/collections", "/app/accounting", "/app/gallery"] },
           { id: "checkout-pages", title: "Checkout pages and coupons", text: "Sell a product from one link. The buyer fills in the details, uses a coupon, pays through Razorpay and gets the GST bill and receipt.", points: ["Coupons with dates and limits", "Payment in 2 to 12 parts, with reminders", "A second offer on the same page", "See who left without paying"], pages: ["/app/checkout"], added: "2026-12-24" },
+          { id: "online-store", title: "Online store", text: "Your own shop on the internet, on your own domain if you like: customers fill a cart and pay online or on delivery, and the order, the stock and the GST bill are done by themselves.", points: ["UPI, cards and cash on delivery", "Sizes, photos, coupons and delivery by PIN code", "Cancelling, returns and refunds"], pages: ["/app/store"], added: "2026-12-29" },
           { id: "shop-counter", title: "Shop counter (POS) with barcodes", text: "Scan, take the money and print the GST bill on a thermal printer. When the internet goes, the counter carries on and sends the bills later.", points: ["Works without internet", "Cash, UPI QR and card in one bill", "Barcode labels from any printer", "Drawer count at the end of the shift"], pages: ["/app/pos"], added: "2026-12-29" },
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
@@ -12904,14 +12911,14 @@ var require_pos = __commonJS({
       }
       return parts;
     }
-    function posBill(lines, billOffPaise, registered) {
+    function posBill(lines, billOffPaise, registered, intraState = true) {
       const share = shareOff(lines, billOffPaise);
       const net = (paise, gstBp) => registered ? paise * 1e4 / (1e4 + gstBp) : paise;
       const items = lines.map((l, i) => {
         const taxable = Math.round(net(Math.max(0, l.qty * l.unitPaise - l.offPaise - share[i]), l.gstBp)), unitPaise = Math.max(Math.round(net(l.unitPaise, l.gstBp)), Math.ceil(taxable / l.qty));
         return { qty: l.qty, unitPaise, discountPaise: l.qty * unitPaise - taxable, gstBp: l.gstBp };
       });
-      const calc = (0, gst_1.computeInvoice)(items, { intraState: true, registered });
+      const calc = (0, gst_1.computeInvoice)(items, { intraState, registered });
       const shelfPaise = lines.reduce((n, l) => n + l.qty * l.unitPaise, 0), offPaise = lines.reduce((n, l, i) => n + Math.min(l.offPaise, l.qty * l.unitPaise) + share[i], 0);
       return { items, share, shelfPaise, offPaise, ...calc };
     }
@@ -12971,6 +12978,99 @@ var require_pos = __commonJS({
       }
       return { exact, rows };
     }
+  }
+});
+
+// packages/shared/dist/store.js
+var require_store = __commonJS({
+  "packages/shared/dist/store.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.returnUntil = exports2.productIdIn = exports2.productPath = exports2.couponItems = exports2.orderLines = exports2.deliveryFee = exports2.servesPin = exports2.STORE_RETURNS = exports2.RETURN_REASONS = exports2.STORE_STATES = exports2.STORE_PAYS = exports2.STORE_WAYS = exports2.STORE_LIMITS = void 0;
+    exports2.storeState = storeState;
+    exports2.readAreas = readAreas;
+    exports2.feeLines = feeLines;
+    exports2.storeSum = storeSum;
+    exports2.parcelPaise = parcelPaise;
+    exports2.groupProducts = groupProducts;
+    var checkout_pages_1 = require_checkout_pages();
+    var pos_1 = require_pos();
+    exports2.STORE_LIMITS = { products: 2e3, cartLines: 50, qty: 1e3, photos: 6, holdMinutes: 30, openCod: 3, areas: 500, returnDays: 60, fewLeft: 5 };
+    exports2.STORE_WAYS = { ship: "Delivery", pickup: "Collect from the shop" };
+    exports2.STORE_PAYS = { online: "Online payment", cod: "Cash on delivery" };
+    exports2.STORE_STATES = {
+      unpaid: { label: "Not paid yet", tone: "grey" },
+      left: { label: "Left without paying", tone: "grey" },
+      new: { label: "To send", tone: "warn" },
+      part: { label: "Partly sent", tone: "warn" },
+      sent: { label: "On the way", tone: "brand" },
+      delivered: { label: "Delivered", tone: "ok" },
+      cancelled: { label: "Cancelled", tone: "bad" }
+    };
+    function storeState(o, sales, now) {
+      if (o.status === "cancelled")
+        return "cancelled";
+      if (o.status !== "placed")
+        return o.status === "pending" && o.payExpiresAt && new Date(o.payExpiresAt) > now ? "unpaid" : "left";
+      return sales === "partially_dispatched" ? "part" : sales === "dispatched" ? "sent" : sales === "delivered" ? "delivered" : sales === "cancelled" ? "cancelled" : "new";
+    }
+    exports2.RETURN_REASONS = { damaged: "It is damaged or does not work", wrong: "I got the wrong thing", different: "It is not as described", size: "It does not fit", mind: "I do not want it any more" };
+    exports2.STORE_RETURNS = { asked: { label: "Asked", tone: "warn" }, agreed: { label: "Waiting for the goods", tone: "brand" }, refused: { label: "Refused", tone: "bad" }, done: { label: "Goods back", tone: "ok" } };
+    function readAreas(text) {
+      const parts = text.split(/[\s,;]+/).filter(Boolean);
+      return parts.every((p) => /^[1-9]\d{0,5}$/.test(p)) ? [...new Set(parts)] : null;
+    }
+    var servesPin = (areas, pin) => !areas.length || areas.some((a) => pin.startsWith(a));
+    exports2.servesPin = servesPin;
+    var deliveryFee = (goodsPaise, r, way) => way === "pickup" || r.freeFromPaise !== null && goodsPaise >= r.freeFromPaise ? 0 : r.shipPaise;
+    exports2.deliveryFee = deliveryFee;
+    function feeLines(lines, feePaise, name) {
+      if (feePaise <= 0)
+        return [];
+      const by = /* @__PURE__ */ new Map();
+      for (const l of lines)
+        by.set(l.gstBp, (by.get(l.gstBp) ?? 0) + Math.max(0, l.qty * l.unitPaise - l.offPaise));
+      const all = [...by.values()].reduce((a, b) => a + b, 0), rates = [...by].filter(([, v]) => v > 0 || !all).sort((a, b) => b[1] - a[1]);
+      let left = feePaise;
+      return rates.map(([gstBp, worth], i) => {
+        const part = i === rates.length - 1 ? left : all ? Math.round(feePaise * worth / all) : 0;
+        left -= part;
+        return { name, qty: 1, unitPaise: part, offPaise: 0, gstBp };
+      }).filter((l) => l.unitPaise > 0);
+    }
+    function storeSum(goods, o) {
+      const priced = (0, checkout_pages_1.applyCoupon)((0, exports2.couponItems)(goods), o.coupon), lines = goods.map((l, i) => ({ ...l, offPaise: priced[i].offPaise }));
+      const goodsPaise = lines.reduce((n, l) => n + l.qty * l.unitPaise, 0), offPaise = lines.reduce((n, l) => n + l.offPaise, 0);
+      const shipPaise = (0, exports2.deliveryFee)(goodsPaise - offPaise, o.rule, o.way), codPaise = o.pay === "cod" ? o.rule.codFeePaise : 0;
+      const billLines = (0, exports2.orderLines)(lines, shipPaise, codPaise), bill = (0, pos_1.posBill)(billLines, 0, o.registered, o.intraState);
+      return { lines, goodsPaise, offPaise, shipPaise, codPaise, totalPaise: bill.totalPaise, bill, billLines };
+    }
+    var orderLines = (lines, shipPaise, codPaise) => [...lines, ...feeLines(lines, shipPaise, "Delivery"), ...feeLines(lines, codPaise, "Cash on delivery fee")];
+    exports2.orderLines = orderLines;
+    var couponItems = (lines) => lines.map((l) => ({ packageId: l.packageId, name: l.name, pricePaise: l.qty * l.unitPaise }));
+    exports2.couponItems = couponItems;
+    function parcelPaise(o, parcel, before) {
+      const worth = (qty) => o.lines.reduce((n, l, i) => n + Math.round((l.qty * l.unitPaise - l.offPaise) * (qty[i] ?? 0) / l.qty), 0);
+      const last = o.lines.every((l, i) => (parcel[i] ?? 0) + (before[i] ?? 0) >= l.qty);
+      return last ? Math.max(0, o.totalPaise - worth(before)) : worth(parcel);
+    }
+    function groupProducts(list) {
+      const out = /* @__PURE__ */ new Map();
+      for (const p of list) {
+        const k = p.group ? `g:${p.group.toLowerCase()}` : p.id, had = out.get(k);
+        if (had)
+          had.push(p);
+        else
+          out.set(k, [p]);
+      }
+      return [...out.values()].map((all) => ({ name: all[0].group ?? all[0].name, main: all.find((p) => p.left !== 0) ?? all[0], all }));
+    }
+    var productPath = (p) => `/p/${p.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "product"}-${p.id}`;
+    exports2.productPath = productPath;
+    var productIdIn = (part) => /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(part)?.[1] ?? null;
+    exports2.productIdIn = productIdIn;
+    var returnUntil = (deliveredAt, days) => deliveredAt && days > 0 ? new Date(new Date(deliveredAt).getTime() + days * 864e5) : null;
+    exports2.returnUntil = returnUntil;
   }
 });
 
@@ -13097,6 +13197,7 @@ var require_dist = __commonJS({
     __exportStar(require_community(), exports2);
     __exportStar(require_barcodes(), exports2);
     __exportStar(require_pos(), exports2);
+    __exportStar(require_store(), exports2);
   }
 });
 

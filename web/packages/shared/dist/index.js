@@ -116,4 +116,5 @@ __exportStar(require("./training"), exports);
 __exportStar(require("./community"), exports);
 __exportStar(require("./barcodes"), exports);
 __exportStar(require("./pos"), exports);
+__exportStar(require("./store"), exports);
 //# sourceMappingURL=index.js.map

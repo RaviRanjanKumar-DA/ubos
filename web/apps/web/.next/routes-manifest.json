@@ -924,6 +924,16 @@
       "namedRegex": "^/print/ubos\\-invoice/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/s/[org]/[store]/[[...path]]",
+      "regex": "^/s/([^/]+?)/([^/]+?)(?:/(.+?))?(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPstore": "nxtPstore",
+        "nxtPpath": "nxtPpath"
+      },
+      "namedRegex": "^/s/(?<nxtPorg>[^/]+?)/(?<nxtPstore>[^/]+?)(?:/(?<nxtPpath>.+?))?(?:/)?$"
+    },
+    {
       "page": "/sign/[org]/[token]",
       "regex": "^/sign/([^/]+?)/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -1607,6 +1617,12 @@
       "regex": "^/app/social(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/social(?:/)?$"
+    },
+    {
+      "page": "/app/store",
+      "regex": "^/app/store(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/store(?:/)?$"
     },
     {
       "page": "/app/support-calls",

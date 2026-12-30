@@ -17,6 +17,8 @@ Disallow: /chat/
 Disallow: /b/*/cancel/
 Disallow: /e/*/t/
 Disallow: /pay/*/o/
+Disallow: /s/*/*/o/
+Disallow: /s/*/*/cart
 
 Host: https://ubos.in
 Sitemap: https://ubos.in/sitemap.xml
