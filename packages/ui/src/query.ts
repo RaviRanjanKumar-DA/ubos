@@ -49,8 +49,8 @@ export function useApiMutation<TBody = unknown, TResult = unknown>(
 
 export const platformKey = (path: string): QueryKey => ['platform', path];
 /** Reads a Platform Console path (GET), shared between everything on the page that needs it. */
-export function usePlatform<T>(path: string) {
-  return useQuery<T, ApiError>({ queryKey: platformKey(path), queryFn: () => platformApi<T>(path) });
+export function usePlatform<T>(path: string | null) {
+  return useQuery<T, ApiError>({ queryKey: platformKey(path ?? ''), queryFn: () => platformApi<T>(path!), enabled: path !== null });
 }
 
 export { useQueryClient };

@@ -50,7 +50,7 @@ import { SchedulerService } from './modules/scheduler.service';
 import { SocialInboxService } from './modules/whatsapp/social.service';
 import { WhatsAppService } from './modules/whatsapp/whatsapp.service';
 import { BillingLifecycle } from './platform/billing-lifecycle';
-import { PlatformGuard } from './platform/platform.controller';
+import { PlatformGuard } from './platform/console-guard';
 import { UpdateChecker } from './platform/selfhost.controller';
 
 /**

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { GST_STATES } from '@ubos/shared';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Card, Message, Stat } from '@ubos/ui/kit';
-import { CUSTOMER_TABS, customerHref, pageHref } from '../lib/nav';
+import { Can, Editable, useAccess, useCan } from './Access';
+import { customerHref, openCustomerTabs, pageHref } from '../lib/nav';
 import { BUCKETS, istDate } from '../lib/owner';
 import { orgStatus, type Tenant } from '../lib/tenants';
 import type { LicenceRow } from './Licences';
@@ -19,7 +20,7 @@ interface Detail {
   id: string; name: string; slug: string; status: string; industry: string | null; isInternal: boolean; createdAt: string; signedUpVia: string;
   gstin: string | null; billingName: string | null; billingAddress: string | null; billingStateCode: string | null;
   contactName: string | null; contactEmail: string | null; contactPhone: string | null; notes: string | null;
-  users: number; workspaces: number; revenuePaise: number;
+  users: number; workspaces: number; revenuePaise: number; billingHidden: boolean;
   subscription: { plan: string; licences: number; status: string; period: string } | null;
   licence: LicenceRow | null;
   orders: { id: string; number: string; status: string; totalPaise: number; createdAt: string; invoiceId: string | null }[];
@@ -33,6 +34,8 @@ interface Props { id: string; tab: string; tenant: Tenant | undefined; onSaved: 
 
 /** One customer company as its own page, a tab per subject: licence at a glance, details and notes, modules, calling, lines, billing. */
 export function CustomerProfile({ id, tab, tenant, onSaved, onSubscription, onStatus }: Props) {
+  const tabs = openCustomerTabs(useAccess());
+  const canLicence = useCan('licences.manage');
   const [d, setD] = useState<Detail | null>(null);
   const [f, setF] = useState<Form | null>(null);
   const [msg, setMsg] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null);
@@ -63,7 +66,7 @@ export function CustomerProfile({ id, tab, tenant, onSaved, onSubscription, onSt
           <h1 className="flex flex-wrap items-center gap-2">{d.name} {d.isInternal && <Badge>Your company</Badge>} {status && <Badge tone={status.tone}>{status.label}</Badge>}</h1>
           <div className="small muted">{d.slug} · since {istDate(d.createdAt)} · {d.signedUpVia === 'self_serve' ? 'signed up online' : 'onboarded by you'}</div>
         </div>
-        {tenant && !tenant.isInternal && (
+        {tenant && !tenant.isInternal && canLicence && (
           <div className="flex flex-wrap gap-2">
             <button className="btn outline" onClick={() => onSubscription(tenant)}>Change subscription</button>
             {tenant.status === 'suspended'
@@ -72,7 +75,7 @@ export function CustomerProfile({ id, tab, tenant, onSaved, onSubscription, onSt
           </div>
         )}
       </div>
-      <LinkTabs label={d.name} tabs={CUSTOMER_TABS} active={tab} href={(t) => customerHref(id, t)} />
+      <LinkTabs label={d.name} tabs={tabs} active={tab} href={(t) => customerHref(id, t)} />
       <TabPanels active={tab} panels={{
         overview: () => (
           <div className="flex flex-col gap-4">
@@ -80,10 +83,10 @@ export function CustomerProfile({ id, tab, tenant, onSaved, onSubscription, onSt
               <Stat label="Plan" value={d.licence?.plan ?? d.subscription?.plan ?? '—'} note={d.licence ? (d.licence.subscriptionStatus === 'trialing' ? 'free trial' : d.licence.period) : d.isInternal ? 'your own company, never expires' : undefined} />
               <Stat label="Users" value={d.licence ? `${d.licence.usedUsers} / ${d.licence.licences}` : d.users} note={`${d.workspaces} business ${d.workspaces === 1 ? 'line' : 'lines'}`} />
               {d.licence && <Stat label="Ends" value={istDate(d.licence.endsAt)} note={<Badge tone={BUCKETS[d.licence.bucket].tone}>{BUCKETS[d.licence.bucket].label}</Badge>} />}
-              <Stat label="Paid so far" value={rupees(d.revenuePaise)} note="before GST" />
+              {!d.billingHidden && <Stat label="Paid so far" value={rupees(d.revenuePaise)} note="before GST" />}
             </div>
             <div className="grid gap-4 md:grid-cols-2">
-              <Card title="Contact person" actions={<a className="text-sm font-semibold" href={customerHref(id, 'details')}>Edit</a>}>
+              <Card title="Contact person" actions={<Can need="customers.manage"><a className="text-sm font-semibold" href={customerHref(id, 'details')}>Edit</a></Can>}>
                 {d.contactName || d.contactEmail || d.contactPhone ? (
                   <p className="m-0">{d.contactName && <b className="block">{d.contactName}</b>}{d.contactPhone && <a className="block" href={`tel:${d.contactPhone.replace(/[^\d+]/g, '')}`}>{d.contactPhone}</a>}{d.contactEmail && <a className="block" href={`mailto:${d.contactEmail}`}>{d.contactEmail}</a>}</p>
                 ) : <p className="small muted m-0">Not added yet.</p>}
@@ -96,7 +99,7 @@ export function CustomerProfile({ id, tab, tenant, onSaved, onSubscription, onSt
           </div>
         ),
         details: () => (
-          <form onSubmit={save} className="card max-w-4xl">
+          <Editable need="customers.manage"><form onSubmit={save} className="card max-w-4xl">
             <FormPart title="Company and invoices" note="Changes apply to this company's next invoices; issued invoices stay as they were.">
             <div className="grid gap-x-3 gap-y-0 md:grid-cols-2">
               <div className="field"><label htmlFor="cp-n">Company name</label><input id="cp-n" className="input" required minLength={2} maxLength={100} value={f.name} onChange={set('name')} /></div>
@@ -107,22 +110,22 @@ export function CustomerProfile({ id, tab, tenant, onSaved, onSubscription, onSt
             </div>
             <div className="field"><label htmlFor="cp-a">Billing address</label><textarea id="cp-a" className="input" maxLength={500} rows={2} value={f.billingAddress} onChange={set('billingAddress')} /></div>
             </FormPart>
-            <FormPart title="Contact and notes" note="Only you see this.">
+            <FormPart title="Contact and notes" note="Only your team sees this.">
             <div className="grid gap-x-3 gap-y-0 md:grid-cols-3">
               <div className="field"><label htmlFor="cp-cn">Name</label><input id="cp-cn" className="input" maxLength={80} value={f.contactName} onChange={set('contactName')} /></div>
               <div className="field"><label htmlFor="cp-ce">Email</label><input id="cp-ce" className="input" type="email" maxLength={160} value={f.contactEmail} onChange={set('contactEmail')} /></div>
               <div className="field"><label htmlFor="cp-cp">Phone</label><input id="cp-cp" className="input" maxLength={20} value={f.contactPhone} onChange={set('contactPhone')} /></div>
             </div>
-            <div className="field"><label htmlFor="cp-no">Notes (only you see this)</label><textarea id="cp-no" className="input" maxLength={2000} rows={3} value={f.notes} onChange={set('notes')} /></div>
+            <div className="field"><label htmlFor="cp-no">Notes (only your team sees this)</label><textarea id="cp-no" className="input" maxLength={2000} rows={3} value={f.notes} onChange={set('notes')} /></div>
             </FormPart>
             <Message kind={msg?.kind}>{msg?.text}</Message>
             <div className="row end"><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save details'}</button></div>
-          </form>
+          </form></Editable>
         ),
-        modules: () => <TenantModules tenantId={d.id} onChanged={onSaved} />,
-        usage: () => <TenantUsage tenantId={d.id} onChanged={onSaved} />,
-        calling: () => <div className="max-w-4xl"><TenantCalling tenantId={d.id} /></div>,
-        lines: () => <div className="max-w-4xl"><TenantLines tenantId={d.id} onChanged={() => { load(true); onSaved(); }} /></div>,
+        modules: () => <Editable need="licences.manage"><TenantModules tenantId={d.id} onChanged={onSaved} /></Editable>,
+        usage: () => <Editable need="usage.manage"><TenantUsage tenantId={d.id} onChanged={onSaved} /></Editable>,
+        calling: () => <div className="max-w-4xl"><Editable need="licences.manage"><TenantCalling tenantId={d.id} /></Editable></div>,
+        lines: () => <div className="max-w-4xl"><Editable need="customers.manage"><TenantLines tenantId={d.id} onChanged={() => { load(true); onSaved(); }} /></Editable></div>,
         billing: () => (
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <Card title="Orders">{d.orders.length ? <table className="table"><tbody>{d.orders.map((o) => <tr key={o.id}><td>{o.number}<div className="small muted">{istDate(o.createdAt)}</div></td><td className="text-right tabular-nums">{rupees(o.totalPaise)}</td><td><Badge tone={o.status === 'paid' ? 'ok' : o.status === 'pending' ? 'warn' : 'grey'}>{o.status}</Badge></td></tr>)}</tbody></table> : <p className="small muted">No orders yet.</p>}</Card>

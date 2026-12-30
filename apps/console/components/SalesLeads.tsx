@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Message } from '@ubos/ui/kit';
 import { SALES_STAGES, salesFilterTest, type SalesFilter, type SalesStage } from '@ubos/shared';
+import { useCan } from './Access';
 import { customerHref } from '../lib/nav';
 import { istDate } from '../lib/owner';
 import { webPath } from '../lib/paths';
@@ -25,6 +26,7 @@ const cell = (v: unknown) => { let s = v === null || v === undefined ? '' : Stri
 
 /** People who started a sign-up on the website: paid, on trial, trial ended or never finished, with the team's follow-up. */
 export function SalesLeads() {
+  const canEdit = useCan('leads.manage');
   const [rows, setRows] = useState<SalesLeadRow[] | null>(null);
   const [filter, setFilter] = useState<SalesFilter>('follow');
   const [q, setQ] = useState('');
@@ -82,7 +84,7 @@ export function SalesLeads() {
                     {r.note && <div className="small muted" style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.note}>{r.note}</div>}
                   </td>
                   <td className="text-right">
-                    <button className="btn sm ghost" onClick={() => setEditing(r)}>Update</button>
+                    {canEdit && <button className="btn sm ghost" onClick={() => setEditing(r)}>Update</button>}
                     {r.crmLeadId && <div className="small mt-1"><a href={webPath(`/app/leads/${encodeURIComponent(r.crmLeadId)}`)} target="_blank" rel="noopener noreferrer">Open in CRM</a></div>}
                   </td>
                 </tr>

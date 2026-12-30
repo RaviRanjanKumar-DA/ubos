@@ -7,9 +7,11 @@ import { Badge, Button, Card, DataTable, Message, Stat, StatRow } from '@ubos/ui
 import { customerHref, pageHref } from '../lib/nav';
 import { istDateTime } from '../lib/owner';
 import { CHECK_STATE, SECURITY_PATH, checkSummary, weakSpots, type OrgSecurity, type SecurityOverview } from '../lib/security';
+import { useCan } from './Access';
 
 /** The owner's Security page: this server's protection, what was blocked this week, and each organization's weak spots. */
 export function Security({ tab }: { tab: string }) {
+  const canSignOut = useCan('security.manage');
   const [data, setData] = useState<SecurityOverview | null>(null);
   const [msg, setMsg] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,7 @@ export function Security({ tab }: { tab: string }) {
             { key: 'access', label: 'Ways in', render: (o) => <>{o.phones} {o.phones === 1 ? 'phone' : 'phones'}, {o.apiKeys} API {o.apiKeys === 1 ? 'key' : 'keys'}<div className="small muted">{o.limitsNetworks ? 'allowed networks only' : 'any network'}</div></> },
             { key: 'blocked', label: 'Blocked, 7 days', align: 'right', render: (o) => o.blocked },
             { key: 'weak', label: 'Needs a look', render: (o) => { const w = weakSpots(o); return w.length ? w.map((x) => <div key={x} className="small">{x}</div>) : <Badge tone="ok">Good</Badge>; } },
-            { key: 'do', label: '', align: 'right', render: (o) => <Button size="sm" variant="outline" onClick={() => signOut(o)}>Sign out everyone</Button> },
+            { key: 'do', label: '', align: 'right', render: (o) => canSignOut && <Button size="sm" variant="outline" onClick={() => signOut(o)}>Sign out everyone</Button> },
           ]} />
         </Card>
       )}

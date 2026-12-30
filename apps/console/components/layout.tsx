@@ -48,3 +48,22 @@ export function Section({ title, note, link, children }: { title: string; note?:
     </section>
   );
 }
+
+/** A window over the page. Esc or a click outside closes it; typing inside is never lost to a click on its own edge. */
+export function Modal({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <div className="modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal" style={{ maxWidth: wide ? 780 : 480 }} role="dialog" aria-modal="true" aria-label={title}>
+        <h2 className="mt-0">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}

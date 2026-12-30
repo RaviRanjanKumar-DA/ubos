@@ -29,6 +29,7 @@ const PERSONAL: Record<string, string> = {
   'platform.new_device': 'New sign-in to your Platform Console account from {device}',
   'platform.password_changed': 'Your Platform Console password was changed',
   'platform.2fa_disabled': 'Two-factor authentication was turned off on your Platform Console account',
+  'platform.staff_reset': 'You were given a new first password for the Platform Console',
 };
 
 /** Told to the organization's admins. */
@@ -79,6 +80,14 @@ const PLATFORM: Record<string, string> = {
   'platform.offer_created': 'An offer was created', 'platform.offer_updated': 'An offer was changed',
   'platform.order_paid': 'An order was marked paid by hand',
   'tenant.suspended': 'A customer organization was suspended',
+  'platform.staff_added': '{actor} added {name} to the Platform Console as {roleName}',
+  'platform.staff_changed': '{actor} changed the access of {name}: {roleName}',
+  'platform.staff_off': '{actor} switched off the console sign-in of {name}',
+  'platform.staff_on': '{actor} switched the console sign-in of {name} on again',
+  'platform.staff_reset': '{actor} gave {name} a new first password',
+  'platform.role_created': '{actor} created the console role {name}',
+  'platform.role_updated': '{actor} changed what the console role {name} may do',
+  'platform.role_deleted': '{actor} deleted the console role {name}',
 };
 
 const WATCHED = [...new Set([...Object.keys(PERSONAL), ...Object.keys(ORG_ADMINS), ...Object.keys(PLATFORM)])];
@@ -165,6 +174,8 @@ export class SecurityAlerts {
         let t = tpl;
         if (t.includes('{device}')) t = t.replace('{device}', String(nv.device ?? 'an unknown device'));
         if (t.includes('{actor}')) t = t.replace('{actor}', await this.actorName(r));
+        if (t.includes('{name}')) t = t.replace('{name}', `"${String(nv.name ?? ov.name ?? 'someone')}"`);
+        if (t.includes('{roleName}')) t = t.replace('{roleName}', `"${String(nv.role ?? 'no role')}"`);
         if (t.includes('{role}')) t = t.replace('{role}', `"${String(nv.name ?? ov.name ?? (await p.role.findUnique({ where: { id: r.entityId }, select: { name: true } }).catch(() => null))?.name ?? 'unknown')}"`);
         if (t.includes('{user}')) t = t.replace('{user}', (await this.subjectUser(r))?.name ?? 'a user');
         const by = r.action.startsWith('platform.') || r.action.startsWith('auth.new_device') ? '' : ` (by ${await this.actorName(r)})`;
