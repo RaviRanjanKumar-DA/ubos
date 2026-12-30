@@ -556,6 +556,30 @@
       "namedRegex": "^/app/records/(?<nxtPkey>[^/]+?)/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/recruitment/candidates/[id]",
+      "regex": "^/app/recruitment/candidates/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/recruitment/candidates/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/recruitment/interviews/[id]",
+      "regex": "^/app/recruitment/interviews/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/recruitment/interviews/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/app/recruitment/jobs/[id]",
+      "regex": "^/app/recruitment/jobs/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/recruitment/jobs/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/reports/[key]",
       "regex": "^/app/reports/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -701,6 +725,23 @@
       "namedRegex": "^/industries/(?<nxtPslug>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/jobs/[org]",
+      "regex": "^/jobs/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg"
+      },
+      "namedRegex": "^/jobs/(?<nxtPorg>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/jobs/[org]/[slug]",
+      "regex": "^/jobs/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPslug": "nxtPslug"
+      },
+      "namedRegex": "^/jobs/(?<nxtPorg>[^/]+?)/(?<nxtPslug>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/join/[org]/[slug]",
       "regex": "^/join/([^/]+?)/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -725,6 +766,15 @@
         "nxtPslug": "nxtPslug"
       },
       "namedRegex": "^/lp/(?<nxtPorg>[^/]+?)/(?<nxtPslug>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/offer/[org]/[token]",
+      "regex": "^/offer/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPtoken": "nxtPtoken"
+      },
+      "namedRegex": "^/offer/(?<nxtPorg>[^/]+?)/(?<nxtPtoken>[^/]+?)(?:/)?$"
     },
     {
       "page": "/partner/[org]",
@@ -783,6 +833,14 @@
         "nxtPid": "nxtPid"
       },
       "namedRegex": "^/print/invoice/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/print/offer/[id]",
+      "regex": "^/print/offer/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/print/offer/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
       "page": "/print/purchase-order/[id]",
@@ -1398,6 +1456,24 @@
       "regex": "^/app/purchases/orders/new(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/purchases/orders/new(?:/)?$"
+    },
+    {
+      "page": "/app/recruitment",
+      "regex": "^/app/recruitment(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/recruitment(?:/)?$"
+    },
+    {
+      "page": "/app/recruitment/interviews",
+      "regex": "^/app/recruitment/interviews(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/recruitment/interviews(?:/)?$"
+    },
+    {
+      "page": "/app/recruitment/jobs/new",
+      "regex": "^/app/recruitment/jobs/new(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/recruitment/jobs/new(?:/)?$"
     },
     {
       "page": "/app/reports",

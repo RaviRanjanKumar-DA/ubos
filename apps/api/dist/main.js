@@ -2343,6 +2343,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "Correct attendance, set shifts and holidays",
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
+      "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
       "payroll.approve": "Approve a payroll run someone else prepared, download the bank transfer file, mark it paid",
@@ -2483,6 +2484,7 @@ var require_permissions = __commonJS({
       "svc.courier": "Courier booking & tracking",
       "svc.social": "Social media post calendar",
       "svc.reviews": "Google reviews: asking and replying",
+      "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -2534,6 +2536,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "svc.hr_attendance",
       "hr.leave.approve": "svc.hr_attendance",
       "hr.leave.manage": "svc.hr_attendance",
+      "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
       "payroll.approve": "svc.hr_payroll",
@@ -2810,7 +2813,7 @@ var require_permissions = __commonJS({
       {
         name: "HR",
         hint: "Employees, attendance, leave, assets and payroll only.",
-        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "payroll.view", "payroll.manage"])
+        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "hr.recruit.manage", "payroll.view", "payroll.manage"])
       }
     ];
   }
@@ -9333,8 +9336,8 @@ var require_licence_modules = __commonJS({
         key: "hr",
         label: "HR & Payroll",
         features: ["module.hrms"],
-        services: [svc("svc.hr_employees"), svc("svc.hr_attendance"), svc("svc.hr_payroll"), svc("svc.hr_assets")],
-        description: "Employees, attendance, leave, assets, payroll, payslips"
+        services: [svc("svc.hr_employees"), svc("svc.hr_attendance"), svc("svc.hr_payroll"), svc("svc.hr_assets"), svc("svc.recruitment")],
+        description: "Employees, attendance, leave, assets, payroll, payslips, hiring with a job page and offer letters"
       },
       {
         key: "projects",
@@ -9757,6 +9760,10 @@ var require_nav = __commonJS({
           { href: "/app/hr/attendance", label: "Attendance", icon: "calendar", perm: "hr.attendance.view" },
           { href: "/app/hr/leave", label: "Leave", icon: "checklist", perm: "hr.leave.approve" },
           { href: "/app/hr/assets", label: "Assets", icon: "tag", perm: "hr.asset.manage" }
+        ]),
+        ...section("Hiring", [
+          { href: "/app/recruitment", label: "Hiring", icon: "leads", perm: "hr.recruit.manage", feature: "svc.recruitment" },
+          { href: "/app/recruitment/interviews", label: "My interviews", icon: "chat", perm: "", feature: "svc.recruitment" }
         ]),
         ...section("Salaries", [
           { href: "/app/payroll", label: "Payroll", icon: "finance", perm: "payroll.view" }
@@ -11722,6 +11729,7 @@ var require_site_features = __commonJS({
           { id: "projects", title: "Projects and timesheets", text: "Deliver what you sold: tasks on a board, milestones, budget hours, and time logged by the team.", points: ["Task board and milestones", "Hours against budget", "Hourly rates per member"], pages: ["/app/projects", "/app/timesheet"] },
           { id: "team-chat", title: "Team chat and video meetings", text: "Channels for each business line and team, private groups and direct messages, with chat about a lead kept beside the lead.", points: ["Channels made for you", "Chat on leads, customers and tickets", "Start a video meeting from chat"], pages: ["/app/chat"] },
           { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" },
+          { id: "recruitment", title: "Hiring", text: "Your own job page, all candidates in one place, interviews in the calendar and offer letters that are accepted online.", points: ["Job page ready for Google job search", "R\xE9sum\xE9 and answers with every candidate", "Interview invitations by email", "An accepted offer becomes an employee"], pages: ["/app/recruitment", "/app/recruitment/interviews"], added: "2026-12-24" },
           { id: "google-reviews", title: "Google reviews", text: "Ask every customer for a Google review with one press or by itself after the work is done, and write good replies with AI.", points: ["By email, WhatsApp link or QR code", "Asks after a solved ticket or finished work", "Never the same customer again for 6 months", "Replies written by AI, checked by you"], pages: ["/app/reviews"], added: "2026-12-24" }
         ]
       },
@@ -12809,6 +12817,102 @@ var require_google_reviews = __commonJS({
   }
 });
 
+// packages/shared/dist/recruitment.js
+var require_recruitment = __commonJS({
+  "packages/shared/dist/recruitment.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.JOB_TEXT_SCHEMA = exports2.openOfferFields = exports2.fillOffer = exports2.OFFER_FIELDS = exports2.OFFER_TEXT = exports2.jobYears = exports2.RECRUIT = exports2.INTERVIEW_MODES = exports2.JOB_PLACES = exports2.JOB_TYPES = exports2.OPEN_STAGES = exports2.CANDIDATE_STAGES = void 0;
+    exports2.jobPay = jobPay;
+    exports2.jobPosting = jobPosting;
+    exports2.resumeType = resumeType;
+    exports2.icsEvent = icsEvent;
+    exports2.readJobText = readJobText;
+    exports2.CANDIDATE_STAGES = { applied: "New", shortlisted: "Shortlisted", interview: "Interview", offer: "Offer", hired: "Hired", rejected: "Not selected", withdrawn: "Withdrew" };
+    exports2.OPEN_STAGES = ["applied", "shortlisted", "interview", "offer"];
+    exports2.JOB_TYPES = { full_time: "Full time", part_time: "Part time", contract: "Contract", intern: "Internship" };
+    exports2.JOB_PLACES = { office: "At our place", hybrid: "Partly from home", home: "From home", field: "Field work" };
+    exports2.INTERVIEW_MODES = { video: "Video call", phone: "Phone call", office: "In person" };
+    exports2.RECRUIT = { resumeBytes: 5 * 1024 * 1024, questions: 5, keepMonths: 12 };
+    var inr = (paise) => `\u20B9${Math.round(paise / 100).toLocaleString("en-IN")}`;
+    function jobPay(j) {
+      const { payMinPaise: a, payMaxPaise: b } = j, per = j.payPer === "year" ? "a year" : "a month";
+      if (!a && !b)
+        return null;
+      return `${a && b && a !== b ? `${inr(a)} to ${inr(b)}` : a ? b ? inr(a) : `From ${inr(a)}` : `Up to ${inr(b)}`} ${per}`;
+    }
+    var jobYears = (min, max) => min == null && max == null ? null : max == null ? `${min}+ years` : `${min ?? 0} to ${max} years`;
+    exports2.jobYears = jobYears;
+    var escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    function jobPosting(j, organization, url) {
+      if (!j.city && j.place !== "home")
+        return null;
+      const pay = j.payMinPaise || j.payMaxPaise ? { baseSalary: { "@type": "MonetaryAmount", currency: "INR", value: { "@type": "QuantitativeValue", unitText: j.payPer === "year" ? "YEAR" : "MONTH", ...j.payMinPaise ? { minValue: j.payMinPaise / 100 } : {}, ...j.payMaxPaise ? { maxValue: j.payMaxPaise / 100 } : {} } } } : {};
+      return {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        title: j.title,
+        url,
+        description: `<p>${escapeHtml(j.description).replace(/\n+/g, "</p><p>")}</p>`,
+        datePosted: j.publishedAt.slice(0, 10),
+        directApply: true,
+        ...j.closesOn ? { validThrough: `${j.closesOn}T23:59:59+05:30` } : {},
+        employmentType: { full_time: "FULL_TIME", part_time: "PART_TIME", contract: "CONTRACTOR", intern: "INTERN" }[j.employmentType],
+        hiringOrganization: { "@type": "Organization", name: organization },
+        ...pay,
+        ...j.place === "home" ? { jobLocationType: "TELECOMMUTE", applicantLocationRequirements: { "@type": "Country", name: "India" } } : {},
+        ...j.city ? { jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: j.city, addressCountry: "IN" } } } : {}
+      };
+    }
+    function resumeType(b) {
+      const is = (...x) => x.every((v, i) => b[i] === v);
+      if (is(37, 80, 68, 70, 45))
+        return { mime: "application/pdf", ext: "pdf" };
+      if (is(80, 75, 3, 4))
+        return { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ext: "docx" };
+      if (is(208, 207, 17, 224))
+        return { mime: "application/msword", ext: "doc" };
+      if (is(255, 216, 255))
+        return { mime: "image/jpeg", ext: "jpg" };
+      if (is(137, 80, 78, 71))
+        return { mime: "image/png", ext: "png" };
+      return null;
+    }
+    exports2.OFFER_TEXT = `Dear {{name}},
+
+We are happy to offer you the position of {{designation}} at {{company}}.
+
+1. Date of joining: {{joining_date}}
+2. Type of employment: {{employment_type}}
+3. Place of work: {{place}}
+4. Pay: {{pay}} per year (cost to company). Basic pay and allowances are listed in your appointment letter.
+5. Main duties: {{duties}}
+6. Probation: {{probation}}
+7. Notice period: {{notice}}
+8. PF and ESI: as the law provides.
+
+This offer is open until {{valid_until}}. It depends on correct documents: proof of identity, PAN, education and previous employment.
+
+We look forward to working with you.
+
+{{company}}`;
+    exports2.OFFER_FIELDS = ["name", "designation", "company", "joining_date", "employment_type", "place", "pay", "duties", "probation", "notice", "valid_until"];
+    var fillOffer = (text, v) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, (all, k) => Object.hasOwn(v, k) ? v[k] : all);
+    exports2.fillOffer = fillOffer;
+    var openOfferFields = (text) => [...new Set([...text.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]))];
+    exports2.openOfferFields = openOfferFields;
+    function icsEvent(e) {
+      const at = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, ""), esc = (s) => s.replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
+      return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//UBOS//EN", `METHOD:${e.cancelled ? "CANCEL" : "PUBLISH"}`, "BEGIN:VEVENT", `UID:${e.uid}`, `SEQUENCE:${e.sequence ?? 0}`, `DTSTAMP:${at(/* @__PURE__ */ new Date())}`, `DTSTART:${at(e.start)}`, `DTEND:${at(new Date(e.start.getTime() + e.minutes * 6e4))}`, `SUMMARY:${esc(e.title)}`, ...e.place ? [`LOCATION:${esc(e.place)}`] : [], ...e.text ? [`DESCRIPTION:${esc(e.text)}`] : [], `STATUS:${e.cancelled ? "CANCELLED" : "CONFIRMED"}`, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+    }
+    exports2.JOB_TEXT_SCHEMA = { type: "object", additionalProperties: false, required: ["description", "skills"], properties: { description: { type: "string" }, skills: { type: "array", items: { type: "string" } } } };
+    function readJobText(r) {
+      const x = r;
+      return { description: typeof x?.description === "string" ? x.description.trim().slice(0, 6e3) : "", skills: (Array.isArray(x?.skills) ? x.skills : []).filter((s) => typeof s === "string" && !!s.trim()).map((s) => s.trim().slice(0, 40)).slice(0, 12) };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12925,6 +13029,7 @@ var require_dist = __commonJS({
     __exportStar(require_whatsapp_shop(), exports2);
     __exportStar(require_social_posts(), exports2);
     __exportStar(require_google_reviews(), exports2);
+    __exportStar(require_recruitment(), exports2);
   }
 });
 
@@ -166053,17 +166158,18 @@ var require_hr_controller = __commonJS({
         return { ...rest, ...pan !== void 0 ? { panChanged: true } : {}, ...bank !== void 0 ? { bankChanged: true } : {}, ...ctcPaise !== void 0 ? { salaryChanged: true } : {} };
       };
       create(body) {
-        const input = (0, errors_12.parse)(Person, body);
-        return this.db.tenant(async (tx) => {
-          const sensitive = !!(0, context_1.auth)().permissions[SECRET];
-          await this.checkLinks(tx, input);
-          const e = await tx.employee.create({ data: { ...this.fields(input, sensitive), tenantId: (0, context_1.tenantId)(), employeeCode: await nextCode(tx), name: input.name, joiningDate: noon(input.joiningOn), userId: input.userId ?? null, status: "onboarding" }, select: { id: true, employeeCode: true, name: true } });
-          const s = await settings(tx);
-          if (s.onboardingTasks.length)
-            await tx.employeeTask.createMany({ data: s.onboardingTasks.map((title, position) => ({ tenantId: (0, context_1.tenantId)(), employeeId: e.id, kind: "onboarding", title, position })) });
-          await this.db.audit(tx, { entity: "employee", entityId: e.id, action: "employee.created", newValue: { code: e.employeeCode, ...this.audited(input) } });
-          return e;
-        });
+        return this.db.tenant((tx) => this.createIn(tx, body));
+      }
+      /** Also used by hiring (8.28), where whoever made the offer already knows the pay. */
+      async createIn(tx, body, knowsPay = false) {
+        const input = (0, errors_12.parse)(Person, body), sensitive = knowsPay || !!(0, context_1.auth)().permissions[SECRET];
+        await this.checkLinks(tx, input);
+        const e = await tx.employee.create({ data: { ...this.fields(input, sensitive), tenantId: (0, context_1.tenantId)(), employeeCode: await nextCode(tx), name: input.name, joiningDate: noon(input.joiningOn), userId: input.userId ?? null, status: "onboarding" }, select: { id: true, employeeCode: true, name: true } });
+        const s = await settings(tx);
+        if (s.onboardingTasks.length)
+          await tx.employeeTask.createMany({ data: s.onboardingTasks.map((title, position) => ({ tenantId: (0, context_1.tenantId)(), employeeId: e.id, kind: "onboarding", title, position })) });
+        await this.db.audit(tx, { entity: "employee", entityId: e.id, action: "employee.created", newValue: { code: e.employeeCode, ...this.audited(input) } });
+        return e;
       }
       update(id, body) {
         const input = (0, errors_12.parsePatch)(Person.partial(), body);
@@ -189043,6 +189149,971 @@ var require_builder_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/recruitment/recruit-core.js
+var require_recruit_core = __commonJS({
+  "apps/api/dist/modules/recruitment/recruit-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.keepMonths = exports2.removeFiles = exports2.event = exports2.dayWords = exports2.istToday = exports2.istWhen = exports2.offerUrl = exports2.jobsUrl = exports2.MANAGE = void 0;
+    exports2.candidate = candidate;
+    exports2.moveTo = moveTo;
+    exports2.keepResume = keepResume;
+    exports2.eraseCandidates = eraseCandidates;
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var context_1 = require_context();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var providers_1 = require_providers();
+    exports2.MANAGE = "hr.recruit.manage";
+    var jobsUrl = (org, slug) => `${(0, providers_1.webBase)()}/jobs/${encodeURIComponent(org)}${slug ? `/${slug}` : ""}`;
+    exports2.jobsUrl = jobsUrl;
+    var offerUrl = (org, token) => `${(0, providers_1.webBase)()}/offer/${encodeURIComponent(org)}/${token}`;
+    exports2.offerUrl = offerUrl;
+    var istWhen = (d) => d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
+    exports2.istWhen = istWhen;
+    var istToday = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    exports2.istToday = istToday;
+    var dayWords = (d) => (/* @__PURE__ */ new Date(`${d}T12:00:00+05:30`)).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
+    exports2.dayWords = dayWords;
+    async function candidate(tx, id) {
+      const c = /^[0-9a-f-]{36}$/i.test(id) ? await tx.jobCandidate.findUnique({ where: { id }, include: { job: true } }) : null;
+      if (!c)
+        throw new exceptions_12.NotFoundException({ code: "CANDIDATE_NOT_FOUND", message: "Candidate not found" });
+      return c;
+    }
+    var event = (tx, candidateId, text, byCandidate = false) => tx.jobNote.create({ data: { tenantId: (0, context_1.tenantId)(), candidateId, kind: "event", text, userId: byCandidate ? null : (0, context_1.auth)().userId } });
+    exports2.event = event;
+    async function moveTo(tx, c, stage, extra = {}, byCandidate = false) {
+      if (c.stage === stage && !Object.keys(extra).length)
+        return;
+      await tx.jobCandidate.update({ where: { id: c.id }, data: { stage, ...c.stage === stage ? {} : { stageAt: /* @__PURE__ */ new Date() }, ...extra } });
+      if (c.stage !== stage)
+        await (0, exports2.event)(tx, c.id, `Moved to ${shared_1.CANDIDATE_STAGES[stage]}`, byCandidate);
+    }
+    async function keepResume(tenant, file, name) {
+      const type = (0, shared_1.resumeType)(file);
+      if (!type)
+        throw new exceptions_12.BadRequestException({ code: "UNSUPPORTED_FILE", message: "Choose a PDF, Word file or photo" });
+      const key = `${tenant}/recruit/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+      await storage_1.storage.put(key, file);
+      const base = name.replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[^\w .()-]/g, "_").trim().slice(0, 100) || "resume";
+      return { resumeKey: key, resumeName: `${base}.${type.ext}`, resumeType: type.mime };
+    }
+    async function eraseCandidates(tx, where) {
+      const rows = await tx.jobCandidate.findMany({ where, select: { id: true, resumeKey: true, interviews: { select: { taskIds: true } } }, take: 200 });
+      if (!rows.length)
+        return [];
+      await tx.task.deleteMany({ where: { id: { in: rows.flatMap((r) => r.interviews.flatMap((i) => i.taskIds)) } } });
+      await tx.jobCandidate.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+      return rows.map((r) => r.resumeKey).filter((k) => !!k);
+    }
+    var removeFiles = async (keys) => {
+      for (const k of keys)
+        await storage_1.storage.remove(k).catch(() => void 0);
+    };
+    exports2.removeFiles = removeFiles;
+    var keepMonths = async (tx) => (await tx.recruitSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() }, select: { keepMonths: true } }))?.keepMonths ?? shared_1.RECRUIT.keepMonths;
+    exports2.keepMonths = keepMonths;
+  }
+});
+
+// apps/api/dist/modules/recruitment/recruit.controller.js
+var require_recruit_controller = __commonJS({
+  "apps/api/dist/modules/recruitment/recruit.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.RecruitRoutes = exports2.RecruitController = void 0;
+    exports2.sendResume = sendResume;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var read_body_1 = require_read_body();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var streamable_1 = require_streamable();
+    var ai_service_1 = require_ai_service();
+    var hr_controller_1 = require_hr_controller();
+    var recruit_core_1 = require_recruit_core();
+    var keys = (o) => Object.keys(o);
+    var uuid = zod_1.z.string().uuid();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    var money = zod_1.z.number().int().min(0).max(2e9).nullable();
+    var years = zod_1.z.number().int().min(0).max(50).nullable();
+    var Job = zod_1.z.object({
+      title: zod_1.z.string().trim().min(3).max(120),
+      description: zod_1.z.string().trim().max(6e3).default(""),
+      departmentId: uuid.nullable().default(null),
+      employmentType: zod_1.z.enum(keys(shared_1.JOB_TYPES)).default("full_time"),
+      place: zod_1.z.enum(keys(shared_1.JOB_PLACES)).default("office"),
+      city: zod_1.z.string().trim().max(80).nullable().default(null),
+      openings: zod_1.z.number().int().min(1).max(500).default(1),
+      yearsMin: years.default(null),
+      yearsMax: years.default(null),
+      skills: zod_1.z.array(zod_1.z.string().trim().min(1).max(40)).max(12).default([]),
+      payMinPaise: money.default(null),
+      payMaxPaise: money.default(null),
+      payPer: zod_1.z.enum(["month", "year"]).default("month"),
+      showPay: zod_1.z.boolean().default(true),
+      closesOn: Day.nullable().default(null),
+      questions: zod_1.z.array(zod_1.z.object({ id: zod_1.z.string().regex(/^[a-z0-9]{1,20}$/), type: zod_1.z.enum(["text", "yesno"]), label: zod_1.z.string().trim().min(2, "Write the question").max(200), required: zod_1.z.boolean().default(false) }).strict()).max(shared_1.RECRUIT.questions).default([]).refine((q) => new Set(q.map((x) => x.id)).size === q.length, "Two questions have the same id")
+    }).strict().superRefine((j, c) => {
+      if (j.payMinPaise && j.payMaxPaise && j.payMinPaise > j.payMaxPaise)
+        c.addIssue({ code: "custom", path: ["payMaxPaise"], message: "The highest pay is below the lowest" });
+      if (j.yearsMin != null && j.yearsMax != null && j.yearsMin > j.yearsMax)
+        c.addIssue({ code: "custom", path: ["yearsMax"], message: "The years do not fit together" });
+    });
+    var text = (max) => zod_1.z.string().trim().max(max).nullable().optional();
+    var Person = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), mobile: zod_1.z.string().trim().min(6).max(20), email: zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().toLowerCase().email().max(160)]).nullable().optional(), city: text(80), years: zod_1.z.number().min(0).max(60).nullable().optional(), payNow: text(40), payWanted: text(40), noticeDays: zod_1.z.number().int().min(0).max(365).nullable().optional() });
+    var Manual = Person.extend({ source: zod_1.z.enum(["manual", "referral"]).default("manual") }).strict();
+    var Move = zod_1.z.object({ stage: zod_1.z.enum(["applied", "shortlisted", "interview", "offer", "rejected", "withdrawn"]), reason: zod_1.z.string().trim().max(500).nullable().default(null), tell: zod_1.z.boolean().default(false) }).strict();
+    var Setting = zod_1.z.object({ about: zod_1.z.string().trim().max(1e3).nullable().default(null), keepMonths: zod_1.z.number().int().min(1).max(36).default(shared_1.RECRUIT.keepMonths), offerText: zod_1.z.string().trim().max(8e3).nullable().default(null) }).strict();
+    var RecruitController = class {
+      db;
+      mailer;
+      ai;
+      constructor(db, mailer, ai) {
+        this.db = db;
+        this.mailer = mailer;
+        this.ai = ai;
+      }
+      home() {
+        return this.db.tenant(async (tx) => {
+          const [jobs, counts, setting, people, departments, ai, { features }, waiting] = await Promise.all([
+            tx.jobOpening.findMany({ orderBy: [{ createdAt: "desc" }], take: 200, select: { id: true, slug: true, title: true, status: true, city: true, place: true, employmentType: true, openings: true, closesOn: true, publishedAt: true } }),
+            tx.jobCandidate.groupBy({ by: ["jobId", "stage"], _count: true }),
+            tx.recruitSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() } }),
+            tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+            tx.department.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+            tx.aiSetting.findFirst({ select: { isEnabled: true, apiKeyEnc: true } }),
+            (0, auth_for_1.tenantFeatures)(tx),
+            tx.jobOffer.count({ where: { status: "sent" } })
+          ]);
+          const org = (0, context_1.ctx)().tenant.slug, order = { open: 0, draft: 1, closed: 2 };
+          return {
+            jobs: jobs.map((j) => ({ ...j, url: (0, recruit_core_1.jobsUrl)(org, j.slug), late: !!j.closesOn && j.closesOn < (0, recruit_core_1.istToday)(), counts: Object.fromEntries(counts.filter((c) => c.jobId === j.id).map((c) => [c.stage, c._count])) })).sort((a, b) => order[a.status] - order[b.status]),
+            url: (0, recruit_core_1.jobsUrl)(org),
+            setting: { about: setting?.about ?? null, keepMonths: setting?.keepMonths ?? shared_1.RECRUIT.keepMonths, offerText: setting?.offerText ?? null },
+            readyOffer: shared_1.OFFER_TEXT,
+            people,
+            departments,
+            waitingOffers: waiting,
+            aiOn: features.has("module.ai") && !!(ai?.isEnabled && ai.apiKeyEnc),
+            canHire: (0, context_1.auth)().permissions["hr.employee.manage"] === "ORGANIZATION" && features.has("svc.hr_employees")
+          };
+        });
+      }
+      saveSetting(body) {
+        const i = (0, errors_12.parse)(Setting, body), data = { ...i, about: i.about || null, offerText: i.offerText || null };
+        return this.db.tenant(async (tx) => {
+          await tx.recruitSetting.upsert({ where: { tenantId: (0, context_1.tenantId)() }, create: { tenantId: (0, context_1.tenantId)(), ...data }, update: data });
+          await this.db.audit(tx, { entity: "recruitment", entityId: "setting", action: "recruitment.setting_saved", newValue: { keepMonths: i.keepMonths } });
+          return { ok: true };
+        });
+      }
+      // ── Jobs ──
+      async job(tx, id) {
+        const j = uuid.safeParse(id).success ? await tx.jobOpening.findUnique({ where: { id } }) : null;
+        if (!j)
+          throw new exceptions_12.NotFoundException({ code: "JOB_NOT_FOUND", message: "Job opening not found" });
+        return j;
+      }
+      saveJob(id, body) {
+        const { questions, ...i } = (0, errors_12.parse)(Job, body), data = { ...i, city: i.city || null, questions };
+        return this.db.tenant(async (tx) => {
+          if (i.departmentId && !await tx.department.count({ where: { id: i.departmentId } }))
+            throw new exceptions_12.BadRequestException({ code: "DEPARTMENT_NOT_FOUND", message: "Department not found" });
+          if (id) {
+            await this.job(tx, id);
+            await tx.jobOpening.update({ where: { id }, data });
+          } else {
+            const slug = `${i.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "job"}-${(0, crypto_12.randomToken)(6).toLowerCase().replace(/[^a-z0-9]/g, "x").slice(0, 5)}`;
+            id = (await tx.jobOpening.create({ data: { ...data, slug, tenantId: (0, context_1.tenantId)(), createdById: (0, context_1.auth)().userId } })).id;
+          }
+          await this.db.audit(tx, { entity: "job_opening", entityId: id, action: "recruitment.job_saved", newValue: { title: i.title } });
+          return { id };
+        });
+      }
+      setStatus(id, body) {
+        const { status } = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["draft", "open", "closed"]) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const j = await this.job(tx, id);
+          if (status === "open") {
+            if (j.description.length < 30)
+              throw new exceptions_12.BadRequestException({ code: "NO_DESCRIPTION", message: "Describe the work first, in a few sentences" });
+            if (!j.city && j.place !== "home")
+              throw new exceptions_12.BadRequestException({ code: "NO_CITY", message: "Fill in the city first" });
+            if (j.closesOn && j.closesOn < (0, recruit_core_1.istToday)())
+              throw new exceptions_12.BadRequestException({ code: "PAST", message: "The last day to apply has passed. Choose a new one." });
+          }
+          await tx.jobOpening.update({ where: { id }, data: { status, ...status === "open" && !j.publishedAt ? { publishedAt: /* @__PURE__ */ new Date() } : {} } });
+          await this.db.audit(tx, { entity: "job_opening", entityId: id, action: `recruitment.job_${status}`, newValue: { title: j.title } });
+          return { ok: true };
+        });
+      }
+      oneJob(id) {
+        return this.db.tenant(async (tx) => {
+          const j = await this.job(tx, id);
+          const rows = await tx.jobCandidate.findMany({ where: { jobId: j.id }, orderBy: { createdAt: "desc" }, take: 1e3, select: { id: true, name: true, city: true, years: true, stage: true, stageAt: true, createdAt: true, source: true, resumeName: true, interviews: { where: { status: { not: "cancelled" } }, select: { startsAt: true, status: true, feedback: { select: { rating: true } } }, orderBy: { startsAt: "desc" } }, offers: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } } } });
+          return {
+            job: { ...j, url: (0, recruit_core_1.jobsUrl)((0, context_1.ctx)().tenant.slug, j.slug) },
+            candidates: rows.map(({ interviews, offers, resumeName, ...c }) => {
+              const stars = interviews.flatMap((i) => i.feedback.map((f) => f.rating));
+              return { ...c, resume: !!resumeName, next: interviews.filter((i) => i.status === "planned").at(-1)?.startsAt ?? null, rating: stars.length ? Math.round(stars.reduce((a, b) => a + b, 0) / stars.length * 10) / 10 : null, offer: offers[0]?.status ?? null };
+            })
+          };
+        });
+      }
+      async describe(body) {
+        (0, rate_limit_1.rateLimit)(`recruit-ai:${(0, context_1.tenantId)()}`, 10);
+        const i = (0, errors_12.parse)(zod_1.z.object({ title: zod_1.z.string().trim().min(3).max(120), notes: zod_1.z.string().trim().max(1e3).default(""), employmentType: zod_1.z.enum(keys(shared_1.JOB_TYPES)), place: zod_1.z.enum(keys(shared_1.JOB_PLACES)), city: zod_1.z.string().max(80).nullable().default(null), yearsMin: years.default(null), yearsMax: years.default(null) }).strict(), body);
+        const r = await this.ai.json("job_text", shared_1.JOB_TEXT_SCHEMA, 'You write job openings for small Indian businesses in simple English. Plain text without markdown: 1 short paragraph on the job, then "What you will do" with 4 to 6 lines starting with "- ", then "What we look for" with 3 to 5 such lines. At most 200 words. Never ask for or mention gender, age, religion, caste, marital status, looks or disability. Never invent pay, benefits, or facts about the company. Give up to 8 short skills.', `Company: ${(0, context_1.ctx)().tenant.name}
+Job: ${i.title}
+Type: ${shared_1.JOB_TYPES[i.employmentType]}, ${shared_1.JOB_PLACES[i.place]}${i.city ? `, ${i.city}` : ""}
+Experience: ${(0, shared_1.jobYears)(i.yearsMin, i.yearsMax) ?? "open"}
+Notes from the owner: ${i.notes || "-"}`);
+        return (0, shared_1.readJobText)(r);
+      }
+      // ── Candidates ──
+      add(jobId, body) {
+        const { mobile, email, ...i } = (0, errors_12.parse)(Manual, body), phone = (0, shared_1.normalizeMobile)(mobile);
+        if (!phone)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+        return this.db.tenant(async (tx) => {
+          const j = await this.job(tx, jobId);
+          if (await tx.jobCandidate.count({ where: { jobId, mobile: phone } }))
+            throw new exceptions_12.ConflictException({ code: "ALREADY_THERE", message: "This person is already a candidate for this job" });
+          const c = await tx.jobCandidate.create({ data: { tenantId: (0, context_1.tenantId)(), jobId: j.id, ...i, mobile: phone, email: email || null } });
+          await (0, recruit_core_1.event)(tx, c.id, "Added by hand");
+          await this.db.audit(tx, { entity: "job_candidate", entityId: c.id, action: "recruitment.candidate_added", newValue: { job: j.title } });
+          return { id: c.id };
+        });
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const { uploadHash: _u, uploadUntil: _v, resumeKey: _k, tenantId: _t, job, ...c } = await (0, recruit_core_1.candidate)(tx, id);
+          const [notes, interviews, offers, others] = await Promise.all([
+            tx.jobNote.findMany({ where: { candidateId: id }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, kind: true, text: true, userId: true, createdAt: true } }),
+            tx.jobInterview.findMany({ where: { candidateId: id }, orderBy: { startsAt: "desc" }, select: { id: true, startsAt: true, minutes: true, mode: true, place: true, interviewerIds: true, status: true, feedback: { select: { userId: true, rating: true, advice: true, text: true } } } }),
+            tx.jobOffer.findMany({ where: { candidateId: id }, orderBy: { createdAt: "desc" }, select: { id: true, designation: true, ctcPaise: true, joiningOn: true, validUntil: true, letter: true, status: true, sentAt: true, viewedAt: true, answeredAt: true, acceptedName: true, declineReason: true } }),
+            tx.jobCandidate.findMany({ where: { id: { not: id }, OR: [{ mobile: c.mobile }, ...c.email ? [{ email: c.email }] : []] }, take: 10, orderBy: { createdAt: "desc" }, select: { id: true, stage: true, createdAt: true, job: { select: { title: true } } } })
+          ]);
+          const ids = [...new Set([...notes.map((n) => n.userId), ...interviews.flatMap((i) => i.interviewerIds)].filter((x) => !!x))];
+          const names = Object.fromEntries((await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+          return { candidate: { ...c, job: { id: job.id, title: job.title, employmentType: job.employmentType, place: job.place, city: job.city, departmentId: job.departmentId } }, notes, interviews, offers, others, names };
+        });
+      }
+      update(id, body) {
+        const i = (0, errors_12.parsePatch)(Person.partial().strict(), body), phone = i.mobile === void 0 ? void 0 : (0, shared_1.normalizeMobile)(i.mobile);
+        if (phone === null)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+        return this.db.tenant(async (tx) => {
+          const c = await (0, recruit_core_1.candidate)(tx, id);
+          if (phone && phone !== c.mobile && await tx.jobCandidate.count({ where: { jobId: c.jobId, mobile: phone } }))
+            throw new exceptions_12.ConflictException({ code: "ALREADY_THERE", message: "This person is already a candidate for this job" });
+          await tx.jobCandidate.update({ where: { id }, data: { ...i, ...phone ? { mobile: phone } : {}, ...i.email !== void 0 ? { email: i.email || null } : {} } });
+          await this.db.audit(tx, { entity: "job_candidate", entityId: id, action: "recruitment.candidate_changed", newValue: { fields: Object.keys(i) } });
+          return { ok: true };
+        });
+      }
+      async move(id, body) {
+        const i = (0, errors_12.parse)(Move, body), org = (0, context_1.ctx)().tenant;
+        const c = await this.db.tenant(async (tx) => {
+          const c2 = await (0, recruit_core_1.candidate)(tx, id);
+          if (c2.stage === "hired")
+            throw new exceptions_12.ConflictException({ code: "HIRED", message: "This person is already hired" });
+          if (["rejected", "withdrawn"].includes(i.stage)) {
+            if (await tx.jobOffer.count({ where: { candidateId: id, status: "accepted" } }))
+              throw new exceptions_12.ConflictException({ code: "ACCEPTED", message: "This person has accepted your offer. Withdraw the offer first." });
+            if (await tx.jobInterview.count({ where: { candidateId: id, status: "planned", startsAt: { gt: /* @__PURE__ */ new Date() } } }))
+              throw new exceptions_12.ConflictException({ code: "INTERVIEW_PLANNED", message: "An interview is still planned. Cancel it first." });
+            await tx.jobOffer.updateMany({ where: { candidateId: id, status: { in: ["draft", "sent"] } }, data: { status: "withdrawn", tokenHash: null } });
+          }
+          await (0, recruit_core_1.moveTo)(tx, c2, i.stage, { reason: i.stage === "rejected" ? i.reason : null });
+          await this.db.audit(tx, { entity: "job_candidate", entityId: id, action: "recruitment.candidate_moved", oldValue: { stage: c2.stage }, newValue: { stage: i.stage } });
+          return c2;
+        });
+        if (i.stage !== "rejected" || !i.tell || !c.email || c.stage === "rejected")
+          return { ok: true, told: false };
+        const told = await this.mailer.send(c.email, `Your application at ${org.name}`, `Hello ${c.name},
+
+Thank you for your interest in the position "${c.job.title}" and for the time you took. We have decided to go on with other candidates this time.
+
+We wish you all the best.
+
+${org.name}`, void 0, { fromName: org.name }).then(() => true, () => false);
+        return { ok: true, told };
+      }
+      note(id, body) {
+        const { text: words } = (0, errors_12.parse)(zod_1.z.object({ text: zod_1.z.string().trim().min(1, "Write a note").max(2e3) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          await (0, recruit_core_1.candidate)(tx, id);
+          await tx.jobNote.create({ data: { tenantId: (0, context_1.tenantId)(), candidateId: id, text: words, userId: (0, context_1.auth)().userId } });
+          return { ok: true };
+        });
+      }
+      async upload(id, q, req) {
+        const { name } = (0, errors_12.parse)(zod_1.z.object({ name: zod_1.z.string().max(200).default("resume") }), q), file = await (0, read_body_1.readBody)(req, shared_1.RECRUIT.resumeBytes);
+        await this.db.tenant((tx) => (0, recruit_core_1.candidate)(tx, id));
+        const data = await (0, recruit_core_1.keepResume)((0, context_1.tenantId)(), file, name);
+        const old = await this.db.tenant(async (tx) => {
+          const c = await (0, recruit_core_1.candidate)(tx, id);
+          await tx.jobCandidate.update({ where: { id }, data });
+          await (0, recruit_core_1.event)(tx, id, "R\xE9sum\xE9 added");
+          return c.resumeKey;
+        });
+        if (old)
+          await (0, recruit_core_1.removeFiles)([old]);
+        return { ok: true };
+      }
+      async resume(id, res) {
+        const c = await this.db.tenant(async (tx) => {
+          const c2 = await (0, recruit_core_1.candidate)(tx, id);
+          await this.db.audit(tx, { entity: "job_candidate", entityId: id, action: "recruitment.resume_opened" });
+          return c2;
+        });
+        return sendResume(c, res);
+      }
+      /** Erases the person for good, as they may ask for at any time. */
+      async erase(id) {
+        await (0, recruit_core_1.removeFiles)(await this.db.tenant(async (tx) => {
+          const c = await (0, recruit_core_1.candidate)(tx, id);
+          if (c.stage === "hired")
+            throw new exceptions_12.ConflictException({ code: "HIRED", message: "This person is an employee now. Their file is under Employees." });
+          const gone = await (0, recruit_core_1.eraseCandidates)(tx, { id });
+          await this.db.audit(tx, { entity: "job_candidate", entityId: id, action: "recruitment.candidate_erased", newValue: { job: c.job.title } });
+          return gone;
+        }));
+        return { ok: true };
+      }
+      /** Makes an employee of the candidate, with what the accepted offer says. */
+      hire(id, body) {
+        const { joiningOn } = (0, errors_12.parse)(zod_1.z.object({ joiningOn: Day }).strict(), body);
+        if (!(0, context_1.auth)().permissions[recruit_core_1.MANAGE])
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You do not have the hiring right" });
+        return this.db.tenant(async (tx) => {
+          const c = await (0, recruit_core_1.candidate)(tx, id);
+          if (!(await tx.jobCandidate.updateMany({ where: { id, stage: { in: shared_1.OPEN_STAGES } }, data: { stage: "hired", stageAt: /* @__PURE__ */ new Date() } })).count)
+            throw new exceptions_12.ConflictException({ code: "NOT_OPEN", message: "This person is already hired or no longer a candidate" });
+          const offer = await tx.jobOffer.findFirst({ where: { candidateId: id, status: "accepted" }, orderBy: { answeredAt: "desc" } });
+          const e = await new hr_controller_1.HrController(this.db).createIn(tx, { name: c.name, mobile: c.mobile, personalEmail: c.email, designation: (offer?.designation ?? c.job.title).slice(0, 80), departmentId: c.job.departmentId, employmentType: c.job.employmentType, workLocation: c.job.city, joiningOn, ...offer ? { ctcPaise: offer.ctcPaise } : {} }, true);
+          await tx.jobCandidate.update({ where: { id }, data: { employeeId: e.id } });
+          await (0, recruit_core_1.event)(tx, id, `Hired as ${e.employeeCode}`);
+          await this.db.audit(tx, { entity: "job_candidate", entityId: id, action: "recruitment.hired", newValue: { employeeId: e.id, stage: shared_1.CANDIDATE_STAGES.hired } });
+          return { employeeId: e.id };
+        });
+      }
+    };
+    exports2.RecruitController = RecruitController;
+    async function sendResume(c, res) {
+      if (!c.resumeKey)
+        throw new exceptions_12.NotFoundException({ code: "NO_RESUME", message: "No r\xE9sum\xE9 was added" });
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      return new streamable_1.StreamableFile(await storage_1.storage.get(c.resumeKey), { type: c.resumeType, disposition: `attachment; filename="${c.resumeName.replace(/"/g, "")}"` });
+    }
+    var WORK = { perm: recruit_core_1.MANAGE };
+    exports2.RecruitRoutes = (0, router_12.controller)({ prefix: "api/v1/recruitment", feature: "svc.recruitment", create: (get) => new RecruitController(get(db_service_12.DbService), get(mailer_1.Mailer), get(ai_service_1.AiService)) }, (r, c) => {
+      r.get("", WORK, () => c.home());
+      r.put("setting", WORK, (req) => c.saveSetting(req.body));
+      r.post("jobs", WORK, (req) => c.saveJob(null, req.body));
+      r.post("jobs/describe", WORK, (req) => c.describe(req.body));
+      r.get("jobs/:id", WORK, (req) => c.oneJob((0, router_12.param)(req, "id")));
+      r.put("jobs/:id", WORK, (req) => c.saveJob((0, router_12.param)(req, "id"), req.body));
+      r.post("jobs/:id/status", WORK, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
+      r.post("jobs/:id/candidates", WORK, (req) => c.add((0, router_12.param)(req, "id"), req.body));
+      r.get("candidates/:id", WORK, (req) => c.one((0, router_12.param)(req, "id")));
+      r.patch("candidates/:id", WORK, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.delete("candidates/:id", WORK, (req) => c.erase((0, router_12.param)(req, "id")));
+      r.post("candidates/:id/stage", WORK, (req) => c.move((0, router_12.param)(req, "id"), req.body));
+      r.post("candidates/:id/notes", WORK, (req) => c.note((0, router_12.param)(req, "id"), req.body));
+      r.post("candidates/:id/resume", WORK, (req) => c.upload((0, router_12.param)(req, "id"), (0, router_12.query)(req), req));
+      r.get("candidates/:id/resume", WORK, (req, res) => c.resume((0, router_12.param)(req, "id"), res));
+      r.post("candidates/:id/hire", { perm: "hr.employee.manage", minScope: "ORGANIZATION" }, (req) => c.hire((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/recruitment/interviews.controller.js
+var require_interviews_controller = __commonJS({
+  "apps/api/dist/modules/recruitment/interviews.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.InterviewRoutes = exports2.InterviewsController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var notify_1 = require_notify();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var chat_controller_1 = require_chat_controller();
+    var recruit_core_1 = require_recruit_core();
+    var recruit_controller_1 = require_recruit_controller();
+    var uuid = zod_1.z.string().uuid();
+    var Plan = zod_1.z.object({ startsAt: zod_1.z.coerce.date(), minutes: zod_1.z.number().int().min(10).max(480).default(30), mode: zod_1.z.enum(Object.keys(shared_1.INTERVIEW_MODES)), place: zod_1.z.string().trim().max(300).nullable().default(null), interviewerIds: zod_1.z.array(uuid).min(1, "Choose who holds the interview").max(6), tell: zod_1.z.boolean().default(true) }).strict();
+    var Feedback = zod_1.z.object({ rating: zod_1.z.number().int().min(1, "Please choose the stars").max(5), advice: zod_1.z.enum(["yes", "unsure", "no"]), text: zod_1.z.string().trim().max(3e3).nullable().default(null) }).strict();
+    var InterviewsController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      async plan(candidateId, body) {
+        const i = (0, errors_12.parse)(Plan, body), place = this.place(i.mode, i.place);
+        this.future(i.startsAt);
+        const { c, row } = await this.db.tenant(async (tx) => {
+          const c2 = await (0, recruit_core_1.candidate)(tx, candidateId);
+          if (["hired", "rejected", "withdrawn"].includes(c2.stage))
+            throw new exceptions_12.ConflictException({ code: "NOT_OPEN", message: "This person is already hired or no longer a candidate" });
+          await this.people(tx, i.interviewerIds);
+          const data = { startsAt: i.startsAt, minutes: i.minutes, mode: i.mode, place, interviewerIds: [...new Set(i.interviewerIds)] };
+          const row2 = await tx.jobInterview.create({ data: { tenantId: (0, context_1.tenantId)(), candidateId, createdById: (0, context_1.auth)().userId, ...data } });
+          await this.tasks(tx, c2, row2);
+          if (c2.stage === "applied" || c2.stage === "shortlisted")
+            await (0, recruit_core_1.moveTo)(tx, c2, "interview");
+          await (0, recruit_core_1.event)(tx, candidateId, `Interview planned: ${(0, recruit_core_1.istWhen)(i.startsAt)}`);
+          await this.db.audit(tx, { entity: "job_candidate", entityId: candidateId, action: "recruitment.interview_planned", newValue: { startsAt: i.startsAt, mode: i.mode } });
+          return { c: c2, row: row2 };
+        });
+        return { id: row.id, told: i.tell && await this.tell(c, row, "new") };
+      }
+      async change(id, body) {
+        const i = (0, errors_12.parse)(Plan, body), place = this.place(i.mode, i.place);
+        this.future(i.startsAt);
+        const { c, row } = await this.db.tenant(async (tx) => {
+          const before = await this.row(tx, id), c2 = await (0, recruit_core_1.candidate)(tx, before.candidateId);
+          await this.people(tx, i.interviewerIds);
+          const done = await tx.jobInterview.updateMany({ where: { id, status: "planned" }, data: { startsAt: i.startsAt, minutes: i.minutes, mode: i.mode, place, interviewerIds: [...new Set(i.interviewerIds)], changes: { increment: 1 } } });
+          if (!done.count)
+            throw new exceptions_12.ConflictException({ code: "NOT_PLANNED", message: "This interview is already over or cancelled" });
+          const row2 = await this.row(tx, id);
+          await this.tasks(tx, c2, row2);
+          await (0, recruit_core_1.event)(tx, c2.id, `Interview moved to ${(0, recruit_core_1.istWhen)(i.startsAt)}`);
+          return { c: c2, row: row2 };
+        });
+        return { id, told: i.tell && await this.tell(c, row, "moved") };
+      }
+      async end(id, body) {
+        const { status, tell } = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["done", "no_show", "cancelled"]), tell: zod_1.z.boolean().default(true) }).strict(), body);
+        const { c, row } = await this.db.tenant(async (tx) => {
+          const row2 = await this.row(tx, id), c2 = await (0, recruit_core_1.candidate)(tx, row2.candidateId);
+          if (!(await tx.jobInterview.updateMany({ where: { id, status: "planned" }, data: { status, changes: { increment: 1 } } })).count)
+            throw new exceptions_12.ConflictException({ code: "NOT_PLANNED", message: "This interview is already over or cancelled" });
+          const now = /* @__PURE__ */ new Date();
+          await tx.task.updateMany({ where: { id: { in: row2.taskIds }, doneAt: null }, data: { doneAt: now, ...status === "cancelled" ? { cancelledAt: now, cancelledById: (0, context_1.auth)().userId } : {} } });
+          await (0, recruit_core_1.event)(tx, c2.id, status === "done" ? "Interview held" : status === "no_show" ? "Did not come to the interview" : "Interview cancelled");
+          return { c: c2, row: { ...row2, changes: row2.changes + 1 } };
+        });
+        return { ok: true, told: status === "cancelled" && tell && row.startsAt > /* @__PURE__ */ new Date() && await this.tell(c, row, "cancelled") };
+      }
+      /** The interviews of the signed-in person. */
+      mine() {
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.jobInterview.findMany({ where: { interviewerIds: { has: (0, context_1.auth)().userId }, status: { not: "cancelled" }, startsAt: { gt: new Date(Date.now() - 60 * 864e5) } }, orderBy: { startsAt: "asc" }, take: 200, select: { id: true, startsAt: true, minutes: true, mode: true, place: true, status: true, candidate: { select: { name: true, stage: true, job: { select: { title: true } } } }, feedback: { where: { userId: (0, context_1.auth)().userId }, select: { rating: true } } } });
+          return rows.map(({ candidate: c, feedback, ...r }) => ({ ...r, name: c.name, job: c.job.title, over: ["hired", "rejected", "withdrawn"].includes(c.stage), rated: !!feedback.length }));
+        });
+      }
+      /** What an interviewer needs to know. Pay, internal notes and other people's opinion stay out. */
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const r = await this.mineOrManager(tx, id), c = await (0, recruit_core_1.candidate)(tx, r.candidateId);
+          return { id: r.id, startsAt: r.startsAt, minutes: r.minutes, mode: r.mode, place: r.place, status: r.status, candidate: { name: c.name, city: c.city, years: c.years, message: c.message, answers: c.answers, resumeName: c.resumeName, mobile: r.mode === "phone" ? c.mobile : null }, job: { title: c.job.title, description: c.job.description, skills: c.job.skills }, feedback: await tx.jobFeedback.findUnique({ where: { interviewId_userId: { interviewId: id, userId: (0, context_1.auth)().userId } }, select: { rating: true, advice: true, text: true } }) };
+        });
+      }
+      async resume(id, res) {
+        return (0, recruit_controller_1.sendResume)(await this.db.tenant(async (tx) => {
+          const r = await this.mineOrManager(tx, id);
+          await this.db.audit(tx, { entity: "job_candidate", entityId: r.candidateId, action: "recruitment.resume_opened" });
+          return (0, recruit_core_1.candidate)(tx, r.candidateId);
+        }), res);
+      }
+      feedback(id, body) {
+        const i = (0, errors_12.parse)(Feedback, body), userId = (0, context_1.auth)().userId;
+        return this.db.tenant(async (tx) => {
+          const r = await this.mineOrManager(tx, id);
+          if (r.status === "cancelled")
+            throw new exceptions_12.ConflictException({ code: "NOT_PLANNED", message: "This interview is already over or cancelled" });
+          if (r.startsAt > new Date(Date.now() + 15 * 6e4))
+            throw new exceptions_12.BadRequestException({ code: "TOO_EARLY", message: "Write this after the interview" });
+          await tx.jobFeedback.upsert({ where: { interviewId_userId: { interviewId: id, userId } }, create: { tenantId: (0, context_1.tenantId)(), interviewId: id, userId, ...i }, update: i });
+          if ((await tx.jobInterview.updateMany({ where: { id, status: "planned" }, data: { status: "done" } })).count)
+            await tx.task.updateMany({ where: { id: { in: r.taskIds }, doneAt: null }, data: { doneAt: /* @__PURE__ */ new Date() } });
+          await (0, recruit_core_1.event)(tx, r.candidateId, "Interview feedback written");
+          await (0, notify_1.notify)(tx, [r.createdById], { type: "reminder", title: `Interview feedback: ${(await (0, recruit_core_1.candidate)(tx, r.candidateId)).name}`, link: `/app/recruitment/candidates/${r.candidateId}` });
+          return { ok: true };
+        });
+      }
+      // ── Helpers ──
+      future(d) {
+        if (d.getTime() < Date.now() - 6e4 || d.getTime() > Date.now() + 366 * 864e5)
+          throw new exceptions_12.BadRequestException({ code: "WRONG_TIME", message: "Choose a time that is still to come" });
+      }
+      /** A video interview without a link gets a free room of its own. */
+      place(mode, place) {
+        if (mode === "video") {
+          if (place && !/^https:\/\/\S+$/i.test(place))
+            throw new exceptions_12.BadRequestException({ code: "INVALID_LINK", message: "Enter a link that starts with https://" });
+          return place || (0, chat_controller_1.newJitsiRoom)();
+        }
+        if (mode === "office" && !place)
+          throw new exceptions_12.BadRequestException({ code: "NO_PLACE", message: "Fill in the address" });
+        return place || null;
+      }
+      async people(tx, ids) {
+        if (await tx.user.count({ where: { id: { in: ids }, isActive: true } }) !== new Set(ids).size)
+          throw new exceptions_12.BadRequestException({ code: "USER_NOT_FOUND", message: "An interviewer was not found" });
+      }
+      async row(tx, id) {
+        const r = uuid.safeParse(id).success ? await tx.jobInterview.findUnique({ where: { id } }) : null;
+        if (!r)
+          throw new exceptions_12.NotFoundException({ code: "INTERVIEW_NOT_FOUND", message: "Interview not found" });
+        return r;
+      }
+      async mineOrManager(tx, id) {
+        const r = await this.row(tx, id);
+        if (!r.interviewerIds.includes((0, context_1.auth)().userId) && !(0, context_1.auth)().permissions[recruit_core_1.MANAGE])
+          throw new exceptions_12.NotFoundException({ code: "INTERVIEW_NOT_FOUND", message: "Interview not found" });
+        return r;
+      }
+      /** One entry in each interviewer's calendar; it follows every change. */
+      async tasks(tx, c, r) {
+        await tx.task.deleteMany({ where: { id: { in: r.taskIds } } });
+        const taskIds = [], title = `Interview: ${c.name}, ${c.job.title}`.slice(0, 200), video = r.mode === "video" ? r.place : null;
+        for (const assigneeId of r.interviewerIds)
+          taskIds.push((await tx.task.create({ data: { tenantId: (0, context_1.tenantId)(), type: "meeting", title, dueAt: r.startsAt, durationMin: r.minutes, location: video ? null : r.place, meetingUrl: video, assigneeId, createdById: (0, context_1.auth)().userId } })).id);
+        await tx.jobInterview.update({ where: { id: r.id }, data: { taskIds } });
+        await (0, notify_1.notify)(tx, r.interviewerIds, { type: "assignment", title, body: (0, recruit_core_1.istWhen)(r.startsAt), link: `/app/recruitment/interviews/${r.id}` });
+      }
+      async tell(c, r, what) {
+        if (!c.email)
+          return false;
+        const org = (0, context_1.ctx)().tenant, how = r.mode === "phone" ? `We will call you on ${c.mobile}.` : r.mode === "video" ? `Join by video here:
+${r.place}` : `Place: ${r.place}`, subject = what === "cancelled" ? "Interview cancelled" : what === "moved" ? "New time for your interview" : "Invitation to an interview";
+        const body = what === "cancelled" ? `Your interview for "${c.job.title}" on ${(0, recruit_core_1.istWhen)(r.startsAt)} (India time) will not take place. We are sorry about that and will contact you.` : `${what === "moved" ? "Your interview has a new time." : "We would like to meet you."}
+
+Job: ${c.job.title}
+When: ${(0, recruit_core_1.istWhen)(r.startsAt)} (India time), about ${r.minutes} minutes
+${how}
+
+Please answer this email or call us if the time does not suit you.`;
+        const ics = (0, shared_1.icsEvent)({ uid: `${r.id}@ubos`, start: r.startsAt, minutes: r.minutes, title: `Interview at ${org.name}`, place: r.mode === "phone" ? null : r.place, cancelled: what === "cancelled", sequence: r.changes });
+        return this.mailer.send(c.email, `${subject}: ${org.name}`, `Hello ${c.name},
+
+${body}
+
+${org.name}`, [{ filename: "interview.ics", content: ics, contentType: "text/calendar; charset=utf-8" }], { fromName: org.name }).then(() => true, () => false);
+      }
+    };
+    exports2.InterviewsController = InterviewsController;
+    var WORK = { perm: recruit_core_1.MANAGE };
+    exports2.InterviewRoutes = (0, router_12.controller)({ prefix: "api/v1/recruitment", feature: "svc.recruitment", create: (get) => new InterviewsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.post("candidates/:id/interviews", WORK, (req) => c.plan((0, router_12.param)(req, "id"), req.body));
+      r.get("interviews", {}, () => c.mine());
+      r.get("interviews/:id", {}, (req) => c.one((0, router_12.param)(req, "id")));
+      r.put("interviews/:id", WORK, (req) => c.change((0, router_12.param)(req, "id"), req.body));
+      r.post("interviews/:id/end", WORK, (req) => c.end((0, router_12.param)(req, "id"), req.body));
+      r.put("interviews/:id/feedback", {}, (req) => c.feedback((0, router_12.param)(req, "id"), req.body));
+      r.get("interviews/:id/resume", {}, (req, res) => c.resume((0, router_12.param)(req, "id"), res));
+    });
+  }
+});
+
+// apps/api/dist/modules/recruitment/offers.controller.js
+var require_offers_controller = __commonJS({
+  "apps/api/dist/modules/recruitment/offers.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.OfferRoutes = exports2.OffersController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var recruit_core_1 = require_recruit_core();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    var words = (max) => zod_1.z.string().trim().max(max).default("");
+    var Draft = zod_1.z.object({ designation: zod_1.z.string().trim().min(2).max(80), ctcPaise: zod_1.z.number().int().min(100, "Enter the pay").max(2e9), joiningOn: Day, validUntil: Day, place: words(200), duties: words(500), probation: words(100), notice: words(100) }).strict();
+    var Letter = zod_1.z.object({ letter: zod_1.z.string().trim().min(50, "The letter is too short").max(12e3) }).strict();
+    var OffersController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      /** A new letter with the template filled in. Fields left empty stay as {{field}} until somebody writes them. */
+      create(candidateId, body) {
+        const i = (0, errors_12.parse)(Draft, body);
+        this.dates(i.joiningOn, i.validUntil);
+        return this.db.tenant(async (tx) => {
+          const c = await (0, recruit_core_1.candidate)(tx, candidateId);
+          if (["hired", "rejected", "withdrawn"].includes(c.stage))
+            throw new exceptions_12.ConflictException({ code: "NOT_OPEN", message: "This person is already hired or no longer a candidate" });
+          if (await tx.jobOffer.count({ where: { candidateId, status: { in: ["sent", "accepted"] } } }))
+            throw new exceptions_12.ConflictException({ code: "OFFER_OPEN", message: "An offer is already with this person. Withdraw it first." });
+          const own = (await tx.recruitSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() }, select: { offerText: true } }))?.offerText || shared_1.OFFER_TEXT;
+          const letter = (0, shared_1.fillOffer)(own, {
+            name: c.name,
+            company: (0, context_1.ctx)().tenant.name,
+            designation: i.designation,
+            joining_date: (0, recruit_core_1.dayWords)(i.joiningOn),
+            valid_until: (0, recruit_core_1.dayWords)(i.validUntil),
+            employment_type: shared_1.JOB_TYPES[c.job.employmentType],
+            pay: `\u20B9${Math.round(i.ctcPaise / 100).toLocaleString("en-IN")}`,
+            place: i.place || c.job.city || (c.job.place === "home" ? shared_1.JOB_PLACES[c.job.place] : "{{place}}"),
+            duties: i.duties || "{{duties}}",
+            probation: i.probation || "{{probation}}",
+            notice: i.notice || "{{notice}}"
+          });
+          await tx.jobOffer.deleteMany({ where: { candidateId, status: "draft" } });
+          const o = await tx.jobOffer.create({ data: { tenantId: (0, context_1.tenantId)(), candidateId, designation: i.designation, ctcPaise: i.ctcPaise, joiningOn: i.joiningOn, validUntil: i.validUntil, letter, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "job_offer", entityId: o.id, action: "recruitment.offer_written", newValue: { designation: i.designation } });
+          return { id: o.id, open: (0, shared_1.openOfferFields)(letter) };
+        });
+      }
+      edit(id, body) {
+        const { letter } = (0, errors_12.parse)(Letter, body);
+        return this.db.tenant(async (tx) => {
+          await this.row(tx, id);
+          if (!(await tx.jobOffer.updateMany({ where: { id, status: "draft" }, data: { letter } })).count)
+            throw new exceptions_12.ConflictException({ code: "SENT", message: "A letter that was sent cannot be changed. Withdraw it and write a new one." });
+          return { open: (0, shared_1.openOfferFields)(letter) };
+        });
+      }
+      /** Sends the letter, or makes a fresh link for one that is still waiting. The link is shown once, to share it by WhatsApp too. */
+      async send(id) {
+        (0, rate_limit_1.rateLimit)(`offer-send:${(0, context_1.tenantId)()}`, 30);
+        const token = (0, crypto_12.randomToken)(32), org = (0, context_1.ctx)().tenant;
+        const { c, o } = await this.db.tenant(async (tx) => {
+          const o2 = await this.row(tx, id), c2 = await (0, recruit_core_1.candidate)(tx, o2.candidateId), open = (0, shared_1.openOfferFields)(o2.letter);
+          if (open.length)
+            throw new exceptions_12.BadRequestException({ code: "OPEN_FIELDS", message: "Some fields of the letter are still empty", details: { fields: open } });
+          if (o2.validUntil < (0, recruit_core_1.istToday)())
+            throw new exceptions_12.BadRequestException({ code: "PAST", message: "The last day to answer has passed. Write a new offer." });
+          if (["hired", "rejected", "withdrawn"].includes(c2.stage))
+            throw new exceptions_12.ConflictException({ code: "NOT_OPEN", message: "This person is already hired or no longer a candidate" });
+          if (o2.status === "draft" && await tx.jobOffer.count({ where: { candidateId: c2.id, status: { in: ["sent", "accepted"] } } }))
+            throw new exceptions_12.ConflictException({ code: "OFFER_OPEN", message: "An offer is already with this person. Withdraw it first." });
+          if (!(await tx.jobOffer.updateMany({ where: { id, status: { in: ["draft", "sent"] } }, data: { status: "sent", sentAt: o2.sentAt ?? /* @__PURE__ */ new Date(), tokenHash: (0, crypto_12.sha256)(token) } })).count)
+            throw new exceptions_12.ConflictException({ code: "ANSWERED", message: "This offer was already answered or withdrawn" });
+          await (0, recruit_core_1.moveTo)(tx, c2, "offer");
+          await (0, recruit_core_1.event)(tx, c2.id, o2.status === "draft" ? "Offer letter sent" : "New link for the offer letter");
+          await this.db.audit(tx, { entity: "job_offer", entityId: id, action: "recruitment.offer_sent", newValue: { candidateId: c2.id } });
+          return { c: c2, o: o2 };
+        });
+        const url = (0, recruit_core_1.offerUrl)(org.slug, token);
+        const told = !!c.email && await this.mailer.send(c.email, `Your offer letter from ${org.name}`, `Hello ${c.name},
+
+We would like you to join us as ${o.designation}. Read your offer letter and answer here:
+${url}
+
+Please answer by ${(0, recruit_core_1.dayWords)(o.validUntil)}. The link is only for you, so please do not pass it on.
+
+${org.name}`, void 0, { fromName: org.name }).then(() => true, () => false);
+        return { url, told, name: c.name, mobile: c.mobile };
+      }
+      async withdraw(id) {
+        const r = await this.db.tenant(async (tx) => {
+          const o = await this.row(tx, id), c = await (0, recruit_core_1.candidate)(tx, o.candidateId);
+          if (c.stage === "hired")
+            throw new exceptions_12.ConflictException({ code: "HIRED", message: "This person is already hired" });
+          if (!(await tx.jobOffer.updateMany({ where: { id, status: { in: ["sent", "accepted"] } }, data: { status: "withdrawn", tokenHash: null } })).count)
+            throw new exceptions_12.ConflictException({ code: "ANSWERED", message: "This offer was already answered or withdrawn" });
+          await (0, recruit_core_1.event)(tx, c.id, "Offer withdrawn");
+          await this.db.audit(tx, { entity: "job_offer", entityId: id, action: "recruitment.offer_withdrawn", oldValue: { status: o.status } });
+          return c;
+        });
+        const org = (0, context_1.ctx)().tenant;
+        const told = !!r.email && await this.mailer.send(r.email, `About your offer from ${org.name}`, `Hello ${r.name},
+
+We have withdrawn the offer letter we sent you. Please contact us if you have questions.
+
+${org.name}`, void 0, { fromName: org.name }).then(() => true, () => false);
+        return { ok: true, told };
+      }
+      remove(id) {
+        return this.db.tenant(async (tx) => {
+          if (!(await tx.jobOffer.deleteMany({ where: { id, status: "draft" } })).count)
+            throw new exceptions_12.NotFoundException({ code: "OFFER_NOT_FOUND", message: "Offer not found" });
+          return { ok: true };
+        });
+      }
+      /** The printed letter for the office. */
+      print(id) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.row(tx, id);
+          return { organization: (0, context_1.ctx)().tenant.name, letter: o.letter, status: o.status, sentAt: o.sentAt, answeredAt: o.answeredAt, acceptedName: o.acceptedName };
+        });
+      }
+      dates(joining, until) {
+        if (until < (0, recruit_core_1.istToday)())
+          throw new exceptions_12.BadRequestException({ code: "WRONG_DATE", message: "The last day to answer must be today or later" });
+        if (joining < (0, recruit_core_1.istToday)())
+          throw new exceptions_12.BadRequestException({ code: "WRONG_DATE", message: "The joining date must be today or later" });
+      }
+      async row(tx, id) {
+        const o = zod_1.z.string().uuid().safeParse(id).success ? await tx.jobOffer.findUnique({ where: { id } }) : null;
+        if (!o)
+          throw new exceptions_12.NotFoundException({ code: "OFFER_NOT_FOUND", message: "Offer not found" });
+        return o;
+      }
+    };
+    exports2.OffersController = OffersController;
+    var WORK = { perm: recruit_core_1.MANAGE };
+    exports2.OfferRoutes = (0, router_12.controller)({ prefix: "api/v1/recruitment", feature: "svc.recruitment", create: (get) => new OffersController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.post("candidates/:id/offers", WORK, (req) => c.create((0, router_12.param)(req, "id"), req.body));
+      r.get("offers/:id", WORK, (req) => c.print((0, router_12.param)(req, "id")));
+      r.patch("offers/:id", WORK, (req) => c.edit((0, router_12.param)(req, "id"), req.body));
+      r.delete("offers/:id", WORK, (req) => c.remove((0, router_12.param)(req, "id")));
+      r.post("offers/:id/send", WORK, (req) => c.send((0, router_12.param)(req, "id")));
+      r.post("offers/:id/withdraw", WORK, (req) => c.withdraw((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/recruitment/public-jobs.controller.js
+var require_public_jobs_controller = __commonJS({
+  "apps/api/dist/modules/recruitment/public-jobs.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicOfferRoutes = exports2.PublicJobRoutes = exports2.PublicOfferController = exports2.PublicJobsController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var bot_guard_1 = require_bot_guard();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var notify_1 = require_notify();
+    var read_body_1 = require_read_body();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var integration_runtime_1 = require_integration_runtime();
+    var recruit_core_1 = require_recruit_core();
+    var words = (max) => zod_1.z.string().trim().max(max).optional();
+    var Apply = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2, "Enter your name").max(120),
+      mobile: zod_1.z.string().trim().min(6).max(20),
+      email: zod_1.z.string().trim().toLowerCase().email().max(160),
+      city: words(80),
+      years: zod_1.z.number().min(0).max(60).nullable().optional(),
+      payNow: words(40),
+      payWanted: words(40),
+      noticeDays: zod_1.z.number().int().min(0).max(365).nullable().optional(),
+      message: words(2e3),
+      answers: zod_1.z.record(zod_1.z.string().max(20), zod_1.z.string().trim().max(1e3)).default({}),
+      consent: zod_1.z.literal(true, { message: "Please agree that we may keep your details" })
+    }).strict();
+    var Answer = zod_1.z.discriminatedUnion("answer", [
+      zod_1.z.object({ answer: zod_1.z.literal("accept"), name: zod_1.z.string().trim().min(2, "Type your name").max(120), agree: zod_1.z.literal(true, { message: "Please tick the box" }) }).strict(),
+      zod_1.z.object({ answer: zod_1.z.literal("decline"), reason: words(500) }).strict()
+    ]);
+    var live = () => ({ status: "open", OR: [{ closesOn: null }, { closesOn: { gte: (0, recruit_core_1.istToday)() } }] });
+    var shown = (j) => ({
+      slug: j.slug,
+      title: j.title,
+      description: j.description,
+      employmentType: j.employmentType,
+      place: j.place,
+      city: j.city,
+      openings: j.openings,
+      yearsMin: j.yearsMin,
+      yearsMax: j.yearsMax,
+      skills: j.skills,
+      payMinPaise: j.showPay ? j.payMinPaise : null,
+      payMaxPaise: j.showPay ? j.payMaxPaise : null,
+      payPer: j.payPer,
+      publishedAt: (j.publishedAt ?? j.createdAt).toISOString(),
+      closesOn: j.closesOn,
+      questions: j.questions
+    });
+    var PublicJobsController = class {
+      db;
+      mailer;
+      /** Tokens given to somebody who had applied before, so that the answer does not tell a stranger who applied. */
+      blank = /* @__PURE__ */ new Map();
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      list(org) {
+        return (0, integration_runtime_1.asTenantWith)("svc.recruitment", this.db, org, (t) => {
+          return this.db.tenant(async (tx) => {
+            const [jobs, setting] = await Promise.all([tx.jobOpening.findMany({ where: live(), orderBy: { publishedAt: "desc" }, take: 200 }), tx.recruitSetting.findUnique({ where: { tenantId: t.id }, select: { about: true } })]);
+            return { organization: t.name, about: setting?.about ?? null, jobs: jobs.map((j) => {
+              const { description: _d, questions: _q, ...x } = shown(j);
+              return x;
+            }) };
+          });
+        });
+      }
+      one(org, slug) {
+        return (0, integration_runtime_1.asTenantWith)("svc.recruitment", this.db, org, (t) => {
+          return this.db.tenant(async (tx) => ({ organization: t.name, keepMonths: await (0, recruit_core_1.keepMonths)(tx), job: shown(await this.job(tx, slug)) }));
+        });
+      }
+      apply(org, slug, raw, ip) {
+        return (0, integration_runtime_1.asTenantWith)("svc.recruitment", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`jobs-apply:${t.id}:${ip}`, 10);
+          if (await (0, bot_guard_1.checkHuman)(raw, ip, "jobs") === "bot")
+            return { ok: true, upload: this.blankToken() };
+          const { consent: _c, answers, mobile, ...i } = (0, errors_12.parse)(Apply, (0, bot_guard_1.withoutBotFields)(raw ?? {})), phone = (0, shared_1.normalizeMobile)(mobile);
+          if (!phone)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+          const upload = (0, crypto_12.randomToken)(32);
+          const made = await this.db.tenant(async (tx) => {
+            const j = await this.job(tx, slug), kept = [];
+            for (const q of j.questions) {
+              const value = (answers[q.id] ?? "").trim();
+              if (!value && q.required)
+                throw new exceptions_12.BadRequestException({ code: "CHECK_ANSWERS", message: "Please answer every question marked with *", details: { question: q.id } });
+              if (value && q.type === "yesno" && !["Yes", "No"].includes(value))
+                throw new exceptions_12.BadRequestException({ code: "CHECK_ANSWERS", message: "Please choose yes or no", details: { question: q.id } });
+              if (value)
+                kept.push({ label: q.label, value });
+            }
+            const now = /* @__PURE__ */ new Date(), id = crypto.randomUUID();
+            const done = await tx.jobCandidate.createMany({ data: [{ id, tenantId: t.id, jobId: j.id, ...i, mobile: phone, answers: kept, consentAt: now, uploadHash: (0, crypto_12.sha256)(upload), uploadUntil: new Date(now.getTime() + 30 * 6e4) }], skipDuplicates: true });
+            if (!done.count)
+              return null;
+            await tx.jobNote.create({ data: { tenantId: t.id, candidateId: id, kind: "event", text: "Applied on the jobs page" } });
+            await this.db.audit(tx, { entity: "job_candidate", entityId: id, action: "recruitment.applied", newValue: { job: j.title }, actorType: "customer" });
+            await (0, notify_1.notify)(tx, [j.createdById], { type: "assignment", title: `New application: ${i.name}`, body: j.title, link: `/app/recruitment/candidates/${id}` });
+            return j;
+          });
+          if (!made)
+            return { ok: true, upload: this.blankToken() };
+          this.mailer.send(i.email, `We received your application: ${made.title}`, `Hello ${i.name},
+
+Thank you for applying for "${made.title}" at ${t.name}. We will read your application and contact you.
+
+All our open jobs: ${(0, recruit_core_1.jobsUrl)(t.slug)}
+
+If you want us to delete your details, just answer us and say so.
+
+${t.name}`, void 0, { fromName: t.name }).catch(() => void 0);
+          return { ok: true, upload };
+        });
+      }
+      /** The résumé comes right after the form, once, with the token the form gave. */
+      resume(org, q, req) {
+        return (0, integration_runtime_1.asTenantWith)("svc.recruitment", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`jobs-resume:${t.id}:${req.ip}`, 10);
+          const { token, name } = (0, errors_12.parse)(zod_1.z.object({ token: zod_1.z.string().min(20).max(80), name: zod_1.z.string().max(200).default("resume") }), q), uploadHash = (0, crypto_12.sha256)(token), file = await (0, read_body_1.readBody)(req, shared_1.RECRUIT.resumeBytes);
+          if ((this.blank.get(uploadHash) ?? 0) > Date.now())
+            return { ok: true };
+          const c = await this.db.tenant((tx) => tx.jobCandidate.findFirst({ where: { uploadHash, uploadUntil: { gt: /* @__PURE__ */ new Date() } }, select: { id: true } }));
+          if (!c)
+            throw new exceptions_12.ConflictException({ code: "LINK_EXPIRED", message: "It took too long to add the file. Your application itself has arrived." });
+          const data = await (0, recruit_core_1.keepResume)(t.id, file, name);
+          const done = await this.db.tenant((tx) => tx.jobCandidate.updateMany({ where: { id: c.id, uploadHash }, data: { ...data, uploadHash: null, uploadUntil: null } }));
+          if (!done.count)
+            await (0, recruit_core_1.removeFiles)([data.resumeKey]);
+          return { ok: true };
+        });
+      }
+      blankToken() {
+        const now = Date.now(), token = (0, crypto_12.randomToken)(32);
+        for (const [k, until] of this.blank)
+          if (until < now)
+            this.blank.delete(k);
+        if (this.blank.size < 5e3)
+          this.blank.set((0, crypto_12.sha256)(token), now + 30 * 6e4);
+        return token;
+      }
+      async job(tx, slug) {
+        const j = /^[a-z0-9-]{3,70}$/.test(slug) ? await tx.jobOpening.findFirst({ where: { slug, ...live() } }) : null;
+        if (!j)
+          throw new exceptions_12.NotFoundException({ code: "JOB_NOT_FOUND", message: "This job is no longer open" });
+        return j;
+      }
+    };
+    exports2.PublicJobsController = PublicJobsController;
+    var PublicOfferController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      view(org, token, ip) {
+        return (0, integration_runtime_1.asTenantWith)("svc.recruitment", this.db, org, (t) => {
+          (0, integration_runtime_1.rateLimit)(`offer-view:${t.id}:${ip}`, 60);
+          return this.db.tenant(async (tx) => {
+            const o = await this.find(tx, token);
+            if (!o.viewedAt && o.status === "sent") {
+              await tx.jobOffer.updateMany({ where: { id: o.id, viewedAt: null }, data: { viewedAt: /* @__PURE__ */ new Date() } });
+              await (0, recruit_core_1.event)(tx, o.candidateId, "Offer letter opened", true);
+            }
+            return { organization: t.name, letter: o.letter, validUntil: o.validUntil, state: o.status === "sent" && o.validUntil < (0, recruit_core_1.istToday)() ? "expired" : o.status, acceptedName: o.acceptedName, answeredAt: o.answeredAt };
+          });
+        });
+      }
+      answer(org, token, body, ip) {
+        return (0, integration_runtime_1.asTenantWith)("svc.recruitment", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`offer-answer:${t.id}:${ip}`, 20);
+          const i = (0, errors_12.parse)(Answer, body), yes = i.answer === "accept";
+          const { c, o } = await this.db.tenant(async (tx) => {
+            const o2 = await this.find(tx, token), c2 = await (0, recruit_core_1.candidate)(tx, o2.candidateId);
+            const data = { answeredAt: /* @__PURE__ */ new Date(), ...i.answer === "accept" ? { status: "accepted", acceptedName: i.name, acceptedIp: ip } : { status: "declined", declineReason: i.reason || null } };
+            if (!(await tx.jobOffer.updateMany({ where: { id: o2.id, status: "sent", validUntil: { gte: (0, recruit_core_1.istToday)() } }, data })).count)
+              throw new exceptions_12.ConflictException({ code: "OFFER_CLOSED", message: "This offer was already answered or is no longer open" });
+            await (0, recruit_core_1.event)(tx, c2.id, yes ? "Accepted the offer" : "Declined the offer", true);
+            if (!yes)
+              await (0, recruit_core_1.moveTo)(tx, c2, "withdrawn", {}, true);
+            await this.db.audit(tx, { entity: "job_offer", entityId: o2.id, action: yes ? "recruitment.offer_accepted" : "recruitment.offer_declined", newValue: { candidateId: c2.id }, actorType: "customer" });
+            await (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([o2.createdById, c2.job.createdById])], { type: "assignment", title: yes ? `${c2.name} accepted your offer` : `${c2.name} declined your offer`, body: i.answer === "decline" ? i.reason?.slice(0, 200) : c2.job.title, link: `/app/recruitment/candidates/${c2.id}` });
+            return { c: c2, o: o2 };
+          });
+          if (yes && c.email)
+            this.mailer.send(c.email, `You accepted the offer from ${t.name}`, `Hello ${c.name},
+
+Thank you for accepting our offer for the position ${o.designation}. We will contact you about your first day.
+
+The letter you accepted:
+
+${o.letter}`, void 0, { fromName: t.name }).catch(() => void 0);
+          return { ok: true };
+        });
+      }
+      async find(tx, token) {
+        const o = /^[A-Za-z0-9_-]{20,80}$/.test(token) ? await tx.jobOffer.findFirst({ where: { tokenHash: (0, crypto_12.sha256)(token), tenantId: (0, context_1.tenantId)() } }) : null;
+        if (!o)
+          throw new exceptions_12.NotFoundException({ code: "OFFER_NOT_FOUND", message: "This offer letter is not available. Please ask for a new link." });
+        return o;
+      }
+    };
+    exports2.PublicOfferController = PublicOfferController;
+    exports2.PublicJobRoutes = (0, router_12.controller)({ prefix: "public/jobs/:org", create: (get) => new PublicJobsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", {}, (req) => c.list((0, router_12.param)(req, "org")));
+      r.post("resume", { status: 200 }, (req) => c.resume((0, router_12.param)(req, "org"), (0, router_12.query)(req), req));
+      r.get(":slug", {}, (req) => c.one((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug")));
+      r.post(":slug", { status: 200 }, (req) => c.apply((0, router_12.param)(req, "org"), (0, router_12.param)(req, "slug"), req.body, req.ip));
+    });
+    exports2.PublicOfferRoutes = (0, router_12.controller)({ prefix: "public/offer/:org/:token", create: (get) => new PublicOfferController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", {}, (req) => c.view((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token"), req.ip));
+      r.post("", { status: 200 }, (req) => c.answer((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token"), req.body, req.ip));
+    });
+  }
+});
+
 // apps/api/dist/modules/marketplace/review.controller.js
 var require_review_controller = __commonJS({
   "apps/api/dist/modules/marketplace/review.controller.js"(exports2) {
@@ -190983,11 +192054,12 @@ var require_scheduler_service = __commonJS({
       waShop;
       socialPosts;
       reviews;
+      recruit;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews, recruit) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -191014,6 +192086,7 @@ var require_scheduler_service = __commonJS({
         this.waShop = waShop;
         this.socialPosts = socialPosts;
         this.reviews = reviews;
+        this.recruit = recruit;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -191062,6 +192135,7 @@ var require_scheduler_service = __commonJS({
               await this.waShop.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.socialPosts.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reviews.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.recruit.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -198864,10 +199938,11 @@ var require_usage_controller = __commonJS({
           p.whatsAppOrder.groupBy(by),
           p.socialPostTarget.groupBy({ ...by, where: { state: "posted" } }),
           p.reviewRequest.groupBy({ ...by, where: { status: "sent" } }),
+          p.jobCandidate.groupBy(by),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null;
         return {
@@ -198886,7 +199961,7 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -204318,6 +205393,10 @@ var require_routes = __commonJS({
     var visitors_controller_1 = require_visitors_controller();
     var apps_controller_1 = require_apps_controller();
     var builder_controller_1 = require_builder_controller();
+    var interviews_controller_1 = require_interviews_controller();
+    var offers_controller_1 = require_offers_controller();
+    var public_jobs_controller_1 = require_public_jobs_controller();
+    var recruit_controller_1 = require_recruit_controller();
     var review_controller_1 = require_review_controller();
     var ai_connections_controller_1 = require_ai_connections_controller();
     var extension_controller_1 = require_extension_controller();
@@ -204523,6 +205602,11 @@ var require_routes = __commonJS({
       social_controller_1.SocialPhotoRoutes,
       reviews_controller_1.ReviewsRoutes,
       reviews_controller_1.PublicReviewRoutes,
+      recruit_controller_1.RecruitRoutes,
+      interviews_controller_1.InterviewRoutes,
+      offers_controller_1.OfferRoutes,
+      public_jobs_controller_1.PublicJobRoutes,
+      public_jobs_controller_1.PublicOfferRoutes,
       catalogue_feed_1.CatalogueFeedRoutes,
       projects_controller_1.ProjectsRoutes,
       payroll_controller_1.PayrollRoutes,
@@ -204666,6 +205750,37 @@ var require_shipment_tracker = __commonJS({
       }
     };
     exports2.ShipmentTracker = ShipmentTracker;
+  }
+});
+
+// apps/api/dist/modules/recruitment/recruit-runner.js
+var require_recruit_runner = __commonJS({
+  "apps/api/dist/modules/recruitment/recruit-runner.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.RecruitRunner = void 0;
+    var recruit_core_1 = require_recruit_core();
+    var RecruitRunner = class {
+      db;
+      last = /* @__PURE__ */ new Map();
+      constructor(db) {
+        this.db = db;
+      }
+      async run(tenant, force) {
+        if (!force && Date.now() - (this.last.get(tenant) ?? 0) < 36e5)
+          return;
+        this.last.set(tenant, Date.now());
+        await (0, recruit_core_1.removeFiles)(await this.db.tenant(async (tx) => {
+          const until = /* @__PURE__ */ new Date();
+          until.setMonth(until.getMonth() - await (0, recruit_core_1.keepMonths)(tx));
+          const keys = await (0, recruit_core_1.eraseCandidates)(tx, { stage: { not: "hired" }, stageAt: { lt: until }, createdAt: { lt: until }, interviews: { none: { startsAt: { gt: until } } } });
+          if (keys.length)
+            await this.db.audit(tx, { entity: "job_candidate", entityId: "retention", action: "recruitment.erased_after_time", newValue: { files: keys.length } });
+          return keys;
+        }));
+      }
+    };
+    exports2.RecruitRunner = RecruitRunner;
   }
 });
 
@@ -205637,6 +206752,7 @@ var require_services2 = __commonJS({
     var lot_reminders_1 = require_lot_reminders();
     var shipment_tracker_1 = require_shipment_tracker();
     var review_service_1 = require_review_service();
+    var recruit_runner_1 = require_recruit_runner();
     var social_runner_1 = require_social_runner();
     var shop_service_1 = require_shop_service();
     var tax_doc_reminders_1 = require_tax_doc_reminders();
@@ -205692,7 +206808,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -205712,6 +206828,7 @@ var require_services2 = __commonJS({
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(review_service_1.ReviewService, (get) => new review_service_1.ReviewService(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(recruit_runner_1.RecruitRunner, (get) => new recruit_runner_1.RecruitRunner(get(db_service_12.DbService)));
       c.provide(social_runner_1.SocialRunner, (get) => new social_runner_1.SocialRunner(get(db_service_12.DbService)));
       c.provide(shop_service_1.WhatsAppShopService, (get) => new shop_service_1.WhatsAppShopService(get(db_service_12.DbService), get(whatsapp_service_1.WhatsAppService)));
       c.provide(shipment_tracker_1.ShipmentTracker, (get) => new shipment_tracker_1.ShipmentTracker(get(db_service_12.DbService)));

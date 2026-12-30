@@ -1907,6 +1907,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "Correct attendance, set shifts and holidays",
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
+      "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
       "payroll.approve": "Approve a payroll run someone else prepared, download the bank transfer file, mark it paid",
@@ -2047,6 +2048,7 @@ var require_permissions = __commonJS({
       "svc.courier": "Courier booking & tracking",
       "svc.social": "Social media post calendar",
       "svc.reviews": "Google reviews: asking and replying",
+      "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -2098,6 +2100,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "svc.hr_attendance",
       "hr.leave.approve": "svc.hr_attendance",
       "hr.leave.manage": "svc.hr_attendance",
+      "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
       "payroll.approve": "svc.hr_payroll",
@@ -2374,7 +2377,7 @@ var require_permissions = __commonJS({
       {
         name: "HR",
         hint: "Employees, attendance, leave, assets and payroll only.",
-        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "payroll.view", "payroll.manage"])
+        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "hr.recruit.manage", "payroll.view", "payroll.manage"])
       }
     ];
   }
@@ -8897,8 +8900,8 @@ var require_licence_modules = __commonJS({
         key: "hr",
         label: "HR & Payroll",
         features: ["module.hrms"],
-        services: [svc("svc.hr_employees"), svc("svc.hr_attendance"), svc("svc.hr_payroll"), svc("svc.hr_assets")],
-        description: "Employees, attendance, leave, assets, payroll, payslips"
+        services: [svc("svc.hr_employees"), svc("svc.hr_attendance"), svc("svc.hr_payroll"), svc("svc.hr_assets"), svc("svc.recruitment")],
+        description: "Employees, attendance, leave, assets, payroll, payslips, hiring with a job page and offer letters"
       },
       {
         key: "projects",
@@ -9321,6 +9324,10 @@ var require_nav = __commonJS({
           { href: "/app/hr/attendance", label: "Attendance", icon: "calendar", perm: "hr.attendance.view" },
           { href: "/app/hr/leave", label: "Leave", icon: "checklist", perm: "hr.leave.approve" },
           { href: "/app/hr/assets", label: "Assets", icon: "tag", perm: "hr.asset.manage" }
+        ]),
+        ...section("Hiring", [
+          { href: "/app/recruitment", label: "Hiring", icon: "leads", perm: "hr.recruit.manage", feature: "svc.recruitment" },
+          { href: "/app/recruitment/interviews", label: "My interviews", icon: "chat", perm: "", feature: "svc.recruitment" }
         ]),
         ...section("Salaries", [
           { href: "/app/payroll", label: "Payroll", icon: "finance", perm: "payroll.view" }
@@ -11286,6 +11293,7 @@ var require_site_features = __commonJS({
           { id: "projects", title: "Projects and timesheets", text: "Deliver what you sold: tasks on a board, milestones, budget hours, and time logged by the team.", points: ["Task board and milestones", "Hours against budget", "Hourly rates per member"], pages: ["/app/projects", "/app/timesheet"] },
           { id: "team-chat", title: "Team chat and video meetings", text: "Channels for each business line and team, private groups and direct messages, with chat about a lead kept beside the lead.", points: ["Channels made for you", "Chat on leads, customers and tickets", "Start a video meeting from chat"], pages: ["/app/chat"] },
           { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" },
+          { id: "recruitment", title: "Hiring", text: "Your own job page, all candidates in one place, interviews in the calendar and offer letters that are accepted online.", points: ["Job page ready for Google job search", "R\xE9sum\xE9 and answers with every candidate", "Interview invitations by email", "An accepted offer becomes an employee"], pages: ["/app/recruitment", "/app/recruitment/interviews"], added: "2026-12-24" },
           { id: "google-reviews", title: "Google reviews", text: "Ask every customer for a Google review with one press or by itself after the work is done, and write good replies with AI.", points: ["By email, WhatsApp link or QR code", "Asks after a solved ticket or finished work", "Never the same customer again for 6 months", "Replies written by AI, checked by you"], pages: ["/app/reviews"], added: "2026-12-24" }
         ]
       },
@@ -12373,6 +12381,102 @@ var require_google_reviews = __commonJS({
   }
 });
 
+// packages/shared/dist/recruitment.js
+var require_recruitment = __commonJS({
+  "packages/shared/dist/recruitment.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.JOB_TEXT_SCHEMA = exports2.openOfferFields = exports2.fillOffer = exports2.OFFER_FIELDS = exports2.OFFER_TEXT = exports2.jobYears = exports2.RECRUIT = exports2.INTERVIEW_MODES = exports2.JOB_PLACES = exports2.JOB_TYPES = exports2.OPEN_STAGES = exports2.CANDIDATE_STAGES = void 0;
+    exports2.jobPay = jobPay;
+    exports2.jobPosting = jobPosting;
+    exports2.resumeType = resumeType;
+    exports2.icsEvent = icsEvent;
+    exports2.readJobText = readJobText;
+    exports2.CANDIDATE_STAGES = { applied: "New", shortlisted: "Shortlisted", interview: "Interview", offer: "Offer", hired: "Hired", rejected: "Not selected", withdrawn: "Withdrew" };
+    exports2.OPEN_STAGES = ["applied", "shortlisted", "interview", "offer"];
+    exports2.JOB_TYPES = { full_time: "Full time", part_time: "Part time", contract: "Contract", intern: "Internship" };
+    exports2.JOB_PLACES = { office: "At our place", hybrid: "Partly from home", home: "From home", field: "Field work" };
+    exports2.INTERVIEW_MODES = { video: "Video call", phone: "Phone call", office: "In person" };
+    exports2.RECRUIT = { resumeBytes: 5 * 1024 * 1024, questions: 5, keepMonths: 12 };
+    var inr = (paise) => `\u20B9${Math.round(paise / 100).toLocaleString("en-IN")}`;
+    function jobPay(j) {
+      const { payMinPaise: a, payMaxPaise: b } = j, per = j.payPer === "year" ? "a year" : "a month";
+      if (!a && !b)
+        return null;
+      return `${a && b && a !== b ? `${inr(a)} to ${inr(b)}` : a ? b ? inr(a) : `From ${inr(a)}` : `Up to ${inr(b)}`} ${per}`;
+    }
+    var jobYears = (min, max) => min == null && max == null ? null : max == null ? `${min}+ years` : `${min ?? 0} to ${max} years`;
+    exports2.jobYears = jobYears;
+    var escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    function jobPosting(j, organization, url) {
+      if (!j.city && j.place !== "home")
+        return null;
+      const pay = j.payMinPaise || j.payMaxPaise ? { baseSalary: { "@type": "MonetaryAmount", currency: "INR", value: { "@type": "QuantitativeValue", unitText: j.payPer === "year" ? "YEAR" : "MONTH", ...j.payMinPaise ? { minValue: j.payMinPaise / 100 } : {}, ...j.payMaxPaise ? { maxValue: j.payMaxPaise / 100 } : {} } } } : {};
+      return {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        title: j.title,
+        url,
+        description: `<p>${escapeHtml(j.description).replace(/\n+/g, "</p><p>")}</p>`,
+        datePosted: j.publishedAt.slice(0, 10),
+        directApply: true,
+        ...j.closesOn ? { validThrough: `${j.closesOn}T23:59:59+05:30` } : {},
+        employmentType: { full_time: "FULL_TIME", part_time: "PART_TIME", contract: "CONTRACTOR", intern: "INTERN" }[j.employmentType],
+        hiringOrganization: { "@type": "Organization", name: organization },
+        ...pay,
+        ...j.place === "home" ? { jobLocationType: "TELECOMMUTE", applicantLocationRequirements: { "@type": "Country", name: "India" } } : {},
+        ...j.city ? { jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: j.city, addressCountry: "IN" } } } : {}
+      };
+    }
+    function resumeType(b) {
+      const is = (...x) => x.every((v, i) => b[i] === v);
+      if (is(37, 80, 68, 70, 45))
+        return { mime: "application/pdf", ext: "pdf" };
+      if (is(80, 75, 3, 4))
+        return { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ext: "docx" };
+      if (is(208, 207, 17, 224))
+        return { mime: "application/msword", ext: "doc" };
+      if (is(255, 216, 255))
+        return { mime: "image/jpeg", ext: "jpg" };
+      if (is(137, 80, 78, 71))
+        return { mime: "image/png", ext: "png" };
+      return null;
+    }
+    exports2.OFFER_TEXT = `Dear {{name}},
+
+We are happy to offer you the position of {{designation}} at {{company}}.
+
+1. Date of joining: {{joining_date}}
+2. Type of employment: {{employment_type}}
+3. Place of work: {{place}}
+4. Pay: {{pay}} per year (cost to company). Basic pay and allowances are listed in your appointment letter.
+5. Main duties: {{duties}}
+6. Probation: {{probation}}
+7. Notice period: {{notice}}
+8. PF and ESI: as the law provides.
+
+This offer is open until {{valid_until}}. It depends on correct documents: proof of identity, PAN, education and previous employment.
+
+We look forward to working with you.
+
+{{company}}`;
+    exports2.OFFER_FIELDS = ["name", "designation", "company", "joining_date", "employment_type", "place", "pay", "duties", "probation", "notice", "valid_until"];
+    var fillOffer = (text, v) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, (all, k) => Object.hasOwn(v, k) ? v[k] : all);
+    exports2.fillOffer = fillOffer;
+    var openOfferFields = (text) => [...new Set([...text.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]))];
+    exports2.openOfferFields = openOfferFields;
+    function icsEvent(e) {
+      const at = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, ""), esc = (s) => s.replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
+      return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//UBOS//EN", `METHOD:${e.cancelled ? "CANCEL" : "PUBLISH"}`, "BEGIN:VEVENT", `UID:${e.uid}`, `SEQUENCE:${e.sequence ?? 0}`, `DTSTAMP:${at(/* @__PURE__ */ new Date())}`, `DTSTART:${at(e.start)}`, `DTEND:${at(new Date(e.start.getTime() + e.minutes * 6e4))}`, `SUMMARY:${esc(e.title)}`, ...e.place ? [`LOCATION:${esc(e.place)}`] : [], ...e.text ? [`DESCRIPTION:${esc(e.text)}`] : [], `STATUS:${e.cancelled ? "CANCELLED" : "CONFIRMED"}`, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+    }
+    exports2.JOB_TEXT_SCHEMA = { type: "object", additionalProperties: false, required: ["description", "skills"], properties: { description: { type: "string" }, skills: { type: "array", items: { type: "string" } } } };
+    function readJobText(r) {
+      const x = r;
+      return { description: typeof x?.description === "string" ? x.description.trim().slice(0, 6e3) : "", skills: (Array.isArray(x?.skills) ? x.skills : []).filter((s) => typeof s === "string" && !!s.trim()).map((s) => s.trim().slice(0, 40)).slice(0, 12) };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12489,6 +12593,7 @@ var require_dist = __commonJS({
     __exportStar(require_whatsapp_shop(), exports2);
     __exportStar(require_social_posts(), exports2);
     __exportStar(require_google_reviews(), exports2);
+    __exportStar(require_recruitment(), exports2);
   }
 });
 

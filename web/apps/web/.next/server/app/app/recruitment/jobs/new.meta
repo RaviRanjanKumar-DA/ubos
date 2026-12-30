@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/recruitment/layout,_N_T_/app/recruitment/jobs/layout,_N_T_/app/recruitment/jobs/new/layout,_N_T_/app/recruitment/jobs/new/page,_N_T_/app/recruitment/jobs/new"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/57be44584700f716ba8739dbef7b9453ecb32f830d7adae9e0628ec50643f0ae/$/app/recruitment/jobs/new",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/recruitment/jobs/new/page"
+    },
+    "isFallback": false
+  }
+}

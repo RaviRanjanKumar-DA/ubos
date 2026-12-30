@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/recruitment/layout,_N_T_/app/recruitment/page,_N_T_/app/recruitment"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/35655fedec23cf2d2e175bc0d2879becd71ae4c2dedfd9db516a3146682b3083/$/app/recruitment",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/recruitment/page"
+    },
+    "isFallback": false
+  }
+}

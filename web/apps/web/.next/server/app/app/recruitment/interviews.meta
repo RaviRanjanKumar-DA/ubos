@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/recruitment/layout,_N_T_/app/recruitment/interviews/layout,_N_T_/app/recruitment/interviews/page,_N_T_/app/recruitment/interviews"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/ad121d6cb0bb301429efff472173091c5bae32e52d186ec97bc9799c7794ff37/$/app/recruitment/interviews",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/recruitment/interviews/page"
+    },
+    "isFallback": false
+  }
+}
