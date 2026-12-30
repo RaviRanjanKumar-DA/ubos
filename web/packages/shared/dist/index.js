@@ -114,4 +114,6 @@ __exportStar(require("./recruitment"), exports);
 __exportStar(require("./files"), exports);
 __exportStar(require("./training"), exports);
 __exportStar(require("./community"), exports);
+__exportStar(require("./barcodes"), exports);
+__exportStar(require("./pos"), exports);
 //# sourceMappingURL=index.js.map

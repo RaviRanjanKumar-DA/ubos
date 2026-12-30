@@ -82,6 +82,16 @@
       "regex": "^(?:/(icon-192.png|icon-512.png|icon-maskable-512.png|logo.svg|email-logo.png))(?:/)?$"
     },
     {
+      "source": "/counter-sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ],
+      "regex": "^/counter-sw\\.js(?:/)?$"
+    },
+    {
       "source": "/downloads/:file*",
       "headers": [
         {
@@ -104,6 +114,20 @@
         }
       ],
       "regex": "^/app(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$"
+    },
+    {
+      "source": "/counter",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://api.ubos.in https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.ubos.in https://challenges.cloudflare.com; media-src 'self' blob: https:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; report-uri https://api.ubos.in/public/csp-report"
+        }
+      ],
+      "regex": "^/counter(?:/)?$"
     },
     {
       "source": "/login",
@@ -1453,6 +1477,12 @@
       "namedRegex": "^/app/portal(?:/)?$"
     },
     {
+      "page": "/app/pos",
+      "regex": "^/app/pos(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/pos(?:/)?$"
+    },
+    {
       "page": "/app/privacy",
       "regex": "^/app/privacy(?:/)?$",
       "routeKeys": {},
@@ -1679,6 +1709,12 @@
       "regex": "^/console/login(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/console/login(?:/)?$"
+    },
+    {
+      "page": "/counter",
+      "regex": "^/counter(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/counter(?:/)?$"
     },
     {
       "page": "/favicon.ico",

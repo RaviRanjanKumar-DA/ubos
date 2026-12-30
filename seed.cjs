@@ -1924,6 +1924,9 @@ var require_permissions = __commonJS({
       "finance.invoice.issue": "Issue and cancel invoices",
       "finance.settings": "Change billing details (GSTIN, address, invoice numbering)",
       "finance.expense.manage": "Record and change expenses",
+      "pos.sell": "Shop counter: open a shift, make bills and take money",
+      "pos.return": "Shop counter: take goods back and pay money back",
+      "pos.manage": "Shop counter: set up counters, see every shift and sale, give any discount, barcodes and labels",
       "purchase.view": "See suppliers, purchase orders and bills, and what is owed to whom (the whole business line)",
       "purchase.manage": "Add suppliers, purchase orders and purchase bills; receive and send back goods",
       "purchase.pay": "Record payments to suppliers and see their bank account",
@@ -1987,6 +1990,7 @@ var require_permissions = __commonJS({
       { label: "Business setup & papers", prefix: "business." },
       { label: "Security & compliance", prefix: "compliance." },
       { label: "Inventory", prefix: "inventory." },
+      { label: "Shop counter (POS)", prefix: "pos." },
       { label: "Purchases & suppliers", prefix: "purchase." },
       { label: "GST returns", prefix: "gst." },
       { label: "E-invoices & e-way bills", prefix: "taxdoc." },
@@ -2046,6 +2050,7 @@ var require_permissions = __commonJS({
       "svc.training": "Staff training",
       "svc.community": "Customer community",
       "svc.affiliates": "Affiliate program",
+      "svc.pos": "Shop counter (POS), barcodes and labels",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
       "svc.einvoice": "E-invoices & e-way bills",
@@ -2123,6 +2128,9 @@ var require_permissions = __commonJS({
       "finance.invoice.issue": "svc.invoices",
       "finance.settings": "svc.invoices",
       "finance.expense.manage": "svc.expenses",
+      "pos.sell": "svc.pos",
+      "pos.return": "svc.pos",
+      "pos.manage": "svc.pos",
       "purchase.view": "svc.purchases",
       "purchase.manage": "svc.purchases",
       "purchase.pay": "svc.purchases",
@@ -2209,6 +2217,9 @@ var require_permissions = __commonJS({
           { key: "finance.settings", scope: "WORKSPACE" },
           { key: "finance.expense.manage", scope: "WORKSPACE" },
           { key: "finance.pnl.view", scope: "WORKSPACE" },
+          { key: "pos.sell", scope: "WORKSPACE" },
+          { key: "pos.return", scope: "WORKSPACE" },
+          { key: "pos.manage", scope: "WORKSPACE" },
           { key: "purchase.view", scope: "WORKSPACE" },
           { key: "purchase.manage", scope: "WORKSPACE" },
           { key: "purchase.pay", scope: "WORKSPACE" },
@@ -2372,7 +2383,12 @@ var require_permissions = __commonJS({
       {
         name: "Accounts",
         hint: "Invoices, collections, purchases, GST returns, expenses, profit & loss and accounting sync. No leads or calls.",
-        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"])
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "pos.sell", "pos.return", "pos.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"])
+      },
+      {
+        name: "Cashier",
+        hint: "The shop counter only: open a shift, make bills and take money. No returns, leads or accounts.",
+        grants: grants("WORKSPACE", ["pos.sell"])
       },
       {
         name: "Operations",
@@ -7088,7 +7104,7 @@ var require_orders = __commonJS({
     exports2.safeTrackingUrl = safeTrackingUrl;
     exports2.ORDER_STATUSES = ["draft", "confirmed", "partially_dispatched", "dispatched", "delivered", "cancelled"];
     exports2.DISPATCH_STATUSES = ["shipped", "delivered", "returned"];
-    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "return", "sent_back"];
+    exports2.STOCK_MOVE_KINDS = ["receive", "adjust", "transfer_in", "transfer_out", "reserve", "release", "dispatch", "sale", "return", "sent_back"];
     exports2.ORDER_STATUS_LABELS = {
       draft: "Draft",
       confirmed: "Confirmed",
@@ -8903,8 +8919,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
-        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory with batches, serial numbers and expiry dates"
+        services: [svc("svc.invoices"), svc("svc.pos", "svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
+        description: "Invoices, shop counter (POS) with barcodes, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory with batches, serial numbers and expiry dates"
       },
       {
         key: "hr",
@@ -9389,6 +9405,7 @@ var require_nav = __commonJS({
       { id: "finance", title: "Accounts & Finance", icon: "finance", feature: "module.finance", items: [
         ...section("Billing & payments", [
           { href: "/app/invoices", label: "Invoices", icon: "receipt", perm: "finance.invoice.view" },
+          { href: "/app/pos", label: "Shop counter (POS)", icon: "receipt", perm: "pos.sell", feature: "svc.pos" },
           { href: "/app/tax-docs", label: "E-invoices & e-way bills", icon: "receipt", perm: "taxdoc.manage", feature: "svc.einvoice" },
           { href: "/app/checkout", label: "Checkout & coupons", icon: "tag", perm: "finance.invoice.view", feature: "svc.checkout" },
           { href: "/app/collections", label: "Collections", icon: "finance", perm: "finance.invoice.view" }
@@ -9402,7 +9419,7 @@ var require_nav = __commonJS({
           { href: "/app/purchases", label: "Purchases & suppliers", icon: "tag", perm: "purchase.view", feature: "svc.purchases" },
           { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
           { href: "/app/accounting", label: "Accounting sync", icon: "refresh", perm: "finance.accounting" },
-          { href: "/app/gst-returns", label: "GST returns", icon: "clipboard", perm: "gst.view", feature: "svc.gst" }
+          { href: "/app/gst-returns", label: "GST returns", icon: "checklist", perm: "gst.view", feature: "svc.gst" }
         ]),
         ...section("Stock", [
           { href: "/app/inventory", label: "Inventory", icon: "integrations", perm: "inventory.view", feature: "module.inventory" }
@@ -9555,6 +9572,7 @@ var require_nav = __commonJS({
       "/app/my-incentives",
       "/app/ivr",
       "/app/campaigns",
+      "/app/pos",
       "/app/inventory",
       "/app/projects",
       "/app/timesheet",
@@ -10688,7 +10706,7 @@ var require_business_packs = __commonJS({
         ],
         email: { name: "visit_details", subject: ["Your visit", "\u0906\u092A\u0915\u0940 visit"], body: ["Hello {{1}},\n\nThank you for choosing us. Please bring your old reports and the list of medicines you take now.\n\nReply to this email to change the time.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0939\u092E\u0947\u0902 \u091A\u0941\u0928\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0915\u0943\u092A\u092F\u093E \u092A\u0941\u0930\u093E\u0928\u0940 reports \u0914\u0930 \u0905\u092D\u0940 \u091A\u0932 \u0930\u0939\u0940 \u0926\u0935\u093E\u0907\u092F\u094B\u0902 \u0915\u0940 \u0938\u0942\u091A\u0940 \u0938\u093E\u0925 \u0932\u093E\u090F\u0901\u0964\n\n\u0938\u092E\u092F \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
         process: { name: "Treatment", steps: [{ name: "Explain the plan and take consent", days: 0 }, { name: "Take the payment", days: 1 }, { name: "Book the next visits", days: 1 }, { name: "Call after three days", days: 3, how: "Ask how the patient is feeling. Tell the doctor if anything is wrong." }, { name: "Ask for a review", days: 10 }] },
-        pages: ["/app/booking", "/app/inventory", "/app/gallery", "/app/access"]
+        pages: ["/app/booking", "/app/pos", "/app/inventory", "/app/gallery", "/app/access"]
       },
       {
         key: "retail",
@@ -10711,7 +10729,7 @@ var require_business_packs = __commonJS({
         ],
         email: { name: "order_received", subject: ["We have your order", "\u0906\u092A\u0915\u093E order \u092E\u093F\u0932 \u0917\u092F\u093E"], body: ["Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.", "\u0928\u092E\u0938\u094D\u0924\u0947 {{1}},\n\n\u0906\u092A\u0915\u0947 order \u0915\u0947 \u0932\u093F\u090F \u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0939\u092E \u0907\u0938\u0947 \u0924\u0948\u092F\u093E\u0930 \u0915\u0930 \u0930\u0939\u0947 \u0939\u0948\u0902 \u0914\u0930 \u092D\u0947\u091C\u0924\u0947 \u0939\u0940 \u092C\u0924\u093E \u0926\u0947\u0902\u0917\u0947\u0964\n\n\u0915\u0941\u091B \u092C\u0926\u0932\u0928\u093E \u0939\u094B \u0924\u094B \u0907\u0938 email \u0915\u093E \u091C\u0935\u093E\u092C \u0926\u0947\u0902\u0964"] },
         process: { name: "Order delivery", steps: [{ name: "Check stock and pack", days: 1 }, { name: "Make the bill", days: 1 }, { name: "Take the full payment", days: 1 }, { name: "Hand over or send", days: 2 }, { name: "Ask if everything is fine", days: 5 }] },
-        pages: ["/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
+        pages: ["/app/pos", "/app/orders", "/app/shipments", "/app/inventory", "/app/gallery", "/app/partners", "/app/field"]
       },
       {
         key: "design_services",
@@ -11338,6 +11356,7 @@ var require_site_features = __commonJS({
         features: [
           { id: "quotes-invoices", title: "Quotes, invoices and GST", text: "Products and price lists, quotes, GST invoices, Razorpay payment links with receipts, and payment reminders for what is due.", points: ["GST invoices with receipts", "Razorpay payment links", "Collections and reminders", "Tally and Zoho Books sync"], pages: ["/app/products", "/app/invoices", "/app/collections", "/app/accounting", "/app/gallery"] },
           { id: "checkout-pages", title: "Checkout pages and coupons", text: "Sell a product from one link. The buyer fills in the details, uses a coupon, pays through Razorpay and gets the GST bill and receipt.", points: ["Coupons with dates and limits", "Payment in 2 to 12 parts, with reminders", "A second offer on the same page", "See who left without paying"], pages: ["/app/checkout"], added: "2026-12-24" },
+          { id: "shop-counter", title: "Shop counter (POS) with barcodes", text: "Scan, take the money and print the GST bill on a thermal printer. When the internet goes, the counter carries on and sends the bills later.", points: ["Works without internet", "Cash, UPI QR and card in one bill", "Barcode labels from any printer", "Drawer count at the end of the shift"], pages: ["/app/pos"], added: "2026-12-29" },
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
@@ -12790,6 +12809,171 @@ var require_community = __commonJS({
   }
 });
 
+// packages/shared/dist/barcodes.js
+var require_barcodes = __commonJS({
+  "packages/shared/dist/barcodes.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.barcodeBars = exports2.shopBarcodeNumber = exports2.isEan13 = void 0;
+    exports2.eanCheck = eanCheck;
+    exports2.cleanBarcode = cleanBarcode;
+    exports2.shopBarcode = shopBarcode;
+    exports2.barRuns = barRuns;
+    function eanCheck(digits) {
+      const sum = [...digits].reverse().reduce((n, d, i) => n + Number(d) * (i % 2 ? 1 : 3), 0);
+      return String((10 - sum % 10) % 10);
+    }
+    var isEan13 = (code) => /^\d{13}$/.test(code) && eanCheck(code.slice(0, 12)) === code[12];
+    exports2.isEan13 = isEan13;
+    function cleanBarcode(raw) {
+      const c = raw.trim();
+      return /^[\x21-\x7e]{3,40}$/.test(c) ? c : null;
+    }
+    function shopBarcode(n) {
+      const body = `20${String(n).padStart(10, "0")}`;
+      return body + eanCheck(body);
+    }
+    var shopBarcodeNumber = (code) => code.startsWith("20") && (0, exports2.isEan13)(code) ? Number(code.slice(2, 12)) : null;
+    exports2.shopBarcodeNumber = shopBarcodeNumber;
+    var L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+    var flip = (s) => s.replace(/[01]/g, (b) => b === "1" ? "0" : "1");
+    var back = (s) => [...s].reverse().join("");
+    var PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
+    function ean13(code) {
+      const d = [...code].map(Number), left = d.slice(1, 7).map((x, i) => PARITY[d[0]][i] === "L" ? L[x] : back(flip(L[x]))).join("");
+      return `101${left}01010${d.slice(7).map((x) => flip(L[x])).join("")}101`;
+    }
+    var C128 = "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112".split(" ");
+    function code128(text) {
+      const digits = /^\d+$/.test(text) && text.length % 2 === 0;
+      const signs = digits ? [105, ...text.match(/../g).map(Number)] : [104, ...[...text].map((c) => c.charCodeAt(0) - 32)];
+      const sum = signs.reduce((n, v, i) => n + v * Math.max(1, i), 0) % 103;
+      return [...signs, sum, 106].map((v) => [...C128[v]].map((w, i) => (i % 2 ? "0" : "1").repeat(Number(w))).join("")).join("");
+    }
+    var barcodeBars = (code) => (0, exports2.isEan13)(code) ? ean13(code) : code128(code);
+    exports2.barcodeBars = barcodeBars;
+    function barRuns(bars) {
+      return [...bars.matchAll(/1+/g)].map((m) => [m.index, m[0].length]);
+    }
+  }
+});
+
+// packages/shared/dist/pos.js
+var require_pos = __commonJS({
+  "packages/shared/dist/pos.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isVpa = exports2.drawerPaise = exports2.counterNumber = exports2.offPct = exports2.POS_LIMITS = exports2.POS_FLAGS = exports2.POS_PAPERS = exports2.POS_MODES = void 0;
+    exports2.shelfPrice = shelfPrice;
+    exports2.shareOff = shareOff;
+    exports2.posBill = posBill;
+    exports2.gstByRate = gstByRate;
+    exports2.takeOffline = takeOffline;
+    exports2.settle = settle;
+    exports2.returnValue = returnValue;
+    exports2.upiAddress = upiAddress;
+    exports2.findProducts = findProducts;
+    var gst_1 = require_gst();
+    var pricing_1 = require_pricing();
+    exports2.POS_MODES = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank transfer" };
+    exports2.POS_PAPERS = { "58": "58 mm roll", "80": "80 mm roll", a4: "A4 sheet" };
+    exports2.POS_FLAGS = {
+      stock: "Sold more than was in stock",
+      price: "Sold at another price",
+      discount: "More discount than allowed",
+      number: "Bill number was already used",
+      late: "Arrived after the shift was closed",
+      clock: "The clock of the device was wrong"
+    };
+    exports2.POS_LIMITS = { lines: 100, qty: 1e4, products: 5e3, offlineDays: 7 };
+    function shelfPrice(p, o, qty = 1) {
+      const tier = (0, pricing_1.tierPrice)(p.mrpPaise, p.tiers, qty).pricePaise, own = Math.min(p.offerPaise ?? p.mrpPaise, tier);
+      return o.withGst || !o.registered ? own : Math.round(own * (1e4 + p.gstBp) / 1e4);
+    }
+    function shareOff(lines, billOffPaise) {
+      const worth = lines.map((l) => Math.max(0, l.qty * l.unitPaise - l.offPaise)), all = worth.reduce((a, b) => a + b, 0);
+      const off = Math.min(Math.max(0, billOffPaise), all);
+      if (!off)
+        return lines.map(() => 0);
+      const parts = worth.map((w) => Math.floor(w * off / all));
+      let left = off - parts.reduce((a, b) => a + b, 0);
+      for (const i of worth.map((_, k) => k).sort((a, b) => worth[b] - worth[a])) {
+        const more = Math.min(left, worth[i] - parts[i]);
+        parts[i] += more;
+        left -= more;
+      }
+      return parts;
+    }
+    function posBill(lines, billOffPaise, registered) {
+      const share = shareOff(lines, billOffPaise);
+      const net = (paise, gstBp) => registered ? paise * 1e4 / (1e4 + gstBp) : paise;
+      const items = lines.map((l, i) => {
+        const taxable = Math.round(net(Math.max(0, l.qty * l.unitPaise - l.offPaise - share[i]), l.gstBp)), unitPaise = Math.max(Math.round(net(l.unitPaise, l.gstBp)), Math.ceil(taxable / l.qty));
+        return { qty: l.qty, unitPaise, discountPaise: l.qty * unitPaise - taxable, gstBp: l.gstBp };
+      });
+      const calc = (0, gst_1.computeInvoice)(items, { intraState: true, registered });
+      const shelfPaise = lines.reduce((n, l) => n + l.qty * l.unitPaise, 0), offPaise = lines.reduce((n, l, i) => n + Math.min(l.offPaise, l.qty * l.unitPaise) + share[i], 0);
+      return { items, share, shelfPaise, offPaise, ...calc };
+    }
+    var offPct = (shelfPaise, offPaise) => shelfPaise ? Math.round(offPaise / shelfPaise * 1e4) / 100 : 0;
+    exports2.offPct = offPct;
+    function gstByRate(items, lines) {
+      const by = /* @__PURE__ */ new Map();
+      items.forEach((it, i) => {
+        const r = by.get(it.gstBp) ?? { gstBp: it.gstBp, taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0 }, l = lines[i];
+        r.taxablePaise += l.taxablePaise;
+        r.cgstPaise += l.cgstPaise;
+        r.sgstPaise += l.sgstPaise;
+        r.igstPaise += l.igstPaise;
+        by.set(it.gstBp, r);
+      });
+      return [...by.values()].sort((a, b) => a.gstBp - b.gstBp);
+    }
+    var counterNumber = (code, fy, n) => `${code}/${fy}/${String(n).padStart(4, "0")}`;
+    exports2.counterNumber = counterNumber;
+    function takeOffline(s, at) {
+      const fy = (0, gst_1.financialYear)(at), n = s.fy === fy ? s.next : 1;
+      return { fy, n, after: { fy, next: n + 1 } };
+    }
+    var drawerPaise = (s) => s.openingPaise + s.cashPaise + s.inPaise - s.cashBackPaise - s.outPaise;
+    exports2.drawerPaise = drawerPaise;
+    function settle(totalPaise, given) {
+      const other = given.filter((g) => g.mode !== "cash" && g.amountPaise > 0), cash = given.filter((g) => g.mode === "cash").reduce((n, g) => n + g.amountPaise, 0);
+      const noncash = other.reduce((n, g) => n + g.amountPaise, 0);
+      if (noncash > totalPaise)
+        return null;
+      const cashPaid = Math.min(cash, totalPaise - noncash);
+      return { paid: [...other, ...cashPaid ? [{ mode: "cash", amountPaise: cashPaid }] : []], changePaise: cash - cashPaid, duePaise: totalPaise - noncash - cashPaid };
+    }
+    function returnValue(line, qty) {
+      const left = line.qty - line.returnedQty, open = line.taxablePaise - line.creditedPaise;
+      return qty >= left ? Math.max(0, open) : Math.min(open, Math.round(line.taxablePaise * qty / line.qty));
+    }
+    function upiAddress(o) {
+      const q = [["pa", o.vpa], ["pn", o.name.slice(0, 50)], ["am", (o.amountPaise / 100).toFixed(2)], ["cu", "INR"], ["tn", o.note.slice(0, 50)]];
+      return `upi://pay?${q.map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%40/g, "@")}`).join("&")}`;
+    }
+    var isVpa = (v) => /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z][a-zA-Z0-9]{1,63}$/.test(v);
+    exports2.isVpa = isVpa;
+    function findProducts(list, text, most = 40) {
+      const q = text.trim().toLowerCase();
+      if (!q)
+        return { exact: null, rows: list.slice(0, most) };
+      const exact = list.find((p) => p.barcode?.toLowerCase() === q) ?? list.find((p) => p.code?.toLowerCase() === q) ?? null;
+      const words = q.split(/\s+/), rows = [];
+      for (const p of list) {
+        const hay = `${p.name} ${p.code ?? ""} ${p.barcode ?? ""} ${p.category ?? ""}`.toLowerCase();
+        if (words.every((w) => hay.includes(w))) {
+          rows.push(p);
+          if (rows.length >= most)
+            break;
+        }
+      }
+      return { exact, rows };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12911,6 +13095,8 @@ var require_dist = __commonJS({
     __exportStar(require_files(), exports2);
     __exportStar(require_training(), exports2);
     __exportStar(require_community(), exports2);
+    __exportStar(require_barcodes(), exports2);
+    __exportStar(require_pos(), exports2);
   }
 });
 

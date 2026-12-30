@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/counter/layout,_N_T_/counter/page,_N_T_/counter"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/0c5a13cfe9ab4b589ad4e641dc249d6beea034de40dba8ef1c62ee5793113586/$/counter",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/counter/page"
+    },
+    "isFallback": false
+  }
+}

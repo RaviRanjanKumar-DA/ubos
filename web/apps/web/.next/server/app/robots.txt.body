@@ -1,6 +1,7 @@
 User-Agent: *
 Allow: /
 Disallow: /app/
+Disallow: /counter
 Disallow: /console
 Disallow: /print/
 Disallow: /api/
