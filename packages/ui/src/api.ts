@@ -112,11 +112,11 @@ export function api<T = any>(path: string, opts: Opts = {}) {
 }
 
 /** Sends a file as the raw request body. */
-export function apiUpload<T = any>(path: string, file: Blob) {
+export function apiUpload<T = any>(path: string, file: Blob, workspace?: string) {
   const s = session.get();
   const headers: Record<string, string> = { 'Content-Type': file.type || 'application/octet-stream', 'X-UBOS-CSRF': '1' };
   if (s?.tenant) headers['X-Tenant'] = s.tenant;
-  if (s?.workspaceId) headers['X-Workspace'] = s.workspaceId;
+  if (workspace ?? s?.workspaceId) headers['X-Workspace'] = (workspace ?? s?.workspaceId)!;
   return request<T>(path, { method: 'POST', headers, body: file }, '/api/v1/auth/refresh');
 }
 

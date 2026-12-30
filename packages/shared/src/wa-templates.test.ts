@@ -33,7 +33,7 @@ describe('WhatsApp templates', () => {
     expect(waText(t, value)).toBe('*Class of Maths*\nHello Asha, your class is at 5 pm today.\n\nReply STOP to stop');
     expect(waValue('a\n\nb')).toBe('a b');
     expect(waValue('')).toBe('-');
-    expect(waCannotSend({ status: 'paused', body: 'x', variables: [], extras: {} })).toContain('paused');
+    expect(waCannotSend({ status: 'paused', body: 'x', variables: [], extras: {} })).toContain('Paused');
     expect(waCannotSend({ status: 'approved', body: 'x', variables: [], extras: { header: { format: 'IMAGE' } } })).toContain('photo');
   });
 });

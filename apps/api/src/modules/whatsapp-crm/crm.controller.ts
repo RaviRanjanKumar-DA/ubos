@@ -148,7 +148,7 @@ export class WhatsAppCrmController {
         tx.conversation.count({ where: { ...mine, status: 'open', quiet: false } }),
         tx.conversation.count({ where: { ...mine, createdAt: { gte: since }, lastInboundAt: { not: null } } }),
         tx.conversation.findMany({ where: { ...mine, createdAt: { gte: since }, adInfo: { path: ['kind'], equals: 'ad' } }, select: { adInfo: true, leadId: true }, take: 5000 }),
-        tx.whatsAppLink.findMany({ where: { workspaceId: { in: this.lines() }, chats: { gt: 0 } }, orderBy: { chats: 'desc' }, take: 10, select: { name: true, chats: true } }),
+        tx.whatsAppLink.findMany({ where: { workspaceId: { in: this.lines() }, chats: { gt: 0 } }, orderBy: { chats: 'desc' }, take: 10, select: { id: true, name: true, chats: true } }),
         tx.messageOptOut.count({ where: { channel: { in: ['whatsapp', 'whatsapp_marketing'] }, createdAt: { gte: since } } }),
       ]);
       const replies = await tx.$queryRaw<{ userId: string; n: number }[]>`SELECT m."userId", count(*)::int AS n ${from} AND m."direction" = 'out' AND m."userId" IS NOT NULL AND m."broadcastId" IS NULL GROUP BY 1`;
@@ -156,15 +156,15 @@ export class WhatsAppCrmController {
       const times = new Map<string, number[]>();
       for (const a of answers) if (a.userId) times.set(a.userId, [...(times.get(a.userId) ?? []), a.answerSec]);
       const st = (s: string) => statuses.find((x) => x.status === s)?.n ?? 0;
-      const byAd = new Map<string, { name: string; chats: number; leads: number }>();
-      for (const a of ads) { const i = a.adInfo as { headline?: string | null; id?: string | null }; const k = i.id ?? i.headline ?? '-'; const x = byAd.get(k) ?? { name: i.headline ?? i.id ?? 'Advertisement', chats: 0, leads: 0 }; x.chats++; if (a.leadId) x.leads++; byAd.set(k, x); }
+      const byAd = new Map<string, { id: string; name: string; chats: number; leads: number }>();
+      for (const a of ads) { const i = a.adInfo as { headline?: string | null; id?: string | null }; const k = i.id ?? i.headline ?? '-'; const x = byAd.get(k) ?? { id: k, name: i.headline ?? i.id ?? 'Advertisement', chats: 0, leads: 0 }; x.chats++; if (a.leadId) x.leads++; byAd.set(k, x); }
       const billed = new Map<string, { billable: number; free: number }>();
       for (const p of prices) { const x = billed.get(p.category) ?? { billable: 0, free: 0 }; if (p.billable === false) x.free += p.n; else x.billable += p.n; billed.set(p.category, x); }
       return {
         days, waiting, open, newChats: fresh, optOuts, daily,
         sent: st('sent') + st('delivered') + st('read'), delivered: st('delivered') + st('read'), read: st('read'), failed: st('failed'), received: daily.filter((d) => d.direction === 'in').reduce((n, d) => n + d.n, 0),
         answer: middle(answers.map((a) => a.answerSec)),
-        people: replies.map((r) => ({ name: names.get(r.userId) ?? 'Somebody who left', replies: r.n, answer: middle(times.get(r.userId) ?? []) })).sort((a, b) => b.replies - a.replies).slice(0, 50),
+        people: replies.map((r) => ({ id: r.userId, name: names.get(r.userId) ?? 'Somebody who left', replies: r.n, answer: middle(times.get(r.userId) ?? []) })).sort((a, b) => b.replies - a.replies).slice(0, 50),
         prices: [...billed].map(([category, x]) => ({ category, ...x, rupees: waCost(category, x.billable) })), freeService: WA_FREE_SERVICE,
         ads: [...byAd.values()].sort((a, b) => b.chats - a.chats).slice(0, 10), links,
       };

@@ -169,7 +169,7 @@ export function waNeeds(t: Pick<WaTemplate, 'variables' | 'extras'>): string[] {
 
 /** Why a template cannot be sent now, or null. */
 export function waCannotSend(t: { status: string; body: string; variables: string[]; extras: WaExtras; headerKey?: string | null }): string | null {
-  if (t.status !== 'approved') return `WhatsApp does not allow this template now: ${(WA_STATUS[t.status as WaTemplateStatus] ?? t.status).toLowerCase()}`;
+  if (t.status !== 'approved') return `WhatsApp does not allow this template now: ${WA_STATUS[t.status as WaTemplateStatus] ?? t.status}`;
   if (t.extras.cannot?.length) return `UBOS cannot send this template: it has ${t.extras.cannot.join(' and ')}`;
   if (waBlanks(t.body) !== t.variables.length) return 'Say what fills each blank of this template first';
   const h = t.extras.header;

@@ -409,6 +409,8 @@ export class WhatsAppService {
       if (lead.customer.whatsappOptOut) throw new BadRequestException({ code: 'OPTED_OUT', message: `${lead.customer.name} opted out of WhatsApp messages` });
       const [owner, org] = await Promise.all([lead.ownerId ? tx.user.findUnique({ where: { id: lead.ownerId }, select: { name: true } }) : null, tx.tenant.findUnique({ where: { id: tenantId }, select: { name: true } })]);
       const waId = toWaId(lead.customer.mobile);
+      // The stop may be older than this customer record, for example after an erasure.
+      if (await tx.messageOptOut.count({ where: { channel: 'whatsapp', address: waId } })) throw new BadRequestException({ code: 'OPTED_OUT', message: `${lead.customer.name} opted out of WhatsApp messages` });
       let conv = await tx.conversation.findUnique({ where: { tenantId_channel_waId: { tenantId, channel: 'whatsapp', waId } } });
       if (!conv) conv = await tx.conversation.create({ data: { tenantId, waId, leadId: lead.id, customerId: lead.customerId, workspaceId: lead.workspaceId, assigneeId: lead.ownerId } });
       else if (!conv.leadId) conv = await tx.conversation.update({ where: { id: conv.id }, data: { leadId: lead.id, customerId: lead.customerId, workspaceId: lead.workspaceId } });

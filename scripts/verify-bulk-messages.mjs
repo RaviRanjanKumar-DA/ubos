@@ -152,5 +152,12 @@ try {
   check('without the licence nothing opens and nothing is sent', closed.status === 403 && still === 'scheduled', [closed.status, still]);
   const logs = await db.auditLog.findMany({ where: { tenantId: tid, entity: 'bulk_message' }, select: { action: true } });
   check('starting, stopping and downloading are in the audit log', ['started', 'paused', 'cancelled', 'retried', 'exported'].every((a) => logs.some((l) => l.action === `bulk_message.${a}`)), logs.length);
+  // ── A remembered stop ends when the person agrees again ──
+  const templated = () => call(`/api/v1/leads/${ids[1]}/whatsapp/template`, { ...M, method: 'POST', body: { templateId: remind.id } });
+  await db.customer.update({ where: { id: people[1].customerId }, data: { whatsappOptOut: false } });
+  const refused = await templated();
+  const agreed = await call(`/api/v1/privacy/customers/${people[1].customerId}/consents`, { token: admin, workspace: VASTU, method: 'POST', body: { channel: 'whatsapp', granted: true } });
+  const fine = await templated();
+  check('a stop counts by number too, until the person agrees again', refused.body.code === 'OPTED_OUT' && agreed.status === 201 && fine.status === 201, [refused.status, refused.body, agreed.status, fine.status, fine.body]);
 } finally { meta.close(); await db.$disconnect(); }
 finish('bulk message');

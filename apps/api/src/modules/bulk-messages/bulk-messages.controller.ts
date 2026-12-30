@@ -154,12 +154,14 @@ export class BulkMessagesController {
       this.need(b.channel);
       const r = await resolveAudience(tx, b);
       const fa = await fieldAccess(tx);
+      // Words this person may not see stay hidden here too.
+      const shown = (v: Record<string, string>) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'mobile' ? contact(fa, 'mobile', x) ?? '…' : k.startsWith('cf:') && ['hidden', 'masked'].includes(fa.of(k)) ? '…' : x]));
       const t = b.templateId ? await tx.messageTemplate.findUnique({ where: { id: b.templateId } }) : null;
       const india = r.people.filter((p) => p.address.startsWith('+91')).length;
       const setting = b.channel === 'whatsapp' ? await tx.whatsAppSetting.findFirst({ select: { health: true } }) : null;
       return {
         count: r.people.length, found: r.found, left: r.left,
-        sample: r.people.slice(0, 5).map((p) => ({ name: p.name, address: contact(fa, b.channel === 'email' ? 'email' : 'mobile', p.address), values: p.data.v })),
+        sample: r.people.slice(0, 5).map((p) => ({ name: p.name, address: contact(fa, b.channel === 'email' ? 'email' : 'mobile', p.address), values: shown(p.data.v) })),
         cost: b.channel === 'whatsapp' && t ? { category: t.category, rupees: waCost(t.category, india), abroad: r.people.length - india } : null,
         blocked: t && b.channel === 'whatsapp' ? this.blocked(asSent(t, b.fill)) : null,
         tier: waTier((setting?.health as { tier?: string } | null)?.tier) ?? null, needs: needsOf(b, t),
@@ -322,8 +324,11 @@ export class BulkMessagesController {
       const [names, templates] = await this.names(tx, [b]);
       const reasons = await tx.bulkMessageRecipient.groupBy({ by: ['error'], where: { bulkId: id, status: { in: ['failed', 'skipped'] }, error: { not: null } }, _count: true, orderBy: { _count: { error: 'desc' } }, take: 10 });
       const listed = await tx.bulkMessageRecipient.count({ where: { bulkId: id, status: 'listed' } });
+      // The headings of a pasted list, to fill blanks with.
+      const first = listed ? await tx.bulkMessageRecipient.findMany({ where: { bulkId: id, status: 'listed' }, take: 20, select: { data: true } }) : [];
+      const columns = [...new Set(first.flatMap((r) => Object.keys((r.data as { v?: object }).v ?? {})))].filter((k) => k.startsWith('col:')).map((k) => k.slice(4));
       return {
-        ...this.shape(b, (await this.counts(tx, [id])).get(id), names, templates), canEdit: b.status === 'draft' && !!auth().permissions[bulkPerm(b.channel)], canExport: !!auth().permissions['crm.lead.export'], listed,
+        ...this.shape(b, (await this.counts(tx, [id])).get(id), names, templates), canEdit: b.status === 'draft' && !!auth().permissions[bulkPerm(b.channel)], canExport: !!auth().permissions['crm.lead.export'], listed, columns,
         templateId: b.templateId, fill: b.fill, subject: b.subject, body: b.body, who: b.audience, skipDays: b.skipDays, perMinute: b.perMinute, dayOnly: b.dayOnly, left: b.left,
         reasons: reasons.map((r) => ({ text: r.error, count: r._count })),
       };

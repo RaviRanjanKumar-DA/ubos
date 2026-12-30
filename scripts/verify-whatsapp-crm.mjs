@@ -125,5 +125,21 @@ try {
   check('writing first to a new number makes a lead of one’s own', start.status === 201 && (await db.lead.findUnique({ where: { id: start.body.leadId } })).ownerId === ARJUN && [201, 400].includes(other.status), [start.body, other.body]);
   const logs = JSON.stringify(await db.auditLog.findMany({ where: { entity: { in: ['message_template', 'whatsapp_setting'] } }, select: { action: true, oldValue: true, newValue: true } }));
   check('changes are in the audit log, the token never is', logs.includes('message_template.submitted') && logs.includes('whatsapp_setting.changed') && !logs.includes('meta-token-123'), null);
-} finally { meta.close(); await db.$disconnect(); }
+
+  // ── Erasing a person, the owner's count, the licence ──
+  const cust = await db.customer.findFirstOrThrow({ where: { mobile: `+${num(1)}` } }), keys = (await db.message.findMany({ where: { conversationId: cid, mediaKey: { not: null } } })).length;
+  await call(`/api/v1/conversations/${cid}/notes`, { ...M, method: 'POST', body: { body: 'A last note' } });
+  const data = (await call(`/api/v1/privacy/customers/${cust.id}/export`, { token: admin })).body, gone2 = await call(`/api/v1/privacy/customers/${cust.id}/erase`, { token: admin, method: 'POST', body: { confirmCode: cust.code } });
+  const after = await db.conversation.findUniqueOrThrow({ where: { id: cid } }), bodies = await db.message.findMany({ where: { conversationId: cid } });
+  check('“show my data” has the notes; erasing takes files, notes, names and words away', JSON.stringify(data).includes('A last note') && gone2.status < 300 && keys >= 2 && !bodies.some((m) => m.mediaKey || m.mediaName || m.body !== '[erased]') && !(await db.conversationNote.count({ where: { conversationId: cid } })) && after.contactName === null && after.waId.startsWith('erased'), [gone2.body, after]);
+  const owner = (await call('/platform/v1/auth/login', { tenant: null, method: 'POST', body: { email: 'owner@ubos.local', password: process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev' } })).body.accessToken, use = (await call('/platform/v1/usage', { tenant: null, token: owner })).body.rows?.find((r) => r.name === 'My Company Pvt Ltd' || r.tenantId === adLead.tenantId);
+  check('the owner panel counts approved templates and bulk messages', use?.uses.waTemplate >= 1 && typeof use.uses.bulkMessage === 'number', use?.uses);
+  const off = { tenantId_featureKey: { tenantId: adLead.tenantId, featureKey: 'svc.whatsapp_crm' } };
+  await db.tenantEntitlement.upsert({ where: off, create: { tenantId: adLead.tenantId, featureKey: 'svc.whatsapp_crm', enabled: false }, update: { enabled: false } });
+  const shut = [await wa('/templates'), await wa('/settings'), await wa('/report')], n0 = meta.sent.length;
+  await db.whatsAppSetting.updateMany({ data: { welcomeOn: true } });
+  await hook(incoming(num(8), 'Hi there', 'After Licence')); await new Promise((r) => setTimeout(r, 1500));
+  await db.tenantEntitlement.update({ where: off, data: { enabled: true } });
+  check('without the licence the pages are closed and nothing is answered by itself', shut.every((r) => r.status === 403) && meta.sent.length === n0 && !!(await chat('After Licence', A)), [shut.map((r) => r.status), meta.sent.length - n0]);
+} finally { await db.whatsAppSetting.deleteMany(); meta.close(); await db.$disconnect(); }
 finish('WhatsApp CRM');
