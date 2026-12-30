@@ -1,3 +1,4 @@
+import { studied } from '../community/community-core';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ASSESSMENT_LIMITS, byPerson, checkAll, dueOf, forStudent, portalDocType, safeDocName, totalOf, traineeOf, type Answer, type Mark, type Question } from '@ubos/shared';
@@ -36,6 +37,7 @@ async function finish(tx: Tx, id: string, at: Date) {
   const qs = paper(a), marks = checkAll(qs, answersOf(a), a.assessment.negativePct, (q) => a.files.some((f) => f.questionId === q));
   const r = totalOf(qs, marks, a.assessment.passPct);
   const done = await tx.assessmentAttempt.update({ where: { id }, include: FULL, data: { marks: json(marks), status: r.waiting ? 'submitted' : 'checked', submittedAt: at, checkedAt: r.waiting ? null : at, score: r.score, maxScore: r.max, percent: r.percent, passed: r.passed } });
+  if (done.passed) await studied(tx, a.customerId, a.assessment.packageId, 'test', a.assessmentId);
   if (r.waiting) {
     const staff = traineeOf(a.customerId), c = staff ? await tx.user.findUnique({ where: { id: staff }, select: { name: true } }) : await tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true } });
     await notify(tx, [a.assessment.createdById], { type: 'reminder', title: `Answers to check: ${a.assessment.title}`, body: c?.name ?? null, link: `/app/tests/${a.assessmentId}?attempt=${a.id}` });

@@ -162,6 +162,9 @@ export const NAV: NavGroup[] = [
       { href: '/app/tests', label: 'Tests & assignments', icon: 'check', perm: 'events.manage', feature: 'svc.tests' },
       { href: '/app/certificates', label: 'Certificates', icon: 'star', perm: 'events.manage', feature: 'svc.certificates' },
     ]),
+    ...section('Together', [
+      { href: '/app/community', label: 'Community', icon: 'forum', perm: 'community.manage', feature: 'svc.community' },
+    ]),
   ] },
   { id: 'partners', title: 'Partners & dealers', icon: 'share', feature: 'module.partners', items: [
     { href: '/app/partners', label: 'Partners & dealers', icon: 'share', perm: 'partner.view' },

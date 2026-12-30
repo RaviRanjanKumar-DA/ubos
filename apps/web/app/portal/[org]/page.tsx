@@ -13,6 +13,7 @@ import { PortalBatches } from '@/components/portal/PortalBatches';
 import { PortalMemberships } from '@/components/portal/PortalMemberships';
 import { PortalCertificates } from '@/components/portal/PortalCertificates';
 import { PortalCourses, type StudentCourse } from '@/components/portal/PortalCourses';
+import { PortalCommunity, type CommunityRow } from '@/components/portal/PortalCommunity';
 import { PortalTests, type StudentTest } from '@/components/portal/PortalTests';
 import { PortalVideos } from '@/components/portal/PortalVideos';
 
@@ -24,7 +25,7 @@ interface Ticket { id: string; number: number; subject: string; status: string; 
 interface TicketDetail { id: string; number: number; subject: string; description: string | null; status: string; createdAt: string; messages: { id: string; fromCustomer: boolean; body: string; createdAt: string }[] }
 interface Access { id: string; name: string; category: string | null; startsAt: string; expiresAt: string | null; state: string; daysLeft: number | null; licenceKey: string | null }
 interface Doc { id: string; name: string; contentType: string; size: number; createdAt: string }
-type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'courses' | 'videos' | 'earn' | 'documents' | 'tests';
+type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'courses' | 'videos' | 'earn' | 'documents' | 'tests' | 'community';
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -158,6 +159,10 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
   const loadTests = useCallback(() => (brand.show.access ? portalApi<StudentTest[]>(org, '/tests').then(setTests).catch(() => setTests([])) : Promise.resolve()), [org, brand.show.access]);
   useEffect(() => { loadTests().then(() => { if (new URLSearchParams(window.location.search).get('tab') === 'tests') setTab('tests'); }); }, [loadTests]);
   if (tests.length) tabs.unshift(['tests', 'Tests', true]);
+  // Communities (8.31) this customer may enter.
+  const [rooms, setRooms] = useState<CommunityRow[]>([]);
+  useEffect(() => { portalApi<CommunityRow[]>(org, '/community').then((r) => { setRooms(r); if (r.length && new URLSearchParams(window.location.search).get('tab') === 'community') setTab('community'); }).catch(() => undefined); }, [org]);
+  if (rooms.length) tabs.unshift(['community', 'Community', true]);
   const s = me.summary;
   return (
     <>
@@ -178,6 +183,7 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tab === 'access' && <>{!brand.show.invoices && <PortalMemberships org={org} />}<PortalBatches org={org} /><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'courses' && <PortalCourses org={org} courses={courses} reload={loadCourses} />}
         {tab === 'tests' && <PortalTests org={org} tests={tests} reload={loadTests} />}
+        {tab === 'community' && <PortalCommunity org={org} rooms={rooms} />}
         {tab === 'videos' && <PortalVideos org={org} />}
         {tab === 'earn' && aff && <PortalAffiliate org={org} state={aff} reload={loadAff} />}
         {tab === 'documents' && <><PortalContracts org={org} /><Docs org={org} /></>}
