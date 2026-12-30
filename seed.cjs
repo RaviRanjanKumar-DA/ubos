@@ -2042,7 +2042,8 @@ var require_permissions = __commonJS({
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
-      "svc.einvoice": "E-invoices & e-way bills"
+      "svc.einvoice": "E-invoices & e-way bills",
+      "svc.lots": "Batches, serial numbers & expiry dates"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -8876,8 +8877,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory with batches, serial numbers and expiry dates"
       },
       {
         key: "hr",
@@ -11223,6 +11224,7 @@ var require_site_features = __commonJS({
           { id: "affiliates", title: "Affiliate links", text: "Customers and partners share your events, forms and pages with their own link and earn a commission on what is sold through it.", points: ["Join from the customer portal", "Commission waits for your approval", "You choose which pages can be shared"], added: "2026-12-24" },
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
           { id: "orders-stock", title: "Sales orders and stock", text: "Turn a quote into an order, hold the stock, dispatch in parts with tracking, and see what is left at every location.", points: ["Orders cannot oversell your stock", "Dispatch notes with tracking", "Stock per location"], pages: ["/app/orders", "/app/inventory"] },
+          { id: "batches-expiry", title: "Batches, serial numbers and expiry dates", text: "Know which batch lies where and what ends soon. What expires first is sent first, and expired goods are never dispatched.", points: ["Batch or one serial number per piece", "A warning before the expiry date", "Which customer got which number"], added: "2026-12-24" },
           { id: "contracts", title: "Contracts and e-signature", text: "Contract templates filled from the lead, sent for signing by email, signed on any phone, with every step recorded.", points: ["Templates with merge fields", "Several signers", "Signed PDF with audit trail", "Trigger automations when signed"], pages: ["/app/contracts"] },
           { id: "forecast", title: "Forecast and goals", text: "Deal values and expected close dates roll up into a forecast per person and team, with goals, quotas and a leaderboard.", points: ["Forecast by category", "Goals and quotas", "Win chance per deal", "Leaderboard"], pages: ["/app/forecast", "/app/goals"] }
         ]
@@ -11978,6 +11980,58 @@ var require_tax_docs = __commonJS({
   }
 });
 
+// packages/shared/dist/lots.js
+var require_lots = __commonJS({
+  "packages/shared/dist/lots.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.readSerials = exports2.LOT_PROBLEMS = exports2.lotCode = exports2.EXPIRY_WARN_DAYS = exports2.LOT_KINDS = void 0;
+    exports2.freshness = freshness;
+    exports2.pickLots = pickLots;
+    exports2.lotProblem = lotProblem;
+    var business_setup_1 = require_business_setup();
+    exports2.LOT_KINDS = ["none", "batch", "serial"];
+    exports2.EXPIRY_WARN_DAYS = 30;
+    var lotCode = (s) => s.trim().replace(/\s+/g, " ").toUpperCase();
+    exports2.lotCode = lotCode;
+    function freshness(expiresOn, today, warnDays = null) {
+      if (!expiresOn)
+        return "none";
+      if (expiresOn < today)
+        return "expired";
+      return (0, business_setup_1.dayGap)(today, expiresOn) <= (warnDays ?? exports2.EXPIRY_WARN_DAYS) ? "soon" : "fresh";
+    }
+    function pickLots(have, loose, need, o) {
+      const first = new Set(o.first ?? []), rank = (l) => [first.has(l.lotId) ? "0" : "1", l.expiresOn ?? "9999-99-99"].join();
+      const take = [];
+      let left = need;
+      for (const l of [...have].sort((a, b) => rank(a).localeCompare(rank(b)))) {
+        if (!left)
+          break;
+        if (l.qty <= 0 || !o.expiredToo && l.expiresOn && l.expiresOn < o.today)
+          continue;
+        const qty = Math.min(l.qty, left);
+        take.push({ lotId: l.lotId, qty });
+        left -= qty;
+      }
+      const fromLoose = Math.min(Math.max(0, loose), left);
+      return { take, loose: fromLoose, short: left - fromLoose };
+    }
+    function lotProblem(kind, lots, qty) {
+      if (lots.reduce((n, l) => n + l.qty, 0) > qty)
+        return "TOO_MANY";
+      if (new Set(lots.map((l) => (0, exports2.lotCode)(l.code))).size !== lots.length)
+        return "TWICE";
+      if (kind === "serial" && lots.some((l) => l.qty !== 1))
+        return "SERIAL_QTY";
+      return lots.some((l) => l.mfgOn && l.expiresOn && l.expiresOn < l.mfgOn) ? "DATES" : null;
+    }
+    exports2.LOT_PROBLEMS = { TOO_MANY: "More numbers than pieces", TWICE: "A number is there twice", SERIAL_QTY: "A serial number is for one piece", DATES: "It cannot expire before it was made" };
+    var readSerials = (text) => [...new Set(text.split(/[\n\r,;\t]+/).map(exports2.lotCode).filter(Boolean))];
+    exports2.readSerials = readSerials;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12089,6 +12143,7 @@ var require_dist = __commonJS({
     __exportStar(require_purchases(), exports2);
     __exportStar(require_gst_returns(), exports2);
     __exportStar(require_tax_docs(), exports2);
+    __exportStar(require_lots(), exports2);
   }
 });
 

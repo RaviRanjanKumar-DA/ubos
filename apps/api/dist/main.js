@@ -2478,7 +2478,8 @@ var require_permissions = __commonJS({
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
-      "svc.einvoice": "E-invoices & e-way bills"
+      "svc.einvoice": "E-invoices & e-way bills",
+      "svc.lots": "Batches, serial numbers & expiry dates"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -9312,8 +9313,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }],
-        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory"
+        services: [svc("svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
+        description: "Invoices, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory with batches, serial numbers and expiry dates"
       },
       {
         key: "hr",
@@ -11659,6 +11660,7 @@ var require_site_features = __commonJS({
           { id: "affiliates", title: "Affiliate links", text: "Customers and partners share your events, forms and pages with their own link and earn a commission on what is sold through it.", points: ["Join from the customer portal", "Commission waits for your approval", "You choose which pages can be shared"], added: "2026-12-24" },
           { id: "partners", title: "Partner and dealer portal", text: "Partners, dealers and referral partners sign in to their own portal, register leads and follow their commission.", points: ["Commission by percentage or per won lead", "Sign-in by emailed code", "Approved and paid steps"], pages: ["/app/partners"] },
           { id: "orders-stock", title: "Sales orders and stock", text: "Turn a quote into an order, hold the stock, dispatch in parts with tracking, and see what is left at every location.", points: ["Orders cannot oversell your stock", "Dispatch notes with tracking", "Stock per location"], pages: ["/app/orders", "/app/inventory"] },
+          { id: "batches-expiry", title: "Batches, serial numbers and expiry dates", text: "Know which batch lies where and what ends soon. What expires first is sent first, and expired goods are never dispatched.", points: ["Batch or one serial number per piece", "A warning before the expiry date", "Which customer got which number"], added: "2026-12-24" },
           { id: "contracts", title: "Contracts and e-signature", text: "Contract templates filled from the lead, sent for signing by email, signed on any phone, with every step recorded.", points: ["Templates with merge fields", "Several signers", "Signed PDF with audit trail", "Trigger automations when signed"], pages: ["/app/contracts"] },
           { id: "forecast", title: "Forecast and goals", text: "Deal values and expected close dates roll up into a forecast per person and team, with goals, quotas and a leaderboard.", points: ["Forecast by category", "Goals and quotas", "Win chance per deal", "Leaderboard"], pages: ["/app/forecast", "/app/goals"] }
         ]
@@ -12414,6 +12416,58 @@ var require_tax_docs = __commonJS({
   }
 });
 
+// packages/shared/dist/lots.js
+var require_lots = __commonJS({
+  "packages/shared/dist/lots.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.readSerials = exports2.LOT_PROBLEMS = exports2.lotCode = exports2.EXPIRY_WARN_DAYS = exports2.LOT_KINDS = void 0;
+    exports2.freshness = freshness;
+    exports2.pickLots = pickLots;
+    exports2.lotProblem = lotProblem;
+    var business_setup_1 = require_business_setup();
+    exports2.LOT_KINDS = ["none", "batch", "serial"];
+    exports2.EXPIRY_WARN_DAYS = 30;
+    var lotCode = (s) => s.trim().replace(/\s+/g, " ").toUpperCase();
+    exports2.lotCode = lotCode;
+    function freshness(expiresOn, today, warnDays = null) {
+      if (!expiresOn)
+        return "none";
+      if (expiresOn < today)
+        return "expired";
+      return (0, business_setup_1.dayGap)(today, expiresOn) <= (warnDays ?? exports2.EXPIRY_WARN_DAYS) ? "soon" : "fresh";
+    }
+    function pickLots(have, loose, need, o) {
+      const first = new Set(o.first ?? []), rank = (l) => [first.has(l.lotId) ? "0" : "1", l.expiresOn ?? "9999-99-99"].join();
+      const take = [];
+      let left = need;
+      for (const l of [...have].sort((a, b) => rank(a).localeCompare(rank(b)))) {
+        if (!left)
+          break;
+        if (l.qty <= 0 || !o.expiredToo && l.expiresOn && l.expiresOn < o.today)
+          continue;
+        const qty = Math.min(l.qty, left);
+        take.push({ lotId: l.lotId, qty });
+        left -= qty;
+      }
+      const fromLoose = Math.min(Math.max(0, loose), left);
+      return { take, loose: fromLoose, short: left - fromLoose };
+    }
+    function lotProblem(kind, lots, qty) {
+      if (lots.reduce((n, l) => n + l.qty, 0) > qty)
+        return "TOO_MANY";
+      if (new Set(lots.map((l) => (0, exports2.lotCode)(l.code))).size !== lots.length)
+        return "TWICE";
+      if (kind === "serial" && lots.some((l) => l.qty !== 1))
+        return "SERIAL_QTY";
+      return lots.some((l) => l.mfgOn && l.expiresOn && l.expiresOn < l.mfgOn) ? "DATES" : null;
+    }
+    exports2.LOT_PROBLEMS = { TOO_MANY: "More numbers than pieces", TWICE: "A number is there twice", SERIAL_QTY: "A serial number is for one piece", DATES: "It cannot expire before it was made" };
+    var readSerials = (text) => [...new Set(text.split(/[\n\r,;\t]+/).map(exports2.lotCode).filter(Boolean))];
+    exports2.readSerials = readSerials;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12525,6 +12579,7 @@ var require_dist = __commonJS({
     __exportStar(require_purchases(), exports2);
     __exportStar(require_gst_returns(), exports2);
     __exportStar(require_tax_docs(), exports2);
+    __exportStar(require_lots(), exports2);
   }
 });
 
@@ -164517,6 +164572,142 @@ var require_invoice_payments = __commonJS({
   }
 });
 
+// apps/api/dist/modules/orders/lots.js
+var require_lots2 = __commonJS({
+  "apps/api/dist/modules/orders/lots.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.daysLeft = exports2.lockLots = exports2.today = exports2.LotsOut = exports2.LotsIn = exports2.LotCode = exports2.LotDates = void 0;
+    exports2.lotsAt = lotsAt;
+    exports2.addLots = addLots;
+    exports2.moveLots = moveLots;
+    exports2.lotsSent = lotsSent;
+    exports2.lotsOnBill = lotsOnBill;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var exceptions_12 = require_exceptions();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day").refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), "Choose a day");
+    exports2.LotDates = zod_1.z.object({ mfgOn: Day.nullable().default(null), expiresOn: Day.nullable().default(null) });
+    exports2.LotCode = zod_1.z.string().trim().min(1).max(60);
+    exports2.LotsIn = zod_1.z.array(exports2.LotDates.extend({ code: exports2.LotCode, qty: zod_1.z.number().int().min(1).max(1e6) }).strict()).max(1e3).default([]);
+    exports2.LotsOut = zod_1.z.array(zod_1.z.object({ lotId: zod_1.z.string().uuid(), qty: zod_1.z.number().int().min(1).max(1e6) }).strict()).max(1e3).default([]).refine((l) => new Set(l.map((x) => x.lotId)).size === l.length, "A number is there twice");
+    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+    exports2.today = today;
+    var bad = (code, message, details) => {
+      throw new exceptions_12.BadRequestException({ code, message, details });
+    };
+    var lockLots = (tx, packageId) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`LOTS:${packageId}`}))`;
+    exports2.lockLots = lockLots;
+    async function lotsAt(tx, packageId, locationId) {
+      const rows = await tx.stockLotLevel.findMany({ where: { packageId, locationId, qty: { gt: 0 } }, include: { lot: true }, take: 5e3 });
+      return rows.map((r) => ({ lotId: r.lotId, qty: r.qty, code: r.lot.code, expiresOn: r.lot.expiresOn, mfgOn: r.lot.mfgOn }));
+    }
+    async function book(tx, m, lotId, qty) {
+      if (qty > 0)
+        await tx.stockLotLevel.upsert({ where: { tenantId_lotId_locationId: { tenantId: (0, context_1.tenantId)(), lotId, locationId: m.locationId } }, create: { tenantId: (0, context_1.tenantId)(), lotId, packageId: m.packageId, locationId: m.locationId, qty }, update: { qty: { increment: qty } } });
+      else if (!(await tx.stockLotLevel.updateMany({ where: { lotId, locationId: m.locationId, qty: { gte: -qty } }, data: { qty: { decrement: -qty } } })).count)
+        bad("LOT_SHORT", "There are not that many pieces with this number here");
+      await tx.stockLotMove.create({ data: { tenantId: (0, context_1.tenantId)(), lotId, locationId: m.locationId, kind: m.kind, qty, orderId: m.orderId ?? null, dispatchId: m.dispatchId ?? null, sourceId: m.sourceId ?? null, note: m.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
+    }
+    async function notHereAlready(tx, p, lotIds) {
+      const twice = await tx.stockLotLevel.findFirst({ where: { lotId: { in: lotIds }, qty: { gt: 0 } }, include: { lot: { select: { code: true } } } });
+      if (twice)
+        throw new exceptions_12.ConflictException({ code: "SERIAL_IN_STOCK", message: `${twice.lot.code} of ${p.name} is already in stock` });
+    }
+    async function addLots(tx, m, p, qty) {
+      const typed = m.lotsIn ?? [], problem = (0, shared_1.lotProblem)(p.lotKind, typed, qty);
+      if (problem)
+        bad("LOT_PROBLEM", `${p.name}: ${shared_1.LOT_PROBLEMS[problem]}`);
+      const known = new Map((await tx.stockLot.findMany({ where: { packageId: m.packageId, code: { in: typed.map((l) => (0, shared_1.lotCode)(l.code)) } } })).map((l) => [l.code, l]));
+      if (p.lotKind === "serial")
+        await notHereAlready(tx, p, [...known.values()].map((l) => l.id));
+      for (const l of typed) {
+        const code = (0, shared_1.lotCode)(l.code), old = known.get(code), dates = { mfgOn: l.mfgOn ?? null, expiresOn: l.expiresOn ?? null };
+        if (old && (dates.expiresOn && old.expiresOn && dates.expiresOn !== old.expiresOn || dates.mfgOn && old.mfgOn && dates.mfgOn !== old.mfgOn))
+          bad("LOT_DATES_DIFFER", `${code} of ${p.name} is already there with another date. Check the number, or correct its dates first.`);
+        const lot = old ? await tx.stockLot.update({ where: { id: old.id }, data: { mfgOn: old.mfgOn ?? dates.mfgOn, expiresOn: old.expiresOn ?? dates.expiresOn } }) : await tx.stockLot.create({ data: { ...dates, tenantId: (0, context_1.tenantId)(), workspaceId: m.workspaceId, packageId: m.packageId, code } });
+        await book(tx, m, lot.id, l.qty);
+      }
+    }
+    async function moveLots(tx, m, p, change, onHandAfter) {
+      if (change > 0) {
+        let coming = m.lots ?? [];
+        if (m.back && m.dispatchId) {
+          const out = await tx.stockLotMove.groupBy({ by: ["lotId"], where: { dispatchId: m.dispatchId, lot: { packageId: m.packageId } }, _sum: { qty: true } });
+          let left2 = change;
+          coming = out.map((o) => {
+            const qty = Math.min(left2, -(o._sum.qty ?? 0));
+            left2 -= Math.max(0, qty);
+            return { lotId: o.lotId, qty };
+          }).filter((l) => l.qty > 0);
+        }
+        if (coming.reduce((n, l) => n + l.qty, 0) > change)
+          bad("LOT_PROBLEM", `${p.name}: ${shared_1.LOT_PROBLEMS.TOO_MANY}`);
+        if (p.lotKind === "serial" && coming.length) {
+          if (coming.some((l) => l.qty !== 1))
+            bad("LOT_PROBLEM", `${p.name}: ${shared_1.LOT_PROBLEMS.SERIAL_QTY}`);
+          await notHereAlready(tx, p, coming.map((l) => l.lotId));
+        }
+        for (const l of coming)
+          await book(tx, m, l.lotId, l.qty);
+        if (m.lotsIn?.length)
+          await addLots(tx, m, p, change);
+        return coming;
+      }
+      const need = -change, have = await lotsAt(tx, m.packageId, m.locationId), day = (0, exports2.today)();
+      const loose = onHandAfter + need - have.reduce((n, l) => n + l.qty, 0), chosen = m.lots ?? [];
+      if (m.looseOnly)
+        return loose >= need ? [] : bad("LOT_REQUIRED", `Only ${loose} pieces of ${p.name} here have no number. Choose the batch or serial number.`);
+      for (const c of chosen) {
+        const l = have.find((x) => x.lotId === c.lotId);
+        if (!l || l.qty < c.qty)
+          return bad("LOT_SHORT", `${p.name}: there are not that many pieces of ${l?.code ?? "this number"} here`);
+        if (m.kind === "dispatch" && l.expiresOn && l.expiresOn < day)
+          bad("LOT_EXPIRED", `${l.code} of ${p.name} expired on ${l.expiresOn}. It cannot be sent.`);
+      }
+      const rest = need - chosen.reduce((n, l) => n + l.qty, 0);
+      if (rest < 0)
+        bad("LOT_PROBLEM", `${p.name}: ${shared_1.LOT_PROBLEMS.TOO_MANY}`);
+      const left = have.map((l) => ({ ...l, qty: l.qty - (chosen.find((c) => c.lotId === l.lotId)?.qty ?? 0) }));
+      const came = m.sourceId ? (await tx.stockLotMove.findMany({ where: { sourceId: m.sourceId, lot: { packageId: m.packageId } }, distinct: ["lotId"], select: { lotId: true } })).map((x) => x.lotId) : [];
+      let take = [...chosen];
+      if (rest > 0 && p.lotKind === "serial") {
+        const theirs = left.filter((l) => came.includes(l.lotId) && l.qty > 0);
+        if (theirs.length && theirs.length === rest)
+          take = [...take, ...theirs.map((l) => ({ lotId: l.lotId, qty: 1 }))];
+        else if (loose < rest)
+          bad("SERIAL_REQUIRED", `Choose the serial numbers of ${p.name}: ${need} needed`, { packageId: m.packageId });
+      } else if (rest > 0) {
+        const r = (0, shared_1.pickLots)(left, loose, rest, { today: day, expiredToo: m.kind !== "dispatch", first: came });
+        if (r.short)
+          bad("LOT_EXPIRED", `${r.short} of the pieces of ${p.name} left here have expired and cannot be sent`);
+        take = [...take, ...r.take];
+      }
+      const sum = /* @__PURE__ */ new Map();
+      for (const l of take)
+        sum.set(l.lotId, (sum.get(l.lotId) ?? 0) + l.qty);
+      for (const [lotId, qty] of sum)
+        await book(tx, m, lotId, -qty);
+      return [...sum].map(([lotId, qty]) => ({ lotId, qty }));
+    }
+    async function lotsSent(tx, orderId) {
+      const rows = await tx.stockLotMove.findMany({ where: { orderId, kind: "dispatch" }, orderBy: { createdAt: "asc" }, take: 5e3, include: { lot: { select: { packageId: true, code: true, expiresOn: true } } } });
+      return rows.map((r) => ({ dispatchId: r.dispatchId, ...r.lot, qty: -r.qty }));
+    }
+    async function lotsOnBill(tx, invoiceId) {
+      const o = await tx.salesOrder.findFirst({ where: { invoiceId }, select: { id: true, items: { select: { packageId: true, name: true } }, dispatches: { where: { status: { not: "returned" } }, select: { id: true } } } });
+      if (!o?.dispatches.length)
+        return [];
+      const live = new Set(o.dispatches.map((d) => d.id));
+      return (await lotsSent(tx, o.id)).filter((l) => live.has(l.dispatchId)).map(({ dispatchId: _d, packageId, ...l }) => ({ ...l, name: o.items.find((i) => i.packageId === packageId)?.name ?? "" }));
+    }
+    var daysLeft = (expiresOn) => (0, shared_1.dayGap)((0, exports2.today)(), expiresOn);
+    exports2.daysLeft = daysLeft;
+  }
+});
+
 // apps/api/dist/modules/tax-docs/tax-docs-core.js
 var require_tax_docs_core = __commonJS({
   "apps/api/dist/modules/tax-docs/tax-docs-core.js"(exports2) {
@@ -164626,6 +164817,7 @@ var require_invoices_controller = __commonJS({
     var invoice_payments_1 = require_invoice_payments();
     var scope_1 = require_scope();
     var router_12 = require_router2();
+    var lots_1 = require_lots2();
     var tax_docs_core_1 = require_tax_docs_core();
     var VIEW = "finance.invoice.view";
     var WORK = "finance.invoice.manage";
@@ -164918,7 +165110,7 @@ var require_invoices_controller = __commonJS({
             tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { id: true, code: true, mobile: true, email: true, stateCode: true, isWalkIn: true } }),
             tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: "asc" }, include: { items: { orderBy: { position: "asc" } } } })
           ]);
-          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
+          return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), lots: await (0, lots_1.lotsOnBill)(tx, id), customer: c, organization: (0, context_1.ctx)().tenant?.name, states: shared_1.GST_STATES, rates: shared_1.GST_RATES_BP, canEdit: !!(0, context_1.auth)().permissions[WORK], canIssue: !!(0, context_1.auth)().permissions[ISSUE] };
         });
       }
       forLead(id) {
@@ -180738,8 +180930,12 @@ var require_stock = __commonJS({
     var shared_1 = require_dist();
     var context_1 = require_context();
     var notify_1 = require_notify();
+    var lots_1 = require_lots2();
     async function changeStock(tx, c) {
       const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
+      const p = dOn ? await tx.package.findUniqueOrThrow({ where: { id: c.packageId }, select: { name: true, lotKind: true } }) : null, numbered = !!p && p.lotKind !== "none";
+      if (numbered)
+        await (0, lots_1.lockLots)(tx, c.packageId);
       await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
     VALUES (gen_random_uuid()::text, ${(0, context_1.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
     ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
@@ -180749,16 +180945,17 @@ var require_stock = __commonJS({
       AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
     RETURNING "onHand", "reserved"`;
       if (!rows.length) {
-        const p = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
+        const p2 = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
         const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
-        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
+        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p2?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
       }
       const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
       const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
       await tx.stockMove.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
+      const lots = numbered ? await (0, lots_1.moveLots)(tx, c, p, dOn, after.onHand) : [];
       if (dOn - dRes < 0)
         await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
-      return after;
+      return { ...after, lots };
     }
     async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
       const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
@@ -180910,7 +181107,7 @@ var require_purchase_core = __commonJS({
       if (!await tx.stockLocation.findFirst({ where: { id, workspaceId, isArchived: false } }))
         throw new exceptions_12.BadRequestException({ code: "LOCATION_NOT_FOUND", message: "Choose a stock location of this business line" });
     }
-    async function arrive(tx, o, arrived, locationId) {
+    async function arrive(tx, o, arrived, locationId, billId) {
       if (!shared_1.ORDER_OPEN.includes(o.status))
         throw new exceptions_12.BadRequestException({ code: "ORDER_CLOSED", message: "Nothing more can arrive on this order" });
       if (locationId)
@@ -180925,7 +181122,7 @@ var require_purchase_core = __commonJS({
         i.receivedQty += l.qty;
         await tx.purchaseOrderItem.update({ where: { id: i.id }, data: { receivedQty: i.receivedQty } });
         if (locationId && i.packageId && counted.has(i.packageId))
-          await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId, kind: "receive", onHand: l.qty, note: `Purchase order ${o.number}` });
+          await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: i.packageId, locationId, kind: "receive", onHand: l.qty, note: `Purchase order ${o.number}`, lotsIn: l.lots, sourceId: billId ?? o.id });
       }
       await tx.purchaseOrder.update({ where: { id: o.id }, data: { status: (0, shared_1.arrivedStatus)(o.items, o.status) } });
     }
@@ -181211,10 +181408,11 @@ var require_purchase_orders_controller = __commonJS({
     var rate_limit_1 = require_rate_limit();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
+    var lots_1 = require_lots2();
     var purchase_core_1 = require_purchase_core();
     var Order = zod_1.z.object({ supplierId: purchase_core_1.Id, orderedOn: purchase_core_1.Day.optional(), expectedOn: purchase_core_1.Day.nullable().default(null), items: zod_1.z.array(purchase_core_1.Line.refine(purchase_core_1.within, "A discount cannot be more than the amount")).min(1).max(100), note: (0, purchase_core_1.Text)(1e3) }).strict();
     var ListQ = zod_1.z.object({ view: zod_1.z.enum(["open", "all"]).default("open"), q: zod_1.z.string().trim().max(80).default("") });
-    var Arrived = zod_1.z.object({ locationId: purchase_core_1.Id.nullable().default(null), lines: zod_1.z.array(zod_1.z.object({ itemId: purchase_core_1.Id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, "A line is there twice") }).strict();
+    var Arrived = zod_1.z.object({ locationId: purchase_core_1.Id.nullable().default(null), lines: zod_1.z.array(zod_1.z.object({ itemId: purchase_core_1.Id, qty: zod_1.z.number().int().min(1).max(1e5), lots: lots_1.LotsIn }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, "A line is there twice") }).strict();
     async function buyer(tx, workspaceId) {
       const p = await tx.billingProfile.findUnique({ where: { workspaceId } });
       return { stateCode: p?.stateCode ?? null, registered: !!p?.gstin, profile: p };
@@ -181224,6 +181422,11 @@ var require_purchase_orders_controller = __commonJS({
     function gstAllowed(supplier, items, reverseCharge = false) {
       if (!supplier.gstin && !reverseCharge && items.some((i) => i.gstBp))
         throw new exceptions_12.BadRequestException({ code: "NO_GSTIN", message: "This supplier has no GSTIN, so they cannot charge GST. Set GST to 0% or add their GSTIN." });
+    }
+    async function withLots(tx, orders) {
+      const ids = orders.flatMap((o) => o.items.map((i) => i.packageId)).filter((x) => !!x);
+      const kinds = new Map((0, context_1.auth)().features.has("svc.lots") && ids.length ? (await tx.package.findMany({ where: { id: { in: ids }, trackStock: true, lotKind: { not: "none" } }, select: { id: true, lotKind: true } })).map((p) => [p.id, p.lotKind]) : []);
+      return orders.map((o) => ({ ...o, items: o.items.map((i) => ({ ...i, lotKind: kinds.get(i.packageId ?? "") ?? "none" })) }));
     }
     var PurchaseOrdersController = class {
       db;
@@ -181238,7 +181441,7 @@ var require_purchase_orders_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const [own, products, last, locations, levels] = await Promise.all([
             buyer(tx, ws),
-            tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, code: true, gstRate: true, trackStock: true, reorderLevel: true } }),
+            tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, code: true, gstRate: true, trackStock: true, lotKind: true, reorderLevel: true } }),
             tx.$queryRaw`SELECT DISTINCT ON (i."packageId") i."packageId", i."unitPaise" FROM "PurchaseBillItem" i JOIN "PurchaseBill" b ON b.id = i."billId" WHERE b."workspaceId" = ${ws} AND b.status = 'open' AND i."packageId" IS NOT NULL ORDER BY i."packageId", b."billedOn" DESC, b."createdAt" DESC`,
             stock ? tx.stockLocation.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
             stock ? tx.stockLevel.groupBy({ by: ["packageId"], where: { workspaceId: ws }, _sum: { onHand: true, reserved: true } }) : []
@@ -181252,7 +181455,7 @@ var require_purchase_orders_controller = __commonJS({
             canPay: !!(0, context_1.auth)().permissions[purchase_core_1.PAY],
             products: products.map((p) => {
               const s = have.get(p.id) ?? { onHand: 0, reserved: 0 };
-              return { id: p.id, name: p.name, code: p.code, unitPaise: paid.get(p.id) ?? null, gstBp: Math.round(Number(p.gstRate) * 100), counted: stock && p.trackStock, lowQty: stock && p.trackStock && (0, shared_1.isLowStock)(s, p.reorderLevel) ? (0, shared_1.reorderQty)((0, shared_1.availableQty)(s), p.reorderLevel) : 0 };
+              return { id: p.id, name: p.name, code: p.code, unitPaise: paid.get(p.id) ?? null, gstBp: Math.round(Number(p.gstRate) * 100), counted: stock && p.trackStock, lotKind: stock && p.trackStock && (0, context_1.auth)().features.has("svc.lots") ? p.lotKind : "none", lowQty: stock && p.trackStock && (0, shared_1.isLowStock)(s, p.reorderLevel) ? (0, shared_1.reorderQty)((0, shared_1.availableQty)(s), p.reorderLevel) : 0 };
             })
           };
         });
@@ -181309,7 +181512,7 @@ var require_purchase_orders_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const { o, s, from, text } = await this.sheet(tx, id);
           const bills = await tx.purchaseBill.findMany({ where: { orderId: id }, orderBy: { createdAt: "asc" }, select: { id: true, number: true, status: true, billedOn: true, totalPaise: true, duePaise: true } });
-          return { ...o, buyer: from, text, words: (0, shared_1.amountInWords)(o.totalPaise), supplier: { id: s.id, name: s.name, contactName: s.contactName, mobile: s.mobile, email: s.email, gstin: s.gstin, address: s.address, stateCode: s.stateCode }, bills, canManage: !!(0, context_1.auth)().permissions[purchase_core_1.MANAGE], canStock: (0, context_1.auth)().features.has("module.inventory") };
+          return { ...(await withLots(tx, [o]))[0], buyer: from, text, words: (0, shared_1.amountInWords)(o.totalPaise), supplier: { id: s.id, name: s.name, contactName: s.contactName, mobile: s.mobile, email: s.email, gstin: s.gstin, address: s.address, stateCode: s.stateCode }, bills, canManage: !!(0, context_1.auth)().permissions[purchase_core_1.MANAGE], canStock: (0, context_1.auth)().features.has("module.inventory") };
         });
       }
       async markSent(tx, id, how) {
@@ -181365,7 +181568,7 @@ var require_purchase_orders_controller = __commonJS({
       }
       /** For whoever works in the store: what is on its way, without prices. */
       incoming() {
-        return this.db.tenant(async (tx) => (await tx.purchaseOrder.findMany({ where: { workspaceId: { in: (0, purchase_core_1.lines)() }, status: { in: ["sent", "part"] } }, orderBy: [{ expectedOn: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], take: 200, select: { id: true, number: true, expectedOn: true, supplier: { select: { name: true } }, items: { orderBy: { position: "asc" }, select: { id: true, description: true, qty: true, receivedQty: true } } } })).map((o) => ({ ...o, supplier: o.supplier.name })));
+        return this.db.tenant(async (tx) => withLots(tx, (await tx.purchaseOrder.findMany({ where: { workspaceId: { in: (0, purchase_core_1.lines)() }, status: { in: ["sent", "part"] } }, orderBy: [{ expectedOn: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], take: 200, select: { id: true, number: true, expectedOn: true, supplier: { select: { name: true } }, items: { orderBy: { position: "asc" }, select: { id: true, packageId: true, description: true, qty: true, receivedQty: true } } } })).map((o) => ({ ...o, supplier: o.supplier.name }))));
       }
     };
     exports2.PurchaseOrdersController = PurchaseOrdersController;
@@ -182098,6 +182301,7 @@ var require_purchase_bills_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var papers_1 = require_papers();
+    var lots_1 = require_lots2();
     var stock_1 = require_stock();
     var purchase_core_1 = require_purchase_core();
     var purchase_orders_controller_1 = require_purchase_orders_controller();
@@ -182109,7 +182313,7 @@ var require_purchase_bills_controller = __commonJS({
       billedOn: purchase_core_1.Day,
       dueOn: purchase_core_1.Day.nullable().optional(),
       // left out = from the agreed days
-      items: zod_1.z.array(purchase_core_1.Line.extend({ orderItemId: purchase_core_1.Id.nullable().default(null) }).strict().refine(purchase_core_1.within, "A discount cannot be more than the amount")).min(1).max(100),
+      items: zod_1.z.array(purchase_core_1.Line.extend({ orderItemId: purchase_core_1.Id.nullable().default(null), lots: lots_1.LotsIn }).strict().refine(purchase_core_1.within, "A discount cannot be more than the amount")).min(1).max(100),
       reverseCharge: zod_1.z.boolean().default(false),
       gstClaimable: zod_1.z.boolean().default(true),
       totalPaise: zod_1.z.number().int().min(1).max(purchase_core_1.MAX_PAISE).nullable().default(null),
@@ -182119,7 +182323,7 @@ var require_purchase_bills_controller = __commonJS({
       note: (0, purchase_core_1.Text)(1e3),
       pay: suppliers_controller_1.Given.nullable().default(null)
     }).strict();
-    var Back = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300), returnedOn: purchase_core_1.Day.optional(), lines: zod_1.z.array(zod_1.z.object({ itemId: purchase_core_1.Id, qty: zod_1.z.number().int().min(1).max(1e5) }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, "A line is there twice") }).strict();
+    var Back = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(300), returnedOn: purchase_core_1.Day.optional(), lines: zod_1.z.array(zod_1.z.object({ itemId: purchase_core_1.Id, qty: zod_1.z.number().int().min(1).max(1e5), lots: lots_1.LotsOut }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, "A line is there twice") }).strict();
     var ListQ = zod_1.z.object({ view: zod_1.z.enum(["all", "unpaid", "cancelled"]).default("all"), q: zod_1.z.string().trim().max(80).default("") });
     var Range = zod_1.z.object({ from: purchase_core_1.Day, to: purchase_core_1.Day }).refine((r) => r.from <= r.to, "The start date is after the end date");
     var PurchaseBillsController = class {
@@ -182191,15 +182395,15 @@ var require_purchase_bills_controller = __commonJS({
               locationId: input.locationId,
               note: input.note,
               createdById: (0, context_1.auth)().userId,
-              items: { create: input.items.map((i, position) => ({ ...i, ...calc[position], tenantId: (0, context_1.tenantId)(), position, arrivedQty: arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0, stockedQty: !input.locationId || !i.packageId || !counted.has(i.packageId) ? 0 : i.orderItemId ? arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0 : i.qty })) }
+              items: { create: input.items.map(({ lots: _l, ...i }, position) => ({ ...i, ...calc[position], tenantId: (0, context_1.tenantId)(), position, arrivedQty: arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0, stockedQty: !input.locationId || !i.packageId || !counted.has(i.packageId) ? 0 : i.orderItemId ? arriving.find(([id]) => id === i.orderItemId)?.[1] ?? 0 : i.qty })) }
             },
             include: { items: true }
           });
           if (arriving.length)
-            await (0, purchase_core_1.arrive)(tx, order, arriving.map(([itemId, qty]) => ({ itemId, qty })), input.locationId);
+            await (0, purchase_core_1.arrive)(tx, order, arriving.map(([itemId, qty]) => ({ itemId, qty, lots: input.items.find((i) => i.orderItemId === itemId)?.lots })), input.locationId, b.id);
           for (const i of b.items)
             if (i.stockedQty && !i.orderItemId)
-              await (0, stock_1.changeStock)(tx, { workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "receive", onHand: i.stockedQty, note: `Purchase bill ${b.number}, ${s.name}`.slice(0, 200) });
+              await (0, stock_1.changeStock)(tx, { workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "receive", onHand: i.stockedQty, note: `Purchase bill ${b.number}, ${s.name}`.slice(0, 200), sourceId: b.id, lotsIn: input.items[i.position].lots });
           await this.db.audit(tx, { workspaceId, entity: "purchase_bill", entityId: b.id, action: "purchase_bill.entered", newValue: { number: b.number, supplier: s.name, totalPaise: b.totalPaise, gstPaise: b.cgstPaise + b.sgstPaise + b.igstPaise } });
           if (input.pay) {
             if (input.pay.amountPaise + input.pay.tdsPaise > b.totalPaise)
@@ -182224,7 +182428,12 @@ var require_purchase_bills_controller = __commonJS({
             b.locationId ? tx.stockLocation.findUnique({ where: { id: b.locationId }, select: { name: true } }) : null,
             tx.user.findUnique({ where: { id: createdById }, select: { name: true } })
           ]);
-          return { ...b, hasFile: !!fileKey, supplier: { id: s.id, name: s.name, gstin: s.gstin, msme: s.msme }, returns, payments, order, location: location?.name ?? null, by: by?.name ?? null, canManage: !!(0, context_1.auth)().permissions[purchase_core_1.MANAGE], canPay: !!(0, context_1.auth)().permissions[purchase_core_1.PAY] };
+          const kinds = new Map(b.locationId ? (await tx.package.findMany({ where: { id: { in: b.items.filter((i) => i.stockedQty).map((i) => i.packageId) }, lotKind: { not: "none" } }, select: { id: true, lotKind: true } })).map((p) => [p.id, p.lotKind]) : []);
+          const came = new Set(kinds.size ? (await tx.stockLotMove.findMany({ where: { sourceId: id }, distinct: ["lotId"], select: { lotId: true } })).map((m) => m.lotId) : []);
+          const items = [];
+          for (const i of b.items)
+            items.push({ ...i, lotKind: kinds.get(i.packageId ?? "") ?? "none", lots: kinds.has(i.packageId ?? "") ? { loose: 0, lots: (await (0, lots_1.lotsAt)(tx, i.packageId, b.locationId)).filter((l) => came.has(l.lotId)) } : null });
+          return { ...b, items, hasFile: !!fileKey, supplier: { id: s.id, name: s.name, gstin: s.gstin, msme: s.msme }, returns, payments, order, location: location?.name ?? null, by: by?.name ?? null, canManage: !!(0, context_1.auth)().permissions[purchase_core_1.MANAGE], canPay: !!(0, context_1.auth)().permissions[purchase_core_1.PAY] };
         });
       }
       async locked(tx, id) {
@@ -182243,7 +182452,7 @@ var require_purchase_bills_controller = __commonJS({
             throw new exceptions_12.BadRequestException({ code: "HAS_RETURN", message: "Goods of this bill were sent back, so it cannot be cancelled any more" });
           for (const i of b.items)
             if (i.stockedQty)
-              await (0, stock_1.changeStock)(tx, { workspaceId: b.workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "adjust", onHand: -i.stockedQty, note: `Purchase bill ${b.number} cancelled` });
+              await (0, stock_1.changeStock)(tx, { workspaceId: b.workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "adjust", onHand: -i.stockedQty, note: `Purchase bill ${b.number} cancelled`, sourceId: b.id });
           if (b.orderId) {
             for (const i of b.items)
               if (i.orderItemId)
@@ -182276,7 +182485,7 @@ var require_purchase_bills_controller = __commonJS({
             await tx.purchaseBillItem.update({ where: { id: i.id }, data: { returnedQty: { increment: l.qty } } });
             const out = Math.min(l.qty, i.stockedQty - Math.min(i.returnedQty, i.stockedQty));
             if (out > 0)
-              await (0, stock_1.changeStock)(tx, { workspaceId: b.workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "sent_back", onHand: -out, note: `${n.number}: ${input.reason}` });
+              await (0, stock_1.changeStock)(tx, { workspaceId: b.workspaceId, packageId: i.packageId, locationId: b.locationId, kind: "sent_back", onHand: -out, note: `${n.number}: ${input.reason}`, sourceId: b.id, lots: input.lines.find((x) => x.itemId === l.itemId)?.lots });
           }
           await tx.purchaseBill.update({ where: { id }, data: { returnedPaise: { increment: n.totalPaise }, paidPaise: 0 } });
           const advancePaise = await (0, purchase_core_1.settle)(tx, b.workspaceId, b.supplierId);
@@ -189461,11 +189670,12 @@ var require_scheduler_service = __commonJS({
       memberships;
       purchases;
       taxDocs;
+      lots;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -189487,6 +189697,7 @@ var require_scheduler_service = __commonJS({
         this.memberships = memberships;
         this.purchases = purchases;
         this.taxDocs = taxDocs;
+        this.lots = lots;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -189530,6 +189741,7 @@ var require_scheduler_service = __commonJS({
               await (0, survey_sender_1.sendDueSurveys)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.purchases.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.taxDocs.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.lots.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -189827,6 +190039,151 @@ var require_notifications_settings_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/orders/lots.controller.js
+var require_lots_controller = __commonJS({
+  "apps/api/dist/modules/orders/lots.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.LotsRoutes = exports2.LotsController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var lots_1 = require_lots2();
+    var VIEW = "inventory.view";
+    var MANAGE = "inventory.manage";
+    var Id = zod_1.z.string().uuid();
+    var ListQ = zod_1.z.object({ view: zod_1.z.enum(["stock", "soon", "expired", "all"]).default("stock"), q: zod_1.z.string().trim().max(60).default("") }).strict();
+    var AtQ = zod_1.z.object({ packageId: Id, locationId: Id }).strict();
+    var Assign = zod_1.z.object({ packageId: Id, locationId: Id, lots: lots_1.LotsIn }).strict().refine((a) => a.lots.length, "Give at least one number");
+    var Edit = lots_1.LotDates.extend({ code: lots_1.LotCode }).strict().refine((l) => !l.mfgOn || !l.expiresOn || l.expiresOn >= l.mfgOn, "It cannot expire before it was made");
+    var LotsController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      ws() {
+        const w = (0, context_1.auth)().workspaceId;
+        if (!w)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return w;
+      }
+      async lot(tx, id) {
+        const l = Id.safeParse(id).success ? await tx.stockLot.findFirst({ where: { id, workspaceId: this.ws() } }) : null;
+        if (!l)
+          throw new exceptions_12.NotFoundException({ code: "LOT_NOT_FOUND", message: "This number is not in this business line" });
+        return l;
+      }
+      list(q) {
+        const f = (0, errors_12.parse)(ListQ, q), workspaceId = this.ws(), day = (0, lots_1.today)();
+        return this.db.tenant(async (tx) => {
+          const products = await tx.package.findMany({ where: { workspaceId, lotKind: { not: "none" } }, select: { id: true, name: true, unit: true, lotKind: true, expiryWarnDays: true, trackStock: true } });
+          const byId = new Map(products.map((p) => [p.id, p])), locations = new Map((await tx.stockLocation.findMany({ where: { workspaceId }, select: { id: true, name: true } })).map((l) => [l.id, l.name]));
+          const has = { contains: f.q, mode: "insensitive" }, far = new Date(Date.parse(day) + Math.max(shared_1.EXPIRY_WARN_DAYS, ...products.map((p) => p.expiryWarnDays ?? 0)) * 864e5).toISOString().slice(0, 10);
+          const where = {
+            workspaceId,
+            packageId: { in: products.map((p) => p.id) },
+            ...f.view === "all" ? {} : { levels: { some: { qty: { gt: 0 } } } },
+            ...f.view === "soon" ? { expiresOn: { gte: day, lte: far } } : f.view === "expired" ? { expiresOn: { lt: day } } : {},
+            ...f.q ? { OR: [{ code: has }, { packageId: { in: products.filter((p) => p.name.toLowerCase().includes(f.q.toLowerCase())).map((p) => p.id) } }] } : {}
+          };
+          const rows = (await tx.stockLot.findMany({ where, orderBy: [{ expiresOn: { sort: "asc", nulls: "last" } }, { code: "asc" }], take: 501, include: { levels: { where: { qty: { gt: 0 } } } } })).map((l) => {
+            const p = byId.get(l.packageId);
+            return { id: l.id, code: l.code, packageId: p.id, product: p.name, unit: p.unit, lotKind: p.lotKind, mfgOn: l.mfgOn, expiresOn: l.expiresOn, state: (0, shared_1.freshness)(l.expiresOn, day, p.expiryWarnDays), qty: l.levels.reduce((n, x) => n + x.qty, 0), at: l.levels.map((x) => ({ locationId: x.locationId, location: locations.get(x.locationId) ?? "", qty: x.qty })) };
+          }).filter((l) => f.view !== "soon" || l.state === "soon");
+          const [levels, known] = await Promise.all([
+            tx.stockLevel.findMany({ where: { packageId: { in: products.map((p) => p.id) }, onHand: { gt: 0 } }, select: { packageId: true, locationId: true, onHand: true } }),
+            tx.stockLotLevel.groupBy({ by: ["packageId", "locationId"], where: { packageId: { in: products.map((p) => p.id) } }, _sum: { qty: true } })
+          ]);
+          const loose = levels.map((l) => ({ packageId: l.packageId, product: byId.get(l.packageId).name, lotKind: byId.get(l.packageId).lotKind, locationId: l.locationId, location: locations.get(l.locationId) ?? "", qty: l.onHand - (known.find((k) => k.packageId === l.packageId && k.locationId === l.locationId)?._sum.qty ?? 0) })).filter((l) => l.qty > 0);
+          return { today: day, products: products.length, rows: rows.slice(0, 500), more: rows.length > 500, loose, canManage: !!(0, context_1.auth)().permissions[MANAGE] };
+        });
+      }
+      at(q) {
+        const f = (0, errors_12.parse)(AtQ, q), workspaceId = this.ws();
+        return this.db.tenant(async (tx) => {
+          if (!await tx.package.count({ where: { id: f.packageId, workspaceId } }))
+            throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "A product is not in this business line" });
+          const [lots, level] = [await (0, lots_1.lotsAt)(tx, f.packageId, f.locationId), await tx.stockLevel.findFirst({ where: { packageId: f.packageId, locationId: f.locationId } })];
+          return { today: (0, lots_1.today)(), lots: lots.sort((a, b) => (a.expiresOn ?? "9").localeCompare(b.expiresOn ?? "9") || a.code.localeCompare(b.code)), loose: (level?.onHand ?? 0) - lots.reduce((n, l) => n + l.qty, 0) };
+        });
+      }
+      /** One number from the day it came to where it went. Customer and supplier only for whoever may see them. */
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const l = await this.lot(tx, id), a = (0, context_1.auth)(), can = a.permissions;
+          const [p, moves] = await Promise.all([
+            tx.package.findUniqueOrThrow({ where: { id: l.packageId }, select: { name: true, unit: true, lotKind: true, expiryWarnDays: true } }),
+            tx.stockLotMove.findMany({ where: { lotId: id }, orderBy: { createdAt: "desc" }, take: 300 })
+          ]);
+          const ids = (k) => [...new Set(moves.map((m) => m[k]).filter((x) => !!x))];
+          const [orders, bills, places, users] = await Promise.all([
+            can["crm.order.view"] && a.features.has("svc.orders") && ids("orderId").length ? tx.salesOrder.findMany({ where: { id: { in: ids("orderId") }, lead: await (0, scope_1.scopeFilter)(tx, "crm.order.view") }, select: { id: true, number: true, lead: { select: { customer: { select: { name: true } } } } } }) : [],
+            can["purchase.view"] && a.features.has("svc.purchases") && ids("sourceId").length ? tx.purchaseBill.findMany({ where: { id: { in: ids("sourceId") } }, select: { id: true, number: true, supplier: { select: { name: true } } } }) : [],
+            tx.stockLocation.findMany({ where: { id: { in: ids("locationId") } }, select: { id: true, name: true } }),
+            tx.user.findMany({ where: { id: { in: ids("userId") } }, select: { id: true, name: true } })
+          ]);
+          return {
+            id: l.id,
+            code: l.code,
+            product: p.name,
+            unit: p.unit,
+            lotKind: p.lotKind,
+            mfgOn: l.mfgOn,
+            expiresOn: l.expiresOn,
+            state: (0, shared_1.freshness)(l.expiresOn, (0, lots_1.today)(), p.expiryWarnDays),
+            canManage: !!can[MANAGE],
+            moves: moves.map((m) => {
+              const o = orders.find((x) => x.id === m.orderId), b = bills.find((x) => x.id === m.sourceId);
+              return { id: m.id, kind: m.kind, qty: m.qty, at: m.createdAt, location: places.find((x) => x.id === m.locationId)?.name ?? "", by: users.find((x) => x.id === m.userId)?.name ?? "", order: o ? { id: o.id, number: o.number, customer: o.lead.customer.name } : null, bill: b ? { id: b.id, number: b.number, supplier: b.supplier.name } : null, note: m.orderId && !o ? null : m.note };
+            })
+          };
+        });
+      }
+      /** Numbers for pieces that are in stock without one. The stock itself stays as it is. */
+      assign(body) {
+        const input = (0, errors_12.parse)(Assign, body), workspaceId = this.ws();
+        return this.db.tenant(async (tx) => {
+          const p = await tx.package.findFirst({ where: { id: input.packageId, workspaceId }, select: { name: true, lotKind: true } });
+          if (!p || p.lotKind === "none")
+            throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "This product has no batch or serial numbers" });
+          await (0, lots_1.lockLots)(tx, input.packageId);
+          const [level] = await tx.$queryRaw`SELECT "onHand" FROM "StockLevel" WHERE "packageId" = ${input.packageId} AND "locationId" = ${input.locationId} FOR UPDATE`;
+          const loose = Number(level?.onHand ?? 0) - (await (0, lots_1.lotsAt)(tx, input.packageId, input.locationId)).reduce((n, l) => n + l.qty, 0);
+          await (0, lots_1.addLots)(tx, { workspaceId, packageId: input.packageId, locationId: input.locationId, kind: "assign", lotsIn: input.lots }, p, loose);
+          await this.db.audit(tx, { workspaceId, entity: "package", entityId: input.packageId, action: "inventory.lots_assigned", newValue: { numbers: input.lots.slice(0, 50).map((l) => (0, shared_1.lotCode)(l.code)), pieces: input.lots.reduce((n, l) => n + l.qty, 0) } });
+          return { ok: true };
+        });
+      }
+      edit(id, body) {
+        const input = (0, errors_12.parse)(Edit, body), data = { ...input, code: (0, shared_1.lotCode)(input.code) };
+        return this.db.tenant(async (tx) => {
+          const l = await this.lot(tx, id);
+          await tx.stockLot.update({ where: { id }, data });
+          await this.db.audit(tx, { workspaceId: l.workspaceId, entity: "stock_lot", entityId: id, action: "inventory.lot_changed", oldValue: { code: l.code, mfgOn: l.mfgOn, expiresOn: l.expiresOn }, newValue: data });
+          return { ok: true };
+        }).catch((e) => {
+          if (e.code === "P2002")
+            throw new exceptions_12.ConflictException({ code: "DUPLICATE", message: "This product already has that number" });
+          throw e;
+        });
+      }
+    };
+    exports2.LotsController = LotsController;
+    exports2.LotsRoutes = (0, router_12.controller)({ prefix: "api/v1/inventory/lots", feature: "svc.lots", create: (get) => new LotsController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.get("at", { perm: VIEW }, (req) => c.at((0, router_12.query)(req)));
+      r.post("assign", { perm: MANAGE, status: 200 }, (req) => c.assign(req.body));
+      r.get(":id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.put(":id", { perm: MANAGE }, (req) => c.edit((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
 // apps/api/dist/modules/orders/inventory.controller.js
 var require_inventory_controller = __commonJS({
   "apps/api/dist/modules/orders/inventory.controller.js"(exports2) {
@@ -189839,6 +190196,7 @@ var require_inventory_controller = __commonJS({
     var db_service_12 = require_db_service();
     var context_1 = require_context();
     var errors_12 = require_errors4();
+    var lots_1 = require_lots2();
     var stock_1 = require_stock();
     var router_12 = require_router2();
     var VIEW = "inventory.view";
@@ -189846,10 +190204,10 @@ var require_inventory_controller = __commonJS({
     var id = zod_1.z.string().uuid();
     var Location = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), code: zod_1.z.string().trim().max(20).regex(/^[A-Za-z0-9_-]*$/, "Letters, digits, - and _").nullable().optional(), address: zod_1.z.string().trim().max(500).nullable().optional(), isDefault: zod_1.z.boolean().optional(), isArchived: zod_1.z.boolean().optional() }).strict();
     var Note = zod_1.z.string().trim().max(500).nullable().optional();
-    var Receive = zod_1.z.object({ locationId: id, items: zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e6) }).strict()).min(1).max(200), reference: zod_1.z.string().trim().max(80).nullable().optional(), note: Note }).strict();
-    var Adjust = zod_1.z.object({ locationId: id, packageId: id, countedQty: zod_1.z.number().int().min(0).max(1e7), reason: zod_1.z.string().trim().min(3).max(500) }).strict();
-    var Transfer = zod_1.z.object({ fromLocationId: id, toLocationId: id, packageId: id, qty: zod_1.z.number().int().min(1).max(1e6), note: Note }).strict().refine((t) => t.fromLocationId !== t.toLocationId, { message: "Choose two different locations", path: ["toLocationId"] });
-    var ProductStock = zod_1.z.object({ trackStock: zod_1.z.boolean().optional(), reorderLevel: zod_1.z.number().int().min(0).max(1e7).nullable().optional() }).strict();
+    var Receive = zod_1.z.object({ locationId: id, items: zod_1.z.array(zod_1.z.object({ packageId: id, qty: zod_1.z.number().int().min(1).max(1e6), lots: lots_1.LotsIn }).strict()).min(1).max(200), reference: zod_1.z.string().trim().max(80).nullable().optional(), note: Note }).strict();
+    var Adjust = zod_1.z.object({ locationId: id, packageId: id, lotId: id.nullable().optional(), countedQty: zod_1.z.number().int().min(0).max(1e7), reason: zod_1.z.string().trim().min(3).max(500) }).strict();
+    var Transfer = zod_1.z.object({ fromLocationId: id, toLocationId: id, packageId: id, qty: zod_1.z.number().int().min(1).max(1e6), lots: lots_1.LotsOut, note: Note }).strict().refine((t) => t.fromLocationId !== t.toLocationId, { message: "Choose two different locations", path: ["toLocationId"] });
+    var ProductStock = zod_1.z.object({ trackStock: zod_1.z.boolean().optional(), reorderLevel: zod_1.z.number().int().min(0).max(1e7).nullable().optional(), lotKind: zod_1.z.enum(shared_1.LOT_KINDS).optional(), expiryWarnDays: zod_1.z.number().int().min(1).max(365).nullable().optional() }).strict();
     var StockQ = zod_1.z.object({ locationId: id.optional(), q: zod_1.z.string().trim().max(80).optional(), low: zod_1.z.enum(["1", "0"]).optional(), all: zod_1.z.enum(["1", "0"]).optional() }).strict();
     var MovesQ = zod_1.z.object({ packageId: id.optional(), locationId: id.optional(), limit: zod_1.z.coerce.number().int().min(1).max(500).default(100) }).strict();
     var InventoryController = class {
@@ -189921,7 +190279,7 @@ var require_inventory_controller = __commonJS({
         });
       }
       async stockRows(tx, ws, q) {
-        const products = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, ...q.all === "1" ? {} : { trackStock: true }, ...q.q ? { OR: [{ name: { contains: q.q, mode: "insensitive" } }, { code: { contains: q.q, mode: "insensitive" } }] } : {} }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, code: true, unit: true, trackStock: true, reorderLevel: true } });
+        const products = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, ...q.all === "1" ? {} : { trackStock: true }, ...q.q ? { OR: [{ name: { contains: q.q, mode: "insensitive" } }, { code: { contains: q.q, mode: "insensitive" } }] } : {} }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, code: true, unit: true, trackStock: true, reorderLevel: true, lotKind: true, expiryWarnDays: true } });
         const locs = await tx.stockLocation.findMany({ where: { workspaceId: ws, isArchived: false, ...q.locationId ? { id: q.locationId } : {} }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } });
         const levels = await tx.stockLevel.findMany({ where: { workspaceId: ws, packageId: { in: products.map((p) => p.id) }, locationId: { in: locs.map((l) => l.id) } } });
         const rows = products.map((p) => {
@@ -189960,8 +190318,19 @@ var require_inventory_controller = __commonJS({
             if (held)
               throw new exceptions_12.BadRequestException({ code: "HAS_STOCK", message: "Count this product down to zero (and finish its orders) before you stop counting it" });
           }
-          const u = await tx.package.update({ where: { id: p.id }, data: input, select: { id: true, name: true, trackStock: true, reorderLevel: true } });
-          await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: p.id, action: "inventory.product_settings", oldValue: { trackStock: p.trackStock, reorderLevel: p.reorderLevel }, newValue: input });
+          if (input.lotKind && input.lotKind !== p.lotKind) {
+            const counted = input.trackStock ?? p.trackStock, numbered = p.lotKind !== "none" && await tx.stockLotLevel.count({ where: { packageId: p.id, qty: { gt: 0 } } });
+            if (input.lotKind !== "none" && !(0, context_1.auth)().features.has("svc.lots"))
+              throw new exceptions_12.BadRequestException({ code: "NOT_IN_PLAN", message: "Batch and serial numbers are not part of your plan" });
+            if (input.lotKind !== "none" && !counted)
+              throw new exceptions_12.BadRequestException({ code: "NOT_TRACKED", message: `Stock is not counted for ${p.name}. Switch on \u201CCount stock\u201D for it first.` });
+            if (input.lotKind !== "none" && numbered)
+              throw new exceptions_12.BadRequestException({ code: "HAS_LOTS", message: "Switch the numbers off first. The pieces in stock then have no number until you give them new ones." });
+            if (input.lotKind === "none")
+              await tx.stockLotLevel.deleteMany({ where: { packageId: p.id } });
+          }
+          const u = await tx.package.update({ where: { id: p.id }, data: input, select: { id: true, name: true, trackStock: true, reorderLevel: true, lotKind: true, expiryWarnDays: true } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: p.id, action: "inventory.product_settings", oldValue: { trackStock: p.trackStock, reorderLevel: p.reorderLevel, lotKind: p.lotKind, expiryWarnDays: p.expiryWarnDays }, newValue: input });
           return u;
         });
       }
@@ -189973,28 +190342,34 @@ var require_inventory_controller = __commonJS({
           const note = [input.reference ? `Ref ${input.reference}` : null, input.note].filter(Boolean).join(" \xB7 ") || null;
           const out = [];
           for (const i of input.items) {
-            await this.product(tx, ws, i.packageId);
-            out.push({ packageId: i.packageId, ...await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: i.packageId, locationId: l.id, kind: "receive", onHand: i.qty, note }) });
+            const p = await this.product(tx, ws, i.packageId);
+            if (i.lots.length && p.lotKind === "none")
+              throw new exceptions_12.BadRequestException({ code: "NO_LOTS", message: `${p.name} has no batch or serial numbers. Switch them on for it first.` });
+            out.push({ packageId: i.packageId, ...await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: i.packageId, locationId: l.id, kind: "receive", onHand: i.qty, note, lotsIn: i.lots }) });
           }
           await this.db.audit(tx, { workspaceId: ws, entity: "stock_location", entityId: l.id, action: "inventory.received", newValue: { lines: input.items.length, units: input.items.reduce((n, i) => n + i.qty, 0), reference: input.reference ?? null } });
           return { ok: true, levels: out };
         });
       }
-      /** A stock count: the counted number replaces what the system had; the difference goes to the ledger with the reason. */
+      /** A stock count: the counted number replaces what the system had; the difference goes to the ledger with the reason. With batches one batch is counted at a time, or the pieces without a number. */
       adjust(body) {
         const input = (0, errors_12.parse)(Adjust, body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           const l = await this.loc(tx, ws, input.locationId);
-          await this.product(tx, ws, input.packageId);
+          const p = await this.product(tx, ws, input.packageId);
           const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: input.packageId, locationId: l.id } } });
-          const delta = input.countedQty - (now?.onHand ?? 0);
+          const lots = p.lotKind === "none" ? [] : await (0, lots_1.lotsAt)(tx, input.packageId, l.id), lot = lots.find((x) => x.lotId === input.lotId);
+          if (input.lotId && !lot && !await tx.stockLot.count({ where: { id: input.lotId, packageId: p.id } }))
+            throw new exceptions_12.NotFoundException({ code: "LOT_NOT_FOUND", message: "This number does not belong to the product" });
+          const had = input.lotId ? lot?.qty ?? 0 : (now?.onHand ?? 0) - lots.reduce((n, x) => n + x.qty, 0);
+          const delta = input.countedQty - had;
           if (!delta)
             return { ok: true, changed: 0 };
-          if (now && input.countedQty < now.reserved)
+          if (now && now.onHand + delta < now.reserved)
             throw new exceptions_12.BadRequestException({ code: "BELOW_RESERVED", message: `${now.reserved} are held for confirmed orders. Cancel or dispatch those first.` });
-          const after = await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: l.id, kind: "adjust", onHand: delta, note: input.reason });
-          await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: input.packageId, action: "inventory.adjusted", newValue: { location: l.name, delta, reason: input.reason } });
+          const after = await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: l.id, kind: "adjust", onHand: delta, note: input.reason, ...input.lotId ? { lots: [{ lotId: input.lotId, qty: Math.abs(delta) }] } : { looseOnly: p.lotKind !== "none" } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: input.packageId, action: "inventory.adjusted", newValue: { location: l.name, delta, reason: input.reason, ...lot ? { number: lot.code } : {} } });
           return { ok: true, changed: delta, ...after };
         });
       }
@@ -190004,8 +190379,8 @@ var require_inventory_controller = __commonJS({
         return this.db.tenant(async (tx) => {
           const from = await this.loc(tx, ws, input.fromLocationId), to = await this.loc(tx, ws, input.toLocationId);
           await this.product(tx, ws, input.packageId);
-          await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: from.id, kind: "transfer_out", onHand: -input.qty, note: [`To ${to.name}`, input.note].filter(Boolean).join(" \xB7 ") });
-          await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: to.id, kind: "transfer_in", onHand: input.qty, note: [`From ${from.name}`, input.note].filter(Boolean).join(" \xB7 ") });
+          const { lots } = await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: from.id, kind: "transfer_out", onHand: -input.qty, lots: input.lots, note: [`To ${to.name}`, input.note].filter(Boolean).join(" \xB7 ") });
+          await (0, stock_1.changeStock)(tx, { workspaceId: ws, packageId: input.packageId, locationId: to.id, kind: "transfer_in", onHand: input.qty, lots, note: [`From ${from.name}`, input.note].filter(Boolean).join(" \xB7 ") });
           await this.db.audit(tx, { workspaceId: ws, entity: "package", entityId: input.packageId, action: "inventory.transferred", newValue: { from: from.name, to: to.name, qty: input.qty } });
           return { ok: true };
         });
@@ -190061,6 +190436,7 @@ var require_orders_controller = __commonJS({
     var lead_ops_1 = require_lead_ops();
     var notify_1 = require_notify();
     var invoices_controller_1 = require_invoices_controller();
+    var lots_1 = require_lots2();
     var stock_1 = require_stock();
     var router_12 = require_router2();
     var VIEW = "crm.order.view";
@@ -190074,7 +190450,7 @@ var require_orders_controller = __commonJS({
     var FromQuote = Head.pick({ locationId: true, shipTo: true, expectedAt: true }).strict();
     var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3).max(500) }).strict();
     var NewDispatch = zod_1.z.object({
-      items: zod_1.z.array(zod_1.z.object({ itemId: id, qty: zod_1.z.number().int().min(0).max(1e5) }).strict()).min(1).max(100),
+      items: zod_1.z.array(zod_1.z.object({ itemId: id, qty: zod_1.z.number().int().min(0).max(1e5), lots: lots_1.LotsOut }).strict()).min(1).max(100),
       carrier: zod_1.z.string().trim().max(80).nullable().optional(),
       trackingNo: zod_1.z.string().trim().max(80).regex(/^[A-Za-z0-9 _./-]*$/, "Letters, digits and - / . only").nullable().optional(),
       trackingUrl: zod_1.z.string().trim().max(500).nullable().optional(),
@@ -190161,7 +190537,20 @@ var require_orders_controller = __commonJS({
             o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
             o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null
           ]);
-          return { ...this.view(o), customer: lead?.customer, location, invoice, quote };
+          return { ...this.view(o), customer: lead?.customer, location, invoice, quote, lots: await (0, lots_1.lotsSent)(tx, o.id) };
+        });
+      }
+      /** The batches and serial numbers one can choose from when sending this order. */
+      lots(orderId) {
+        return this.db.tenant(async (tx) => {
+          const o = await this.find(tx, orderId, DISPATCH), open = o.items.filter((i) => i.packageId && i.trackStock && i.dispatchedQty < i.qty);
+          const products = o.locationId && open.length ? await tx.package.findMany({ where: { id: { in: open.map((i) => i.packageId) }, lotKind: { not: "none" } }, select: { id: true, lotKind: true } }) : [];
+          const out = [];
+          for (const p of products) {
+            const lots = await (0, lots_1.lotsAt)(tx, p.id, o.locationId), level = await tx.stockLevel.findFirst({ where: { packageId: p.id, locationId: o.locationId }, select: { onHand: true } });
+            out.push({ packageId: p.id, lotKind: p.lotKind, loose: (level?.onHand ?? 0) - lots.reduce((n, l) => n + l.qty, 0), lots: lots.filter((l) => !l.expiresOn || l.expiresOn >= (0, lots_1.today)()).sort((a, b) => (a.expiresOn ?? "9").localeCompare(b.expiresOn ?? "9") || a.code.localeCompare(b.code)) });
+          }
+          return out;
         });
       }
       create(body) {
@@ -190299,11 +190688,11 @@ var require_orders_controller = __commonJS({
           const problems = (0, shared_1.dispatchProblems)(o.items, take);
           if (problems.length)
             throw new exceptions_12.BadRequestException({ code: "VALIDATION_ERROR", message: problems.join(". ") });
-          const d = await tx.dispatch.create({ data: { tenantId: (0, context_1.tenantId)(), orderId: o.id, number: await this.nextNumber(tx, "DN"), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take, createdById: (0, context_1.auth)().userId } });
+          const d = await tx.dispatch.create({ data: { tenantId: (0, context_1.tenantId)(), orderId: o.id, number: await this.nextNumber(tx, "DN"), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take.map(({ itemId, qty }) => ({ itemId, qty })), createdById: (0, context_1.auth)().userId } });
           for (const t of take) {
             const line = o.items.find((i) => i.id === t.itemId);
             if (line.trackStock && line.packageId && o.locationId) {
-              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "dispatch", onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number });
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "dispatch", onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number, lots: t.lots });
               await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
             } else
               await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
@@ -190341,7 +190730,7 @@ var require_orders_controller = __commonJS({
             if (!line)
               continue;
             if (line.trackStock && line.packageId && o.locationId) {
-              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "return", onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}` });
+              await (0, stock_1.changeStock)(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: "return", onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}`, back: true });
               await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
             } else
               await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
@@ -190396,6 +190785,7 @@ var require_orders_controller = __commonJS({
       r.get("orders", { perm: VIEW }, (req) => c.list((0, router_12.query)(req)));
       r.get("leads/:id/orders", { perm: VIEW }, (req) => c.forLead((0, router_12.param)(req, "id")));
       r.get("orders/:id", { perm: VIEW }, (req) => c.one((0, router_12.param)(req, "id")));
+      r.get("orders/:id/lots", { perm: DISPATCH }, (req) => c.lots((0, router_12.param)(req, "id")));
       r.post("orders", { perm: MANAGE }, (req) => c.create(req.body));
       r.post("orders/from-quote/:quoteId", { perm: MANAGE }, (req) => c.fromQuote((0, router_12.param)(req, "quoteId"), req.body));
       r.put("orders/:id", { perm: MANAGE }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
@@ -192046,6 +192436,7 @@ var require_portal_controller = __commonJS({
     })();
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.PortalRoutes = exports2.PortalController = void 0;
+    var lots_1 = require_lots2();
     var tax_docs_core_1 = require_tax_docs_core();
     var exceptions_12 = require_exceptions();
     var bot_guard_1 = require_bot_guard();
@@ -192276,7 +192667,7 @@ ${t.name}`);
             throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
           const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
           const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
-          return { ...safe, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), customer: c };
+          return { ...safe, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), lots: await (0, lots_1.lotsOnBill)(tx, id), customer: c };
         });
       }
       /** One credit note, in the same shape as the printable one. */
@@ -195837,10 +196228,11 @@ var require_usage_controller = __commonJS({
           p.gstReturn.groupBy(by),
           p.eInvoice.groupBy({ ...by, where: { status: "registered" } }),
           p.ewayBill.groupBy({ ...by, where: { number: { not: null } } }),
+          p.stockLot.groupBy(by),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null;
         return {
@@ -195859,7 +196251,7 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -201571,6 +201963,7 @@ var require_routes = __commonJS({
     var oauth_controller_2 = require_oauth_controller2();
     var messaging_controller_1 = require_messaging_controller();
     var notifications_settings_controller_1 = require_notifications_settings_controller();
+    var lots_controller_1 = require_lots_controller();
     var inventory_controller_1 = require_inventory_controller();
     var orders_controller_1 = require_orders_controller();
     var org_controller_1 = require_org_controller();
@@ -201756,6 +202149,7 @@ var require_routes = __commonJS({
       extension_controller_1.ExtensionSettingsRoutes,
       orders_controller_1.OrdersRoutes,
       inventory_controller_1.InventoryRoutes,
+      lots_controller_1.LotsRoutes,
       projects_controller_1.ProjectsRoutes,
       payroll_controller_1.PayrollRoutes,
       payroll_controller_1.MyPayslipsRoutes,
@@ -201806,6 +202200,55 @@ var require_routes = __commonJS({
       messaging_controller_1.UnsubscribeRoutes,
       automation_controller_1.AutomationRoutes
     ];
+  }
+});
+
+// apps/api/dist/modules/orders/lot-reminders.js
+var require_lot_reminders = __commonJS({
+  "apps/api/dist/modules/orders/lot-reminders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.LotReminders = void 0;
+    var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var lots_1 = require_lots2();
+    var stock_1 = require_stock();
+    var LotReminders = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run(force) {
+        if (!force && Number((/* @__PURE__ */ new Date()).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })) < 9)
+          return 0;
+        const day = (0, lots_1.today)();
+        return this.db.tenant(async (tx) => {
+          const products = new Map((await tx.package.findMany({ where: { lotKind: { not: "none" } }, select: { id: true, name: true, expiryWarnDays: true } })).map((p) => [p.id, p]));
+          if (!products.size || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.lots"))
+            return 0;
+          const lots = await tx.stockLot.findMany({ where: { packageId: { in: [...products.keys()] }, expiresOn: { not: null, lte: new Date(Date.parse(day) + 366 * 864e5).toISOString().slice(0, 10) }, levels: { some: { qty: { gt: 0 } } } }, orderBy: { expiresOn: "asc" }, take: 5e3 });
+          const lines = /* @__PURE__ */ new Map();
+          for (const l of lots) {
+            const p = products.get(l.packageId), state = (0, shared_1.freshness)(l.expiresOn, day, p.expiryWarnDays);
+            if (state !== "soon" && state !== "expired")
+              continue;
+            if (!(await tx.reminderMark.createMany({ data: [{ tenantId: (0, context_1.tenantId)(), key: `lot:${l.id}:${l.expiresOn}:${state}` }], skipDuplicates: true })).count)
+              continue;
+            const line = lines.get(l.workspaceId) ?? { soon: [], expired: [] };
+            line[state].push(`${p.name} ${l.code} (${l.expiresOn.split("-").reverse().join("/")})`);
+            lines.set(l.workspaceId, line);
+          }
+          for (const [ws, { soon, expired }] of lines) {
+            const title = [expired.length && `${expired.length} expired`, soon.length && `${soon.length} expiring soon`].filter(Boolean).join(", ");
+            await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, ws), { type: "reminder", title: `Stock: ${title}`, body: [...expired, ...soon].slice(0, 6).join(", "), link: `/app/inventory?tab=lots&view=${expired.length ? "expired" : "soon"}` });
+          }
+          return lines.size;
+        });
+      }
+    };
+    exports2.LotReminders = LotReminders;
   }
 });
 
@@ -202679,6 +203122,7 @@ var require_services2 = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.registerServices = registerServices;
+    var lot_reminders_1 = require_lot_reminders();
     var tax_doc_reminders_1 = require_tax_doc_reminders();
     var purchase_reminders_1 = require_purchase_reminders();
     var jwt_1 = require_jwt();
@@ -202732,7 +203176,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -202751,6 +203195,7 @@ var require_services2 = __commonJS({
       c.provide(mail_service_1.MailService, (get) => new mail_service_1.MailService(get(db_service_12.DbService)));
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(lot_reminders_1.LotReminders, (get) => new lot_reminders_1.LotReminders(get(db_service_12.DbService)));
       c.provide(tax_doc_reminders_1.TaxDocReminders, (get) => new tax_doc_reminders_1.TaxDocReminders(get(db_service_12.DbService)));
       c.provide(purchase_reminders_1.PurchaseReminders, (get) => new purchase_reminders_1.PurchaseReminders(get(db_service_12.DbService)));
       c.provide(collections_1.CollectionsReminders, (get) => new collections_1.CollectionsReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
