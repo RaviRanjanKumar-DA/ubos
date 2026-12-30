@@ -15,8 +15,8 @@ import { normalizeIp } from '../auth/ip';
 import { PasswordRule } from '../modules/auth.controller';
 import { rateLimit } from '../modules/integration-runtime';
 import { codeLimit } from '../common/rate-limit';
-import { PlatformGuard } from './platform.controller';
-import { BillingLifecycle, platformSettings, usageMonth } from './billing-lifecycle';
+import { PlatformGuard, needConsole } from './console-guard';
+import { BillingLifecycle, platformSettings, settingsForOwner, usageMonth } from './billing-lifecycle';
 import { GST_PCT, invoiceView, licenceUnitPaise } from '../modules/billing.controller';
 import { encrypt, keyedHash } from '../auth/crypto';
 import { Logger } from '../common/logger';
@@ -174,12 +174,12 @@ export class PlatformBillingController {
   }
 
   async settings() {
-    const { razorpaySecretEnc, razorpayWebhookSecretEnc, ...rest } = await platformSettings(this.db.platform);
-    return { ...rest, hasRazorpaySecret: !!razorpaySecretEnc, hasWebhookSecret: !!razorpayWebhookSecretEnc };
+    return settingsForOwner(await platformSettings(this.db.platform));
   }
 
   /** UBOS's own invoice details and Razorpay account. Secrets are write-only: blank keeps the saved one. */
   async saveBilling(body: unknown) {
+    needConsole('settings.manage');
     const input = parse(BillingBody, body);
     if (input.sellerGstin && input.sellerGstin.slice(0, 2) !== input.sellerStateCode) throw new BadRequestException({ code: 'GSTIN_STATE', message: 'The GSTIN belongs to a different state' });
     const data = {
@@ -210,9 +210,9 @@ export class PlatformBillingController {
     const input = parse(SettingsBody, body);
     if (!(await this.db.platform.plan.findUnique({ where: { code: input.trialPlanCode } }))) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'Unknown plan' });
     const old = await platformSettings(this.db.platform);
-    const s = await this.db.platform.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...input }, update: { ...input, updatedAt: new Date() } });
+    await this.db.platform.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...input }, update: { ...input, updatedAt: new Date() } });
     await this.audit('default', null, 'platform.settings_saved', old, input);
-    return s;
+    return this.settings();
   }
 
   /** Extend a trial, give licences or move a customer to another plan by hand (with a reason, audited). */
@@ -249,12 +249,12 @@ export class PlatformBillingController {
 
 /** Routes of PlatformBillingController (Express). */
 export const PlatformBillingRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new PlatformBillingController(get(DbService), get(BillingLifecycle)) }, (r, c) => {
-  r.get('settings', {}, () => c.settings());
-  r.put('settings/billing', {}, (req) => c.saveBilling(req.body));
-  r.get('invoices', {}, () => c.invoices());
-  r.get('invoices/:id', {}, (req) => c.invoice(param(req, 'id')));
-  r.put('settings', {}, (req) => c.saveSettings(req.body));
-  r.patch('tenants/:id/subscription', {}, (req) => c.subscription(param(req, 'id'), req.body));
-  r.post('billing/run', { status: 200 }, () => c.run());
-  r.get('tenants/:id/usage', {}, (req) => c.usage(param(req, 'id'), query(req, 'month')));
+  r.get('settings', { console: 'settings.view' }, () => c.settings());
+  r.put('settings/billing', { console: 'gateway.manage' }, (req) => c.saveBilling(req.body));
+  r.get('invoices', { console: 'billing.view' }, () => c.invoices());
+  r.get('invoices/:id', { console: 'billing.view' }, (req) => c.invoice(param(req, 'id')));
+  r.put('settings', { console: 'settings.manage' }, (req) => c.saveSettings(req.body));
+  r.patch('tenants/:id/subscription', { console: 'licences.manage' }, (req) => c.subscription(param(req, 'id'), req.body));
+  r.post('billing/run', { console: 'licences.manage', status: 200 }, () => c.run());
+  r.get('tenants/:id/usage', { console: ['licences.view', 'usage.view'] }, (req) => c.usage(param(req, 'id'), query(req, 'month')));
 });

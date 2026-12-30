@@ -4,7 +4,7 @@ import { DbService } from '../common/db.service';
 import { BadRequestException, NotFoundException } from '../http/exceptions';
 import { controller, param } from '../http/router';
 import { SiteDomains, serverIps } from '../modules/website/site-domains';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 
 /** Console (8.9): customers' domains to add to the server, the live ones, and removed ones to take off it. */
 export class PlatformSiteDomainsController {
@@ -35,7 +35,7 @@ export class PlatformSiteDomainsController {
   }
 }
 export const PlatformSiteDomainsRoutes = controller({ prefix: 'platform/v1/site-domains', guards: [PlatformGuard], create: (get) => new PlatformSiteDomainsController(get(DbService), get(SiteDomains)) }, (r, c) => {
-  r.get('', {}, () => c.list());
-  r.post(':id/check', { status: 200 }, (req) => c.check(param(req, 'id')));
-  r.post(':id/taken-off', { status: 200 }, (req) => c.takenOff(param(req, 'id')));
+  r.get('', { console: 'domains.view' }, () => c.list());
+  r.post(':id/check', { console: 'domains.manage', status: 200 }, (req) => c.check(param(req, 'id')));
+  r.post(':id/taken-off', { console: 'domains.manage', status: 200 }, (req) => c.takenOff(param(req, 'id')));
 });

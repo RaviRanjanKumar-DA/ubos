@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GROUPS, PAGES, customerHref, jumpHits, pageHref, parseRoute } from './nav.ts';
+import { CUSTOMER_TABS, GROUPS, PAGES, allowedRoute, canOpen, openGroups, openTabs, customerHref, jumpHits, pageHref, parseRoute } from './nav.ts';
 
 test('every page is in the side menu once, except My profile', () => {
   const listed = GROUPS.flatMap((g) => g.pages);
@@ -27,4 +27,23 @@ test('quick search finds organizations, pages and tabs', () => {
   assert.ok(jumpHits('bank', orgs).some((h) => h.href === '#/settings/invoicing'));
   assert.ok(jumpHits('settings calling', orgs).some((h) => h.href === '#/settings/calling'));
   assert.equal(jumpHits('zzz', orgs).length, 0);
+});
+
+test('the menu shows only what the person may open', () => {
+  const sales = ['leads.view', 'leads.manage', 'customers.view'];
+  assert.deepEqual(openGroups(sales).map((g) => g.pages), [['organizations'], ['leads']]);
+  assert.ok(canOpen('profile', []));
+  assert.ok(!canOpen('settings', sales));
+  assert.deepEqual(openTabs('settings', ['gateway.view']).map(([k]) => k), ['payment']);
+  assert.ok(!jumpHits('orders', [], sales).length);
+});
+
+test('an address leads to something the person may open, or nowhere', () => {
+  const sales = ['leads.view', 'customers.view'];
+  assert.equal(allowedRoute(parseRoute(''), sales).page, 'organizations');
+  assert.equal(allowedRoute(parseRoute('#/orders'), sales), null);
+  assert.equal(allowedRoute(parseRoute('#/organizations/x/billing'), sales).tab, 'overview');
+  assert.equal(allowedRoute(parseRoute('#/settings'), ['keys.view']).tab, 'encryption');
+  assert.equal(allowedRoute(parseRoute(''), []), null);
+  for (const [t] of CUSTOMER_TABS) assert.equal(allowedRoute(parseRoute(`#/organizations/x/${t}`), ['customers.view', 'licences.view', 'usage.view', 'billing.view']).tab, t);
 });
