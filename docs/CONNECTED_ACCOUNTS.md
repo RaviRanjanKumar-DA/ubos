@@ -27,6 +27,15 @@ Only new leads arrive. Earlier leads are not fetched.
 4. Company pages need LinkedIn's approval for the **Community Management API**. Only after that set `LINKEDIN_PAGES=true`.
 5. LinkedIn ends each API version after about a year: set `LINKEDIN_VERSION` (like `202611`) to a newer one in time.
 
+## Google reviews (slice 8.27)
+
+Asking customers and AI replies need no Google connection. Reading and answering reviews inside UBOS does:
+
+1. Use the same Google app as sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) with the redirect address `https://<api address>/connect/google/callback`.
+2. Ask Google for access to the **Business Profile APIs** (form in the Business Profile API documentation, "Prerequisites"). Until it is approved the quota is 0 and UBOS shows "Google did not allow this".
+3. Then enable in Google Cloud: My Business Account Management API, My Business Business Information API, and Google My Business API (v4, reviews).
+4. Add the scope `https://www.googleapis.com/auth/business.manage` to the consent screen and have the app verified.
+
 ## Gmail
 
 Reuses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from sign-in (`docs/LOGIN_SETUP.md`).

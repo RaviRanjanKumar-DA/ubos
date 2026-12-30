@@ -9,6 +9,7 @@ import { parse } from '../../common/errors';
 import { customerScope, scopeFilter, ticketScope } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { notify } from '../../common/notify';
+import { queueReviews } from '../../common/reviews';
 import { queueSurveys } from '../../common/surveys';
 import { Mailer } from '../../auth/mailer';
 import { CALENDAR_CLOCK, slaClock, type SlaClock } from '../../common/support-clock';
@@ -281,7 +282,10 @@ export class TicketsController {
       if (!Object.keys(data).length) return { ok: true };
       await tx.ticket.update({ where: { id }, data });
       const done = (s: string) => s === 'resolved' || s === 'closed';
-      if (input.status && done(input.status) && !done(t.status)) await queueSurveys(tx, 'ticket', { workspaceId: t.workspaceId, customerId: t.customerId, leadId: t.leadId, ticketId: id });
+      if (input.status && done(input.status) && !done(t.status)) {
+        await queueSurveys(tx, 'ticket', { workspaceId: t.workspaceId, customerId: t.customerId, leadId: t.leadId, ticketId: id });
+        await queueReviews(tx, 'ticket', { workspaceId: t.workspaceId, customerId: t.customerId });
+      }
       for (const e of events) await tx.ticketMessage.create({ data: { tenantId: tenantId(), ticketId: id, authorId: me, kind: 'event', body: e } });
       await this.db.audit(tx, { workspaceId: t.workspaceId, entity: 'ticket', entityId: id, action: 'ticket.updated', oldValue: { status: t.status, priority: t.priority, assigneeId: t.assigneeId }, newValue: input });
       return { ok: true };

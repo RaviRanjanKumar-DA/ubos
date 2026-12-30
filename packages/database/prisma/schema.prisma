@@ -522,6 +522,7 @@ model Customer {
   updatedAt        DateTime          @default(now()) @updatedAt
   tickets          Ticket[]
   surveyResponses  SurveyResponse[]
+  reviewRequests     ReviewRequest[]
   language         String? // preferred language for messages (6.2); picks the template version in this language
   company          String? // company name (typed, or guessed from a business email domain) (6.4)
   companyDomain    String?
@@ -6836,4 +6837,76 @@ model SocialPhoto {
   createdAt   DateTime @default(now())
 
   @@index([tenantId, workspaceId, createdAt])
+}
+
+/// Google reviews of a business line (8.27): where customers write, when they are asked, and the connected Google profile.
+model ReviewSetup {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  workspaceId        String
+  reviewUrl          String?
+  intro              String? // the words of the request; empty = the ready text
+  onTicketResolved   Boolean   @default(false)
+  onProcessCompleted Boolean   @default(false)
+  onSurvey           Boolean   @default(true) // link on the thank-you page of a survey, whatever the stars
+  delayHours         Int       @default(24)
+  // The connected Google Business Profile
+  tokensEncrypted    String?
+  googleStatus       String    @default("none") // none | pick | active | expired
+  location           String? // accounts/1/locations/2
+  locationTitle      String?
+  averageRating      Float?
+  totalReviews       Int?
+  lastSyncAt         DateTime?
+  lastFullAt         DateTime? // all pages read, so reviews deleted at Google are gone here too
+  lastError          String?
+  connectedById      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([tenantId, workspaceId])
+}
+
+/// One customer asked for a Google review. Google does not tell who wrote one; only that the link was opened is known.
+model ReviewRequest {
+  id          String    @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  channel     String // email | link
+  status      String // queued | sent | failed | skipped
+  tokenHash   String?   @unique
+  sendAt      DateTime?
+  sentAt      DateTime?
+  openedAt    DateTime?
+  problem     String?
+  createdById String? // empty = asked by itself
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, workspaceId, createdAt])
+  @@index([tenantId, customerId])
+  @@index([tenantId, status, sendAt])
+}
+
+/// A copy of a review at Google, renewed at every sync and removed when it is 30 days old or the profile is disconnected.
+model GoogleReview {
+  id           String    @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  reviewId     String
+  reviewer     String?
+  stars        Int
+  comment      String?
+  writtenAt    DateTime
+  changedAt    DateTime
+  reply        String?
+  replyAt      DateTime?
+  replyState   String? // PENDING | APPROVED | REJECTED, as Google says
+  replyProblem String?
+  repliedById  String?
+  seenAt       DateTime  @default(now())
+
+  @@unique([tenantId, workspaceId, reviewId])
+  @@index([tenantId, workspaceId, writtenAt])
 }

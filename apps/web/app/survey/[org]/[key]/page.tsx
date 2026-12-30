@@ -9,7 +9,7 @@ import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { Stars } from '@/components/surveys/Stars';
 import { Button, Card, Field, Input, Message } from '@/components/ui';
 
-type Page = { organization: string; state: 'open' | 'answered' | 'expired'; thanks: string | null; open?: boolean; question?: string; intro?: string | null; questions?: SurveyQuestion[] };
+type Page = { organization: string; state: 'open' | 'answered' | 'expired'; thanks: string | null; reviewUrl?: string | null; open?: boolean; question?: string; intro?: string | null; questions?: SurveyQuestion[] };
 type Values = Record<string, AnswerValue>;
 
 function Question({ q, value, set }: { q: SurveyQuestion; value: AnswerValue | undefined; set: (v: AnswerValue) => void }) {
@@ -50,7 +50,7 @@ export default function SurveyAnswerPage() {
       const body = { rating, comment, answers, ...(page?.open ? { name: who.name || undefined, phone: who.phone || undefined } : {}), ...human.fields() };
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const b = await r.json().catch(() => ({}));
-      if (r.ok) setPage({ ...page!, state: 'answered' });
+      if (r.ok) setPage({ ...page!, state: 'answered', reviewUrl: b.reviewUrl });
       else { setErr(r.status === 429 ? t('Too many tries. Please wait a minute.') : b.message ?? t('Could not send. Please try again.')); human.reset(); }
     } catch { setErr(t('Could not send. Please try again.')); human.reset(); }
     setBusy(false);
@@ -61,7 +61,7 @@ export default function SurveyAnswerPage() {
       {page && <p className="mb-3 text-center text-lg font-bold">{page.organization}</p>}
       {!page ? <Card>{err ? <p role="alert">{err}</p> : <p className="text-muted-foreground">{t('Loading…')}</p>}</Card>
         : page.state === 'expired' ? <Card><p>{t('This link is no longer open.')}</p></Card>
-        : page.state === 'answered' ? <Card><div className="py-6 text-center" role="status"><div className="text-4xl text-ok">✓</div><p className="mt-2 text-lg">{page.thanks || t('Thank you for your answer')}</p></div></Card>
+        : page.state === 'answered' ? <Card><div className="py-6 text-center" role="status"><div className="text-4xl text-ok">✓</div><p className="mt-2 text-lg">{page.thanks || t('Thank you for your answer')}</p>{page.reviewUrl && <p className="mt-4"><a className="btn outline" href={page.reviewUrl} rel="noreferrer">{t('Also write it on Google')}</a></p>}</div></Card>
         : (
           <Card>
             <form className="flex flex-col gap-5" onSubmit={send}>
