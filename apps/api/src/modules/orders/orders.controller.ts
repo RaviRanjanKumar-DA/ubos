@@ -9,6 +9,7 @@ import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
 import { notify } from '../../common/notify';
 import { draftInvoice } from '../finance/invoices.controller';
+import { lotsAt, lotsSent, LotsOut, today } from './lots';
 import { changeStock } from './stock';
 import { controller, param, query } from '../../http/router';
 
@@ -21,7 +22,7 @@ const EditOrder = Head.extend({ items: Lines.optional() }).strict();
 const FromQuote = Head.pick({ locationId: true, shipTo: true, expectedAt: true }).strict();
 const Reason = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
 const NewDispatch = z.object({
-  items: z.array(z.object({ itemId: id, qty: z.number().int().min(0).max(100_000) }).strict()).min(1).max(100),
+  items: z.array(z.object({ itemId: id, qty: z.number().int().min(0).max(100_000), lots: LotsOut }).strict()).min(1).max(100),
   carrier: z.string().trim().max(80).nullable().optional(), trackingNo: z.string().trim().max(80).regex(/^[A-Za-z0-9 _./-]*$/, 'Letters, digits and - / . only').nullable().optional(),
   trackingUrl: z.string().trim().max(500).nullable().optional(), note: z.string().trim().max(1000).nullable().optional(),
 }).strict();
@@ -108,7 +109,21 @@ export class OrdersController {
         o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
         o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null,
       ]);
-      return { ...this.view(o), customer: lead?.customer, location, invoice, quote };
+      return { ...this.view(o), customer: lead?.customer, location, invoice, quote, lots: await lotsSent(tx, o.id) };
+    });
+  }
+
+  /** The batches and serial numbers one can choose from when sending this order. */
+  lots(orderId: string) {
+    return this.db.tenant(async (tx) => {
+      const o = await this.find(tx, orderId, DISPATCH), open = o.items.filter((i) => i.packageId && i.trackStock && i.dispatchedQty < i.qty);
+      const products = o.locationId && open.length ? await tx.package.findMany({ where: { id: { in: open.map((i) => i.packageId!) }, lotKind: { not: 'none' } }, select: { id: true, lotKind: true } }) : [];
+      const out = [];
+      for (const p of products) {
+        const lots = await lotsAt(tx, p.id, o.locationId!), level = await tx.stockLevel.findFirst({ where: { packageId: p.id, locationId: o.locationId! }, select: { onHand: true } });
+        out.push({ packageId: p.id, lotKind: p.lotKind, loose: (level?.onHand ?? 0) - lots.reduce((n, l) => n + l.qty, 0), lots: lots.filter((l) => !l.expiresOn || l.expiresOn >= today()).sort((a, b) => (a.expiresOn ?? '9').localeCompare(b.expiresOn ?? '9') || a.code.localeCompare(b.code)) });
+      }
+      return out;
     });
   }
 
@@ -219,11 +234,11 @@ export class OrdersController {
       const take = input.items.filter((t) => t.qty > 0);
       const problems = dispatchProblems(o.items, take);
       if (problems.length) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: problems.join('. ') });
-      const d = await tx.dispatch.create({ data: { tenantId: tenantId(), orderId: o.id, number: await this.nextNumber(tx, 'DN'), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take, createdById: auth().userId } });
+      const d = await tx.dispatch.create({ data: { tenantId: tenantId(), orderId: o.id, number: await this.nextNumber(tx, 'DN'), carrier: input.carrier ?? null, trackingNo: input.trackingNo ?? null, trackingUrl, note: input.note ?? null, items: take.map(({ itemId, qty }) => ({ itemId, qty })), createdById: auth().userId } });
       for (const t of take) {
         const line = o.items.find((i) => i.id === t.itemId)!;
         if (line.trackStock && line.packageId && o.locationId) {
-          await changeStock(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: 'dispatch', onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number });
+          await changeStock(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: 'dispatch', onHand: -t.qty, reserved: -t.qty, orderId: o.id, dispatchId: d.id, note: d.number, lots: t.lots });
           await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty }, reservedQty: { decrement: t.qty } } });
         } else await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { increment: t.qty } } });
       }
@@ -258,7 +273,7 @@ export class OrdersController {
         const line = o.items.find((i) => i.id === t.itemId);
         if (!line) continue;
         if (line.trackStock && line.packageId && o.locationId) {
-          await changeStock(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: 'return', onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}` });
+          await changeStock(tx, { workspaceId: o.workspaceId, packageId: line.packageId, locationId: o.locationId, kind: 'return', onHand: t.qty, reserved: t.qty, orderId: o.id, dispatchId: d.id, note: `${d.number}: ${reason}`, back: true });
           await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty }, reservedQty: { increment: t.qty } } });
         } else await tx.salesOrderItem.update({ where: { id: line.id }, data: { dispatchedQty: { decrement: t.qty } } });
       }
@@ -309,6 +324,7 @@ export const OrdersRoutes = controller({ prefix: 'api/v1', feature: 'svc.orders'
   r.get('orders', { perm: VIEW }, (req) => c.list(query(req)));
   r.get('leads/:id/orders', { perm: VIEW }, (req) => c.forLead(param(req, 'id')));
   r.get('orders/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));
+  r.get('orders/:id/lots', { perm: DISPATCH }, (req) => c.lots(param(req, 'id')));
   r.post('orders', { perm: MANAGE }, (req) => c.create(req.body));
   r.post('orders/from-quote/:quoteId', { perm: MANAGE }, (req) => c.fromQuote(param(req, 'quoteId'), req.body));
   r.put('orders/:id', { perm: MANAGE }, (req) => c.update(param(req, 'id'), req.body));

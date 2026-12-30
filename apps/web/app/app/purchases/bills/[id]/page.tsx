@@ -7,9 +7,11 @@ import { useShell } from '@/components/AppShell';
 import { askText } from '@/components/Dialogs';
 import { BillTotals } from '@/components/finance/BillLines';
 import { PayForm } from '@/components/purchases/PayForm';
+import { LotPicker } from '@/components/stock/LotPicker';
 import { Badge, Button, Card, DataTable, Field, Input, Message, PageHeader } from '@/components/ui';
 import { errorText } from '@/lib/download';
 import { t } from '@/lib/i18n';
+import type { LotPick } from '@/lib/lots';
 import { inr } from '@/lib/money';
 import { attachBill, BUY, buy, dayText, modeName, openBillFile, type BillView } from '@/lib/purchases';
 import { useApi } from '@/lib/query';
@@ -17,15 +19,16 @@ import { useApi } from '@/lib/query';
 /** Which pieces go back, and why. */
 function SendBack({ b, onDone, onClose }: { b: BillView; onDone: (text: string) => void; onClose: () => void }) {
   const [n, setN] = useState<Record<string, string>>({});
+  const [picks, setPicks] = useState<Record<string, LotPick[]>>({});
   const [reason, setReason] = useState('');
   const [err, setErr] = useState('');
-  const lines = Object.entries(n).map(([itemId, q]) => ({ itemId, qty: Number(q) || 0 })).filter((l) => l.qty > 0);
+  const lines = Object.entries(n).map(([itemId, q]) => ({ itemId, qty: Number(q) || 0, lots: picks[itemId] ?? [] })).filter((l) => l.qty > 0);
   const save = async (e: React.FormEvent) => { e.preventDefault(); setErr(''); try { const r = await buy<{ number: string; totalPaise: number }>(`/bills/${b.id}/returns`, 'POST', { reason, lines }); onDone(t('{number}: {amount} less to pay.', { number: r.number, amount: inr(r.totalPaise, 2) })); } catch (x) { setErr(errorText(x)); } };
   return (
     <Card title={t('Send goods back')}>
       <form className="flex flex-col gap-3" onSubmit={save}>
         <Message kind="error">{err}</Message>
-        {b.items.filter((i) => i.qty > i.returnedQty).map((i) => <Field key={i.id} label={i.description} hint={t('At most {n}', { n: i.qty - i.returnedQty })} className="max-w-md"><Input inputMode="numeric" value={n[i.id] ?? ''} onChange={(e) => setN({ ...n, [i.id]: e.target.value.replace(/\D/g, '') })} /></Field>)}
+        {b.items.filter((i) => i.qty > i.returnedQty).map((i) => <div key={i.id} className="flex flex-col gap-2"><Field label={i.description} hint={t('At most {n}', { n: i.qty - i.returnedQty })} className="max-w-md"><Input inputMode="numeric" value={n[i.id] ?? ''} onChange={(e) => setN({ ...n, [i.id]: e.target.value.replace(/\D/g, '') })} /></Field>{i.lots && Number(n[i.id]) > 0 && <LotPicker kind={i.lotKind} here={i.lots} need={Number(n[i.id])} value={picks[i.id] ?? []} onChange={(v) => setPicks({ ...picks, [i.id]: v })} />}</div>)}
         <Field label={t('Reason')} className="max-w-md"><Input required minLength={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <p className="m-0 text-xs text-muted-foreground">{t('Goods that went into stock with this bill leave it again. Ask the supplier for their credit note.')}</p>
         <div className="flex gap-2"><Button type="submit" disabled={!lines.length}>{t('Save')}</Button><Button variant="ghost" onClick={onClose}>{t('Go back')}</Button></div>

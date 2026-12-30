@@ -9,11 +9,12 @@ import { parse } from '../../common/errors';
 import { rateLimit } from '../../common/rate-limit';
 import { BadRequestException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
+import { LotsIn } from '../orders/lots';
 import { arrive, checkProducts, Day, Id, Line, line, lines, lockSupplier, MANAGE, money, nextNumber, orderOf, PAY, Reason, supplierOf, Text, today, VIEW, within } from './purchase-core';
 
 const Order = z.object({ supplierId: Id, orderedOn: Day.optional(), expectedOn: Day.nullable().default(null), items: z.array(Line.refine(within, 'A discount cannot be more than the amount')).min(1).max(100), note: Text(1000) }).strict();
 const ListQ = z.object({ view: z.enum(['open', 'all']).default('open'), q: z.string().trim().max(80).default('') });
-const Arrived = z.object({ locationId: Id.nullable().default(null), lines: z.array(z.object({ itemId: Id, qty: z.number().int().min(1).max(100_000) }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, 'A line is there twice') }).strict();
+const Arrived = z.object({ locationId: Id.nullable().default(null), lines: z.array(z.object({ itemId: Id, qty: z.number().int().min(1).max(100_000), lots: LotsIn }).strict()).min(1).max(100).refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, 'A line is there twice') }).strict();
 
 /** Where the business is, for the GST split. Without billing details everything counts as bought in the own state. */
 export async function buyer(tx: Tx, workspaceId: string) {
@@ -26,6 +27,13 @@ export function gstAllowed(supplier: { gstin: string | null }, items: { gstBp: n
   if (!supplier.gstin && !reverseCharge && items.some((i) => i.gstBp)) throw new BadRequestException({ code: 'NO_GSTIN', message: 'This supplier has no GSTIN, so they cannot charge GST. Set GST to 0% or add their GSTIN.' });
 }
 
+/** Says for each line whether its pieces have batch or serial numbers (8.23). */
+async function withLots<O extends { items: { packageId: string | null }[] }>(tx: Tx, orders: O[]) {
+  const ids = orders.flatMap((o) => o.items.map((i) => i.packageId)).filter((x): x is string => !!x);
+  const kinds = new Map(auth().features.has('svc.lots') && ids.length ? (await tx.package.findMany({ where: { id: { in: ids }, trackStock: true, lotKind: { not: 'none' } }, select: { id: true, lotKind: true } })).map((p) => [p.id, p.lotKind]) : []);
+  return orders.map((o) => ({ ...o, items: o.items.map((i) => ({ ...i, lotKind: kinds.get(i.packageId ?? '') ?? 'none' })) }));
+}
+
 /** Purchase orders (8.20): what was asked for, sent to the supplier, and what has arrived of it. */
 export class PurchaseOrdersController {
   constructor(private db: DbService, private mailer: Mailer) {}
@@ -36,7 +44,7 @@ export class PurchaseOrdersController {
     return this.db.tenant(async (tx) => {
       const [own, products, last, locations, levels] = await Promise.all([
         buyer(tx, ws),
-        tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { name: 'asc' }, take: 1000, select: { id: true, name: true, code: true, gstRate: true, trackStock: true, reorderLevel: true } }),
+        tx.package.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { name: 'asc' }, take: 1000, select: { id: true, name: true, code: true, gstRate: true, trackStock: true, lotKind: true, reorderLevel: true } }),
         tx.$queryRaw<{ packageId: string; unitPaise: number }[]>`SELECT DISTINCT ON (i."packageId") i."packageId", i."unitPaise" FROM "PurchaseBillItem" i JOIN "PurchaseBill" b ON b.id = i."billId" WHERE b."workspaceId" = ${ws} AND b.status = 'open' AND i."packageId" IS NOT NULL ORDER BY i."packageId", b."billedOn" DESC, b."createdAt" DESC`,
         stock ? tx.stockLocation.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }], select: { id: true, name: true } }) : [],
         stock ? tx.stockLevel.groupBy({ by: ['packageId'], where: { workspaceId: ws }, _sum: { onHand: true, reserved: true } }) : [],
@@ -46,7 +54,7 @@ export class PurchaseOrdersController {
         states: GST_STATES, rates: GST_RATES_BP, own: { stateCode: own.stateCode, registered: own.registered }, locations, canPay: !!auth().permissions[PAY],
         products: products.map((p) => {
           const s = have.get(p.id) ?? { onHand: 0, reserved: 0 };
-          return { id: p.id, name: p.name, code: p.code, unitPaise: paid.get(p.id) ?? null, gstBp: Math.round(Number(p.gstRate) * 100), counted: stock && p.trackStock, lowQty: stock && p.trackStock && isLowStock(s, p.reorderLevel) ? reorderQty(availableQty(s), p.reorderLevel!) : 0 };
+          return { id: p.id, name: p.name, code: p.code, unitPaise: paid.get(p.id) ?? null, gstBp: Math.round(Number(p.gstRate) * 100), counted: stock && p.trackStock, lotKind: stock && p.trackStock && auth().features.has('svc.lots') ? p.lotKind : 'none', lowQty: stock && p.trackStock && isLowStock(s, p.reorderLevel) ? reorderQty(availableQty(s), p.reorderLevel!) : 0 };
         }),
       };
     });
@@ -107,7 +115,7 @@ export class PurchaseOrdersController {
     return this.db.tenant(async (tx) => {
       const { o, s, from, text } = await this.sheet(tx, id);
       const bills = await tx.purchaseBill.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' }, select: { id: true, number: true, status: true, billedOn: true, totalPaise: true, duePaise: true } });
-      return { ...o, buyer: from, text, words: amountInWords(o.totalPaise), supplier: { id: s.id, name: s.name, contactName: s.contactName, mobile: s.mobile, email: s.email, gstin: s.gstin, address: s.address, stateCode: s.stateCode }, bills, canManage: !!auth().permissions[MANAGE], canStock: auth().features.has('module.inventory') };
+      return { ...(await withLots(tx, [o]))[0], buyer: from, text, words: amountInWords(o.totalPaise), supplier: { id: s.id, name: s.name, contactName: s.contactName, mobile: s.mobile, email: s.email, gstin: s.gstin, address: s.address, stateCode: s.stateCode }, bills, canManage: !!auth().permissions[MANAGE], canStock: auth().features.has('module.inventory') };
     });
   }
 
@@ -159,7 +167,7 @@ export class PurchaseOrdersController {
 
   /** For whoever works in the store: what is on its way, without prices. */
   incoming() {
-    return this.db.tenant(async (tx) => (await tx.purchaseOrder.findMany({ where: { workspaceId: { in: lines() }, status: { in: ['sent', 'part'] } }, orderBy: [{ expectedOn: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }], take: 200, select: { id: true, number: true, expectedOn: true, supplier: { select: { name: true } }, items: { orderBy: { position: 'asc' }, select: { id: true, description: true, qty: true, receivedQty: true } } } })).map((o) => ({ ...o, supplier: o.supplier.name })));
+    return this.db.tenant(async (tx) => withLots(tx, (await tx.purchaseOrder.findMany({ where: { workspaceId: { in: lines() }, status: { in: ['sent', 'part'] } }, orderBy: [{ expectedOn: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }], take: 200, select: { id: true, number: true, expectedOn: true, supplier: { select: { name: true } }, items: { orderBy: { position: 'asc' }, select: { id: true, packageId: true, description: true, qty: true, receivedQty: true } } } })).map((o) => ({ ...o, supplier: o.supplier.name }))));
   }
 }
 

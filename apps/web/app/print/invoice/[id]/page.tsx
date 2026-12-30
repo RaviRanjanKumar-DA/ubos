@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { amountInWords, GST_STATES } from '@ubos/shared';
+import { LotsPrint, type PrintedLot } from '@/components/stock/LotsPrint';
 import { TaxDocsPrint } from '@/components/tax-docs/TaxDocsPrint';
 import { api } from '@/lib/api';
 import { portalApi } from '@/lib/portal';
@@ -11,7 +12,7 @@ import type { PrintedTaxDocs } from '@/lib/tax-docs';
 
 interface Item { id: string; description: string; hsnSac: string | null; qty: number; unitPaise: number; discountPaise: number; gstBp: number; taxablePaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; totalPaise: number }
 interface Seller { legalName: string; gstin: string | null; stateCode: string; address: string; email: string | null; phone: string | null; bankDetails: string | null }
-interface Inv extends PrintedTaxDocs { id: string; number: string | null; status: string; issuedAt: string | null; dueAt: string | null; placeOfSupply: string; seller: Seller | null; customerName: string; customerGstin: string | null; customerAddress: string | null; taxablePaise: number; discountPaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; paidPaise: number; notes: string | null; terms: string | null; items: Item[]; customer: { code: string; mobile: string | null; email: string | null } }
+interface Inv extends PrintedTaxDocs { lots: PrintedLot[]; id: string; number: string | null; status: string; issuedAt: string | null; dueAt: string | null; placeOfSupply: string; seller: Seller | null; customerName: string; customerGstin: string | null; customerAddress: string | null; taxablePaise: number; discountPaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; roundOffPaise: number; totalPaise: number; paidPaise: number; notes: string | null; terms: string | null; items: Item[]; customer: { code: string; mobile: string | null; email: string | null } }
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -86,6 +87,7 @@ export default function InvoicePrint() {
             ))}
           </tbody>
         </table></div>
+        <LotsPrint lots={v.lots} />
         <div className="quote-totals" style={{ marginTop: 12 }}>
           <div><span>Taxable value</span><b>{inr(v.taxablePaise, 2)}</b></div>
           {s.gstin && (igst ? <div><span>IGST</span><b>{inr(v.igstPaise, 2)}</b></div> : <><div><span>CGST</span><b>{inr(v.cgstPaise, 2)}</b></div><div><span>SGST</span><b>{inr(v.sgstPaise, 2)}</b></div></>)}

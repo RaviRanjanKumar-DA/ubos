@@ -1,10 +1,11 @@
 import { BadRequestException, NotFoundException } from '../../http/exceptions';
 import { z } from 'zod';
-import { availableQty, isLowStock, toCsv } from '@ubos/shared';
+import { availableQty, isLowStock, LOT_KINDS, toCsv } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, tenantId } from '../../common/context';
 import { parse, parsePatch } from '../../common/errors';
+import { LotsIn, LotsOut, lotsAt } from './lots';
 import { changeStock } from './stock';
 import { controller, param, query } from '../../http/router';
 
@@ -12,10 +13,10 @@ const VIEW = 'inventory.view', MANAGE = 'inventory.manage';
 const id = z.string().uuid();
 const Location = z.object({ name: z.string().trim().min(2).max(80), code: z.string().trim().max(20).regex(/^[A-Za-z0-9_-]*$/, 'Letters, digits, - and _').nullable().optional(), address: z.string().trim().max(500).nullable().optional(), isDefault: z.boolean().optional(), isArchived: z.boolean().optional() }).strict();
 const Note = z.string().trim().max(500).nullable().optional();
-const Receive = z.object({ locationId: id, items: z.array(z.object({ packageId: id, qty: z.number().int().min(1).max(1_000_000) }).strict()).min(1).max(200), reference: z.string().trim().max(80).nullable().optional(), note: Note }).strict();
-const Adjust = z.object({ locationId: id, packageId: id, countedQty: z.number().int().min(0).max(10_000_000), reason: z.string().trim().min(3).max(500) }).strict();
-const Transfer = z.object({ fromLocationId: id, toLocationId: id, packageId: id, qty: z.number().int().min(1).max(1_000_000), note: Note }).strict().refine((t) => t.fromLocationId !== t.toLocationId, { message: 'Choose two different locations', path: ['toLocationId'] });
-const ProductStock = z.object({ trackStock: z.boolean().optional(), reorderLevel: z.number().int().min(0).max(10_000_000).nullable().optional() }).strict();
+const Receive = z.object({ locationId: id, items: z.array(z.object({ packageId: id, qty: z.number().int().min(1).max(1_000_000), lots: LotsIn }).strict()).min(1).max(200), reference: z.string().trim().max(80).nullable().optional(), note: Note }).strict();
+const Adjust = z.object({ locationId: id, packageId: id, lotId: id.nullable().optional(), countedQty: z.number().int().min(0).max(10_000_000), reason: z.string().trim().min(3).max(500) }).strict();
+const Transfer = z.object({ fromLocationId: id, toLocationId: id, packageId: id, qty: z.number().int().min(1).max(1_000_000), lots: LotsOut, note: Note }).strict().refine((t) => t.fromLocationId !== t.toLocationId, { message: 'Choose two different locations', path: ['toLocationId'] });
+const ProductStock = z.object({ trackStock: z.boolean().optional(), reorderLevel: z.number().int().min(0).max(10_000_000).nullable().optional(), lotKind: z.enum(LOT_KINDS).optional(), expiryWarnDays: z.number().int().min(1).max(365).nullable().optional() }).strict();
 const StockQ = z.object({ locationId: id.optional(), q: z.string().trim().max(80).optional(), low: z.enum(['1', '0']).optional(), all: z.enum(['1', '0']).optional() }).strict();
 const MovesQ = z.object({ packageId: id.optional(), locationId: id.optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).strict();
 
@@ -80,7 +81,7 @@ export class InventoryController {
   }
 
   private async stockRows(tx: Tx, ws: string, q: z.infer<typeof StockQ>) {
-    const products = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, ...(q.all === '1' ? {} : { trackStock: true }), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' } }, { code: { contains: q.q, mode: 'insensitive' } }] } : {}) }, orderBy: { name: 'asc' }, take: 1000, select: { id: true, name: true, code: true, unit: true, trackStock: true, reorderLevel: true } });
+    const products = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, ...(q.all === '1' ? {} : { trackStock: true }), ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' } }, { code: { contains: q.q, mode: 'insensitive' } }] } : {}) }, orderBy: { name: 'asc' }, take: 1000, select: { id: true, name: true, code: true, unit: true, trackStock: true, reorderLevel: true, lotKind: true, expiryWarnDays: true } });
     const locs = await tx.stockLocation.findMany({ where: { workspaceId: ws, isArchived: false, ...(q.locationId ? { id: q.locationId } : {}) }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }], select: { id: true, name: true } });
     const levels = await tx.stockLevel.findMany({ where: { workspaceId: ws, packageId: { in: products.map((p) => p.id) }, locationId: { in: locs.map((l) => l.id) } } });
     const rows = products.map((p) => {
@@ -116,8 +117,16 @@ export class InventoryController {
         const held = await tx.stockLevel.findFirst({ where: { packageId: p.id, OR: [{ onHand: { gt: 0 } }, { reserved: { gt: 0 } }] } });
         if (held) throw new BadRequestException({ code: 'HAS_STOCK', message: 'Count this product down to zero (and finish its orders) before you stop counting it' });
       }
-      const u = await tx.package.update({ where: { id: p.id }, data: input, select: { id: true, name: true, trackStock: true, reorderLevel: true } });
-      await this.db.audit(tx, { workspaceId: ws, entity: 'package', entityId: p.id, action: 'inventory.product_settings', oldValue: { trackStock: p.trackStock, reorderLevel: p.reorderLevel }, newValue: input });
+      if (input.lotKind && input.lotKind !== p.lotKind) {
+        const counted = input.trackStock ?? p.trackStock, numbered = p.lotKind !== 'none' && await tx.stockLotLevel.count({ where: { packageId: p.id, qty: { gt: 0 } } });
+        if (input.lotKind !== 'none' && !auth().features.has('svc.lots')) throw new BadRequestException({ code: 'NOT_IN_PLAN', message: 'Batch and serial numbers are not part of your plan' });
+        if (input.lotKind !== 'none' && !counted) throw new BadRequestException({ code: 'NOT_TRACKED', message: `Stock is not counted for ${p.name}. Switch on “Count stock” for it first.` });
+        if (input.lotKind !== 'none' && numbered) throw new BadRequestException({ code: 'HAS_LOTS', message: 'Switch the numbers off first. The pieces in stock then have no number until you give them new ones.' });
+        // Without numbers nothing keeps them in step any more, so what they said about today's stock is dropped. Their history stays.
+        if (input.lotKind === 'none') await tx.stockLotLevel.deleteMany({ where: { packageId: p.id } });
+      }
+      const u = await tx.package.update({ where: { id: p.id }, data: input, select: { id: true, name: true, trackStock: true, reorderLevel: true, lotKind: true, expiryWarnDays: true } });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'package', entityId: p.id, action: 'inventory.product_settings', oldValue: { trackStock: p.trackStock, reorderLevel: p.reorderLevel, lotKind: p.lotKind, expiryWarnDays: p.expiryWarnDays }, newValue: input });
       return u;
     });
   }
@@ -130,27 +139,31 @@ export class InventoryController {
       const note = [input.reference ? `Ref ${input.reference}` : null, input.note].filter(Boolean).join(' · ') || null;
       const out = [];
       for (const i of input.items) {
-        await this.product(tx, ws, i.packageId);
-        out.push({ packageId: i.packageId, ...(await changeStock(tx, { workspaceId: ws, packageId: i.packageId, locationId: l.id, kind: 'receive', onHand: i.qty, note })) });
+        const p = await this.product(tx, ws, i.packageId);
+        if (i.lots.length && p.lotKind === 'none') throw new BadRequestException({ code: 'NO_LOTS', message: `${p.name} has no batch or serial numbers. Switch them on for it first.` });
+        out.push({ packageId: i.packageId, ...(await changeStock(tx, { workspaceId: ws, packageId: i.packageId, locationId: l.id, kind: 'receive', onHand: i.qty, note, lotsIn: i.lots })) });
       }
       await this.db.audit(tx, { workspaceId: ws, entity: 'stock_location', entityId: l.id, action: 'inventory.received', newValue: { lines: input.items.length, units: input.items.reduce((n, i) => n + i.qty, 0), reference: input.reference ?? null } });
       return { ok: true, levels: out };
     });
   }
 
-  /** A stock count: the counted number replaces what the system had; the difference goes to the ledger with the reason. */
+  /** A stock count: the counted number replaces what the system had; the difference goes to the ledger with the reason. With batches one batch is counted at a time, or the pieces without a number. */
   adjust(body: unknown) {
     const input = parse(Adjust, body);
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
       const l = await this.loc(tx, ws, input.locationId);
-      await this.product(tx, ws, input.packageId);
+      const p = await this.product(tx, ws, input.packageId);
       const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: tenantId(), packageId: input.packageId, locationId: l.id } } });
-      const delta = input.countedQty - (now?.onHand ?? 0);
+      const lots = p.lotKind === 'none' ? [] : await lotsAt(tx, input.packageId, l.id), lot = lots.find((x) => x.lotId === input.lotId);
+      if (input.lotId && !lot && !(await tx.stockLot.count({ where: { id: input.lotId, packageId: p.id } }))) throw new NotFoundException({ code: 'LOT_NOT_FOUND', message: 'This number does not belong to the product' });
+      const had = input.lotId ? lot?.qty ?? 0 : (now?.onHand ?? 0) - lots.reduce((n, x) => n + x.qty, 0);
+      const delta = input.countedQty - had;
       if (!delta) return { ok: true, changed: 0 };
-      if (now && input.countedQty < now.reserved) throw new BadRequestException({ code: 'BELOW_RESERVED', message: `${now.reserved} are held for confirmed orders. Cancel or dispatch those first.` });
-      const after = await changeStock(tx, { workspaceId: ws, packageId: input.packageId, locationId: l.id, kind: 'adjust', onHand: delta, note: input.reason });
-      await this.db.audit(tx, { workspaceId: ws, entity: 'package', entityId: input.packageId, action: 'inventory.adjusted', newValue: { location: l.name, delta, reason: input.reason } });
+      if (now && now.onHand + delta < now.reserved) throw new BadRequestException({ code: 'BELOW_RESERVED', message: `${now.reserved} are held for confirmed orders. Cancel or dispatch those first.` });
+      const after = await changeStock(tx, { workspaceId: ws, packageId: input.packageId, locationId: l.id, kind: 'adjust', onHand: delta, note: input.reason, ...(input.lotId ? { lots: [{ lotId: input.lotId, qty: Math.abs(delta) }] } : { looseOnly: p.lotKind !== 'none' }) });
+      await this.db.audit(tx, { workspaceId: ws, entity: 'package', entityId: input.packageId, action: 'inventory.adjusted', newValue: { location: l.name, delta, reason: input.reason, ...(lot ? { number: lot.code } : {}) } });
       return { ok: true, changed: delta, ...after };
     });
   }
@@ -161,8 +174,8 @@ export class InventoryController {
     return this.db.tenant(async (tx) => {
       const from = await this.loc(tx, ws, input.fromLocationId), to = await this.loc(tx, ws, input.toLocationId);
       await this.product(tx, ws, input.packageId);
-      await changeStock(tx, { workspaceId: ws, packageId: input.packageId, locationId: from.id, kind: 'transfer_out', onHand: -input.qty, note: [`To ${to.name}`, input.note].filter(Boolean).join(' · ') });
-      await changeStock(tx, { workspaceId: ws, packageId: input.packageId, locationId: to.id, kind: 'transfer_in', onHand: input.qty, note: [`From ${from.name}`, input.note].filter(Boolean).join(' · ') });
+      const { lots } = await changeStock(tx, { workspaceId: ws, packageId: input.packageId, locationId: from.id, kind: 'transfer_out', onHand: -input.qty, lots: input.lots, note: [`To ${to.name}`, input.note].filter(Boolean).join(' · ') });
+      await changeStock(tx, { workspaceId: ws, packageId: input.packageId, locationId: to.id, kind: 'transfer_in', onHand: input.qty, lots, note: [`From ${from.name}`, input.note].filter(Boolean).join(' · ') });
       await this.db.audit(tx, { workspaceId: ws, entity: 'package', entityId: input.packageId, action: 'inventory.transferred', newValue: { from: from.name, to: to.name, qty: input.qty } });
       return { ok: true };
     });

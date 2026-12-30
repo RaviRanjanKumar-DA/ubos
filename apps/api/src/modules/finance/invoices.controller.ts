@@ -10,6 +10,7 @@ import { noteOnLead } from '../../common/lead-ops';
 import { recordInvoicePayment } from './invoice-payments';
 import { invoiceScope, scopeFilter } from '../../common/scope';
 import { controller, param, query } from '../../http/router';
+import { lotsOnBill } from '../orders/lots';
 import { printedTaxDocs, refuseIfRegistered } from '../tax-docs/tax-docs-core';
 
 const VIEW = 'finance.invoice.view', WORK = 'finance.invoice.manage', ISSUE = 'finance.invoice.issue', SETUP = 'finance.settings';
@@ -260,7 +261,7 @@ export class InvoicesController {
         tx.customer.findUniqueOrThrow({ where: { id: inv.customerId }, select: { id: true, code: true, mobile: true, email: true, stateCode: true, isWalkIn: true } }),
         tx.creditNote.findMany({ where: { invoiceId: id }, orderBy: { issuedAt: 'asc' }, include: { items: { orderBy: { position: 'asc' } } } }),
       ]);
-      return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, ...(await printedTaxDocs(tx, id)), customer: c, organization: ctx().tenant?.name, states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
+      return { ...inv, sellerNow: inv.seller ?? draftSeller, payments, creditNotes, ...(await printedTaxDocs(tx, id)), lots: await lotsOnBill(tx, id), customer: c, organization: ctx().tenant?.name, states: GST_STATES, rates: GST_RATES_BP, canEdit: !!auth().permissions[WORK], canIssue: !!auth().permissions[ISSUE] };
     });
   }
 
