@@ -21,6 +21,7 @@ export const NAV: NavGroup[] = [
     { href: '/app/dashboard', label: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
     { href: '/app/calendar', label: 'Calendar & Tasks', icon: 'calendar', perm: 'crm.lead.view', feature: 'module.crm' },
     { href: '/app/chat', label: 'Team chat', icon: 'forum', perm: '' },
+    { href: '/app/files', label: 'Files', icon: 'folder', perm: '', feature: 'svc.files' },
   ] },
   { id: 'reports', title: 'Reports & Goals', icon: 'trend', items: [
     { href: '/app/reports', label: 'Reports', icon: 'trend', perm: 'dashboard.view' },

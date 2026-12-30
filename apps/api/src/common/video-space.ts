@@ -22,12 +22,13 @@ export async function needVideoSpace(p: P, tenantId: string, bytes: number, exce
   if (!fits(s.usedBytes, bytes, s.limitGb)) throw new BadRequestException({ code: 'VIDEO_SPACE_FULL', message: noRoomText(s.limitGb!) });
 }
 
-/** For the owner's dashboard: organizations whose video room is nearly full. */
+/** For the owner's dashboard: organizations whose room for videos or shared files (8.29) is nearly full. */
 export async function nearlyFull(p: P) {
-  const [tenants, s, sums] = await Promise.all([
-    p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, videoLimitGb: true } }), p.platformSetting.findUnique({ where: { id: 'default' }, select: { videoLimitGb: true } }),
-    p.classVideo.groupBy({ by: ['tenantId'], where: { isArchived: false }, _sum: { fileBytes: true } }),
+  const [tenants, s, videos, files] = await Promise.all([
+    p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, videoLimitGb: true, filesLimitGb: true } }), p.platformSetting.findUnique({ where: { id: 'default' }, select: { videoLimitGb: true, filesLimitGb: true } }),
+    p.classVideo.groupBy({ by: ['tenantId'], where: { isArchived: false }, _sum: { fileBytes: true } }), p.sharedFileVersion.groupBy({ by: ['tenantId'], _sum: { bytes: true } }),
   ]);
-  const own = new Map(tenants.map((t) => [t.id, t.videoLimitGb]));
-  return sums.filter((v) => own.has(v.tenantId) && (usedPct(Number(v._sum.fileBytes ?? 0), limitGb(own.get(v.tenantId), s?.videoLimitGb)) ?? 0) >= NEARLY_FULL_PCT).length;
+  const video = new Map(videos.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), file = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
+  const full = (used = 0, own: number | null, standard?: number | null) => (usedPct(used, limitGb(own, standard)) ?? 0) >= NEARLY_FULL_PCT;
+  return tenants.filter((t) => full(video.get(t.id), t.videoLimitGb, s?.videoLimitGb) || full(file.get(t.id), t.filesLimitGb, s?.filesLimitGb)).length;
 }

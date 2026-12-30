@@ -57,6 +57,7 @@ export const PERMISSIONS = {
   'hr.attendance.manage': 'Correct attendance, set shifts and holidays',
   'hr.leave.approve': 'Approve leave and attendance corrections',
   'hr.leave.manage': 'Set leave types, adjust balances and record leave for others',
+  'files.manage': 'Shared files: rules for outside links, and taking over a folder',
   'hr.recruit.manage': 'Hiring: job openings, candidates, interviews and offer letters (with pay)',
   'payroll.view': 'See payroll runs, payslips and the salary register of everyone',
   'payroll.manage': 'Set salary structures, payroll settings and one-off pay; prepare payroll runs',
@@ -209,6 +210,7 @@ export const FEATURES = {
   'svc.social': 'Social media post calendar',
   'svc.reviews': 'Google reviews: asking and replying',
   'svc.recruitment': 'Hiring: job page, candidates, interviews & offer letters',
+  'svc.files': 'Shared files & folders',
   'svc.whatsapp_shop': 'WhatsApp shop: catalogue, orders & payment in the chat',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
@@ -263,6 +265,7 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'hr.attendance.manage': 'svc.hr_attendance',
   'hr.leave.approve': 'svc.hr_attendance',
   'hr.leave.manage': 'svc.hr_attendance',
+  'files.manage': 'svc.files',
   'hr.recruit.manage': 'svc.recruitment',
   'payroll.view': 'svc.hr_payroll',
   'payroll.manage': 'svc.hr_payroll',

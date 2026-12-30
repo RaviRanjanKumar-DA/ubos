@@ -8,19 +8,21 @@ import { usePlatform } from '@ubos/ui/query';
 import { customerHref } from '../lib/nav';
 import { byRoom, readGb, totals, USAGE_PATH, USES, type UsageData, type UsageRow } from '../lib/usage';
 
-const Room = ({ r }: { r: UsageRow }) => (
-  <>{sizeText(r.videoBytes)}{r.limitGb !== null && <> of {r.limitGb} GB <Badge tone={(r.usedPct ?? 0) >= 100 ? 'bad' : (r.usedPct ?? 0) >= NEARLY_FULL_PCT ? 'warn' : 'ok'}>{r.usedPct}%</Badge></>}</>
+const Space = ({ bytes, gb, pct }: { bytes: number; gb: number | null; pct: number | null }) => (
+  <>{sizeText(bytes)}{gb !== null && <> of {gb} GB <Badge tone={(pct ?? 0) >= 100 ? 'bad' : (pct ?? 0) >= NEARLY_FULL_PCT ? 'warn' : 'ok'}>{pct}%</Badge></>}</>
 );
+const Room = ({ r }: { r: UsageRow }) => <Space bytes={r.videoBytes} gb={r.limitGb} pct={r.usedPct} />;
+const FileRoom = ({ r }: { r: UsageRow }) => <Space bytes={r.filesBytes} gb={r.filesLimitGb} pct={r.filesPct} />;
 
 /** A number of GB to save; empty means what `empty` says. */
-function LimitForm({ label, hint, value, path, onSaved }: { label: string; hint: string; value: number | null; path: string; onSaved: () => void }) {
+function LimitForm({ label, hint, value, path, field = 'videoLimitGb', onSaved }: { label: string; hint: string; value: number | null; path: string; field?: 'videoLimitGb' | 'filesLimitGb'; onSaved: () => void }) {
   const [text, setText] = useState(value === null ? '' : String(value));
   const [msg, setMsg] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const gb = readGb(text);
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    try { await platformApi(path, { method: 'PUT', body: { videoLimitGb: gb } }); setMsg({ kind: 'notice', text: 'Saved.' }); onSaved(); } catch (x) { setMsg({ kind: 'error', text: (x as Error).message }); }
+    try { await platformApi(path, { method: 'PUT', body: { [field]: gb } }); setMsg({ kind: 'notice', text: 'Saved.' }); onSaved(); } catch (x) { setMsg({ kind: 'error', text: (x as Error).message }); }
     setBusy(false);
   };
   return (
@@ -41,14 +43,18 @@ export function Usage({ onChanged }: { onChanged: () => void }) {
   const all = data.rows.reduce((n, r) => n + r.videoBytes + r.archivedBytes, 0), failed = data.rows.filter((r) => r.failedRecordings);
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <Stat label="Class videos on the server" value={sizeText(all)} note={`${sizeText(data.rows.reduce((n, r) => n + r.archivedBytes, 0))} of it archived`} />
+        <Stat label="Shared files on the server" value={sizeText(data.rows.reduce((n, r) => n + r.filesBytes, 0))} note="with older versions and the bin" />
         <Stat label="Free on the server" value={data.freeBytes === null ? '—' : sizeText(data.freeBytes)} note="as the hosting reports it" />
-        <Stat label="Nearly full" value={data.rows.filter((r) => (r.usedPct ?? 0) >= NEARLY_FULL_PCT).length} note={`organizations above ${NEARLY_FULL_PCT}%`} />
+        <Stat label="Nearly full" value={data.rows.filter((r) => Math.max(r.usedPct ?? 0, r.filesPct ?? 0) >= NEARLY_FULL_PCT).length} note={`organizations above ${NEARLY_FULL_PCT}%`} />
         <Stat label="Recordings not copied" value={failed.reduce((n, r) => n + r.failedRecordings, 0)} note={failed.length ? failed.slice(0, 3).map((r) => r.name).join(', ') : 'none waiting'} />
       </div>
       <Card title="Standard video space">
         <LimitForm key={data.standardGb} label="GB for each organization" hint="Empty = no limit. Videos already uploaded always stay and play; only new ones stop when it is full. Set a different number for one organization on its own page." value={data.standardGb} path="/platform/v1/usage/video-limit" onSaved={() => { refetch(); onChanged(); }} />
+      </Card>
+      <Card title="Standard space for shared files">
+        <LimitForm key={data.filesStandardGb} label="GB for each organization" hint="Empty = no limit. Counts every kept version and the bin. Files already there always stay; only new ones stop when it is full." value={data.filesStandardGb} path="/platform/v1/usage/files-limit" field="filesLimitGb" onSaved={() => { refetch(); onChanged(); }} />
       </Card>
       <Card title="Features in use">
         <DataTable rows={totals(data.rows)} rowKey={(x) => x.key} columns={[
@@ -61,6 +67,7 @@ export function Usage({ onChanged }: { onChanged: () => void }) {
         <DataTable rows={byRoom(data.rows)} rowKey={(r) => r.tenantId} empty="No organization yet." columns={[
           { key: 'n', label: 'Organization', render: (r) => <a href={customerHref(r.tenantId, 'usage')}>{r.name}</a> },
           { key: 'v', label: 'Video space', render: (r) => <Room r={r} /> },
+          { key: 'f', label: 'Shared files', render: (r) => <FileRoom r={r} /> },
           { key: 'u', label: 'Uses', render: (r) => { const u = USES.filter(([k]) => r.uses[k]); return u.length ? <span className="small">{u.map(([k, l]) => `${l}: ${r.uses[k].toLocaleString('en-IN')}`).join(' · ')}</span> : <span className="small muted">None of the newer features yet</span>; } },
         ]} />
       </Card>
@@ -78,6 +85,10 @@ export function TenantUsage({ tenantId, onChanged }: { tenantId: string; onChang
       <Card title="Video space">
         <p className="mt-0 mb-4"><Room r={r} />{r.archivedBytes > 0 && <span className="small muted block">and {sizeText(r.archivedBytes)} of archived videos, which do not count</span>}{r.failedRecordings > 0 && <span className="small block text-bad">{r.failedRecordings} Zoom recordings could not be copied</span>}</p>
         <LimitForm key={r.ownGb} label="GB for this organization" hint={`Empty = the standard (${data.standardGb === null ? 'no limit' : `${data.standardGb} GB`}). 0 = no limit for them.`} value={r.ownGb} path={`/platform/v1/tenants/${tenantId}/video-limit`} onSaved={() => { refetch(); onChanged(); }} />
+      </Card>
+      <Card title="Space for shared files">
+        <p className="mt-0 mb-4"><FileRoom r={r} /></p>
+        <LimitForm key={r.filesOwnGb} label="GB for this organization" hint={`Empty = the standard (${data.filesStandardGb === null ? 'no limit' : `${data.filesStandardGb} GB`}). 0 = no limit for them.`} value={r.filesOwnGb} path={`/platform/v1/tenants/${tenantId}/files-limit`} field="filesLimitGb" onSaved={() => { refetch(); onChanged(); }} />
       </Card>
       <Card title="What they use">
         <table className="table"><tbody>{USES.map(([k, l]) => <tr key={k}><td>{l}</td><td className="text-right tabular-nums">{r.uses[k].toLocaleString('en-IN')}</td></tr>)}</tbody></table>

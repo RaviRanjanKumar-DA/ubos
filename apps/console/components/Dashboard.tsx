@@ -36,7 +36,7 @@ export function Dashboard() {
           <Todo href={pageHref('licences')} count={d.renewals.due7.count} label="Licences ending in 7 days" note={d.renewals.due7.count ? `${rupees(d.renewals.due7.valuePaise)} to renew` : 'None this week'} />
           <Todo href={pageHref('licences')} count={d.renewals.grace} label="In grace days" note={d.renewals.grace ? 'Will pause if not renewed' : 'Nobody is overdue'} />
           <Todo href={pageHref('licences')} count={d.renewals.trialsEnding7} label="Trials ending in 7 days" note={d.renewals.trialsEnding7 ? 'Call them before the trial ends' : 'None this week'} />
-          <Todo href={pageHref('usage')} count={d.videoFull} label="Video space nearly full" note={d.videoFull ? 'Sell them more room, or raise the limit' : 'Everybody has room'} />
+          <Todo href={pageHref('usage')} count={d.videoFull} label="Video or file space nearly full" note={d.videoFull ? 'Sell them more room, or raise the limit' : 'Everybody has room'} />
         </div>
       </Section>
 
