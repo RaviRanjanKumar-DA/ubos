@@ -3,6 +3,8 @@
 // past-activity import and activity export.
 // Usage: yarn verify:productivity   (API + Mailpit running, freshly seeded; run `yarn db:seed` afterwards)
 
+import { PrismaClient } from '@prisma/client';
+
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 const PASSWORD = process.env.UBOS_DEV_PASSWORD ?? 'Ubos@2026dev'; // seed-only dev password
@@ -26,7 +28,10 @@ async function call(path, { tenant = 'mycompany', token, workspace, method = 'GE
 const login = async (identifier, tenant = 'mycompany') =>
   (await call('/api/v1/auth/login', { tenant, method: 'POST', body: { identifier, password: PASSWORD } })).body.accessToken;
 // The API's own scheduler also runs every minute, so emails are checked by arrival time, not by which run sent them.
-const suiteStart = Date.now() - 5_000;
+// They count from the moment the seed made the people: a summary sent for the check before this one is not ours.
+const db = new PrismaClient();
+const suiteStart = (await db.user.findFirstOrThrow({ where: { email: 'rm@mycompany.local' }, select: { createdAt: true } })).createdAt.getTime();
+await db.$disconnect();
 const mails = async () => ((await (await fetch(`${MAILPIT}/api/v1/messages?limit=500`)).json()).messages ?? []).filter((m) => new Date(m.Created).getTime() >= suiteStart);
 const mailTo = async (addr, re) => (await mails()).filter((m) => m.To.some((t) => t.Address === addr) && re.test(m.Subject));
 
