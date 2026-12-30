@@ -1,0 +1,17 @@
+/** Hindi texts of courier booking and tracking (8.24). */
+export const hiCourier: Record<string, string> = {
+  'Courier': 'Courier', 'Parcels booked from your sales orders, and where they are now.': 'आपके sales order से बुक हुए parcel, और वे अभी कहाँ हैं।', 'Connect Shiprocket': 'Shiprocket जोड़ें', 'Open Integrations': 'Integrations खोलें',
+  'Connect your own Shiprocket account first. One account gives you the prices of many courier companies.': 'पहले अपना Shiprocket खाता जोड़ें। एक ही खाते से कई courier कंपनियों के दाम मिलते हैं।',
+  'Need somebody': 'ध्यान चाहिए', 'Cash still with couriers': 'Courier के पास बाक़ी नकद', 'Parcels in 30 days': '30 दिन के parcel', 'Courier charges in 30 days': '30 दिन का courier ख़र्च', 'Parcels': 'Parcel', 'On the road': 'रास्ते में', 'Tracking number': 'Tracking नंबर', 'Tracking number, order or customer': 'Tracking नंबर, order या ग्राहक', 'Charge': 'ख़र्च',
+  'No parcels here. Open a sales order, send the goods, then press Book courier.': 'यहाँ कोई parcel नहीं है। Sales order खोलें, सामान dispatch करें, फिर Courier बुक करें दबाएँ।',
+  // Booking
+  'Book courier': 'Courier बुक करें', 'Only orders in rupees can be booked, for delivery inside India.': 'सिर्फ़ रुपये वाले order, भारत के अंदर delivery के लिए बुक हो सकते हैं।', 'Your Shiprocket account has no pickup address yet. Add one there under Settings, then open this again.': 'आपके Shiprocket खाते में अभी pickup का पता नहीं है। वहाँ Settings में जोड़ें, फिर इसे दोबारा खोलें।',
+  'Who gets it': 'किसे मिलेगा', 'House, street, area': 'घर नंबर, गली, इलाक़ा', 'City': 'शहर', 'Goes from': 'कहाँ से जाएगा', 'Weight (kg)': 'वज़न (kg)', 'Length (cm)': 'लंबाई (cm)', 'Width (cm)': 'चौड़ाई (cm)', 'Height (cm)': 'ऊँचाई (cm)',
+  'The box is big for its weight, so couriers charge for {kg} kg.': 'डिब्बा वज़न के हिसाब से बड़ा है, इसलिए courier {kg} kg का दाम लेंगे।', 'Cash on delivery: the courier collects {amount}': 'Cash on delivery: courier {amount} लेगा', 'Email the tracking link to the customer': 'ग्राहक को tracking link email करें',
+  'See prices': 'दाम देखें', 'Asking…': 'पूछ रहे हैं…', 'Book': 'बुक करें', 'Booking…': 'बुक हो रहा है…', 'Cheapest': 'सबसे सस्ता', 'Fastest': 'सबसे तेज़', '{n} days': '{n} दिन', 'The charge is taken from your Shiprocket wallet.': 'यह पैसा आपके Shiprocket wallet से कटेगा।', 'No courier takes this parcel to that PIN code.': 'इस PIN code पर कोई courier यह parcel नहीं ले जाता।',
+  'Booked with {name}: {awb}': '{name} से बुक हो गया: {awb}', 'The pickup was not taken:': 'Pickup नहीं लिया गया:',
+  // Afterwards
+  'Status is up to date.': 'Status नया हो गया।', 'Label': 'Label', 'The label opened in a new tab.': 'Label नए tab में खुल गया।', 'Ask for pickup': 'Pickup माँगें', 'Pickup asked for.': 'Pickup माँग लिया।', 'Cancel booking': 'बुकिंग रद्द करें', 'Booking cancelled.': 'बुकिंग रद्द हो गई।', 'Cancel this courier booking? The charge goes back to your Shiprocket wallet.': 'यह courier बुकिंग रद्द करें? पैसा आपके Shiprocket wallet में वापस जाएगा।',
+  'Expected {day}': '{day} तक पहुँचेगा', 'Collects {amount}': '{amount} लेगा', 'Whole way': 'पूरा रास्ता',
+  'Booking not finished': 'बुकिंग अधूरी है', 'Waiting for pickup': 'Pickup का इंतज़ार', 'On its way': 'रास्ते में है', 'Out for delivery': 'Delivery के लिए निकला', 'Delivery failed': 'Delivery नहीं हो पाई', 'Delivered': 'पहुँच गया', 'Coming back': 'वापस आ रहा है', 'Came back': 'वापस आ गया', 'Lost or damaged': 'खो गया या टूट गया', 'Booking cancelled': 'बुकिंग रद्द',
+};

@@ -52,6 +52,7 @@ export const NAV: NavGroup[] = [
       { href: '/app/gallery', label: 'Gallery', icon: 'share', perm: 'crm.lead.view' },
       { href: '/app/contracts', label: 'Contracts', icon: 'form', perm: 'crm.lead.view' },
       { href: '/app/orders', label: 'Sales orders', icon: 'receipt', perm: 'crm.order.view' },
+      { href: '/app/shipments', label: 'Courier', icon: 'pin', perm: 'crm.order.view', feature: 'svc.courier' },
     ]),
     ...section('Processes & approvals', [
       { href: '/app/processes', label: 'Processes', icon: 'tree', perm: 'crm.lead.view' },
@@ -251,7 +252,7 @@ export function modulePages(moduleKey: string, features: Iterable<string>): NavL
 // ── A shorter menu per business line (8.10). Only the menu: rights and links stay as they are. ──
 /** Pages that fit some businesses and not others. Everything else always stays in the menu. */
 export const BUSINESS_PAGES = [
-  '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/incentives', '/app/my-incentives',
+  '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/orders', '/app/shipments', '/app/incentives', '/app/my-incentives',
   '/app/ivr', '/app/campaigns', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
   '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
 ];

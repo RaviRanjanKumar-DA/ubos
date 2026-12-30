@@ -166,6 +166,8 @@ export class PrivacyController {
       await tx.customer.update({ where: { id: c.id }, data: { name: `Erased customer ${c.code}`, mobile: null, alternateMobiles: [], email: null, alternateEmails: [], city: null, gstin: null, billingAddress: null, panEncrypted: null, panLast4: null, panHash: null, aadhaarLast4: null, customFields: {}, whatsappOptOut: true, smsOptOut: true, emailOptOut: true, erasedAt: new Date(), erasedById: auth().userId } });
       await tx.lead.updateMany({ where: { id: { in: leadIds } }, data: { customFields: {} } });
       await tx.leadActivity.updateMany({ where: { leadId: { in: leadIds }, remark: { not: null } }, data: { remark: ERASED } });
+      await tx.salesOrder.updateMany({ where: { leadId: { in: leadIds }, shipTo: { not: null } }, data: { shipTo: ERASED } });
+      await tx.shipment.updateMany({ where: { dispatch: { order: { leadId: { in: leadIds } } } }, data: { to: {}, steps: [] } });
       await tx.followUp.updateMany({ where: { leadId: { in: leadIds }, note: { not: null } }, data: { note: null } });
       await tx.task.updateMany({ where: { leadId: { in: leadIds }, notes: { not: null } }, data: { notes: null } });
       await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null } });

@@ -83,7 +83,7 @@ export const BUSINESS_PACKS: BusinessPack[] = [
     ],
     email: { name: 'order_received', subject: ['We have your order', 'आपका order मिल गया'], body: ['Hello {{1}},\n\nThank you for your order. We are packing it and will tell you when it leaves.\n\nReply to this email for any change.', 'नमस्ते {{1}},\n\nआपके order के लिए धन्यवाद। हम इसे तैयार कर रहे हैं और भेजते ही बता देंगे।\n\nकुछ बदलना हो तो इस email का जवाब दें।'] },
     process: { name: 'Order delivery', steps: [{ name: 'Check stock and pack', days: 1 }, { name: 'Make the bill', days: 1 }, { name: 'Take the full payment', days: 1 }, { name: 'Hand over or send', days: 2 }, { name: 'Ask if everything is fine', days: 5 }] },
-    pages: ['/app/orders', '/app/inventory', '/app/gallery', '/app/partners', '/app/field'],
+    pages: ['/app/orders', '/app/shipments', '/app/inventory', '/app/gallery', '/app/partners', '/app/field'],
   },
   {
     key: 'design_services', label: 'Agency', example: 'Marketing, design, branding, photography, video', pipeline: 'New clients',
