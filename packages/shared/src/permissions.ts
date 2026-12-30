@@ -228,6 +228,8 @@ export const FEATURES = {
   'svc.files': 'Shared files & folders',
   'svc.ownapp': 'Own app for customers (name and logo of the business)',
   'svc.whatsapp_shop': 'WhatsApp shop: catalogue, orders & payment in the chat',
+  'svc.bulk_messages': 'Bulk messages on WhatsApp, SMS & email',
+  'svc.whatsapp_crm': 'WhatsApp CRM: Meta templates, automatic replies, chat links & report',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 

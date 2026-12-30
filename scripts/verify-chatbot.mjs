@@ -72,7 +72,7 @@ check('a salesperson cannot build flows', (await flow({}, rm)).status === 403);
 check('an auditor cannot read them', (await get('/api/v1/chat-flows', auditor)).status === 403);
 check('a step cannot point nowhere', (await flow({ steps: [{ id: 'a', type: 'message', text: 'x', next: 'zz' }] })).status === 400);
 check('button labels follow WhatsApp\'s limit', (await flow({ steps: [{ id: 'a', type: 'buttons', text: 'x', options: [{ label: 'x'.repeat(21) }] }] })).status === 400);
-check('at most three buttons', (await flow({ steps: [{ id: 'a', type: 'buttons', text: 'x', options: [1, 2, 3, 4].map((i) => ({ label: `o${i}` })) }] })).status === 400);
+check('at most ten choices', (await flow({ steps: [{ id: 'a', type: 'buttons', text: 'x', options: Array.from({ length: 11 }, (_, i) => i).map((i) => ({ label: `o${i}` })) }] })).status === 400);
 check('a buttons step needs buttons', (await flow({ steps: [{ id: 'a', type: 'buttons', text: 'x' }] })).status === 400);
 check('a keyword flow needs keywords', (await flow({ trigger: 'keyword', keywords: [] })).status === 400);
 const welcome = (await flow({})).body;

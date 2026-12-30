@@ -10,7 +10,7 @@ import { WhatsAppService } from '../whatsapp/whatsapp.service';
 export interface FlowStep { id: string; type: 'message' | 'buttons' | 'question' | 'handoff'; text: string; next?: string; saveTo?: string; options?: { label: string; next?: string }[] }
 interface Conv { id: string; tenantId: string; channel: string; waId: string; workspaceId: string | null; leadId: string | null; customerId: string | null; assigneeId: string | null }
 
-const STOP_WORDS = /^\s*(stop|unsubscribe|stop all|cancel|start|unstop|subscribe)\s*$/i;
+const STOP_WORDS = /^\s*(stop|unsubscribe|stop all|cancel|stop promotions|stop messages|band karo|बंद करें|बंद करो|start|unstop|subscribe|चालू करें|चालू करो)\s*[.!]?\s*$/i;
 const HUMAN_QUIET_MS = 30 * 60_000;
 const SESSION_MS = 24 * 3_600_000;
 const MAX_CHAIN = 10;
@@ -20,7 +20,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export class ChatbotService {
   private readonly log = new Logger('Chatbot');
   constructor(private db: DbService, private wa: WhatsAppService, private messaging: MessagingService) {
-    wa.onCustomerMessage = (conv, text) => this.onMessage(conv, text).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+    wa.onCustomerMessage = (conv, text) => this.onMessage(conv, text).catch((e) => { this.log.error(e instanceof Error ? e.message : e); return false; });
   }
 
   private async send(conv: Conv, text: string, options: string[]) {
@@ -29,9 +29,9 @@ export class ChatbotService {
     live.publish(conv.tenantId, { type: 'message.updated', conversationId: conv.id });
   }
 
-  /** Called after a customer's message is stored. */
-  async onMessage(conv: Conv, text: string) {
-    if (!text.trim() || !conv.workspaceId || STOP_WORDS.test(text)) return;
+  /** Called after a customer's message is stored. True when the bot took it, so no automatic reply goes out as well. */
+  async onMessage(conv: Conv, text: string): Promise<boolean> {
+    if (!text.trim() || !conv.workspaceId || STOP_WORDS.test(text)) return false;
     const state = await this.db.tenant(async (tx) => {
       const human = await tx.message.findFirst({ where: { conversationId: conv.id, direction: 'out', userId: { not: null }, createdAt: { gte: new Date(Date.now() - HUMAN_QUIET_MS) } }, select: { id: true } });
       const session = await tx.chatSession.findFirst({ where: { conversationId: conv.id, status: 'active' } });
@@ -39,8 +39,8 @@ export class ChatbotService {
       if (session && Date.now() - session.updatedAt.getTime() > SESSION_MS) { await tx.chatSession.update({ where: { id: session.id }, data: { status: 'done' } }); return { session: null }; }
       return { session };
     });
-    if (!state) return;
-    if (state.session) return this.answer(conv, state.session, text);
+    if (!state) return true; // a person is in the chat
+    if (state.session) { await this.answer(conv, state.session, text); return true; }
     const flow = await this.db.tenant(async (tx) => {
       const flows = await tx.chatFlow.findMany({ where: { workspaceId: conv.workspaceId!, channel: conv.channel, isActive: true, isArchived: false }, orderBy: { createdAt: 'asc' } });
       const said = text.trim().toLowerCase();
@@ -49,13 +49,14 @@ export class ChatbotService {
       const inbound = await tx.message.count({ where: { conversationId: conv.id, direction: 'in' } });
       return inbound === 1 ? flows.find((f) => f.trigger === 'first_message') ?? null : null;
     });
-    if (!flow) return;
+    if (!flow) return false;
     const steps = flow.steps as unknown as FlowStep[];
     const session = await this.db.tenant(async (tx) => {
       await tx.chatFlow.update({ where: { id: flow.id }, data: { runs: { increment: 1 } } });
       return tx.chatSession.create({ data: { tenantId: conv.tenantId, conversationId: conv.id, flowId: flow.id, stepId: steps[0].id } });
     }).catch(() => null); // two messages at once: the other one started it
     if (session) await this.run(conv, session.id, steps, steps[0].id);
+    return true;
   }
 
   private optionLabels = (s: FlowStep) => (s.type === 'buttons' ? (s.options ?? []).map((o) => o.label) : []);
@@ -77,6 +78,7 @@ export class ChatbotService {
   private async handoff(conv: Conv, sessionId: string) {
     await this.db.tenant(async (tx) => {
       await tx.chatSession.update({ where: { id: sessionId }, data: { status: 'handoff' } });
+      await tx.conversation.updateMany({ where: { id: conv.id, waitingSince: null }, data: { waitingSince: new Date(), waitReminded: false } }); // now a person has to answer
       const owner = conv.assigneeId ?? (conv.leadId ? (await tx.lead.findUnique({ where: { id: conv.leadId }, select: { ownerId: true } }))?.ownerId : null);
       if (owner) await notify(tx, [owner], { type: 'mention', title: 'A customer is waiting in chat', body: 'The chatbot handed this chat to you.', link: `/app/inbox?c=${conv.id}` });
       if (conv.leadId) { const l = await tx.lead.findUnique({ where: { id: conv.leadId } }); if (l) await tx.leadActivity.create({ data: activity(l, null, { type: 'remark', remark: 'The chatbot handed the chat to a person', data: { conversationId: conv.id } }) }); }
@@ -93,7 +95,7 @@ export class ChatbotService {
     let next = step.next;
     if (step.type === 'buttons') {
       const options = step.options ?? [];
-      const chosen = options.find((o) => o.label.toLowerCase() === said.toLowerCase()) ?? (/^\d$/.test(said) ? options[Number(said) - 1] : undefined);
+      const chosen = options.find((o) => o.label.toLowerCase() === said.toLowerCase()) ?? (/^\d{1,2}$/.test(said) ? options[Number(said) - 1] : undefined);
       value = chosen?.label ?? null;
       next = chosen?.next ?? step.next;
     } else if (step.saveTo === 'email' && !EMAIL.test(said)) value = null;

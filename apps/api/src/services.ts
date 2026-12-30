@@ -49,6 +49,8 @@ import { SandboxSweeper } from './modules/sandbox.controller';
 import { SchedulerService } from './modules/scheduler.service';
 import { SocialInboxService } from './modules/whatsapp/social.service';
 import { WhatsAppService } from './modules/whatsapp/whatsapp.service';
+import { WhatsAppAutoReplies } from './modules/whatsapp-crm/auto-replies';
+import { BulkSender } from './modules/bulk-messages/bulk-sender';
 import { BillingLifecycle } from './platform/billing-lifecycle';
 import { PlatformGuard } from './platform/console-guard';
 import { UpdateChecker } from './platform/selfhost.controller';
@@ -105,6 +107,8 @@ export function registerServices(c: Container): void {
   c.provide(BatchRunner, (get) => new BatchRunner(get(DbService), get(Mailer), get(MessagingService), get(WhatsAppService)));
   c.provide(MembershipRunner, (get) => new MembershipRunner(get(DbService), get(Mailer)));
   c.provide(BusinessReminders, (get) => new BusinessReminders(get(DbService)));
+  c.provide(BulkSender, (get) => new BulkSender(get(DbService), get(WhatsAppService), get(MessagingService)));
+  c.provide(WhatsAppAutoReplies, (get) => new WhatsAppAutoReplies(get(DbService), get(WhatsAppService)));
   c.provide(CampaignSender, (get) => new CampaignSender(get(DbService), get(Mailer)));
   c.provide(MessagingService, (get) => new MessagingService(get(DbService), get(Mailer)));
   c.provide(CourseReminders, (get) => new CourseReminders(get(DbService), get(Mailer)));

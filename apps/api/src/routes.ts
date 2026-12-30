@@ -107,6 +107,9 @@ import { ShipmentsRoutes } from './modules/orders/shipments.controller';
 import { CatalogueFeedRoutes } from './modules/whatsapp-shop/catalogue-feed';
 import { PublicReviewRoutes, ReviewsRoutes } from './modules/reviews/reviews.controller';
 import { SocialPhotoRoutes, SocialRoutes } from './modules/social/social.controller';
+import { BulkMessagesRoutes } from './modules/bulk-messages/bulk-messages.controller';
+import { WhatsAppCrmRoutes } from './modules/whatsapp-crm/crm.controller';
+import { WhatsAppTemplatesRoutes } from './modules/whatsapp-crm/templates.controller';
 import { WhatsAppShopRoutes } from './modules/whatsapp-shop/shop.controller';
 import { LotsRoutes } from './modules/orders/lots.controller';
 import { InventoryRoutes } from './modules/orders/inventory.controller';
@@ -306,6 +309,9 @@ export const expressRoutes = [
   LotsRoutes,
   ShipmentsRoutes,
   WhatsAppShopRoutes,
+  BulkMessagesRoutes,
+  WhatsAppTemplatesRoutes,
+  WhatsAppCrmRoutes,
   SocialRoutes,
   SocialPhotoRoutes,
   ReviewsRoutes,

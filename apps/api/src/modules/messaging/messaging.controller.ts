@@ -9,7 +9,7 @@ import { scopeFilter } from '../../common/scope';
 import { listWhere } from '../../common/lead-filter';
 import { recordConsent } from '../../common/consent';
 import { asTenant } from '../integration-runtime';
-import { countBlanks, MessagingService, unsubscribeCustomerId } from './messaging.service';
+import { bulkUnsubscribeId, countBlanks, MessagingService, unsubscribeCustomerId } from './messaging.service';
 import { controller, param, query } from '../../http/router';
 
 const Variable = z.string().regex(/^(name|mobile|city|owner|cf:[a-z][a-z0-9_]*|text:.{1,60})$/, 'Use name, mobile, city, owner, cf:<field> or text:<fixed text>');
@@ -153,16 +153,25 @@ export class UnsubscribeController {
 
   ask(slug: string, token: string) {
     return asTenant(this.db, slug, async (t) => {
-      if (!unsubscribeCustomerId(t.id, token)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+      if (!unsubscribeCustomerId(t.id, token) && !bulkUnsubscribeId(t.id, token)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       return page('Stop these emails?', `<p>${esc(t.name)} will no longer send you emails like this.</p><form method="post"><button style="padding:10px 20px;font-size:15px">Unsubscribe</button></form>`);
     });
   }
 
   confirm(slug: string, token: string) {
     return asTenant(this.db, slug, async (t) => {
-      const id = unsubscribeCustomerId(t.id, token);
-      if (!id) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+      const person = bulkUnsubscribeId(t.id, token);
+      const customer = person ? null : unsubscribeCustomerId(t.id, token);
+      if (!person && !customer) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       await this.db.tenant(async (tx) => {
+        let id = customer;
+        if (person) {
+          const r = await tx.bulkMessageRecipient.findUnique({ where: { id: person }, select: { address: true, customerId: true } });
+          if (!r) return;
+          await tx.messageOptOut.upsert({ where: { tenantId_channel_address: { tenantId: t.id, channel: 'email', address: r.address } }, create: { tenantId: t.id, channel: 'email', address: r.address, source: 'unsubscribe_link' }, update: {} });
+          id = r.customerId;
+        }
+        if (!id) return;
         await tx.customer.update({ where: { id }, data: { emailOptOut: true } });
         await recordConsent(tx, { customerId: id, channel: 'email', granted: false, source: 'unsubscribe_link', syncFlags: false });
         await this.db.audit(tx, { actorType: 'system', entity: 'customer', entityId: id, action: 'customer.opt_out_changed', newValue: { channel: 'email', optedOut: true, via: 'unsubscribe link' } });

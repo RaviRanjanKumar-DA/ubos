@@ -1,6 +1,7 @@
 import { BadRequestException, HttpException } from '../../http/exceptions';
 import { randomUUID, timingSafeEqual } from 'crypto';
-import { pickTemplateVersion } from '@ubos/shared';
+import { fillOne, pickTemplateVersion, renderEmail } from '@ubos/shared';
+import { fillTyped } from '../bulk-messages/audience';
 import { DbService } from '../../common/db.service';
 import { activity } from '../../common/lead-ops';
 import { live } from '../../common/live';
@@ -17,6 +18,18 @@ export function unsubscribeCustomerId(tenantId: string, token: string) {
   const got = Buffer.from(token);
   return want.length === got.length && timingSafeEqual(want, got) ? id : null;
 }
+
+/** The unsubscribe link of a bulk email (8.40): it also works for people who are nobody's customer record. */
+export const bulkUnsubscribeToken = (tenantId: string, recipientId: string) => `r-${recipientId}.${keyedHash(`unsub:${tenantId}:r-${recipientId}`).slice(0, 32)}`;
+export function bulkUnsubscribeId(tenantId: string, token: string) {
+  const id = /^r-([0-9a-f-]{36})\./.exec(token)?.[1];
+  if (!id) return null;
+  const want = Buffer.from(bulkUnsubscribeToken(tenantId, id)), got = Buffer.from(token);
+  return want.length === got.length && timingSafeEqual(want, got) ? id : null;
+}
+
+interface BulkSend { bulk: { id: string; channel: string; workspaceId: string; subject: string | null; body: string | null }; template: { id: string; channel: string; name: string; body: string; subject: string | null; variables: string[]; isArchived: boolean; dltTemplateId: string | null; providerTemplateId: string | null } | null; values: Record<string, string> }
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
 
 /** What fills each template blank, in order: lead fields, the owner, or fixed words. */
 export function fillVariables(variables: string[], lead: { customFields: unknown; customer: { name: string; mobile: string | null; city: string | null } }, ownerName: string | null) {
@@ -92,6 +105,61 @@ export class MessagingService {
       return { t, cfg: readConfig(conn.configEncrypted) };
     });
     return this.sms(cfg, t, to.replace(/\D/g, ''), fill('sms', t.body, params), params);
+  }
+
+  /** The finished words of a bulk message for one person. */
+  private words(m: BulkSend) {
+    const off = (code: string, message: string) => new BadRequestException({ code, message });
+    if (m.bulk.channel === 'sms') {
+      if (!m.template || m.template.isArchived) throw off('TEMPLATE_NOT_FOUND', 'The SMS template was removed');
+      const params = m.template.variables.map((x) => fillOne(x, m.values));
+      return { params, subject: '', body: fill('sms', m.template.body, params) };
+    }
+    if (m.template) { const params = m.template.variables.map((x) => fillOne(x, m.values)); return { params, subject: oneLine(fill('email', m.template.subject ?? '', params)), body: fill('email', m.template.body, params) }; }
+    if (!m.bulk.subject || !m.bulk.body) throw off('NO_TEXT', 'Write the subject and the message first');
+    return { params: [], subject: oneLine(fillTyped(m.bulk.subject, m.values)), body: fillTyped(m.bulk.body, m.values) };
+  }
+
+  private async bulkEmail(t: { name: string }, to: string, subject: string, body: string, name: string | null, unsubscribe: string | null) {
+    // Blanks are filled already: braces inside somebody's name must not be filled a second time.
+    const blocks = body.split(/\n{2,}/).filter((p) => p.trim()).map((text) => ({ type: 'text' as const, text: text.replace(/\{\{/g, '{ {') }));
+    const mail = renderEmail(blocks, { org: t.name, person: { name }, unsubscribeUrl: unsubscribe ?? undefined });
+    await this.mailer.send(to, subject, mail.text, undefined, { html: mail.html, fromName: t.name, headers: unsubscribe ? { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined })
+      .catch((e) => { throw new HttpException({ code: 'EMAIL_FAILED', message: `The email could not be sent: ${e instanceof Error ? e.message : e}` }, 502); });
+  }
+
+  private async smsConfig() {
+    const conn = await this.db.tenant((tx) => tx.integrationConnection.findFirst({ where: { key: 'sms_dlt', workspaceId: null, status: 'active' } }));
+    if (!conn) throw new BadRequestException({ code: 'SMS_OFF', message: 'SMS is not connected (Integrations → SMS (DLT))' });
+    return readConfig(conn.configEncrypted);
+  }
+
+  /** One person of a bulk SMS or email (8.40). Kept in the person's message log like every other message. */
+  async sendBulk(t: { id: string; slug: string; name: string }, m: BulkSend & { person: { id: string; address: string; name: string | null; leadId: string | null; customerId: string | null }; userId: string }) {
+    const { channel } = m.bulk;
+    const w = this.words(m);
+    const cfg = channel === 'sms' ? await this.smsConfig() : null;
+    const address = channel === 'sms' ? m.person.address.replace(/\D/g, '') : m.person.address;
+    const msg = await this.db.tenant(async (tx) => {
+      const link = m.person.leadId || m.person.customerId ? { leadId: m.person.leadId, customerId: m.person.customerId } : {};
+      const conv = await tx.conversation.upsert({ where: { tenantId_channel_waId: { tenantId: t.id, channel, waId: address } }, create: { tenantId: t.id, channel, waId: address, workspaceId: m.bulk.workspaceId, contactName: m.person.name, ...link }, update: link });
+      return tx.message.create({ data: { tenantId: t.id, conversationId: conv.id, direction: 'out', type: channel, body: w.body, subject: w.subject || null, templateName: m.template?.name ?? null, status: 'queued', userId: m.userId, broadcastId: m.bulk.id } });
+    });
+    try {
+      const id = channel === 'sms' ? await this.sms(cfg!, m.template!, address, w.body, w.params)
+        : (await this.bulkEmail(t, address, w.subject, w.body, m.person.name, `${API()}/public/unsubscribe/${t.slug}/${bulkUnsubscribeToken(t.id, m.person.id)}`), `email-${randomUUID()}`);
+      return await this.db.tenant((tx) => tx.message.update({ where: { id: msg.id }, data: { status: 'sent', waMessageId: id } }));
+    } catch (e) {
+      await this.db.tenant((tx) => tx.message.update({ where: { id: msg.id }, data: { status: 'failed', error: (e instanceof Error ? e.message : 'Failed').slice(0, 300) } }));
+      throw e;
+    }
+  }
+
+  /** The same message to one's own number or address, before it goes to everybody. */
+  async trial(t: { name: string }, m: BulkSend & { to: string }) {
+    const w = this.words(m);
+    if (m.bulk.channel === 'sms') await this.sms(await this.smsConfig(), m.template!, m.to.replace(/\D/g, ''), w.body, w.params);
+    else await this.bulkEmail(t, m.to, w.subject, w.body, m.values.name ?? null, null);
   }
 
   private async email(tenantId: string, customerId: string, to: string, subject: string, body: string) {
