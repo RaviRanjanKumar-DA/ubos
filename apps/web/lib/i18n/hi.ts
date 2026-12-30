@@ -5,6 +5,7 @@ import { hiRecruitment } from './hi-recruitment';
 import { hiFiles } from './hi-files';
 import { hiTraining } from './hi-training';
 import { hiCommunity } from './hi-community';
+import { hiOwnApp } from './hi-ownapp';
 import { hiPos } from './hi-pos';
 import { hiStore } from './hi-store';
 import { hiBooks } from './hi-books';
@@ -326,6 +327,7 @@ export const hi: Record<string, string> = {
   ...hiFiles,
   ...hiTraining,
   ...hiCommunity,
+  ...hiOwnApp,
   ...hiPos,
   ...hiStore,
   ...hiBooks,

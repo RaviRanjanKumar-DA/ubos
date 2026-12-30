@@ -75,6 +75,7 @@ export class PortalController {
       return {
         organization: t.name, title: s.title, welcome: s.welcome, brandColor: portalColor(s.brandColor), hasLogo: !!s.logoKey, supportEmail: s.supportEmail, supportPhone: s.supportPhone,
         smsCodes: !!s.smsTemplateId, show: { invoices: s.showInvoices, tickets: s.showTickets, access: s.showAccess, documents: s.showDocuments },
+        app: s.appEnabled && !!s.appIconKey && !!s.appIconSmallKey && (await tenantFeatures(tx)).features.has('svc.ownapp'),
       };
     }));
   }

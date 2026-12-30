@@ -16,9 +16,12 @@ import { PortalCertificates } from '@/components/portal/PortalCertificates';
 import { PortalCourses, type StudentCourse } from '@/components/portal/PortalCourses';
 import { PortalCommunity, type CommunityRow } from '@/components/portal/PortalCommunity';
 import { PortalTests, type StudentTest } from '@/components/portal/PortalTests';
+import { PortalAppCard, usePortalNews } from '@/components/portal/PortalAppCard';
+import { PortalNews } from '@/components/portal/PortalNews';
+import { switchOffHere } from '@/lib/portal-app';
 import { PortalVideos } from '@/components/portal/PortalVideos';
 
-interface Branding { organization: string; title: string; welcome: string | null; brandColor: string; hasLogo: boolean; supportEmail: string | null; supportPhone: string | null; smsCodes: boolean; show: { invoices: boolean; tickets: boolean; access: boolean; documents: boolean } }
+interface Branding { organization: string; title: string; welcome: string | null; brandColor: string; hasLogo: boolean; supportEmail: string | null; supportPhone: string | null; smsCodes: boolean; app: boolean; show: { invoices: boolean; tickets: boolean; access: boolean; documents: boolean } }
 interface Me { name: string; code: string; email: string | null; mobile: string | null; workspaces: { id: string; name: string }[]; summary: { duePaise: number; openTickets: number; activeAccess: number; documents: number } }
 interface Invoice { id: string; number: string; status: string; issuedAt: string; dueAt: string | null; totalPaise: number; paidPaise: number; duePaise: number; partPaise: number | null; creditNotes: { id: string; kind: string; number: string; issuedAt: string; totalPaise: number }[] }
 interface Receipt { id: string; receiptNumber: string; amountPaise: number; mode: string; receivedAt: string; isVoided: boolean; invoiceNumber: string | null }
@@ -26,7 +29,7 @@ interface Ticket { id: string; number: number; subject: string; status: string; 
 interface TicketDetail { id: string; number: number; subject: string; description: string | null; status: string; createdAt: string; messages: { id: string; fromCustomer: boolean; body: string; createdAt: string }[] }
 interface Access { id: string; name: string; category: string | null; startsAt: string; expiresAt: string | null; state: string; daysLeft: number | null; licenceKey: string | null }
 interface Doc { id: string; name: string; contentType: string; size: number; createdAt: string }
-type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'courses' | 'videos' | 'earn' | 'documents' | 'tests' | 'community' | 'orders';
+type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'courses' | 'videos' | 'earn' | 'documents' | 'tests' | 'community' | 'orders' | 'news';
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -78,7 +81,7 @@ function Portal() {
           {logo && !logoFailed ? <img decoding="async" src={logo} alt={brand.organization} className="portal-logo" onError={() => setLogoFailed(true)} /> : <span className="portal-mark" aria-hidden>{brand.organization.charAt(0)}</span>}
           <div><b>{brand.title}</b><div className="small muted">{brand.organization}</div></div>
         </div>
-        {me && <div className="portal-who"><span className="small">{me.name}</span><button className="btn sm ghost" onClick={async () => { await portalApi(org, '/logout', { method: 'POST' }).catch(() => undefined); portalToken.clear(org); setMe(null); setSignedIn(false); }}>Sign out</button></div>}
+        {me && <div className="portal-who"><span className="small">{me.name}</span><button className="btn sm ghost" onClick={async () => { await switchOffHere(org, false); await portalApi(org, '/logout', { method: 'POST' }).catch(() => undefined); portalToken.clear(org); setMe(null); setSignedIn(false); }}>Sign out</button></div>}
       </header>
       <main className="portal-main">
         {!me ? <SignIn org={org} brand={brand} onDone={loadMe} /> : <Home org={org} brand={brand} me={me} reload={loadMe} />}
@@ -146,6 +149,11 @@ function SignIn({ org, brand, onDone }: { org: string; brand: Branding; onDone: 
 function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me; reload: () => void }) {
   const tabs = ([['invoices', 'Invoices', brand.show.invoices], ['receipts', 'Receipts', brand.show.invoices], ['tickets', 'Support', brand.show.tickets], ['access', 'My access', brand.show.access], ['videos', 'Class videos', brand.show.access], ['documents', 'Documents', brand.show.documents]] as [Tab, string, boolean][]).filter((t) => t[2]);
   const [tab, setTab] = useState<Tab>(tabs[0]?.[0] ?? 'invoices');
+  // A notification, or a link in an email, names the part it is about.
+  useEffect(() => { const want = new URLSearchParams(window.location.search).get('tab'); if (tabs.some(([k]) => k === want)) setTab(want as Tab); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The portal as an app (8.35): what is new.
+  const news = usePortalNews(org, brand.app);
+  useEffect(() => { if (news.length && new URLSearchParams(window.location.search).get('tab') === 'news') setTab('news'); }, [news.length]);
   const [aff, setAff] = useState<AffiliateState | null>(null);
   const loadAff = useCallback(() => portalApi<AffiliateState>(org, '/affiliate').then(setAff).catch(() => setAff(null)), [org]);
   useEffect(() => { loadAff(); }, [loadAff]);
@@ -168,10 +176,12 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
   const [bought, setBought] = useState<PortalStoreOrder[]>([]);
   useEffect(() => { portalApi<PortalStoreOrder[]>(org, '/store-orders').then(setBought).catch(() => undefined); }, [org]);
   if (bought.length) tabs.unshift(['orders', 'My orders', true]);
+  if (news.length) tabs.unshift(['news', 'News', true]);
   const s = me.summary;
   return (
     <>
       <h1 className="portal-hello">Hello, {me.name.split(' ')[0]}</h1>
+      {brand.app && <PortalAppCard org={org} />}
       <div className="portal-tiles">
         {brand.show.invoices && <button className="portal-tile" onClick={() => setTab('invoices')}><span className="small muted">To pay</span><b className={s.duePaise ? 'portal-due' : ''}>{inr(s.duePaise)}</b></button>}
         {brand.show.tickets && <button className="portal-tile" onClick={() => setTab('tickets')}><span className="small muted">Open tickets</span><b>{s.openTickets}</b></button>}
@@ -188,6 +198,7 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tab === 'access' && <>{!brand.show.invoices && <PortalMemberships org={org} />}<PortalBatches org={org} /><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'courses' && <PortalCourses org={org} courses={courses} reload={loadCourses} />}
         {tab === 'tests' && <PortalTests org={org} tests={tests} reload={loadTests} />}
+        {tab === 'news' && <PortalNews rows={news} open={(k) => { if (tabs.some(([x]) => x === k)) setTab(k as Tab); }} />}
         {tab === 'orders' && <PortalStoreOrders rows={bought} />}
         {tab === 'community' && <PortalCommunity org={org} rooms={rooms} />}
         {tab === 'videos' && <PortalVideos org={org} />}

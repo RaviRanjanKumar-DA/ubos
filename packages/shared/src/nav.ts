@@ -48,6 +48,7 @@ export const NAV: NavGroup[] = [
       { href: '/app/booking', label: 'Booking links', icon: 'clock', perm: 'crm.booking.manage' },
       { href: '/app/access', label: 'Access & renewals', icon: 'unlock', perm: 'crm.access.view' },
       { href: '/app/portal', label: 'Customer portal', icon: 'share', perm: 'portal.manage' },
+      { href: '/app/own-app', label: 'Your own app', icon: 'phone', perm: 'portal.manage', feature: 'svc.ownapp' },
     ]),
     ...section('Products & orders', [
       { href: '/app/products', label: 'Products & prices', icon: 'tag', perm: 'crm.lead.view' },
