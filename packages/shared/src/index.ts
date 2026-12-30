@@ -101,3 +101,5 @@ export * from './community';
 export * from './barcodes';
 export * from './pos';
 export * from './store';
+export * from './books';
+export * from './bank';
