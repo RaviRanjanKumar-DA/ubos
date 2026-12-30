@@ -209,16 +209,18 @@ export class HrController {
   private audited = (input: Partial<z.infer<typeof Person>>) => { const { pan, bank, ctcPaise, ...rest } = input; return { ...rest, ...(pan !== undefined ? { panChanged: true } : {}), ...(bank !== undefined ? { bankChanged: true } : {}), ...(ctcPaise !== undefined ? { salaryChanged: true } : {}) }; };
 
   create(body: unknown) {
-    const input = parse(Person, body);
-    return this.db.tenant(async (tx) => {
-      const sensitive = !!auth().permissions[SECRET as never];
-      await this.checkLinks(tx, input);
-      const e = await tx.employee.create({ data: { ...(this.fields(input, sensitive) as Prisma.EmployeeUncheckedCreateInput), tenantId: tenantId(), employeeCode: await nextCode(tx), name: input.name, joiningDate: noon(input.joiningOn), userId: input.userId ?? null, status: 'onboarding' }, select: { id: true, employeeCode: true, name: true } });
-      const s = await settings(tx);
-      if (s.onboardingTasks.length) await tx.employeeTask.createMany({ data: s.onboardingTasks.map((title, position) => ({ tenantId: tenantId(), employeeId: e.id, kind: 'onboarding', title, position })) });
-      await this.db.audit(tx, { entity: 'employee', entityId: e.id, action: 'employee.created', newValue: { code: e.employeeCode, ...this.audited(input) } });
-      return e;
-    });
+    return this.db.tenant((tx) => this.createIn(tx, body));
+  }
+
+  /** Also used by hiring (8.28), where whoever made the offer already knows the pay. */
+  async createIn(tx: Tx, body: unknown, knowsPay = false) {
+    const input = parse(Person, body), sensitive = knowsPay || !!auth().permissions[SECRET as never];
+    await this.checkLinks(tx, input);
+    const e = await tx.employee.create({ data: { ...(this.fields(input, sensitive) as Prisma.EmployeeUncheckedCreateInput), tenantId: tenantId(), employeeCode: await nextCode(tx), name: input.name, joiningDate: noon(input.joiningOn), userId: input.userId ?? null, status: 'onboarding' }, select: { id: true, employeeCode: true, name: true } });
+    const s = await settings(tx);
+    if (s.onboardingTasks.length) await tx.employeeTask.createMany({ data: s.onboardingTasks.map((title, position) => ({ tenantId: tenantId(), employeeId: e.id, kind: 'onboarding', title, position })) });
+    await this.db.audit(tx, { entity: 'employee', entityId: e.id, action: 'employee.created', newValue: { code: e.employeeCode, ...this.audited(input) } });
+    return e;
   }
 
   update(id: string, body: unknown) {

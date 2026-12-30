@@ -74,7 +74,7 @@ export const INDUSTRIES: Industry[] = [
     { title: 'Candidate pipeline', text: 'Stages and custom fields shaped for candidates.' },
     { title: 'Bulk outreach', text: 'WhatsApp broadcasts and calling campaigns to candidate lists.' },
     { title: 'Your own team', text: 'HR, attendance and leave for your recruiters.' } ],
-    soon: ['Job openings and applications', 'Résumé upload and parsing', 'Interview scheduling'] },
+    soon: ['Details read out of a résumé', 'Posting to job portals'] },
   { slug: 'saas', name: 'SaaS companies', icon: 'code', more: true, headline: 'From trial sign-up to paid', text: 'Sign-ups arrive by API, are scored and followed up by sequences, and paid through Razorpay.', uses: [
     { title: 'API and webhooks', text: 'Send trial sign-ups in through the API; call your own systems from automations.' },
     { title: 'Scoring and sequences', text: 'Lead scoring and email follow-up sequences.' },
