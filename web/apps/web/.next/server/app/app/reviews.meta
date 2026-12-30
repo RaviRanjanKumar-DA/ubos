@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/reviews/layout,_N_T_/app/reviews/page,_N_T_/app/reviews"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/341e7c938d80d69d53aeb3346232ec730864889d2a1f093f4413e28ae76a1a39/$/app/reviews",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/reviews/page"
+    },
+    "isFallback": false
+  }
+}

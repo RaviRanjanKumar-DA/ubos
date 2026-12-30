@@ -2046,6 +2046,7 @@ var require_permissions = __commonJS({
       "svc.lots": "Batches, serial numbers & expiry dates",
       "svc.courier": "Courier booking & tracking",
       "svc.social": "Social media post calendar",
+      "svc.reviews": "Google reviews: asking and replying",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -8875,8 +8876,8 @@ var require_licence_modules = __commonJS({
         key: "marketing",
         label: "Marketing",
         features: ["module.marketing"],
-        services: [svc("svc.website"), svc("svc.social")],
-        description: "Email campaigns, social media post calendar, website, landing pages, website visitors, source ROI"
+        services: [svc("svc.website"), svc("svc.social"), svc("svc.reviews")],
+        description: "Email campaigns, social media post calendar, Google reviews, website, landing pages, website visitors, source ROI"
       },
       {
         key: "support",
@@ -9268,6 +9269,7 @@ var require_nav = __commonJS({
       { id: "marketing", title: "Marketing", icon: "megaphone", feature: "module.marketing", items: [
         ...section("Campaigns & pages", [
           { href: "/app/email-campaigns", label: "Email campaigns", icon: "megaphone", perm: "marketing.manage" },
+          { href: "/app/reviews", label: "Google reviews", icon: "star", perm: "marketing.manage", feature: "svc.reviews" },
           { href: "/app/social", label: "Social media posts", icon: "calendar", perm: "marketing.manage", feature: "svc.social" },
           { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage", feature: "svc.website" },
           { href: "/app/landing-pages", label: "Landing pages", icon: "form", perm: "marketing.manage" }
@@ -11283,7 +11285,8 @@ var require_site_features = __commonJS({
           { id: "incentives", title: "Sales incentives", text: "Incentive plans on deals won or payments collected, with slabs and targets. Everyone sees what they have earned.", points: ["Up to 12 slabs", "Monthly targets and caps", "My incentives page"], pages: ["/app/incentives", "/app/my-incentives"] },
           { id: "projects", title: "Projects and timesheets", text: "Deliver what you sold: tasks on a board, milestones, budget hours, and time logged by the team.", points: ["Task board and milestones", "Hours against budget", "Hourly rates per member"], pages: ["/app/projects", "/app/timesheet"] },
           { id: "team-chat", title: "Team chat and video meetings", text: "Channels for each business line and team, private groups and direct messages, with chat about a lead kept beside the lead.", points: ["Channels made for you", "Chat on leads, customers and tickets", "Start a video meeting from chat"], pages: ["/app/chat"] },
-          { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" }
+          { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" },
+          { id: "google-reviews", title: "Google reviews", text: "Ask every customer for a Google review with one press or by itself after the work is done, and write good replies with AI.", points: ["By email, WhatsApp link or QR code", "Asks after a solved ticket or finished work", "Never the same customer again for 6 months", "Replies written by AI, checked by you"], pages: ["/app/reviews"], added: "2026-12-24" }
         ]
       },
       {
@@ -12329,6 +12332,47 @@ ${link}`.trim();
   }
 });
 
+// packages/shared/dist/google-reviews.js
+var require_google_reviews = __commonJS({
+  "packages/shared/dist/google-reviews.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.REVIEW_REPLY_SCHEMA = exports2.askBreaksRules = exports2.replyTooLong = exports2.reviewAskText = exports2.starNumber = exports2.REPLY_BYTES = exports2.REVIEW_REST_DAYS = void 0;
+    exports2.readReviewUrl = readReviewUrl;
+    exports2.readReviewReply = readReviewReply;
+    exports2.REVIEW_REST_DAYS = 180;
+    exports2.REPLY_BYTES = 4096;
+    var GOOGLE = /^(g\.page|maps\.app\.goo\.gl|goo\.gl|(search|maps|www)\.google\.(com|co\.in))$/;
+    function readReviewUrl(input) {
+      const v = input.trim();
+      if (/^ChIJ[\w-]{10,200}$/.test(v))
+        return `https://search.google.com/local/writereview?placeid=${v}`;
+      if (v.length > 500)
+        return null;
+      try {
+        const u = new URL(v);
+        return u.protocol === "https:" && !u.username && !u.port && GOOGLE.test(u.hostname) ? u.toString() : null;
+      } catch {
+        return null;
+      }
+    }
+    var NUMBER = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+    var starNumber = (s) => NUMBER[s] ?? null;
+    exports2.starNumber = starNumber;
+    var reviewAskText = (business, intro) => intro?.trim() || `Thank you for choosing ${business}. Would you tell others about your experience on Google? It takes a minute.`;
+    exports2.reviewAskText = reviewAskText;
+    var replyTooLong = (s) => new TextEncoder().encode(s).length > exports2.REPLY_BYTES;
+    exports2.replyTooLong = replyTooLong;
+    var askBreaksRules = (s) => /\b(discount|cashback|coupon|gift|free|reward|(5|five)[- ]?stars?)\b|छूट|मुफ़?्त|इनाम|(5|५|पाँच|पांच) ?(स्टार|star)/i.test(s);
+    exports2.askBreaksRules = askBreaksRules;
+    exports2.REVIEW_REPLY_SCHEMA = { type: "object", additionalProperties: false, required: ["reply"], properties: { reply: { type: "string" } } };
+    function readReviewReply(r) {
+      const s = r?.reply;
+      return typeof s === "string" ? s.trim().slice(0, 1200) : "";
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12444,6 +12488,7 @@ var require_dist = __commonJS({
     __exportStar(require_courier(), exports2);
     __exportStar(require_whatsapp_shop(), exports2);
     __exportStar(require_social_posts(), exports2);
+    __exportStar(require_google_reviews(), exports2);
   }
 });
 

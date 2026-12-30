@@ -1406,6 +1406,12 @@
       "namedRegex": "^/app/reports(?:/)?$"
     },
     {
+      "page": "/app/reviews",
+      "regex": "^/app/reviews(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/reviews(?:/)?$"
+    },
+    {
       "page": "/app/roi",
       "regex": "^/app/roi(?:/)?$",
       "routeKeys": {},

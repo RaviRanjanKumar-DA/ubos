@@ -108,4 +108,5 @@ __exportStar(require("./lots"), exports);
 __exportStar(require("./courier"), exports);
 __exportStar(require("./whatsapp-shop"), exports);
 __exportStar(require("./social-posts"), exports);
+__exportStar(require("./google-reviews"), exports);
 //# sourceMappingURL=index.js.map
