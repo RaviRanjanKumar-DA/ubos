@@ -1,7 +1,7 @@
 import { BadRequestException, HttpException } from '../../http/exceptions';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { normalizeMobile, pickTemplateVersion } from '@ubos/shared';
-import type { Tx } from '@ubos/database';
+import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { activity } from '../../common/lead-ops';
 import { intakeLead } from '../../common/lead-intake';
@@ -19,13 +19,22 @@ const START = /^\s*(start|unstop|subscribe)\s*$/i;
 export const toWaId = (mobile: string) => mobile.replace(/[^\d]/g, '');
 export const windowOpen = (lastInboundAt: Date | null) => !!lastInboundAt && Date.now() - lastInboundAt.getTime() < WINDOW_MS;
 
-interface WaMessage { from: string; id: string; timestamp?: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }; image?: { caption?: string }; document?: { filename?: string } }
-interface WaStatus { id: string; status: string; errors?: { title?: string; message?: string }[] }
+interface WaMessage { from: string; id: string; timestamp?: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }; image?: { caption?: string }; document?: { filename?: string }; order?: { text?: string; product_items?: unknown } }
+interface WaStatus { id: string; status: string; type?: string; payment?: { reference_id?: string }; errors?: { title?: string; message?: string }[] }
+
+type Chat = Prisma.ConversationGetPayload<object>;
+/** What the shop (8.25) adds to the chat. `cart` runs in the same transaction as the message. */
+export interface ShopHooks {
+  cart(tx: Tx, conv: Chat, messageId: string, order: { text?: string; product_items?: unknown }): Promise<string | null>;
+  thank(conv: Chat, orderId: string): Promise<unknown>;
+  paymentNews(referenceId: string): Promise<unknown>;
+}
 
 /** WhatsApp Cloud API: incoming messages and delivery statuses, replies, templates, broadcasts, opt-out. */
 export class WhatsAppService {
   /** Set by the chatbot, so it can follow each customer message. */
   onCustomerMessage: ((conv: { id: string; tenantId: string; channel: string; waId: string; workspaceId: string | null; leadId: string | null; customerId: string | null; assigneeId: string | null }, text: string) => Promise<unknown>) | null = null;
+  shop: ShopHooks | null = null;
   constructor(private db: DbService) {}
 
   async config(tx: Tx): Promise<IntegrationConfig | null> {
@@ -52,14 +61,17 @@ export class WhatsAppService {
         const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
         (await this.inbound(tenantId, cfg, m, name)) ? out.messages++ : out.duplicates++;
       }
-      for (const s of v.statuses ?? []) { await this.status(tenantId, s); out.statuses++; }
+      for (const s of v.statuses ?? []) {
+        if (s.type === 'payment') { if (s.payment?.reference_id) await this.shop?.paymentNews(String(s.payment.reference_id)); } else await this.status(tenantId, s);
+        out.statuses++;
+      }
     }
     return out;
   }
 
   private async inbound(tenantId: string, cfg: IntegrationConfig, m: WaMessage, profileName: string | null) {
     const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? m.image?.caption ?? m.document?.filename ?? null;
-    const type = ['text', 'button', 'interactive'].includes(m.type) ? 'text' : ['image', 'document', 'audio'].includes(m.type) ? m.type : 'other';
+    const type = ['text', 'button', 'interactive'].includes(m.type) ? 'text' : ['image', 'document', 'audio'].includes(m.type) ? m.type : m.type === 'order' ? 'order' : 'other';
     const at = m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date();
     const r = await this.db.tenant(async (tx) => {
       if (await tx.message.findFirst({ where: { waMessageId: m.id } })) return null; // Meta retries: stored once
@@ -99,10 +111,12 @@ export class WhatsAppService {
         const lead = conv.leadId ? await tx.lead.findUnique({ where: { id: conv.leadId } }) : null;
         if (lead) await tx.leadActivity.create({ data: activity(lead, null, { type: 'remark', remark: optOut ? 'Opted out of WhatsApp messages (replied STOP)' : 'Opted back in to WhatsApp messages', data: { via: 'whatsapp' } }) });
       }
-      return { conv, msg };
+      const cart = m.order && this.shop ? await this.shop.cart(tx, conv, msg.id, m.order) : null;
+      return { conv, msg, cart };
     });
     if (!r) return false;
     live.publish(tenantId, { type: 'message.received', conversationId: r.conv.id, leadId: r.conv.leadId, userId: r.conv.assigneeId });
+    if (r.cart) await this.shop?.thank(r.conv, r.cart);
     if (text && this.onCustomerMessage) await this.onCustomerMessage(r.conv, text);
     return true;
   }
@@ -177,6 +191,22 @@ export class WhatsAppService {
       ? { to: waId, type: 'interactive', interactive: { type: 'button', body: { text }, action: { buttons: options.map((title, i) => ({ type: 'reply', reply: { id: `opt${i + 1}`, title } })) } } }
       : { to: waId, type: 'text', text: { body: text, preview_url: false } };
     return this.deliver(tenantId, conversationId, waId, null, { type: 'text', body: text, options, keepUnread: true }, () => this.graph(cfg, payload));
+  }
+
+  /** A message with products or a bill to pay. Like every free message it needs an open 24-hour window. */
+  async sendInteractive(tenantId: string, conv: { id: string; waId: string; channel: string; lastInboundAt: Date | null }, userId: string | null, m: { type: string; body: string; interactive: Record<string, unknown> }) {
+    const cfg = await this.db.tenant((tx) => this.config(tx));
+    if (!cfg) throw new BadRequestException({ code: 'WHATSAPP_OFF', message: 'WhatsApp is not connected (Integrations → WhatsApp Cloud API)' });
+    if (conv.channel !== 'whatsapp' || !windowOpen(conv.lastInboundAt)) throw new BadRequestException({ code: 'WINDOW_CLOSED', message: 'More than 24 hours since the customer’s last message. This can be sent once they write again.' });
+    return this.deliver(tenantId, conv.id, conv.waId, userId, { type: m.type, body: m.body, keepUnread: !userId }, () => this.graph(cfg, { recipient_type: 'individual', to: conv.waId, type: 'interactive', interactive: m.interactive }));
+  }
+
+  /** What Meta knows about a payment request. Null when it cannot be asked just now. */
+  async paymentState(cfg: IntegrationConfig, configName: string, referenceId: string): Promise<unknown> {
+    const base = (cfg.values.apiBase || 'https://graph.facebook.com/v21.0').replace(/\/$/, '');
+    const url = `${base}/${encodeURIComponent(cfg.values.phoneNumberId ?? '')}/payments/${encodeURIComponent(configName)}/${encodeURIComponent(referenceId)}`;
+    const res = await publicFetch(url, { signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${cfg.values.accessToken ?? ''}` } }).catch(() => null);
+    return res?.ok ? res.json().catch(() => null) : null;
   }
 
   /** An approved template with {{n}} placeholders filled from the lead; refused for customers who opted out. */

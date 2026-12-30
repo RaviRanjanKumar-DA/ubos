@@ -129,16 +129,19 @@ export class OrdersController {
 
   create(body: unknown) {
     const input = parse(NewOrder, body);
-    return this.db.tenant(async (tx) => {
-      const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await scopeFilter(tx, MANAGE as never)] } });
-      if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
-      const items = await this.productLines(tx, lead.workspaceId, input.items);
-      const o = await tx.salesOrder.create({
-        data: { tenantId: tenantId(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, 'SO'), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: auth().userId, ...this.totals(items), items: { create: items } },
-      });
-      await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'sales_order', entityId: o.id, action: 'order.created', newValue: { number: o.number, totalPaise: o.totalPaise } });
-      return o;
+    return this.db.tenant((tx) => this.createIn(tx, input));
+  }
+
+  /** The same inside a transaction of the caller (orders that come from WhatsApp, 8.25). */
+  async createIn(tx: Tx, input: z.infer<typeof NewOrder>) {
+    const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await scopeFilter(tx, MANAGE as never)] } });
+    if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
+    const items = await this.productLines(tx, lead.workspaceId, input.items);
+    const o = await tx.salesOrder.create({
+      data: { tenantId: tenantId(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, 'SO'), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: auth().userId, ...this.totals(items), items: { create: items } },
     });
+    await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'sales_order', entityId: o.id, action: 'order.created', newValue: { number: o.number, totalPaise: o.totalPaise } });
+    return o;
   }
 
   fromQuote(quoteId: string, body: unknown) {

@@ -19,6 +19,19 @@ const TemplateBody = z.object({
 });
 const ListQuery = z.object({ view: z.enum(['mine', 'unassigned', 'all']).default('all'), q: z.string().trim().max(60).optional(), channel: z.enum(['all', 'whatsapp', 'messenger', 'instagram', 'webchat']).default('all') });
 
+/** Chats on leads in the person's scope, chats assigned to them, and unlinked chats for people who can assign. */
+async function visibleChats(tx: Tx): Promise<Prisma.ConversationWhereInput> {
+  const leads = await tx.lead.findMany({ where: await scopeFilter(tx, 'crm.whatsapp.chat'), select: { id: true }, take: 50_000 });
+  return { OR: [{ leadId: { in: leads.map((l) => l.id) } }, { assigneeId: auth().userId }, ...(auth().permissions['crm.lead.assign'] ? [{ leadId: null }] : [])] };
+}
+
+/** One chat this person may open. */
+export async function chatFor(tx: Tx, id: string) {
+  const c = await tx.conversation.findFirst({ where: { AND: [await visibleChats(tx), { id }] } });
+  if (!c) throw new NotFoundException({ code: 'CONVERSATION_NOT_FOUND', message: 'Chat not found' });
+  return c;
+}
+
 /** Shared WhatsApp inbox, chat on a lead, templates and broadcasts. */
 export class WhatsAppController {
   constructor(private db: DbService, private wa: WhatsAppService, private social: SocialInboxService) {}
@@ -27,7 +40,7 @@ export class WhatsAppController {
   makeLead(id: string, body: unknown) {
     const input = parse(z.object({ name: z.string().trim().min(2).max(120), mobile: z.string().trim().max(20).optional().or(z.literal('')), email: z.string().trim().email().max(160).optional().or(z.literal('')) }), body);
     return this.db.tenant(async (tx) => {
-      const conv = await this.conversation(tx, id);
+      const conv = await chatFor(tx, id);
       if (conv.leadId) throw new BadRequestException({ code: 'HAS_LEAD', message: 'This chat already has a lead' });
       const ws = conv.workspaceId ?? auth().workspaceId;
       if (!ws) throw new BadRequestException({ code: 'WORKSPACE_REQUIRED', message: 'Choose a business line first' });
@@ -68,7 +81,7 @@ export class WhatsAppController {
     return this.db.tenant(async (tx) => {
       const me = auth().userId;
       const where: Prisma.ConversationWhereInput = {
-        AND: [await this.visible(tx),
+        AND: [await visibleChats(tx),
           q.channel === 'all' ? { channel: { in: ['whatsapp', 'webchat', 'messenger', 'instagram'] } } : { channel: q.channel },
           q.view === 'mine' ? { assigneeId: me } : q.view === 'unassigned' ? { assigneeId: null } : {},
           q.q ? { OR: [{ waId: { contains: q.q.replace(/\D/g, '') || '§' } }, { leadId: { in: (await tx.lead.findMany({ where: { customer: { name: { contains: q.q, mode: 'insensitive' } } }, select: { id: true }, take: 200 })).map((l) => l.id) } }] } : {}],
@@ -80,7 +93,7 @@ export class WhatsAppController {
 
   thread(id: string) {
     return this.db.tenant(async (tx) => {
-      const conv = await this.conversation(tx, id);
+      const conv = await chatFor(tx, id);
       const messages = await tx.message.findMany({ where: { conversationId: id }, orderBy: { createdAt: 'asc' }, take: 500 });
       if (conv.unread && conv.assigneeId === auth().userId) await tx.conversation.update({ where: { id }, data: { unread: 0 } });
       const users = new Map((await tx.user.findMany({ where: { id: { in: messages.map((m) => m.userId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
@@ -91,7 +104,7 @@ export class WhatsAppController {
 
   async reply(id: string, body: unknown) {
     const { text } = parse(z.object({ text: z.string().trim().min(1).max(4096) }), body);
-    const conv = await this.db.tenant((tx) => this.conversation(tx, id));
+    const conv = await this.db.tenant((tx) => chatFor(tx, id));
     if (conv.channel === 'messenger' || conv.channel === 'instagram') return this.social.sendText(tenantId(), id, auth().userId, text);
     return this.wa.sendText(tenantId(), id, auth().userId, text);
   }
@@ -99,7 +112,7 @@ export class WhatsAppController {
   assign(id: string, body: unknown) {
     const { userId } = parse(z.object({ userId: z.string().uuid().nullable() }), body);
     return this.db.tenant(async (tx) => {
-      const conv = await this.conversation(tx, id);
+      const conv = await chatFor(tx, id);
       if (userId && !(await tx.user.findFirst({ where: { id: userId, isActive: true } }))) throw new BadRequestException({ code: 'INVALID_USER', message: 'Choose an active person' });
       await tx.conversation.update({ where: { id }, data: { assigneeId: userId } });
       await this.db.audit(tx, { workspaceId: conv.workspaceId, entity: 'conversation', entityId: id, action: 'conversation.assigned', oldValue: { assigneeId: conv.assigneeId }, newValue: { assigneeId: userId } });
@@ -109,7 +122,7 @@ export class WhatsAppController {
 
   setStatus(id: string, body: unknown) {
     const { status } = parse(z.object({ status: z.enum(['open', 'closed']) }), body);
-    return this.db.tenant(async (tx) => { await this.conversation(tx, id); await tx.conversation.update({ where: { id }, data: { status } }); return { ok: true }; });
+    return this.db.tenant(async (tx) => { await chatFor(tx, id); await tx.conversation.update({ where: { id }, data: { status } }); return { ok: true }; });
   }
 
   /** The lead's WhatsApp chat (by the customer's number) and what the person may do. */
@@ -193,18 +206,6 @@ export class WhatsAppController {
   }
 
   // ── helpers ──
-
-  /** Chats on leads in the person's scope, chats assigned to them, and unlinked chats for people who can assign. */
-  private async visible(tx: Tx): Promise<Prisma.ConversationWhereInput> {
-    const leads = await tx.lead.findMany({ where: await scopeFilter(tx, 'crm.whatsapp.chat'), select: { id: true }, take: 50_000 });
-    return { OR: [{ leadId: { in: leads.map((l) => l.id) } }, { assigneeId: auth().userId }, ...(auth().permissions['crm.lead.assign'] ? [{ leadId: null }] : [])] };
-  }
-
-  private async conversation(tx: Tx, id: string) {
-    const c = await tx.conversation.findFirst({ where: { AND: [await this.visible(tx), { id }] } });
-    if (!c) throw new NotFoundException({ code: 'CONVERSATION_NOT_FOUND', message: 'Chat not found' });
-    return c;
-  }
 
   private async describe(tx: Tx, rows: { id: string; channel: string; waId: string; contactName?: string | null; leadId: string | null; customerId: string | null; assigneeId: string | null; status: string; lastMessageAt: Date; lastInboundAt: Date | null; unread: number; workspaceId: string | null }[]) {
     const fa = await fieldAccess(tx);

@@ -6697,3 +6697,67 @@ model Shipment {
   @@index([tenantId, dispatchId])
   @@index([tenantId, nextCheckAt])
 }
+
+// ── The shop inside WhatsApp (8.25) ──
+
+model WhatsAppShop {
+  id          String   @id @default(uuid())
+  tenantId    String   @unique // one WhatsApp number, one catalogue
+  workspaceId String // whose gallery is the catalogue
+  catalogId   String? // Meta's catalogue, linked to the WhatsApp number in Commerce Manager
+  payConfig   String? // name of the Razorpay payment configuration in WhatsApp Manager
+  goods       String   @default("india") // service | india | other: what must be told about where the goods come from
+  autoReply   Boolean  @default(true) // thank the customer when an order arrives
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// A cart the customer sent from the catalogue. Prices are ours on that day, not what the message says.
+model WhatsAppOrder {
+  id             String    @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  conversationId String
+  messageId      String    @unique
+  items          Json // [{ packageId, name, qty, unitPaise, gstBp, askedPaise }]
+  unknownLines   Int       @default(0) // products of the cart we do not have
+  note           String?
+  totalPaise     Int // GST included
+  askedPaise     Int // what the customer's catalogue showed
+  status         String    @default("new") // new | ordered | billed | closed
+  salesOrderId   String?
+  invoiceId      String?
+  handledById    String?
+  handledAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([tenantId, conversationId])
+  @@index([tenantId, status, createdAt])
+}
+
+// A request to pay a bill inside the chat. It is believed only after asking Meta about it.
+model WhatsAppPayment {
+  id             String    @id @default(uuid())
+  tenantId       String
+  workspaceId    String
+  conversationId String
+  invoiceId      String
+  referenceId    String
+  configName     String
+  amountPaise    Int
+  status         String    @default("pending") // pending | paid | failed | replaced | expired
+  gatewayRef     String?
+  problem        String?
+  nextCheckAt    DateTime?
+  expiresAt      DateTime
+  paidAt         DateTime?
+  createdById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([tenantId, referenceId])
+  @@index([tenantId, invoiceId])
+  @@index([tenantId, conversationId])
+  @@index([tenantId, nextCheckAt])
+}
