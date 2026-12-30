@@ -2066,6 +2066,7 @@ var require_permissions = __commonJS({
       "svc.reviews": "Google reviews: asking and replying",
       "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
       "svc.files": "Shared files & folders",
+      "svc.ownapp": "Own app for customers (name and logo of the business)",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -8902,8 +8903,8 @@ var require_licence_modules = __commonJS({
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
-        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.store", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files")],
-        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, online store, courier booking, incentives, follow-up tasks, shared files"
+        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.store", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files"), svc("svc.ownapp")],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, online store, courier booking, incentives, follow-up tasks, shared files, own app for customers"
       },
       {
         key: "followups",
@@ -9359,7 +9360,8 @@ var require_nav = __commonJS({
           { href: "/app/customers", label: "Customers", icon: "hr", perm: "crm.customer.view" },
           { href: "/app/booking", label: "Booking links", icon: "clock", perm: "crm.booking.manage" },
           { href: "/app/access", label: "Access & renewals", icon: "unlock", perm: "crm.access.view" },
-          { href: "/app/portal", label: "Customer portal", icon: "share", perm: "portal.manage" }
+          { href: "/app/portal", label: "Customer portal", icon: "share", perm: "portal.manage" },
+          { href: "/app/own-app", label: "Your own app", icon: "phone", perm: "portal.manage", feature: "svc.ownapp" }
         ]),
         ...section("Products & orders", [
           { href: "/app/products", label: "Products & prices", icon: "tag", perm: "crm.lead.view" },
@@ -11346,6 +11348,7 @@ var require_site_features = __commonJS({
           { id: "lead-management", title: "Lead management", text: "Pipelines and stages per business line, custom fields, labels, lead status, saved views and smart lists, with the full journey of every lead on one page.", points: ["Kanban and list views", "Custom fields and required fields", "Lead team, transfer and bulk edit", "Deleted leads kept and restorable"], pages: ["/app/leads", "/app/lists", "/app/bulk"] },
           { id: "distribution", title: "Automatic lead distribution", text: "Round-robin and rule-based assignment, lead scoring, and moving leads between business lines when a customer is interested in something else.", points: ["Assignment rules per business line", "Lead scoring by rules", "Cover for colleagues on leave", "Cross-sell into another business line"], pages: ["/app/lead-rules"] },
           { id: "customers", title: "One record per customer", text: "A customer is matched across every business line, with merge and undo, documents, packages bought, and access dates for courses and services.", points: ["Customer IDs and merge with undo", "Packages, renewals and access", "Customer portal", "Data protection (DPDP) requests"], pages: ["/app/customers", "/app/access", "/app/portal", "/app/privacy"] },
+          { id: "own-app", title: "Your own app for customers", text: "Your customers put the portal on their phone under your name and logo, and get notifications for new bills, answers and your messages.", points: ["Your name, icon and colour", "Installs from a link or QR code, without an app store", "Messages to all customers or one business line", "Works on Android and iPhone"], pages: ["/app/own-app"], added: "2026-12-29" },
           { id: "spreadsheet", title: "Spreadsheet view", text: "Work on leads and customers the way you do in Excel: click a cell, type, move with the arrow keys, and copy a block in or out.", points: ["Edit in place", "Copy to and from Excel", "Pick lists for stage, status and owner"], pages: ["/app/grid"] },
           { id: "browser-extension", title: "Browser extension", text: "A side panel for Chrome and Edge that shows whether the person on a LinkedIn profile, a Gmail email or WhatsApp Web is already in UBOS, with their stage and follow-ups.", points: ["Works on LinkedIn, Gmail and WhatsApp Web", "Reads only while the panel is open", "Shows only leads you may see"], pages: ["/app/extension"] }
         ]

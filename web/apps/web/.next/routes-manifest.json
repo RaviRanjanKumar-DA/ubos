@@ -82,6 +82,16 @@
       "regex": "^(?:/(icon-192.png|icon-512.png|icon-maskable-512.png|logo.svg|email-logo.png))(?:/)?$"
     },
     {
+      "source": "/portal-sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ],
+      "regex": "^/portal-sw\\.js(?:/)?$"
+    },
+    {
       "source": "/counter-sw.js",
       "headers": [
         {
@@ -860,6 +870,14 @@
       "namedRegex": "^/portal/(?<nxtPorg>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/portal/[org]/app.webmanifest",
+      "regex": "^/portal/([^/]+?)/app\\.webmanifest(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg"
+      },
+      "namedRegex": "^/portal/(?<nxtPorg>[^/]+?)/app\\.webmanifest(?:/)?$"
+    },
+    {
       "page": "/print/contract/[id]",
       "regex": "^/print/contract/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -1467,6 +1485,12 @@
       "regex": "^/app/outreach(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/outreach(?:/)?$"
+    },
+    {
+      "page": "/app/own-app",
+      "regex": "^/app/own\\-app(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/own\\-app(?:/)?$"
     },
     {
       "page": "/app/partners",
