@@ -1907,6 +1907,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "Correct attendance, set shifts and holidays",
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
+      "files.manage": "Shared files: rules for outside links, and taking over a folder",
       "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
@@ -2049,6 +2050,7 @@ var require_permissions = __commonJS({
       "svc.social": "Social media post calendar",
       "svc.reviews": "Google reviews: asking and replying",
       "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
+      "svc.files": "Shared files & folders",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -2100,6 +2102,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "svc.hr_attendance",
       "hr.leave.approve": "svc.hr_attendance",
       "hr.leave.manage": "svc.hr_attendance",
+      "files.manage": "svc.files",
       "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
@@ -8865,8 +8868,8 @@ var require_licence_modules = __commonJS({
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
-        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
-        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks"
+        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files")],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks, shared files"
       },
       {
         key: "followups",
@@ -9213,7 +9216,8 @@ var require_nav = __commonJS({
       { id: "work", items: [
         { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
         { href: "/app/calendar", label: "Calendar & Tasks", icon: "calendar", perm: "crm.lead.view", feature: "module.crm" },
-        { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" }
+        { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" },
+        { href: "/app/files", label: "Files", icon: "folder", perm: "", feature: "svc.files" }
       ] },
       { id: "reports", title: "Reports & Goals", icon: "trend", items: [
         { href: "/app/reports", label: "Reports", icon: "trend", perm: "dashboard.view" },
@@ -11293,6 +11297,7 @@ var require_site_features = __commonJS({
           { id: "projects", title: "Projects and timesheets", text: "Deliver what you sold: tasks on a board, milestones, budget hours, and time logged by the team.", points: ["Task board and milestones", "Hours against budget", "Hourly rates per member"], pages: ["/app/projects", "/app/timesheet"] },
           { id: "team-chat", title: "Team chat and video meetings", text: "Channels for each business line and team, private groups and direct messages, with chat about a lead kept beside the lead.", points: ["Channels made for you", "Chat on leads, customers and tickets", "Start a video meeting from chat"], pages: ["/app/chat"] },
           { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" },
+          { id: "files", title: "Shared files and folders", text: "Folders for the whole team or for a few people, with older versions kept, a bin to bring files back, and safe links for people outside.", points: ["Decide who may look, change or share", "Links with an end date and a password", "The last 10 versions of every file", "Every file encrypted on the server"], pages: ["/app/files"], added: "2026-12-29" },
           { id: "recruitment", title: "Hiring", text: "Your own job page, all candidates in one place, interviews in the calendar and offer letters that are accepted online.", points: ["Job page ready for Google job search", "R\xE9sum\xE9 and answers with every candidate", "Interview invitations by email", "An accepted offer becomes an employee"], pages: ["/app/recruitment", "/app/recruitment/interviews"], added: "2026-12-24" },
           { id: "google-reviews", title: "Google reviews", text: "Ask every customer for a Google review with one press or by itself after the work is done, and write good replies with AI.", points: ["By email, WhatsApp link or QR code", "Asks after a solved ticket or finished work", "Never the same customer again for 6 months", "Replies written by AI, checked by you"], pages: ["/app/reviews"], added: "2026-12-24" }
         ]
@@ -12477,6 +12482,86 @@ We look forward to working with you.
   }
 });
 
+// packages/shared/dist/files.js
+var require_files = __commonJS({
+  "packages/shared/dist/files.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.previewType = exports2.fileKind = exports2.fileExt = exports2.FILES = exports2.atLeast = exports2.FOLDER_LEVELS = void 0;
+    exports2.folderLevel = folderLevel;
+    exports2.safeItemName = safeItemName;
+    exports2.freeName = freeName;
+    exports2.fileRefused = fileRefused;
+    exports2.bytesText = bytesText;
+    exports2.FOLDER_LEVELS = { view: "Can look and download", edit: "Can add and change", manage: "Can also share" };
+    var RANK = { view: 1, edit: 2, manage: 3 };
+    var atLeast = (have, need) => !!have && RANK[have] >= RANK[need];
+    exports2.atLeast = atLeast;
+    exports2.FILES = {
+      maxBytes: 200 * 1024 * 1024,
+      chunkBytes: 4 * 1024 * 1024,
+      versions: 10,
+      binDays: 30,
+      depth: 10,
+      linkDays: 7,
+      maxLinkDays: 365,
+      passwordTries: 20,
+      /** New files are refused when the server itself has less room than this. */
+      keepFree: 1024 * 1024 * 1024
+    };
+    function folderLevel(f, shares, me) {
+      if (f.ownerId === me.userId)
+        return "manage";
+      const hits = shares.filter((s) => s.kind === "user" ? s.refId === me.userId : s.kind === "team" ? s.refId === me.teamId : me.roleIds.includes(s.refId)).map((s) => s.level);
+      if (f.everyone === "view" || f.everyone === "edit")
+        hits.push(f.everyone);
+      return hits.reduce((best, l) => !best || RANK[l] > RANK[best] ? l : best, null);
+    }
+    function safeItemName(name) {
+      const s = name.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim().replace(/^\.+/, "").replace(/[. ]+$/, "");
+      if (s.length <= 150)
+        return s;
+      const ext = s.match(/\.[A-Za-z0-9]{1,8}$/)?.[0] ?? "";
+      return s.slice(0, 150 - ext.length).trimEnd() + ext;
+    }
+    function freeName(name, taken) {
+      const used = new Set(taken.map((n) => n.toLowerCase()));
+      if (!used.has(name.toLowerCase()))
+        return name;
+      const ext = name.match(/\.[A-Za-z0-9]{1,8}$/)?.[0] ?? "", base = name.slice(0, name.length - ext.length);
+      for (let i = 2; ; i++) {
+        const n = `${base} (${i})${ext}`;
+        if (!used.has(n.toLowerCase()))
+          return n;
+      }
+    }
+    var PROGRAMS = new Set("exe msi msix bat cmd com scr pif cpl dll sys lnk reg vbs vbe js jse mjs wsf wsh hta ps1 psm1 jar apk aab ipa dmg pkg deb rpm sh app iso img vhd vhdx html htm xhtml shtml svg mht mhtml swf chm docm xlsm pptm dotm xltm one url scf".split(" "));
+    var fileExt = (name) => name.match(/\.([A-Za-z0-9]{1,8})$/)?.[1].toLowerCase() ?? "";
+    exports2.fileExt = fileExt;
+    function fileRefused(name, head) {
+      const program = "Programs, scripts and web pages cannot be shared here. Put them in a ZIP file if you must.";
+      if (PROGRAMS.has((0, exports2.fileExt)(name)))
+        return program;
+      if (!head?.length)
+        return null;
+      const is = (...b) => b.every((v, i) => head[i] === v);
+      return is(77, 90) || is(127, 69, 76, 70) || is(35, 33) || is(202, 254, 186, 190) || is(207, 250, 237, 254) || is(76, 0, 0, 0, 1, 20, 2, 0) ? program : null;
+    }
+    var KINDS = { pdf: "PDF", doc: "Document", docx: "Document", odt: "Document", txt: "Text", rtf: "Document", xls: "Table", xlsx: "Table", ods: "Table", csv: "Table", ppt: "Slides", pptx: "Slides", odp: "Slides", jpg: "Picture", jpeg: "Picture", png: "Picture", webp: "Picture", gif: "Picture", heic: "Picture", psd: "Picture", ai: "Picture", mp4: "Video", mov: "Video", webm: "Video", mp3: "Sound", wav: "Sound", m4a: "Sound", zip: "ZIP", rar: "ZIP", "7z": "ZIP" };
+    var fileKind = (name) => KINDS[(0, exports2.fileExt)(name)] ?? "File";
+    exports2.fileKind = fileKind;
+    var SHOW = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", txt: "text/plain;charset=utf-8" };
+    var previewType = (name) => SHOW[(0, exports2.fileExt)(name)] ?? null;
+    exports2.previewType = previewType;
+    function bytesText(n) {
+      if (n < 1024 * 1024)
+        return `${Math.max(n > 0 ? 1 : 0, Math.round(n / 1024))} KB`;
+      const unit = n >= 1024 ** 3 ? 1024 ** 3 : 1024 ** 2, v = n / unit;
+      return `${v >= 100 ? Math.round(v) : Math.round(v * 10) / 10} ${unit === 1024 ** 3 ? "GB" : "MB"}`;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12594,6 +12679,7 @@ var require_dist = __commonJS({
     __exportStar(require_social_posts(), exports2);
     __exportStar(require_google_reviews(), exports2);
     __exportStar(require_recruitment(), exports2);
+    __exportStar(require_files(), exports2);
   }
 });
 

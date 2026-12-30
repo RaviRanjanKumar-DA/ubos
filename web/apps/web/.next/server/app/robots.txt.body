@@ -10,6 +10,7 @@ Disallow: /sign/
 Disallow: /certificate/
 Disallow: /survey/
 Disallow: /offer/
+Disallow: /files/
 Disallow: /service-partner
 Disallow: /chat/
 Disallow: /b/*/cancel/

@@ -2343,6 +2343,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "Correct attendance, set shifts and holidays",
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
+      "files.manage": "Shared files: rules for outside links, and taking over a folder",
       "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
@@ -2485,6 +2486,7 @@ var require_permissions = __commonJS({
       "svc.social": "Social media post calendar",
       "svc.reviews": "Google reviews: asking and replying",
       "svc.recruitment": "Hiring: job page, candidates, interviews & offer letters",
+      "svc.files": "Shared files & folders",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -2536,6 +2538,7 @@ var require_permissions = __commonJS({
       "hr.attendance.manage": "svc.hr_attendance",
       "hr.leave.approve": "svc.hr_attendance",
       "hr.leave.manage": "svc.hr_attendance",
+      "files.manage": "svc.files",
       "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
@@ -9301,8 +9304,8 @@ var require_licence_modules = __commonJS({
         label: "Leads & Sales",
         required: true,
         features: ["module.crm"],
-        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules")],
-        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks"
+        services: [svc("svc.orders"), svc("svc.courier", "svc.orders"), svc("svc.contracts"), svc("svc.processes"), svc("svc.incentives"), svc("svc.access"), svc("svc.custom_modules"), svc("svc.files")],
+        description: "Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, courier booking, incentives, follow-up tasks, shared files"
       },
       {
         key: "followups",
@@ -9649,7 +9652,8 @@ var require_nav = __commonJS({
       { id: "work", items: [
         { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
         { href: "/app/calendar", label: "Calendar & Tasks", icon: "calendar", perm: "crm.lead.view", feature: "module.crm" },
-        { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" }
+        { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" },
+        { href: "/app/files", label: "Files", icon: "folder", perm: "", feature: "svc.files" }
       ] },
       { id: "reports", title: "Reports & Goals", icon: "trend", items: [
         { href: "/app/reports", label: "Reports", icon: "trend", perm: "dashboard.view" },
@@ -11729,6 +11733,7 @@ var require_site_features = __commonJS({
           { id: "projects", title: "Projects and timesheets", text: "Deliver what you sold: tasks on a board, milestones, budget hours, and time logged by the team.", points: ["Task board and milestones", "Hours against budget", "Hourly rates per member"], pages: ["/app/projects", "/app/timesheet"] },
           { id: "team-chat", title: "Team chat and video meetings", text: "Channels for each business line and team, private groups and direct messages, with chat about a lead kept beside the lead.", points: ["Channels made for you", "Chat on leads, customers and tickets", "Start a video meeting from chat"], pages: ["/app/chat"] },
           { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" },
+          { id: "files", title: "Shared files and folders", text: "Folders for the whole team or for a few people, with older versions kept, a bin to bring files back, and safe links for people outside.", points: ["Decide who may look, change or share", "Links with an end date and a password", "The last 10 versions of every file", "Every file encrypted on the server"], pages: ["/app/files"], added: "2026-12-29" },
           { id: "recruitment", title: "Hiring", text: "Your own job page, all candidates in one place, interviews in the calendar and offer letters that are accepted online.", points: ["Job page ready for Google job search", "R\xE9sum\xE9 and answers with every candidate", "Interview invitations by email", "An accepted offer becomes an employee"], pages: ["/app/recruitment", "/app/recruitment/interviews"], added: "2026-12-24" },
           { id: "google-reviews", title: "Google reviews", text: "Ask every customer for a Google review with one press or by itself after the work is done, and write good replies with AI.", points: ["By email, WhatsApp link or QR code", "Asks after a solved ticket or finished work", "Never the same customer again for 6 months", "Replies written by AI, checked by you"], pages: ["/app/reviews"], added: "2026-12-24" }
         ]
@@ -12913,6 +12918,86 @@ We look forward to working with you.
   }
 });
 
+// packages/shared/dist/files.js
+var require_files = __commonJS({
+  "packages/shared/dist/files.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.previewType = exports2.fileKind = exports2.fileExt = exports2.FILES = exports2.atLeast = exports2.FOLDER_LEVELS = void 0;
+    exports2.folderLevel = folderLevel;
+    exports2.safeItemName = safeItemName;
+    exports2.freeName = freeName;
+    exports2.fileRefused = fileRefused;
+    exports2.bytesText = bytesText;
+    exports2.FOLDER_LEVELS = { view: "Can look and download", edit: "Can add and change", manage: "Can also share" };
+    var RANK = { view: 1, edit: 2, manage: 3 };
+    var atLeast = (have, need) => !!have && RANK[have] >= RANK[need];
+    exports2.atLeast = atLeast;
+    exports2.FILES = {
+      maxBytes: 200 * 1024 * 1024,
+      chunkBytes: 4 * 1024 * 1024,
+      versions: 10,
+      binDays: 30,
+      depth: 10,
+      linkDays: 7,
+      maxLinkDays: 365,
+      passwordTries: 20,
+      /** New files are refused when the server itself has less room than this. */
+      keepFree: 1024 * 1024 * 1024
+    };
+    function folderLevel(f, shares, me) {
+      if (f.ownerId === me.userId)
+        return "manage";
+      const hits = shares.filter((s) => s.kind === "user" ? s.refId === me.userId : s.kind === "team" ? s.refId === me.teamId : me.roleIds.includes(s.refId)).map((s) => s.level);
+      if (f.everyone === "view" || f.everyone === "edit")
+        hits.push(f.everyone);
+      return hits.reduce((best, l) => !best || RANK[l] > RANK[best] ? l : best, null);
+    }
+    function safeItemName(name) {
+      const s = name.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim().replace(/^\.+/, "").replace(/[. ]+$/, "");
+      if (s.length <= 150)
+        return s;
+      const ext = s.match(/\.[A-Za-z0-9]{1,8}$/)?.[0] ?? "";
+      return s.slice(0, 150 - ext.length).trimEnd() + ext;
+    }
+    function freeName(name, taken) {
+      const used = new Set(taken.map((n) => n.toLowerCase()));
+      if (!used.has(name.toLowerCase()))
+        return name;
+      const ext = name.match(/\.[A-Za-z0-9]{1,8}$/)?.[0] ?? "", base = name.slice(0, name.length - ext.length);
+      for (let i = 2; ; i++) {
+        const n = `${base} (${i})${ext}`;
+        if (!used.has(n.toLowerCase()))
+          return n;
+      }
+    }
+    var PROGRAMS = new Set("exe msi msix bat cmd com scr pif cpl dll sys lnk reg vbs vbe js jse mjs wsf wsh hta ps1 psm1 jar apk aab ipa dmg pkg deb rpm sh app iso img vhd vhdx html htm xhtml shtml svg mht mhtml swf chm docm xlsm pptm dotm xltm one url scf".split(" "));
+    var fileExt = (name) => name.match(/\.([A-Za-z0-9]{1,8})$/)?.[1].toLowerCase() ?? "";
+    exports2.fileExt = fileExt;
+    function fileRefused(name, head) {
+      const program = "Programs, scripts and web pages cannot be shared here. Put them in a ZIP file if you must.";
+      if (PROGRAMS.has((0, exports2.fileExt)(name)))
+        return program;
+      if (!head?.length)
+        return null;
+      const is = (...b) => b.every((v, i) => head[i] === v);
+      return is(77, 90) || is(127, 69, 76, 70) || is(35, 33) || is(202, 254, 186, 190) || is(207, 250, 237, 254) || is(76, 0, 0, 0, 1, 20, 2, 0) ? program : null;
+    }
+    var KINDS = { pdf: "PDF", doc: "Document", docx: "Document", odt: "Document", txt: "Text", rtf: "Document", xls: "Table", xlsx: "Table", ods: "Table", csv: "Table", ppt: "Slides", pptx: "Slides", odp: "Slides", jpg: "Picture", jpeg: "Picture", png: "Picture", webp: "Picture", gif: "Picture", heic: "Picture", psd: "Picture", ai: "Picture", mp4: "Video", mov: "Video", webm: "Video", mp3: "Sound", wav: "Sound", m4a: "Sound", zip: "ZIP", rar: "ZIP", "7z": "ZIP" };
+    var fileKind = (name) => KINDS[(0, exports2.fileExt)(name)] ?? "File";
+    exports2.fileKind = fileKind;
+    var SHOW = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", txt: "text/plain;charset=utf-8" };
+    var previewType = (name) => SHOW[(0, exports2.fileExt)(name)] ?? null;
+    exports2.previewType = previewType;
+    function bytesText(n) {
+      if (n < 1024 * 1024)
+        return `${Math.max(n > 0 ? 1 : 0, Math.round(n / 1024))} KB`;
+      const unit = n >= 1024 ** 3 ? 1024 ** 3 : 1024 ** 2, v = n / unit;
+      return `${v >= 100 ? Math.round(v) : Math.round(v * 10) / 10} ${unit === 1024 ** 3 ? "GB" : "MB"}`;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -13030,6 +13115,7 @@ var require_dist = __commonJS({
     __exportStar(require_social_posts(), exports2);
     __exportStar(require_google_reviews(), exports2);
     __exportStar(require_recruitment(), exports2);
+    __exportStar(require_files(), exports2);
   }
 });
 
@@ -96176,7 +96262,7 @@ ${underline}`);
 });
 
 // node_modules/@anthropic-ai/sdk/resources/files.js
-var require_files = __commonJS({
+var require_files2 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/files.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -97134,7 +97220,7 @@ var require_dreams = __commonJS({
 });
 
 // node_modules/@anthropic-ai/sdk/resources/beta/files.js
-var require_files2 = __commonJS({
+var require_files3 = __commonJS({
   "node_modules/@anthropic-ai/sdk/resources/beta/files.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -121349,7 +121435,7 @@ var require_beta = __commonJS({
     Object.defineProperty(exports2, "Dreams", { enumerable: true, get: function() {
       return dreams_1.Dreams;
     } });
-    var files_1 = require_files2();
+    var files_1 = require_files3();
     Object.defineProperty(exports2, "Files", { enumerable: true, get: function() {
       return files_1.Files;
     } });
@@ -123407,8 +123493,8 @@ var require_beta3 = __commonJS({
     var deployments_1 = require_deployments();
     var DreamsAPI = tslib_1.__importStar(require_dreams());
     var dreams_1 = require_dreams();
-    var FilesAPI = tslib_1.__importStar(require_files2());
-    var files_1 = require_files2();
+    var FilesAPI = tslib_1.__importStar(require_files3());
+    var files_1 = require_files3();
     var ModelsAPI = tslib_1.__importStar(require_models());
     var models_1 = require_models();
     var WebhooksAPI = tslib_1.__importStar(require_webhooks());
@@ -130058,7 +130144,7 @@ var require_error_classes = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.ERROR_CODE_CLASSES = void 0;
-    var files_1 = require_files();
+    var files_1 = require_files2();
     var shared_1 = require_shared();
     var beta_1 = require_beta3();
     var messages_1 = require_messages3();
@@ -131624,7 +131710,7 @@ var require_resources2 = __commonJS({
     Object.defineProperty(exports2, "Beta", { enumerable: true, get: function() {
       return beta_1.Beta;
     } });
-    var files_1 = require_files();
+    var files_1 = require_files2();
     Object.defineProperty(exports2, "FileNotDownloadableError", { enumerable: true, get: function() {
       return files_1.FileNotDownloadableError;
     } });
@@ -131723,7 +131809,7 @@ var require_client3 = __commonJS({
     var Uploads = tslib_1.__importStar(require_uploads2());
     var API = tslib_1.__importStar(require_resources2());
     var api_promise_1 = require_api_promise();
-    var files_1 = require_files();
+    var files_1 = require_files2();
     var models_1 = require_models2();
     var shared_1 = require_shared();
     var beta_1 = require_beta3();
@@ -157774,13 +157860,15 @@ var require_video_space2 = __commonJS({
         throw new exceptions_12.BadRequestException({ code: "VIDEO_SPACE_FULL", message: (0, exports2.noRoomText)(s.limitGb) });
     }
     async function nearlyFull(p) {
-      const [tenants, s, sums] = await Promise.all([
-        p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, videoLimitGb: true } }),
-        p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true } }),
-        p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: false }, _sum: { fileBytes: true } })
+      const [tenants, s, videos, files] = await Promise.all([
+        p.tenant.findMany({ where: { sandboxOfId: null }, select: { id: true, videoLimitGb: true, filesLimitGb: true } }),
+        p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true, filesLimitGb: true } }),
+        p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: false }, _sum: { fileBytes: true } }),
+        p.sharedFileVersion.groupBy({ by: ["tenantId"], _sum: { bytes: true } })
       ]);
-      const own = new Map(tenants.map((t) => [t.id, t.videoLimitGb]));
-      return sums.filter((v) => own.has(v.tenantId) && ((0, shared_1.usedPct)(Number(v._sum.fileBytes ?? 0), (0, shared_1.limitGb)(own.get(v.tenantId), s?.videoLimitGb)) ?? 0) >= shared_1.NEARLY_FULL_PCT).length;
+      const video = new Map(videos.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), file = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
+      const full = (used = 0, own, standard) => ((0, shared_1.usedPct)(used, (0, shared_1.limitGb)(own, standard)) ?? 0) >= shared_1.NEARLY_FULL_PCT;
+      return tenants.filter((t) => full(video.get(t.id), t.videoLimitGb, s?.videoLimitGb) || full(file.get(t.id), t.filesLimitGb, s?.filesLimitGb)).length;
     }
   }
 });
@@ -189149,6 +189237,744 @@ var require_builder_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/files/file-core.js
+var require_file_core = __commonJS({
+  "apps/api/dist/modules/files/file-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.setting = exports2.isId = void 0;
+    exports2.viewer = viewer;
+    exports2.myRoots = myRoots;
+    exports2.rootLevel = rootLevel;
+    exports2.folder = folder;
+    exports2.file = file;
+    exports2.itemName = itemName;
+    exports2.nameIn = nameIn;
+    exports2.pathOf = pathOf;
+    exports2.below = below;
+    exports2.fileSpace = fileSpace;
+    exports2.needFileSpace = needFileSpace;
+    exports2.removeKeys = removeKeys;
+    exports2.sendFile = sendFile;
+    var node_stream_1 = require("node:stream");
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var streamable_1 = require_streamable();
+    var isId = (id) => /^[0-9a-f-]{36}$/i.test(id);
+    exports2.isId = isId;
+    var gone = () => new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This file or folder was not found" });
+    async function viewer(tx, userId = (0, context_1.auth)().userId) {
+      const now = /* @__PURE__ */ new Date();
+      const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { teamId: true, roles: { where: { AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }, { OR: [{ validTo: null }, { validTo: { gte: now } }] }] }, select: { roleId: true } } } });
+      return { userId, teamId: u.teamId, roleIds: [...new Set(u.roles.map((r) => r.roleId))] };
+    }
+    async function myRoots(tx) {
+      const me = await viewer(tx);
+      const shares = await tx.fileShare.findMany({ where: { OR: [{ kind: "user", refId: me.userId }, ...me.teamId ? [{ kind: "team", refId: me.teamId }] : [], { kind: "role", refId: { in: me.roleIds } }] } });
+      const roots = await tx.fileFolder.findMany({ where: { parentId: null, deletedAt: null, OR: [{ ownerId: me.userId }, { everyone: { not: null } }, { id: { in: shares.map((s) => s.rootId) } }] }, orderBy: { name: "asc" }, take: 2e3 });
+      const out = /* @__PURE__ */ new Map();
+      for (const f of roots) {
+        const level = (0, shared_1.folderLevel)(f, shares.filter((s) => s.rootId === f.id), me);
+        if (level)
+          out.set(f.id, { folder: f, level });
+      }
+      return out;
+    }
+    async function rootLevel(tx, rootId, need, userId) {
+      const root = await tx.fileFolder.findUnique({ where: { id: rootId } });
+      const level = root ? (0, shared_1.folderLevel)(root, await tx.fileShare.findMany({ where: { rootId } }), await viewer(tx, userId)) : null;
+      if (!root || !level)
+        throw gone();
+      if (!(0, shared_1.atLeast)(level, need))
+        throw new exceptions_12.ForbiddenException({ code: "NO_RIGHT", message: need === "manage" ? "Only a manager of this folder can do that" : "You can only look into this folder" });
+      return { root, level };
+    }
+    async function folder(tx, id, need, inBin = false) {
+      const f = (0, exports2.isId)(id) ? await tx.fileFolder.findUnique({ where: { id } }) : null;
+      if (!f)
+        throw gone();
+      const { root, level } = await rootLevel(tx, f.rootId, need);
+      if (!!f.deletedAt !== inBin)
+        throw gone();
+      return { folder: f, root, level };
+    }
+    async function file(tx, id, need, inBin = false) {
+      const f = (0, exports2.isId)(id) ? await tx.sharedFile.findUnique({ where: { id } }) : null;
+      if (!f)
+        throw gone();
+      const { root, level } = await rootLevel(tx, f.rootId, need);
+      if (!!f.deletedAt !== inBin)
+        throw gone();
+      return { file: f, root, level };
+    }
+    function itemName(raw) {
+      const name = (0, shared_1.safeItemName)(raw);
+      if (!name)
+        throw new exceptions_12.BadRequestException({ code: "BAD_NAME", message: "Give it a name" });
+      return name;
+    }
+    async function nameIn(tx, folderId, name, except) {
+      const [a, b] = await Promise.all([tx.fileFolder.findMany({ where: { parentId: folderId, deletedAt: null, id: { not: except } }, select: { name: true } }), tx.sharedFile.findMany({ where: { folderId, deletedAt: null, id: { not: except } }, select: { name: true } })]);
+      return (0, shared_1.freeName)(name, [...a, ...b].map((x) => x.name));
+    }
+    async function pathOf(tx, f) {
+      const path = [f];
+      while (path[0].parentId && path.length <= shared_1.FILES.depth + 1) {
+        const up = await tx.fileFolder.findUnique({ where: { id: path[0].parentId } });
+        if (!up)
+          break;
+        path.unshift(up);
+      }
+      return path;
+    }
+    async function below(tx, f) {
+      const all = await tx.fileFolder.findMany({ where: { rootId: f.rootId }, select: { id: true, parentId: true } }), ids = [f.id];
+      let row = [f.id], levels = 0;
+      while (row.length && levels <= shared_1.FILES.depth + 1) {
+        row = all.filter((x) => x.parentId && row.includes(x.parentId)).map((x) => x.id);
+        ids.push(...row);
+        levels++;
+      }
+      return { ids, levels };
+    }
+    async function fileSpace(p, tenant) {
+      const [t, s, sum] = await Promise.all([p.tenant.findUniqueOrThrow({ where: { id: tenant }, select: { filesLimitGb: true } }), p.platformSetting.findUnique({ where: { id: "default" }, select: { filesLimitGb: true } }), p.sharedFileVersion.aggregate({ where: { tenantId: tenant }, _sum: { bytes: true } })]);
+      return { usedBytes: Number(sum._sum.bytes ?? 0), limitGb: (0, shared_1.limitGb)(t.filesLimitGb, s?.filesLimitGb) };
+    }
+    async function needFileSpace(p, tenant, bytes) {
+      const [s, coming, free] = await Promise.all([fileSpace(p, tenant), p.fileUpload.aggregate({ where: { tenantId: tenant }, _sum: { bytes: true } }), storage_1.storage.freeBytes()]);
+      if (!(0, shared_1.fits)(s.usedBytes + Number(coming._sum.bytes ?? 0), bytes, s.limitGb))
+        throw new exceptions_12.BadRequestException({ code: "FILE_SPACE_FULL", message: `No room for this file: your licence includes ${(0, shared_1.bytesText)(s.limitGb * 1024 ** 3)} for shared files. Empty the bin, or ask UBOS for more space.` });
+      if (free !== null && free - bytes < shared_1.FILES.keepFree)
+        throw new exceptions_12.BadRequestException({ code: "SERVER_FULL", message: "There is no room on the server right now. Please try again later." });
+    }
+    async function removeKeys(keys) {
+      for (const k of keys) {
+        await storage_1.storage.remove(k).catch(() => void 0);
+        await storage_1.storage.dropPart(k).catch(() => void 0);
+      }
+    }
+    function sendFile(res, key, name, bytes) {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      const step = 1024 * 1024;
+      async function* pieces() {
+        for (let at = 0; at < bytes; at += step)
+          yield await storage_1.storage.readRange(key, at, Math.min(bytes, at + step) - 1);
+      }
+      const ascii = name.normalize("NFKD").replace(/[^\w.\- ()]+/g, "_") || "file";
+      return new streamable_1.StreamableFile(node_stream_1.Readable.from(pieces()), { type: "application/octet-stream", length: bytes, disposition: `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` });
+    }
+    var setting = async (tx) => await tx.fileSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() }, select: { linksOn: true, linkMaxDays: true } }) ?? { linksOn: true, linkMaxDays: 30 };
+    exports2.setting = setting;
+  }
+});
+
+// apps/api/dist/modules/files/files.controller.js
+var require_files_controller = __commonJS({
+  "apps/api/dist/modules/files/files.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.FileRoutes = exports2.FilesController = void 0;
+    var node_crypto_1 = require("node:crypto");
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var notify_1 = require_notify();
+    var rate_limit_1 = require_rate_limit();
+    var read_body_1 = require_read_body();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var file_core_1 = require_file_core();
+    var uuid = zod_1.z.string().uuid();
+    var Name = zod_1.z.object({ name: zod_1.z.string().max(300) }).strict();
+    var Level = zod_1.z.enum(Object.keys(shared_1.FOLDER_LEVELS));
+    var Shares = zod_1.z.object({ everyone: zod_1.z.enum(["view", "edit"]).nullable(), shares: zod_1.z.array(zod_1.z.object({ kind: zod_1.z.enum(["user", "team", "role"]), refId: uuid, level: Level }).strict()).max(100) }).strict();
+    var Start = zod_1.z.object({ name: zod_1.z.string().max(300), bytes: zod_1.z.number().int().min(1, "The file is empty").max(shared_1.FILES.maxBytes, "A file can have at most 200 MB"), fileId: uuid.nullable().default(null) }).strict();
+    var Move = zod_1.z.object({ folderId: uuid }).strict();
+    var Settings = zod_1.z.object({ linksOn: zod_1.z.boolean(), linkMaxDays: zod_1.z.number().int().min(1).max(shared_1.FILES.maxLinkDays) }).strict();
+    var FilesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      /** The top folders, "My files" first, and what the page needs around them. */
+      async home() {
+        const space = await (0, file_core_1.fileSpace)(this.db.platform, (0, context_1.tenantId)());
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_1.auth)().userId;
+          if (!await tx.fileFolder.count({ where: { personalOf: me } })) {
+            const id = (0, node_crypto_1.randomUUID)();
+            await tx.fileFolder.createMany({ data: [{ id, rootId: id, tenantId: (0, context_1.tenantId)(), name: "My files", ownerId: me, personalOf: me }], skipDuplicates: true });
+          }
+          const roots = [...(await (0, file_core_1.myRoots)(tx)).values()], ids = roots.map((r) => r.folder.id);
+          const [counts, shares, s, recent] = await Promise.all([
+            tx.sharedFile.groupBy({ by: ["rootId"], where: { rootId: { in: ids }, deletedAt: null }, _count: true, _sum: { bytes: true } }),
+            tx.fileShare.groupBy({ by: ["rootId"], where: { rootId: { in: ids } }, _count: true }),
+            (0, file_core_1.setting)(tx),
+            tx.sharedFile.findMany({ where: { rootId: { in: ids }, deletedAt: null }, orderBy: { changedAt: "desc" }, take: 8, select: { id: true, name: true, folderId: true, bytes: true, changedAt: true } })
+          ]);
+          const names = await this.names(tx, roots.map((r) => r.folder.ownerId));
+          return {
+            folders: roots.map(({ folder: f, level }) => {
+              const c = counts.find((x) => x.rootId === f.id);
+              return { id: f.id, name: f.name, mine: !!f.personalOf, owner: names[f.ownerId] ?? "\u2014", level, files: c?._count ?? 0, bytes: c?._sum.bytes ?? 0, shared: !!f.everyone || shares.some((x) => x.rootId === f.id) };
+            }).sort((a, b) => Number(b.mine) - Number(a.mine)),
+            recent,
+            space,
+            setting: s,
+            canManage: (0, context_1.auth)().permissions["files.manage"] === "ORGANIZATION"
+          };
+        });
+      }
+      open(id) {
+        return this.db.tenant(async (tx) => {
+          const { folder: f, root, level } = await (0, file_core_1.folder)(tx, id, "view");
+          const [path, folders, files] = await Promise.all([(0, file_core_1.pathOf)(tx, f), tx.fileFolder.findMany({ where: { parentId: id, deletedAt: null }, orderBy: { name: "asc" }, take: 1e3, select: { id: true, name: true, createdAt: true } }), tx.sharedFile.findMany({ where: { folderId: id, deletedAt: null }, orderBy: { name: "asc" }, take: 2e3 })]);
+          const [links, names] = await Promise.all([tx.fileLink.groupBy({ by: ["fileId"], where: { fileId: { in: files.map((x) => x.id) }, revokedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } }, _count: true }), this.names(tx, files.map((x) => x.uploadedBy))]);
+          return { id, name: f.name, rootId: root.id, mine: !!root.personalOf, level, path: path.map((p) => ({ id: p.id, name: p.name })), folders, files: files.map((x) => ({ id: x.id, name: x.name, bytes: x.bytes, version: x.version, changedAt: x.changedAt, by: names[x.uploadedBy] ?? "\u2014", links: links.find((l) => l.fileId === x.id)?._count ?? 0 })) };
+        });
+      }
+      search(q) {
+        const { text } = (0, errors_12.parse)(zod_1.z.object({ text: zod_1.z.string().trim().min(2, "Type at least 2 letters").max(100) }), q);
+        return this.db.tenant(async (tx) => {
+          const roots = await (0, file_core_1.myRoots)(tx), where = { rootId: { in: [...roots.keys()] }, deletedAt: null, name: { contains: text, mode: "insensitive" } };
+          const [folders, files] = await Promise.all([tx.fileFolder.findMany({ where, take: 50, orderBy: { name: "asc" }, select: { id: true, name: true, rootId: true } }), tx.sharedFile.findMany({ where, take: 100, orderBy: { changedAt: "desc" }, select: { id: true, name: true, folderId: true, rootId: true, bytes: true, changedAt: true } })]);
+          const top = (r) => roots.get(r).folder.name;
+          return { folders: folders.map((f) => ({ id: f.id, name: f.name, top: top(f.rootId) })), files: files.map(({ rootId, ...f }) => ({ ...f, top: top(rootId) })) };
+        });
+      }
+      // ── Folders ──
+      createRoot(body) {
+        const name = (0, file_core_1.itemName)((0, errors_12.parse)(Name, body).name);
+        return this.db.tenant(async (tx) => {
+          (0, rate_limit_1.rateLimit)(`folder-new:${(0, context_1.auth)().userId}`, 30);
+          const id = (0, node_crypto_1.randomUUID)();
+          await tx.fileFolder.create({ data: { id, rootId: id, tenantId: (0, context_1.tenantId)(), name, ownerId: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "file_folder", entityId: id, action: "files.folder_created", newValue: { name } });
+          return { id };
+        });
+      }
+      createIn(parentId, body) {
+        const name = (0, file_core_1.itemName)((0, errors_12.parse)(Name, body).name);
+        return this.db.tenant(async (tx) => {
+          (0, rate_limit_1.rateLimit)(`folder-new:${(0, context_1.auth)().userId}`, 30);
+          const { folder: p } = await (0, file_core_1.folder)(tx, parentId, "edit");
+          if ((await (0, file_core_1.pathOf)(tx, p)).length >= shared_1.FILES.depth)
+            throw new exceptions_12.BadRequestException({ code: "TOO_DEEP", message: "Folders can lie at most 10 deep" });
+          return { id: (await tx.fileFolder.create({ data: { tenantId: (0, context_1.tenantId)(), parentId, rootId: p.rootId, name: await (0, file_core_1.nameIn)(tx, parentId, name), ownerId: (0, context_1.auth)().userId } })).id };
+        });
+      }
+      renameFolder(id, body) {
+        const name = (0, file_core_1.itemName)((0, errors_12.parse)(Name, body).name);
+        return this.db.tenant(async (tx) => {
+          const { folder: f } = await (0, file_core_1.folder)(tx, id, "edit");
+          if (!f.parentId) {
+            await (0, file_core_1.folder)(tx, id, "manage");
+            this.notMine(f.personalOf);
+          }
+          await tx.fileFolder.update({ where: { id }, data: { name: f.parentId ? await (0, file_core_1.nameIn)(tx, f.parentId, name, id) : name } });
+          return { ok: true };
+        });
+      }
+      moveFolder(id, body) {
+        const { folderId } = (0, errors_12.parse)(Move, body);
+        return this.db.tenant(async (tx) => {
+          const { folder: f } = await (0, file_core_1.folder)(tx, id, "edit"), { folder: to } = await (0, file_core_1.folder)(tx, folderId, "edit");
+          if (!f.parentId)
+            throw new exceptions_12.BadRequestException({ code: "TOP_FOLDER", message: "A top folder cannot be put into another one" });
+          const sub = await (0, file_core_1.below)(tx, f), path = await (0, file_core_1.pathOf)(tx, to);
+          if (sub.ids.includes(folderId))
+            throw new exceptions_12.BadRequestException({ code: "INTO_ITSELF", message: "A folder cannot be put into itself" });
+          if (path.length + sub.levels > shared_1.FILES.depth)
+            throw new exceptions_12.BadRequestException({ code: "TOO_DEEP", message: "Folders can lie at most 10 deep" });
+          if (to.rootId !== f.rootId) {
+            await tx.fileFolder.updateMany({ where: { id: { in: sub.ids } }, data: { rootId: to.rootId } });
+            await tx.sharedFile.updateMany({ where: { folderId: { in: sub.ids } }, data: { rootId: to.rootId } });
+            await this.leaving(tx, { folderId: { in: sub.ids } });
+          }
+          await tx.fileFolder.update({ where: { id }, data: { parentId: folderId, name: await (0, file_core_1.nameIn)(tx, folderId, f.name, id) } });
+          if (to.rootId !== f.rootId)
+            await this.db.audit(tx, { entity: "file_folder", entityId: id, action: "files.moved", oldValue: { rootId: f.rootId }, newValue: { name: f.name, rootId: to.rootId } });
+          return { ok: true };
+        });
+      }
+      deleteFolder(id) {
+        return this.db.tenant(async (tx) => {
+          const { folder: f } = await (0, file_core_1.folder)(tx, id, "edit");
+          if (!f.parentId) {
+            await (0, file_core_1.folder)(tx, id, "manage");
+            this.notMine(f.personalOf);
+          }
+          const { ids } = await (0, file_core_1.below)(tx, f), data = { deletedAt: /* @__PURE__ */ new Date(), trashId: id, deletedBy: (0, context_1.auth)().userId };
+          await tx.sharedFile.updateMany({ where: { folderId: { in: ids }, deletedAt: null }, data });
+          await tx.fileFolder.updateMany({ where: { id: { in: ids }, deletedAt: null }, data });
+          await this.db.audit(tx, { entity: "file_folder", entityId: id, action: "files.folder_deleted", newValue: { name: f.name } });
+          return { ok: true };
+        });
+      }
+      // ── Who may open a top folder ──
+      access(id) {
+        return this.db.tenant(async (tx) => {
+          const { folder: f } = await this.top(tx, id);
+          const [shares, users, teams, roles] = await Promise.all([tx.fileShare.findMany({ where: { rootId: id }, select: { kind: true, refId: true, level: true } }), tx.user.findMany({ where: { isActive: true, id: { not: f.ownerId } }, select: { id: true, name: true }, orderBy: { name: "asc" } }), tx.team.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }), tx.role.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } })]);
+          return { everyone: f.everyone, shares, users, teams, roles, owner: (await this.names(tx, [f.ownerId]))[f.ownerId] ?? "\u2014" };
+        });
+      }
+      share(id, body) {
+        const i = (0, errors_12.parse)(Shares, body), refs = (k) => [...new Set(i.shares.filter((s) => s.kind === k).map((s) => s.refId))];
+        if (new Set(i.shares.map((s) => s.kind + s.refId)).size !== i.shares.length)
+          throw new exceptions_12.BadRequestException({ code: "TWICE", message: "Somebody is in the list twice" });
+        return this.db.tenant(async (tx) => {
+          const { folder: f } = await this.top(tx, id);
+          const [u, t, r] = await Promise.all([tx.user.count({ where: { id: { in: refs("user") } } }), tx.team.count({ where: { id: { in: refs("team") } } }), tx.role.count({ where: { id: { in: refs("role") } } })]);
+          if (u !== refs("user").length || t !== refs("team").length || r !== refs("role").length)
+            throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Somebody in the list was not found" });
+          const old = await tx.fileShare.findMany({ where: { rootId: id }, select: { kind: true, refId: true, level: true } });
+          await tx.fileShare.deleteMany({ where: { rootId: id } });
+          await tx.fileShare.createMany({ data: i.shares.map((s) => ({ tenantId: (0, context_1.tenantId)(), rootId: id, ...s })) });
+          await tx.fileFolder.update({ where: { id }, data: { everyone: i.everyone } });
+          await this.db.audit(tx, { entity: "file_folder", entityId: id, action: "files.folder_shared", oldValue: { everyone: f.everyone, shares: old }, newValue: { name: f.name, everyone: i.everyone, shares: i.shares } });
+          await (0, notify_1.notify)(tx, refs("user").filter((x) => !old.some((o) => o.kind === "user" && o.refId === x)), { type: "assignment", title: `${(0, context_1.auth)().name} shared a folder with you: ${f.name}`, link: `/app/files?folder=${id}` });
+          return { ok: true };
+        });
+      }
+      // ── Files ──
+      /** Announces a file: name, rights and room are checked before anything is sent. */
+      async start(folderId, body) {
+        (0, rate_limit_1.rateLimit)(`file-upload:${(0, context_1.auth)().userId}`, 120);
+        const i = (0, errors_12.parse)(Start, body), name = (0, file_core_1.itemName)(i.name), bad = (0, shared_1.fileRefused)(name);
+        if (bad)
+          throw new exceptions_12.BadRequestException({ code: "FILE_REFUSED", message: bad });
+        await (0, file_core_1.needFileSpace)(this.db.platform, (0, context_1.tenantId)(), i.bytes);
+        return this.db.tenant(async (tx) => {
+          await (0, file_core_1.folder)(tx, folderId, "edit");
+          if (i.fileId && (await (0, file_core_1.file)(tx, i.fileId, "edit")).file.folderId !== folderId)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This file or folder was not found" });
+          const u = await tx.fileUpload.create({ data: { tenantId: (0, context_1.tenantId)(), folderId, fileId: i.fileId, name, bytes: i.bytes, fileKey: `${(0, context_1.tenantId)()}/files/${(0, node_crypto_1.randomUUID)()}`, userId: (0, context_1.auth)().userId } });
+          return { id: u.id };
+        });
+      }
+      /** One piece (Content-Range). After the last one the file is encrypted and appears in the folder. */
+      async piece(id, range, req) {
+        const m = (range ?? "").match(/^bytes (\d+)-(\d+)\/(\d+)$/), [from, to, total] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, -1, 0];
+        const u = await this.db.tenant((tx) => this.mineUpload(tx, id));
+        if (total !== u.bytes || to < from || to >= total || to - from + 1 > shared_1.FILES.chunkBytes)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_RANGE", message: "This piece does not fit the file" });
+        const data = await (0, read_body_1.readBody)(req, to - from + 1);
+        if (data.length !== to - from + 1)
+          throw new exceptions_12.BadRequestException({ code: "SIZE_MISMATCH", message: "This piece does not fit the file" });
+        const bad = from === 0 ? (0, shared_1.fileRefused)(u.name, data.subarray(0, 16)) : null;
+        if (bad) {
+          await this.db.tenant((tx) => tx.fileUpload.deleteMany({ where: { id } }));
+          throw new exceptions_12.BadRequestException({ code: "FILE_REFUSED", message: bad });
+        }
+        const received = await storage_1.storage.appendPart(u.fileKey, from, data);
+        if (received < total)
+          return { received };
+        if (!(await this.db.tenant((tx) => tx.fileUpload.deleteMany({ where: { id } }))).count)
+          throw new exceptions_12.ConflictException({ code: "ALREADY_DONE", message: "This file has already arrived" });
+        const bytes = await storage_1.storage.finishPartChunked(u.fileKey);
+        try {
+          return await this.db.tenant((tx) => this.arrived(tx, u, bytes));
+        } catch (e) {
+          await (0, file_core_1.removeKeys)([u.fileKey]);
+          throw e;
+        }
+      }
+      async arrived(tx, u, bytes) {
+        const { folder: f } = await (0, file_core_1.folder)(tx, u.folderId, "edit"), by = (0, context_1.auth)().userId, now = /* @__PURE__ */ new Date();
+        if (u.fileId) {
+          const { file: old } = await (0, file_core_1.file)(tx, u.fileId, "edit"), number = old.version + 1;
+          await tx.sharedFile.update({ where: { id: old.id }, data: { version: number, bytes, uploadedBy: by, changedAt: now } });
+          await tx.sharedFileVersion.create({ data: { tenantId: (0, context_1.tenantId)(), fileId: old.id, number, fileKey: u.fileKey, bytes, uploadedBy: by } });
+          const extra = await tx.sharedFileVersion.findMany({ where: { fileId: old.id }, orderBy: { number: "desc" }, skip: shared_1.FILES.versions });
+          await tx.sharedFileVersion.deleteMany({ where: { id: { in: extra.map((v) => v.id) } } });
+          void (0, file_core_1.removeKeys)(extra.map((v) => v.fileKey));
+          return { received: bytes, fileId: old.id };
+        }
+        const made = await tx.sharedFile.create({ data: { tenantId: (0, context_1.tenantId)(), folderId: f.id, rootId: f.rootId, name: await (0, file_core_1.nameIn)(tx, f.id, u.name), bytes, uploadedBy: by, versions: { create: { tenantId: (0, context_1.tenantId)(), number: 1, fileKey: u.fileKey, bytes, uploadedBy: by } } } });
+        return { received: bytes, fileId: made.id };
+      }
+      received(id) {
+        return this.db.tenant(async (tx) => ({ received: await storage_1.storage.partSize((await this.mineUpload(tx, id)).fileKey) }));
+      }
+      async stopUpload(id) {
+        const u = await this.db.tenant(async (tx) => {
+          const u2 = await this.mineUpload(tx, id);
+          await tx.fileUpload.delete({ where: { id } });
+          return u2;
+        });
+        await (0, file_core_1.removeKeys)([u.fileKey]);
+        return { ok: true };
+      }
+      async mineUpload(tx, id) {
+        const u = uuid.safeParse(id).success ? await tx.fileUpload.findUnique({ where: { id } }) : null;
+        if (!u || u.userId !== (0, context_1.auth)().userId)
+          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This upload was not found. Please start again." });
+        return u;
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const { file: f, level } = await (0, file_core_1.file)(tx, id, "view");
+          const versions = await tx.sharedFileVersion.findMany({ where: { fileId: id }, orderBy: { number: "desc" }, select: { number: true, bytes: true, uploadedBy: true, createdAt: true } }), names = await this.names(tx, versions.map((v) => v.uploadedBy));
+          return { id, name: f.name, bytes: f.bytes, version: f.version, folderId: f.folderId, level, versions: versions.map(({ uploadedBy, ...v }) => ({ ...v, by: names[uploadedBy] ?? "\u2014" })) };
+        });
+      }
+      async content(id, q, res) {
+        const { version } = (0, errors_12.parse)(zod_1.z.object({ version: zod_1.z.coerce.number().int().min(1).optional() }), q);
+        const { f, v } = await this.db.tenant(async (tx) => {
+          const { file: f2 } = await (0, file_core_1.file)(tx, id, "view"), v2 = await tx.sharedFileVersion.findUnique({ where: { fileId_number: { fileId: id, number: version ?? f2.version } } });
+          if (!v2)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This version is no longer kept" });
+          return { f: f2, v: v2 };
+        });
+        return (0, file_core_1.sendFile)(res, v.fileKey, f.name, v.bytes);
+      }
+      /** An older version becomes the newest one again; nothing in between is lost. */
+      restoreVersion(id, body) {
+        const { version } = (0, errors_12.parse)(zod_1.z.object({ version: zod_1.z.number().int().min(1) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const { file: f } = await (0, file_core_1.file)(tx, id, "edit"), v = await tx.sharedFileVersion.findUnique({ where: { fileId_number: { fileId: id, number: version } } });
+          if (!v)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This version is no longer kept" });
+          if (version === f.version)
+            return { ok: true };
+          await tx.sharedFileVersion.update({ where: { id: v.id }, data: { number: f.version + 1 } });
+          await tx.sharedFile.update({ where: { id }, data: { version: f.version + 1, bytes: v.bytes, changedAt: /* @__PURE__ */ new Date() } });
+          await this.db.audit(tx, { entity: "shared_file", entityId: id, action: "files.version_restored", newValue: { name: f.name, version } });
+          return { ok: true };
+        });
+      }
+      rename(id, body) {
+        const name = (0, file_core_1.itemName)((0, errors_12.parse)(Name, body).name), bad = (0, shared_1.fileRefused)(name);
+        if (bad)
+          throw new exceptions_12.BadRequestException({ code: "FILE_REFUSED", message: bad });
+        return this.db.tenant(async (tx) => {
+          const { file: f } = await (0, file_core_1.file)(tx, id, "edit");
+          await tx.sharedFile.update({ where: { id }, data: { name: await (0, file_core_1.nameIn)(tx, f.folderId, name, id) } });
+          return { ok: true };
+        });
+      }
+      move(id, body) {
+        const { folderId } = (0, errors_12.parse)(Move, body);
+        return this.db.tenant(async (tx) => {
+          const { file: f } = await (0, file_core_1.file)(tx, id, "edit"), { folder: to } = await (0, file_core_1.folder)(tx, folderId, "edit");
+          await tx.sharedFile.update({ where: { id }, data: { folderId, rootId: to.rootId, name: await (0, file_core_1.nameIn)(tx, folderId, f.name, id) } });
+          if (to.rootId !== f.rootId) {
+            await this.leaving(tx, { id });
+            await this.db.audit(tx, { entity: "shared_file", entityId: id, action: "files.moved", oldValue: { rootId: f.rootId }, newValue: { name: f.name, rootId: to.rootId } });
+          }
+          return { ok: true };
+        });
+      }
+      remove(id) {
+        return this.db.tenant(async (tx) => {
+          const { file: f } = await (0, file_core_1.file)(tx, id, "edit");
+          await tx.sharedFile.update({ where: { id }, data: { deletedAt: /* @__PURE__ */ new Date(), trashId: id, deletedBy: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "shared_file", entityId: id, action: "files.deleted", newValue: { name: f.name } });
+          return { ok: true };
+        });
+      }
+      // ── Bin ──
+      bin() {
+        return this.db.tenant(async (tx) => {
+          const live = [...(await (0, file_core_1.myRoots)(tx)).values()].filter((r) => r.level !== "view").map((r) => r.folder.id);
+          const [files, folders] = await Promise.all([tx.sharedFile.findMany({ where: { rootId: { in: live }, deletedAt: { not: null } }, orderBy: { deletedAt: "desc" }, take: 500 }), tx.fileFolder.findMany({ where: { deletedAt: { not: null }, OR: [{ rootId: { in: live } }, { parentId: null, ownerId: (0, context_1.auth)().userId }] }, orderBy: { deletedAt: "desc" }, take: 500 })]);
+          const tops = [...folders.filter((f) => f.trashId === f.id).map((f) => ({ id: f.id, kind: "folder", name: f.name, bytes: 0, at: f.deletedAt, by: f.deletedBy })), ...files.filter((f) => f.trashId === f.id).map((f) => ({ id: f.id, kind: "file", name: f.name, bytes: f.bytes, at: f.deletedAt, by: f.deletedBy }))].sort((a, b) => +b.at - +a.at);
+          const names = await this.names(tx, tops.map((t) => t.by ?? ""));
+          return tops.map(({ by, ...t }) => ({ ...t, by: by && names[by] || "\u2014", goesOn: new Date(+t.at + shared_1.FILES.binDays * 864e5) }));
+        });
+      }
+      restore(kind2, id) {
+        return this.db.tenant(async (tx) => {
+          const back = { deletedAt: null, trashId: null, deletedBy: null };
+          if (kind2 === "file") {
+            const { file: f, root } = await (0, file_core_1.file)(tx, id, "edit", true);
+            if (f.trashId !== id || root.deletedAt)
+              throw this.withFolder();
+            const at = await tx.fileFolder.count({ where: { id: f.folderId, deletedAt: null } }) ? f.folderId : f.rootId;
+            await tx.sharedFile.update({ where: { id }, data: { ...back, folderId: at, name: await (0, file_core_1.nameIn)(tx, at, f.name, id) } });
+          } else {
+            const { folder: f, root } = await (0, file_core_1.folder)(tx, id, "edit", true);
+            if (f.trashId !== id || f.parentId && root.deletedAt)
+              throw this.withFolder();
+            const at = f.parentId ? await tx.fileFolder.count({ where: { id: f.parentId, deletedAt: null } }) ? f.parentId : f.rootId : null;
+            const name = at ? await (0, file_core_1.nameIn)(tx, at, f.name, id) : f.name;
+            await tx.sharedFile.updateMany({ where: { trashId: id }, data: back });
+            await tx.fileFolder.updateMany({ where: { trashId: id }, data: back });
+            await tx.fileFolder.update({ where: { id }, data: { parentId: at, name } });
+          }
+          await this.db.audit(tx, { entity: kind2 === "file" ? "shared_file" : "file_folder", entityId: id, action: "files.restored" });
+          return { ok: true };
+        });
+      }
+      /** Gone for good, now. */
+      async erase(kind2, id) {
+        await (0, file_core_1.removeKeys)(await this.db.tenant(async (tx) => {
+          if (kind2 === "file") {
+            if ((await (0, file_core_1.file)(tx, id, "edit", true)).file.trashId !== id)
+              throw this.withFolder();
+          } else {
+            const { folder: f } = await (0, file_core_1.folder)(tx, id, "edit", true);
+            if (f.trashId !== id)
+              throw this.withFolder();
+            if (!f.parentId)
+              await (0, file_core_1.folder)(tx, id, "manage", true);
+          }
+          const inside = kind2 === "file" ? [] : (await (0, file_core_1.below)(tx, await tx.fileFolder.findUniqueOrThrow({ where: { id } }))).ids;
+          const files = await tx.sharedFile.findMany({ where: { deletedAt: { not: null }, OR: [{ trashId: id }, { folderId: { in: inside } }] }, select: { id: true, versions: { select: { fileKey: true } } } });
+          await tx.sharedFile.deleteMany({ where: { id: { in: files.map((f) => f.id) } } });
+          await tx.fileFolder.deleteMany({ where: { deletedAt: { not: null }, OR: [{ trashId: id }, { id: { in: inside } }] } });
+          if (kind2 !== "file")
+            await tx.fileShare.deleteMany({ where: { rootId: id } });
+          await this.db.audit(tx, { entity: kind2 === "file" ? "shared_file" : "file_folder", entityId: id, action: "files.erased", newValue: { files: files.length } });
+          return files.flatMap((f) => f.versions.map((v) => v.fileKey));
+        }));
+        return { ok: true };
+      }
+      // ── For the administrator ──
+      saveSetting(body) {
+        const i = (0, errors_12.parse)(Settings, body);
+        return this.db.tenant(async (tx) => {
+          await tx.fileSetting.upsert({ where: { tenantId: (0, context_1.tenantId)() }, create: { tenantId: (0, context_1.tenantId)(), ...i }, update: i });
+          await this.db.audit(tx, { entity: "file_setting", entityId: (0, context_1.tenantId)(), action: "files.setting_saved", newValue: i });
+          return { ok: true };
+        });
+      }
+      /** Names and owners of all shared folders, without looking inside. "My files" of a person shows only once they have left. */
+      all() {
+        return this.db.tenant(async (tx) => {
+          const [roots, users, sums] = await Promise.all([tx.fileFolder.findMany({ where: { parentId: null, deletedAt: null }, orderBy: { name: "asc" }, take: 5e3 }), tx.user.findMany({ select: { id: true, name: true, isActive: true } }), tx.sharedFile.groupBy({ by: ["rootId"], where: { deletedAt: null }, _count: true, _sum: { bytes: true } })]);
+          const who = new Map(users.map((u) => [u.id, u]));
+          return roots.filter((r) => !r.personalOf || !who.get(r.personalOf)?.isActive).map((r) => {
+            const s = sums.find((x) => x.rootId === r.id);
+            return { id: r.id, name: r.name, owner: who.get(r.ownerId)?.name ?? "\u2014", left: !who.get(r.ownerId)?.isActive, personal: !!r.personalOf, files: s?._count ?? 0, bytes: s?._sum.bytes ?? 0 };
+          }).filter((r) => !r.personal || r.files);
+        });
+      }
+      /** Makes the administrator the owner. The former owner is told and stays a manager; both is written down. */
+      takeOver(id) {
+        return this.db.tenant(async (tx) => {
+          const f = uuid.safeParse(id).success ? await tx.fileFolder.findFirst({ where: { id, parentId: null, deletedAt: null } }) : null, me = (0, context_1.auth)().userId;
+          const owner = f && await tx.user.findUnique({ where: { id: f.ownerId }, select: { id: true, name: true, isActive: true } });
+          if (!f || f.personalOf && owner?.isActive)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This file or folder was not found" });
+          if (f.ownerId === me)
+            return { ok: true };
+          await tx.fileFolder.update({ where: { id }, data: { ownerId: me, personalOf: null, ...f.personalOf ? { name: `${f.name} (${owner?.name ?? "?"})` } : {} } });
+          if (owner?.isActive)
+            await tx.fileShare.upsert({ where: { rootId_kind_refId: { rootId: id, kind: "user", refId: owner.id } }, create: { tenantId: (0, context_1.tenantId)(), rootId: id, kind: "user", refId: owner.id, level: "manage" }, update: { level: "manage" } });
+          await tx.fileShare.deleteMany({ where: { rootId: id, kind: "user", refId: me } });
+          await this.db.audit(tx, { entity: "file_folder", entityId: id, action: "files.folder_taken_over", oldValue: { ownerId: f.ownerId }, newValue: { name: f.name, ownerId: me } });
+          if (owner?.isActive)
+            await (0, notify_1.notify)(tx, [owner.id], { type: "assignment", title: `${(0, context_1.auth)().name} took over your folder: ${f.name}`, link: `/app/files?folder=${id}` });
+          return { ok: true };
+        });
+      }
+      // ── Helpers ──
+      async top(tx, id) {
+        const r = await (0, file_core_1.folder)(tx, id, "manage");
+        if (r.folder.parentId)
+          throw new exceptions_12.BadRequestException({ code: "NOT_TOP", message: "Rights are set on the top folder" });
+        this.notMine(r.folder.personalOf);
+        return r;
+      }
+      notMine(personalOf) {
+        if (personalOf)
+          throw new exceptions_12.ForbiddenException({ code: "PERSONAL", message: '"My files" is only for you. Make a new folder to share something.' });
+      }
+      withFolder() {
+        return new exceptions_12.ConflictException({ code: "WITH_FOLDER", message: "This was deleted together with its folder. Bring the folder back." });
+      }
+      /** Links to people outside end when a file moves to a folder with other people. */
+      leaving = (tx, fileIs) => tx.fileLink.updateMany({ where: { file: fileIs, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+      async names(tx, ids) {
+        return Object.fromEntries((await tx.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      }
+    };
+    exports2.FilesController = FilesController;
+    var ADMIN = { perm: "files.manage", minScope: "ORGANIZATION" };
+    var kind = (req) => (0, errors_12.parse)(zod_1.z.enum(["file", "folder"]), (0, router_12.param)(req, "kind"));
+    exports2.FileRoutes = (0, router_12.controller)({ prefix: "api/v1/files", feature: "svc.files", create: (get) => new FilesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", {}, () => c.home());
+      r.get("search", {}, (req) => c.search((0, router_12.query)(req)));
+      r.get("bin", {}, () => c.bin());
+      r.put("setting", ADMIN, (req) => c.saveSetting(req.body));
+      r.get("all", ADMIN, () => c.all());
+      r.post("all/:id/take-over", ADMIN, (req) => c.takeOver((0, router_12.param)(req, "id")));
+      r.post("folders", {}, (req) => c.createRoot(req.body));
+      r.get("folders/:id", {}, (req) => c.open((0, router_12.param)(req, "id")));
+      r.post("folders/:id/folders", {}, (req) => c.createIn((0, router_12.param)(req, "id"), req.body));
+      r.patch("folders/:id", {}, (req) => c.renameFolder((0, router_12.param)(req, "id"), req.body));
+      r.post("folders/:id/move", {}, (req) => c.moveFolder((0, router_12.param)(req, "id"), req.body));
+      r.delete("folders/:id", {}, (req) => c.deleteFolder((0, router_12.param)(req, "id")));
+      r.get("folders/:id/access", {}, (req) => c.access((0, router_12.param)(req, "id")));
+      r.put("folders/:id/access", {}, (req) => c.share((0, router_12.param)(req, "id"), req.body));
+      r.post("folders/:id/uploads", {}, (req) => c.start((0, router_12.param)(req, "id"), req.body));
+      r.get("uploads/:id", {}, (req) => c.received((0, router_12.param)(req, "id")));
+      r.put("uploads/:id", {}, (req) => c.piece((0, router_12.param)(req, "id"), (0, router_12.header)(req, "content-range"), req));
+      r.delete("uploads/:id", {}, (req) => c.stopUpload((0, router_12.param)(req, "id")));
+      r.get("items/:id", {}, (req) => c.one((0, router_12.param)(req, "id")));
+      r.get("items/:id/content", {}, (req, res) => c.content((0, router_12.param)(req, "id"), (0, router_12.query)(req), res));
+      r.patch("items/:id", {}, (req) => c.rename((0, router_12.param)(req, "id"), req.body));
+      r.post("items/:id/move", {}, (req) => c.move((0, router_12.param)(req, "id"), req.body));
+      r.post("items/:id/restore", {}, (req) => c.restoreVersion((0, router_12.param)(req, "id"), req.body));
+      r.delete("items/:id", {}, (req) => c.remove((0, router_12.param)(req, "id")));
+      r.post("bin/:kind/:id/restore", {}, (req) => c.restore(kind(req), (0, router_12.param)(req, "id")));
+      r.delete("bin/:kind/:id", {}, (req) => c.erase(kind(req), (0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/files/links.controller.js
+var require_links_controller = __commonJS({
+  "apps/api/dist/modules/files/links.controller.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PublicFileRoutes = exports2.FileLinkRoutes = exports2.PublicFilesController = exports2.FileLinksController = void 0;
+    var bcryptjs_1 = __importDefault(require_bcryptjs());
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var providers_1 = require_providers();
+    var integration_runtime_1 = require_integration_runtime();
+    var file_core_1 = require_file_core();
+    var New = zod_1.z.object({ note: zod_1.z.string().trim().max(120).nullable().default(null), days: zod_1.z.number().int().min(1).max(shared_1.FILES.maxLinkDays).optional(), password: zod_1.z.string().min(6, "The password needs at least 6 characters").max(72).nullable().default(null) }).strict();
+    var FileLinksController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      list(fileId) {
+        return this.db.tenant(async (tx) => {
+          await (0, file_core_1.file)(tx, fileId, "edit");
+          const [rows, s] = await Promise.all([tx.fileLink.findMany({ where: { fileId, revokedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { createdAt: "desc" }, take: 50 }), (0, file_core_1.setting)(tx)]);
+          return { links: rows.map((l) => ({ id: l.id, note: l.note, password: !!l.passwordHash, locked: l.tries >= shared_1.FILES.passwordTries, expiresAt: l.expiresAt, downloads: l.downloads, lastAt: l.lastAt })), setting: s };
+        });
+      }
+      /** The address is shown once: only its fingerprint is kept. */
+      async create(fileId, body) {
+        (0, integration_runtime_1.rateLimit)(`file-link:${(0, context_1.auth)().userId}`, 20);
+        const i = (0, errors_12.parse)(New, body), token = (0, crypto_12.randomToken)(32), passwordHash = i.password ? await bcryptjs_1.default.hash(i.password, 10) : null;
+        return this.db.tenant(async (tx) => {
+          const { file: f } = await (0, file_core_1.file)(tx, fileId, "edit"), s = await (0, file_core_1.setting)(tx);
+          if (!s.linksOn)
+            throw new exceptions_12.ForbiddenException({ code: "LINKS_OFF", message: "Your administrator has switched off links for people outside" });
+          const days = i.days ?? Math.min(shared_1.FILES.linkDays, s.linkMaxDays);
+          if (days > s.linkMaxDays)
+            throw new exceptions_12.BadRequestException({ code: "TOO_LONG", message: `A link can work for at most ${s.linkMaxDays} days here` });
+          const l = await tx.fileLink.create({ data: { tenantId: (0, context_1.tenantId)(), fileId, tokenHash: (0, crypto_12.sha256)(token), note: i.note || null, passwordHash, expiresAt: new Date(Date.now() + days * 864e5), createdBy: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "shared_file", entityId: fileId, action: "files.link_made", newValue: { name: f.name, note: i.note, days, password: !!passwordHash } });
+          return { id: l.id, url: `${(0, providers_1.webBase)()}/files/${encodeURIComponent((0, context_1.ctx)().tenant.slug)}/${token}` };
+        });
+      }
+      end(id) {
+        return this.db.tenant(async (tx) => {
+          const l = zod_1.z.string().uuid().safeParse(id).success ? await tx.fileLink.findUnique({ where: { id } }) : null;
+          if (!l)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This link was not found" });
+          await (0, file_core_1.file)(tx, l.fileId, "edit");
+          await tx.fileLink.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+          await this.db.audit(tx, { entity: "shared_file", entityId: l.fileId, action: "files.link_ended", newValue: { note: l.note } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.FileLinksController = FileLinksController;
+    var PublicFilesController = class {
+      db;
+      tickets = /* @__PURE__ */ new Map();
+      constructor(db) {
+        this.db = db;
+      }
+      view(org, token, ip) {
+        return (0, integration_runtime_1.asTenantWith)("svc.files", this.db, org, (t) => {
+          (0, integration_runtime_1.rateLimit)(`file-link-view:${t.id}:${ip}`, 60);
+          return this.db.tenant(async (tx) => {
+            const l = await this.find(tx, token);
+            return { organization: t.name, name: l.file.name, bytes: l.file.bytes, expiresAt: l.expiresAt, password: !!l.passwordHash };
+          });
+        });
+      }
+      ticket(org, token, body, ip) {
+        return (0, integration_runtime_1.asTenantWith)("svc.files", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`file-link-open:${t.id}:${ip}`, 20);
+          const { password } = (0, errors_12.parse)(zod_1.z.object({ password: zod_1.z.string().max(200).default("") }).strict(), body ?? {});
+          const l = await this.db.tenant(async (tx) => {
+            const l2 = await this.find(tx, token);
+            if (l2.passwordHash && !(await tx.fileLink.updateMany({ where: { id: l2.id, tries: { lt: shared_1.FILES.passwordTries } }, data: { tries: { increment: 1 } } })).count)
+              throw new exceptions_12.ConflictException({ code: "LINK_LOCKED", message: "Too many wrong passwords. Please ask for a new link." });
+            return l2;
+          });
+          if (l.passwordHash) {
+            if (!await bcryptjs_1.default.compare(password, l.passwordHash))
+              throw new exceptions_12.HttpException({ code: "WRONG_PASSWORD", message: "This password is not right" }, 403);
+            await this.db.tenant((tx) => tx.fileLink.update({ where: { id: l.id }, data: { tries: 0 } }));
+          }
+          const now = Date.now(), key = (0, crypto_12.randomToken)(32);
+          for (const [k, v] of this.tickets)
+            if (v.until < now)
+              this.tickets.delete(k);
+          if (this.tickets.size > 2e4)
+            throw new exceptions_12.HttpException({ code: "RATE_LIMITED", message: "Too many requests. Please try again in a few minutes." }, 429);
+          this.tickets.set(key, { linkId: l.id, until: now + 10 * 6e4 });
+          return { ticket: key };
+        });
+      }
+      content(org, token, q, ip, res) {
+        return (0, integration_runtime_1.asTenantWith)("svc.files", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`file-link-get:${t.id}:${ip}`, 30);
+          const { ticket } = (0, errors_12.parse)(zod_1.z.object({ ticket: zod_1.z.string().max(100) }), q), k = this.tickets.get(ticket);
+          const { l, v } = await this.db.tenant(async (tx) => {
+            const l2 = await this.find(tx, token);
+            if (!k || k.until < Date.now() || k.linkId !== l2.id)
+              throw new exceptions_12.ForbiddenException({ code: "TICKET_OVER", message: "Please open the link again" });
+            const v2 = await tx.sharedFileVersion.findUniqueOrThrow({ where: { fileId_number: { fileId: l2.fileId, number: l2.file.version } } });
+            await tx.fileLink.update({ where: { id: l2.id }, data: { downloads: { increment: 1 }, lastAt: /* @__PURE__ */ new Date() } });
+            await this.db.audit(tx, { entity: "shared_file", entityId: l2.fileId, action: "files.link_download", newValue: { name: l2.file.name, note: l2.note }, actorType: "customer" });
+            return { l: l2, v: v2 };
+          });
+          return (0, file_core_1.sendFile)(res, v.fileKey, l.file.name, v.bytes);
+        });
+      }
+      /** Works only while the file is there, links are allowed, and the person who made the link still works here and may still change the file. */
+      async find(tx, token) {
+        const l = /^[A-Za-z0-9_-]{20,80}$/.test(token) ? await tx.fileLink.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) }, include: { file: true } }) : null;
+        const ok = l && !l.revokedAt && l.expiresAt > /* @__PURE__ */ new Date() && !l.file.deletedAt && (await (0, file_core_1.setting)(tx)).linksOn && await tx.user.count({ where: { id: l.createdBy, isActive: true } }) && await (0, file_core_1.rootLevel)(tx, l.file.rootId, "edit", l.createdBy).then(() => true, () => false);
+        if (!ok)
+          throw new exceptions_12.NotFoundException({ code: "LINK_NOT_FOUND", message: "This link no longer works. Please ask for a new one." });
+        return l;
+      }
+    };
+    exports2.PublicFilesController = PublicFilesController;
+    exports2.FileLinkRoutes = (0, router_12.controller)({ prefix: "api/v1/files", feature: "svc.files", create: (get) => new FileLinksController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("items/:id/links", {}, (req) => c.list((0, router_12.param)(req, "id")));
+      r.post("items/:id/links", {}, (req) => c.create((0, router_12.param)(req, "id"), req.body));
+      r.delete("links/:id", {}, (req) => c.end((0, router_12.param)(req, "id")));
+    });
+    exports2.PublicFileRoutes = (0, router_12.controller)({ prefix: "public/files/:org/:token", create: (get) => new PublicFilesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", {}, (req) => c.view((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token"), req.ip));
+      r.post("", { status: 200 }, (req) => c.ticket((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token"), req.body, req.ip));
+      r.get("content", {}, (req, res) => c.content((0, router_12.param)(req, "org"), (0, router_12.param)(req, "token"), (0, router_12.query)(req), req.ip, res));
+    });
+  }
+});
+
 // apps/api/dist/modules/recruitment/recruit-core.js
 var require_recruit_core = __commonJS({
   "apps/api/dist/modules/recruitment/recruit-core.js"(exports2) {
@@ -192055,11 +192881,12 @@ var require_scheduler_service = __commonJS({
       socialPosts;
       reviews;
       recruit;
+      files;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews, recruit) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews, recruit, files) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -192087,6 +192914,7 @@ var require_scheduler_service = __commonJS({
         this.socialPosts = socialPosts;
         this.reviews = reviews;
         this.recruit = recruit;
+        this.files = files;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -192136,6 +192964,7 @@ var require_scheduler_service = __commonJS({
               await this.socialPosts.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reviews.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.recruit.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.files.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -199903,7 +200732,9 @@ var require_usage_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var platform_controller_1 = require_platform_controller();
-    var Limit = zod_1.z.object({ videoLimitGb: zod_1.z.number().int().min(0).max(shared_1.MAX_LIMIT_GB).nullable() }).strict();
+    var Gb = zod_1.z.number().int().min(0).max(shared_1.MAX_LIMIT_GB).nullable();
+    var Limit = zod_1.z.object({ videoLimitGb: Gb }).strict();
+    var FilesLimit = zod_1.z.object({ filesLimitGb: Gb }).strict();
     var PlatformUsageController = class {
       db;
       constructor(db) {
@@ -199912,12 +200743,13 @@ var require_usage_controller = __commonJS({
       async list() {
         const p = this.db.platform, now = /* @__PURE__ */ new Date(), by = { by: ["tenantId"], _count: { _all: true } };
         const live = { status: { in: shared_1.MEMBERSHIP_LIVE } };
-        const [tenants, setting, videos, archived, students, ...counts] = await Promise.all([
-          p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: "asc" }, select: { id: true, name: true, isInternal: true, status: true, videoLimitGb: true } }),
-          p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true } }),
+        const [tenants, setting, videos, archived, students, files, ...counts] = await Promise.all([
+          p.tenant.findMany({ where: { sandboxOfId: null }, orderBy: { name: "asc" }, select: { id: true, name: true, isInternal: true, status: true, videoLimitGb: true, filesLimitGb: true } }),
+          p.platformSetting.findUnique({ where: { id: "default" }, select: { videoLimitGb: true, filesLimitGb: true } }),
           p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: false }, _count: { _all: true }, _sum: { fileBytes: true } }),
           p.classVideo.groupBy({ by: ["tenantId"], where: { isArchived: true }, _sum: { fileBytes: true } }),
           p.$queryRaw`SELECT "tenantId", count(DISTINCT "customerId")::int AS n FROM "CustomerAccess" WHERE status = 'active' AND ("expiresAt" IS NULL OR "expiresAt" > ${now}) GROUP BY 1`,
+          p.sharedFileVersion.groupBy({ by: ["tenantId"], _sum: { bytes: true } }),
           p.course.groupBy({ ...by, where: { isPublished: true } }),
           p.assessment.groupBy({ ...by, where: { isArchived: false } }),
           p.batch.groupBy({ ...by, where: { isArchived: false } }),
@@ -199939,14 +200771,16 @@ var require_usage_controller = __commonJS({
           p.socialPostTarget.groupBy({ ...by, where: { state: "posted" } }),
           p.reviewRequest.groupBy({ ...by, where: { status: "sent" } }),
           p.jobCandidate.groupBy(by),
+          p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
-        const standard = setting?.videoLimitGb ?? null;
+        const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
         return {
           standardGb: standard,
+          filesStandardGb: filesStandard,
           freeBytes: await storage_1.storage.freeBytes(),
           rows: tenants.map((t) => {
             const v = size.get(t.id), bytes = Number(v?._sum.fileBytes ?? 0), gb = (0, shared_1.limitGb)(t.videoLimitGb, standard), of = (m) => m.get(t.id) ?? 0;
@@ -199961,13 +200795,17 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              filesBytes: room.get(t.id) ?? 0,
+              filesOwnGb: t.filesLimitGb,
+              filesLimitGb: (0, shared_1.limitGb)(t.filesLimitGb, filesStandard),
+              filesPct: (0, shared_1.usedPct)(room.get(t.id) ?? 0, (0, shared_1.limitGb)(t.filesLimitGb, filesStandard)),
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
       }
-      audit(tx, tenantId, oldValue, newValue) {
-        return (0, database_12.appendAudit)(tx, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: tenantId ? "tenant" : "platform_setting", entityId: tenantId ?? "default", action: "platform.video_limit_changed", oldValue: { gb: oldValue }, newValue: { gb: newValue } });
+      audit(tx, tenantId, oldValue, newValue, of = "video") {
+        return (0, database_12.appendAudit)(tx, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: tenantId ? "tenant" : "platform_setting", entityId: tenantId ?? "default", action: `platform.${of}_limit_changed`, oldValue: { gb: oldValue }, newValue: { gb: newValue } });
       }
       /** The limit of everybody without their own. */
       setStandard(body) {
@@ -199991,10 +200829,33 @@ var require_usage_controller = __commonJS({
           return { ownGb: videoLimitGb };
         });
       }
+      /** The same two for shared files (8.29). */
+      setFilesStandard(body) {
+        const gb = (0, errors_12.parse)(FilesLimit, body).filesLimitGb || null;
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await tx.platformSetting.findUnique({ where: { id: "default" }, select: { filesLimitGb: true } });
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", filesLimitGb: gb }, update: { filesLimitGb: gb } });
+          await this.audit(tx, null, old?.filesLimitGb ?? null, gb, "files");
+          return { filesStandardGb: gb };
+        });
+      }
+      setFilesLimit(id, body) {
+        const { filesLimitGb } = (0, errors_12.parse)(FilesLimit, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id: (0, errors_12.parse)(zod_1.z.string().uuid(), id) }, select: { filesLimitGb: true } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          await tx.tenant.update({ where: { id }, data: { filesLimitGb } });
+          await this.audit(tx, id, t.filesLimitGb, filesLimitGb, "files");
+          return { filesOwnGb: filesLimitGb };
+        });
+      }
     };
     exports2.PlatformUsageController = PlatformUsageController;
     exports2.PlatformUsageRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PlatformUsageController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("usage", {}, () => c.list());
+      r.put("usage/files-limit", {}, (req) => c.setFilesStandard(req.body));
+      r.put("tenants/:id/files-limit", {}, (req) => c.setFilesLimit((0, router_12.param)(req, "id"), req.body));
       r.put("usage/video-limit", {}, (req) => c.setStandard(req.body));
       r.put("tenants/:id/video-limit", {}, (req) => c.setLimit((0, router_12.param)(req, "id"), req.body));
     });
@@ -205393,6 +206254,8 @@ var require_routes = __commonJS({
     var visitors_controller_1 = require_visitors_controller();
     var apps_controller_1 = require_apps_controller();
     var builder_controller_1 = require_builder_controller();
+    var files_controller_1 = require_files_controller();
+    var links_controller_1 = require_links_controller();
     var interviews_controller_1 = require_interviews_controller();
     var offers_controller_1 = require_offers_controller();
     var public_jobs_controller_1 = require_public_jobs_controller();
@@ -205602,6 +206465,9 @@ var require_routes = __commonJS({
       social_controller_1.SocialPhotoRoutes,
       reviews_controller_1.ReviewsRoutes,
       reviews_controller_1.PublicReviewRoutes,
+      links_controller_1.FileLinkRoutes,
+      files_controller_1.FileRoutes,
+      links_controller_1.PublicFileRoutes,
       recruit_controller_1.RecruitRoutes,
       interviews_controller_1.InterviewRoutes,
       offers_controller_1.OfferRoutes,
@@ -205750,6 +206616,46 @@ var require_shipment_tracker = __commonJS({
       }
     };
     exports2.ShipmentTracker = ShipmentTracker;
+  }
+});
+
+// apps/api/dist/modules/files/file-runner.js
+var require_file_runner = __commonJS({
+  "apps/api/dist/modules/files/file-runner.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.FileRunner = void 0;
+    var shared_1 = require_dist();
+    var file_core_1 = require_file_core();
+    var FileRunner = class {
+      db;
+      last = /* @__PURE__ */ new Map();
+      constructor(db) {
+        this.db = db;
+      }
+      async run(tenant, force) {
+        if (!force && Date.now() - (this.last.get(tenant) ?? 0) < 36e5)
+          return;
+        this.last.set(tenant, Date.now());
+        const keys = await this.db.tenant(async (tx) => {
+          const old = { deletedAt: { lt: new Date(Date.now() - shared_1.FILES.binDays * 864e5) } };
+          const files = await tx.sharedFile.findMany({ where: old, take: 500, select: { id: true, versions: { select: { fileKey: true } } } });
+          const uploads = await tx.fileUpload.findMany({ where: { createdAt: { lt: new Date(Date.now() - 864e5) } }, take: 500, select: { id: true, fileKey: true } });
+          await tx.sharedFile.deleteMany({ where: { id: { in: files.map((f) => f.id) } } });
+          await tx.fileUpload.deleteMany({ where: { id: { in: uploads.map((u) => u.id) } } });
+          if (files.length < 500) {
+            const folders = await tx.fileFolder.findMany({ where: old, select: { id: true } }), ids = folders.map((f) => f.id);
+            await tx.fileShare.deleteMany({ where: { rootId: { in: ids } } });
+            await tx.fileFolder.deleteMany({ where: { id: { in: ids } } });
+          }
+          if (files.length)
+            await this.db.audit(tx, { entity: "shared_file", entityId: "bin", action: "files.bin_emptied", newValue: { files: files.length } });
+          return [...files.flatMap((f) => f.versions.map((v) => v.fileKey)), ...uploads.map((u) => u.fileKey)];
+        });
+        await (0, file_core_1.removeKeys)(keys);
+      }
+    };
+    exports2.FileRunner = FileRunner;
   }
 });
 
@@ -206752,6 +207658,7 @@ var require_services2 = __commonJS({
     var lot_reminders_1 = require_lot_reminders();
     var shipment_tracker_1 = require_shipment_tracker();
     var review_service_1 = require_review_service();
+    var file_runner_1 = require_file_runner();
     var recruit_runner_1 = require_recruit_runner();
     var social_runner_1 = require_social_runner();
     var shop_service_1 = require_shop_service();
@@ -206808,7 +207715,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner), get(file_runner_1.FileRunner)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -206828,6 +207735,7 @@ var require_services2 = __commonJS({
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(review_service_1.ReviewService, (get) => new review_service_1.ReviewService(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(file_runner_1.FileRunner, (get) => new file_runner_1.FileRunner(get(db_service_12.DbService)));
       c.provide(recruit_runner_1.RecruitRunner, (get) => new recruit_runner_1.RecruitRunner(get(db_service_12.DbService)));
       c.provide(social_runner_1.SocialRunner, (get) => new social_runner_1.SocialRunner(get(db_service_12.DbService)));
       c.provide(shop_service_1.WhatsAppShopService, (get) => new shop_service_1.WhatsAppShopService(get(db_service_12.DbService), get(whatsapp_service_1.WhatsAppService)));

@@ -691,6 +691,15 @@
       "namedRegex": "^/f/(?<nxtPorg>[^/]+?)/(?<nxtPform>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/files/[org]/[token]",
+      "regex": "^/files/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPorg": "nxtPorg",
+        "nxtPtoken": "nxtPtoken"
+      },
+      "namedRegex": "^/files/(?<nxtPorg>[^/]+?)/(?<nxtPtoken>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/g/[org]/[slug]",
       "regex": "^/g/([^/]+?)/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -1186,6 +1195,12 @@
       "regex": "^/app/field(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/field(?:/)?$"
+    },
+    {
+      "page": "/app/files",
+      "regex": "^/app/files(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/files(?:/)?$"
     },
     {
       "page": "/app/forecast",
