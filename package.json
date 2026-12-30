@@ -40,6 +40,7 @@
     "verify:process": "node scripts/verify-process.mjs",
     "verify:integrations": "node scripts/verify-integrations.mjs",
     "verify:calling": "node scripts/verify-calling.mjs",
+    "verify:bulkcalling": "node scripts/verify-bulkcalling.mjs",
     "verify:managedcalling": "node scripts/verify-managed-calling.mjs",
     "verify:mobilecrm": "node scripts/verify-mobile-crm.mjs",
     "verify:push": "node scripts/verify-push.mjs",

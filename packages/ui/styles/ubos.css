@@ -669,7 +669,7 @@ tr.selected td { background: var(--brand-50) !important; }
 .form-sub { font-size: 14px; margin: 4px 0 10px; }
 .form-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-wide { max-width: 640px; max-height: 92vh; overflow-y: auto; }
-.modal-actions { justify-content: flex-end; gap: 8px; }
+.modal-actions { justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .camp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 16px; }
 .camp-kpis .card { margin: 0; }
 .camp-report { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; margin-bottom: 16px; }

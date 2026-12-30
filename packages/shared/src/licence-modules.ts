@@ -25,7 +25,7 @@ export const LICENCE_MODULES: LicenceModule[] = [
     services: [svc('svc.orders'), svc('svc.courier', 'svc.orders'), svc('svc.store', 'svc.orders'), svc('svc.contracts'), svc('svc.processes'), svc('svc.incentives'), svc('svc.access'), svc('svc.custom_modules'), svc('svc.files'), svc('svc.ownapp')],
     description: 'Leads, customers, lists, products, quotes, contracts, processes, approvals, sales orders, online store, courier booking, incentives, follow-up tasks, shared files, own app for customers' },
   { key: 'followups', label: 'Follow-ups & Calling', features: ['module.followups'],
-    services: [{ key: 'module.telephony', label: 'Cloud calling & IVR' }, { key: 'module.sim_calling', label: 'SIM calling (phone app)' }, { key: 'module.whatsapp', label: 'WhatsApp inbox & chatbot' }, svc('svc.whatsapp_shop', 'module.whatsapp')],
+    services: [svc('svc.bulkcalls'), { key: 'module.telephony', label: 'Cloud calling & IVR' }, { key: 'module.sim_calling', label: 'SIM calling (phone app)' }, { key: 'module.whatsapp', label: 'WhatsApp inbox & chatbot' }, svc('svc.whatsapp_shop', 'module.whatsapp')],
     description: 'Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot, WhatsApp shop' },
   { key: 'marketing', label: 'Marketing', features: ['module.marketing'],
     services: [svc('svc.website'), svc('svc.social'), svc('svc.reviews')],

@@ -168,6 +168,8 @@ jobs:
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:managedcalling
           yarn tsx packages/database/prisma/seed.ts
+          yarn verify:bulkcalling
+          yarn tsx packages/database/prisma/seed.ts
           yarn verify:walogin
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:whatsapp

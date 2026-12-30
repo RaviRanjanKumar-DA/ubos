@@ -227,6 +227,7 @@ export const FEATURES = {
   'svc.recruitment': 'Hiring: job page, candidates, interviews & offer letters',
   'svc.files': 'Shared files & folders',
   'svc.ownapp': 'Own app for customers (name and logo of the business)',
+  'svc.bulkcalls': 'Bulk calling: campaigns, sticky and temporary callers, dialer',
   'svc.whatsapp_shop': 'WhatsApp shop: catalogue, orders & payment in the chat',
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
@@ -267,7 +268,7 @@ export const PERMISSION_FEATURE: Partial<Record<PermissionKey, FeatureKey>> = {
   'crm.form.manage': 'module.crm',
   'crm.call.recording': 'module.followups',
   'crm.automation.manage': 'module.workflows',
-  'crm.campaign.manage': 'module.followups',
+  'crm.campaign.manage': 'svc.bulkcalls',
   'crm.list.manage': 'module.crm',
   'crm.contract.manage': 'svc.contracts',
   'marketing.manage': 'module.marketing',
