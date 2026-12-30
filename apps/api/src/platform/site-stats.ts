@@ -14,7 +14,7 @@ import { decrypt, encrypt } from '../auth/crypto';
 import { intakeLead } from '../common/lead-intake';
 import { apiBase } from '../modules/connected/providers';
 import { controller, query } from '../http/router';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 import { platformSettings } from './billing-lifecycle';
 
 const log = new Logger('SiteStats');
@@ -213,8 +213,8 @@ export const SiteHitRoutes = controller({ prefix: 'public/track/site', create: (
   r.post('hit', { status: 204 }, (req) => c.hit(req.body, req));
 });
 export const SiteOwnerRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new SiteOwnerController(get(DbService)) }, (r, c) => {
-  r.get('site-stats', {}, (req) => c.stats(query(req, 'days')));
-  r.get('sales-inbox', {}, () => c.inbox());
-  r.put('sales-inbox', {}, (req) => c.saveInbox(req.body));
-  r.post('sales-inbox/sync', { status: 200 }, () => c.syncInbox());
+  r.get('site-stats', { console: 'visitors.view' }, (req) => c.stats(query(req, 'days')));
+  r.get('sales-inbox', { console: 'leads.view' }, () => c.inbox());
+  r.put('sales-inbox', { console: 'settings.manage' }, (req) => c.saveInbox(req.body));
+  r.post('sales-inbox/sync', { console: 'leads.manage', status: 200 }, () => c.syncInbox());
 });

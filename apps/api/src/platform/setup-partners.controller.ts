@@ -8,7 +8,7 @@ import { parse } from '../common/errors';
 import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { controller, param } from '../http/router';
 import { webBase } from '../modules/connected/providers';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 
 const keysOf = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 const text = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => v || null);
@@ -137,13 +137,13 @@ export class SetupPartnersAdminController {
 
 /** Routes of SetupPartnersAdminController (Express). */
 export const SetupPartnersAdminRoutes = controller({ prefix: 'platform/v1/setup-partners', guards: [PlatformGuard], create: (get) => new SetupPartnersAdminController(get(DbService), get(Mailer)) }, (r, c) => {
-  r.get('', {}, () => c.list());
-  r.post('partners', {}, (req) => c.savePartner(null, req.body));
-  r.put('partners/:id', {}, (req) => c.savePartner(param(req, 'id'), req.body));
-  r.post('offers', {}, (req) => c.saveOffer(null, req.body));
-  r.put('offers/:id', {}, (req) => c.saveOffer(param(req, 'id'), req.body));
-  r.get('orders', {}, () => c.orders());
-  r.post('orders/:id/commission', { status: 200 }, (req) => c.commission(param(req, 'id'), req.body));
-  r.post('orders/:id/refund', { status: 200 }, (req) => c.refund(param(req, 'id'), req.body));
-  r.post('orders/:id/cancel', { status: 200 }, (req) => c.cancel(param(req, 'id'), req.body));
+  r.get('', { console: 'partners.view' }, () => c.list());
+  r.post('partners', { console: 'partners.manage' }, (req) => c.savePartner(null, req.body));
+  r.put('partners/:id', { console: 'partners.manage' }, (req) => c.savePartner(param(req, 'id'), req.body));
+  r.post('offers', { console: 'partners.manage' }, (req) => c.saveOffer(null, req.body));
+  r.put('offers/:id', { console: 'partners.manage' }, (req) => c.saveOffer(param(req, 'id'), req.body));
+  r.get('orders', { console: 'partners.view' }, () => c.orders());
+  r.post('orders/:id/commission', { console: 'partners.manage', status: 200 }, (req) => c.commission(param(req, 'id'), req.body));
+  r.post('orders/:id/refund', { console: 'partners.manage', status: 200 }, (req) => c.refund(param(req, 'id'), req.body));
+  r.post('orders/:id/cancel', { console: 'partners.manage', status: 200 }, (req) => c.cancel(param(req, 'id'), req.body));
 });

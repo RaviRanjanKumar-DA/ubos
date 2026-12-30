@@ -1,11 +1,13 @@
 import { BadRequestException } from './exceptions';
 import express, { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import type { DataScope, FeatureKey, PermissionKey } from '@ubos/shared';
+import type { ConsolePermission, DataScope, FeatureKey, PermissionKey } from '@ubos/shared';
 import { expressErrorHandler } from './errors';
 import { handle } from './handle';
 
 /** Something that can check a request before the handler runs (throws to refuse). */
-export interface RequestGuard { check(req: Request): Promise<unknown> | unknown }
+export interface RequestGuard { check(req: Request, rules: RouteRules): Promise<unknown> | unknown }
+/** Platform Console: what a route needs. 'self' = a person's own account; a list = any one of them. */
+export type ConsoleNeed = 'self' | ConsolePermission | readonly ConsolePermission[];
 export type GuardClass = abstract new (...args: never[]) => RequestGuard;
 /** Resolves a shared service (database, sessions, mailers…) by its class. */
 export type Resolve = <T>(cls: abstract new (...args: never[]) => T) => T;
@@ -19,6 +21,8 @@ export interface RouteRules {
   minScope?: DataScope;
   /** Module that must be in the organization's plan. */
   feature?: FeatureKey;
+  /** Platform Console permission (PlatformGuard). A console route that names none opens for owners and administrators only. */
+  console?: ConsoleNeed;
   /** Extra guards, run after the login check (e.g. PlatformGuard). */
   guards?: GuardClass[];
 }
@@ -98,7 +102,7 @@ export function buildRouter(groups: ControllerRoutes[], get: Resolve, layers: Ro
       chain.push(wrap((req) => layers.authorize(req, rules)));
       for (const G of rules.guards ?? []) {
         const guard = get(G);
-        chain.push(wrap((req) => guard.check(req)));
+        chain.push(wrap((req) => guard.check(req, rules)));
       }
       chain.push(d.opts.sse ? sse(d.handler) : reply(d));
       router[d.method](full, ...chain);
@@ -123,6 +127,7 @@ function pick(o: RouteOptions): RouteRules {
   if (o.perm !== undefined) r.perm = o.perm;
   if (o.minScope !== undefined) r.minScope = o.minScope;
   if (o.feature !== undefined) r.feature = o.feature;
+  if (o.console !== undefined) r.console = o.console;
   if (o.guards !== undefined) r.guards = o.guards;
   return r;
 }

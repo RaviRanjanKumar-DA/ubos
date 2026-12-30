@@ -3,19 +3,21 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@ubos/ui/Icon';
 import { LogoMark } from '@ubos/ui/Logo';
-import { GROUPS, PAGES, pageHref, type PageId, type Route } from '../lib/nav';
+import { PAGES, openGroups, pageHref, type PageId, type Route } from '../lib/nav';
 import { webPath } from '../lib/paths';
+import { useAccess } from './Access';
 import { QuickSearch } from './QuickSearch';
 
 interface Props {
-  route: Route; name: string; orgs: { id: string; name: string; slug: string }[];
+  route: Route; name: string; roleName: string; orgs: { id: string; name: string; slug: string }[];
   /** Things waiting, shown as a number next to a menu item. */
   counts: Partial<Record<PageId, number>>;
   onSignOut: () => void; children: ReactNode;
 }
 
 /** The console's frame: side menu by kind of work, quick search and the owner's own menu. */
-export function ConsoleShell({ route, name, orgs, counts, onSignOut, children }: Props) {
+export function ConsoleShell({ route, name, roleName, orgs, counts, onSignOut, children }: Props) {
+  const groups = openGroups(useAccess());
   const [drawer, setDrawer] = useState(false);
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -33,7 +35,7 @@ export function ConsoleShell({ route, name, orgs, counts, onSignOut, children }:
       <aside className={`sidebar ${drawer ? 'open' : ''}`}>
         <div className="brand"><LogoMark size={32} className="logo" /> Platform Console</div>
         <nav aria-label="Platform Console">
-          {GROUPS.map((g) => (
+          {groups.map((g) => (
             <div key={g.title}>
               <div className="nav-section cursor-default">{g.title}</div>
               {g.pages.map((p) => (
@@ -58,7 +60,7 @@ export function ConsoleShell({ route, name, orgs, counts, onSignOut, children }:
               <>
                 <div className="pop-shade" onClick={() => setMenu(false)} />
                 <div className="user-menu">
-                  <div className="user-who"><b>{name}</b><div className="small muted">Platform Console</div></div>
+                  <div className="user-who"><b>{name}</b><div className="small muted">{roleName}</div></div>
                   <a className="user-link" href={pageHref('profile')} onClick={() => setMenu(false)}><Icon name="hr" />My profile</a>
                   <a className="user-link" href={pageHref('profile', 'security')} onClick={() => setMenu(false)}><Icon name="lock" />Password &amp; 2FA</a>
                   <a className="user-link" href={webPath('/')} target="_blank" rel="noreferrer"><Icon name="share" />Open website</a>

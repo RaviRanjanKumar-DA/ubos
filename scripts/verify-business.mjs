@@ -106,7 +106,8 @@ try {
   const ran = await runNow();
   check('the reminder job runs', ran.status < 300, ran);
   const titles = await bell(admin);
-  check('the admin is reminded of what is due today, missed, and expiring', ['Shop rent is due today', 'Fire licence was due on', 'FSSAI expires on'].every((x) => titles.some((t) => t.startsWith(x))), titles);
+  // The API's own timer may have written the licence's reminder before its title was changed above: both titles are right.
+  check('the admin is reminded of what is due today, missed, and expiring', [/^Shop rent is due today/, /^Fire licence was due on/, /^FSSAI( licence)? expires on/].every((x) => titles.some((t) => x.test(t))), titles);
   check('nothing about dates that are far away', !titles.some((t) => t.includes('Far away')));
   check('people without the permission are not told', !(await bell(rm)).some((t) => /Shop rent|FSSAI/.test(t)));
   await runNow();
