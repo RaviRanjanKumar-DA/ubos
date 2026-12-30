@@ -2345,6 +2345,7 @@ var require_permissions = __commonJS({
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
       "files.manage": "Shared files: rules for outside links, and taking over a folder",
       "training.manage": "Staff training: give courses to staff and see how far they are",
+      "community.manage": "Customer community: open it, post for the team, look after posts and challenges",
       "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
@@ -2479,6 +2480,7 @@ var require_permissions = __commonJS({
       "svc.batches": "Batches & attendance",
       "svc.certificates": "Certificates",
       "svc.training": "Staff training",
+      "svc.community": "Customer community",
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
@@ -2542,6 +2544,7 @@ var require_permissions = __commonJS({
       "hr.leave.manage": "svc.hr_attendance",
       "files.manage": "svc.files",
       "training.manage": "svc.training",
+      "community.manage": "svc.community",
       "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
@@ -2627,6 +2630,7 @@ var require_permissions = __commonJS({
           { key: "crm.access.view", scope: "WORKSPACE" },
           { key: "crm.access.manage", scope: "WORKSPACE" },
           { key: "events.manage", scope: "WORKSPACE" },
+          { key: "community.manage", scope: "WORKSPACE" },
           { key: "events.checkin", scope: "WORKSPACE" },
           { key: "field.work", scope: "WORKSPACE" },
           { key: "field.manage", scope: "WORKSPACE" },
@@ -9362,8 +9366,8 @@ var require_licence_modules = __commonJS({
         key: "events",
         label: "Events & courses",
         features: ["module.events"],
-        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates"), svc("svc.training", "svc.courses")],
-        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates, staff training"
+        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates"), svc("svc.training", "svc.courses"), svc("svc.community")],
+        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates, staff training, customer community"
       },
       {
         key: "partners",
@@ -9796,6 +9800,9 @@ var require_nav = __commonJS({
         ...section("Tests & certificates", [
           { href: "/app/tests", label: "Tests & assignments", icon: "check", perm: "events.manage", feature: "svc.tests" },
           { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage", feature: "svc.certificates" }
+        ]),
+        ...section("Together", [
+          { href: "/app/community", label: "Community", icon: "forum", perm: "community.manage", feature: "svc.community" }
         ])
       ] },
       { id: "partners", title: "Partners & dealers", icon: "share", feature: "module.partners", items: [
@@ -11706,6 +11713,7 @@ var require_site_features = __commonJS({
         title: "Teach and run events",
         features: [
           { id: "courses", title: "Online courses", text: "Build a course from chapters and lessons. Students learn in their own portal and see their progress.", points: ["Video, reading and PDF lessons", "Open lessons all at once or over days", "Zoom cloud recordings added to the course", "Files open only for signed-in students"], pages: ["/app/courses", "/app/videos"], added: "2026-12-24" },
+          { id: "community", title: "Customer community", text: "A place of your own where customers and students talk, share photos and keep each other going, without giving anybody a phone number.", points: ["Points and a day streak for learning", "Challenges with a check-in every day", "Reported posts are hidden until you look"], pages: ["/app/community"], added: "2026-12-29" },
           { id: "tests", title: "Tests, quizzes and assignments", text: "Papers with choices, numbers, written answers and file uploads. Choices, numbers and short answers are checked the moment the paper is handed in.", points: ["Time limit, tries and negative marks", "Paste many questions from Word", "Answers are saved as the student goes"], pages: ["/app/tests"], added: "2026-12-24" },
           { id: "batches", title: "Batches, attendance and fees", text: "Class groups with a teacher, days and seats. Mark attendance, bill fees with GST and keep parents informed.", points: ["Month register with percentage", "Monthly or one-time fees", "Absent and fee messages to parents", "Teachers see only their own batches"], pages: ["/app/batches"], added: "2026-12-24" },
           { id: "video-protection", title: "Class video protection", text: "Class videos carry the student's name, have no download button and open only for signed-in students, which makes copying harder and shows who shared one.", points: ["Name and customer number on the video", "A copied video address does not work elsewhere", "Option: one screen at a time for uploaded videos"], added: "2026-12-24" },
@@ -13041,6 +13049,101 @@ var require_training = __commonJS({
   }
 });
 
+// packages/shared/dist/community.js
+var require_community = __commonJS({
+  "packages/shared/dist/community.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.memberNameFits = exports2.challengeEnd = exports2.BOARD_PERIODS = exports2.streakNow = exports2.dayPlus = exports2.COMMUNITY_POINTS = exports2.COMMUNITY = void 0;
+    exports2.streakAfter = streakAfter;
+    exports2.boardFrom = boardFrom;
+    exports2.challengeState = challengeState;
+    exports2.memberName = memberName;
+    exports2.bareJpeg = bareJpeg;
+    exports2.COMMUNITY = { textMax: 5e3, commentMax: 2e3, photoBytes: 8 * 1024 * 1024, page: 20, board: 20, hideAfterReports: 3, maxDays: 365, nameMax: 40 };
+    exports2.COMMUNITY_POINTS = {
+      lesson: { points: 10, perDay: 10 },
+      test: { points: 20, perDay: 5 },
+      checkin: { points: 5, perDay: 5 },
+      challenge: { points: 50, perDay: 5 },
+      post: { points: 5, perDay: 2 },
+      comment: { points: 2, perDay: 5 },
+      like: { points: 1, perDay: 10 }
+    };
+    var dayPlus = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+    exports2.dayPlus = dayPlus;
+    function streakAfter(s, today) {
+      if (s.lastDay && s.lastDay >= today)
+        return s;
+      const days = s.lastDay === (0, exports2.dayPlus)(today, -1) ? s.days + 1 : 1;
+      return { days, best: Math.max(s.best, days), lastDay: today };
+    }
+    var streakNow = (s, today) => s.lastDay && s.lastDay >= (0, exports2.dayPlus)(today, -1) ? s.days : 0;
+    exports2.streakNow = streakNow;
+    exports2.BOARD_PERIODS = { week: "This week", month: "This month", all: "All time" };
+    function boardFrom(p, today) {
+      if (p === "all")
+        return null;
+      return p === "month" ? `${today.slice(0, 8)}01` : (0, exports2.dayPlus)(today, -((new Date(today).getUTCDay() + 6) % 7));
+    }
+    var challengeEnd = (c) => (0, exports2.dayPlus)(c.startsOn, c.days - 1);
+    exports2.challengeEnd = challengeEnd;
+    function challengeState(c, today) {
+      if (c.closed || (0, exports2.challengeEnd)(c) < today)
+        return "over";
+      return c.startsOn > today ? "soon" : "running";
+    }
+    function memberName(name) {
+      const w = name.trim().split(/\s+/).filter(Boolean);
+      return ((w.length > 1 ? `${w[0]} ${[...w[w.length - 1]][0].toUpperCase()}.` : w[0]) || "Member").slice(0, exports2.COMMUNITY.nameMax);
+    }
+    var memberNameFits = (n) => n.trim().length >= 2 && n.trim().length <= exports2.COMMUNITY.nameMax && !/[@/<>]|\d{5,}|www\.|\.(com|in|org|net)\b/i.test(n);
+    exports2.memberNameFits = memberNameFits;
+    function bareJpeg(b) {
+      if (b.length < 4 || b[0] !== 255 || b[1] !== 216)
+        return null;
+      const parts = [b.subarray(0, 2)];
+      let i = 2;
+      while (i + 4 <= b.length) {
+        if (b[i] !== 255)
+          return null;
+        const m = b[i + 1];
+        if (m === 255) {
+          i++;
+          continue;
+        }
+        if (m === 218) {
+          for (let e = b.length - 2; e > i; e--)
+            if (b[e] === 255 && b[e + 1] === 217) {
+              parts.push(b.subarray(i, firstEnd(b, i, e)));
+              const n = parts.reduce((s, p) => s + p.length, 0), out = new Uint8Array(n);
+              let at = 0;
+              for (const p of parts) {
+                out.set(p, at);
+                at += p.length;
+              }
+              return out;
+            }
+          return null;
+        }
+        const len = b[i + 2] << 8 | b[i + 3], end = i + 2 + len;
+        if (len < 2 || end > b.length)
+          return null;
+        if (!(m >= 225 && m <= 239 && m !== 226 && m !== 238 || m === 254))
+          parts.push(b.subarray(i, end));
+        i = end;
+      }
+      return null;
+    }
+    function firstEnd(b, from, last) {
+      for (let e = from; e < last; e++)
+        if (b[e] === 255 && b[e + 1] === 217)
+          return e + 2;
+      return last + 2;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -13160,6 +13263,7 @@ var require_dist = __commonJS({
     __exportStar(require_recruitment(), exports2);
     __exportStar(require_files(), exports2);
     __exportStar(require_training(), exports2);
+    __exportStar(require_community(), exports2);
   }
 });
 
@@ -174185,7 +174289,7 @@ var require_customers_controller = __commonJS({
     var MergeBody = zod_1.z.object({ primaryId: zod_1.z.string().uuid(), duplicateId: zod_1.z.string().uuid(), reason: zod_1.z.string().trim().max(300).optional() });
     var DismissBody = zod_1.z.object({ aId: zod_1.z.string().uuid(), bId: zod_1.z.string().uuid() });
     var FOLLOWERS = ["invoice", "quote", "payment", "ticket", "call", "conversation", "processRun", "loyaltyEntry", "partner", "certificate", "surveyResponse", "reviewRequest", "assessmentAttempt", "membership", "checkoutOrder"];
-    var PROGRESS = { lessonProgress: "lessonId", videoView: "videoId", batchStudent: "batchId", studentParent: "tenantId", videoSeat: "tenantId" };
+    var PROGRESS = { lessonProgress: "lessonId", videoView: "videoId", batchStudent: "batchId", studentParent: "tenantId", videoSeat: "tenantId", communityMember: "communityId" };
     var mover = (tx, k) => tx[k];
     var CustomersController = class {
       db;
@@ -179728,6 +179832,421 @@ var require_courses_controller = __commonJS({
   }
 });
 
+// apps/api/dist/common/read-upload.js
+var require_read_upload = __commonJS({
+  "apps/api/dist/common/read-upload.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.readUpload = readUpload;
+    var exceptions_12 = require_exceptions();
+    function readUpload(req, max) {
+      return new Promise((resolve, reject) => {
+        const parts = [];
+        let size = 0;
+        req.on("data", (c) => {
+          size += c.length;
+          if (size > max) {
+            req.destroy();
+            reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: `Choose a file under ${Math.round(max / 1024 / 1024)} MB` }));
+            return;
+          }
+          parts.push(c);
+        });
+        req.on("end", () => resolve(Buffer.concat(parts)));
+        req.on("error", reject);
+      });
+    }
+  }
+});
+
+// apps/api/dist/modules/orders/stock.js
+var require_stock = __commonJS({
+  "apps/api/dist/modules/orders/stock.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.changeStock = changeStock;
+    exports2.managersOf = managersOf;
+    var exceptions_12 = require_exceptions();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var notify_1 = require_notify();
+    var lots_1 = require_lots2();
+    async function changeStock(tx, c) {
+      const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
+      const p = dOn ? await tx.package.findUniqueOrThrow({ where: { id: c.packageId }, select: { name: true, lotKind: true } }) : null, numbered = !!p && p.lotKind !== "none";
+      if (numbered)
+        await (0, lots_1.lockLots)(tx, c.packageId);
+      await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
+    VALUES (gen_random_uuid()::text, ${(0, context_1.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
+    ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
+      const rows = await tx.$queryRaw`UPDATE "StockLevel"
+    SET "onHand" = "onHand" + ${dOn}::int, "reserved" = "reserved" + ${dRes}::int, "updatedAt" = now()
+    WHERE "tenantId" = ${(0, context_1.tenantId)()} AND "packageId" = ${c.packageId} AND "locationId" = ${c.locationId}
+      AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
+    RETURNING "onHand", "reserved"`;
+      if (!rows.length) {
+        const p2 = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
+        const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
+        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p2?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
+      }
+      const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
+      const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
+      await tx.stockMove.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
+      const lots = numbered ? await (0, lots_1.moveLots)(tx, c, p, dOn, after.onHand) : [];
+      if (dOn - dRes < 0)
+        await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
+      return { ...after, lots };
+    }
+    async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
+      const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
+      if (!p || !(0, shared_1.isLowStock)(after, p.reorderLevel))
+        return;
+      const today = /* @__PURE__ */ new Date();
+      today.setUTCHours(0, 0, 0, 0);
+      const marked = await tx.stockLevel.updateMany({ where: { packageId, locationId, OR: [{ lowAlertAt: null }, { lowAlertAt: { lt: today } }] }, data: { lowAlertAt: /* @__PURE__ */ new Date() } });
+      if (!marked.count)
+        return;
+      const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
+      await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_1.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
+    }
+    async function managersOf(tx, workspaceId, perm = "inventory.manage") {
+      const users = await tx.user.findMany({
+        where: { isActive: true },
+        take: 5e3,
+        select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
+      });
+      return users.filter((u) => {
+        const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
+        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })[perm];
+      }).map((u) => u.id);
+    }
+  }
+});
+
+// apps/api/dist/modules/community/community-core.js
+var require_community_core = __commonJS({
+  "apps/api/dist/modules/community/community-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.today = exports2.dayPlus = exports2.dayOf = exports2.asDay = exports2.meIn = exports2.MeBody = exports2.ReportBody = exports2.CommentBody = exports2.PostBody = void 0;
+    exports2.enter = enter;
+    exports2.myCommunities = myCommunities;
+    exports2.award = award;
+    exports2.studied = studied;
+    exports2.feed = feed;
+    exports2.postFor = post;
+    exports2.addPost = addPost;
+    exports2.removePost = removePost;
+    exports2.like = like;
+    exports2.comments = comments;
+    exports2.addComment = addComment;
+    exports2.commentFor = commentFor;
+    exports2.removeComment = removeComment;
+    exports2.report = report;
+    exports2.hide = hide;
+    exports2.challenges = challenges;
+    exports2.board = board;
+    exports2.takePhoto = takePhoto;
+    exports2.addPhoto = addPhoto;
+    exports2.photoOf = photoOf;
+    exports2.sendPhoto = sendPhoto;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    Object.defineProperty(exports2, "dayPlus", { enumerable: true, get: function() {
+      return shared_1.dayPlus;
+    } });
+    var crypto_12 = require_crypto();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var notify_1 = require_notify();
+    var rate_limit_1 = require_rate_limit();
+    var read_upload_1 = require_read_upload();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var course_core_1 = require_course_core();
+    var stock_1 = require_stock();
+    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+    var asDay = (d) => /* @__PURE__ */ new Date(`${d}T00:00:00Z`);
+    var dayOf = (d) => d && d.toISOString().slice(0, 10);
+    exports2.today = today;
+    exports2.asDay = asDay;
+    exports2.dayOf = dayOf;
+    var gone = () => new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This is no longer here" });
+    var isId = (id) => zod_1.z.string().uuid().safeParse(id).success;
+    exports2.PostBody = zod_1.z.object({ text: zod_1.z.string().trim().max(shared_1.COMMUNITY.textMax).default(""), photoId: zod_1.z.string().uuid().nullable().default(null), challengeId: zod_1.z.string().uuid().nullable().default(null) }).strict();
+    exports2.CommentBody = zod_1.z.object({ text: zod_1.z.string().trim().min(1, "Write something first").max(shared_1.COMMUNITY.commentMax) }).strict();
+    exports2.ReportBody = zod_1.z.object({ reason: zod_1.z.string().trim().min(3, "Say in a few words what is wrong").max(300), commentId: zod_1.z.string().uuid().nullable().default(null) }).strict();
+    exports2.MeBody = zod_1.z.object({ name: zod_1.z.string().trim().refine(shared_1.memberNameFits, "Choose a name of 2 to 40 letters, without a phone number or address").optional(), mails: zod_1.z.boolean().optional() }).strict();
+    async function openTo(tx, customerId, id) {
+      if (!(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.community"))
+        return [];
+      const has = (await tx.customerAccess.findMany({ where: { AND: [{ customerId }, (0, course_core_1.liveAccess)(/* @__PURE__ */ new Date())] }, select: { packageId: true } })).map((a) => a.packageId);
+      return tx.community.findMany({ where: { isOpen: true, ...id ? { id } : {}, OR: [{ forAll: true }, { packageIds: { hasSome: has } }] }, orderBy: { createdAt: "asc" } });
+    }
+    async function enter(tx, customerId, id) {
+      const [community] = isId(id) ? await openTo(tx, customerId, id) : [];
+      if (!community)
+        throw new exceptions_12.NotFoundException({ code: "COMMUNITY_NOT_FOUND", message: "This community is not available to you" });
+      const key = { communityId_customerId: { communityId: id, customerId } };
+      let member = await tx.communityMember.findUnique({ where: key });
+      if (!member) {
+        const c = await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { name: true } });
+        await tx.communityMember.createMany({ data: { tenantId: (0, context_1.tenantId)(), communityId: id, customerId, name: (0, shared_1.memberName)(c.name) }, skipDuplicates: true });
+        member = await tx.communityMember.findUniqueOrThrow({ where: key });
+      }
+      if (member.blockedAt)
+        throw new exceptions_12.ForbiddenException({ code: "COMMUNITY_BLOCKED", message: "You can no longer take part in this community" });
+      return { community, member };
+    }
+    async function myCommunities(tx, customerId) {
+      const list = await openTo(tx, customerId);
+      const blocked = new Set((await tx.communityMember.findMany({ where: { customerId, blockedAt: { not: null } }, select: { communityId: true } })).map((m) => m.communityId));
+      return list.filter((c) => !blocked.has(c.id)).map((c) => ({ id: c.id, name: c.name, about: c.about }));
+    }
+    var meIn = (m) => ({ name: m.name, mails: m.mails, points: m.points, streak: (0, shared_1.streakNow)({ days: m.streak, best: m.bestStreak, lastDay: dayOf(m.lastDay) }, today()), best: m.bestStreak, todayDone: dayOf(m.lastDay) === today() });
+    exports2.meIn = meIn;
+    async function award(tx, memberId, kind, ref) {
+      await tx.$executeRaw`SELECT 1 FROM "CommunityMember" WHERE "id" = ${memberId} FOR UPDATE`;
+      const m = await tx.communityMember.findUniqueOrThrow({ where: { id: memberId } }), rule = shared_1.COMMUNITY_POINTS[kind], day = today();
+      const s = kind === "like" ? null : (0, shared_1.streakAfter)({ days: m.streak, best: m.bestStreak, lastDay: dayOf(m.lastDay) }, day);
+      const room = await tx.communityPoint.count({ where: { memberId, kind, day: asDay(day) } }) < rule.perDay;
+      const got = room ? (await tx.communityPoint.createMany({ data: { tenantId: m.tenantId, communityId: m.communityId, memberId, kind, ref, points: rule.points, day: asDay(day) }, skipDuplicates: true })).count : 0;
+      await tx.communityMember.update({ where: { id: memberId }, data: { points: { increment: got * rule.points }, ...s ? { streak: s.days, bestStreak: s.best, lastDay: asDay(s.lastDay) } : {} } });
+    }
+    async function takeBack(tx, where) {
+      const rows = await tx.communityPoint.findMany({ where });
+      for (const r of rows)
+        if ((await tx.communityPoint.deleteMany({ where: { id: r.id } })).count)
+          await tx.communityMember.update({ where: { id: r.memberId }, data: { points: { decrement: r.points } } });
+    }
+    async function studied(tx, learner, packageId, kind, ref) {
+      if ((0, shared_1.traineeOf)(learner))
+        return;
+      const members = await tx.communityMember.findMany({ where: { customerId: learner, blockedAt: null, community: { isOpen: true, OR: [{ forAll: true }, { packageIds: { has: packageId } }] } }, select: { id: true } });
+      if (!members.length || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.community"))
+        return;
+      for (const m of members)
+        await award(tx, m.id, kind, ref);
+    }
+    var POST = { member: { select: { id: true, name: true, blockedAt: true } }, photo: { select: { id: true } }, challenge: { select: { id: true, title: true } } };
+    var by = (v, r) => ({ name: r.member?.name ?? null, team: !!r.userId, mine: v.member ? r.memberId === v.member.id : r.userId === v.userId, ...v.member ? {} : { memberId: r.memberId, blocked: !!r.member?.blockedAt } });
+    var seen = (v) => ({ deletedAt: null, ...v.member ? { OR: [{ hiddenAt: null }, { memberId: v.member.id }] } : {} });
+    async function show(tx, v, rows) {
+      const liked = v.member ? new Set((await tx.communityLike.findMany({ where: { memberId: v.member.id, postId: { in: rows.map((r) => r.id) } }, select: { postId: true } })).map((l) => l.postId)) : /* @__PURE__ */ new Set();
+      return rows.map((r) => ({ id: r.id, by: by(v, r), text: r.text, photoId: r.photo?.id ?? null, challenge: r.challenge, pinned: !!r.pinnedAt, hidden: r.hiddenAt ? r.hiddenWhy : null, likes: r.likes, liked: liked.has(r.id), comments: r.commentCount, at: r.createdAt, ...v.member ? {} : { mail: r.mailAll ? r.mailedAt ? "sent" : "sending" : null } }));
+    }
+    async function feed(tx, v, communityId, q) {
+      const last = q.before && isId(q.before) ? await tx.communityPost.findFirst({ where: { id: q.before, communityId }, select: { id: true, createdAt: true } }) : null;
+      if (q.before && !last)
+        throw gone();
+      const base = { communityId, ...q.challengeId && isId(q.challengeId) ? { challengeId: q.challengeId } : {} }, pins = !q.challengeId;
+      const older = last ? { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] } : {};
+      const rows = await tx.communityPost.findMany({ where: { AND: [base, seen(v), older, pins ? { pinnedAt: null } : {}] }, include: POST, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: shared_1.COMMUNITY.page + 1 });
+      const top = pins && !last ? await tx.communityPost.findMany({ where: { AND: [base, seen(v), { pinnedAt: { not: null } }] }, include: POST, orderBy: { pinnedAt: "desc" }, take: 10 }) : [];
+      return { posts: await show(tx, v, [...top, ...rows.slice(0, shared_1.COMMUNITY.page)]), more: rows.length > shared_1.COMMUNITY.page };
+    }
+    async function post(tx, v, id, ws) {
+      const p = isId(id) ? await tx.communityPost.findFirst({ where: { AND: [{ id }, seen(v), v.member ? { communityId: v.member.communityId } : { community: { workspaceId: ws } }] }, include: POST }) : null;
+      if (!p)
+        throw gone();
+      return p;
+    }
+    async function addPost(tx, v, c, i, mailAll = false) {
+      if (v.member) {
+        (0, rate_limit_1.rateLimit)(`community:${v.member.id}`, 10);
+        if (!c.membersPost && !i.challengeId)
+          throw new exceptions_12.ForbiddenException({ code: "TEAM_POSTS", message: "Only the team writes posts here. You can comment on them." });
+      }
+      const photo = i.photoId ? await tx.communityPhoto.findFirst({ where: { id: i.photoId, postId: null, ...v.member ? { memberId: v.member.id } : { userId: v.userId } } }) : null;
+      if (i.photoId && !photo)
+        throw new exceptions_12.BadRequestException({ code: "PHOTO_GONE", message: "Please choose the photo again" });
+      if (!i.text && !photo)
+        throw new exceptions_12.BadRequestException({ code: "EMPTY", message: "Write something or add a photo" });
+      const ch = i.challengeId ? await tx.communityChallenge.findFirst({ where: { id: i.challengeId, communityId: c.id } }) : null;
+      if (i.challengeId) {
+        if (!ch)
+          throw gone();
+        if (!v.member)
+          throw new exceptions_12.BadRequestException({ code: "MEMBERS_ONLY", message: "Only members check in" });
+        if (stateOf(ch) !== "running")
+          throw new exceptions_12.BadRequestException({ code: "NOT_RUNNING", message: "This challenge is not running now" });
+        if (ch.needsPhoto && !photo)
+          throw new exceptions_12.BadRequestException({ code: "NEEDS_PHOTO", message: "This challenge asks for a photo" });
+      }
+      const p = await tx.communityPost.create({ data: { tenantId: (0, context_1.tenantId)(), communityId: c.id, memberId: v.member?.id, userId: v.userId, text: i.text, challengeId: ch?.id, mailAll } });
+      if (photo && !(await tx.communityPhoto.updateMany({ where: { id: photo.id, postId: null }, data: { postId: p.id } })).count)
+        throw new exceptions_12.BadRequestException({ code: "PHOTO_GONE", message: "Please choose the photo again" });
+      if (v.member && ch) {
+        const day = today();
+        if (!(await tx.communityCheckin.createMany({ data: { tenantId: (0, context_1.tenantId)(), challengeId: ch.id, memberId: v.member.id, day: asDay(day), postId: p.id }, skipDuplicates: true })).count)
+          throw new exceptions_12.ConflictException({ code: "CHECKED_IN", message: "You have already checked in today" });
+        await award(tx, v.member.id, "checkin", `${ch.id}:${day}`);
+        if (await tx.communityCheckin.count({ where: { challengeId: ch.id, memberId: v.member.id } }) === ch.needDays)
+          await award(tx, v.member.id, "challenge", ch.id);
+      } else if (v.member)
+        await award(tx, v.member.id, "post", p.id);
+      return { id: p.id };
+    }
+    async function removePost(tx, v, id, ws) {
+      const p = await post(tx, v, id, ws);
+      if (v.member && p.memberId !== v.member.id)
+        throw new exceptions_12.ForbiddenException({ code: "NOT_YOURS", message: "You can remove only what you wrote" });
+      const photo = await tx.communityPhoto.findFirst({ where: { postId: id } });
+      await tx.communityPhoto.deleteMany({ where: { postId: id } });
+      await tx.communityPost.update({ where: { id }, data: { deletedAt: /* @__PURE__ */ new Date(), text: "", pinnedAt: null } });
+      await tx.communityReport.updateMany({ where: { postId: id, closedAt: null }, data: { closedAt: /* @__PURE__ */ new Date(), closedById: v.userId } });
+      await uncount(tx, p);
+      return photo ? [photo.fileKey] : [];
+    }
+    async function uncount(tx, p) {
+      if (!p.memberId)
+        return;
+      await takeBack(tx, { memberId: p.memberId, OR: [{ kind: "post", ref: p.id }, { kind: "like", ref: { startsWith: `${p.id}:` } }] });
+      const [ci] = p.challengeId ? await tx.communityCheckin.findMany({ where: { postId: p.id }, include: { challenge: true } }) : [];
+      if (!ci)
+        return;
+      await tx.communityCheckin.delete({ where: { id: ci.id } });
+      await takeBack(tx, { memberId: p.memberId, kind: "checkin", ref: `${ci.challengeId}:${dayOf(ci.day)}` });
+      if (await tx.communityCheckin.count({ where: { challengeId: ci.challengeId, memberId: p.memberId } }) < ci.challenge.needDays)
+        await takeBack(tx, { memberId: p.memberId, kind: "challenge", ref: ci.challengeId });
+    }
+    async function like(tx, m, id, on) {
+      const p = await post(tx, { member: m }, id);
+      (0, rate_limit_1.rateLimit)(`community-like:${m.id}`, 60);
+      if (p.memberId === m.id)
+        throw new exceptions_12.BadRequestException({ code: "OWN_POST", message: "You cannot like your own post" });
+      const n = on ? (await tx.communityLike.createMany({ data: { tenantId: m.tenantId, postId: id, memberId: m.id }, skipDuplicates: true })).count : -(await tx.communityLike.deleteMany({ where: { postId: id, memberId: m.id } })).count;
+      const { likes } = await tx.communityPost.update({ where: { id }, data: { likes: { increment: n } } });
+      if (p.memberId && n > 0)
+        await award(tx, p.memberId, "like", `${id}:${m.id}`);
+      if (p.memberId && n < 0)
+        await takeBack(tx, { memberId: p.memberId, kind: "like", ref: `${id}:${m.id}` });
+      return { likes, liked: on };
+    }
+    async function comments(tx, v, id, ws) {
+      await post(tx, v, id, ws);
+      const rows = await tx.communityComment.findMany({ where: { AND: [{ postId: id }, seen(v)] }, include: { member: POST.member }, orderBy: { createdAt: "asc" }, take: 300 });
+      return rows.map((r) => ({ id: r.id, by: by(v, r), text: r.text, hidden: r.hiddenAt ? r.hiddenWhy : null, at: r.createdAt }));
+    }
+    async function addComment(tx, v, id, text, ws) {
+      if (v.member)
+        (0, rate_limit_1.rateLimit)(`community:${v.member.id}`, 10);
+      const p = await post(tx, v, id, ws);
+      const c = await tx.communityComment.create({ data: { tenantId: (0, context_1.tenantId)(), postId: id, memberId: v.member?.id, userId: v.userId, text } });
+      await tx.communityPost.update({ where: { id }, data: { commentCount: { increment: 1 } } });
+      if (v.member) {
+        await award(tx, v.member.id, "comment", c.id);
+        if (p.userId)
+          await (0, notify_1.notify)(tx, [p.userId], { type: "comment", title: `${v.member.name} commented on your post`, body: text.slice(0, 140), link: `/app/community/${p.communityId}` });
+      }
+      return { id: c.id };
+    }
+    var COMMENT = { post: { select: { communityId: true, community: { select: { workspaceId: true } } } } };
+    async function commentFor(tx, v, id, ws) {
+      const c = isId(id) ? await tx.communityComment.findFirst({ where: { AND: [{ id }, seen(v), { post: { deletedAt: null, ...v.member ? { communityId: v.member.communityId } : { community: { workspaceId: ws } } } }] }, include: COMMENT }) : null;
+      if (!c)
+        throw gone();
+      return c;
+    }
+    var recount = async (tx, postId) => tx.communityPost.update({ where: { id: postId }, data: { commentCount: await tx.communityComment.count({ where: { postId, deletedAt: null, hiddenAt: null } }) } });
+    async function removeComment(tx, v, id, ws) {
+      const c = await commentFor(tx, v, id, ws);
+      if (v.member && c.memberId !== v.member.id)
+        throw new exceptions_12.ForbiddenException({ code: "NOT_YOURS", message: "You can remove only what you wrote" });
+      await tx.communityComment.update({ where: { id }, data: { deletedAt: /* @__PURE__ */ new Date(), text: "" } });
+      await tx.communityReport.updateMany({ where: { commentId: id, closedAt: null }, data: { closedAt: /* @__PURE__ */ new Date(), closedById: v.userId } });
+      if (c.memberId)
+        await takeBack(tx, { memberId: c.memberId, kind: "comment", ref: id });
+      await recount(tx, c.postId);
+    }
+    async function report(tx, m, community, postId, i) {
+      (0, rate_limit_1.rateLimit)(`community-report:${m.id}`, 5);
+      const v = { member: m }, p = await post(tx, v, postId), c = i.commentId ? await commentFor(tx, v, i.commentId) : null;
+      if (c && c.postId !== postId)
+        throw gone();
+      if ((c ?? p).memberId === m.id)
+        throw new exceptions_12.BadRequestException({ code: "OWN_POST", message: "This is your own. You can remove it." });
+      const what = { postId, commentId: c?.id ?? null };
+      await tx.$executeRaw`SELECT 1 FROM "CommunityPost" WHERE "id" = ${postId} FOR UPDATE`;
+      if (await tx.communityReport.count({ where: { ...what, memberId: m.id } }))
+        return { ok: true };
+      await tx.communityReport.create({ data: { ...what, tenantId: m.tenantId, communityId: m.communityId, memberId: m.id, reason: i.reason } });
+      const open = await tx.communityReport.count({ where: { ...what, closedAt: null } });
+      if (open >= shared_1.COMMUNITY.hideAfterReports && !(c ?? p).userId)
+        await hide(tx, c ? { comment: c } : { post: p }, "reports");
+      if (open === 1) {
+        await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, community.workspaceId, "community.manage"), { type: "reminder", title: `A ${c ? "comment" : "post"} was reported in ${community.name}`, body: i.reason.slice(0, 140), link: `/app/community/${m.communityId}?tab=reports` });
+      }
+      return { ok: true };
+    }
+    async function hide(tx, x, why) {
+      const data = { hiddenAt: why ? /* @__PURE__ */ new Date() : null, hiddenWhy: why };
+      if (x.post) {
+        await tx.communityPost.update({ where: { id: x.post.id }, data: { ...data, ...why ? { pinnedAt: null } : {} } });
+        if (why === "team" && x.post.memberId)
+          await takeBack(tx, { memberId: x.post.memberId, OR: [{ kind: "post", ref: x.post.id }, { kind: "like", ref: { startsWith: `${x.post.id}:` } }] });
+      } else {
+        await tx.communityComment.update({ where: { id: x.comment.id }, data });
+        if (why === "team" && x.comment.memberId)
+          await takeBack(tx, { memberId: x.comment.memberId, kind: "comment", ref: x.comment.id });
+        await recount(tx, x.comment.postId);
+      }
+    }
+    var facts = (c) => ({ startsOn: dayOf(c.startsOn), days: c.days, closed: !!c.closedAt });
+    var stateOf = (c) => (0, shared_1.challengeState)(facts(c), today());
+    async function challenges(tx, communityId, m) {
+      const rows = await tx.communityChallenge.findMany({ where: { communityId }, orderBy: [{ startsOn: "desc" }, { createdAt: "desc" }], take: 50, include: { checkins: { select: { memberId: true, day: true } } } });
+      return rows.map(({ checkins, ...c }) => {
+        const per = /* @__PURE__ */ new Map();
+        for (const x of checkins)
+          per.set(x.memberId, [...per.get(x.memberId) ?? [], dayOf(x.day)]);
+        const mine = m && (per.get(m.id) ?? []);
+        return { id: c.id, title: c.title, about: c.about, startsOn: dayOf(c.startsOn), endsOn: (0, shared_1.challengeEnd)(facts(c)), days: c.days, needDays: c.needDays, needsPhoto: c.needsPhoto, state: stateOf(c), people: per.size, finished: [...per.values()].filter((d) => d.length >= c.needDays).length, ...mine ? { mine: { done: mine.length, today: mine.includes(today()), finished: mine.length >= c.needDays } } : {} };
+      });
+    }
+    async function board(tx, communityId, period, m) {
+      const p = period && period in shared_1.BOARD_PERIODS ? period : "week", from = (0, shared_1.boardFrom)(p, today());
+      const sums = await tx.communityPoint.groupBy({ by: ["memberId"], where: { communityId, member: { blockedAt: null }, ...from ? { day: { gte: asDay(from) } } : {} }, _sum: { points: true } });
+      const all = sums.map((s) => ({ id: s.memberId, points: s._sum.points ?? 0 })).sort((a, b) => b.points - a.points || a.id.localeCompare(b.id));
+      const place = (n) => all.findIndex((x) => x.points === n) + 1, top = all.slice(0, shared_1.COMMUNITY.board), mine = m && all.find((x) => x.id === m.id);
+      const people = new Map((await tx.communityMember.findMany({ where: { id: { in: top.map((x) => x.id) } } })).map((x) => [x.id, x]));
+      return { period: p, rows: top.map((x) => {
+        const y = people.get(x.id);
+        return { place: place(x.points), name: y.name, points: x.points, streak: (0, exports2.meIn)(y).streak, mine: x.id === m?.id };
+      }), me: m ? { place: mine ? place(mine.points) : null, points: mine?.points ?? 0 } : null };
+    }
+    async function takePhoto(req) {
+      const bare = (0, shared_1.bareJpeg)(await (0, read_upload_1.readUpload)(req, shared_1.COMMUNITY.photoBytes));
+      if (!bare)
+        throw new exceptions_12.BadRequestException({ code: "PHOTO_TYPE", message: "Choose a photo (JPG)" });
+      return Buffer.from(bare);
+    }
+    async function addPhoto(tx, v, data) {
+      const mine = v.member ? { memberId: v.member.id } : { userId: v.userId };
+      if (await tx.communityPhoto.count({ where: { ...mine, postId: null } }) >= 20)
+        throw new exceptions_12.BadRequestException({ code: "TOO_MANY_PHOTOS", message: "Too many photos without a post. Please try again tomorrow." });
+      const fileKey = `${(0, context_1.tenantId)()}/community/${(0, crypto_12.randomToken)(18).replace(/[^A-Za-z0-9]/g, "x")}`;
+      await storage_1.storage.put(fileKey, data);
+      return { id: (await tx.communityPhoto.create({ data: { tenantId: (0, context_1.tenantId)(), ...mine, fileKey } })).id };
+    }
+    async function photoOf(tx, v, id, ws) {
+      const p = isId(id) ? await tx.communityPhoto.findUnique({ where: { id } }) : null;
+      if (!p?.postId)
+        throw gone();
+      await post(tx, v, p.postId, ws);
+      return p.fileKey;
+    }
+    async function sendPhoto(res, key) {
+      const data = await storage_1.storage.get(key).catch(() => null);
+      if (!data)
+        throw gone();
+      res.set({ "Content-Type": "image/jpeg", "Content-Length": String(data.length), "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline", "Content-Security-Policy": "default-src 'none'" });
+      res.end(data);
+    }
+  }
+});
+
 // apps/api/dist/modules/training/training-core.js
 var require_training_core = __commonJS({
   "apps/api/dist/modules/training/training-core.js"(exports2) {
@@ -179803,33 +180322,6 @@ var require_training_core = __commonJS({
   }
 });
 
-// apps/api/dist/common/read-upload.js
-var require_read_upload = __commonJS({
-  "apps/api/dist/common/read-upload.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.readUpload = readUpload;
-    var exceptions_12 = require_exceptions();
-    function readUpload(req, max) {
-      return new Promise((resolve, reject) => {
-        const parts = [];
-        let size = 0;
-        req.on("data", (c) => {
-          size += c.length;
-          if (size > max) {
-            req.destroy();
-            reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: `Choose a file under ${Math.round(max / 1024 / 1024)} MB` }));
-            return;
-          }
-          parts.push(c);
-        });
-        req.on("end", () => resolve(Buffer.concat(parts)));
-        req.on("error", reject);
-      });
-    }
-  }
-});
-
 // apps/api/dist/modules/assessments/assessment-core.js
 var require_assessment_core = __commonJS({
   "apps/api/dist/modules/assessments/assessment-core.js"(exports2) {
@@ -179848,6 +180340,7 @@ var require_assessment_core = __commonJS({
     exports2.dropFile = dropFile;
     exports2.studentFile = studentFile;
     exports2.sendFile = sendFile;
+    var community_core_1 = require_community_core();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
     var crypto_12 = require_crypto();
@@ -179884,6 +180377,8 @@ var require_assessment_core = __commonJS({
       const qs = (0, exports2.paper)(a), marks = (0, shared_1.checkAll)(qs, (0, exports2.answersOf)(a), a.assessment.negativePct, (q) => a.files.some((f) => f.questionId === q));
       const r = (0, shared_1.totalOf)(qs, marks, a.assessment.passPct);
       const done = await tx.assessmentAttempt.update({ where: { id }, include: FULL, data: { marks: (0, exports2.json)(marks), status: r.waiting ? "submitted" : "checked", submittedAt: at, checkedAt: r.waiting ? null : at, score: r.score, maxScore: r.max, percent: r.percent, passed: r.passed } });
+      if (done.passed)
+        await (0, community_core_1.studied)(tx, a.customerId, a.assessment.packageId, "test", a.assessmentId);
       if (r.waiting) {
         const staff = (0, shared_1.traineeOf)(a.customerId), c = staff ? await tx.user.findUnique({ where: { id: staff }, select: { name: true } }) : await tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true } });
         await (0, notify_1.notify)(tx, [a.assessment.createdById], { type: "reminder", title: `Answers to check: ${a.assessment.title}`, body: c?.name ?? null, link: `/app/tests/${a.assessmentId}?attempt=${a.id}` });
@@ -180065,6 +180560,7 @@ var require_assessments_controller = __commonJS({
     var ai_service_1 = require_ai_service();
     var providers_1 = require_providers();
     var integration_runtime_1 = require_integration_runtime();
+    var community_core_1 = require_community_core();
     var training_core_1 = require_training_core();
     var assessment_core_1 = require_assessment_core();
     var MANAGE = "events.manage";
@@ -180251,6 +180747,8 @@ var require_assessments_controller = __commonJS({
           await this.note(tx, a.assessment, "assessment.marked", { attemptId: a.id, score: r.score, before: a.score, waiting: r.waiting });
           if (!first)
             return null;
+          if (r.passed)
+            await (0, community_core_1.studied)(tx, a.customerId, a.assessment.packageId, "test", a.assessmentId);
           const trainee = (0, shared_1.traineeOf)(a.customerId);
           if (trainee) {
             await (0, training_core_1.settle)(tx, trainee);
@@ -182581,70 +183079,6 @@ var require_direct_bills_controller = __commonJS({
       r.get("customers", { perm: WORK }, (req) => c.customers((0, router_12.query)(req)));
       r.post("", { perm: WORK }, (req) => c.create(req.body));
     });
-  }
-});
-
-// apps/api/dist/modules/orders/stock.js
-var require_stock = __commonJS({
-  "apps/api/dist/modules/orders/stock.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.changeStock = changeStock;
-    exports2.managersOf = managersOf;
-    var exceptions_12 = require_exceptions();
-    var shared_1 = require_dist();
-    var context_1 = require_context();
-    var notify_1 = require_notify();
-    var lots_1 = require_lots2();
-    async function changeStock(tx, c) {
-      const dOn = c.onHand ?? 0, dRes = c.reserved ?? 0;
-      const p = dOn ? await tx.package.findUniqueOrThrow({ where: { id: c.packageId }, select: { name: true, lotKind: true } }) : null, numbered = !!p && p.lotKind !== "none";
-      if (numbered)
-        await (0, lots_1.lockLots)(tx, c.packageId);
-      await tx.$executeRaw`INSERT INTO "StockLevel" ("id", "tenantId", "workspaceId", "packageId", "locationId", "onHand", "reserved", "updatedAt")
-    VALUES (gen_random_uuid()::text, ${(0, context_1.tenantId)()}, ${c.workspaceId}, ${c.packageId}, ${c.locationId}, 0, 0, now())
-    ON CONFLICT ("tenantId", "packageId", "locationId") DO NOTHING`;
-      const rows = await tx.$queryRaw`UPDATE "StockLevel"
-    SET "onHand" = "onHand" + ${dOn}::int, "reserved" = "reserved" + ${dRes}::int, "updatedAt" = now()
-    WHERE "tenantId" = ${(0, context_1.tenantId)()} AND "packageId" = ${c.packageId} AND "locationId" = ${c.locationId}
-      AND "onHand" + ${dOn}::int >= 0 AND "reserved" + ${dRes}::int >= 0 AND ("onHand" + ${dOn}::int) - ("reserved" + ${dRes}::int) >= 0
-    RETURNING "onHand", "reserved"`;
-      if (!rows.length) {
-        const p2 = await tx.package.findUnique({ where: { id: c.packageId }, select: { name: true } });
-        const now = await tx.stockLevel.findUnique({ where: { tenantId_packageId_locationId: { tenantId: (0, context_1.tenantId)(), packageId: c.packageId, locationId: c.locationId } } });
-        throw new exceptions_12.BadRequestException({ code: "INSUFFICIENT_STOCK", message: `Not enough stock of ${p2?.name ?? "a product"}: ${now ? (0, shared_1.availableQty)(now) : 0} available`, details: { packageId: c.packageId, available: now ? (0, shared_1.availableQty)(now) : 0 } });
-      }
-      const after = { onHand: Number(rows[0].onHand), reserved: Number(rows[0].reserved) };
-      const qty = c.kind === "reserve" || c.kind === "release" ? dRes : dOn;
-      await tx.stockMove.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: c.workspaceId, packageId: c.packageId, locationId: c.locationId, kind: c.kind, qty, onHandAfter: after.onHand, reservedAfter: after.reserved, orderId: c.orderId ?? null, dispatchId: c.dispatchId ?? null, note: c.note?.slice(0, 500) ?? null, userId: (0, context_1.auth)().userId } });
-      const lots = numbered ? await (0, lots_1.moveLots)(tx, c, p, dOn, after.onHand) : [];
-      if (dOn - dRes < 0)
-        await lowStockAlert(tx, c.workspaceId, c.packageId, c.locationId, after);
-      return { ...after, lots };
-    }
-    async function lowStockAlert(tx, workspaceId, packageId, locationId, after) {
-      const p = await tx.package.findUnique({ where: { id: packageId }, select: { name: true, reorderLevel: true } });
-      if (!p || !(0, shared_1.isLowStock)(after, p.reorderLevel))
-        return;
-      const today = /* @__PURE__ */ new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      const marked = await tx.stockLevel.updateMany({ where: { packageId, locationId, OR: [{ lowAlertAt: null }, { lowAlertAt: { lt: today } }] }, data: { lowAlertAt: /* @__PURE__ */ new Date() } });
-      if (!marked.count)
-        return;
-      const loc = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { name: true } });
-      await (0, notify_1.notify)(tx, await managersOf(tx, workspaceId), { type: "low_stock", title: `Low stock: ${p.name}`, body: `${(0, shared_1.availableQty)(after)} available at ${loc?.name ?? "a location"} (reorder level ${p.reorderLevel}).`, link: `/app/inventory?low=1` });
-    }
-    async function managersOf(tx, workspaceId, perm = "inventory.manage") {
-      const users = await tx.user.findMany({
-        where: { isActive: true },
-        take: 5e3,
-        select: { id: true, roles: { select: { workspaceId: true, validFrom: true, validTo: true, role: { select: { name: true, permissions: { select: { scope: true, isDeny: true, permission: { select: { key: true } } } } } } } } }
-      });
-      return users.filter((u) => {
-        const a = u.roles.map((r) => ({ roleName: r.role.name, workspaceId: r.workspaceId, validFrom: r.validFrom, validTo: r.validTo, grants: r.role.permissions.map((p) => ({ key: p.permission.key, scope: p.scope, isDeny: p.isDeny })) }));
-        return !!(0, shared_1.resolvePermissions)(a, { workspaceId })[perm];
-      }).map((u) => u.id);
-    }
   }
 });
 
@@ -189975,6 +190409,323 @@ var require_files_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/community/community.controller.js
+var require_community_controller = __commonJS({
+  "apps/api/dist/modules/community/community.controller.js"(exports2) {
+    "use strict";
+    var __createBinding = exports2 && exports2.__createBinding || (Object.create ? (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m, k);
+      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m[k];
+    }));
+    var __setModuleDefault = exports2 && exports2.__setModuleDefault || (Object.create ? (function(o, v) {
+      Object.defineProperty(o, "default", { enumerable: true, value: v });
+    }) : function(o, v) {
+      o["default"] = v;
+    });
+    var __importStar = exports2 && exports2.__importStar || /* @__PURE__ */ (function() {
+      var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function(o2) {
+          var ar = [];
+          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
+          return ar;
+        };
+        return ownKeys(o);
+      };
+      return function(mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) {
+          for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        }
+        __setModuleDefault(result, mod);
+        return result;
+      };
+    })();
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CommunityRoutes = exports2.CommunityController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var core = __importStar(require_community_core());
+    var uuid = zod_1.z.string().uuid();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)), "Choose a day");
+    var Settings = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), about: zod_1.z.string().trim().max(1e3).default(""), forAll: zod_1.z.boolean().default(false), packageIds: zod_1.z.array(uuid).max(200).default([]), membersPost: zod_1.z.boolean().default(true), isOpen: zod_1.z.boolean().default(false) }).strict();
+    var Write = core.PostBody.omit({ challengeId: true }).extend({ mailAll: zod_1.z.boolean().default(false) }).strict();
+    var Challenge = zod_1.z.object({ title: zod_1.z.string().trim().min(3).max(120), about: zod_1.z.string().trim().max(2e3).default(""), startsOn: Day, days: zod_1.z.number().int().min(1).max(shared_1.COMMUNITY.maxDays), needDays: zod_1.z.number().int().min(1).max(shared_1.COMMUNITY.maxDays), needsPhoto: zod_1.z.boolean().default(false) }).strict();
+    var CommunityController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      get me() {
+        return { userId: (0, context_1.auth)().userId };
+      }
+      list() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.community.findMany({ where: { workspaceId: ws }, orderBy: { createdAt: "asc" }, include: { _count: { select: { members: true, posts: { where: { deletedAt: null } } } } } });
+          const open = await tx.communityReport.groupBy({ by: ["communityId"], where: { communityId: { in: rows.map((r) => r.id) }, closedAt: null }, _count: true });
+          return { portal: !!await tx.portalSetting.findFirst({ where: { isEnabled: true }, select: { id: true } }), communities: rows.map((c) => ({ id: c.id, name: c.name, isOpen: c.isOpen, members: c._count.members, posts: c._count.posts, reports: open.find((o) => o.communityId === c.id)?._count ?? 0 })), products: await this.products(tx, ws) };
+        });
+      }
+      create(body) {
+        const i = (0, errors_12.parse)(Settings, body), ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          await this.check(tx, ws, i);
+          const c = await tx.community.create({ data: { ...i, tenantId: (0, context_1.tenantId)(), workspaceId: ws, createdById: (0, context_1.auth)().userId } });
+          await this.note(tx, c, "community.created", i);
+          return { id: c.id };
+        });
+      }
+      one(id) {
+        return this.db.tenant(async (tx) => {
+          const c = await this.community(tx, id);
+          const [members, reports, products, line] = await Promise.all([tx.communityMember.count({ where: { communityId: id } }), tx.communityReport.count({ where: { communityId: id, closedAt: null } }), this.products(tx, c.workspaceId), tx.workspace.findUnique({ where: { id: c.workspaceId }, select: { name: true } })]);
+          return { id, name: c.name, about: c.about, forAll: c.forAll, packageIds: c.packageIds, membersPost: c.membersPost, isOpen: c.isOpen, members, reports, products, team: line?.name ?? "", challenges: await core.challenges(tx, id) };
+        });
+      }
+      update(id, body) {
+        const i = (0, errors_12.parsePatch)(Settings.partial(), body);
+        return this.db.tenant(async (tx) => {
+          const c = await this.community(tx, id);
+          await this.check(tx, c.workspaceId, { ...c, ...i });
+          await tx.community.update({ where: { id }, data: i });
+          await this.note(tx, c, "community.changed", i, Object.fromEntries(Object.keys(i).map((k) => [k, c[k]])));
+          return { ok: true };
+        });
+      }
+      // ── Posts ──
+      feed(id, q) {
+        return this.db.tenant(async (tx) => {
+          await this.community(tx, id);
+          return core.feed(tx, this.me, id, q);
+        });
+      }
+      write(id, body) {
+        const { mailAll, ...i } = (0, errors_12.parse)(Write, body);
+        return this.db.tenant(async (tx) => {
+          const c = await this.community(tx, id);
+          if (mailAll && !c.isOpen)
+            throw new exceptions_12.BadRequestException({ code: "NOT_OPEN", message: "Open the community first, then members can read the post" });
+          const r = await core.addPost(tx, this.me, c, { ...i, challengeId: null }, mailAll);
+          await this.note(tx, c, "community.team_post", { postId: r.id, mailAll });
+          return r;
+        });
+      }
+      async addPhoto(id, req) {
+        await this.db.tenant((tx) => this.community(tx, id));
+        (0, rate_limit_1.rateLimit)(`community-photo:${(0, context_1.auth)().userId}`, 20);
+        const data = await core.takePhoto(req);
+        return this.db.tenant((tx) => core.addPhoto(tx, this.me, data));
+      }
+      async photo(id, res) {
+        return core.sendPhoto(res, await this.db.tenant((tx) => core.photoOf(tx, this.me, id, this.ws())));
+      }
+      changePost(id, body) {
+        const i = (0, errors_12.parse)(zod_1.z.object({ pinned: zod_1.z.boolean().optional(), hidden: zod_1.z.boolean().optional() }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const p = await core.postFor(tx, this.me, id, this.ws());
+          if (i.hidden !== void 0)
+            await this.setHidden(tx, { post: p }, i.hidden, p.communityId);
+          if (i.pinned !== void 0) {
+            if (i.pinned && (i.hidden || p.hiddenAt && i.hidden === void 0))
+              throw new exceptions_12.BadRequestException({ code: "HIDDEN", message: "A hidden post cannot be pinned" });
+            if (i.pinned && await tx.communityPost.count({ where: { communityId: p.communityId, pinnedAt: { not: null }, id: { not: id } } }) >= 5)
+              throw new exceptions_12.BadRequestException({ code: "TOO_MANY_PINS", message: "At most 5 posts can be pinned. Take one down first." });
+            await tx.communityPost.update({ where: { id }, data: { pinnedAt: i.pinned ? /* @__PURE__ */ new Date() : null } });
+          }
+          return { ok: true };
+        });
+      }
+      async removePost(id) {
+        const keys = await this.db.tenant(async (tx) => {
+          const p = await core.postFor(tx, this.me, id, this.ws()), k = await core.removePost(tx, this.me, id, this.ws());
+          await this.db.audit(tx, { workspaceId: this.ws(), entity: "community", entityId: p.communityId, action: "community.post_removed", newValue: { postId: id, memberId: p.memberId } });
+          return k;
+        });
+        for (const k of keys)
+          await storage_1.storage.remove(k).catch(() => void 0);
+        return { ok: true };
+      }
+      comments(id) {
+        return this.db.tenant((tx) => core.comments(tx, this.me, id, this.ws()));
+      }
+      comment(id, body) {
+        const { text } = (0, errors_12.parse)(core.CommentBody, body);
+        return this.db.tenant((tx) => core.addComment(tx, this.me, id, text, this.ws()));
+      }
+      changeComment(id, body) {
+        const { hidden } = (0, errors_12.parse)(zod_1.z.object({ hidden: zod_1.z.boolean() }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const c = await core.commentFor(tx, this.me, id, this.ws());
+          await this.setHidden(tx, { comment: c }, hidden, c.post.communityId);
+          return { ok: true };
+        });
+      }
+      removeComment(id) {
+        return this.db.tenant(async (tx) => {
+          await core.removeComment(tx, this.me, id, this.ws());
+          return { ok: true };
+        });
+      }
+      // ── Reports ──
+      reports(id) {
+        return this.db.tenant(async (tx) => {
+          await this.community(tx, id);
+          const rows = await tx.communityReport.findMany({ where: { communityId: id, closedAt: null }, orderBy: { createdAt: "asc" }, take: 300 });
+          const [posts, comments] = [await tx.communityPost.findMany({ where: { id: { in: rows.map((r) => r.postId) } }, include: { member: { select: { name: true } } } }), await tx.communityComment.findMany({ where: { id: { in: rows.flatMap((r) => r.commentId ?? []) } }, include: { member: { select: { name: true } } } })];
+          const things = /* @__PURE__ */ new Map();
+          for (const r of rows) {
+            const x = r.commentId ? comments.find((c) => c.id === r.commentId) : posts.find((p) => p.id === r.postId), k = r.commentId ?? r.postId;
+            if (!x)
+              continue;
+            const t = things.get(k) ?? { postId: r.postId, commentId: r.commentId, name: x.member?.name ?? null, text: x.text, hidden: !!x.hiddenAt, reasons: [], at: r.createdAt };
+            t.reasons.push(r.reason);
+            things.set(k, t);
+          }
+          return [...things.values()];
+        });
+      }
+      /** Decides about a reported post or comment: it stays, or it is hidden. */
+      decide(id, body) {
+        const i = (0, errors_12.parse)(zod_1.z.object({ postId: uuid, commentId: uuid.nullable().default(null), keep: zod_1.z.boolean() }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          await this.community(tx, id);
+          const p = await core.postFor(tx, this.me, i.postId, this.ws()), c = i.commentId ? await core.commentFor(tx, this.me, i.commentId, this.ws()) : null;
+          if (p.communityId !== id || c && c.postId !== p.id)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This is no longer here" });
+          await this.setHidden(tx, c ? { comment: c } : { post: p }, !i.keep, id);
+          return { ok: true };
+        });
+      }
+      // ── Members, challenges, board ──
+      members(id, q) {
+        return this.db.tenant(async (tx) => {
+          await this.community(tx, id);
+          const rows = await tx.communityMember.findMany({ where: { communityId: id, ...q ? { name: { contains: q.slice(0, 60), mode: "insensitive" } } : {} }, orderBy: [{ points: "desc" }, { joinedAt: "asc" }], take: 300, include: { _count: { select: { posts: { where: { deletedAt: null } }, comments: { where: { deletedAt: null } } } } } });
+          const cs = new Map((await tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId) } }, select: { id: true, name: true, code: true } })).map((c) => [c.id, c]));
+          return rows.map((r) => ({ id: r.id, ...core.meIn(r), blocked: !!r.blockedAt, joinedAt: r.joinedAt, lastDay: core.dayOf(r.lastDay), wrote: r._count.posts + r._count.comments, customer: cs.get(r.customerId) ?? null }));
+        });
+      }
+      block(memberId, body) {
+        const { blocked } = (0, errors_12.parse)(zod_1.z.object({ blocked: zod_1.z.boolean() }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const m = uuid.safeParse(memberId).success ? await tx.communityMember.findFirst({ where: { id: memberId, community: { workspaceId: this.ws() } }, include: { community: true } }) : null;
+          if (!m)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Member not found" });
+          await tx.communityMember.update({ where: { id: m.id }, data: { blockedAt: blocked ? /* @__PURE__ */ new Date() : null } });
+          await this.note(tx, m.community, blocked ? "community.member_blocked" : "community.member_unblocked", { customerId: m.customerId });
+          return { ok: true };
+        });
+      }
+      addChallenge(id, body) {
+        const i = (0, errors_12.parse)(Challenge, body);
+        if (i.needDays > i.days)
+          throw new exceptions_12.BadRequestException({ code: "NEED_DAYS", message: "The days needed cannot be more than the days it runs" });
+        if ((0, shared_1.challengeEnd)(i) < core.today())
+          throw new exceptions_12.BadRequestException({ code: "DAY_OVER", message: "This challenge would already be over" });
+        return this.db.tenant(async (tx) => {
+          const c = await this.community(tx, id), r = await tx.communityChallenge.create({ data: { ...i, startsOn: core.asDay(i.startsOn), tenantId: (0, context_1.tenantId)(), communityId: id, createdById: (0, context_1.auth)().userId } });
+          await this.note(tx, c, "community.challenge_added", i);
+          return { id: r.id };
+        });
+      }
+      /** The rules stand once people may have begun; only the words can change, and it can be ended early. */
+      changeChallenge(id, body) {
+        const i = (0, errors_12.parsePatch)(Challenge.pick({ title: true, about: true }).extend({ closed: zod_1.z.boolean() }).strict().partial(), body);
+        return this.db.tenant(async (tx) => {
+          const h = uuid.safeParse(id).success ? await tx.communityChallenge.findFirst({ where: { id, community: { workspaceId: this.ws() } }, include: { community: true } }) : null;
+          if (!h)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Challenge not found" });
+          const { closed, ...words } = i;
+          await tx.communityChallenge.update({ where: { id }, data: { ...words, ...closed === void 0 ? {} : { closedAt: closed ? h.closedAt ?? /* @__PURE__ */ new Date() : null } } });
+          await this.note(tx, h.community, "community.challenge_changed", { challengeId: id, ...i });
+          return { ok: true };
+        });
+      }
+      board(id, period) {
+        return this.db.tenant(async (tx) => {
+          await this.community(tx, id);
+          return core.board(tx, id, period);
+        });
+      }
+      // ── Helpers ──
+      ws() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return ws;
+      }
+      products(tx, ws) {
+        return tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: "none" } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+      }
+      async check(tx, ws, i) {
+        const ids = [...new Set(i.packageIds)];
+        if (await tx.package.count({ where: { id: { in: ids }, workspaceId: ws } }) !== ids.length)
+          throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Choose products of this business line" });
+        if (i.isOpen && !i.forAll && !ids.length)
+          throw new exceptions_12.BadRequestException({ code: "NOBODY", message: "Choose who may come in first" });
+      }
+      async community(tx, id) {
+        const c = uuid.safeParse(id).success ? await tx.community.findFirst({ where: { id, workspaceId: this.ws() } }) : null;
+        if (!c)
+          throw new exceptions_12.NotFoundException({ code: "COMMUNITY_NOT_FOUND", message: "Community not found" });
+        return c;
+      }
+      /** The team's word closes the reports; the same members cannot hide it again. */
+      async setHidden(tx, x, hidden, communityId) {
+        await core.hide(tx, x, hidden ? "team" : null);
+        await tx.communityReport.updateMany({ where: { closedAt: null, ...x.post ? { postId: x.post.id, commentId: null } : { commentId: x.comment.id } }, data: { closedAt: /* @__PURE__ */ new Date(), closedById: (0, context_1.auth)().userId } });
+        await this.db.audit(tx, { workspaceId: this.ws(), entity: "community", entityId: communityId, action: hidden ? "community.hidden" : "community.shown", newValue: x.post ? { postId: x.post.id } : { commentId: x.comment.id } });
+      }
+      note(tx, c, action, newValue, oldValue) {
+        return this.db.audit(tx, { workspaceId: c.workspaceId, entity: "community", entityId: c.id, action, oldValue, newValue });
+      }
+    };
+    exports2.CommunityController = CommunityController;
+    var M = { perm: "community.manage" };
+    var OK = { ...M, status: 200 };
+    exports2.CommunityRoutes = (0, router_12.controller)({ prefix: "api/v1/community", feature: "svc.community", create: (get) => new CommunityController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", M, () => c.list());
+      r.post("", M, (req) => c.create(req.body));
+      r.get("photos/:id", M, (req, res) => c.photo((0, router_12.param)(req, "id"), res));
+      r.patch("posts/:id", M, (req) => c.changePost((0, router_12.param)(req, "id"), req.body));
+      r.delete("posts/:id", M, (req) => c.removePost((0, router_12.param)(req, "id")));
+      r.get("posts/:id/comments", M, (req) => c.comments((0, router_12.param)(req, "id")));
+      r.post("posts/:id/comments", M, (req) => c.comment((0, router_12.param)(req, "id"), req.body));
+      r.patch("comments/:id", M, (req) => c.changeComment((0, router_12.param)(req, "id"), req.body));
+      r.delete("comments/:id", M, (req) => c.removeComment((0, router_12.param)(req, "id")));
+      r.patch("members/:id", M, (req) => c.block((0, router_12.param)(req, "id"), req.body));
+      r.patch("challenges/:id", M, (req) => c.changeChallenge((0, router_12.param)(req, "id"), req.body));
+      r.get(":id", M, (req) => c.one((0, router_12.param)(req, "id")));
+      r.patch(":id", M, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.get(":id/posts", M, (req) => c.feed((0, router_12.param)(req, "id"), { before: (0, router_12.query)(req, "before"), challengeId: (0, router_12.query)(req, "challenge") }));
+      r.post(":id/posts", M, (req) => c.write((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/photos", M, (req) => c.addPhoto((0, router_12.param)(req, "id"), req));
+      r.get(":id/reports", M, (req) => c.reports((0, router_12.param)(req, "id")));
+      r.post(":id/reports", OK, (req) => c.decide((0, router_12.param)(req, "id"), req.body));
+      r.get(":id/members", M, (req) => c.members((0, router_12.param)(req, "id"), (0, router_12.query)(req, "q")));
+      r.post(":id/challenges", M, (req) => c.addChallenge((0, router_12.param)(req, "id"), req.body));
+      r.get(":id/board", M, (req) => c.board((0, router_12.param)(req, "id"), (0, router_12.query)(req, "period")));
+    });
+  }
+});
+
 // apps/api/dist/modules/courses/learn.js
 var require_learn = __commonJS({
   "apps/api/dist/modules/courses/learn.js"(exports2) {
@@ -189993,6 +190744,7 @@ var require_learn = __commonJS({
     var video_files_1 = require_video_files();
     var video_protection_1 = require_video_protection2();
     var videos_controller_1 = require_videos_controller();
+    var community_core_1 = require_community_core();
     var course_core_1 = require_course_core();
     exports2.Progress = zod_1.z.object({ watchedSeconds: zod_1.z.number().min(0).max(1e5).optional(), position: zod_1.z.number().min(0).max(1e6).optional(), duration: zod_1.z.number().min(0).max(1e6).optional(), watched: zod_1.z.boolean().optional() });
     async function playVideo(tx, learner, org, id, req, res) {
@@ -190013,6 +190765,8 @@ var require_learn = __commonJS({
         throw new exceptions_12.BadRequestException({ code: "NOT_OPENED", message: "Open the video first" });
       const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : (0, shared_1.addWatch)({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
       await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: /* @__PURE__ */ new Date(), ...next.completed && !prev.completedAt ? { completedAt: /* @__PURE__ */ new Date() } : {} } });
+      if (next.completed && !prev.completedAt)
+        await (0, community_core_1.studied)(tx, learner, v.packageId, "lesson", id);
       if (v.source === "upload" && !v.durationSec && input.duration && input.duration > 0)
         await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
       const taken = v.source === "upload" && (await (0, video_protection_1.protectionOf)(tx, v.workspaceId)).oneScreen && await (0, video_protection_1.seatLost)(tx, v.tenantId, learner, (0, video_files_1.videoDevice)(req, v.tenantId));
@@ -190036,7 +190790,7 @@ var require_learn = __commonJS({
       const s = c.states.get(l.id);
       if (!s.open)
         throw new exceptions_12.ForbiddenException({ code: "LESSON_SHUT", message: s.needs ? "Finish the lesson before this one first" : "This lesson is not open yet" });
-      return { ...l, done: s.done };
+      return { ...l, done: s.done, packageId: c.course.packageId };
     }
     async function readLesson(tx, learner, id, lessonId) {
       const l = await openLesson(tx, learner, id, lessonId);
@@ -190049,10 +190803,1714 @@ var require_learn = __commonJS({
       if (l.kind === "video")
         throw new exceptions_12.BadRequestException({ code: "WATCH_VIDEO", message: "Watch the video to finish this lesson" });
       const r = await tx.lessonProgress.updateMany({ where: { lessonId: l.id, customerId: learner, doneAt: null }, data: { doneAt: /* @__PURE__ */ new Date() } });
+      if (r.count)
+        await (0, community_core_1.studied)(tx, learner, l.packageId, "lesson", l.id);
       if (!r.count && !l.done)
         throw new exceptions_12.BadRequestException({ code: "NOT_OPENED", message: "Open the lesson first" });
       return { done: true };
     }
+  }
+});
+
+// apps/api/dist/modules/partners/affiliate-core.js
+var require_affiliate_core = __commonJS({
+  "apps/api/dist/modules/partners/affiliate-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.program = exports2.PROGRAM_OFF = void 0;
+    exports2.ensureRefCode = ensureRefCode;
+    exports2.sharePages = sharePages;
+    exports2.sharingView = sharingView;
+    exports2.earningsView = earningsView;
+    var node_crypto_1 = require("node:crypto");
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var providers_1 = require_providers();
+    exports2.PROGRAM_OFF = { isEnabled: false, selfJoin: false, review: true, commissionPct: 10, commissionFlatPaise: 0, linkDays: 30, terms: null, allEvents: true, targets: [] };
+    var program = async (tx) => await tx.affiliateSetting.findFirst() ?? exports2.PROGRAM_OFF;
+    exports2.program = program;
+    async function ensureRefCode(tx, p) {
+      if (p.refCode)
+        return p.refCode;
+      let code;
+      do {
+        code = (0, shared_1.newRefCode)(() => (0, node_crypto_1.randomInt)(1e6) / 1e6);
+      } while (await tx.partner.findFirst({ where: { refCode: code }, select: { id: true } }));
+      await tx.partner.updateMany({ where: { id: p.id, refCode: null }, data: { refCode: code } });
+      return (await tx.partner.findUniqueOrThrow({ where: { id: p.id }, select: { refCode: true } })).refCode;
+    }
+    async function sharePages(tx, org, workspaceIds) {
+      const ws = workspaceIds.length ? { workspaceId: { in: workspaceIds } } : {};
+      const base = (kind, slug) => `${(0, providers_1.webBase)()}/${kind}/${org}/${slug}`;
+      const [events, pages, forms, galleries, checkouts] = await Promise.all([
+        tx.event.findMany({ where: { ...ws, status: "published", isArchived: false, startsAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { startsAt: "asc" }, take: 100, select: { id: true, title: true, slug: true, pricePaise: true, startsAt: true } }),
+        tx.landingPage.findMany({ where: { ...ws, isPublished: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true } }),
+        tx.leadForm.findMany({ where: { ...ws, isActive: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true } }),
+        tx.workspaceGallery.findMany({ where: { ...ws, isActive: true }, orderBy: { title: "asc" }, select: { id: true, title: true, slug: true } }),
+        tx.checkoutPage.findMany({ where: { ...ws, isOpen: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true, pricePaise: true } })
+      ]);
+      return [
+        ...events.map((e) => ({ target: `event:${e.id}`, type: "event", title: e.title, url: base("e", e.slug), pricePaise: e.pricePaise, startsAt: e.startsAt })),
+        ...pages.map((p) => ({ target: `page:${p.id}`, type: "page", title: p.title, url: base("lp", p.slug), pricePaise: null, startsAt: null })),
+        ...forms.map((f) => ({ target: `form:${f.id}`, type: "form", title: f.title, url: base("f", f.slug), pricePaise: null, startsAt: null })),
+        ...galleries.map((g) => ({ target: `gallery:${g.id}`, type: "gallery", title: g.title, url: base("g", g.slug), pricePaise: null, startsAt: null })),
+        ...checkouts.map((c) => ({ target: `checkout:${c.id}`, type: "checkout", title: c.title, url: base("pay", c.slug), pricePaise: c.pricePaise, startsAt: null }))
+      ];
+    }
+    async function sharingView(tx, org, p) {
+      const s = await (0, exports2.program)(tx);
+      if (!s.isEnabled)
+        return { on: false };
+      const ref = await ensureRefCode(tx, p);
+      const chosen = new Set(s.targets);
+      const visits = await tx.affiliateVisit.aggregate({ where: { partnerId: p.id, day: { gte: new Date(Date.now() - shared_1.AFFILIATE.daysShown * 864e5) } }, _sum: { visits: true } });
+      return {
+        on: true,
+        linkDays: s.linkDays,
+        visits: visits._sum.visits ?? 0,
+        payTo: p.payToEnc ? (0, crypto_12.decrypt)(p.payToEnc) : null,
+        links: (await sharePages(tx, org, p.workspaceIds)).filter((x) => x.type === "event" ? s.allEvents : chosen.has(x.target)).map(({ target: _t, ...x }) => ({ ...x, url: (0, shared_1.withRef)(x.url, ref) }))
+      };
+    }
+    async function earningsView(tx, partnerId) {
+      const [sums, rows, leads] = await Promise.all([
+        tx.partnerCommission.groupBy({ by: ["status"], where: { partnerId }, _sum: { amountPaise: true } }),
+        tx.partnerCommission.findMany({ where: { partnerId }, orderBy: { createdAt: "desc" }, take: 50 }),
+        tx.lead.count({ where: { partnerId, deletedAt: null } })
+      ]);
+      const sum = (s) => sums.find((x) => x.status === s)?._sum.amountPaise ?? 0;
+      const names = new Map((await tx.lead.findMany({ where: { id: { in: rows.map((r) => r.leadId) } }, select: { id: true, customer: { select: { name: true } } } })).map((l) => [l.id, l.customer.name]));
+      return {
+        leads,
+        pendingPaise: sum("pending"),
+        approvedPaise: sum("approved"),
+        paidPaise: sum("paid"),
+        // Only the first name: the affiliate is another customer, not staff.
+        commissions: rows.map((r) => ({ id: r.id, who: (names.get(r.leadId) ?? "").split(" ")[0], what: r.kind === "ticket" ? r.note : null, amountPaise: r.amountPaise, status: r.status, createdAt: r.createdAt, paidRef: r.status === "paid" ? r.paidRef : null }))
+      };
+    }
+  }
+});
+
+// apps/api/dist/modules/partners/partner-portal.controller.js
+var require_partner_portal_controller = __commonJS({
+  "apps/api/dist/modules/partners/partner-portal.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PartnerPortalRoutes = exports2.PartnerPortalController = exports2.PayTo = void 0;
+    exports2.partnerSignInLink = partnerSignInLink;
+    var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var notify_1 = require_notify();
+    var lead_intake_1 = require_lead_intake();
+    var lead_ops_1 = require_lead_ops();
+    var customers_1 = require_customers();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var integration_runtime_1 = require_integration_runtime();
+    var rate_limit_1 = require_rate_limit();
+    var providers_1 = require_providers();
+    var affiliate_core_1 = require_affiliate_core();
+    var router_12 = require_router2();
+    var MIN = 6e4;
+    var Login = zod_1.z.object({ email: zod_1.z.string().trim().toLowerCase().email("Enter your email address").max(160) });
+    var Verify = zod_1.z.union([zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), zod_1.z.object({ token: zod_1.z.string().min(20).max(100) })]);
+    var NewLead = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(120),
+      mobile: zod_1.z.string().trim().min(6).max(20),
+      email: zod_1.z.string().trim().toLowerCase().email().optional().or(zod_1.z.literal("")),
+      city: zod_1.z.string().trim().max(80).optional(),
+      note: zod_1.z.string().trim().max(2e3).optional(),
+      workspaceId: zod_1.z.string().uuid()
+    });
+    exports2.PayTo = zod_1.z.object({ payTo: zod_1.z.string().trim().max(300) }).strict();
+    async function partnerSignInLink(tx, t, partnerId, ip, minutes = shared_1.PARTNER.codeMinutes) {
+      const token = (0, crypto_12.randomToken)(32);
+      await tx.partnerLogin.create({ data: { tenantId: t.id, partnerId, codeHash: "-", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + minutes * MIN), ip } });
+      return `${(0, providers_1.webBase)()}/partner/${t.slug}?login=${token}`;
+    }
+    async function partnerWorkspaces(tx, ids) {
+      return tx.workspace.findMany({ where: { isArchived: false, ...ids.length ? { id: { in: ids } } : {} }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+    }
+    var PartnerPortalController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      branding(org) {
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => ({ organization: t.name }));
+      }
+      /** Same answer whether or not the email belongs to a partner. */
+      login(org, body, ip) {
+        const { email } = (0, errors_12.parse)(Login, body);
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`partner-login:${t.id}:${ip}`, 10);
+          (0, rate_limit_1.codeLimit)(`partner-login:${t.id}:${email}`);
+          if (await (0, bot_guard_1.checkHuman)(body, ip, `partner:${t.id}`) === "bot")
+            return { challenge: crypto.randomUUID(), minutes: shared_1.PARTNER.codeMinutes };
+          const prep = await this.db.tenant(async (tx) => {
+            const p = await tx.partner.findFirst({ where: { email, status: "active" } });
+            if (!p)
+              return null;
+            const code = (0, crypto_12.randomCode)(), token = (0, crypto_12.randomToken)(32);
+            const l = await tx.partnerLogin.create({ data: { tenantId: t.id, partnerId: p.id, codeHash: "", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PARTNER.codeMinutes * MIN), ip } });
+            await tx.partnerLogin.update({ where: { id: l.id }, data: { codeHash: (0, crypto_12.keyedHash)(`partner:${l.id}:${code}`) } });
+            return { l, code, token, p };
+          });
+          if (!prep)
+            return { challenge: crypto.randomUUID(), minutes: shared_1.PARTNER.codeMinutes };
+          const link = `${(0, providers_1.webBase)()}/partner/${t.slug}?login=${prep.token}`;
+          await this.mailer.send(email, `${prep.code} is your partner portal code for ${t.name}`, `Hello ${prep.p.contactName || prep.p.name},
+
+Your sign-in code is ${prep.code}
+
+Or open this link:
+${link}
+
+The code and link work for ${shared_1.PARTNER.codeMinutes} minutes. If you did not ask for this, ignore this email.
+
+${t.name}`).catch(() => {
+            throw new exceptions_12.BadRequestException({ code: "CODE_NOT_SENT", message: "We could not send the code just now. Please try again in a minute." });
+          });
+          return { challenge: prep.l.id, minutes: shared_1.PARTNER.codeMinutes };
+        });
+      }
+      verify(org, body, ip, ua) {
+        const input = (0, errors_12.parse)(Verify, body);
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`partner-verify:${t.id}:${ip}`, 20);
+          const out = await this.db.tenant(async (tx) => {
+            const bad = new exceptions_12.UnauthorizedException({ code: "CODE_INVALID", message: "That code is wrong or has expired. Ask for a new one." });
+            const l = "token" in input ? await tx.partnerLogin.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(input.token) } }) : await tx.partnerLogin.findUnique({ where: { id: input.challenge } });
+            if (!l)
+              return { error: bad };
+            const live = { id: l.id, usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } };
+            if (!(await tx.partnerLogin.updateMany({ where: { ...live, attempts: { lt: shared_1.PARTNER.maxAttempts } }, data: { attempts: { increment: 1 } } })).count)
+              return { error: bad };
+            if ("code" in input && !(0, crypto_12.sameHash)((0, crypto_12.keyedHash)(`partner:${l.id}:${input.code}`), l.codeHash))
+              return { error: bad };
+            const p = await tx.partner.findUnique({ where: { id: l.partnerId } });
+            if (!p || p.status !== "active")
+              return { error: bad };
+            if (!(await tx.partnerLogin.updateMany({ where: live, data: { usedAt: /* @__PURE__ */ new Date() } })).count)
+              return { error: bad };
+            const token = (0, crypto_12.randomToken)(32);
+            await tx.partnerSession.create({ data: { tenantId: t.id, partnerId: p.id, tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PARTNER.sessionDays * 864e5), ip, userAgent: ua?.slice(0, 300) ?? null } });
+            await this.db.audit(tx, { entity: "partner", entityId: p.id, action: "partner.signed_in", newValue: { via: "token" in input ? "link" : "code" }, actorType: "partner", actorId: p.id });
+            return { token, name: p.name };
+          });
+          if ("error" in out)
+            throw out.error;
+          return out;
+        });
+      }
+      logout(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          await tx.partnerSession.update({ where: { id: me.sessionId }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+          return { ok: true };
+        });
+      }
+      me(org, authz) {
+        return this.signedIn(org, authz, async (tx, me, t) => {
+          const p = await tx.partner.findUniqueOrThrow({ where: { id: me.partnerId } });
+          const comm = await tx.partnerCommission.groupBy({ by: ["status"], where: { partnerId: me.partnerId }, _sum: { amountPaise: true } });
+          const sum = (s) => comm.find((c) => c.status === s)?._sum.amountPaise ?? 0;
+          return {
+            organization: t.name,
+            name: p.name,
+            code: p.code,
+            kind: shared_1.PARTNER_KINDS[p.kind] ?? p.kind,
+            contactName: p.contactName,
+            email: p.email,
+            commissionPct: p.commissionPct,
+            commissionFlatPaise: p.commissionFlatPaise,
+            workspaces: await partnerWorkspaces(tx, me.workspaceIds),
+            leads: await tx.lead.count({ where: { partnerId: me.partnerId, deletedAt: null } }),
+            commission: { pendingPaise: sum("pending"), approvedPaise: sum("approved"), paidPaise: sum("paid") }
+          };
+        });
+      }
+      /** Their leads in plain words. No internal notes, owners' remarks or other customers. */
+      leads(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          const rows = await tx.lead.findMany({ where: { partnerId: me.partnerId, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 500, include: { customer: { select: { name: true, mobile: true, city: true } }, workspace: { select: { name: true } } } });
+          const stages = new Map((await tx.leadStage.findMany({ where: { id: { in: rows.map((r) => r.stageId) } }, select: { id: true, name: true, isWon: true, isLost: true } })).map((s) => [s.id, s]));
+          const comm = await tx.partnerCommission.findMany({ where: { partnerId: me.partnerId, status: { not: "cancelled" } }, select: { leadId: true, amountPaise: true, status: true } });
+          return rows.map((l) => {
+            const s = stages.get(l.stageId);
+            const c = comm.find((x) => x.leadId === l.id);
+            return { id: l.id, name: l.customer.name, mobile: l.customer.mobile ? `\u2022\u2022\u2022\u2022 ${l.customer.mobile.slice(-4)}` : null, city: l.customer.city, workspace: l.workspace.name, state: (0, shared_1.partnerLeadState)(s), stage: s && !s.isLost ? s.name : null, createdAt: l.createdAt, commission: c ? { amountPaise: c.amountPaise, status: c.status } : null };
+          });
+        });
+      }
+      /**
+       * Registers a lead. A customer already being handled in that business line is refused (first come, first served),
+       * so two partners — or a partner and the team — never claim the same enquiry.
+       */
+      register(org, body, authz, ip) {
+        const input = (0, errors_12.parse)(NewLead, body);
+        return this.signedIn(org, authz, async (tx, me, t) => {
+          (0, integration_runtime_1.rateLimit)(`partner-lead:${t.id}:${me.partnerId}`, 60);
+          const ws = (await partnerWorkspaces(tx, me.workspaceIds)).find((w) => w.id === input.workspaceId);
+          if (!ws)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_WORKSPACE", message: "Pick one of your business lines" });
+          const mobile = (0, shared_1.normalizeMobile)(input.mobile);
+          if (!mobile)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
+          const match = await (0, customers_1.findCustomer)(tx, { mobile, email: input.email || null, preferEmail: false });
+          if (match) {
+            const open = await tx.lead.findMany({ where: { customerId: match.customer.id, workspaceId: ws.id, deletedAt: null }, select: { stageId: true } });
+            const stages = await tx.leadStage.findMany({ where: { id: { in: open.map((l) => l.stageId) } }, select: { isWon: true, isLost: true } });
+            if (stages.some((s) => !s.isWon && !s.isLost))
+              throw new exceptions_12.BadRequestException({ code: "ALREADY_REGISTERED", message: "This customer is already being handled by our team for this business line" });
+          }
+          const r = await (0, lead_intake_1.intakeLead)(tx, t.id, ws.id, { name: input.name, mobile, email: input.email || null, city: input.city || null, remark: input.note || null, source: "partner" }, "skip", `partner ${me.code}`);
+          if (r.outcome === "rejected" || !r.leadId)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_LEAD", message: r.errors[0] ?? "This lead could not be added" });
+          let lead = await tx.lead.update({ where: { id: r.leadId }, data: { partnerId: me.partnerId } });
+          if (me.managerId && lead.ownerId !== me.managerId && (await (0, lead_ops_1.eligibleOwners)(tx, ws.id)).some((u) => u.id === me.managerId)) {
+            const from = lead.ownerId;
+            lead = await tx.lead.update({ where: { id: lead.id }, data: { ownerId: me.managerId, assignedAt: /* @__PURE__ */ new Date() } });
+            await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "assignment", data: { from, to: me.managerId, auto: true, reason: "channel manager" } }) });
+            await (0, notify_1.notify)(tx, [me.managerId], { type: "lead", title: `New lead from ${me.name}: ${input.name}`, link: `/app/leads/${lead.id}` });
+          }
+          await this.db.audit(tx, { workspaceId: ws.id, entity: "lead", entityId: lead.id, action: "partner.lead_registered", newValue: { partner: me.code, name: input.name, ip }, actorType: "partner", actorId: me.partnerId });
+          return { id: lead.id, name: input.name, workspace: ws.name, state: "In progress" };
+        });
+      }
+      commissions(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          const rows = await tx.partnerCommission.findMany({ where: { partnerId: me.partnerId }, orderBy: { createdAt: "desc" }, take: 500 });
+          const leads = await tx.lead.findMany({ where: { id: { in: rows.map((r) => r.leadId) } }, select: { id: true, customer: { select: { name: true } } } });
+          return rows.map((r) => ({ id: r.id, lead: leads.find((l) => l.id === r.leadId)?.customer.name ?? "\u2014", basePaise: r.basePaise, pct: r.pct, flatPaise: r.flatPaise, amountPaise: r.amountPaise, status: r.status, paidAt: r.paidAt, paidRef: r.status === "paid" ? r.paidRef : null, createdAt: r.createdAt }));
+        });
+      }
+      /** Links to share, visits, and where to be paid (8.5). */
+      sharing(org, authz) {
+        return this.signedIn(org, authz, async (tx, me, t) => (0, affiliate_core_1.sharingView)(tx, t.slug, await tx.partner.findUniqueOrThrow({ where: { id: me.partnerId } })));
+      }
+      payTo(org, body, authz) {
+        const input = (0, errors_12.parse)(exports2.PayTo, body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          (0, integration_runtime_1.rateLimit)(`partner-payto:${me.partnerId}`, 10);
+          await tx.partner.update({ where: { id: me.partnerId }, data: { payToEnc: input.payTo ? (0, crypto_12.encrypt)(input.payTo) : null } });
+          await this.db.audit(tx, { entity: "partner", entityId: me.partnerId, action: "partner.pay_to_changed", newValue: { set: !!input.payTo }, actorType: "partner", actorId: me.partnerId });
+          return { ok: true };
+        });
+      }
+      signedIn(org, authz, fn) {
+        const token = authz?.startsWith("Bearer ") ? authz.slice(7).trim() : "";
+        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, (t) => this.db.tenant(async (tx) => {
+          const out = new exceptions_12.UnauthorizedException({ code: "PARTNER_SIGNED_OUT", message: "Please sign in again" });
+          if (!token)
+            throw out;
+          const s = await tx.partnerSession.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) } });
+          if (!s || s.revokedAt || s.expiresAt < /* @__PURE__ */ new Date())
+            throw out;
+          const p = await tx.partner.findUnique({ where: { id: s.partnerId } });
+          if (!p || p.status !== "active")
+            throw out;
+          if (Date.now() - s.lastSeenAt.getTime() > 36e5)
+            await tx.partnerSession.update({ where: { id: s.id }, data: { lastSeenAt: /* @__PURE__ */ new Date(), expiresAt: new Date(Date.now() + shared_1.PARTNER.sessionDays * 864e5) } });
+          return fn(tx, { partnerId: p.id, sessionId: s.id, workspaceIds: p.workspaceIds, name: p.name, code: p.code, managerId: p.managerId }, t);
+        }));
+      }
+    };
+    exports2.PartnerPortalController = PartnerPortalController;
+    exports2.PartnerPortalRoutes = (0, router_12.controller)({ prefix: "partner/v1/:org", create: (get) => new PartnerPortalController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", {}, (req) => c.branding((0, router_12.param)(req, "org")));
+      r.post("login", { status: 200 }, (req) => c.login((0, router_12.param)(req, "org"), req.body, req.ip));
+      r.post("verify", { status: 200 }, (req) => c.verify((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "user-agent")));
+      r.post("logout", { status: 200 }, (req) => c.logout((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("me", {}, (req) => c.me((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("leads", {}, (req) => c.leads((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.post("leads", { status: 201 }, (req) => c.register((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization"), req.ip));
+      r.get("sharing", {}, (req) => c.sharing((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.put("pay-to", {}, (req) => c.payTo((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
+      r.get("commissions", {}, (req) => c.commissions((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+    });
+  }
+});
+
+// apps/api/dist/common/support-clock.js
+var require_support_clock = __commonJS({
+  "apps/api/dist/common/support-clock.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CALENDAR_CLOCK = void 0;
+    exports2.slaClock = slaClock;
+    exports2.raiseTicket = raiseTicket;
+    var shared_1 = require_dist();
+    var MIN = 6e4;
+    exports2.CALENDAR_CLOCK = {
+      business: false,
+      add: (start, minutes) => new Date(start.getTime() + minutes * MIN),
+      between: (from, to) => Math.max(0, (to.getTime() - from.getTime()) / MIN)
+      // exact, as before 6.6
+    };
+    async function slaClock(tx, workspaceId) {
+      const s = await tx.supportSetting.findUnique({ where: { workspaceId } });
+      if (!s?.businessHoursOnly)
+        return exports2.CALENDAR_CLOCK;
+      let hours;
+      try {
+        hours = (0, shared_1.cleanWeekHours)(s.hours);
+      } catch {
+        hours = shared_1.DEFAULT_WEEK_HOURS;
+      }
+      const holidays = new Set(s.skipHolidays ? (await tx.holiday.findMany({ where: { isArchived: false }, select: { day: true } })).map((h) => h.day) : []);
+      return { business: true, add: (start, minutes) => (0, shared_1.addBusinessMinutes)(start, minutes, hours, holidays), between: (from, to) => (0, shared_1.businessMinutesBetween)(from, to, hours, holidays) };
+    }
+    var DEFAULT_TARGETS = {
+      urgent: { firstResponseMin: 30, resolutionMin: 240 },
+      high: { firstResponseMin: 60, resolutionMin: 480 },
+      normal: { firstResponseMin: 240, resolutionMin: 1440 },
+      low: { firstResponseMin: 480, resolutionMin: 4320 }
+    };
+    async function raiseTicket(tx, t) {
+      const priority = t.priority ?? "normal";
+      const target = await tx.ticketSla.findUnique({ where: { workspaceId_priority: { workspaceId: t.workspaceId, priority } } }) ?? DEFAULT_TARGETS[priority];
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ticket-number:' || current_setting('app.tenant_id')))`;
+      const number = ((await tx.ticket.aggregate({ _max: { number: true } }))._max.number ?? 0) + 1;
+      const now = /* @__PURE__ */ new Date();
+      const clock = await slaClock(tx, t.workspaceId);
+      return tx.ticket.create({
+        data: {
+          tenantId: t.tenantId,
+          workspaceId: t.workspaceId,
+          number,
+          customerId: t.customerId,
+          leadId: t.leadId,
+          subject: t.subject,
+          description: t.description,
+          priority,
+          source: t.source,
+          createdById: t.createdById,
+          firstResponseDueAt: clock.add(now, target.firstResponseMin),
+          resolutionDueAt: clock.add(now, target.resolutionMin)
+        }
+      });
+    }
+  }
+});
+
+// apps/api/dist/modules/support/tickets.controller.js
+var require_tickets_controller = __commonJS({
+  "apps/api/dist/modules/support/tickets.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TicketsRoutes = exports2.TicketsController = exports2.DEFAULT_SLA = void 0;
+    exports2.ticketStatusChange = ticketStatusChange;
+    exports2.slaState = slaState;
+    exports2.notifyTicketBreaches = notifyTicketBreaches;
+    var exceptions_12 = require_exceptions();
+    var logger_12 = require_logger();
+    var zod_1 = require_zod();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var field_access_1 = require_field_access();
+    var notify_1 = require_notify();
+    var reviews_1 = require_reviews();
+    var surveys_1 = require_surveys2();
+    var mailer_1 = require_mailer2();
+    var support_clock_1 = require_support_clock();
+    var lead_intake_1 = require_lead_intake();
+    var providers_1 = require_providers();
+    var shared_1 = require_dist();
+    var router_12 = require_router2();
+    var support_calls_controller_1 = require_support_calls_controller();
+    var PRIORITIES = ["low", "normal", "high", "urgent"];
+    exports2.DEFAULT_SLA = {
+      urgent: { firstResponseMin: 30, resolutionMin: 240 },
+      high: { firstResponseMin: 60, resolutionMin: 480 },
+      normal: { firstResponseMin: 240, resolutionMin: 1440 },
+      low: { firstResponseMin: 480, resolutionMin: 4320 }
+    };
+    var STATUS_LABEL = { open: "Open", pending: "Waiting on customer", resolved: "Resolved", closed: "Closed" };
+    var Create = zod_1.z.object({
+      customerId: zod_1.z.string().uuid(),
+      callId: zod_1.z.string().uuid().optional(),
+      leadId: zod_1.z.string().uuid().nullable().optional(),
+      subject: zod_1.z.string().trim().min(3).max(160),
+      description: zod_1.z.string().trim().max(5e3).optional(),
+      priority: zod_1.z.enum(PRIORITIES).default("normal"),
+      category: zod_1.z.string().trim().max(60).optional(),
+      source: zod_1.z.enum(["manual", "call", "email", "whatsapp", "walk_in"]).default("manual"),
+      assigneeId: zod_1.z.string().uuid().nullable().optional()
+    });
+    var Update = zod_1.z.object({ subject: zod_1.z.string().trim().min(3).max(160).optional(), status: zod_1.z.enum(["open", "pending", "resolved", "closed"]).optional(), priority: zod_1.z.enum(PRIORITIES).optional(), category: zod_1.z.string().trim().max(60).nullable().optional(), assigneeId: zod_1.z.string().uuid().nullable().optional() });
+    var Message = zod_1.z.object({ kind: zod_1.z.enum(["reply", "note"]), body: zod_1.z.string().trim().min(1).max(5e3), email: zod_1.z.boolean().default(true) });
+    var ListQuery = zod_1.z.object({ view: zod_1.z.enum(["open", "mine", "unassigned", "overdue", "all"]).default("open"), status: zod_1.z.enum(["open", "pending", "resolved", "closed"]).optional(), priority: zod_1.z.enum(PRIORITIES).optional(), q: zod_1.z.string().trim().max(100).optional(), customerId: zod_1.z.string().uuid().optional() });
+    var Settings = zod_1.z.object({
+      businessHoursOnly: zod_1.z.boolean().optional(),
+      hours: zod_1.z.record(zod_1.z.string(), zod_1.z.array(zod_1.z.tuple([zod_1.z.number().int(), zod_1.z.number().int()])).max(3)).optional(),
+      skipHolidays: zod_1.z.boolean().optional(),
+      helpCentre: zod_1.z.boolean().optional(),
+      helpTitle: zod_1.z.string().trim().max(80).nullable().optional(),
+      helpIntro: zod_1.z.string().trim().max(500).nullable().optional(),
+      ticketForm: zod_1.z.boolean().optional()
+    });
+    var Handoff = zod_1.z.object({ workspaceId: zod_1.z.string().uuid(), remark: zod_1.z.string().trim().max(2e3).optional() });
+    var Sla = zod_1.z.object({ policies: zod_1.z.array(zod_1.z.object({ priority: zod_1.z.enum(PRIORITIES), firstResponseMin: zod_1.z.number().int().min(1).max(1e5), resolutionMin: zod_1.z.number().int().min(1).max(2e5) })).min(1).max(4) });
+    function ticketStatusChange(t, to, clock = support_clock_1.CALENDAR_CLOCK) {
+      const now = /* @__PURE__ */ new Date();
+      const data = { status: to };
+      if (to === "pending")
+        data.pausedAt = now;
+      if (t.status === "pending" && t.pausedAt) {
+        const waited = clock.between(t.pausedAt, now);
+        data.pausedAt = null;
+        data.resolutionDueAt = clock.add(t.resolutionDueAt, waited);
+        if (!t.firstRespondedAt)
+          data.firstResponseDueAt = clock.add(t.firstResponseDueAt, waited);
+      }
+      if (to === "resolved")
+        data.resolvedAt = t.resolvedAt ?? now;
+      if (to === "closed") {
+        data.closedAt = now;
+        data.resolvedAt = t.resolvedAt ?? now;
+      }
+      if (to === "open" || to === "pending") {
+        data.resolvedAt = null;
+        data.closedAt = null;
+      }
+      return data;
+    }
+    function slaState(t, now = /* @__PURE__ */ new Date()) {
+      const first = t.firstRespondedAt ? t.firstRespondedAt <= t.firstResponseDueAt ? "met" : "missed" : t.status === "pending" ? "paused" : now > t.firstResponseDueAt ? "breached" : "running";
+      let resolution;
+      if (t.resolvedAt)
+        resolution = t.resolvedAt <= t.resolutionDueAt ? "met" : "missed";
+      else if (t.status === "pending")
+        resolution = "paused";
+      else if (now > t.resolutionDueAt)
+        resolution = "breached";
+      else
+        resolution = t.resolutionDueAt.getTime() - now.getTime() < (t.resolutionDueAt.getTime() - t.createdAt.getTime()) * 0.25 ? "at_risk" : "running";
+      return { first, resolution, overdue: first === "breached" || resolution === "breached" };
+    }
+    async function notifyTicketBreaches(db) {
+      return db.tenant(async (tx) => {
+        const now = /* @__PURE__ */ new Date();
+        const late = await tx.ticket.findMany({ where: { status: "open", breachNotifiedAt: null, OR: [{ resolutionDueAt: { lt: now } }, { firstRespondedAt: null, firstResponseDueAt: { lt: now } }] }, take: 200 });
+        for (const t of late) {
+          const managers = await tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: t.workspaceId }, { workspaceId: null }], role: { permissions: { some: { isDeny: false, permission: { key: "support.ticket.assign" } } } } } } }, select: { id: true } });
+          await (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([t.assigneeId ?? t.createdById, ...managers.map((m) => m.id)])], { type: "sla", title: `Ticket #${t.number} is past its target`, body: t.subject, link: `/app/tickets/${t.id}` });
+          await tx.ticket.update({ where: { id: t.id }, data: { breachNotifiedAt: now } });
+        }
+        return late.length;
+      });
+    }
+    var TicketsController = class {
+      db;
+      mailer;
+      log = new logger_12.Logger("Tickets");
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      options() {
+        const ws = (0, context_1.auth)().workspaceId;
+        return this.db.tenant(async (tx) => {
+          const [users, cats] = await Promise.all([
+            ws ? this.agents(tx, ws) : Promise.resolve([]),
+            tx.ticket.findMany({ where: { category: { not: null }, ...ws ? { workspaceId: ws } : {} }, distinct: ["category"], select: { category: true }, take: 100 })
+          ]);
+          return { canManage: !!ws && this.canManage(ws), canAssign: !!(0, context_1.auth)().permissions["support.ticket.assign"], canWork: !!(0, context_1.auth)().permissions["support.ticket.work"], me: (0, context_1.auth)().userId, users: users.map((u) => ({ value: u.id, label: u.name })), categories: cats.map((c) => c.category) };
+        });
+      }
+      sla() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const rows = await tx.ticketSla.findMany({ where: { workspaceId: ws } });
+          return PRIORITIES.map((priority) => {
+            const r = rows.find((x) => x.priority === priority);
+            return { priority, firstResponseMin: r?.firstResponseMin ?? exports2.DEFAULT_SLA[priority].firstResponseMin, resolutionMin: r?.resolutionMin ?? exports2.DEFAULT_SLA[priority].resolutionMin };
+          });
+        });
+      }
+      /** New targets apply to tickets raised from now on. */
+      saveSla(body) {
+        const input = (0, errors_12.parse)(Sla, body);
+        const ws = this.ws();
+        this.assertManage(ws);
+        if (input.policies.some((p) => p.resolutionMin < p.firstResponseMin))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_SLA", message: "The resolution target cannot be shorter than the first response target" });
+        return this.db.tenant(async (tx) => {
+          for (const p of input.policies)
+            await tx.ticketSla.upsert({ where: { workspaceId_priority: { workspaceId: ws, priority: p.priority } }, create: { tenantId: (0, context_1.tenantId)(), workspaceId: ws, ...p }, update: { firstResponseMin: p.firstResponseMin, resolutionMin: p.resolutionMin } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "ticket_sla", entityId: ws, action: "ticket.sla_updated", newValue: input.policies });
+          return { ok: true };
+        });
+      }
+      /** 6.6: business hours for the SLA clock and the public help centre of this business line. */
+      settings() {
+        const ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          const s = await tx.supportSetting.findUnique({ where: { workspaceId: ws } });
+          const hours = s?.hours ?? shared_1.DEFAULT_WEEK_HOURS;
+          const holidays = await tx.holiday.count({ where: { isArchived: false, day: { gte: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) } } });
+          return {
+            businessHoursOnly: s?.businessHoursOnly ?? false,
+            hours,
+            hoursText: (0, shared_1.hoursSummary)(hours),
+            skipHolidays: s?.skipHolidays ?? true,
+            upcomingHolidays: holidays,
+            helpCentre: s?.helpCentre ?? false,
+            helpTitle: s?.helpTitle ?? null,
+            helpIntro: s?.helpIntro ?? null,
+            ticketForm: s?.ticketForm ?? true,
+            helpUrl: `${(0, providers_1.webBase)()}/help/${(0, context_1.ctx)().tenant.slug}`,
+            canManage: this.canManage(ws)
+          };
+        });
+      }
+      saveSettings(body) {
+        const input = (0, errors_12.parse)(Settings, body);
+        const ws = this.ws();
+        this.assertManage(ws);
+        let hours;
+        if (input.hours !== void 0) {
+          try {
+            hours = (0, shared_1.cleanWeekHours)(input.hours);
+          } catch (e) {
+            throw new exceptions_12.BadRequestException({ code: "INVALID_HOURS", message: e.message });
+          }
+        }
+        return this.db.tenant(async (tx) => {
+          const data = { ...input, ...hours ? { hours } : {}, helpTitle: input.helpTitle === void 0 ? void 0 : input.helpTitle || null, helpIntro: input.helpIntro === void 0 ? void 0 : input.helpIntro || null };
+          await tx.supportSetting.upsert({ where: { workspaceId: ws }, create: { tenantId: (0, context_1.tenantId)(), workspaceId: ws, ...data }, update: data });
+          await this.db.audit(tx, { workspaceId: ws, entity: "support_settings", entityId: ws, action: "support.settings_updated", newValue: data });
+          return { ok: true };
+        });
+      }
+      /** Business lines a ticket can be handed to as a sales lead (any active one of the organization). */
+      handoffLines() {
+        return this.db.tenant(async (tx) => await tx.workspace.findMany({ where: { isArchived: false }, select: { id: true, name: true }, orderBy: { name: "asc" } }));
+      }
+      summary() {
+        return this.db.tenant(async (tx) => {
+          const now = /* @__PURE__ */ new Date();
+          const scope = await this.scope(tx, "support.ticket.view");
+          const active = await tx.ticket.findMany({ where: { AND: [scope, { status: { in: ["open", "pending"] } }] }, take: 5e3 });
+          const recent = await tx.ticket.findMany({ where: { AND: [scope, { resolvedAt: { gte: new Date(now.getTime() - 30 * 864e5) } }] }, select: { resolvedAt: true, resolutionDueAt: true }, take: 5e3 });
+          const met = recent.filter((t) => t.resolvedAt <= t.resolutionDueAt).length;
+          return {
+            open: active.filter((t) => t.status === "open").length,
+            waiting: active.filter((t) => t.status === "pending").length,
+            unassigned: active.filter((t) => !t.assigneeId).length,
+            overdue: active.filter((t) => slaState(t, now).overdue).length,
+            resolved30d: recent.length,
+            slaMetPct: recent.length ? Math.round(met / recent.length * 100) : null
+          };
+        });
+      }
+      list(query) {
+        const q = (0, errors_12.parse)(ListQuery, query);
+        return this.db.tenant(async (tx) => {
+          const now = /* @__PURE__ */ new Date();
+          const a = (0, context_1.auth)();
+          const and = [await this.scope(tx, "support.ticket.view")];
+          if (q.customerId) {
+            and.push({ customerId: { in: await this.mergedIds(tx, q.customerId) } });
+          } else if (q.status)
+            and.push({ status: q.status });
+          else if (q.view !== "all")
+            and.push({ status: { in: q.view === "overdue" ? ["open"] : ["open", "pending"] } });
+          if (q.view === "mine")
+            and.push({ assigneeId: a.userId });
+          if (q.view === "unassigned")
+            and.push({ assigneeId: null });
+          if (q.view === "overdue")
+            and.push({ OR: [{ resolutionDueAt: { lt: now } }, { firstRespondedAt: null, firstResponseDueAt: { lt: now } }] });
+          if (q.priority)
+            and.push({ priority: q.priority });
+          if (q.q) {
+            const n = /^#?\d+$/.test(q.q) ? Number(q.q.replace("#", "")) : null;
+            and.push({ OR: [{ subject: { contains: q.q, mode: "insensitive" } }, { customer: { name: { contains: q.q, mode: "insensitive" } } }, ...n !== null && n < 2e9 ? [{ number: n }] : []] });
+          }
+          const rows = await tx.ticket.findMany({ where: { AND: and }, include: { customer: { select: { id: true, name: true } } }, orderBy: [{ createdAt: "desc" }], take: 200 });
+          const names = await this.names(tx, rows.map((r) => r.assigneeId));
+          return rows.map((t) => ({ id: t.id, number: t.number, subject: t.subject, status: t.status, priority: t.priority, category: t.category, customerId: t.customer.id, customerName: t.customer.name, assigneeId: t.assigneeId, assignee: t.assigneeId ? names.get(t.assigneeId) ?? "" : null, sla: slaState(t, now), resolutionDueAt: t.resolutionDueAt, createdAt: t.createdAt }));
+        });
+      }
+      create(body) {
+        const input = (0, errors_12.parse)(Create, body);
+        return this.db.tenant(async (tx) => {
+          const call = input.callId ? await (0, support_calls_controller_1.supportCall)(tx, input.callId) : null;
+          const ws = call?.workspaceId ?? this.ws();
+          const customer = call ? call.customerId === input.customerId ? { id: call.customerId } : null : await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } });
+          if (!customer)
+            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+          if (input.leadId) {
+            const lead = await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view"), { id: input.leadId, customerId: input.customerId }] }, select: { id: true } });
+            if (!lead)
+              throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found for this customer" });
+          }
+          if (input.assigneeId && input.assigneeId !== (0, context_1.auth)().userId)
+            this.assertAssign();
+          if (input.assigneeId)
+            await this.assertAgent(tx, ws, input.assigneeId);
+          const target = await this.target(tx, ws, input.priority);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ticket-number:' || current_setting('app.tenant_id')))`;
+          const number = ((await tx.ticket.aggregate({ _max: { number: true } }))._max.number ?? 0) + 1;
+          const now = /* @__PURE__ */ new Date();
+          const clock = await (0, support_clock_1.slaClock)(tx, ws);
+          const t = await tx.ticket.create({
+            data: {
+              tenantId: (0, context_1.tenantId)(),
+              workspaceId: ws,
+              number,
+              customerId: input.customerId,
+              leadId: input.leadId ?? null,
+              subject: input.subject,
+              description: input.description ?? null,
+              priority: input.priority,
+              category: input.category || null,
+              source: call ? "call" : input.source,
+              assigneeId: input.assigneeId ?? null,
+              createdById: (0, context_1.auth)().userId,
+              firstResponseDueAt: clock.add(now, target.firstResponseMin),
+              resolutionDueAt: clock.add(now, target.resolutionMin)
+            }
+          });
+          if (call)
+            await (0, support_calls_controller_1.putOnTicket)(tx, call, t);
+          await this.db.audit(tx, { workspaceId: ws, entity: "ticket", entityId: t.id, action: "ticket.created", newValue: { number, priority: t.priority, customerId: t.customerId, ...call ? { callId: call.id } : {} } });
+          if (t.assigneeId && t.assigneeId !== (0, context_1.auth)().userId)
+            await (0, notify_1.notify)(tx, [t.assigneeId], { type: "assignment", title: `Ticket #${number} assigned to you`, body: t.subject, link: `/app/tickets/${t.id}` });
+          return { id: t.id, number };
+        });
+      }
+      detail(id) {
+        return this.db.tenant(async (tx) => {
+          const t = await this.ticket(tx, id, "support.ticket.view");
+          const [fa, messages, customer] = await Promise.all([(0, field_access_1.fieldAccess)(tx), tx.ticketMessage.findMany({ where: { ticketId: id }, orderBy: { createdAt: "asc" }, take: 500 }), tx.customer.findUniqueOrThrow({ where: { id: t.customerId } })]);
+          const names = await this.names(tx, [t.assigneeId, t.createdById, ...messages.map((m) => m.authorId)]);
+          const canWork = !!await tx.ticket.findFirst({ where: { AND: [await this.scope(tx, "support.ticket.work"), { id }] }, select: { id: true } });
+          return {
+            ...await (0, support_calls_controller_1.ticketCalls)(tx, t, fa),
+            id: t.id,
+            number: t.number,
+            subject: t.subject,
+            description: t.description,
+            status: t.status,
+            priority: t.priority,
+            category: t.category,
+            source: t.source,
+            workspaceId: t.workspaceId,
+            leadId: t.leadId,
+            assigneeId: t.assigneeId,
+            assignee: t.assigneeId ? names.get(t.assigneeId) ?? "" : null,
+            createdBy: t.source === "portal" ? `${customer.name} (portal)` : names.get(t.createdById) ?? "",
+            handoffLeadId: t.handoffLeadId,
+            createdAt: t.createdAt,
+            firstResponseDueAt: t.firstResponseDueAt,
+            resolutionDueAt: t.resolutionDueAt,
+            firstRespondedAt: t.firstRespondedAt,
+            resolvedAt: t.resolvedAt,
+            sla: slaState(t),
+            canWork,
+            customer: { id: customer.id, code: customer.code, name: customer.name, mobile: (0, field_access_1.contact)(fa, "mobile", customer.mobile), email: (0, field_access_1.contact)(fa, "email", customer.email), hasEmail: !!customer.email },
+            messages: messages.map((m) => ({ id: m.id, kind: m.kind, body: m.body, emailStatus: m.emailStatus, createdAt: m.createdAt, author: m.kind === "customer" ? customer.name : m.authorId ? names.get(m.authorId) ?? "" : "System" }))
+          };
+        });
+      }
+      update(id, body) {
+        const input = (0, errors_12.parse)(Update, body);
+        return this.db.tenant(async (tx) => {
+          const t = await this.ticket(tx, id, "support.ticket.work");
+          const me = (0, context_1.auth)().userId;
+          const data = {};
+          const events = [];
+          if (input.subject && input.subject !== t.subject)
+            data.subject = input.subject;
+          if (input.category !== void 0 && (input.category || null) !== t.category) {
+            data.category = input.category || null;
+          }
+          if (input.assigneeId !== void 0 && input.assigneeId !== t.assigneeId) {
+            const takingUnassigned = input.assigneeId === me && !t.assigneeId;
+            if (!takingUnassigned)
+              this.assertAssign();
+            if (input.assigneeId)
+              await this.assertAgent(tx, t.workspaceId, input.assigneeId);
+            data.assigneeId = input.assigneeId;
+            const name = input.assigneeId ? (await this.names(tx, [input.assigneeId])).get(input.assigneeId) : null;
+            events.push(name ? `Assigned to ${name}` : "Unassigned");
+            if (input.assigneeId && input.assigneeId !== me)
+              await (0, notify_1.notify)(tx, [input.assigneeId], { type: "assignment", title: `Ticket #${t.number} assigned to you`, body: t.subject, link: `/app/tickets/${t.id}` });
+          }
+          if (input.priority && input.priority !== t.priority) {
+            const target = await this.target(tx, t.workspaceId, input.priority);
+            const clock = await (0, support_clock_1.slaClock)(tx, t.workspaceId);
+            const shift = Math.max(0, clock.between(t.createdAt, t.resolutionDueAt) - (await this.target(tx, t.workspaceId, t.priority)).resolutionMin);
+            data.priority = input.priority;
+            data.resolutionDueAt = clock.add(t.createdAt, target.resolutionMin + shift);
+            if (!t.firstRespondedAt)
+              data.firstResponseDueAt = clock.add(t.createdAt, target.firstResponseMin + shift);
+            data.breachNotifiedAt = null;
+            events.push(`Priority set to ${input.priority}`);
+          }
+          if (input.status && input.status !== t.status)
+            Object.assign(data, ticketStatusChange(t, input.status, await (0, support_clock_1.slaClock)(tx, t.workspaceId)));
+          if (input.status && input.status !== t.status)
+            events.push(`Status set to ${STATUS_LABEL[input.status]}`);
+          if (!Object.keys(data).length)
+            return { ok: true };
+          await tx.ticket.update({ where: { id }, data });
+          const done = (s) => s === "resolved" || s === "closed";
+          if (input.status && done(input.status) && !done(t.status)) {
+            await (0, surveys_1.queueSurveys)(tx, "ticket", { workspaceId: t.workspaceId, customerId: t.customerId, leadId: t.leadId, ticketId: id });
+            await (0, reviews_1.queueReviews)(tx, "ticket", { workspaceId: t.workspaceId, customerId: t.customerId });
+          }
+          for (const e of events)
+            await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: id, authorId: me, kind: "event", body: e } });
+          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: id, action: "ticket.updated", oldValue: { status: t.status, priority: t.priority, assigneeId: t.assigneeId }, newValue: input });
+          return { ok: true };
+        });
+      }
+      /** A reply to the customer (emailed when asked) or an internal note. A reply meets the first response target. */
+      async addMessage(id, body) {
+        const input = (0, errors_12.parse)(Message, body);
+        const org = (0, context_1.ctx)().tenant.name;
+        const r = await this.db.tenant(async (tx) => {
+          const t = await this.ticket(tx, id, "support.ticket.work");
+          if (t.status === "closed")
+            throw new exceptions_12.BadRequestException({ code: "TICKET_CLOSED", message: "This ticket is closed. Reopen it to add to it." });
+          const customer = await tx.customer.findUniqueOrThrow({ where: { id: t.customerId }, select: { email: true } });
+          const sendTo = input.kind === "reply" && input.email ? customer.email : null;
+          const m = await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: id, authorId: (0, context_1.auth)().userId, kind: input.kind, body: input.body, emailStatus: sendTo ? "sending" : "none" } });
+          if (input.kind === "reply" && !t.firstRespondedAt)
+            await tx.ticket.update({ where: { id }, data: { firstRespondedAt: /* @__PURE__ */ new Date() } });
+          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: id, action: input.kind === "reply" ? "ticket.replied" : "ticket.noted", newValue: { messageId: m.id, emailed: !!sendTo } });
+          return { messageId: m.id, sendTo, number: t.number, subject: t.subject };
+        });
+        if (!r.sendTo)
+          return { id: r.messageId, emailStatus: "none" };
+        let emailStatus = "sent";
+        try {
+          await this.mailer.send(r.sendTo, `[Ticket #${r.number}] ${r.subject}`, `${input.body}
+
+${org} support`);
+        } catch (e) {
+          emailStatus = "failed";
+          this.log.warn(`Ticket reply email failed: ${e instanceof Error ? e.message : e}`);
+        }
+        await this.db.tenant((tx) => tx.ticketMessage.update({ where: { id: r.messageId }, data: { emailStatus } }));
+        return { id: r.messageId, emailStatus };
+      }
+      /**
+       * 6.6: the customer on this ticket wants to buy something. Makes (or adds to) a lead in a sales business line through
+       * the usual lead intake (its assignment rules pick the owner), and notes it on the ticket and the lead.
+       */
+      handoff(id, body) {
+        const input = (0, errors_12.parse)(Handoff, body);
+        return this.db.tenant(async (tx) => {
+          const t = await this.ticket(tx, id, "support.ticket.work");
+          const ws = await tx.workspace.findFirst({ where: { id: input.workspaceId, isArchived: false }, select: { id: true, name: true } });
+          if (!ws)
+            throw new exceptions_12.BadRequestException({ code: "INVALID_WORKSPACE", message: "Choose an active business line" });
+          const c = await tx.customer.findUniqueOrThrow({ where: { id: t.customerId } });
+          const me = (0, context_1.auth)();
+          const remark = `From support ticket #${t.number} (${t.subject}), passed on by ${me.name}${input.remark ? `: ${input.remark}` : ""}`;
+          const out = await (0, lead_intake_1.intakeLead)(tx, (0, context_1.tenantId)(), ws.id, { name: c.name, mobile: c.mobile, email: c.email, city: c.city, source: "support_handoff", remark }, "add_remark", `support ticket #${t.number}`);
+          if (out.outcome === "rejected" || !out.leadId)
+            throw new exceptions_12.BadRequestException({ code: "HANDOFF_FAILED", message: out.errors.join(". ") || "The lead could not be made" });
+          await tx.ticket.update({ where: { id }, data: { handoffLeadId: out.leadId } });
+          await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: id, authorId: me.userId, kind: "event", body: `Passed to sales (${ws.name})${input.remark ? `: ${input.remark}` : ""}` } });
+          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: id, action: "ticket.handed_off", newValue: { leadId: out.leadId, workspaceId: ws.id, outcome: out.outcome } });
+          return { leadId: out.leadId, outcome: out.outcome, workspace: ws.name };
+        });
+      }
+      // ── Helpers ──
+      async target(tx, ws, priority) {
+        return await tx.ticketSla.findUnique({ where: { workspaceId_priority: { workspaceId: ws, priority } } }) ?? exports2.DEFAULT_SLA[priority];
+      }
+      /** Assigned to me or a colleague in my scope, or nobody's yet (so the queue can be picked up). */
+      scope(tx, perm) {
+        return (0, scope_1.ticketScope)(tx, perm);
+      }
+      async ticket(tx, id, perm) {
+        const t = await tx.ticket.findFirst({ where: { AND: [await this.scope(tx, perm), { id }] } });
+        if (!t)
+          throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
+        return t;
+      }
+      async mergedIds(tx, id) {
+        const ids = [id];
+        let frontier = [id];
+        for (let depth = 0; depth < 5 && frontier.length; depth++) {
+          frontier = (await tx.customer.findMany({ where: { mergedIntoId: { in: frontier } }, select: { id: true } })).map((c) => c.id);
+          ids.push(...frontier);
+        }
+        return ids;
+      }
+      async names(tx, ids) {
+        const rows = await tx.user.findMany({ where: { id: { in: [...new Set(ids.filter(Boolean))] } }, select: { id: true, name: true } });
+        return new Map(rows.map((u) => [u.id, u.name]));
+      }
+      agents(tx, ws) {
+        return tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }], role: { permissions: { some: { isDeny: false, permission: { key: "support.ticket.work" } } } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+      }
+      async assertAgent(tx, ws, userId) {
+        if (!(await this.agents(tx, ws)).some((u) => u.id === userId))
+          throw new exceptions_12.BadRequestException({ code: "INVALID_ASSIGNEE", message: "This person cannot work on tickets in this business line" });
+      }
+      assertAssign() {
+        if (!(0, context_1.auth)().permissions["support.ticket.assign"])
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You cannot assign tickets to other people" });
+      }
+      ws() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return ws;
+      }
+      canManage(ws) {
+        const s = (0, context_1.auth)().permissions["support.manage"];
+        return s === "ORGANIZATION" || !!s && (0, context_1.auth)().workspaceId === ws;
+      }
+      assertManage(ws) {
+        if (!this.canManage(ws))
+          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can change this" });
+      }
+    };
+    exports2.TicketsController = TicketsController;
+    exports2.TicketsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.support", create: (get) => new TicketsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("tickets/options", { perm: "support.ticket.view" }, () => c.options());
+      r.get("tickets/sla", { perm: "support.ticket.view" }, () => c.sla());
+      r.put("tickets/sla", { perm: "support.manage" }, (req) => c.saveSla(req.body));
+      r.get("tickets/settings", { perm: "support.ticket.view" }, () => c.settings());
+      r.put("tickets/settings", { perm: "support.manage" }, (req) => c.saveSettings(req.body));
+      r.get("tickets/handoff-lines", { perm: "support.ticket.work" }, () => c.handoffLines());
+      r.get("tickets/summary", { perm: "support.ticket.view" }, () => c.summary());
+      r.get("tickets", { perm: "support.ticket.view" }, (req) => c.list((0, router_12.query)(req)));
+      r.post("tickets", { perm: "support.ticket.work" }, (req) => c.create(req.body));
+      r.get("tickets/:id", { perm: "support.ticket.view" }, (req) => c.detail((0, router_12.param)(req, "id")));
+      r.patch("tickets/:id", { perm: "support.ticket.work" }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
+      r.post("tickets/:id/messages", { perm: "support.ticket.work" }, (req) => c.addMessage((0, router_12.param)(req, "id"), req.body));
+      r.post("tickets/:id/handoff", { perm: "support.ticket.work" }, (req) => c.handoff((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/modules/portal/portal.controller.js
+var require_portal_controller = __commonJS({
+  "apps/api/dist/modules/portal/portal.controller.js"(exports2) {
+    "use strict";
+    var __createBinding = exports2 && exports2.__createBinding || (Object.create ? (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m, k);
+      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m[k];
+    }));
+    var __setModuleDefault = exports2 && exports2.__setModuleDefault || (Object.create ? (function(o, v) {
+      Object.defineProperty(o, "default", { enumerable: true, value: v });
+    }) : function(o, v) {
+      o["default"] = v;
+    });
+    var __importStar = exports2 && exports2.__importStar || /* @__PURE__ */ (function() {
+      var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function(o2) {
+          var ar = [];
+          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
+          return ar;
+        };
+        return ownKeys(o);
+      };
+      return function(mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) {
+          for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        }
+        __setModuleDefault(result, mod);
+        return result;
+      };
+    })();
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PortalRoutes = exports2.PortalController = void 0;
+    var lots_1 = require_lots2();
+    var tax_docs_core_1 = require_tax_docs_core();
+    var exceptions_12 = require_exceptions();
+    var bot_guard_1 = require_bot_guard();
+    var streamable_1 = require_streamable();
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var learn_1 = require_learn();
+    var courses_controller_1 = require_courses_controller();
+    var tests = __importStar(require_assessment_core());
+    var batch_core_1 = require_batch_core();
+    var memberships_controller_1 = require_memberships_controller();
+    var membership_core_1 = require_membership_core();
+    var videos_controller_1 = require_videos_controller();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var notify_1 = require_notify();
+    var storage_1 = require_storage();
+    var crypto_12 = require_crypto();
+    var mailer_1 = require_mailer2();
+    var integration_runtime_1 = require_integration_runtime();
+    var rate_limit_1 = require_rate_limit();
+    var providers_1 = require_providers();
+    var messaging_service_1 = require_messaging_service();
+    var affiliate_core_1 = require_affiliate_core();
+    var partner_portal_controller_1 = require_partner_portal_controller();
+    var stock_1 = require_stock();
+    var auth_for_1 = require_auth_for();
+    var payment_links_1 = require_payment_links();
+    var loyalty_1 = require_loyalty2();
+    var credit_notes_controller_1 = require_credit_notes_controller();
+    var tickets_controller_1 = require_tickets_controller();
+    var support_clock_1 = require_support_clock();
+    var router_12 = require_router2();
+    var Login = zod_1.z.object({ identifier: zod_1.z.string().trim().min(3).max(160) });
+    var Verify = zod_1.z.union([zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), zod_1.z.object({ token: zod_1.z.string().min(20).max(100) })]);
+    var NewTicket = zod_1.z.object({ subject: zod_1.z.string().trim().min(3).max(140), description: zod_1.z.string().trim().min(3).max(5e3), workspaceId: zod_1.z.string().uuid().optional() });
+    var Reply = zod_1.z.object({ body: zod_1.z.string().trim().min(1).max(5e3) });
+    function partOf(i) {
+      const part = (0, shared_1.planDue)(i.instalments, i.paidPaise + i.creditedPaise - i.refundedPaise, /* @__PURE__ */ new Date());
+      return part && part.amountPaise < i.duePaise ? part.amountPaise : void 0;
+    }
+    var MIN = 6e4;
+    async function enabledSettings(tx) {
+      const s = await tx.portalSetting.findFirst();
+      if (!s?.isEnabled)
+        throw new exceptions_12.NotFoundException({ code: "PORTAL_OFF", message: "This customer portal is not available" });
+      return s;
+    }
+    var PortalController = class {
+      db;
+      mailer;
+      messaging;
+      constructor(db, mailer, messaging) {
+        this.db = db;
+        this.mailer = mailer;
+        this.messaging = messaging;
+      }
+      // ── Public ──
+      /** Name, colours and what is shown — the portal's look before sign-in. */
+      branding(org) {
+        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+          const s = await enabledSettings(tx);
+          return {
+            organization: t.name,
+            title: s.title,
+            welcome: s.welcome,
+            brandColor: (0, shared_1.portalColor)(s.brandColor),
+            hasLogo: !!s.logoKey,
+            supportEmail: s.supportEmail,
+            supportPhone: s.supportPhone,
+            smsCodes: !!s.smsTemplateId,
+            show: { invoices: s.showInvoices, tickets: s.showTickets, access: s.showAccess, documents: s.showDocuments }
+          };
+        }));
+      }
+      logo(org, res) {
+        return (0, integration_runtime_1.asTenant)(this.db, org, async () => {
+          const s = await this.db.tenant((tx) => enabledSettings(tx));
+          if (!s.logoKey || !s.logoType)
+            throw new exceptions_12.NotFoundException({ code: "NO_LOGO", message: "No logo" });
+          res.setHeader("Content-Type", s.logoType);
+          res.setHeader("Cache-Control", "public, max-age=300");
+          return new streamable_1.StreamableFile(await storage_1.storage.get(s.logoKey));
+        });
+      }
+      /**
+       * Sends a sign-in code (and magic link). The answer is the same whether or not the email / mobile is known, so the
+       * portal cannot be used to find out who is a customer.
+       */
+      login(org, body, ip) {
+        const { identifier } = (0, errors_12.parse)(Login, body);
+        const id = (0, shared_1.portalIdentifier)(identifier);
+        if (!id)
+          throw new exceptions_12.BadRequestException({ code: "INVALID_IDENTIFIER", message: "Enter your email address or mobile number" });
+        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`portal-login:${t.id}:${ip}`, 10);
+          (0, rate_limit_1.codeLimit)(`portal-login:${t.id}:${id.value}`);
+          if (await (0, bot_guard_1.checkHuman)(body, ip, `portal:${t.id}`) === "bot")
+            return { challenge: crypto.randomUUID(), minutes: shared_1.PORTAL.codeMinutes };
+          const prep = await this.db.tenant(async (tx) => {
+            const s = await enabledSettings(tx);
+            const where = id.kind === "email" ? { OR: [{ email: { equals: id.value, mode: "insensitive" } }, { alternateEmails: { has: id.value } }] } : { OR: [{ mobile: id.value }, { alternateMobiles: { has: id.value } }] };
+            const c = await tx.customer.findFirst({ where: { AND: [where, { mergedIntoId: null, erasedAt: null }] }, orderBy: { updatedAt: "desc" } });
+            if (!c)
+              return null;
+            const channel = id.kind === "mobile" && s.smsTemplateId && c.mobile ? "sms" : c.email ? "email" : null;
+            if (!channel)
+              return null;
+            const code = (0, crypto_12.randomCode)(), token = (0, crypto_12.randomToken)(32);
+            const login = await tx.portalLogin.create({ data: { tenantId: t.id, customerId: c.id, channel, codeHash: "", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PORTAL.codeMinutes * MIN), ip } });
+            await tx.portalLogin.update({ where: { id: login.id }, data: { codeHash: (0, crypto_12.keyedHash)(`portal:${login.id}:${code}`) } });
+            return { login, code, token, channel, s, to: channel === "sms" ? c.mobile : c.email, name: c.name };
+          });
+          if (!prep)
+            return { challenge: crypto.randomUUID(), minutes: shared_1.PORTAL.codeMinutes };
+          const link = `${(0, providers_1.webBase)()}/portal/${t.slug}?login=${prep.token}`;
+          try {
+            if (prep.channel === "sms")
+              await this.messaging.sendCodeSms(prep.s.smsTemplateId, prep.to, prep.code);
+            else
+              await this.mailer.send(prep.to, `${prep.code} is your sign-in code for ${prep.s.title}`, `Hello ${prep.name},
+
+Your sign-in code for ${prep.s.title} is ${prep.code}
+
+Or open this link to sign in:
+${link}
+
+The code and link work for ${shared_1.PORTAL.codeMinutes} minutes. If you did not ask for this, ignore this message.
+
+${t.name}`);
+          } catch {
+            throw new exceptions_12.BadRequestException({ code: "CODE_NOT_SENT", message: "We could not send the code just now. Please try again in a minute." });
+          }
+          return { challenge: prep.login.id, minutes: shared_1.PORTAL.codeMinutes };
+        });
+      }
+      /** Checks the code (or magic link) and returns a session token for this device. */
+      verify(org, body, ip, ua) {
+        const input = (0, errors_12.parse)(Verify, body);
+        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`portal-verify:${t.id}:${ip}`, 20);
+          const out = await this.db.tenant(async (tx) => {
+            await enabledSettings(tx);
+            const bad = new exceptions_12.UnauthorizedException({ code: "CODE_INVALID", message: "That code is wrong or has expired. Ask for a new one." });
+            const login = "token" in input ? await tx.portalLogin.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(input.token) } }) : await tx.portalLogin.findUnique({ where: { id: input.challenge } });
+            if (!login)
+              return { error: bad };
+            const live = { id: login.id, usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } };
+            if (!(await tx.portalLogin.updateMany({ where: { ...live, attempts: { lt: shared_1.PORTAL.maxAttempts } }, data: { attempts: { increment: 1 } } })).count)
+              return { error: bad };
+            if ("code" in input && !(0, crypto_12.sameHash)((0, crypto_12.keyedHash)(`portal:${login.id}:${input.code}`), login.codeHash))
+              return { error: bad };
+            const c = await tx.customer.findUnique({ where: { id: login.customerId } });
+            if (!c || c.erasedAt)
+              return { error: bad };
+            if (!(await tx.portalLogin.updateMany({ where: live, data: { usedAt: /* @__PURE__ */ new Date() } })).count)
+              return { error: bad };
+            const token = (0, crypto_12.randomToken)(32);
+            const customerId = c.mergedIntoId ?? c.id;
+            await tx.portalSession.create({ data: { tenantId: t.id, customerId, tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PORTAL.sessionDays * 864e5), ip, userAgent: ua?.slice(0, 300) ?? null } });
+            await this.db.audit(tx, { entity: "customer", entityId: customerId, action: "portal.signed_in", newValue: { via: "token" in input ? "link" : login.channel }, actorType: "customer", actorId: customerId });
+            return { token, name: c.name };
+          });
+          if ("error" in out)
+            throw out.error;
+          return out;
+        });
+      }
+      // ── Signed in ──
+      logout(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          await tx.portalSession.update({ where: { id: me.sessionId }, data: { revokedAt: /* @__PURE__ */ new Date() } });
+          return { ok: true };
+        });
+      }
+      /** Who is signed in, what they have, and the business lines they can raise a ticket with. */
+      me(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
+          const leads = await tx.lead.findMany({ where: { customerId: me.customerId, deletedAt: null }, select: { workspaceId: true, createdAt: true }, orderBy: { createdAt: "desc" } });
+          const wsIds = [...new Set(leads.map((l) => l.workspaceId))];
+          const workspaces = await tx.workspace.findMany({ where: { id: { in: wsIds } }, select: { id: true, name: true } });
+          const s = me.settings;
+          const [due, openTickets, active, docs] = await Promise.all([
+            s.showInvoices ? tx.invoice.findMany({ where: { customerId: me.customerId, status: "issued", duePaise: { gt: 0 } }, select: { duePaise: true } }) : [],
+            s.showTickets ? tx.ticket.count({ where: { customerId: me.customerId, status: { in: ["open", "pending"] } } }) : 0,
+            s.showAccess ? tx.customerAccess.count({ where: { customerId: me.customerId, status: "active", OR: [{ expiresAt: null }, { expiresAt: { gt: /* @__PURE__ */ new Date() } }] } }) : 0,
+            s.showDocuments ? tx.portalDocument.count({ where: { customerId: me.customerId, isArchived: false } }) : 0
+          ]);
+          return {
+            name: c.name,
+            code: c.code,
+            email: c.email,
+            mobile: c.mobile,
+            workspaces: wsIds.map((id) => workspaces.find((w) => w.id === id)).filter(Boolean),
+            summary: { duePaise: due.reduce((n, i) => n + i.duePaise, 0), openTickets, activeAccess: active, documents: docs }
+          };
+        });
+      }
+      invoices(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ["issued", "cancelled"] } }, orderBy: { issuedAt: "desc" }, take: 200, include: { instalments: true, creditNotes: { where: { status: "issued" }, orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
+          return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === "issued" ? Math.max(0, i.duePaise) : 0, partPaise: i.status === "issued" ? partOf(i) ?? null : null, creditNotes: i.creditNotes }));
+        });
+      }
+      /** The customer's loyalty points (8.6); null when the business does not use them. */
+      points(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const s = await tx.loyaltySetting.findFirst({ where: { enabled: true }, select: { earnPer100: true, valuePaise: true, minRedeem: true } });
+          if (!s)
+            return { points: null };
+          const { entries, ...p } = await (0, loyalty_1.pointsOf)(tx, me.customerId);
+          return { points: { ...s, ...p, entries: entries.slice(0, 20).map(({ note: _n, ...e }) => e) } };
+        });
+      }
+      /** One invoice, in the same shape as the printable invoice. */
+      invoice(org, id, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: { in: ["issued", "cancelled"] } }, include: { items: { orderBy: { position: "asc" } } } });
+          if (!inv)
+            throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
+          const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
+          const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
+          return { ...safe, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), lots: await (0, lots_1.lotsOnBill)(tx, id), customer: c };
+        });
+      }
+      /** One credit note, in the same shape as the printable one. */
+      creditNote(org, id, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const n = await (0, credit_notes_controller_1.printableCreditNote)(tx, { id, invoice: { customerId: me.customerId } });
+          if (!n)
+            throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
+          return n;
+        });
+      }
+      /** Opens a Razorpay payment page for what is due (an open link for the same amount is reused). */
+      async pay(org, id, body, authz) {
+        const { part } = (0, errors_12.parse)(zod_1.z.object({ part: zod_1.z.boolean().default(false) }), body ?? {});
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: "issued" }, include: { instalments: true } });
+          if (!inv)
+            throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
+          return { id: inv.id, part: part ? partOf(inv) : void 0 };
+        }).then(async (r) => {
+          const link = await (0, payment_links_1.portalPaymentLink)(this.db, r.id, { part: r.part });
+          return { url: link.url, amountPaise: link.amountPaise };
+        });
+      }
+      receipts(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const rows = await tx.payment.findMany({ where: { customerId: me.customerId, receiptNumber: { not: null }, invoiceId: { not: null } }, orderBy: { receivedAt: "desc" }, take: 200 });
+          const invs = new Map((await tx.invoice.findMany({ where: { id: { in: rows.map((p) => p.invoiceId) } }, select: { id: true, number: true } })).map((i) => [i.id, i.number]));
+          return rows.map((p) => ({ id: p.id, receiptNumber: p.receiptNumber, amountPaise: p.amountPaise, mode: p.mode, receivedAt: p.receivedAt, isVoided: p.isVoided, invoiceId: p.invoiceId, invoiceNumber: invs.get(p.invoiceId) ?? null }));
+        });
+      }
+      /** One receipt, in the same shape as the printable receipt. */
+      receipt(org, id, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "invoices");
+          const p = await tx.payment.findFirst({ where: { id, customerId: me.customerId, receiptNumber: { not: null } } });
+          if (!p?.invoiceId)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Receipt not found" });
+          const inv = await tx.invoice.findUniqueOrThrow({ where: { id: p.invoiceId } });
+          return { receiptNumber: p.receiptNumber, amountPaise: p.amountPaise, words: (0, shared_1.amountInWords)(p.amountPaise), mode: p.mode, reference: p.reference, receivedAt: p.receivedAt, isVoided: p.isVoided, voidReason: p.voidReason, invoice: { id: inv.id, number: inv.number, totalPaise: inv.totalPaise }, customerName: inv.customerName, seller: inv.seller, stateName: shared_1.GST_STATES[inv.seller?.stateCode ?? ""] ?? "", organization: (0, context_1.ctx)().tenant?.name };
+        });
+      }
+      tickets(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "tickets");
+          const rows = await tx.ticket.findMany({ where: { customerId: me.customerId }, orderBy: { updatedAt: "desc" }, take: 200 });
+          return rows.map((t) => ({ id: t.id, number: t.number, subject: t.subject, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt }));
+        });
+      }
+      ticket(org, id, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "tickets");
+          const t = await this.ownTicket(tx, me, id);
+          const msgs = await tx.ticketMessage.findMany({ where: { ticketId: id, kind: { in: ["reply", "customer"] } }, orderBy: { createdAt: "asc" }, take: 500 });
+          return {
+            id: t.id,
+            number: t.number,
+            subject: t.subject,
+            description: t.description,
+            status: t.status,
+            createdAt: t.createdAt,
+            messages: msgs.map((m) => ({ id: m.id, fromCustomer: m.kind === "customer", body: m.body, createdAt: m.createdAt }))
+          };
+        });
+      }
+      /** Raises a ticket in the business line the customer chose (or their latest one). */
+      createTicket(org, body, ip, authz) {
+        const input = (0, errors_12.parse)(NewTicket, body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "tickets");
+          (0, integration_runtime_1.rateLimit)(`portal-ticket:${me.customerId}`, 5);
+          const leads = await tx.lead.findMany({ where: { customerId: me.customerId, deletedAt: null }, select: { id: true, workspaceId: true }, orderBy: { createdAt: "desc" } });
+          const ws = input.workspaceId ? leads.some((l) => l.workspaceId === input.workspaceId) ? input.workspaceId : null : leads[0]?.workspaceId ?? me.settings.ticketWorkspaceId;
+          if (!ws)
+            throw new exceptions_12.BadRequestException({ code: "NO_BUSINESS_LINE", message: "Choose what your question is about" });
+          const t = await (0, support_clock_1.raiseTicket)(tx, { tenantId: (0, context_1.ctx)().tenant.id, workspaceId: ws, customerId: me.customerId, leadId: leads.find((l) => l.workspaceId === ws)?.id ?? null, subject: input.subject, description: input.description, source: "portal", createdById: me.customerId });
+          const number = t.number;
+          await this.db.audit(tx, { workspaceId: ws, entity: "ticket", entityId: t.id, action: "ticket.created", newValue: { number, via: "portal", ip }, actorType: "customer", actorId: me.customerId });
+          return { id: t.id, number };
+        });
+      }
+      /** The customer's reply; a ticket waiting on them or marked resolved opens again. */
+      reply(org, id, body, authz) {
+        const input = (0, errors_12.parse)(Reply, body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "tickets");
+          (0, integration_runtime_1.rateLimit)(`portal-reply:${me.customerId}`, 10);
+          const t = await this.ownTicket(tx, me, id);
+          if (t.status === "closed")
+            throw new exceptions_12.BadRequestException({ code: "TICKET_CLOSED", message: "This ticket is closed. Please raise a new one." });
+          const m = await tx.ticketMessage.create({ data: { tenantId: (0, context_1.ctx)().tenant.id, ticketId: id, authorId: null, kind: "customer", body: input.body } });
+          if (t.status === "pending" || t.status === "resolved") {
+            await tx.ticket.update({ where: { id }, data: (0, tickets_controller_1.ticketStatusChange)(t, "open", await (0, support_clock_1.slaClock)(tx, t.workspaceId)) });
+            await tx.ticketMessage.create({ data: { tenantId: (0, context_1.ctx)().tenant.id, ticketId: id, authorId: null, kind: "event", body: `Customer replied \u2014 ticket reopened (was ${t.status})` } });
+          } else
+            await tx.ticket.update({ where: { id }, data: { updatedAt: /* @__PURE__ */ new Date() } });
+          if (t.assigneeId)
+            await (0, notify_1.notify)(tx, [t.assigneeId], { type: "ticket", title: `Customer replied on ticket #${t.number}`, body: input.body.slice(0, 140), link: `/app/tickets/${id}` });
+          return { id: m.id };
+        });
+      }
+      /** Course and software access: what, until when, and the licence key while it is active. */
+      access(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "access");
+          const rows = await tx.customerAccess.findMany({ where: { customerId: me.customerId }, include: { package: { select: { name: true, category: true } } }, orderBy: { startsAt: "desc" }, take: 200 });
+          const now = /* @__PURE__ */ new Date();
+          return rows.map((a) => {
+            const state = a.status === "revoked" ? "revoked" : a.expiresAt && a.expiresAt < now ? "expired" : a.startsAt > now ? "upcoming" : "active";
+            return {
+              id: a.id,
+              name: a.package.name,
+              category: a.package.category,
+              startsAt: a.startsAt,
+              expiresAt: a.expiresAt,
+              state,
+              daysLeft: a.expiresAt && state === "active" ? Math.ceil((a.expiresAt.getTime() - now.getTime()) / 864e5) : null,
+              licenceKey: state === "active" && a.licenceEncrypted ? (0, crypto_12.decrypt)(a.licenceEncrypted) : null
+            };
+          });
+        });
+      }
+      /** "Earn with us" (8.5): the affiliate program for this customer, off when it is closed to them. */
+      affiliate(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          const { s, p } = await this.affiliateOf(tx, me);
+          const status = !s ? "off" : p?.status ?? (s.selfJoin ? "none" : "off");
+          if (!s || status === "off")
+            return { status: "off" };
+          const offer = { commissionPct: p?.commissionPct ?? s.commissionPct, commissionFlatPaise: p?.commissionFlatPaise ?? s.commissionFlatPaise, terms: s.terms, review: s.review };
+          return p?.status === "active" ? { status, ...offer, sharing: await (0, affiliate_core_1.sharingView)(tx, (0, context_1.ctx)().tenant.slug, p), earnings: await (0, affiliate_core_1.earningsView)(tx, p.id) } : { status, ...offer };
+        });
+      }
+      joinAffiliates(org, body, authz) {
+        (0, errors_12.parse)(zod_1.z.object({ accept: zod_1.z.literal(true) }).strict(), body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          (0, integration_runtime_1.rateLimit)(`affiliate-join:${me.customerId}`, 5);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('partner:' || current_setting('app.tenant_id')))`;
+          const { s, p } = await this.affiliateOf(tx, me);
+          if (!s?.selfJoin)
+            throw new exceptions_12.NotFoundException({ code: "PROGRAM_CLOSED", message: "New affiliates cannot join just now" });
+          if (p)
+            return { status: p.status };
+          const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
+          if (c.email && await tx.partner.findFirst({ where: { email: c.email }, select: { id: true } }))
+            throw new exceptions_12.BadRequestException({ code: "ALREADY_PARTNER", message: "You are already a partner. Please sign in to the partner portal." });
+          const code = (0, shared_1.nextPartnerCode)((await tx.partner.findMany({ select: { code: true } })).map((x) => x.code));
+          const made = await tx.partner.create({ data: { tenantId: c.tenantId, code, name: c.name, kind: "affiliate", email: c.email, mobile: c.mobile, city: c.city, customerId: c.id, commissionPct: s.commissionPct, commissionFlatPaise: s.commissionFlatPaise, status: s.review ? "requested" : "active", createdById: "portal" } });
+          await this.db.audit(tx, { entity: "partner", entityId: made.id, action: "affiliate.joined", newValue: { code, name: c.name, status: made.status, termsAccepted: s.terms ?? null }, actorType: "customer", actorId: c.id });
+          await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, null, "partner.manage"), { type: "reminder", title: s.review ? `${c.name} wants to become an affiliate` : `${c.name} joined as an affiliate`, link: "/app/partners" });
+          return { status: made.status };
+        });
+      }
+      affiliatePayTo(org, body, authz) {
+        const input = (0, errors_12.parse)(partner_portal_controller_1.PayTo, body);
+        return this.signedIn(org, authz, async (tx, me) => {
+          const { p } = await this.affiliateOf(tx, me);
+          if (p?.status !== "active")
+            throw new exceptions_12.NotFoundException({ code: "NOT_AFFILIATE", message: "Join the program first" });
+          (0, integration_runtime_1.rateLimit)(`partner-payto:${p.id}`, 10);
+          await tx.partner.update({ where: { id: p.id }, data: { payToEnc: input.payTo ? (0, crypto_12.encrypt)(input.payTo) : null } });
+          await this.db.audit(tx, { entity: "partner", entityId: p.id, action: "partner.pay_to_changed", newValue: { set: !!input.payTo }, actorType: "customer", actorId: me.customerId });
+          return { ok: true };
+        });
+      }
+      async affiliateOf(tx, me) {
+        const s = await (0, affiliate_core_1.program)(tx);
+        if (!s.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.affiliates"))
+          return { s: null, p: null };
+        return { s, p: await tx.partner.findFirst({ where: { customerId: me.customerId }, orderBy: { createdAt: "asc" } }) };
+      }
+      /** Certificates given to this customer. */
+      certificates(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "access");
+          const rows = await tx.certificate.findMany({ where: { customerId: me.customerId, status: "valid" }, orderBy: { seq: "desc" }, take: 200, select: { id: true, seq: true, code: true, course: true, issuedOn: true } });
+          return rows.map((c) => ({ id: c.id, number: (0, shared_1.certificateNumber)(c.seq), course: c.course, issuedOn: c.issuedOn, code: c.code }));
+        });
+      }
+      /** Class videos of the courses this customer can watch now, with how far they got in each. */
+      videos(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "access");
+          return (0, videos_controller_1.customerLibrary)(tx, me.customerId);
+        });
+      }
+      // ── Studying a course: the rules live in courses/learn.ts, shared with staff training (8.30) ──
+      play(org, id, req, res, authz) {
+        return this.studying(org, authz, (tx, me) => (0, learn_1.playVideo)(tx, me, org.toLowerCase(), id, req, res));
+      }
+      progress(org, id, body, req, authz) {
+        const input = (0, errors_12.parse)(learn_1.Progress, body);
+        return this.studying(org, authz, (tx, me) => (0, learn_1.videoProgress)(tx, me, id, input, req));
+      }
+      courses(org, authz) {
+        return this.studying(org, authz, learn_1.myCourses);
+      }
+      lesson(org, id, lessonId, authz) {
+        return this.studying(org, authz, (tx, me) => (0, learn_1.readLesson)(tx, me, id, lessonId));
+      }
+      finishLesson(org, id, lessonId, authz) {
+        return this.studying(org, authz, (tx, me) => (0, learn_1.finishLesson)(tx, me, id, lessonId));
+      }
+      async lessonFile(org, id, lessonId, res, authz) {
+        return (0, courses_controller_1.sendLessonFile)(res, await this.studying(org, authz, (tx, me) => (0, learn_1.openLesson)(tx, me, id, lessonId)));
+      }
+      // ── Tests and assignments (8.12): the rules live in assessments/assessment-core.ts ──
+      tests(org, authz) {
+        return this.studying(org, authz, (tx, id) => tests.studentTests(tx, id));
+      }
+      startTest(org, id, authz) {
+        return this.studying(org, authz, (tx, me) => tests.startTry(tx, me, id));
+      }
+      testPaper(org, id, authz) {
+        return this.studying(org, authz, (tx, me) => tests.studentPaper(tx, me, id));
+      }
+      saveAnswer(org, id, questionId, body, authz) {
+        const input = (0, errors_12.parse)(tests.parseAnswer, body);
+        return this.studying(org, authz, (tx, me) => tests.saveAnswer(tx, me, id, questionId, input));
+      }
+      handIn(org, id, authz) {
+        return this.studying(org, authz, (tx, me) => tests.handIn(tx, me, id));
+      }
+      async addTestFile(org, id, questionId, name, req, authz) {
+        await this.studying(org, authz, (tx, me) => {
+          (0, integration_runtime_1.rateLimit)(`portal-test-file:${me}`, 30);
+          return tests.canAddFile(tx, me, id, questionId);
+        });
+        const f = await tests.takeFile(req, name);
+        return this.studying(org, authz, (tx, me) => tests.addFile(tx, me, id, questionId, f));
+      }
+      async dropTestFile(org, id, fileId, authz) {
+        await storage_1.storage.remove(await this.studying(org, authz, (tx, me) => tests.dropFile(tx, me, id, fileId))).catch(() => void 0);
+        return { ok: true };
+      }
+      async testFile(org, id, fileId, res, authz) {
+        return tests.sendFile(res, await this.studying(org, authz, (tx, me) => tests.studentFile(tx, me, id, fileId)));
+      }
+      studying(org, authz, fn) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "access");
+          return fn(tx, me.customerId);
+        });
+      }
+      /** The student's own batches: timetable and attendance (8.13). */
+      batches(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "access");
+          return (0, batch_core_1.studentBatches)(tx, me.customerId);
+        });
+      }
+      /** What the customer pays by itself: membership, next payment, and the way out (8.14). */
+      memberships(org, authz) {
+        return this.signedIn(org, authz, (tx, me) => (0, memberships_controller_1.customerMemberships)(tx, me.customerId));
+      }
+      async cancelMembership(org, id, authz) {
+        const name = await this.signedIn(org, authz, async (tx, me) => {
+          (0, integration_runtime_1.rateLimit)(`portal-membership:${me.customerId}`, 5);
+          const m2 = await tx.membership.findFirst({ where: { id, customerId: me.customerId, startedAt: { not: null } }, select: { id: true } });
+          if (!m2)
+            throw new exceptions_12.NotFoundException({ code: "MEMBER_NOT_FOUND", message: "Membership not found" });
+          return (await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { name: true } })).name;
+        });
+        const m = await (0, membership_core_1.endMembership)(this.db, id, "customer", null);
+        await this.db.tenant(async (tx) => {
+          const lead = await tx.lead.findUnique({ where: { id: m.leadId }, select: { ownerId: true } });
+          const plan = await tx.membershipPlan.findUniqueOrThrow({ where: { id: m.planId }, select: { name: true } });
+          await (0, notify_1.notify)(tx, [...new Set([lead?.ownerId, m.createdById].filter(Boolean))], { type: "reminder", title: `${name} cancelled: ${plan.name}`, body: "They cancelled it in the customer portal.", link: `/app/memberships/${id}` });
+        });
+        return { ok: true, paidUntil: m.paidUntil };
+      }
+      /** Contracts sent to this customer (signing itself happens through the emailed link). */
+      contracts(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "documents");
+          const rows = await tx.contract.findMany({ where: { customerId: me.customerId, status: { in: ["sent", "signed", "declined"] } }, include: { signers: { orderBy: { position: "asc" }, select: { name: true, status: true, signedAt: true } } }, orderBy: { sentAt: "desc" }, take: 100 });
+          return rows.map((c) => ({ id: c.id, number: c.number, title: c.title, status: c.status, sentAt: c.sentAt, completedAt: c.completedAt, signers: c.signers }));
+        });
+      }
+      contract(org, id, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "documents");
+          const c = await tx.contract.findFirst({ where: { id, customerId: me.customerId, status: { in: ["sent", "signed", "declined"] } }, include: { signers: { orderBy: { position: "asc" } } } });
+          if (!c)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Contract not found" });
+          return { id: c.id, number: c.number, title: c.title, body: c.body, bodyHash: c.bodyHash, status: c.status, sentAt: c.sentAt, completedAt: c.completedAt, signers: c.signers.map((s) => ({ name: s.name, role: s.role, status: s.status, signedAt: s.signedAt, typedName: s.typedName, signatureType: s.signatureType })) };
+        });
+      }
+      documents(org, authz) {
+        return this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "documents");
+          const rows = await tx.portalDocument.findMany({ where: { customerId: me.customerId, isArchived: false }, orderBy: { createdAt: "desc" }, take: 200 });
+          return rows.map((d) => ({ id: d.id, name: d.name, contentType: d.contentType, size: d.size, createdAt: d.createdAt }));
+        });
+      }
+      async file(org, id, res, authz) {
+        const d = await this.signedIn(org, authz, async (tx, me) => {
+          this.need(me, "documents");
+          const d2 = await tx.portalDocument.findFirst({ where: { id, customerId: me.customerId, isArchived: false } });
+          if (!d2)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Document not found" });
+          if (!d2.viewedAt)
+            await tx.portalDocument.update({ where: { id }, data: { viewedAt: /* @__PURE__ */ new Date() } });
+          return d2;
+        });
+        res.setHeader("Content-Type", d.contentType);
+        res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(d.name)}"`);
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        return new streamable_1.StreamableFile(await storage_1.storage.get(d.fileKey));
+      }
+      // ── helpers ──
+      /** Runs `fn` for the customer whose session token came with the request. */
+      /** For parts of the portal that live in their own module: runs as the signed-in customer. */
+      asCustomer(org, authz, fn) {
+        return this.signedIn(org, authz, (tx, me) => fn(tx, me.customerId));
+      }
+      signedIn(org, authz, fn) {
+        const token = authz?.startsWith("Bearer ") ? authz.slice(7).trim() : "";
+        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
+          const settings = await enabledSettings(tx);
+          const out = new exceptions_12.UnauthorizedException({ code: "PORTAL_SIGNED_OUT", message: "Please sign in again" });
+          if (!token)
+            throw out;
+          const s = await tx.portalSession.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) } });
+          if (!s || s.revokedAt || s.expiresAt < /* @__PURE__ */ new Date())
+            throw out;
+          const c = await tx.customer.findUnique({ where: { id: s.customerId }, select: { id: true, mergedIntoId: true, erasedAt: true } });
+          if (!c || c.erasedAt)
+            throw out;
+          const customerId = c.mergedIntoId ?? c.id;
+          if (Date.now() - s.lastSeenAt.getTime() > 36e5) {
+            await tx.portalSession.update({ where: { id: s.id }, data: { lastSeenAt: /* @__PURE__ */ new Date(), expiresAt: new Date(Date.now() + shared_1.PORTAL.sessionDays * 864e5), customerId } });
+          }
+          return fn(tx, { customerId, sessionId: s.id, settings, title: t.name });
+        }));
+      }
+      need(me, part) {
+        const on = { invoices: me.settings.showInvoices, tickets: me.settings.showTickets, access: me.settings.showAccess, documents: me.settings.showDocuments }[part];
+        if (!on)
+          throw new exceptions_12.NotFoundException({ code: "PORTAL_PART_OFF", message: "Not available" });
+      }
+      async ownTicket(tx, me, id) {
+        const t = await tx.ticket.findFirst({ where: { id, customerId: me.customerId } });
+        if (!t)
+          throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
+        return t;
+      }
+    };
+    exports2.PortalController = PortalController;
+    exports2.PortalRoutes = (0, router_12.controller)({ prefix: "portal/v1/:org", create: (get) => new PortalController(get(db_service_12.DbService), get(mailer_1.Mailer), get(messaging_service_1.MessagingService)) }, (r, c) => {
+      r.get("", {}, (req) => c.branding((0, router_12.param)(req, "org")));
+      r.get("logo", {}, (req, res) => c.logo((0, router_12.param)(req, "org"), res));
+      r.post("login", { status: 200 }, (req) => c.login((0, router_12.param)(req, "org"), req.body, req.ip));
+      r.post("verify", { status: 200 }, (req) => c.verify((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "user-agent")));
+      r.post("logout", { status: 200 }, (req) => c.logout((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("me", {}, (req) => c.me((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("invoices", {}, (req) => c.invoices((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("points", {}, (req) => c.points((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("invoices/:id", {}, (req) => c.invoice((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.post("invoices/:id/pay", { status: 200 }, (req) => c.pay((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
+      r.get("credit-notes/:id", {}, (req) => c.creditNote((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.get("receipts", {}, (req) => c.receipts((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("receipts/:id", {}, (req) => c.receipt((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.get("tickets", {}, (req) => c.tickets((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("tickets/:id", {}, (req) => c.ticket((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.post("tickets", {}, (req) => c.createTicket((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "authorization")));
+      r.post("tickets/:id/messages", {}, (req) => c.reply((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
+      r.get("access", {}, (req) => c.access((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("affiliate", {}, (req) => c.affiliate((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.post("affiliate/join", { status: 200 }, (req) => c.joinAffiliates((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
+      r.put("affiliate/pay-to", {}, (req) => c.affiliatePayTo((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
+      r.get("certificates", {}, (req) => c.certificates((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("videos", {}, (req) => c.videos((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.post("videos/:id/play", { status: 200 }, (req, res) => c.play((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req, res, (0, router_12.header)(req, "authorization")));
+      r.post("videos/:id/progress", { status: 200 }, (req) => c.progress((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, req, (0, router_12.header)(req, "authorization")));
+      r.get("courses", {}, (req) => c.courses((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("courses/:id/lessons/:lessonId", {}, (req) => c.lesson((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), (0, router_12.header)(req, "authorization")));
+      r.post("courses/:id/lessons/:lessonId/done", { status: 200 }, (req) => c.finishLesson((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), (0, router_12.header)(req, "authorization")));
+      r.get("courses/:id/lessons/:lessonId/file", {}, (req, res) => c.lessonFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), res, (0, router_12.header)(req, "authorization")));
+      r.get("tests", {}, (req) => c.tests((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.post("tests/:id/start", { status: 200 }, (req) => c.startTest((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.get("tries/:id", {}, (req) => c.testPaper((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.put("tries/:id/answers/:questionId", {}, (req) => c.saveAnswer((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "questionId"), req.body, (0, router_12.header)(req, "authorization")));
+      r.post("tries/:id/hand-in", { status: 200 }, (req) => c.handIn((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.post("tries/:id/answers/:questionId/files", {}, (req) => c.addTestFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "questionId"), (0, router_12.query)(req, "name"), req, (0, router_12.header)(req, "authorization")));
+      r.delete("tries/:id/files/:fileId", {}, (req) => c.dropTestFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId"), (0, router_12.header)(req, "authorization")));
+      r.get("tries/:id/files/:fileId", {}, (req, res) => c.testFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId"), res, (0, router_12.header)(req, "authorization")));
+      r.get("batches", {}, (req) => c.batches((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("memberships", {}, (req) => c.memberships((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.post("memberships/:id/cancel", { status: 200 }, (req) => c.cancelMembership((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.get("contracts", {}, (req) => c.contracts((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("contracts/:id", {}, (req) => c.contract((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
+      r.get("documents", {}, (req) => c.documents((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
+      r.get("documents/:id/file", {}, (req, res) => c.file((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), res, (0, router_12.header)(req, "authorization")));
+    });
+  }
+});
+
+// apps/api/dist/modules/community/portal-community.controller.js
+var require_portal_community_controller = __commonJS({
+  "apps/api/dist/modules/community/portal-community.controller.js"(exports2) {
+    "use strict";
+    var __createBinding = exports2 && exports2.__createBinding || (Object.create ? (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m, k);
+      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m[k];
+    }));
+    var __setModuleDefault = exports2 && exports2.__setModuleDefault || (Object.create ? (function(o, v) {
+      Object.defineProperty(o, "default", { enumerable: true, value: v });
+    }) : function(o, v) {
+      o["default"] = v;
+    });
+    var __importStar = exports2 && exports2.__importStar || /* @__PURE__ */ (function() {
+      var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function(o2) {
+          var ar = [];
+          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
+          return ar;
+        };
+        return ownKeys(o);
+      };
+      return function(mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) {
+          for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        }
+        __setModuleDefault(result, mod);
+        return result;
+      };
+    })();
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PortalCommunityRoutes = void 0;
+    var mailer_1 = require_mailer2();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var storage_1 = require_storage();
+    var router_12 = require_router2();
+    var messaging_service_1 = require_messaging_service();
+    var portal_controller_1 = require_portal_controller();
+    var core = __importStar(require_community_core());
+    var PortalCommunity = class {
+      portal;
+      constructor(portal) {
+        this.portal = portal;
+      }
+      go(req, fn) {
+        return this.portal.asCustomer((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization"), fn);
+      }
+      in(req, fn) {
+        return this.go(req, async (tx, me) => fn(tx, await core.enter(tx, me, (0, router_12.param)(req, "id"))));
+      }
+      list(req) {
+        return this.go(req, core.myCommunities);
+      }
+      one(req) {
+        return this.in(req, async (tx, { community: c, member: m }) => ({ id: c.id, name: c.name, about: c.about, membersPost: c.membersPost, team: (await tx.workspace.findUnique({ where: { id: c.workspaceId }, select: { name: true } }))?.name ?? "", me: core.meIn(m), challenges: await core.challenges(tx, c.id, m) }));
+      }
+      change(req) {
+        const i = (0, errors_12.parse)(core.MeBody, req.body);
+        return this.in(req, async (tx, { member }) => core.meIn(await tx.communityMember.update({ where: { id: member.id }, data: i })));
+      }
+      feed(req) {
+        return this.in(req, (tx, { community, member }) => core.feed(tx, { member }, community.id, { before: (0, router_12.query)(req, "before"), challengeId: (0, router_12.query)(req, "challenge") }));
+      }
+      write(req) {
+        const i = (0, errors_12.parse)(core.PostBody, req.body);
+        return this.in(req, (tx, { community, member }) => core.addPost(tx, { member }, community, i));
+      }
+      async remove(req) {
+        for (const k of await this.in(req, (tx, { member }) => core.removePost(tx, { member }, (0, router_12.param)(req, "postId"))))
+          await storage_1.storage.remove(k).catch(() => void 0);
+        return { ok: true };
+      }
+      async addPhoto(req) {
+        await this.in(req, async (_tx, { member }) => (0, rate_limit_1.rateLimit)(`community-photo:${member.id}`, 10));
+        const data = await core.takePhoto(req);
+        return this.in(req, (tx, { member }) => core.addPhoto(tx, { member }, data));
+      }
+      async photo(req, res) {
+        return core.sendPhoto(res, await this.in(req, (tx, { member }) => core.photoOf(tx, { member }, (0, router_12.param)(req, "photoId"))));
+      }
+      like(req, on) {
+        return this.in(req, (tx, { member }) => core.like(tx, member, (0, router_12.param)(req, "postId"), on));
+      }
+      comments(req) {
+        return this.in(req, (tx, { member }) => core.comments(tx, { member }, (0, router_12.param)(req, "postId")));
+      }
+      comment(req) {
+        const { text } = (0, errors_12.parse)(core.CommentBody, req.body);
+        return this.in(req, (tx, { member }) => core.addComment(tx, { member }, (0, router_12.param)(req, "postId"), text));
+      }
+      removeComment(req) {
+        return this.in(req, async (tx, { member }) => {
+          await core.removeComment(tx, { member }, (0, router_12.param)(req, "commentId"));
+          return { ok: true };
+        });
+      }
+      report(req) {
+        const i = (0, errors_12.parse)(core.ReportBody, req.body);
+        return this.in(req, (tx, { community, member }) => core.report(tx, member, community, (0, router_12.param)(req, "postId"), i));
+      }
+      board(req) {
+        return this.in(req, (tx, { community, member }) => core.board(tx, community.id, (0, router_12.query)(req, "period"), member));
+      }
+    };
+    var OK = { status: 200 };
+    exports2.PortalCommunityRoutes = (0, router_12.controller)({ prefix: "portal/v1/:org/community", create: (get) => new PortalCommunity(new portal_controller_1.PortalController(get(db_service_12.DbService), get(mailer_1.Mailer), get(messaging_service_1.MessagingService))) }, (r, c) => {
+      r.get("", {}, (req) => c.list(req));
+      r.get(":id", {}, (req) => c.one(req));
+      r.patch(":id/me", {}, (req) => c.change(req));
+      r.get(":id/board", {}, (req) => c.board(req));
+      r.get(":id/posts", {}, (req) => c.feed(req));
+      r.post(":id/posts", {}, (req) => c.write(req));
+      r.delete(":id/posts/:postId", {}, (req) => c.remove(req));
+      r.post(":id/photos", {}, (req) => c.addPhoto(req));
+      r.get(":id/photos/:photoId", {}, (req, res) => c.photo(req, res));
+      r.post(":id/posts/:postId/like", OK, (req) => c.like(req, true));
+      r.delete(":id/posts/:postId/like", {}, (req) => c.like(req, false));
+      r.get(":id/posts/:postId/comments", {}, (req) => c.comments(req));
+      r.post(":id/posts/:postId/comments", {}, (req) => c.comment(req));
+      r.delete(":id/comments/:commentId", {}, (req) => c.removeComment(req));
+      r.post(":id/posts/:postId/report", OK, (req) => c.report(req));
+    });
   }
 });
 
@@ -192798,570 +195256,6 @@ ${(0, exports2.partnerLink)(r.id)}`).catch(() => void 0);
   }
 });
 
-// apps/api/dist/common/support-clock.js
-var require_support_clock = __commonJS({
-  "apps/api/dist/common/support-clock.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.CALENDAR_CLOCK = void 0;
-    exports2.slaClock = slaClock;
-    exports2.raiseTicket = raiseTicket;
-    var shared_1 = require_dist();
-    var MIN = 6e4;
-    exports2.CALENDAR_CLOCK = {
-      business: false,
-      add: (start, minutes) => new Date(start.getTime() + minutes * MIN),
-      between: (from, to) => Math.max(0, (to.getTime() - from.getTime()) / MIN)
-      // exact, as before 6.6
-    };
-    async function slaClock(tx, workspaceId) {
-      const s = await tx.supportSetting.findUnique({ where: { workspaceId } });
-      if (!s?.businessHoursOnly)
-        return exports2.CALENDAR_CLOCK;
-      let hours;
-      try {
-        hours = (0, shared_1.cleanWeekHours)(s.hours);
-      } catch {
-        hours = shared_1.DEFAULT_WEEK_HOURS;
-      }
-      const holidays = new Set(s.skipHolidays ? (await tx.holiday.findMany({ where: { isArchived: false }, select: { day: true } })).map((h) => h.day) : []);
-      return { business: true, add: (start, minutes) => (0, shared_1.addBusinessMinutes)(start, minutes, hours, holidays), between: (from, to) => (0, shared_1.businessMinutesBetween)(from, to, hours, holidays) };
-    }
-    var DEFAULT_TARGETS = {
-      urgent: { firstResponseMin: 30, resolutionMin: 240 },
-      high: { firstResponseMin: 60, resolutionMin: 480 },
-      normal: { firstResponseMin: 240, resolutionMin: 1440 },
-      low: { firstResponseMin: 480, resolutionMin: 4320 }
-    };
-    async function raiseTicket(tx, t) {
-      const priority = t.priority ?? "normal";
-      const target = await tx.ticketSla.findUnique({ where: { workspaceId_priority: { workspaceId: t.workspaceId, priority } } }) ?? DEFAULT_TARGETS[priority];
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ticket-number:' || current_setting('app.tenant_id')))`;
-      const number = ((await tx.ticket.aggregate({ _max: { number: true } }))._max.number ?? 0) + 1;
-      const now = /* @__PURE__ */ new Date();
-      const clock = await slaClock(tx, t.workspaceId);
-      return tx.ticket.create({
-        data: {
-          tenantId: t.tenantId,
-          workspaceId: t.workspaceId,
-          number,
-          customerId: t.customerId,
-          leadId: t.leadId,
-          subject: t.subject,
-          description: t.description,
-          priority,
-          source: t.source,
-          createdById: t.createdById,
-          firstResponseDueAt: clock.add(now, target.firstResponseMin),
-          resolutionDueAt: clock.add(now, target.resolutionMin)
-        }
-      });
-    }
-  }
-});
-
-// apps/api/dist/modules/support/tickets.controller.js
-var require_tickets_controller = __commonJS({
-  "apps/api/dist/modules/support/tickets.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.TicketsRoutes = exports2.TicketsController = exports2.DEFAULT_SLA = void 0;
-    exports2.ticketStatusChange = ticketStatusChange;
-    exports2.slaState = slaState;
-    exports2.notifyTicketBreaches = notifyTicketBreaches;
-    var exceptions_12 = require_exceptions();
-    var logger_12 = require_logger();
-    var zod_1 = require_zod();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var scope_1 = require_scope();
-    var field_access_1 = require_field_access();
-    var notify_1 = require_notify();
-    var reviews_1 = require_reviews();
-    var surveys_1 = require_surveys2();
-    var mailer_1 = require_mailer2();
-    var support_clock_1 = require_support_clock();
-    var lead_intake_1 = require_lead_intake();
-    var providers_1 = require_providers();
-    var shared_1 = require_dist();
-    var router_12 = require_router2();
-    var support_calls_controller_1 = require_support_calls_controller();
-    var PRIORITIES = ["low", "normal", "high", "urgent"];
-    exports2.DEFAULT_SLA = {
-      urgent: { firstResponseMin: 30, resolutionMin: 240 },
-      high: { firstResponseMin: 60, resolutionMin: 480 },
-      normal: { firstResponseMin: 240, resolutionMin: 1440 },
-      low: { firstResponseMin: 480, resolutionMin: 4320 }
-    };
-    var STATUS_LABEL = { open: "Open", pending: "Waiting on customer", resolved: "Resolved", closed: "Closed" };
-    var Create = zod_1.z.object({
-      customerId: zod_1.z.string().uuid(),
-      callId: zod_1.z.string().uuid().optional(),
-      leadId: zod_1.z.string().uuid().nullable().optional(),
-      subject: zod_1.z.string().trim().min(3).max(160),
-      description: zod_1.z.string().trim().max(5e3).optional(),
-      priority: zod_1.z.enum(PRIORITIES).default("normal"),
-      category: zod_1.z.string().trim().max(60).optional(),
-      source: zod_1.z.enum(["manual", "call", "email", "whatsapp", "walk_in"]).default("manual"),
-      assigneeId: zod_1.z.string().uuid().nullable().optional()
-    });
-    var Update = zod_1.z.object({ subject: zod_1.z.string().trim().min(3).max(160).optional(), status: zod_1.z.enum(["open", "pending", "resolved", "closed"]).optional(), priority: zod_1.z.enum(PRIORITIES).optional(), category: zod_1.z.string().trim().max(60).nullable().optional(), assigneeId: zod_1.z.string().uuid().nullable().optional() });
-    var Message = zod_1.z.object({ kind: zod_1.z.enum(["reply", "note"]), body: zod_1.z.string().trim().min(1).max(5e3), email: zod_1.z.boolean().default(true) });
-    var ListQuery = zod_1.z.object({ view: zod_1.z.enum(["open", "mine", "unassigned", "overdue", "all"]).default("open"), status: zod_1.z.enum(["open", "pending", "resolved", "closed"]).optional(), priority: zod_1.z.enum(PRIORITIES).optional(), q: zod_1.z.string().trim().max(100).optional(), customerId: zod_1.z.string().uuid().optional() });
-    var Settings = zod_1.z.object({
-      businessHoursOnly: zod_1.z.boolean().optional(),
-      hours: zod_1.z.record(zod_1.z.string(), zod_1.z.array(zod_1.z.tuple([zod_1.z.number().int(), zod_1.z.number().int()])).max(3)).optional(),
-      skipHolidays: zod_1.z.boolean().optional(),
-      helpCentre: zod_1.z.boolean().optional(),
-      helpTitle: zod_1.z.string().trim().max(80).nullable().optional(),
-      helpIntro: zod_1.z.string().trim().max(500).nullable().optional(),
-      ticketForm: zod_1.z.boolean().optional()
-    });
-    var Handoff = zod_1.z.object({ workspaceId: zod_1.z.string().uuid(), remark: zod_1.z.string().trim().max(2e3).optional() });
-    var Sla = zod_1.z.object({ policies: zod_1.z.array(zod_1.z.object({ priority: zod_1.z.enum(PRIORITIES), firstResponseMin: zod_1.z.number().int().min(1).max(1e5), resolutionMin: zod_1.z.number().int().min(1).max(2e5) })).min(1).max(4) });
-    function ticketStatusChange(t, to, clock = support_clock_1.CALENDAR_CLOCK) {
-      const now = /* @__PURE__ */ new Date();
-      const data = { status: to };
-      if (to === "pending")
-        data.pausedAt = now;
-      if (t.status === "pending" && t.pausedAt) {
-        const waited = clock.between(t.pausedAt, now);
-        data.pausedAt = null;
-        data.resolutionDueAt = clock.add(t.resolutionDueAt, waited);
-        if (!t.firstRespondedAt)
-          data.firstResponseDueAt = clock.add(t.firstResponseDueAt, waited);
-      }
-      if (to === "resolved")
-        data.resolvedAt = t.resolvedAt ?? now;
-      if (to === "closed") {
-        data.closedAt = now;
-        data.resolvedAt = t.resolvedAt ?? now;
-      }
-      if (to === "open" || to === "pending") {
-        data.resolvedAt = null;
-        data.closedAt = null;
-      }
-      return data;
-    }
-    function slaState(t, now = /* @__PURE__ */ new Date()) {
-      const first = t.firstRespondedAt ? t.firstRespondedAt <= t.firstResponseDueAt ? "met" : "missed" : t.status === "pending" ? "paused" : now > t.firstResponseDueAt ? "breached" : "running";
-      let resolution;
-      if (t.resolvedAt)
-        resolution = t.resolvedAt <= t.resolutionDueAt ? "met" : "missed";
-      else if (t.status === "pending")
-        resolution = "paused";
-      else if (now > t.resolutionDueAt)
-        resolution = "breached";
-      else
-        resolution = t.resolutionDueAt.getTime() - now.getTime() < (t.resolutionDueAt.getTime() - t.createdAt.getTime()) * 0.25 ? "at_risk" : "running";
-      return { first, resolution, overdue: first === "breached" || resolution === "breached" };
-    }
-    async function notifyTicketBreaches(db) {
-      return db.tenant(async (tx) => {
-        const now = /* @__PURE__ */ new Date();
-        const late = await tx.ticket.findMany({ where: { status: "open", breachNotifiedAt: null, OR: [{ resolutionDueAt: { lt: now } }, { firstRespondedAt: null, firstResponseDueAt: { lt: now } }] }, take: 200 });
-        for (const t of late) {
-          const managers = await tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: t.workspaceId }, { workspaceId: null }], role: { permissions: { some: { isDeny: false, permission: { key: "support.ticket.assign" } } } } } } }, select: { id: true } });
-          await (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([t.assigneeId ?? t.createdById, ...managers.map((m) => m.id)])], { type: "sla", title: `Ticket #${t.number} is past its target`, body: t.subject, link: `/app/tickets/${t.id}` });
-          await tx.ticket.update({ where: { id: t.id }, data: { breachNotifiedAt: now } });
-        }
-        return late.length;
-      });
-    }
-    var TicketsController = class {
-      db;
-      mailer;
-      log = new logger_12.Logger("Tickets");
-      constructor(db, mailer) {
-        this.db = db;
-        this.mailer = mailer;
-      }
-      options() {
-        const ws = (0, context_1.auth)().workspaceId;
-        return this.db.tenant(async (tx) => {
-          const [users, cats] = await Promise.all([
-            ws ? this.agents(tx, ws) : Promise.resolve([]),
-            tx.ticket.findMany({ where: { category: { not: null }, ...ws ? { workspaceId: ws } : {} }, distinct: ["category"], select: { category: true }, take: 100 })
-          ]);
-          return { canManage: !!ws && this.canManage(ws), canAssign: !!(0, context_1.auth)().permissions["support.ticket.assign"], canWork: !!(0, context_1.auth)().permissions["support.ticket.work"], me: (0, context_1.auth)().userId, users: users.map((u) => ({ value: u.id, label: u.name })), categories: cats.map((c) => c.category) };
-        });
-      }
-      sla() {
-        const ws = this.ws();
-        return this.db.tenant(async (tx) => {
-          const rows = await tx.ticketSla.findMany({ where: { workspaceId: ws } });
-          return PRIORITIES.map((priority) => {
-            const r = rows.find((x) => x.priority === priority);
-            return { priority, firstResponseMin: r?.firstResponseMin ?? exports2.DEFAULT_SLA[priority].firstResponseMin, resolutionMin: r?.resolutionMin ?? exports2.DEFAULT_SLA[priority].resolutionMin };
-          });
-        });
-      }
-      /** New targets apply to tickets raised from now on. */
-      saveSla(body) {
-        const input = (0, errors_12.parse)(Sla, body);
-        const ws = this.ws();
-        this.assertManage(ws);
-        if (input.policies.some((p) => p.resolutionMin < p.firstResponseMin))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_SLA", message: "The resolution target cannot be shorter than the first response target" });
-        return this.db.tenant(async (tx) => {
-          for (const p of input.policies)
-            await tx.ticketSla.upsert({ where: { workspaceId_priority: { workspaceId: ws, priority: p.priority } }, create: { tenantId: (0, context_1.tenantId)(), workspaceId: ws, ...p }, update: { firstResponseMin: p.firstResponseMin, resolutionMin: p.resolutionMin } });
-          await this.db.audit(tx, { workspaceId: ws, entity: "ticket_sla", entityId: ws, action: "ticket.sla_updated", newValue: input.policies });
-          return { ok: true };
-        });
-      }
-      /** 6.6: business hours for the SLA clock and the public help centre of this business line. */
-      settings() {
-        const ws = this.ws();
-        return this.db.tenant(async (tx) => {
-          const s = await tx.supportSetting.findUnique({ where: { workspaceId: ws } });
-          const hours = s?.hours ?? shared_1.DEFAULT_WEEK_HOURS;
-          const holidays = await tx.holiday.count({ where: { isArchived: false, day: { gte: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) } } });
-          return {
-            businessHoursOnly: s?.businessHoursOnly ?? false,
-            hours,
-            hoursText: (0, shared_1.hoursSummary)(hours),
-            skipHolidays: s?.skipHolidays ?? true,
-            upcomingHolidays: holidays,
-            helpCentre: s?.helpCentre ?? false,
-            helpTitle: s?.helpTitle ?? null,
-            helpIntro: s?.helpIntro ?? null,
-            ticketForm: s?.ticketForm ?? true,
-            helpUrl: `${(0, providers_1.webBase)()}/help/${(0, context_1.ctx)().tenant.slug}`,
-            canManage: this.canManage(ws)
-          };
-        });
-      }
-      saveSettings(body) {
-        const input = (0, errors_12.parse)(Settings, body);
-        const ws = this.ws();
-        this.assertManage(ws);
-        let hours;
-        if (input.hours !== void 0) {
-          try {
-            hours = (0, shared_1.cleanWeekHours)(input.hours);
-          } catch (e) {
-            throw new exceptions_12.BadRequestException({ code: "INVALID_HOURS", message: e.message });
-          }
-        }
-        return this.db.tenant(async (tx) => {
-          const data = { ...input, ...hours ? { hours } : {}, helpTitle: input.helpTitle === void 0 ? void 0 : input.helpTitle || null, helpIntro: input.helpIntro === void 0 ? void 0 : input.helpIntro || null };
-          await tx.supportSetting.upsert({ where: { workspaceId: ws }, create: { tenantId: (0, context_1.tenantId)(), workspaceId: ws, ...data }, update: data });
-          await this.db.audit(tx, { workspaceId: ws, entity: "support_settings", entityId: ws, action: "support.settings_updated", newValue: data });
-          return { ok: true };
-        });
-      }
-      /** Business lines a ticket can be handed to as a sales lead (any active one of the organization). */
-      handoffLines() {
-        return this.db.tenant(async (tx) => await tx.workspace.findMany({ where: { isArchived: false }, select: { id: true, name: true }, orderBy: { name: "asc" } }));
-      }
-      summary() {
-        return this.db.tenant(async (tx) => {
-          const now = /* @__PURE__ */ new Date();
-          const scope = await this.scope(tx, "support.ticket.view");
-          const active = await tx.ticket.findMany({ where: { AND: [scope, { status: { in: ["open", "pending"] } }] }, take: 5e3 });
-          const recent = await tx.ticket.findMany({ where: { AND: [scope, { resolvedAt: { gte: new Date(now.getTime() - 30 * 864e5) } }] }, select: { resolvedAt: true, resolutionDueAt: true }, take: 5e3 });
-          const met = recent.filter((t) => t.resolvedAt <= t.resolutionDueAt).length;
-          return {
-            open: active.filter((t) => t.status === "open").length,
-            waiting: active.filter((t) => t.status === "pending").length,
-            unassigned: active.filter((t) => !t.assigneeId).length,
-            overdue: active.filter((t) => slaState(t, now).overdue).length,
-            resolved30d: recent.length,
-            slaMetPct: recent.length ? Math.round(met / recent.length * 100) : null
-          };
-        });
-      }
-      list(query) {
-        const q = (0, errors_12.parse)(ListQuery, query);
-        return this.db.tenant(async (tx) => {
-          const now = /* @__PURE__ */ new Date();
-          const a = (0, context_1.auth)();
-          const and = [await this.scope(tx, "support.ticket.view")];
-          if (q.customerId) {
-            and.push({ customerId: { in: await this.mergedIds(tx, q.customerId) } });
-          } else if (q.status)
-            and.push({ status: q.status });
-          else if (q.view !== "all")
-            and.push({ status: { in: q.view === "overdue" ? ["open"] : ["open", "pending"] } });
-          if (q.view === "mine")
-            and.push({ assigneeId: a.userId });
-          if (q.view === "unassigned")
-            and.push({ assigneeId: null });
-          if (q.view === "overdue")
-            and.push({ OR: [{ resolutionDueAt: { lt: now } }, { firstRespondedAt: null, firstResponseDueAt: { lt: now } }] });
-          if (q.priority)
-            and.push({ priority: q.priority });
-          if (q.q) {
-            const n = /^#?\d+$/.test(q.q) ? Number(q.q.replace("#", "")) : null;
-            and.push({ OR: [{ subject: { contains: q.q, mode: "insensitive" } }, { customer: { name: { contains: q.q, mode: "insensitive" } } }, ...n !== null && n < 2e9 ? [{ number: n }] : []] });
-          }
-          const rows = await tx.ticket.findMany({ where: { AND: and }, include: { customer: { select: { id: true, name: true } } }, orderBy: [{ createdAt: "desc" }], take: 200 });
-          const names = await this.names(tx, rows.map((r) => r.assigneeId));
-          return rows.map((t) => ({ id: t.id, number: t.number, subject: t.subject, status: t.status, priority: t.priority, category: t.category, customerId: t.customer.id, customerName: t.customer.name, assigneeId: t.assigneeId, assignee: t.assigneeId ? names.get(t.assigneeId) ?? "" : null, sla: slaState(t, now), resolutionDueAt: t.resolutionDueAt, createdAt: t.createdAt }));
-        });
-      }
-      create(body) {
-        const input = (0, errors_12.parse)(Create, body);
-        return this.db.tenant(async (tx) => {
-          const call = input.callId ? await (0, support_calls_controller_1.supportCall)(tx, input.callId) : null;
-          const ws = call?.workspaceId ?? this.ws();
-          const customer = call ? call.customerId === input.customerId ? { id: call.customerId } : null : await tx.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null, ...await (0, scope_1.customerScope)(tx, "crm.customer.view") }, select: { id: true } });
-          if (!customer)
-            throw new exceptions_12.NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
-          if (input.leadId) {
-            const lead = await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.lead.view"), { id: input.leadId, customerId: input.customerId }] }, select: { id: true } });
-            if (!lead)
-              throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found for this customer" });
-          }
-          if (input.assigneeId && input.assigneeId !== (0, context_1.auth)().userId)
-            this.assertAssign();
-          if (input.assigneeId)
-            await this.assertAgent(tx, ws, input.assigneeId);
-          const target = await this.target(tx, ws, input.priority);
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ticket-number:' || current_setting('app.tenant_id')))`;
-          const number = ((await tx.ticket.aggregate({ _max: { number: true } }))._max.number ?? 0) + 1;
-          const now = /* @__PURE__ */ new Date();
-          const clock = await (0, support_clock_1.slaClock)(tx, ws);
-          const t = await tx.ticket.create({
-            data: {
-              tenantId: (0, context_1.tenantId)(),
-              workspaceId: ws,
-              number,
-              customerId: input.customerId,
-              leadId: input.leadId ?? null,
-              subject: input.subject,
-              description: input.description ?? null,
-              priority: input.priority,
-              category: input.category || null,
-              source: call ? "call" : input.source,
-              assigneeId: input.assigneeId ?? null,
-              createdById: (0, context_1.auth)().userId,
-              firstResponseDueAt: clock.add(now, target.firstResponseMin),
-              resolutionDueAt: clock.add(now, target.resolutionMin)
-            }
-          });
-          if (call)
-            await (0, support_calls_controller_1.putOnTicket)(tx, call, t);
-          await this.db.audit(tx, { workspaceId: ws, entity: "ticket", entityId: t.id, action: "ticket.created", newValue: { number, priority: t.priority, customerId: t.customerId, ...call ? { callId: call.id } : {} } });
-          if (t.assigneeId && t.assigneeId !== (0, context_1.auth)().userId)
-            await (0, notify_1.notify)(tx, [t.assigneeId], { type: "assignment", title: `Ticket #${number} assigned to you`, body: t.subject, link: `/app/tickets/${t.id}` });
-          return { id: t.id, number };
-        });
-      }
-      detail(id) {
-        return this.db.tenant(async (tx) => {
-          const t = await this.ticket(tx, id, "support.ticket.view");
-          const [fa, messages, customer] = await Promise.all([(0, field_access_1.fieldAccess)(tx), tx.ticketMessage.findMany({ where: { ticketId: id }, orderBy: { createdAt: "asc" }, take: 500 }), tx.customer.findUniqueOrThrow({ where: { id: t.customerId } })]);
-          const names = await this.names(tx, [t.assigneeId, t.createdById, ...messages.map((m) => m.authorId)]);
-          const canWork = !!await tx.ticket.findFirst({ where: { AND: [await this.scope(tx, "support.ticket.work"), { id }] }, select: { id: true } });
-          return {
-            ...await (0, support_calls_controller_1.ticketCalls)(tx, t, fa),
-            id: t.id,
-            number: t.number,
-            subject: t.subject,
-            description: t.description,
-            status: t.status,
-            priority: t.priority,
-            category: t.category,
-            source: t.source,
-            workspaceId: t.workspaceId,
-            leadId: t.leadId,
-            assigneeId: t.assigneeId,
-            assignee: t.assigneeId ? names.get(t.assigneeId) ?? "" : null,
-            createdBy: t.source === "portal" ? `${customer.name} (portal)` : names.get(t.createdById) ?? "",
-            handoffLeadId: t.handoffLeadId,
-            createdAt: t.createdAt,
-            firstResponseDueAt: t.firstResponseDueAt,
-            resolutionDueAt: t.resolutionDueAt,
-            firstRespondedAt: t.firstRespondedAt,
-            resolvedAt: t.resolvedAt,
-            sla: slaState(t),
-            canWork,
-            customer: { id: customer.id, code: customer.code, name: customer.name, mobile: (0, field_access_1.contact)(fa, "mobile", customer.mobile), email: (0, field_access_1.contact)(fa, "email", customer.email), hasEmail: !!customer.email },
-            messages: messages.map((m) => ({ id: m.id, kind: m.kind, body: m.body, emailStatus: m.emailStatus, createdAt: m.createdAt, author: m.kind === "customer" ? customer.name : m.authorId ? names.get(m.authorId) ?? "" : "System" }))
-          };
-        });
-      }
-      update(id, body) {
-        const input = (0, errors_12.parse)(Update, body);
-        return this.db.tenant(async (tx) => {
-          const t = await this.ticket(tx, id, "support.ticket.work");
-          const me = (0, context_1.auth)().userId;
-          const data = {};
-          const events = [];
-          if (input.subject && input.subject !== t.subject)
-            data.subject = input.subject;
-          if (input.category !== void 0 && (input.category || null) !== t.category) {
-            data.category = input.category || null;
-          }
-          if (input.assigneeId !== void 0 && input.assigneeId !== t.assigneeId) {
-            const takingUnassigned = input.assigneeId === me && !t.assigneeId;
-            if (!takingUnassigned)
-              this.assertAssign();
-            if (input.assigneeId)
-              await this.assertAgent(tx, t.workspaceId, input.assigneeId);
-            data.assigneeId = input.assigneeId;
-            const name = input.assigneeId ? (await this.names(tx, [input.assigneeId])).get(input.assigneeId) : null;
-            events.push(name ? `Assigned to ${name}` : "Unassigned");
-            if (input.assigneeId && input.assigneeId !== me)
-              await (0, notify_1.notify)(tx, [input.assigneeId], { type: "assignment", title: `Ticket #${t.number} assigned to you`, body: t.subject, link: `/app/tickets/${t.id}` });
-          }
-          if (input.priority && input.priority !== t.priority) {
-            const target = await this.target(tx, t.workspaceId, input.priority);
-            const clock = await (0, support_clock_1.slaClock)(tx, t.workspaceId);
-            const shift = Math.max(0, clock.between(t.createdAt, t.resolutionDueAt) - (await this.target(tx, t.workspaceId, t.priority)).resolutionMin);
-            data.priority = input.priority;
-            data.resolutionDueAt = clock.add(t.createdAt, target.resolutionMin + shift);
-            if (!t.firstRespondedAt)
-              data.firstResponseDueAt = clock.add(t.createdAt, target.firstResponseMin + shift);
-            data.breachNotifiedAt = null;
-            events.push(`Priority set to ${input.priority}`);
-          }
-          if (input.status && input.status !== t.status)
-            Object.assign(data, ticketStatusChange(t, input.status, await (0, support_clock_1.slaClock)(tx, t.workspaceId)));
-          if (input.status && input.status !== t.status)
-            events.push(`Status set to ${STATUS_LABEL[input.status]}`);
-          if (!Object.keys(data).length)
-            return { ok: true };
-          await tx.ticket.update({ where: { id }, data });
-          const done = (s) => s === "resolved" || s === "closed";
-          if (input.status && done(input.status) && !done(t.status)) {
-            await (0, surveys_1.queueSurveys)(tx, "ticket", { workspaceId: t.workspaceId, customerId: t.customerId, leadId: t.leadId, ticketId: id });
-            await (0, reviews_1.queueReviews)(tx, "ticket", { workspaceId: t.workspaceId, customerId: t.customerId });
-          }
-          for (const e of events)
-            await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: id, authorId: me, kind: "event", body: e } });
-          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: id, action: "ticket.updated", oldValue: { status: t.status, priority: t.priority, assigneeId: t.assigneeId }, newValue: input });
-          return { ok: true };
-        });
-      }
-      /** A reply to the customer (emailed when asked) or an internal note. A reply meets the first response target. */
-      async addMessage(id, body) {
-        const input = (0, errors_12.parse)(Message, body);
-        const org = (0, context_1.ctx)().tenant.name;
-        const r = await this.db.tenant(async (tx) => {
-          const t = await this.ticket(tx, id, "support.ticket.work");
-          if (t.status === "closed")
-            throw new exceptions_12.BadRequestException({ code: "TICKET_CLOSED", message: "This ticket is closed. Reopen it to add to it." });
-          const customer = await tx.customer.findUniqueOrThrow({ where: { id: t.customerId }, select: { email: true } });
-          const sendTo = input.kind === "reply" && input.email ? customer.email : null;
-          const m = await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: id, authorId: (0, context_1.auth)().userId, kind: input.kind, body: input.body, emailStatus: sendTo ? "sending" : "none" } });
-          if (input.kind === "reply" && !t.firstRespondedAt)
-            await tx.ticket.update({ where: { id }, data: { firstRespondedAt: /* @__PURE__ */ new Date() } });
-          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: id, action: input.kind === "reply" ? "ticket.replied" : "ticket.noted", newValue: { messageId: m.id, emailed: !!sendTo } });
-          return { messageId: m.id, sendTo, number: t.number, subject: t.subject };
-        });
-        if (!r.sendTo)
-          return { id: r.messageId, emailStatus: "none" };
-        let emailStatus = "sent";
-        try {
-          await this.mailer.send(r.sendTo, `[Ticket #${r.number}] ${r.subject}`, `${input.body}
-
-${org} support`);
-        } catch (e) {
-          emailStatus = "failed";
-          this.log.warn(`Ticket reply email failed: ${e instanceof Error ? e.message : e}`);
-        }
-        await this.db.tenant((tx) => tx.ticketMessage.update({ where: { id: r.messageId }, data: { emailStatus } }));
-        return { id: r.messageId, emailStatus };
-      }
-      /**
-       * 6.6: the customer on this ticket wants to buy something. Makes (or adds to) a lead in a sales business line through
-       * the usual lead intake (its assignment rules pick the owner), and notes it on the ticket and the lead.
-       */
-      handoff(id, body) {
-        const input = (0, errors_12.parse)(Handoff, body);
-        return this.db.tenant(async (tx) => {
-          const t = await this.ticket(tx, id, "support.ticket.work");
-          const ws = await tx.workspace.findFirst({ where: { id: input.workspaceId, isArchived: false }, select: { id: true, name: true } });
-          if (!ws)
-            throw new exceptions_12.BadRequestException({ code: "INVALID_WORKSPACE", message: "Choose an active business line" });
-          const c = await tx.customer.findUniqueOrThrow({ where: { id: t.customerId } });
-          const me = (0, context_1.auth)();
-          const remark = `From support ticket #${t.number} (${t.subject}), passed on by ${me.name}${input.remark ? `: ${input.remark}` : ""}`;
-          const out = await (0, lead_intake_1.intakeLead)(tx, (0, context_1.tenantId)(), ws.id, { name: c.name, mobile: c.mobile, email: c.email, city: c.city, source: "support_handoff", remark }, "add_remark", `support ticket #${t.number}`);
-          if (out.outcome === "rejected" || !out.leadId)
-            throw new exceptions_12.BadRequestException({ code: "HANDOFF_FAILED", message: out.errors.join(". ") || "The lead could not be made" });
-          await tx.ticket.update({ where: { id }, data: { handoffLeadId: out.leadId } });
-          await tx.ticketMessage.create({ data: { tenantId: (0, context_1.tenantId)(), ticketId: id, authorId: me.userId, kind: "event", body: `Passed to sales (${ws.name})${input.remark ? `: ${input.remark}` : ""}` } });
-          await this.db.audit(tx, { workspaceId: t.workspaceId, entity: "ticket", entityId: id, action: "ticket.handed_off", newValue: { leadId: out.leadId, workspaceId: ws.id, outcome: out.outcome } });
-          return { leadId: out.leadId, outcome: out.outcome, workspace: ws.name };
-        });
-      }
-      // ── Helpers ──
-      async target(tx, ws, priority) {
-        return await tx.ticketSla.findUnique({ where: { workspaceId_priority: { workspaceId: ws, priority } } }) ?? exports2.DEFAULT_SLA[priority];
-      }
-      /** Assigned to me or a colleague in my scope, or nobody's yet (so the queue can be picked up). */
-      scope(tx, perm) {
-        return (0, scope_1.ticketScope)(tx, perm);
-      }
-      async ticket(tx, id, perm) {
-        const t = await tx.ticket.findFirst({ where: { AND: [await this.scope(tx, perm), { id }] } });
-        if (!t)
-          throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
-        return t;
-      }
-      async mergedIds(tx, id) {
-        const ids = [id];
-        let frontier = [id];
-        for (let depth = 0; depth < 5 && frontier.length; depth++) {
-          frontier = (await tx.customer.findMany({ where: { mergedIntoId: { in: frontier } }, select: { id: true } })).map((c) => c.id);
-          ids.push(...frontier);
-        }
-        return ids;
-      }
-      async names(tx, ids) {
-        const rows = await tx.user.findMany({ where: { id: { in: [...new Set(ids.filter(Boolean))] } }, select: { id: true, name: true } });
-        return new Map(rows.map((u) => [u.id, u.name]));
-      }
-      agents(tx, ws) {
-        return tx.user.findMany({ where: { isActive: true, roles: { some: { OR: [{ workspaceId: ws }, { workspaceId: null }], role: { permissions: { some: { isDeny: false, permission: { key: "support.ticket.work" } } } } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
-      }
-      async assertAgent(tx, ws, userId) {
-        if (!(await this.agents(tx, ws)).some((u) => u.id === userId))
-          throw new exceptions_12.BadRequestException({ code: "INVALID_ASSIGNEE", message: "This person cannot work on tickets in this business line" });
-      }
-      assertAssign() {
-        if (!(0, context_1.auth)().permissions["support.ticket.assign"])
-          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "You cannot assign tickets to other people" });
-      }
-      ws() {
-        const ws = (0, context_1.auth)().workspaceId;
-        if (!ws)
-          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-        return ws;
-      }
-      canManage(ws) {
-        const s = (0, context_1.auth)().permissions["support.manage"];
-        return s === "ORGANIZATION" || !!s && (0, context_1.auth)().workspaceId === ws;
-      }
-      assertManage(ws) {
-        if (!this.canManage(ws))
-          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Only this business line\u2019s managers can change this" });
-      }
-    };
-    exports2.TicketsController = TicketsController;
-    exports2.TicketsRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.support", create: (get) => new TicketsController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
-      r.get("tickets/options", { perm: "support.ticket.view" }, () => c.options());
-      r.get("tickets/sla", { perm: "support.ticket.view" }, () => c.sla());
-      r.put("tickets/sla", { perm: "support.manage" }, (req) => c.saveSla(req.body));
-      r.get("tickets/settings", { perm: "support.ticket.view" }, () => c.settings());
-      r.put("tickets/settings", { perm: "support.manage" }, (req) => c.saveSettings(req.body));
-      r.get("tickets/handoff-lines", { perm: "support.ticket.work" }, () => c.handoffLines());
-      r.get("tickets/summary", { perm: "support.ticket.view" }, () => c.summary());
-      r.get("tickets", { perm: "support.ticket.view" }, (req) => c.list((0, router_12.query)(req)));
-      r.post("tickets", { perm: "support.ticket.work" }, (req) => c.create(req.body));
-      r.get("tickets/:id", { perm: "support.ticket.view" }, (req) => c.detail((0, router_12.param)(req, "id")));
-      r.patch("tickets/:id", { perm: "support.ticket.work" }, (req) => c.update((0, router_12.param)(req, "id"), req.body));
-      r.post("tickets/:id/messages", { perm: "support.ticket.work" }, (req) => c.addMessage((0, router_12.param)(req, "id"), req.body));
-      r.post("tickets/:id/handoff", { perm: "support.ticket.work" }, (req) => c.handoff((0, router_12.param)(req, "id"), req.body));
-    });
-  }
-});
-
 // apps/api/dist/modules/scheduler.service.js
 var require_scheduler_service = __commonJS({
   "apps/api/dist/modules/scheduler.service.js"(exports2) {
@@ -193425,11 +195319,12 @@ var require_scheduler_service = __commonJS({
       recruit;
       files;
       training;
+      community;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews, recruit, files, training) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews, recruit, files, training, community) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -193459,6 +195354,7 @@ var require_scheduler_service = __commonJS({
         this.recruit = recruit;
         this.files = files;
         this.training = training;
+        this.community = community;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -193508,6 +195404,7 @@ var require_scheduler_service = __commonJS({
               await this.socialPosts.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reviews.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.recruit.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.community.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.training.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.files.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -196508,332 +198405,6 @@ var require_gallery = __commonJS({
   }
 });
 
-// apps/api/dist/modules/partners/affiliate-core.js
-var require_affiliate_core = __commonJS({
-  "apps/api/dist/modules/partners/affiliate-core.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.program = exports2.PROGRAM_OFF = void 0;
-    exports2.ensureRefCode = ensureRefCode;
-    exports2.sharePages = sharePages;
-    exports2.sharingView = sharingView;
-    exports2.earningsView = earningsView;
-    var node_crypto_1 = require("node:crypto");
-    var shared_1 = require_dist();
-    var crypto_12 = require_crypto();
-    var providers_1 = require_providers();
-    exports2.PROGRAM_OFF = { isEnabled: false, selfJoin: false, review: true, commissionPct: 10, commissionFlatPaise: 0, linkDays: 30, terms: null, allEvents: true, targets: [] };
-    var program = async (tx) => await tx.affiliateSetting.findFirst() ?? exports2.PROGRAM_OFF;
-    exports2.program = program;
-    async function ensureRefCode(tx, p) {
-      if (p.refCode)
-        return p.refCode;
-      let code;
-      do {
-        code = (0, shared_1.newRefCode)(() => (0, node_crypto_1.randomInt)(1e6) / 1e6);
-      } while (await tx.partner.findFirst({ where: { refCode: code }, select: { id: true } }));
-      await tx.partner.updateMany({ where: { id: p.id, refCode: null }, data: { refCode: code } });
-      return (await tx.partner.findUniqueOrThrow({ where: { id: p.id }, select: { refCode: true } })).refCode;
-    }
-    async function sharePages(tx, org, workspaceIds) {
-      const ws = workspaceIds.length ? { workspaceId: { in: workspaceIds } } : {};
-      const base = (kind, slug) => `${(0, providers_1.webBase)()}/${kind}/${org}/${slug}`;
-      const [events, pages, forms, galleries, checkouts] = await Promise.all([
-        tx.event.findMany({ where: { ...ws, status: "published", isArchived: false, startsAt: { gt: /* @__PURE__ */ new Date() } }, orderBy: { startsAt: "asc" }, take: 100, select: { id: true, title: true, slug: true, pricePaise: true, startsAt: true } }),
-        tx.landingPage.findMany({ where: { ...ws, isPublished: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true } }),
-        tx.leadForm.findMany({ where: { ...ws, isActive: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true } }),
-        tx.workspaceGallery.findMany({ where: { ...ws, isActive: true }, orderBy: { title: "asc" }, select: { id: true, title: true, slug: true } }),
-        tx.checkoutPage.findMany({ where: { ...ws, isOpen: true, isArchived: false }, orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, slug: true, pricePaise: true } })
-      ]);
-      return [
-        ...events.map((e) => ({ target: `event:${e.id}`, type: "event", title: e.title, url: base("e", e.slug), pricePaise: e.pricePaise, startsAt: e.startsAt })),
-        ...pages.map((p) => ({ target: `page:${p.id}`, type: "page", title: p.title, url: base("lp", p.slug), pricePaise: null, startsAt: null })),
-        ...forms.map((f) => ({ target: `form:${f.id}`, type: "form", title: f.title, url: base("f", f.slug), pricePaise: null, startsAt: null })),
-        ...galleries.map((g) => ({ target: `gallery:${g.id}`, type: "gallery", title: g.title, url: base("g", g.slug), pricePaise: null, startsAt: null })),
-        ...checkouts.map((c) => ({ target: `checkout:${c.id}`, type: "checkout", title: c.title, url: base("pay", c.slug), pricePaise: c.pricePaise, startsAt: null }))
-      ];
-    }
-    async function sharingView(tx, org, p) {
-      const s = await (0, exports2.program)(tx);
-      if (!s.isEnabled)
-        return { on: false };
-      const ref = await ensureRefCode(tx, p);
-      const chosen = new Set(s.targets);
-      const visits = await tx.affiliateVisit.aggregate({ where: { partnerId: p.id, day: { gte: new Date(Date.now() - shared_1.AFFILIATE.daysShown * 864e5) } }, _sum: { visits: true } });
-      return {
-        on: true,
-        linkDays: s.linkDays,
-        visits: visits._sum.visits ?? 0,
-        payTo: p.payToEnc ? (0, crypto_12.decrypt)(p.payToEnc) : null,
-        links: (await sharePages(tx, org, p.workspaceIds)).filter((x) => x.type === "event" ? s.allEvents : chosen.has(x.target)).map(({ target: _t, ...x }) => ({ ...x, url: (0, shared_1.withRef)(x.url, ref) }))
-      };
-    }
-    async function earningsView(tx, partnerId) {
-      const [sums, rows, leads] = await Promise.all([
-        tx.partnerCommission.groupBy({ by: ["status"], where: { partnerId }, _sum: { amountPaise: true } }),
-        tx.partnerCommission.findMany({ where: { partnerId }, orderBy: { createdAt: "desc" }, take: 50 }),
-        tx.lead.count({ where: { partnerId, deletedAt: null } })
-      ]);
-      const sum = (s) => sums.find((x) => x.status === s)?._sum.amountPaise ?? 0;
-      const names = new Map((await tx.lead.findMany({ where: { id: { in: rows.map((r) => r.leadId) } }, select: { id: true, customer: { select: { name: true } } } })).map((l) => [l.id, l.customer.name]));
-      return {
-        leads,
-        pendingPaise: sum("pending"),
-        approvedPaise: sum("approved"),
-        paidPaise: sum("paid"),
-        // Only the first name: the affiliate is another customer, not staff.
-        commissions: rows.map((r) => ({ id: r.id, who: (names.get(r.leadId) ?? "").split(" ")[0], what: r.kind === "ticket" ? r.note : null, amountPaise: r.amountPaise, status: r.status, createdAt: r.createdAt, paidRef: r.status === "paid" ? r.paidRef : null }))
-      };
-    }
-  }
-});
-
-// apps/api/dist/modules/partners/partner-portal.controller.js
-var require_partner_portal_controller = __commonJS({
-  "apps/api/dist/modules/partners/partner-portal.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PartnerPortalRoutes = exports2.PartnerPortalController = exports2.PayTo = void 0;
-    exports2.partnerSignInLink = partnerSignInLink;
-    var exceptions_12 = require_exceptions();
-    var bot_guard_1 = require_bot_guard();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var errors_12 = require_errors4();
-    var notify_1 = require_notify();
-    var lead_intake_1 = require_lead_intake();
-    var lead_ops_1 = require_lead_ops();
-    var customers_1 = require_customers();
-    var crypto_12 = require_crypto();
-    var mailer_1 = require_mailer2();
-    var integration_runtime_1 = require_integration_runtime();
-    var rate_limit_1 = require_rate_limit();
-    var providers_1 = require_providers();
-    var affiliate_core_1 = require_affiliate_core();
-    var router_12 = require_router2();
-    var MIN = 6e4;
-    var Login = zod_1.z.object({ email: zod_1.z.string().trim().toLowerCase().email("Enter your email address").max(160) });
-    var Verify = zod_1.z.union([zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), zod_1.z.object({ token: zod_1.z.string().min(20).max(100) })]);
-    var NewLead = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(120),
-      mobile: zod_1.z.string().trim().min(6).max(20),
-      email: zod_1.z.string().trim().toLowerCase().email().optional().or(zod_1.z.literal("")),
-      city: zod_1.z.string().trim().max(80).optional(),
-      note: zod_1.z.string().trim().max(2e3).optional(),
-      workspaceId: zod_1.z.string().uuid()
-    });
-    exports2.PayTo = zod_1.z.object({ payTo: zod_1.z.string().trim().max(300) }).strict();
-    async function partnerSignInLink(tx, t, partnerId, ip, minutes = shared_1.PARTNER.codeMinutes) {
-      const token = (0, crypto_12.randomToken)(32);
-      await tx.partnerLogin.create({ data: { tenantId: t.id, partnerId, codeHash: "-", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + minutes * MIN), ip } });
-      return `${(0, providers_1.webBase)()}/partner/${t.slug}?login=${token}`;
-    }
-    async function partnerWorkspaces(tx, ids) {
-      return tx.workspace.findMany({ where: { isArchived: false, ...ids.length ? { id: { in: ids } } : {} }, select: { id: true, name: true }, orderBy: { name: "asc" } });
-    }
-    var PartnerPortalController = class {
-      db;
-      mailer;
-      constructor(db, mailer) {
-        this.db = db;
-        this.mailer = mailer;
-      }
-      branding(org) {
-        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => ({ organization: t.name }));
-      }
-      /** Same answer whether or not the email belongs to a partner. */
-      login(org, body, ip) {
-        const { email } = (0, errors_12.parse)(Login, body);
-        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => {
-          (0, integration_runtime_1.rateLimit)(`partner-login:${t.id}:${ip}`, 10);
-          (0, rate_limit_1.codeLimit)(`partner-login:${t.id}:${email}`);
-          if (await (0, bot_guard_1.checkHuman)(body, ip, `partner:${t.id}`) === "bot")
-            return { challenge: crypto.randomUUID(), minutes: shared_1.PARTNER.codeMinutes };
-          const prep = await this.db.tenant(async (tx) => {
-            const p = await tx.partner.findFirst({ where: { email, status: "active" } });
-            if (!p)
-              return null;
-            const code = (0, crypto_12.randomCode)(), token = (0, crypto_12.randomToken)(32);
-            const l = await tx.partnerLogin.create({ data: { tenantId: t.id, partnerId: p.id, codeHash: "", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PARTNER.codeMinutes * MIN), ip } });
-            await tx.partnerLogin.update({ where: { id: l.id }, data: { codeHash: (0, crypto_12.keyedHash)(`partner:${l.id}:${code}`) } });
-            return { l, code, token, p };
-          });
-          if (!prep)
-            return { challenge: crypto.randomUUID(), minutes: shared_1.PARTNER.codeMinutes };
-          const link = `${(0, providers_1.webBase)()}/partner/${t.slug}?login=${prep.token}`;
-          await this.mailer.send(email, `${prep.code} is your partner portal code for ${t.name}`, `Hello ${prep.p.contactName || prep.p.name},
-
-Your sign-in code is ${prep.code}
-
-Or open this link:
-${link}
-
-The code and link work for ${shared_1.PARTNER.codeMinutes} minutes. If you did not ask for this, ignore this email.
-
-${t.name}`).catch(() => {
-            throw new exceptions_12.BadRequestException({ code: "CODE_NOT_SENT", message: "We could not send the code just now. Please try again in a minute." });
-          });
-          return { challenge: prep.l.id, minutes: shared_1.PARTNER.codeMinutes };
-        });
-      }
-      verify(org, body, ip, ua) {
-        const input = (0, errors_12.parse)(Verify, body);
-        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, async (t) => {
-          (0, integration_runtime_1.rateLimit)(`partner-verify:${t.id}:${ip}`, 20);
-          const out = await this.db.tenant(async (tx) => {
-            const bad = new exceptions_12.UnauthorizedException({ code: "CODE_INVALID", message: "That code is wrong or has expired. Ask for a new one." });
-            const l = "token" in input ? await tx.partnerLogin.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(input.token) } }) : await tx.partnerLogin.findUnique({ where: { id: input.challenge } });
-            if (!l)
-              return { error: bad };
-            const live = { id: l.id, usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } };
-            if (!(await tx.partnerLogin.updateMany({ where: { ...live, attempts: { lt: shared_1.PARTNER.maxAttempts } }, data: { attempts: { increment: 1 } } })).count)
-              return { error: bad };
-            if ("code" in input && !(0, crypto_12.sameHash)((0, crypto_12.keyedHash)(`partner:${l.id}:${input.code}`), l.codeHash))
-              return { error: bad };
-            const p = await tx.partner.findUnique({ where: { id: l.partnerId } });
-            if (!p || p.status !== "active")
-              return { error: bad };
-            if (!(await tx.partnerLogin.updateMany({ where: live, data: { usedAt: /* @__PURE__ */ new Date() } })).count)
-              return { error: bad };
-            const token = (0, crypto_12.randomToken)(32);
-            await tx.partnerSession.create({ data: { tenantId: t.id, partnerId: p.id, tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PARTNER.sessionDays * 864e5), ip, userAgent: ua?.slice(0, 300) ?? null } });
-            await this.db.audit(tx, { entity: "partner", entityId: p.id, action: "partner.signed_in", newValue: { via: "token" in input ? "link" : "code" }, actorType: "partner", actorId: p.id });
-            return { token, name: p.name };
-          });
-          if ("error" in out)
-            throw out.error;
-          return out;
-        });
-      }
-      logout(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          await tx.partnerSession.update({ where: { id: me.sessionId }, data: { revokedAt: /* @__PURE__ */ new Date() } });
-          return { ok: true };
-        });
-      }
-      me(org, authz) {
-        return this.signedIn(org, authz, async (tx, me, t) => {
-          const p = await tx.partner.findUniqueOrThrow({ where: { id: me.partnerId } });
-          const comm = await tx.partnerCommission.groupBy({ by: ["status"], where: { partnerId: me.partnerId }, _sum: { amountPaise: true } });
-          const sum = (s) => comm.find((c) => c.status === s)?._sum.amountPaise ?? 0;
-          return {
-            organization: t.name,
-            name: p.name,
-            code: p.code,
-            kind: shared_1.PARTNER_KINDS[p.kind] ?? p.kind,
-            contactName: p.contactName,
-            email: p.email,
-            commissionPct: p.commissionPct,
-            commissionFlatPaise: p.commissionFlatPaise,
-            workspaces: await partnerWorkspaces(tx, me.workspaceIds),
-            leads: await tx.lead.count({ where: { partnerId: me.partnerId, deletedAt: null } }),
-            commission: { pendingPaise: sum("pending"), approvedPaise: sum("approved"), paidPaise: sum("paid") }
-          };
-        });
-      }
-      /** Their leads in plain words. No internal notes, owners' remarks or other customers. */
-      leads(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          const rows = await tx.lead.findMany({ where: { partnerId: me.partnerId, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 500, include: { customer: { select: { name: true, mobile: true, city: true } }, workspace: { select: { name: true } } } });
-          const stages = new Map((await tx.leadStage.findMany({ where: { id: { in: rows.map((r) => r.stageId) } }, select: { id: true, name: true, isWon: true, isLost: true } })).map((s) => [s.id, s]));
-          const comm = await tx.partnerCommission.findMany({ where: { partnerId: me.partnerId, status: { not: "cancelled" } }, select: { leadId: true, amountPaise: true, status: true } });
-          return rows.map((l) => {
-            const s = stages.get(l.stageId);
-            const c = comm.find((x) => x.leadId === l.id);
-            return { id: l.id, name: l.customer.name, mobile: l.customer.mobile ? `\u2022\u2022\u2022\u2022 ${l.customer.mobile.slice(-4)}` : null, city: l.customer.city, workspace: l.workspace.name, state: (0, shared_1.partnerLeadState)(s), stage: s && !s.isLost ? s.name : null, createdAt: l.createdAt, commission: c ? { amountPaise: c.amountPaise, status: c.status } : null };
-          });
-        });
-      }
-      /**
-       * Registers a lead. A customer already being handled in that business line is refused (first come, first served),
-       * so two partners — or a partner and the team — never claim the same enquiry.
-       */
-      register(org, body, authz, ip) {
-        const input = (0, errors_12.parse)(NewLead, body);
-        return this.signedIn(org, authz, async (tx, me, t) => {
-          (0, integration_runtime_1.rateLimit)(`partner-lead:${t.id}:${me.partnerId}`, 60);
-          const ws = (await partnerWorkspaces(tx, me.workspaceIds)).find((w) => w.id === input.workspaceId);
-          if (!ws)
-            throw new exceptions_12.BadRequestException({ code: "INVALID_WORKSPACE", message: "Pick one of your business lines" });
-          const mobile = (0, shared_1.normalizeMobile)(input.mobile);
-          if (!mobile)
-            throw new exceptions_12.BadRequestException({ code: "INVALID_MOBILE", message: "Enter a valid mobile number" });
-          const match = await (0, customers_1.findCustomer)(tx, { mobile, email: input.email || null, preferEmail: false });
-          if (match) {
-            const open = await tx.lead.findMany({ where: { customerId: match.customer.id, workspaceId: ws.id, deletedAt: null }, select: { stageId: true } });
-            const stages = await tx.leadStage.findMany({ where: { id: { in: open.map((l) => l.stageId) } }, select: { isWon: true, isLost: true } });
-            if (stages.some((s) => !s.isWon && !s.isLost))
-              throw new exceptions_12.BadRequestException({ code: "ALREADY_REGISTERED", message: "This customer is already being handled by our team for this business line" });
-          }
-          const r = await (0, lead_intake_1.intakeLead)(tx, t.id, ws.id, { name: input.name, mobile, email: input.email || null, city: input.city || null, remark: input.note || null, source: "partner" }, "skip", `partner ${me.code}`);
-          if (r.outcome === "rejected" || !r.leadId)
-            throw new exceptions_12.BadRequestException({ code: "INVALID_LEAD", message: r.errors[0] ?? "This lead could not be added" });
-          let lead = await tx.lead.update({ where: { id: r.leadId }, data: { partnerId: me.partnerId } });
-          if (me.managerId && lead.ownerId !== me.managerId && (await (0, lead_ops_1.eligibleOwners)(tx, ws.id)).some((u) => u.id === me.managerId)) {
-            const from = lead.ownerId;
-            lead = await tx.lead.update({ where: { id: lead.id }, data: { ownerId: me.managerId, assignedAt: /* @__PURE__ */ new Date() } });
-            await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "assignment", data: { from, to: me.managerId, auto: true, reason: "channel manager" } }) });
-            await (0, notify_1.notify)(tx, [me.managerId], { type: "lead", title: `New lead from ${me.name}: ${input.name}`, link: `/app/leads/${lead.id}` });
-          }
-          await this.db.audit(tx, { workspaceId: ws.id, entity: "lead", entityId: lead.id, action: "partner.lead_registered", newValue: { partner: me.code, name: input.name, ip }, actorType: "partner", actorId: me.partnerId });
-          return { id: lead.id, name: input.name, workspace: ws.name, state: "In progress" };
-        });
-      }
-      commissions(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          const rows = await tx.partnerCommission.findMany({ where: { partnerId: me.partnerId }, orderBy: { createdAt: "desc" }, take: 500 });
-          const leads = await tx.lead.findMany({ where: { id: { in: rows.map((r) => r.leadId) } }, select: { id: true, customer: { select: { name: true } } } });
-          return rows.map((r) => ({ id: r.id, lead: leads.find((l) => l.id === r.leadId)?.customer.name ?? "\u2014", basePaise: r.basePaise, pct: r.pct, flatPaise: r.flatPaise, amountPaise: r.amountPaise, status: r.status, paidAt: r.paidAt, paidRef: r.status === "paid" ? r.paidRef : null, createdAt: r.createdAt }));
-        });
-      }
-      /** Links to share, visits, and where to be paid (8.5). */
-      sharing(org, authz) {
-        return this.signedIn(org, authz, async (tx, me, t) => (0, affiliate_core_1.sharingView)(tx, t.slug, await tx.partner.findUniqueOrThrow({ where: { id: me.partnerId } })));
-      }
-      payTo(org, body, authz) {
-        const input = (0, errors_12.parse)(exports2.PayTo, body);
-        return this.signedIn(org, authz, async (tx, me) => {
-          (0, integration_runtime_1.rateLimit)(`partner-payto:${me.partnerId}`, 10);
-          await tx.partner.update({ where: { id: me.partnerId }, data: { payToEnc: input.payTo ? (0, crypto_12.encrypt)(input.payTo) : null } });
-          await this.db.audit(tx, { entity: "partner", entityId: me.partnerId, action: "partner.pay_to_changed", newValue: { set: !!input.payTo }, actorType: "partner", actorId: me.partnerId });
-          return { ok: true };
-        });
-      }
-      signedIn(org, authz, fn) {
-        const token = authz?.startsWith("Bearer ") ? authz.slice(7).trim() : "";
-        return (0, integration_runtime_1.asTenantWith)("module.partners", this.db, org, (t) => this.db.tenant(async (tx) => {
-          const out = new exceptions_12.UnauthorizedException({ code: "PARTNER_SIGNED_OUT", message: "Please sign in again" });
-          if (!token)
-            throw out;
-          const s = await tx.partnerSession.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) } });
-          if (!s || s.revokedAt || s.expiresAt < /* @__PURE__ */ new Date())
-            throw out;
-          const p = await tx.partner.findUnique({ where: { id: s.partnerId } });
-          if (!p || p.status !== "active")
-            throw out;
-          if (Date.now() - s.lastSeenAt.getTime() > 36e5)
-            await tx.partnerSession.update({ where: { id: s.id }, data: { lastSeenAt: /* @__PURE__ */ new Date(), expiresAt: new Date(Date.now() + shared_1.PARTNER.sessionDays * 864e5) } });
-          return fn(tx, { partnerId: p.id, sessionId: s.id, workspaceIds: p.workspaceIds, name: p.name, code: p.code, managerId: p.managerId }, t);
-        }));
-      }
-    };
-    exports2.PartnerPortalController = PartnerPortalController;
-    exports2.PartnerPortalRoutes = (0, router_12.controller)({ prefix: "partner/v1/:org", create: (get) => new PartnerPortalController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
-      r.get("", {}, (req) => c.branding((0, router_12.param)(req, "org")));
-      r.post("login", { status: 200 }, (req) => c.login((0, router_12.param)(req, "org"), req.body, req.ip));
-      r.post("verify", { status: 200 }, (req) => c.verify((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "user-agent")));
-      r.post("logout", { status: 200 }, (req) => c.logout((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("me", {}, (req) => c.me((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("leads", {}, (req) => c.leads((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.post("leads", { status: 201 }, (req) => c.register((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization"), req.ip));
-      r.get("sharing", {}, (req) => c.sharing((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.put("pay-to", {}, (req) => c.payTo((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
-      r.get("commissions", {}, (req) => c.commissions((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-    });
-  }
-});
-
 // apps/api/dist/modules/partners/affiliates.controller.js
 var require_affiliates_controller = __commonJS({
   "apps/api/dist/modules/partners/affiliates.controller.js"(exports2) {
@@ -197468,676 +199039,6 @@ ${(0, context_1.ctx)().tenant.name}`).catch(() => {
   }
 });
 
-// apps/api/dist/modules/portal/portal.controller.js
-var require_portal_controller = __commonJS({
-  "apps/api/dist/modules/portal/portal.controller.js"(exports2) {
-    "use strict";
-    var __createBinding = exports2 && exports2.__createBinding || (Object.create ? (function(o, m, k, k2) {
-      if (k2 === void 0) k2 = k;
-      var desc = Object.getOwnPropertyDescriptor(m, k);
-      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-        desc = { enumerable: true, get: function() {
-          return m[k];
-        } };
-      }
-      Object.defineProperty(o, k2, desc);
-    }) : (function(o, m, k, k2) {
-      if (k2 === void 0) k2 = k;
-      o[k2] = m[k];
-    }));
-    var __setModuleDefault = exports2 && exports2.__setModuleDefault || (Object.create ? (function(o, v) {
-      Object.defineProperty(o, "default", { enumerable: true, value: v });
-    }) : function(o, v) {
-      o["default"] = v;
-    });
-    var __importStar = exports2 && exports2.__importStar || /* @__PURE__ */ (function() {
-      var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function(o2) {
-          var ar = [];
-          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
-          return ar;
-        };
-        return ownKeys(o);
-      };
-      return function(mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) {
-          for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        }
-        __setModuleDefault(result, mod);
-        return result;
-      };
-    })();
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PortalRoutes = exports2.PortalController = void 0;
-    var lots_1 = require_lots2();
-    var tax_docs_core_1 = require_tax_docs_core();
-    var exceptions_12 = require_exceptions();
-    var bot_guard_1 = require_bot_guard();
-    var streamable_1 = require_streamable();
-    var zod_1 = require_zod();
-    var shared_1 = require_dist();
-    var learn_1 = require_learn();
-    var courses_controller_1 = require_courses_controller();
-    var tests = __importStar(require_assessment_core());
-    var batch_core_1 = require_batch_core();
-    var memberships_controller_1 = require_memberships_controller();
-    var membership_core_1 = require_membership_core();
-    var videos_controller_1 = require_videos_controller();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var notify_1 = require_notify();
-    var storage_1 = require_storage();
-    var crypto_12 = require_crypto();
-    var mailer_1 = require_mailer2();
-    var integration_runtime_1 = require_integration_runtime();
-    var rate_limit_1 = require_rate_limit();
-    var providers_1 = require_providers();
-    var messaging_service_1 = require_messaging_service();
-    var affiliate_core_1 = require_affiliate_core();
-    var partner_portal_controller_1 = require_partner_portal_controller();
-    var stock_1 = require_stock();
-    var auth_for_1 = require_auth_for();
-    var payment_links_1 = require_payment_links();
-    var loyalty_1 = require_loyalty2();
-    var credit_notes_controller_1 = require_credit_notes_controller();
-    var tickets_controller_1 = require_tickets_controller();
-    var support_clock_1 = require_support_clock();
-    var router_12 = require_router2();
-    var Login = zod_1.z.object({ identifier: zod_1.z.string().trim().min(3).max(160) });
-    var Verify = zod_1.z.union([zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), zod_1.z.object({ token: zod_1.z.string().min(20).max(100) })]);
-    var NewTicket = zod_1.z.object({ subject: zod_1.z.string().trim().min(3).max(140), description: zod_1.z.string().trim().min(3).max(5e3), workspaceId: zod_1.z.string().uuid().optional() });
-    var Reply = zod_1.z.object({ body: zod_1.z.string().trim().min(1).max(5e3) });
-    function partOf(i) {
-      const part = (0, shared_1.planDue)(i.instalments, i.paidPaise + i.creditedPaise - i.refundedPaise, /* @__PURE__ */ new Date());
-      return part && part.amountPaise < i.duePaise ? part.amountPaise : void 0;
-    }
-    var MIN = 6e4;
-    async function enabledSettings(tx) {
-      const s = await tx.portalSetting.findFirst();
-      if (!s?.isEnabled)
-        throw new exceptions_12.NotFoundException({ code: "PORTAL_OFF", message: "This customer portal is not available" });
-      return s;
-    }
-    var PortalController = class {
-      db;
-      mailer;
-      messaging;
-      constructor(db, mailer, messaging) {
-        this.db = db;
-        this.mailer = mailer;
-        this.messaging = messaging;
-      }
-      // ── Public ──
-      /** Name, colours and what is shown — the portal's look before sign-in. */
-      branding(org) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
-          const s = await enabledSettings(tx);
-          return {
-            organization: t.name,
-            title: s.title,
-            welcome: s.welcome,
-            brandColor: (0, shared_1.portalColor)(s.brandColor),
-            hasLogo: !!s.logoKey,
-            supportEmail: s.supportEmail,
-            supportPhone: s.supportPhone,
-            smsCodes: !!s.smsTemplateId,
-            show: { invoices: s.showInvoices, tickets: s.showTickets, access: s.showAccess, documents: s.showDocuments }
-          };
-        }));
-      }
-      logo(org, res) {
-        return (0, integration_runtime_1.asTenant)(this.db, org, async () => {
-          const s = await this.db.tenant((tx) => enabledSettings(tx));
-          if (!s.logoKey || !s.logoType)
-            throw new exceptions_12.NotFoundException({ code: "NO_LOGO", message: "No logo" });
-          res.setHeader("Content-Type", s.logoType);
-          res.setHeader("Cache-Control", "public, max-age=300");
-          return new streamable_1.StreamableFile(await storage_1.storage.get(s.logoKey));
-        });
-      }
-      /**
-       * Sends a sign-in code (and magic link). The answer is the same whether or not the email / mobile is known, so the
-       * portal cannot be used to find out who is a customer.
-       */
-      login(org, body, ip) {
-        const { identifier } = (0, errors_12.parse)(Login, body);
-        const id = (0, shared_1.portalIdentifier)(identifier);
-        if (!id)
-          throw new exceptions_12.BadRequestException({ code: "INVALID_IDENTIFIER", message: "Enter your email address or mobile number" });
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
-          (0, integration_runtime_1.rateLimit)(`portal-login:${t.id}:${ip}`, 10);
-          (0, rate_limit_1.codeLimit)(`portal-login:${t.id}:${id.value}`);
-          if (await (0, bot_guard_1.checkHuman)(body, ip, `portal:${t.id}`) === "bot")
-            return { challenge: crypto.randomUUID(), minutes: shared_1.PORTAL.codeMinutes };
-          const prep = await this.db.tenant(async (tx) => {
-            const s = await enabledSettings(tx);
-            const where = id.kind === "email" ? { OR: [{ email: { equals: id.value, mode: "insensitive" } }, { alternateEmails: { has: id.value } }] } : { OR: [{ mobile: id.value }, { alternateMobiles: { has: id.value } }] };
-            const c = await tx.customer.findFirst({ where: { AND: [where, { mergedIntoId: null, erasedAt: null }] }, orderBy: { updatedAt: "desc" } });
-            if (!c)
-              return null;
-            const channel = id.kind === "mobile" && s.smsTemplateId && c.mobile ? "sms" : c.email ? "email" : null;
-            if (!channel)
-              return null;
-            const code = (0, crypto_12.randomCode)(), token = (0, crypto_12.randomToken)(32);
-            const login = await tx.portalLogin.create({ data: { tenantId: t.id, customerId: c.id, channel, codeHash: "", tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PORTAL.codeMinutes * MIN), ip } });
-            await tx.portalLogin.update({ where: { id: login.id }, data: { codeHash: (0, crypto_12.keyedHash)(`portal:${login.id}:${code}`) } });
-            return { login, code, token, channel, s, to: channel === "sms" ? c.mobile : c.email, name: c.name };
-          });
-          if (!prep)
-            return { challenge: crypto.randomUUID(), minutes: shared_1.PORTAL.codeMinutes };
-          const link = `${(0, providers_1.webBase)()}/portal/${t.slug}?login=${prep.token}`;
-          try {
-            if (prep.channel === "sms")
-              await this.messaging.sendCodeSms(prep.s.smsTemplateId, prep.to, prep.code);
-            else
-              await this.mailer.send(prep.to, `${prep.code} is your sign-in code for ${prep.s.title}`, `Hello ${prep.name},
-
-Your sign-in code for ${prep.s.title} is ${prep.code}
-
-Or open this link to sign in:
-${link}
-
-The code and link work for ${shared_1.PORTAL.codeMinutes} minutes. If you did not ask for this, ignore this message.
-
-${t.name}`);
-          } catch {
-            throw new exceptions_12.BadRequestException({ code: "CODE_NOT_SENT", message: "We could not send the code just now. Please try again in a minute." });
-          }
-          return { challenge: prep.login.id, minutes: shared_1.PORTAL.codeMinutes };
-        });
-      }
-      /** Checks the code (or magic link) and returns a session token for this device. */
-      verify(org, body, ip, ua) {
-        const input = (0, errors_12.parse)(Verify, body);
-        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
-          (0, integration_runtime_1.rateLimit)(`portal-verify:${t.id}:${ip}`, 20);
-          const out = await this.db.tenant(async (tx) => {
-            await enabledSettings(tx);
-            const bad = new exceptions_12.UnauthorizedException({ code: "CODE_INVALID", message: "That code is wrong or has expired. Ask for a new one." });
-            const login = "token" in input ? await tx.portalLogin.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(input.token) } }) : await tx.portalLogin.findUnique({ where: { id: input.challenge } });
-            if (!login)
-              return { error: bad };
-            const live = { id: login.id, usedAt: null, expiresAt: { gt: /* @__PURE__ */ new Date() } };
-            if (!(await tx.portalLogin.updateMany({ where: { ...live, attempts: { lt: shared_1.PORTAL.maxAttempts } }, data: { attempts: { increment: 1 } } })).count)
-              return { error: bad };
-            if ("code" in input && !(0, crypto_12.sameHash)((0, crypto_12.keyedHash)(`portal:${login.id}:${input.code}`), login.codeHash))
-              return { error: bad };
-            const c = await tx.customer.findUnique({ where: { id: login.customerId } });
-            if (!c || c.erasedAt)
-              return { error: bad };
-            if (!(await tx.portalLogin.updateMany({ where: live, data: { usedAt: /* @__PURE__ */ new Date() } })).count)
-              return { error: bad };
-            const token = (0, crypto_12.randomToken)(32);
-            const customerId = c.mergedIntoId ?? c.id;
-            await tx.portalSession.create({ data: { tenantId: t.id, customerId, tokenHash: (0, crypto_12.sha256)(token), expiresAt: new Date(Date.now() + shared_1.PORTAL.sessionDays * 864e5), ip, userAgent: ua?.slice(0, 300) ?? null } });
-            await this.db.audit(tx, { entity: "customer", entityId: customerId, action: "portal.signed_in", newValue: { via: "token" in input ? "link" : login.channel }, actorType: "customer", actorId: customerId });
-            return { token, name: c.name };
-          });
-          if ("error" in out)
-            throw out.error;
-          return out;
-        });
-      }
-      // ── Signed in ──
-      logout(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          await tx.portalSession.update({ where: { id: me.sessionId }, data: { revokedAt: /* @__PURE__ */ new Date() } });
-          return { ok: true };
-        });
-      }
-      /** Who is signed in, what they have, and the business lines they can raise a ticket with. */
-      me(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
-          const leads = await tx.lead.findMany({ where: { customerId: me.customerId, deletedAt: null }, select: { workspaceId: true, createdAt: true }, orderBy: { createdAt: "desc" } });
-          const wsIds = [...new Set(leads.map((l) => l.workspaceId))];
-          const workspaces = await tx.workspace.findMany({ where: { id: { in: wsIds } }, select: { id: true, name: true } });
-          const s = me.settings;
-          const [due, openTickets, active, docs] = await Promise.all([
-            s.showInvoices ? tx.invoice.findMany({ where: { customerId: me.customerId, status: "issued", duePaise: { gt: 0 } }, select: { duePaise: true } }) : [],
-            s.showTickets ? tx.ticket.count({ where: { customerId: me.customerId, status: { in: ["open", "pending"] } } }) : 0,
-            s.showAccess ? tx.customerAccess.count({ where: { customerId: me.customerId, status: "active", OR: [{ expiresAt: null }, { expiresAt: { gt: /* @__PURE__ */ new Date() } }] } }) : 0,
-            s.showDocuments ? tx.portalDocument.count({ where: { customerId: me.customerId, isArchived: false } }) : 0
-          ]);
-          return {
-            name: c.name,
-            code: c.code,
-            email: c.email,
-            mobile: c.mobile,
-            workspaces: wsIds.map((id) => workspaces.find((w) => w.id === id)).filter(Boolean),
-            summary: { duePaise: due.reduce((n, i) => n + i.duePaise, 0), openTickets, activeAccess: active, documents: docs }
-          };
-        });
-      }
-      invoices(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "invoices");
-          const rows = await tx.invoice.findMany({ where: { customerId: me.customerId, status: { in: ["issued", "cancelled"] } }, orderBy: { issuedAt: "desc" }, take: 200, include: { instalments: true, creditNotes: { where: { status: "issued" }, orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true, issuedAt: true, totalPaise: true } } } });
-          return rows.map((i) => ({ id: i.id, number: i.number, status: i.status, issuedAt: i.issuedAt, dueAt: i.dueAt, totalPaise: i.totalPaise, paidPaise: i.paidPaise, duePaise: i.status === "issued" ? Math.max(0, i.duePaise) : 0, partPaise: i.status === "issued" ? partOf(i) ?? null : null, creditNotes: i.creditNotes }));
-        });
-      }
-      /** The customer's loyalty points (8.6); null when the business does not use them. */
-      points(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "invoices");
-          const s = await tx.loyaltySetting.findFirst({ where: { enabled: true }, select: { earnPer100: true, valuePaise: true, minRedeem: true } });
-          if (!s)
-            return { points: null };
-          const { entries, ...p } = await (0, loyalty_1.pointsOf)(tx, me.customerId);
-          return { points: { ...s, ...p, entries: entries.slice(0, 20).map(({ note: _n, ...e }) => e) } };
-        });
-      }
-      /** One invoice, in the same shape as the printable invoice. */
-      invoice(org, id, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "invoices");
-          const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: { in: ["issued", "cancelled"] } }, include: { items: { orderBy: { position: "asc" } } } });
-          if (!inv)
-            throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
-          const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { code: true, mobile: true, email: true } });
-          const { createdById: _c, leadId: _l, quoteId: _q, ...safe } = inv;
-          return { ...safe, ...await (0, tax_docs_core_1.printedTaxDocs)(tx, id), lots: await (0, lots_1.lotsOnBill)(tx, id), customer: c };
-        });
-      }
-      /** One credit note, in the same shape as the printable one. */
-      creditNote(org, id, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "invoices");
-          const n = await (0, credit_notes_controller_1.printableCreditNote)(tx, { id, invoice: { customerId: me.customerId } });
-          if (!n)
-            throw new exceptions_12.NotFoundException({ code: "CREDIT_NOTE_NOT_FOUND", message: "Credit note not found" });
-          return n;
-        });
-      }
-      /** Opens a Razorpay payment page for what is due (an open link for the same amount is reused). */
-      async pay(org, id, body, authz) {
-        const { part } = (0, errors_12.parse)(zod_1.z.object({ part: zod_1.z.boolean().default(false) }), body ?? {});
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "invoices");
-          const inv = await tx.invoice.findFirst({ where: { id, customerId: me.customerId, status: "issued" }, include: { instalments: true } });
-          if (!inv)
-            throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Invoice not found" });
-          return { id: inv.id, part: part ? partOf(inv) : void 0 };
-        }).then(async (r) => {
-          const link = await (0, payment_links_1.portalPaymentLink)(this.db, r.id, { part: r.part });
-          return { url: link.url, amountPaise: link.amountPaise };
-        });
-      }
-      receipts(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "invoices");
-          const rows = await tx.payment.findMany({ where: { customerId: me.customerId, receiptNumber: { not: null }, invoiceId: { not: null } }, orderBy: { receivedAt: "desc" }, take: 200 });
-          const invs = new Map((await tx.invoice.findMany({ where: { id: { in: rows.map((p) => p.invoiceId) } }, select: { id: true, number: true } })).map((i) => [i.id, i.number]));
-          return rows.map((p) => ({ id: p.id, receiptNumber: p.receiptNumber, amountPaise: p.amountPaise, mode: p.mode, receivedAt: p.receivedAt, isVoided: p.isVoided, invoiceId: p.invoiceId, invoiceNumber: invs.get(p.invoiceId) ?? null }));
-        });
-      }
-      /** One receipt, in the same shape as the printable receipt. */
-      receipt(org, id, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "invoices");
-          const p = await tx.payment.findFirst({ where: { id, customerId: me.customerId, receiptNumber: { not: null } } });
-          if (!p?.invoiceId)
-            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Receipt not found" });
-          const inv = await tx.invoice.findUniqueOrThrow({ where: { id: p.invoiceId } });
-          return { receiptNumber: p.receiptNumber, amountPaise: p.amountPaise, words: (0, shared_1.amountInWords)(p.amountPaise), mode: p.mode, reference: p.reference, receivedAt: p.receivedAt, isVoided: p.isVoided, voidReason: p.voidReason, invoice: { id: inv.id, number: inv.number, totalPaise: inv.totalPaise }, customerName: inv.customerName, seller: inv.seller, stateName: shared_1.GST_STATES[inv.seller?.stateCode ?? ""] ?? "", organization: (0, context_1.ctx)().tenant?.name };
-        });
-      }
-      tickets(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "tickets");
-          const rows = await tx.ticket.findMany({ where: { customerId: me.customerId }, orderBy: { updatedAt: "desc" }, take: 200 });
-          return rows.map((t) => ({ id: t.id, number: t.number, subject: t.subject, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt }));
-        });
-      }
-      ticket(org, id, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "tickets");
-          const t = await this.ownTicket(tx, me, id);
-          const msgs = await tx.ticketMessage.findMany({ where: { ticketId: id, kind: { in: ["reply", "customer"] } }, orderBy: { createdAt: "asc" }, take: 500 });
-          return {
-            id: t.id,
-            number: t.number,
-            subject: t.subject,
-            description: t.description,
-            status: t.status,
-            createdAt: t.createdAt,
-            messages: msgs.map((m) => ({ id: m.id, fromCustomer: m.kind === "customer", body: m.body, createdAt: m.createdAt }))
-          };
-        });
-      }
-      /** Raises a ticket in the business line the customer chose (or their latest one). */
-      createTicket(org, body, ip, authz) {
-        const input = (0, errors_12.parse)(NewTicket, body);
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "tickets");
-          (0, integration_runtime_1.rateLimit)(`portal-ticket:${me.customerId}`, 5);
-          const leads = await tx.lead.findMany({ where: { customerId: me.customerId, deletedAt: null }, select: { id: true, workspaceId: true }, orderBy: { createdAt: "desc" } });
-          const ws = input.workspaceId ? leads.some((l) => l.workspaceId === input.workspaceId) ? input.workspaceId : null : leads[0]?.workspaceId ?? me.settings.ticketWorkspaceId;
-          if (!ws)
-            throw new exceptions_12.BadRequestException({ code: "NO_BUSINESS_LINE", message: "Choose what your question is about" });
-          const t = await (0, support_clock_1.raiseTicket)(tx, { tenantId: (0, context_1.ctx)().tenant.id, workspaceId: ws, customerId: me.customerId, leadId: leads.find((l) => l.workspaceId === ws)?.id ?? null, subject: input.subject, description: input.description, source: "portal", createdById: me.customerId });
-          const number = t.number;
-          await this.db.audit(tx, { workspaceId: ws, entity: "ticket", entityId: t.id, action: "ticket.created", newValue: { number, via: "portal", ip }, actorType: "customer", actorId: me.customerId });
-          return { id: t.id, number };
-        });
-      }
-      /** The customer's reply; a ticket waiting on them or marked resolved opens again. */
-      reply(org, id, body, authz) {
-        const input = (0, errors_12.parse)(Reply, body);
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "tickets");
-          (0, integration_runtime_1.rateLimit)(`portal-reply:${me.customerId}`, 10);
-          const t = await this.ownTicket(tx, me, id);
-          if (t.status === "closed")
-            throw new exceptions_12.BadRequestException({ code: "TICKET_CLOSED", message: "This ticket is closed. Please raise a new one." });
-          const m = await tx.ticketMessage.create({ data: { tenantId: (0, context_1.ctx)().tenant.id, ticketId: id, authorId: null, kind: "customer", body: input.body } });
-          if (t.status === "pending" || t.status === "resolved") {
-            await tx.ticket.update({ where: { id }, data: (0, tickets_controller_1.ticketStatusChange)(t, "open", await (0, support_clock_1.slaClock)(tx, t.workspaceId)) });
-            await tx.ticketMessage.create({ data: { tenantId: (0, context_1.ctx)().tenant.id, ticketId: id, authorId: null, kind: "event", body: `Customer replied \u2014 ticket reopened (was ${t.status})` } });
-          } else
-            await tx.ticket.update({ where: { id }, data: { updatedAt: /* @__PURE__ */ new Date() } });
-          if (t.assigneeId)
-            await (0, notify_1.notify)(tx, [t.assigneeId], { type: "ticket", title: `Customer replied on ticket #${t.number}`, body: input.body.slice(0, 140), link: `/app/tickets/${id}` });
-          return { id: m.id };
-        });
-      }
-      /** Course and software access: what, until when, and the licence key while it is active. */
-      access(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          const rows = await tx.customerAccess.findMany({ where: { customerId: me.customerId }, include: { package: { select: { name: true, category: true } } }, orderBy: { startsAt: "desc" }, take: 200 });
-          const now = /* @__PURE__ */ new Date();
-          return rows.map((a) => {
-            const state = a.status === "revoked" ? "revoked" : a.expiresAt && a.expiresAt < now ? "expired" : a.startsAt > now ? "upcoming" : "active";
-            return {
-              id: a.id,
-              name: a.package.name,
-              category: a.package.category,
-              startsAt: a.startsAt,
-              expiresAt: a.expiresAt,
-              state,
-              daysLeft: a.expiresAt && state === "active" ? Math.ceil((a.expiresAt.getTime() - now.getTime()) / 864e5) : null,
-              licenceKey: state === "active" && a.licenceEncrypted ? (0, crypto_12.decrypt)(a.licenceEncrypted) : null
-            };
-          });
-        });
-      }
-      /** "Earn with us" (8.5): the affiliate program for this customer, off when it is closed to them. */
-      affiliate(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          const { s, p } = await this.affiliateOf(tx, me);
-          const status = !s ? "off" : p?.status ?? (s.selfJoin ? "none" : "off");
-          if (!s || status === "off")
-            return { status: "off" };
-          const offer = { commissionPct: p?.commissionPct ?? s.commissionPct, commissionFlatPaise: p?.commissionFlatPaise ?? s.commissionFlatPaise, terms: s.terms, review: s.review };
-          return p?.status === "active" ? { status, ...offer, sharing: await (0, affiliate_core_1.sharingView)(tx, (0, context_1.ctx)().tenant.slug, p), earnings: await (0, affiliate_core_1.earningsView)(tx, p.id) } : { status, ...offer };
-        });
-      }
-      joinAffiliates(org, body, authz) {
-        (0, errors_12.parse)(zod_1.z.object({ accept: zod_1.z.literal(true) }).strict(), body);
-        return this.signedIn(org, authz, async (tx, me) => {
-          (0, integration_runtime_1.rateLimit)(`affiliate-join:${me.customerId}`, 5);
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('partner:' || current_setting('app.tenant_id')))`;
-          const { s, p } = await this.affiliateOf(tx, me);
-          if (!s?.selfJoin)
-            throw new exceptions_12.NotFoundException({ code: "PROGRAM_CLOSED", message: "New affiliates cannot join just now" });
-          if (p)
-            return { status: p.status };
-          const c = await tx.customer.findUniqueOrThrow({ where: { id: me.customerId } });
-          if (c.email && await tx.partner.findFirst({ where: { email: c.email }, select: { id: true } }))
-            throw new exceptions_12.BadRequestException({ code: "ALREADY_PARTNER", message: "You are already a partner. Please sign in to the partner portal." });
-          const code = (0, shared_1.nextPartnerCode)((await tx.partner.findMany({ select: { code: true } })).map((x) => x.code));
-          const made = await tx.partner.create({ data: { tenantId: c.tenantId, code, name: c.name, kind: "affiliate", email: c.email, mobile: c.mobile, city: c.city, customerId: c.id, commissionPct: s.commissionPct, commissionFlatPaise: s.commissionFlatPaise, status: s.review ? "requested" : "active", createdById: "portal" } });
-          await this.db.audit(tx, { entity: "partner", entityId: made.id, action: "affiliate.joined", newValue: { code, name: c.name, status: made.status, termsAccepted: s.terms ?? null }, actorType: "customer", actorId: c.id });
-          await (0, notify_1.notify)(tx, await (0, stock_1.managersOf)(tx, null, "partner.manage"), { type: "reminder", title: s.review ? `${c.name} wants to become an affiliate` : `${c.name} joined as an affiliate`, link: "/app/partners" });
-          return { status: made.status };
-        });
-      }
-      affiliatePayTo(org, body, authz) {
-        const input = (0, errors_12.parse)(partner_portal_controller_1.PayTo, body);
-        return this.signedIn(org, authz, async (tx, me) => {
-          const { p } = await this.affiliateOf(tx, me);
-          if (p?.status !== "active")
-            throw new exceptions_12.NotFoundException({ code: "NOT_AFFILIATE", message: "Join the program first" });
-          (0, integration_runtime_1.rateLimit)(`partner-payto:${p.id}`, 10);
-          await tx.partner.update({ where: { id: p.id }, data: { payToEnc: input.payTo ? (0, crypto_12.encrypt)(input.payTo) : null } });
-          await this.db.audit(tx, { entity: "partner", entityId: p.id, action: "partner.pay_to_changed", newValue: { set: !!input.payTo }, actorType: "customer", actorId: me.customerId });
-          return { ok: true };
-        });
-      }
-      async affiliateOf(tx, me) {
-        const s = await (0, affiliate_core_1.program)(tx);
-        if (!s.isEnabled || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.affiliates"))
-          return { s: null, p: null };
-        return { s, p: await tx.partner.findFirst({ where: { customerId: me.customerId }, orderBy: { createdAt: "asc" } }) };
-      }
-      /** Certificates given to this customer. */
-      certificates(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          const rows = await tx.certificate.findMany({ where: { customerId: me.customerId, status: "valid" }, orderBy: { seq: "desc" }, take: 200, select: { id: true, seq: true, code: true, course: true, issuedOn: true } });
-          return rows.map((c) => ({ id: c.id, number: (0, shared_1.certificateNumber)(c.seq), course: c.course, issuedOn: c.issuedOn, code: c.code }));
-        });
-      }
-      /** Class videos of the courses this customer can watch now, with how far they got in each. */
-      videos(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          return (0, videos_controller_1.customerLibrary)(tx, me.customerId);
-        });
-      }
-      // ── Studying a course: the rules live in courses/learn.ts, shared with staff training (8.30) ──
-      play(org, id, req, res, authz) {
-        return this.studying(org, authz, (tx, me) => (0, learn_1.playVideo)(tx, me, org.toLowerCase(), id, req, res));
-      }
-      progress(org, id, body, req, authz) {
-        const input = (0, errors_12.parse)(learn_1.Progress, body);
-        return this.studying(org, authz, (tx, me) => (0, learn_1.videoProgress)(tx, me, id, input, req));
-      }
-      courses(org, authz) {
-        return this.studying(org, authz, learn_1.myCourses);
-      }
-      lesson(org, id, lessonId, authz) {
-        return this.studying(org, authz, (tx, me) => (0, learn_1.readLesson)(tx, me, id, lessonId));
-      }
-      finishLesson(org, id, lessonId, authz) {
-        return this.studying(org, authz, (tx, me) => (0, learn_1.finishLesson)(tx, me, id, lessonId));
-      }
-      async lessonFile(org, id, lessonId, res, authz) {
-        return (0, courses_controller_1.sendLessonFile)(res, await this.studying(org, authz, (tx, me) => (0, learn_1.openLesson)(tx, me, id, lessonId)));
-      }
-      // ── Tests and assignments (8.12): the rules live in assessments/assessment-core.ts ──
-      tests(org, authz) {
-        return this.studying(org, authz, (tx, id) => tests.studentTests(tx, id));
-      }
-      startTest(org, id, authz) {
-        return this.studying(org, authz, (tx, me) => tests.startTry(tx, me, id));
-      }
-      testPaper(org, id, authz) {
-        return this.studying(org, authz, (tx, me) => tests.studentPaper(tx, me, id));
-      }
-      saveAnswer(org, id, questionId, body, authz) {
-        const input = (0, errors_12.parse)(tests.parseAnswer, body);
-        return this.studying(org, authz, (tx, me) => tests.saveAnswer(tx, me, id, questionId, input));
-      }
-      handIn(org, id, authz) {
-        return this.studying(org, authz, (tx, me) => tests.handIn(tx, me, id));
-      }
-      async addTestFile(org, id, questionId, name, req, authz) {
-        await this.studying(org, authz, (tx, me) => {
-          (0, integration_runtime_1.rateLimit)(`portal-test-file:${me}`, 30);
-          return tests.canAddFile(tx, me, id, questionId);
-        });
-        const f = await tests.takeFile(req, name);
-        return this.studying(org, authz, (tx, me) => tests.addFile(tx, me, id, questionId, f));
-      }
-      async dropTestFile(org, id, fileId, authz) {
-        await storage_1.storage.remove(await this.studying(org, authz, (tx, me) => tests.dropFile(tx, me, id, fileId))).catch(() => void 0);
-        return { ok: true };
-      }
-      async testFile(org, id, fileId, res, authz) {
-        return tests.sendFile(res, await this.studying(org, authz, (tx, me) => tests.studentFile(tx, me, id, fileId)));
-      }
-      studying(org, authz, fn) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          return fn(tx, me.customerId);
-        });
-      }
-      /** The student's own batches: timetable and attendance (8.13). */
-      batches(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          return (0, batch_core_1.studentBatches)(tx, me.customerId);
-        });
-      }
-      /** What the customer pays by itself: membership, next payment, and the way out (8.14). */
-      memberships(org, authz) {
-        return this.signedIn(org, authz, (tx, me) => (0, memberships_controller_1.customerMemberships)(tx, me.customerId));
-      }
-      async cancelMembership(org, id, authz) {
-        const name = await this.signedIn(org, authz, async (tx, me) => {
-          (0, integration_runtime_1.rateLimit)(`portal-membership:${me.customerId}`, 5);
-          const m2 = await tx.membership.findFirst({ where: { id, customerId: me.customerId, startedAt: { not: null } }, select: { id: true } });
-          if (!m2)
-            throw new exceptions_12.NotFoundException({ code: "MEMBER_NOT_FOUND", message: "Membership not found" });
-          return (await tx.customer.findUniqueOrThrow({ where: { id: me.customerId }, select: { name: true } })).name;
-        });
-        const m = await (0, membership_core_1.endMembership)(this.db, id, "customer", null);
-        await this.db.tenant(async (tx) => {
-          const lead = await tx.lead.findUnique({ where: { id: m.leadId }, select: { ownerId: true } });
-          const plan = await tx.membershipPlan.findUniqueOrThrow({ where: { id: m.planId }, select: { name: true } });
-          await (0, notify_1.notify)(tx, [...new Set([lead?.ownerId, m.createdById].filter(Boolean))], { type: "reminder", title: `${name} cancelled: ${plan.name}`, body: "They cancelled it in the customer portal.", link: `/app/memberships/${id}` });
-        });
-        return { ok: true, paidUntil: m.paidUntil };
-      }
-      /** Contracts sent to this customer (signing itself happens through the emailed link). */
-      contracts(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "documents");
-          const rows = await tx.contract.findMany({ where: { customerId: me.customerId, status: { in: ["sent", "signed", "declined"] } }, include: { signers: { orderBy: { position: "asc" }, select: { name: true, status: true, signedAt: true } } }, orderBy: { sentAt: "desc" }, take: 100 });
-          return rows.map((c) => ({ id: c.id, number: c.number, title: c.title, status: c.status, sentAt: c.sentAt, completedAt: c.completedAt, signers: c.signers }));
-        });
-      }
-      contract(org, id, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "documents");
-          const c = await tx.contract.findFirst({ where: { id, customerId: me.customerId, status: { in: ["sent", "signed", "declined"] } }, include: { signers: { orderBy: { position: "asc" } } } });
-          if (!c)
-            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Contract not found" });
-          return { id: c.id, number: c.number, title: c.title, body: c.body, bodyHash: c.bodyHash, status: c.status, sentAt: c.sentAt, completedAt: c.completedAt, signers: c.signers.map((s) => ({ name: s.name, role: s.role, status: s.status, signedAt: s.signedAt, typedName: s.typedName, signatureType: s.signatureType })) };
-        });
-      }
-      documents(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "documents");
-          const rows = await tx.portalDocument.findMany({ where: { customerId: me.customerId, isArchived: false }, orderBy: { createdAt: "desc" }, take: 200 });
-          return rows.map((d) => ({ id: d.id, name: d.name, contentType: d.contentType, size: d.size, createdAt: d.createdAt }));
-        });
-      }
-      async file(org, id, res, authz) {
-        const d = await this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "documents");
-          const d2 = await tx.portalDocument.findFirst({ where: { id, customerId: me.customerId, isArchived: false } });
-          if (!d2)
-            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Document not found" });
-          if (!d2.viewedAt)
-            await tx.portalDocument.update({ where: { id }, data: { viewedAt: /* @__PURE__ */ new Date() } });
-          return d2;
-        });
-        res.setHeader("Content-Type", d.contentType);
-        res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(d.name)}"`);
-        res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Cache-Control", "private, no-store");
-        return new streamable_1.StreamableFile(await storage_1.storage.get(d.fileKey));
-      }
-      // ── helpers ──
-      /** Runs `fn` for the customer whose session token came with the request. */
-      signedIn(org, authz, fn) {
-        const token = authz?.startsWith("Bearer ") ? authz.slice(7).trim() : "";
-        return (0, integration_runtime_1.asTenant)(this.db, org, (t) => this.db.tenant(async (tx) => {
-          const settings = await enabledSettings(tx);
-          const out = new exceptions_12.UnauthorizedException({ code: "PORTAL_SIGNED_OUT", message: "Please sign in again" });
-          if (!token)
-            throw out;
-          const s = await tx.portalSession.findUnique({ where: { tokenHash: (0, crypto_12.sha256)(token) } });
-          if (!s || s.revokedAt || s.expiresAt < /* @__PURE__ */ new Date())
-            throw out;
-          const c = await tx.customer.findUnique({ where: { id: s.customerId }, select: { id: true, mergedIntoId: true, erasedAt: true } });
-          if (!c || c.erasedAt)
-            throw out;
-          const customerId = c.mergedIntoId ?? c.id;
-          if (Date.now() - s.lastSeenAt.getTime() > 36e5) {
-            await tx.portalSession.update({ where: { id: s.id }, data: { lastSeenAt: /* @__PURE__ */ new Date(), expiresAt: new Date(Date.now() + shared_1.PORTAL.sessionDays * 864e5), customerId } });
-          }
-          return fn(tx, { customerId, sessionId: s.id, settings, title: t.name });
-        }));
-      }
-      need(me, part) {
-        const on = { invoices: me.settings.showInvoices, tickets: me.settings.showTickets, access: me.settings.showAccess, documents: me.settings.showDocuments }[part];
-        if (!on)
-          throw new exceptions_12.NotFoundException({ code: "PORTAL_PART_OFF", message: "Not available" });
-      }
-      async ownTicket(tx, me, id) {
-        const t = await tx.ticket.findFirst({ where: { id, customerId: me.customerId } });
-        if (!t)
-          throw new exceptions_12.NotFoundException({ code: "TICKET_NOT_FOUND", message: "Ticket not found" });
-        return t;
-      }
-    };
-    exports2.PortalController = PortalController;
-    exports2.PortalRoutes = (0, router_12.controller)({ prefix: "portal/v1/:org", create: (get) => new PortalController(get(db_service_12.DbService), get(mailer_1.Mailer), get(messaging_service_1.MessagingService)) }, (r, c) => {
-      r.get("", {}, (req) => c.branding((0, router_12.param)(req, "org")));
-      r.get("logo", {}, (req, res) => c.logo((0, router_12.param)(req, "org"), res));
-      r.post("login", { status: 200 }, (req) => c.login((0, router_12.param)(req, "org"), req.body, req.ip));
-      r.post("verify", { status: 200 }, (req) => c.verify((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "user-agent")));
-      r.post("logout", { status: 200 }, (req) => c.logout((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("me", {}, (req) => c.me((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("invoices", {}, (req) => c.invoices((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("points", {}, (req) => c.points((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("invoices/:id", {}, (req) => c.invoice((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.post("invoices/:id/pay", { status: 200 }, (req) => c.pay((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
-      r.get("credit-notes/:id", {}, (req) => c.creditNote((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.get("receipts", {}, (req) => c.receipts((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("receipts/:id", {}, (req) => c.receipt((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.get("tickets", {}, (req) => c.tickets((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("tickets/:id", {}, (req) => c.ticket((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.post("tickets", {}, (req) => c.createTicket((0, router_12.param)(req, "org"), req.body, req.ip, (0, router_12.header)(req, "authorization")));
-      r.post("tickets/:id/messages", {}, (req) => c.reply((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, (0, router_12.header)(req, "authorization")));
-      r.get("access", {}, (req) => c.access((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("affiliate", {}, (req) => c.affiliate((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.post("affiliate/join", { status: 200 }, (req) => c.joinAffiliates((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
-      r.put("affiliate/pay-to", {}, (req) => c.affiliatePayTo((0, router_12.param)(req, "org"), req.body, (0, router_12.header)(req, "authorization")));
-      r.get("certificates", {}, (req) => c.certificates((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("videos", {}, (req) => c.videos((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.post("videos/:id/play", { status: 200 }, (req, res) => c.play((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req, res, (0, router_12.header)(req, "authorization")));
-      r.post("videos/:id/progress", { status: 200 }, (req) => c.progress((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), req.body, req, (0, router_12.header)(req, "authorization")));
-      r.get("courses", {}, (req) => c.courses((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("courses/:id/lessons/:lessonId", {}, (req) => c.lesson((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), (0, router_12.header)(req, "authorization")));
-      r.post("courses/:id/lessons/:lessonId/done", { status: 200 }, (req) => c.finishLesson((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), (0, router_12.header)(req, "authorization")));
-      r.get("courses/:id/lessons/:lessonId/file", {}, (req, res) => c.lessonFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), res, (0, router_12.header)(req, "authorization")));
-      r.get("tests", {}, (req) => c.tests((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.post("tests/:id/start", { status: 200 }, (req) => c.startTest((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.get("tries/:id", {}, (req) => c.testPaper((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.put("tries/:id/answers/:questionId", {}, (req) => c.saveAnswer((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "questionId"), req.body, (0, router_12.header)(req, "authorization")));
-      r.post("tries/:id/hand-in", { status: 200 }, (req) => c.handIn((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.post("tries/:id/answers/:questionId/files", {}, (req) => c.addTestFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "questionId"), (0, router_12.query)(req, "name"), req, (0, router_12.header)(req, "authorization")));
-      r.delete("tries/:id/files/:fileId", {}, (req) => c.dropTestFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId"), (0, router_12.header)(req, "authorization")));
-      r.get("tries/:id/files/:fileId", {}, (req, res) => c.testFile((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId"), res, (0, router_12.header)(req, "authorization")));
-      r.get("batches", {}, (req) => c.batches((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("memberships", {}, (req) => c.memberships((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.post("memberships/:id/cancel", { status: 200 }, (req) => c.cancelMembership((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.get("contracts", {}, (req) => c.contracts((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("contracts/:id", {}, (req) => c.contract((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), (0, router_12.header)(req, "authorization")));
-      r.get("documents", {}, (req) => c.documents((0, router_12.param)(req, "org"), (0, router_12.header)(req, "authorization")));
-      r.get("documents/:id/file", {}, (req, res) => c.file((0, router_12.param)(req, "org"), (0, router_12.param)(req, "id"), res, (0, router_12.header)(req, "authorization")));
-    });
-  }
-});
-
 // apps/api/dist/modules/privacy.controller.js
 var require_privacy_controller = __commonJS({
   "apps/api/dist/modules/privacy.controller.js"(exports2) {
@@ -198241,6 +199142,7 @@ var require_privacy_controller = __commonJS({
           const loyaltyPoints = await tx.loyaltyEntry.findMany({ where: { customerId: c.id }, orderBy: { createdAt: "asc" }, select: { kind: true, points: true, note: true, createdAt: true, expiresAt: true } });
           const affiliate = await tx.partner.findMany({ where: { customerId: c.id }, select: { code: true, name: true, email: true, mobile: true, status: true, createdAt: true } });
           const certificates = await tx.certificate.findMany({ where: { customerId: c.id }, select: { seq: true, name: true, course: true, issuedOn: true, status: true } });
+          const community = await tx.communityMember.findMany({ where: { customerId: c.id }, select: { name: true, points: true, joinedAt: true, community: { select: { name: true } }, posts: { where: { deletedAt: null }, select: { text: true, createdAt: true } }, comments: { where: { deletedAt: null }, select: { text: true, createdAt: true } } } });
           const lessons = (await tx.lessonProgress.findMany({ where: { customerId: c.id }, select: { firstAt: true, doneAt: true, lesson: { select: { title: true } } } })).map((l) => ({ lesson: l.lesson.title, openedAt: l.firstAt, finishedAt: l.doneAt }));
           const videos = (await tx.videoView.findMany({ where: { customerId: c.id }, select: { firstAt: true, percent: true, completedAt: true, video: { select: { title: true } } } })).map((v) => ({ video: v.video.title, openedAt: v.firstAt, percent: v.percent, finishedAt: v.completedAt }));
           const tests = (await tx.assessmentAttempt.findMany({ where: { customerId: c.id }, select: { startedAt: true, submittedAt: true, score: true, maxScore: true, passed: true, remark: true, questions: true, answers: true, assessment: { select: { title: true } }, files: { select: { name: true } } } })).map(({ assessment, questions, answers, files, ...t }) => ({ test: assessment.title, ...t, answers: questions.map((q) => ({ question: q.text, answer: answers[q.id] ?? null })), files: files.map((f) => f.name) }));
@@ -198269,6 +199171,7 @@ var require_privacy_controller = __commonJS({
             loyaltyPoints,
             affiliate,
             certificates,
+            community,
             lessons,
             videos,
             tests,
@@ -198356,6 +199259,16 @@ var require_privacy_controller = __commonJS({
           const handedIn = await tx.assessmentFile.findMany({ where: { attemptId: { in: papers } }, select: { key: true } });
           await tx.assessmentFile.deleteMany({ where: { attemptId: { in: papers } } });
           await tx.assessmentAttempt.updateMany({ where: { id: { in: papers } }, data: { answers: {}, remark: null } });
+          const inside = (await tx.communityMember.findMany({ where: { customerId: c.id }, select: { id: true } })).map((m) => m.id);
+          const photos = await tx.communityPhoto.findMany({ where: { memberId: { in: inside } }, select: { fileKey: true } });
+          await tx.communityPhoto.deleteMany({ where: { memberId: { in: inside } } });
+          await tx.communityPost.updateMany({ where: { memberId: { in: inside } }, data: { text: "", deletedAt: /* @__PURE__ */ new Date(), pinnedAt: null } });
+          const said = (await tx.communityComment.findMany({ where: { memberId: { in: inside }, deletedAt: null, hiddenAt: null }, select: { postId: true } })).map((x) => x.postId);
+          await tx.communityComment.updateMany({ where: { memberId: { in: inside } }, data: { text: "", deletedAt: /* @__PURE__ */ new Date() } });
+          for (const postId of said)
+            await tx.communityPost.update({ where: { id: postId }, data: { commentCount: { decrement: 1 } } });
+          await tx.communityReport.updateMany({ where: { memberId: { in: inside } }, data: { reason: ERASED } });
+          await tx.communityMember.updateMany({ where: { id: { in: inside } }, data: { name: ERASED, mails: false, blockedAt: /* @__PURE__ */ new Date() } });
           await tx.studentParent.deleteMany({ where: { customerId: c.id } });
           await tx.parentMessage.deleteMany({ where: { student: { customerId: c.id } } });
           await tx.batchStudent.updateMany({ where: { customerId: c.id, leftOn: null }, data: { leftOn: new Date((/* @__PURE__ */ new Date()).toISOString().slice(0, 10)) } });
@@ -198366,6 +199279,8 @@ var require_privacy_controller = __commonJS({
           await this.db.audit(tx, { entity: "customer", entityId: c.id, action: "customer.erased", newValue: { code: c.code, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length, requestId: input.requestId ?? null } });
           for (const r of recordings)
             await storage_1.storage.remove(r.recordingKey).catch(() => void 0);
+          for (const p of photos)
+            await storage_1.storage.remove(p.fileKey).catch(() => void 0);
           for (const f of handedIn)
             await storage_1.storage.remove(f.key).catch(() => void 0);
           return { ok: true, leads: leadIds.length, conversations: convIds.length, tickets: ticketIds.length, recordings: recordings.length };
@@ -201249,11 +202164,12 @@ var require_usage_controller = __commonJS({
           p.reviewRequest.groupBy({ ...by, where: { status: "sent" } }),
           p.jobCandidate.groupBy(by),
           p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
+          p.communityPost.groupBy({ ...by, where: { deletedAt: null } }),
           p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, trainee, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, communityPost, trainee, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
         return {
@@ -201277,7 +202193,7 @@ var require_usage_controller = __commonJS({
               filesOwnGb: t.filesLimitGb,
               filesLimitGb: (0, shared_1.limitGb)(t.filesLimitGb, filesStandard),
               filesPct: (0, shared_1.usedPct)(room.get(t.id) ?? 0, (0, shared_1.limitGb)(t.filesLimitGb, filesStandard)),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -206733,6 +207649,8 @@ var require_routes = __commonJS({
     var apps_controller_1 = require_apps_controller();
     var builder_controller_1 = require_builder_controller();
     var files_controller_1 = require_files_controller();
+    var community_controller_1 = require_community_controller();
+    var portal_community_controller_1 = require_portal_community_controller();
     var training_controller_1 = require_training_controller();
     var links_controller_1 = require_links_controller();
     var interviews_controller_1 = require_interviews_controller();
@@ -206945,6 +207863,8 @@ var require_routes = __commonJS({
       reviews_controller_1.ReviewsRoutes,
       reviews_controller_1.PublicReviewRoutes,
       links_controller_1.FileLinkRoutes,
+      portal_community_controller_1.PortalCommunityRoutes,
+      community_controller_1.CommunityRoutes,
       training_controller_1.MyTrainingRoutes,
       training_controller_1.TrainingRoutes,
       files_controller_1.FileRoutes,
@@ -207137,6 +208057,61 @@ var require_file_runner = __commonJS({
       }
     };
     exports2.FileRunner = FileRunner;
+  }
+});
+
+// apps/api/dist/modules/community/community-runner.js
+var require_community_runner = __commonJS({
+  "apps/api/dist/modules/community/community-runner.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CommunityRunner = void 0;
+    var context_1 = require_context();
+    var auth_for_1 = require_auth_for();
+    var storage_1 = require_storage();
+    var providers_1 = require_providers();
+    var course_core_1 = require_course_core();
+    var BATCH = 100;
+    var CommunityRunner = class {
+      db;
+      mailer;
+      last = /* @__PURE__ */ new Map();
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      async run(t, force) {
+        const id = (0, context_1.tenantId)(), now = /* @__PURE__ */ new Date();
+        if (force || now.getTime() - (this.last.get(id) ?? 0) >= 36e5) {
+          this.last.set(id, now.getTime());
+          const keys = await this.db.tenant(async (tx) => {
+            const old = await tx.communityPhoto.findMany({ where: { postId: null, createdAt: { lt: new Date(now.getTime() - 864e5) } }, take: 500 });
+            await tx.communityPhoto.deleteMany({ where: { id: { in: old.map((p) => p.id) }, postId: null } });
+            return old.map((p) => p.fileKey);
+          });
+          for (const k of keys)
+            await storage_1.storage.remove(k).catch(() => void 0);
+        }
+        const post = await this.db.tenant((tx) => tx.communityPost.findFirst({ where: { mailAll: true, mailedAt: null, deletedAt: null, hiddenAt: null, community: { isOpen: true } }, include: { community: true }, orderBy: { createdAt: "asc" } }));
+        if (!post || !await (0, auth_for_1.licensed)(this.db, "svc.community"))
+          return;
+        const c = post.community;
+        const mails = await this.db.tenant(async (tx) => {
+          if (!await tx.portalSetting.findFirst({ where: { isEnabled: true }, select: { id: true } }))
+            return [];
+          const no = (await tx.communityMember.findMany({ where: { communityId: c.id, OR: [{ mails: false }, { blockedAt: { not: null } }] }, select: { customerId: true } })).map((m) => m.customerId);
+          const joined = c.forAll ? (await tx.communityMember.findMany({ where: { communityId: c.id, customerId: { gt: post.mailedTo ?? "" } }, orderBy: { customerId: "asc" }, take: BATCH, select: { customerId: true } })).map((m) => m.customerId) : null;
+          const rows = joined ?? (await tx.customerAccess.findMany({ where: { AND: [{ packageId: { in: c.packageIds }, customerId: { gt: post.mailedTo ?? "" } }, (0, course_core_1.liveAccess)(now)] }, distinct: ["customerId"], orderBy: { customerId: "asc" }, take: BATCH, select: { customerId: true } })).map((a) => a.customerId);
+          const people = await tx.customer.findMany({ where: { id: { in: rows.filter((r) => !no.includes(r)) }, erasedAt: null, emailOptOut: false, email: { not: null } }, select: { name: true, email: true } });
+          const claim = await tx.communityPost.updateMany({ where: { id: post.id, mailedTo: post.mailedTo, mailedAt: null }, data: { ...rows.length ? { mailedTo: rows[rows.length - 1] } : {}, ...rows.length < BATCH ? { mailedAt: now } : {} } });
+          return claim.count ? people : [];
+        });
+        const first = post.text.split("\n")[0].slice(0, 80) || "A new photo";
+        for (const p of mails)
+          await this.mailer.send(p.email, `${c.name}: ${first}`.replace(/[\r\n]+/g, " "), [`Hello ${p.name},`, "", post.text.slice(0, 1500) || "There is a new photo for you.", "", `Read it and answer: ${(0, providers_1.webBase)()}/portal/${t.slug}?tab=community`, "", "You get this mail as a member of our community. You can turn these mails off there.", t.name].join("\n"), void 0, { fromName: t.name }).catch(() => void 0);
+      }
+    };
+    exports2.CommunityRunner = CommunityRunner;
   }
 });
 
@@ -208202,6 +209177,7 @@ var require_services2 = __commonJS({
     var shipment_tracker_1 = require_shipment_tracker();
     var review_service_1 = require_review_service();
     var file_runner_1 = require_file_runner();
+    var community_runner_1 = require_community_runner();
     var training_runner_1 = require_training_runner();
     var recruit_runner_1 = require_recruit_runner();
     var social_runner_1 = require_social_runner();
@@ -208259,7 +209235,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner), get(file_runner_1.FileRunner), get(training_runner_1.TrainingRunner)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner), get(file_runner_1.FileRunner), get(training_runner_1.TrainingRunner), get(community_runner_1.CommunityRunner)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -208279,6 +209255,7 @@ var require_services2 = __commonJS({
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(review_service_1.ReviewService, (get) => new review_service_1.ReviewService(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(community_runner_1.CommunityRunner, (get) => new community_runner_1.CommunityRunner(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(training_runner_1.TrainingRunner, (get) => new training_runner_1.TrainingRunner(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(file_runner_1.FileRunner, (get) => new file_runner_1.FileRunner(get(db_service_12.DbService)));
       c.provide(recruit_runner_1.RecruitRunner, (get) => new recruit_runner_1.RecruitRunner(get(db_service_12.DbService)));

@@ -1909,6 +1909,7 @@ var require_permissions = __commonJS({
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
       "files.manage": "Shared files: rules for outside links, and taking over a folder",
       "training.manage": "Staff training: give courses to staff and see how far they are",
+      "community.manage": "Customer community: open it, post for the team, look after posts and challenges",
       "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
@@ -2043,6 +2044,7 @@ var require_permissions = __commonJS({
       "svc.batches": "Batches & attendance",
       "svc.certificates": "Certificates",
       "svc.training": "Staff training",
+      "svc.community": "Customer community",
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
@@ -2106,6 +2108,7 @@ var require_permissions = __commonJS({
       "hr.leave.manage": "svc.hr_attendance",
       "files.manage": "svc.files",
       "training.manage": "svc.training",
+      "community.manage": "svc.community",
       "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
@@ -2191,6 +2194,7 @@ var require_permissions = __commonJS({
           { key: "crm.access.view", scope: "WORKSPACE" },
           { key: "crm.access.manage", scope: "WORKSPACE" },
           { key: "events.manage", scope: "WORKSPACE" },
+          { key: "community.manage", scope: "WORKSPACE" },
           { key: "events.checkin", scope: "WORKSPACE" },
           { key: "field.work", scope: "WORKSPACE" },
           { key: "field.manage", scope: "WORKSPACE" },
@@ -8926,8 +8930,8 @@ var require_licence_modules = __commonJS({
         key: "events",
         label: "Events & courses",
         features: ["module.events"],
-        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates"), svc("svc.training", "svc.courses")],
-        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates, staff training"
+        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates"), svc("svc.training", "svc.courses"), svc("svc.community")],
+        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates, staff training, customer community"
       },
       {
         key: "partners",
@@ -9360,6 +9364,9 @@ var require_nav = __commonJS({
         ...section("Tests & certificates", [
           { href: "/app/tests", label: "Tests & assignments", icon: "check", perm: "events.manage", feature: "svc.tests" },
           { href: "/app/certificates", label: "Certificates", icon: "star", perm: "events.manage", feature: "svc.certificates" }
+        ]),
+        ...section("Together", [
+          { href: "/app/community", label: "Community", icon: "forum", perm: "community.manage", feature: "svc.community" }
         ])
       ] },
       { id: "partners", title: "Partners & dealers", icon: "share", feature: "module.partners", items: [
@@ -11270,6 +11277,7 @@ var require_site_features = __commonJS({
         title: "Teach and run events",
         features: [
           { id: "courses", title: "Online courses", text: "Build a course from chapters and lessons. Students learn in their own portal and see their progress.", points: ["Video, reading and PDF lessons", "Open lessons all at once or over days", "Zoom cloud recordings added to the course", "Files open only for signed-in students"], pages: ["/app/courses", "/app/videos"], added: "2026-12-24" },
+          { id: "community", title: "Customer community", text: "A place of your own where customers and students talk, share photos and keep each other going, without giving anybody a phone number.", points: ["Points and a day streak for learning", "Challenges with a check-in every day", "Reported posts are hidden until you look"], pages: ["/app/community"], added: "2026-12-29" },
           { id: "tests", title: "Tests, quizzes and assignments", text: "Papers with choices, numbers, written answers and file uploads. Choices, numbers and short answers are checked the moment the paper is handed in.", points: ["Time limit, tries and negative marks", "Paste many questions from Word", "Answers are saved as the student goes"], pages: ["/app/tests"], added: "2026-12-24" },
           { id: "batches", title: "Batches, attendance and fees", text: "Class groups with a teacher, days and seats. Mark attendance, bill fees with GST and keep parents informed.", points: ["Month register with percentage", "Monthly or one-time fees", "Absent and fee messages to parents", "Teachers see only their own batches"], pages: ["/app/batches"], added: "2026-12-24" },
           { id: "video-protection", title: "Class video protection", text: "Class videos carry the student's name, have no download button and open only for signed-in students, which makes copying harder and shows who shared one.", points: ["Name and customer number on the video", "A copied video address does not work elsewhere", "Option: one screen at a time for uploaded videos"], added: "2026-12-24" },
@@ -12605,6 +12613,101 @@ var require_training = __commonJS({
   }
 });
 
+// packages/shared/dist/community.js
+var require_community = __commonJS({
+  "packages/shared/dist/community.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.memberNameFits = exports2.challengeEnd = exports2.BOARD_PERIODS = exports2.streakNow = exports2.dayPlus = exports2.COMMUNITY_POINTS = exports2.COMMUNITY = void 0;
+    exports2.streakAfter = streakAfter;
+    exports2.boardFrom = boardFrom;
+    exports2.challengeState = challengeState;
+    exports2.memberName = memberName;
+    exports2.bareJpeg = bareJpeg;
+    exports2.COMMUNITY = { textMax: 5e3, commentMax: 2e3, photoBytes: 8 * 1024 * 1024, page: 20, board: 20, hideAfterReports: 3, maxDays: 365, nameMax: 40 };
+    exports2.COMMUNITY_POINTS = {
+      lesson: { points: 10, perDay: 10 },
+      test: { points: 20, perDay: 5 },
+      checkin: { points: 5, perDay: 5 },
+      challenge: { points: 50, perDay: 5 },
+      post: { points: 5, perDay: 2 },
+      comment: { points: 2, perDay: 5 },
+      like: { points: 1, perDay: 10 }
+    };
+    var dayPlus = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+    exports2.dayPlus = dayPlus;
+    function streakAfter(s, today) {
+      if (s.lastDay && s.lastDay >= today)
+        return s;
+      const days = s.lastDay === (0, exports2.dayPlus)(today, -1) ? s.days + 1 : 1;
+      return { days, best: Math.max(s.best, days), lastDay: today };
+    }
+    var streakNow = (s, today) => s.lastDay && s.lastDay >= (0, exports2.dayPlus)(today, -1) ? s.days : 0;
+    exports2.streakNow = streakNow;
+    exports2.BOARD_PERIODS = { week: "This week", month: "This month", all: "All time" };
+    function boardFrom(p, today) {
+      if (p === "all")
+        return null;
+      return p === "month" ? `${today.slice(0, 8)}01` : (0, exports2.dayPlus)(today, -((new Date(today).getUTCDay() + 6) % 7));
+    }
+    var challengeEnd = (c) => (0, exports2.dayPlus)(c.startsOn, c.days - 1);
+    exports2.challengeEnd = challengeEnd;
+    function challengeState(c, today) {
+      if (c.closed || (0, exports2.challengeEnd)(c) < today)
+        return "over";
+      return c.startsOn > today ? "soon" : "running";
+    }
+    function memberName(name) {
+      const w = name.trim().split(/\s+/).filter(Boolean);
+      return ((w.length > 1 ? `${w[0]} ${[...w[w.length - 1]][0].toUpperCase()}.` : w[0]) || "Member").slice(0, exports2.COMMUNITY.nameMax);
+    }
+    var memberNameFits = (n) => n.trim().length >= 2 && n.trim().length <= exports2.COMMUNITY.nameMax && !/[@/<>]|\d{5,}|www\.|\.(com|in|org|net)\b/i.test(n);
+    exports2.memberNameFits = memberNameFits;
+    function bareJpeg(b) {
+      if (b.length < 4 || b[0] !== 255 || b[1] !== 216)
+        return null;
+      const parts = [b.subarray(0, 2)];
+      let i = 2;
+      while (i + 4 <= b.length) {
+        if (b[i] !== 255)
+          return null;
+        const m = b[i + 1];
+        if (m === 255) {
+          i++;
+          continue;
+        }
+        if (m === 218) {
+          for (let e = b.length - 2; e > i; e--)
+            if (b[e] === 255 && b[e + 1] === 217) {
+              parts.push(b.subarray(i, firstEnd(b, i, e)));
+              const n = parts.reduce((s, p) => s + p.length, 0), out = new Uint8Array(n);
+              let at = 0;
+              for (const p of parts) {
+                out.set(p, at);
+                at += p.length;
+              }
+              return out;
+            }
+          return null;
+        }
+        const len = b[i + 2] << 8 | b[i + 3], end = i + 2 + len;
+        if (len < 2 || end > b.length)
+          return null;
+        if (!(m >= 225 && m <= 239 && m !== 226 && m !== 238 || m === 254))
+          parts.push(b.subarray(i, end));
+        i = end;
+      }
+      return null;
+    }
+    function firstEnd(b, from, last) {
+      for (let e = from; e < last; e++)
+        if (b[e] === 255 && b[e + 1] === 217)
+          return e + 2;
+      return last + 2;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12724,6 +12827,7 @@ var require_dist = __commonJS({
     __exportStar(require_recruitment(), exports2);
     __exportStar(require_files(), exports2);
     __exportStar(require_training(), exports2);
+    __exportStar(require_community(), exports2);
   }
 });
 

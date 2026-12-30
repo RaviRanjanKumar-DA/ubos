@@ -363,6 +363,14 @@
       "namedRegex": "^/app/campaigns/(?<nxtPid>[^/]+?)/report(?:/)?$"
     },
     {
+      "page": "/app/community/[id]",
+      "regex": "^/app/community/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/community/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/contracts/[id]",
       "regex": "^/app/contracts/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -1119,6 +1127,12 @@
       "regex": "^/app/collections(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/collections(?:/)?$"
+    },
+    {
+      "page": "/app/community",
+      "regex": "^/app/community(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/community(?:/)?$"
     },
     {
       "page": "/app/compliance",
