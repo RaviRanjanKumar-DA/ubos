@@ -1085,6 +1085,12 @@
       "namedRegex": "^/app/booking(?:/)?$"
     },
     {
+      "page": "/app/books",
+      "regex": "^/app/books(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/books(?:/)?$"
+    },
+    {
       "page": "/app/brand-kit",
       "regex": "^/app/brand\\-kit(?:/)?$",
       "routeKeys": {},

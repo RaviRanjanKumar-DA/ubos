@@ -1,1 +1,1 @@
-self.__REACT_LOADABLE_MANIFEST='{"app/app/hr/[id]/page.tsx -> @/components/hr/hr":{"id":53451,"files":[]},"components/field/FieldMap.tsx -> leaflet":{"id":29742,"files":["static/chunks/e89fb3a8.986e12260f1a7c58.js"]}}';
+self.__REACT_LOADABLE_MANIFEST='{"app/app/hr/[id]/page.tsx -> @/components/hr/hr":{"id":53451,"files":[]},"components/field/FieldMap.tsx -> leaflet":{"id":29742,"files":["static/chunks/e89fb3a8.986e12260f1a7c58.js"]},"lib/books.ts -> read-excel-file":{"id":21333,"files":["static/chunks/7506-4155f495fb8d27a6.js","static/chunks/1333.9e7bbc2c347817bf.js"]}}';

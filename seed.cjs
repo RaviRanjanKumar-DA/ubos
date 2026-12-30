@@ -1935,6 +1935,8 @@ var require_permissions = __commonJS({
       "gst.file": "Mark GST returns as filed and choose monthly or quarterly returns",
       "taxdoc.manage": "Prepare e-invoices and e-way bills and enter their numbers (the whole business line)",
       "finance.pnl.view": "See profit and loss",
+      "books.view": "See the books of the whole organization: ledger, trial balance, balance sheet and bank statements (works only with \u201Cwhole organization\u201D)",
+      "books.manage": "Write entries in the books, read bank statements in and close a year (works only with \u201Cwhole organization\u201D)",
       "finance.accounting": "Connect and sync accounting (Tally, Zoho Books)",
       "crm.lead.transfer": "Move a lead to another business line",
       "support.ticket.view": "See support tickets and the knowledge base",
@@ -1994,6 +1996,7 @@ var require_permissions = __commonJS({
       { label: "Shop counter (POS)", prefix: "pos." },
       { label: "Purchases & suppliers", prefix: "purchase." },
       { label: "GST returns", prefix: "gst." },
+      { label: "Books", prefix: "books." },
       { label: "E-invoices & e-way bills", prefix: "taxdoc." },
       { label: "Projects & time", prefix: "project." },
       { label: "Payroll", prefix: "payroll." },
@@ -2054,6 +2057,7 @@ var require_permissions = __commonJS({
       "svc.pos": "Shop counter (POS), barcodes and labels",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
+      "svc.books": "Books: ledger, balance sheet, bank matching",
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
       "svc.courier": "Courier booking & tracking",
@@ -2139,6 +2143,8 @@ var require_permissions = __commonJS({
       "purchase.pay": "svc.purchases",
       "gst.view": "svc.gst",
       "gst.file": "svc.gst",
+      "books.view": "svc.books",
+      "books.manage": "svc.books",
       "taxdoc.manage": "svc.einvoice",
       "finance.pnl.view": "svc.pnl",
       "finance.accounting": "svc.accounting",
@@ -2335,6 +2341,7 @@ var require_permissions = __commonJS({
           { key: "finance.pnl.view", scope: "ORGANIZATION" },
           { key: "purchase.view", scope: "ORGANIZATION" },
           { key: "gst.view", scope: "ORGANIZATION" },
+          { key: "books.view", scope: "ORGANIZATION" },
           { key: "dashboard.view", scope: "ORGANIZATION" },
           { key: "crm.lead.view", scope: "ORGANIZATION" },
           { key: "crm.access.view", scope: "ORGANIZATION" },
@@ -2386,8 +2393,8 @@ var require_permissions = __commonJS({
       },
       {
         name: "Accounts",
-        hint: "Invoices, collections, purchases, GST returns, expenses, profit & loss and accounting sync. No leads or calls.",
-        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "pos.sell", "pos.return", "pos.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"])
+        hint: "Invoices, collections, purchases, GST returns, expenses, profit & loss, the books and accounting sync. No leads or calls.",
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "pos.sell", "pos.return", "pos.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"]).concat(grants("ORGANIZATION", ["books.view", "books.manage"]))
       },
       {
         name: "Cashier",
@@ -8923,8 +8930,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.pos", "svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
-        description: "Invoices, shop counter (POS) with barcodes, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory with batches, serial numbers and expiry dates"
+        services: [svc("svc.invoices"), svc("svc.pos", "svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.books"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
+        description: "Invoices, shop counter (POS) with barcodes, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, books with balance sheet and bank matching, accounting sync, inventory with batches, serial numbers and expiry dates"
       },
       {
         key: "hr",
@@ -9423,6 +9430,7 @@ var require_nav = __commonJS({
           { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
           { href: "/app/purchases", label: "Purchases & suppliers", icon: "tag", perm: "purchase.view", feature: "svc.purchases" },
           { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
+          { href: "/app/books", label: "Books & balance sheet", icon: "receipt", perm: "books.view", feature: "svc.books" },
           { href: "/app/accounting", label: "Accounting sync", icon: "refresh", perm: "finance.accounting" },
           { href: "/app/gst-returns", label: "GST returns", icon: "checklist", perm: "gst.view", feature: "svc.gst" }
         ]),
@@ -11365,6 +11373,7 @@ var require_site_features = __commonJS({
           { id: "online-store", title: "Online store", text: "Your own shop on the internet, on your own domain if you like: customers fill a cart and pay online or on delivery, and the order, the stock and the GST bill are done by themselves.", points: ["UPI, cards and cash on delivery", "Sizes, photos, coupons and delivery by PIN code", "Cancelling, returns and refunds"], pages: ["/app/store"], added: "2026-12-29" },
           { id: "shop-counter", title: "Shop counter (POS) with barcodes", text: "Scan, take the money and print the GST bill on a thermal printer. When the internet goes, the counter carries on and sends the bills later.", points: ["Works without internet", "Cash, UPI QR and card in one bill", "Barcode labels from any printer", "Drawer count at the end of the shift"], pages: ["/app/pos"], added: "2026-12-29" },
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
+          { id: "books", title: "Books, balance sheet and bank matching", text: "Every bill, payment, expense, purchase and salary is entered on both sides by itself. See the balance sheet, profit and loss and ledger at any time, and match your bank statement.", points: ["No typing twice", "Bank statement from Excel or CSV", "Payment gateway fees and GST split off", "Close the year, with a full history of changes"], pages: ["/app/books"], added: "2026-12-29" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
           { id: "purchases", title: "Purchases and suppliers", text: "Order from suppliers, enter their bills with GST, bring the goods into stock and see whom you still have to pay.", points: ["Purchase orders by email", "Goods into stock in parts", "Payments and what is due per supplier", "Goods sent back"], pages: ["/app/purchases"], added: "2026-12-24" },
@@ -13074,6 +13083,366 @@ var require_store = __commonJS({
   }
 });
 
+// packages/shared/dist/books.js
+var require_books = __commonJS({
+  "packages/shared/dist/books.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.dayBefore = exports2.fyStart = exports2.byDay = exports2.NOT_BY_HAND = exports2.BOOK_LIMITS = exports2.ENTRY_KINDS = exports2.postCommissionPaid = exports2.postCommission = exports2.postCounterCount = exports2.postCounterMove = exports2.postPayrollPaid = exports2.postPayroll = exports2.postExpense = exports2.postPayment = exports2.postRefund = exports2.postInvoice = exports2.outBy = exports2.POSTING_KINDS = exports2.DEFAULT_MODES = exports2.BOOK_MODES = exports2.categoryCode = exports2.ownCode = exports2.systemAccounts = exports2.BOOK_ACCOUNTS = exports2.isProfit = exports2.BOOK_GROUP_KEYS = exports2.BOOK_GROUPS = void 0;
+    exports2.tidy = tidy;
+    exports2.postNote = postNote;
+    exports2.postPurchase = postPurchase;
+    exports2.postSupplierPayment = postSupplierPayment;
+    exports2.stockPostings = stockPostings;
+    exports2.balancesOf = balancesOf;
+    exports2.profitLoss = profitLoss;
+    exports2.balanceSheet = balanceSheet;
+    exports2.carryOver = carryOver;
+    exports2.ledger = ledger;
+    exports2.BOOK_GROUPS = {
+      bank: { side: "asset", label: "Cash and bank" },
+      debtors: { side: "asset", label: "Customers owe us" },
+      stock: { side: "asset", label: "Stock" },
+      tax_in: { side: "asset", label: "Tax to get back" },
+      fixed: { side: "asset", label: "Fixed assets" },
+      other_asset: { side: "asset", label: "Loans, deposits and advances given" },
+      capital: { side: "liability", label: "Owner\u2019s capital" },
+      loan: { side: "liability", label: "Loans taken" },
+      creditors: { side: "liability", label: "We owe suppliers" },
+      tax_out: { side: "liability", label: "Taxes to pay" },
+      staff: { side: "liability", label: "We owe staff" },
+      other_liability: { side: "liability", label: "Other amounts we owe" },
+      sales: { side: "income", label: "Sales" },
+      other_income: { side: "income", label: "Other income" },
+      purchases: { side: "expense", label: "Cost of goods" },
+      staff_cost: { side: "expense", label: "Staff cost" },
+      expense: { side: "expense", label: "Other expenses" }
+    };
+    exports2.BOOK_GROUP_KEYS = Object.keys(exports2.BOOK_GROUPS);
+    var isProfit = (g) => exports2.BOOK_GROUPS[g].side === "income" || exports2.BOOK_GROUPS[g].side === "expense";
+    exports2.isProfit = isProfit;
+    exports2.BOOK_ACCOUNTS = {
+      cash: { name: "Cash", group: "bank", money: true },
+      bank: { name: "Bank account", group: "bank", money: true },
+      gateway: { name: "Online payments on their way to the bank", group: "bank", money: true },
+      debtors: { name: "Customers", group: "debtors" },
+      stock: { name: "Stock", group: "stock" },
+      gst_in: { name: "GST paid on purchases", group: "tax_in" },
+      counter_cash: { name: "Cash taken from or put into a counter", group: "other_asset" },
+      capital: { name: "Owner\u2019s capital", group: "capital" },
+      drawings: { name: "Taken out by the owner", group: "capital" },
+      earlier: { name: "Profit of earlier years", group: "capital" },
+      suppliers: { name: "Suppliers", group: "creditors" },
+      gst_out: { name: "GST on sales", group: "tax_out" },
+      gst_reverse: { name: "GST under reverse charge", group: "tax_out" },
+      tds_suppliers: { name: "TDS kept back from suppliers", group: "tax_out" },
+      salary_due: { name: "Salaries to pay", group: "staff" },
+      staff_dues: { name: "PF, ESI, professional tax and TDS of staff", group: "staff" },
+      customer_advance: { name: "Received without a bill", group: "other_liability" },
+      commission_due: { name: "Partner commission to pay", group: "other_liability" },
+      sales: { name: "Sales", group: "sales" },
+      interest_in: { name: "Interest received", group: "other_income" },
+      other_income: { name: "Other income", group: "other_income" },
+      purchases: { name: "Purchases", group: "purchases" },
+      stock_change: { name: "Change in stock", group: "purchases" },
+      salaries: { name: "Salaries", group: "staff_cost" },
+      employer_dues: { name: "Employer\u2019s PF and ESI", group: "staff_cost" },
+      commission: { name: "Partner commission", group: "expense" },
+      bank_charges: { name: "Bank and payment charges", group: "expense" },
+      interest_out: { name: "Interest paid", group: "expense" },
+      depreciation: { name: "Depreciation", group: "expense" },
+      cash_short: { name: "Counter cash short or over", group: "expense" },
+      rounding: { name: "Rounding", group: "expense" }
+    };
+    var systemAccounts = () => Object.entries(exports2.BOOK_ACCOUNTS).map(([code, a]) => ({ code, name: a.name, group: a.group, money: "money" in a }));
+    exports2.systemAccounts = systemAccounts;
+    var ownCode = (id) => `a:${id}`;
+    exports2.ownCode = ownCode;
+    var categoryCode = (id) => `cat:${id}`;
+    exports2.categoryCode = categoryCode;
+    exports2.BOOK_MODES = ["cash", "upi", "card", "bank", "cheque", "online"];
+    exports2.DEFAULT_MODES = { cash: "cash", upi: "bank", card: "gateway", bank: "bank", cheque: "bank", online: "gateway" };
+    exports2.POSTING_KINDS = { invoice: "Bill", credit_note: "Credit note", debit_note: "Debit note", refund: "Paid back", payment: "Received", expense: "Expense", purchase: "Purchase bill", purchase_return: "Goods sent back", supplier_payment: "Supplier paid", payroll: "Payroll", payroll_paid: "Salaries paid", counter: "Shop counter", commission: "Commission", commission_paid: "Commission paid", entry: "Entry by hand" };
+    function tidy(lines) {
+      const m = /* @__PURE__ */ new Map();
+      for (const l of lines)
+        m.set(l.a, (m.get(l.a) ?? 0) + l.p);
+      return [...m].filter(([, p]) => p !== 0).map(([a, p]) => ({ a, p }));
+    }
+    var outBy = (lines) => lines.reduce((n, l) => n + l.p, 0);
+    exports2.outBy = outBy;
+    var post = (kind, h, lines, cheque = false) => ({ kind, text: "", ...h, lines: tidy(lines), ...cheque ? { cheque } : {} });
+    var postInvoice = (h, v) => post("invoice", h, [{ a: "debtors", p: v.total }, { a: "sales", p: -v.taxable }, { a: "gst_out", p: -v.gst }, { a: "rounding", p: -(v.total - v.taxable - v.gst) }]);
+    exports2.postInvoice = postInvoice;
+    function postNote(h, kind, v) {
+      const s = kind === "credit" ? 1 : -1;
+      return post(kind === "credit" ? "credit_note" : "debit_note", h, [{ a: "sales", p: s * v.taxable }, { a: "gst_out", p: s * v.gst }, { a: "rounding", p: s * (v.total - v.taxable - v.gst) }, { a: "debtors", p: -s * v.total }]);
+    }
+    var money = (m, key, mode) => m.moved(key) ?? m.mode(mode);
+    var paidFrom = (m, key, mode) => money(m, key, mode === "card" || mode === "online" ? "bank" : mode);
+    var postRefund = (h, m, mode, paise) => post("refund", h, [{ a: "debtors", p: paise }, { a: money(m, h.key, mode), p: -paise }], mode === "cheque");
+    exports2.postRefund = postRefund;
+    var postPayment = (h, m, mode, paise, onBill) => post("payment", h, [{ a: money(m, h.key, mode), p: paise }, { a: onBill ? "debtors" : "customer_advance", p: -paise }], mode === "cheque");
+    exports2.postPayment = postPayment;
+    var postExpense = (h, m, categoryId, mode, paise, gst) => post("expense", h, [{ a: m.category(categoryId), p: paise - gst }, { a: "gst_in", p: gst }, { a: paidFrom(m, h.key, mode), p: -paise }], mode === "cheque");
+    exports2.postExpense = postExpense;
+    function postPurchase(h, v, o, sign = 1) {
+      const owed = v.taxable + (o.reverse ? 0 : v.gst);
+      return post(sign > 0 ? "purchase" : "purchase_return", h, [
+        { a: "purchases", p: sign * (v.taxable + (o.claimable ? 0 : v.gst)) },
+        { a: "gst_in", p: sign * (o.claimable ? v.gst : 0) },
+        { a: "gst_reverse", p: sign * (o.reverse ? -v.gst : 0) },
+        { a: "rounding", p: sign * (v.total - owed) },
+        { a: "suppliers", p: -sign * v.total }
+      ]);
+    }
+    function postSupplierPayment(h, m, kind, mode, paise, tds) {
+      const s = kind === "paid" ? 1 : -1;
+      return post("supplier_payment", h, [{ a: "suppliers", p: s * (paise + tds) }, { a: "tds_suppliers", p: -s * tds }, { a: paidFrom(m, h.key, mode), p: -s * paise }], mode === "cheque");
+    }
+    var postPayroll = (h, v) => post("payroll", h, [{ a: "salaries", p: v.gross - v.less }, { a: "employer_dues", p: v.employer }, { a: "staff_dues", p: -(v.dues + v.employer) }, { a: "salary_due", p: -(v.gross - v.less - v.dues) }]);
+    exports2.postPayroll = postPayroll;
+    var postPayrollPaid = (h, m, paise) => post("payroll_paid", h, [{ a: "salary_due", p: paise }, { a: money(m, h.key, "bank"), p: -paise }]);
+    exports2.postPayrollPaid = postPayrollPaid;
+    var postCounterMove = (h, kind, paise) => post("counter", h, [{ a: "cash", p: kind === "in" ? paise : -paise }, { a: "counter_cash", p: kind === "in" ? -paise : paise }]);
+    exports2.postCounterMove = postCounterMove;
+    var postCounterCount = (h, differencePaise) => post("counter", h, [{ a: "cash", p: differencePaise }, { a: "cash_short", p: -differencePaise }]);
+    exports2.postCounterCount = postCounterCount;
+    var postCommission = (h, paise) => post("commission", h, [{ a: "commission", p: paise }, { a: "commission_due", p: -paise }]);
+    exports2.postCommission = postCommission;
+    var postCommissionPaid = (h, m, paise) => post("commission_paid", h, [{ a: "commission_due", p: paise }, { a: money(m, h.key, "bank"), p: -paise }]);
+    exports2.postCommissionPaid = postCommissionPaid;
+    exports2.ENTRY_KINDS = { in: "Money came in", out: "Money went out", move: "Moved between own accounts", journal: "Journal entry", stock: "Value of the stock", opening: "Opening balances" };
+    exports2.BOOK_LIMITS = { lines: 60, accounts: 200, bankLines: 5e3, maxPaise: 1e12 };
+    exports2.NOT_BY_HAND = ["earlier"];
+    function stockPostings(counts, before = 0) {
+      let last = before;
+      return [...counts].sort((a, b) => a.day.localeCompare(b.day)).map(({ paise, ...c }) => {
+        const p = paise - last;
+        last = paise;
+        return post("entry", { ...c, ws: null }, [{ a: "stock", p }, { a: "stock_change", p: -p }]);
+      }).filter((x) => x.lines.length);
+    }
+    function balancesOf(list, from, to, start = /* @__PURE__ */ new Map()) {
+      const out = new Map(start);
+      for (const x of list)
+        if ((from === null || x.day >= from) && x.day <= to)
+          for (const l of x.lines)
+            out.set(l.a, (out.get(l.a) ?? 0) + l.p);
+      for (const [k, v] of out)
+        if (!v)
+          out.delete(k);
+      return out;
+    }
+    function parts(b, accounts, side) {
+      const s = side === "asset" || side === "expense" ? 1 : -1;
+      return exports2.BOOK_GROUP_KEYS.filter((g) => exports2.BOOK_GROUPS[g].side === side).map((group) => {
+        const rows = [...b].filter(([a]) => accounts.get(a)?.group === group).map(([code, p]) => ({ code, name: accounts.get(code).name, paise: s * p })).sort((x, y) => Math.abs(y.paise) - Math.abs(x.paise));
+        return { group, label: exports2.BOOK_GROUPS[group].label, paise: rows.reduce((n, r) => n + r.paise, 0), rows };
+      }).filter((x) => x.rows.length);
+    }
+    var total = (p) => p.reduce((n, x) => n + x.paise, 0);
+    function profitLoss(period, accounts) {
+      const income = parts(period, accounts, "income"), expense = parts(period, accounts, "expense"), of = (l, g) => l.find((x) => x.group === g)?.paise ?? 0;
+      const incomePaise = total(income), expensePaise = total(expense);
+      return { income, expense, incomePaise, expensePaise, grossPaise: of(income, "sales") - of(expense, "purchases"), profitPaise: incomePaise - expensePaise };
+    }
+    function balanceSheet(all, year, accounts) {
+      const profit = (b2) => -[...b2].filter(([a]) => (0, exports2.isProfit)(accounts.get(a).group)).reduce((n, [, p]) => n + p, 0);
+      const now = profit(year), before = profit(all) - now, b = new Map([...all].filter(([a]) => !(0, exports2.isProfit)(accounts.get(a).group)));
+      if (before)
+        b.set("earlier", (b.get("earlier") ?? 0) - before);
+      const assets = parts(b, accounts, "asset"), liabilities = parts(b, accounts, "liability");
+      if (now) {
+        const row = { code: "profit", name: "Profit of this year", paise: now }, cap = liabilities.find((x) => x.group === "capital");
+        if (cap) {
+          cap.rows.push(row);
+          cap.paise += now;
+        } else
+          liabilities.unshift({ group: "capital", label: exports2.BOOK_GROUPS.capital.label, paise: now, rows: [row] });
+      }
+      return { assets, liabilities, assetsPaise: total(assets), liabilitiesPaise: total(liabilities), profitPaise: now };
+    }
+    function carryOver(all, accounts) {
+      const out = /* @__PURE__ */ new Map();
+      for (const [a, p] of all) {
+        const to = (0, exports2.isProfit)(accounts.get(a).group) ? "earlier" : a;
+        out.set(to, (out.get(to) ?? 0) + p);
+      }
+      for (const [k, v] of out)
+        if (!v)
+          out.delete(k);
+      return out;
+    }
+    function ledger(list, account, from, to, start = 0) {
+      const mine = list.filter((x) => x.day <= to && x.lines.some((l) => l.a === account)).sort(exports2.byDay);
+      let bal = start;
+      const rows = [];
+      let openingPaise = start;
+      for (const x of mine) {
+        const paise = x.lines.filter((l) => l.a === account).reduce((n, l) => n + l.p, 0);
+        bal += paise;
+        if (x.day < from) {
+          openingPaise = bal;
+          continue;
+        }
+        rows.push({ key: x.key, day: x.day, kind: x.kind, ref: x.ref, text: x.text, party: x.party ?? null, link: x.link ?? null, paise, balancePaise: bal, other: x.lines.filter((l) => l.a !== account && Math.sign(l.p) !== Math.sign(paise)).map((l) => l.a) });
+      }
+      return { openingPaise, closingPaise: bal, rows };
+    }
+    var byDay = (a, b) => a.day.localeCompare(b.day) || a.key.localeCompare(b.key);
+    exports2.byDay = byDay;
+    var fyStart = (day) => `${Number(day.slice(0, 4)) - (Number(day.slice(5, 7)) >= 4 ? 0 : 1)}-04-01`;
+    exports2.fyStart = fyStart;
+    var dayBefore = (day) => new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10);
+    exports2.dayBefore = dayBefore;
+  }
+});
+
+// packages/shared/dist/bank.js
+var require_bank = __commonJS({
+  "packages/shared/dist/bank.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isGateway = exports2.lineTopic = void 0;
+    exports2.readDay = readDay;
+    exports2.readPaise = readPaise;
+    exports2.readStatement = readStatement;
+    exports2.lineKeys = lineKeys;
+    exports2.suggest = suggest;
+    exports2.sureMatches = sureMatches;
+    var csv_1 = require_csv();
+    var clean = (s) => s.toLowerCase().replace(/\((inr|rs\.?|₹)\s*\)/g, "").replace(/[^a-z/ ]/g, " ").replace(/\s+/g, " ").trim();
+    var COLS = {
+      day: /^(txn|transaction|tran|trans|posting|post)? ?date$|^date$/,
+      valueDay: /^value (date|dt)$/,
+      text: /narration|description|particulars|remarks|details/,
+      ref: /chq|cheque|ref|utr|instrument/,
+      out: /withdraw|^debit|^dr$|paid out|^debits?/,
+      in: /deposit|^credit|^cr$|paid in|^credits?/,
+      amount: /^(transaction |txn )?amount$/,
+      type: /^(dr ?\/ ?cr|cr ?\/ ?dr|type|debit ?\/ ?credit|transaction type)$/,
+      balance: /balance/
+    };
+    var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    function readDay(s) {
+      const x = s.trim().split(/[ T]\d{1,2}:/)[0].trim(), iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(x), m = /^(\d{1,2})[-/. ](\d{1,2}|[A-Za-z]{3,9})[-/. ,]+(\d{2}|\d{4})$/.exec(x);
+      const [y, mo, d] = iso ? [iso[1], iso[2], iso[3]] : m ? [m[3], m[2], m[1]] : [];
+      if (!y)
+        return null;
+      const month = /^\d/.test(mo) ? Number(mo) : MONTHS.indexOf(mo.slice(0, 3).toLowerCase()) + 1, year = y.length === 2 ? 2e3 + Number(y) : Number(y);
+      const out = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`, t = Date.parse(out);
+      return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== out ? null : out;
+    }
+    function readPaise(s) {
+      const m = /^([-+(]?)\s*(?:₹|rs\.?|inr)?\s*([-+]?)([\d,]+(?:\.\d+)?|\.\d+)\)?\s*(cr|dr)?\.?$/i.exec(s.trim());
+      if (!m)
+        return null;
+      const n = Math.round(Number(m[3].replace(/,/g, "")) * 100);
+      return Number.isSafeInteger(n) ? m[1] === "-" || m[1] === "(" || m[2] === "-" || m[4]?.toLowerCase() === "dr" ? -n : n : null;
+    }
+    function readStatement(input) {
+      const rows = typeof input === "string" ? split(input) : input.map((r) => r.map((c) => String(c ?? "").trim()));
+      if (!rows.length)
+        return { problem: "EMPTY" };
+      let head = -1, at = {};
+      for (let i = 0; i < Math.min(rows.length, 60) && head < 0; i++) {
+        const c = rows[i].map(clean), find = (k, not = []) => {
+          const n = c.findIndex((x, j) => COLS[k].test(x) && !not.includes(j));
+          return n < 0 ? void 0 : n;
+        };
+        const type = find("type"), day = find("day") ?? find("valueDay"), balance = find("balance"), out = find("out", [type, balance]), inn = find("in", [type, balance]), amount = find("amount"), text = find("text", [type]);
+        if (day !== void 0 && (out !== void 0 && inn !== void 0 && out !== inn || amount !== void 0)) {
+          head = i;
+          at = { day, text, ref: find("ref", [text]), out, in: inn, amount, type, balance };
+        }
+      }
+      if (head < 0)
+        return { problem: "NO_HEADER" };
+      const lines = [];
+      let skipped = 0;
+      const cell = (r, k) => at[k] === void 0 ? "" : r[at[k]] ?? "";
+      for (const r of rows.slice(head + 1)) {
+        const day = readDay(cell(r, "day"));
+        if (!day) {
+          const last = lines[lines.length - 1], more = cell(r, "text");
+          if (last && more && !r.some((c, i) => i !== at.text && c))
+            last.text = `${last.text} ${more}`.slice(0, 500);
+          continue;
+        }
+        let paise;
+        if (at.out !== void 0 && at.in !== void 0) {
+          const o = Math.abs(readPaise(cell(r, "out")) ?? 0), i = Math.abs(readPaise(cell(r, "in")) ?? 0);
+          paise = i - o;
+        } else {
+          const raw = readPaise(cell(r, "amount")), type = clean(cell(r, "type"));
+          paise = raw === null ? null : /^d/.test(type) ? -Math.abs(raw) : /^c/.test(type) ? Math.abs(raw) : raw;
+        }
+        if (!paise) {
+          skipped++;
+          continue;
+        }
+        lines.push({ day, text: cell(r, "text").replace(/\s+/g, " ").slice(0, 500), ref: cell(r, "ref").replace(/^0+$|^-$/, "").slice(0, 80) || null, paise, balancePaise: readPaise(cell(r, "balance")) });
+      }
+      if (!lines.length)
+        return { problem: "NO_LINES" };
+      if (lines.length > 1 && lines[0].day > lines[lines.length - 1].day)
+        lines.reverse();
+      return { lines, skipped };
+    }
+    function split(text) {
+      const all = text.replace(/^\uFEFF/, "").split(/\r?\n/), n = (d) => all.filter((l) => l.split(d).length > 3).length, best = [",", "	", ";", "|"].sort((a, b) => n(b) - n(a))[0];
+      if (best === "|")
+        return all.map((l) => l.split("|").map((c) => c.trim())).filter((r) => r.some(Boolean));
+      return (0, csv_1.parseCsv)(`${["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].join(best)}
+${text.replace(/^\uFEFF/, "")}`).slice(1);
+    }
+    function lineKeys(lines) {
+      const seen = /* @__PURE__ */ new Map();
+      return lines.map((l) => {
+        const k = [l.day, l.paise, l.balancePaise ?? "", l.text.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 120)].join("|"), n = seen.get(k) ?? 0;
+        seen.set(k, n + 1);
+        return `${k}|${n}`;
+      });
+    }
+    var gap = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+    var flat = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    function suggest(line, legs, account) {
+      const text = flat(`${line.text} ${line.ref ?? ""}`), words = new Set(line.text.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3));
+      return legs.filter((l) => l.paise === line.paise).map((l) => {
+        const days = gap(line.day, l.day), far = Math.abs(days), ref = flat(l.bankRef ?? ""), same = ref.length >= 6 && text.includes(ref);
+        if (!same && (far > (l.cheque ? 90 : 10) || days < -5))
+          return null;
+        const named = (l.party ?? "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && words.has(w)).length;
+        return { key: l.key, days: far, score: (same ? 100 : 0) + Math.min(named, 2) * 20 + Math.max(0, 20 - far * 2) + (l.account === account ? 5 : 0) };
+      }).filter((x) => !!x).sort((a, b) => b.score - a.score || a.days - b.days).slice(0, 5);
+    }
+    function sureMatches(lines, legs, account) {
+      const all = lines.map((l) => ({ id: l.id, s: suggest(l, legs, account) })), wanted = /* @__PURE__ */ new Map(), used = /* @__PURE__ */ new Set();
+      for (const x of all)
+        for (const s of x.s)
+          wanted.set(s.key, (wanted.get(s.key) ?? 0) + 1);
+      const out = [], take = (id, key) => {
+        if (!used.has(key)) {
+          used.add(key);
+          out.push({ id, key });
+        }
+      };
+      for (const { id, s } of all)
+        if (s[0]?.score >= 100 && !(s[1]?.score >= 100))
+          take(id, s[0].key);
+      for (const { id, s } of all)
+        if (s.length === 1 && s[0].score < 100 && s[0].days <= 3 && wanted.get(s[0].key) === 1)
+          take(id, s[0].key);
+      return out;
+    }
+    var lineTopic = (text) => text.toLowerCase().replace(/[^a-z ]+/g, " ").split(/\s+/).filter((w) => w.length > 2).slice(0, 5).join(" ");
+    exports2.lineTopic = lineTopic;
+    var isGateway = (text) => /razorpay|cashfree|payu|phonepe|paytm|ccavenue|billdesk|stripe|instamojo|easebuzz/i.test(text);
+    exports2.isGateway = isGateway;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -13198,6 +13567,8 @@ var require_dist = __commonJS({
     __exportStar(require_barcodes(), exports2);
     __exportStar(require_pos(), exports2);
     __exportStar(require_store(), exports2);
+    __exportStar(require_books(), exports2);
+    __exportStar(require_bank(), exports2);
   }
 });
 

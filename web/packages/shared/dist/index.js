@@ -117,4 +117,6 @@ __exportStar(require("./community"), exports);
 __exportStar(require("./barcodes"), exports);
 __exportStar(require("./pos"), exports);
 __exportStar(require("./store"), exports);
+__exportStar(require("./books"), exports);
+__exportStar(require("./bank"), exports);
 //# sourceMappingURL=index.js.map

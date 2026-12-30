@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/books/layout,_N_T_/app/books/page,_N_T_/app/books"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/062b4b910ea3c3951b23b019d15ad2d457d1a560088a5ae986de398c8a35d0f8/$/app/books",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/books/page"
+    },
+    "isFallback": false
+  }
+}

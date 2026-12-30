@@ -2371,6 +2371,8 @@ var require_permissions = __commonJS({
       "gst.file": "Mark GST returns as filed and choose monthly or quarterly returns",
       "taxdoc.manage": "Prepare e-invoices and e-way bills and enter their numbers (the whole business line)",
       "finance.pnl.view": "See profit and loss",
+      "books.view": "See the books of the whole organization: ledger, trial balance, balance sheet and bank statements (works only with \u201Cwhole organization\u201D)",
+      "books.manage": "Write entries in the books, read bank statements in and close a year (works only with \u201Cwhole organization\u201D)",
       "finance.accounting": "Connect and sync accounting (Tally, Zoho Books)",
       "crm.lead.transfer": "Move a lead to another business line",
       "support.ticket.view": "See support tickets and the knowledge base",
@@ -2430,6 +2432,7 @@ var require_permissions = __commonJS({
       { label: "Shop counter (POS)", prefix: "pos." },
       { label: "Purchases & suppliers", prefix: "purchase." },
       { label: "GST returns", prefix: "gst." },
+      { label: "Books", prefix: "books." },
       { label: "E-invoices & e-way bills", prefix: "taxdoc." },
       { label: "Projects & time", prefix: "project." },
       { label: "Payroll", prefix: "payroll." },
@@ -2490,6 +2493,7 @@ var require_permissions = __commonJS({
       "svc.pos": "Shop counter (POS), barcodes and labels",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
+      "svc.books": "Books: ledger, balance sheet, bank matching",
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
       "svc.courier": "Courier booking & tracking",
@@ -2575,6 +2579,8 @@ var require_permissions = __commonJS({
       "purchase.pay": "svc.purchases",
       "gst.view": "svc.gst",
       "gst.file": "svc.gst",
+      "books.view": "svc.books",
+      "books.manage": "svc.books",
       "taxdoc.manage": "svc.einvoice",
       "finance.pnl.view": "svc.pnl",
       "finance.accounting": "svc.accounting",
@@ -2771,6 +2777,7 @@ var require_permissions = __commonJS({
           { key: "finance.pnl.view", scope: "ORGANIZATION" },
           { key: "purchase.view", scope: "ORGANIZATION" },
           { key: "gst.view", scope: "ORGANIZATION" },
+          { key: "books.view", scope: "ORGANIZATION" },
           { key: "dashboard.view", scope: "ORGANIZATION" },
           { key: "crm.lead.view", scope: "ORGANIZATION" },
           { key: "crm.access.view", scope: "ORGANIZATION" },
@@ -2822,8 +2829,8 @@ var require_permissions = __commonJS({
       },
       {
         name: "Accounts",
-        hint: "Invoices, collections, purchases, GST returns, expenses, profit & loss and accounting sync. No leads or calls.",
-        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "pos.sell", "pos.return", "pos.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"])
+        hint: "Invoices, collections, purchases, GST returns, expenses, profit & loss, the books and accounting sync. No leads or calls.",
+        grants: grants("WORKSPACE", ["finance.invoice.view", "finance.invoice.manage", "finance.invoice.issue", "finance.settings", "finance.expense.manage", "pos.sell", "pos.return", "pos.manage", "purchase.view", "purchase.manage", "purchase.pay", "gst.view", "gst.file", "taxdoc.manage", "finance.pnl.view", "finance.accounting"]).concat(grants("ORGANIZATION", ["books.view", "books.manage"]))
       },
       {
         name: "Cashier",
@@ -9359,8 +9366,8 @@ var require_licence_modules = __commonJS({
         key: "finance",
         label: "Accounts & Finance",
         features: ["module.finance"],
-        services: [svc("svc.invoices"), svc("svc.pos", "svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
-        description: "Invoices, shop counter (POS) with barcodes, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, accounting sync, inventory with batches, serial numbers and expiry dates"
+        services: [svc("svc.invoices"), svc("svc.pos", "svc.invoices"), svc("svc.memberships", "svc.invoices"), svc("svc.checkout", "svc.invoices"), svc("svc.loyalty", "svc.invoices"), svc("svc.expenses"), svc("svc.purchases"), svc("svc.gst", "svc.invoices"), svc("svc.einvoice", "svc.invoices"), svc("svc.pnl"), svc("svc.books"), svc("svc.accounting"), { key: "module.inventory", label: "Inventory" }, svc("svc.lots", "module.inventory")],
+        description: "Invoices, shop counter (POS) with barcodes, memberships, checkout pages, loyalty points, collections, expenses, purchases and suppliers, GST return reports, e-invoices and e-way bills, profit & loss, books with balance sheet and bank matching, accounting sync, inventory with batches, serial numbers and expiry dates"
       },
       {
         key: "hr",
@@ -9859,6 +9866,7 @@ var require_nav = __commonJS({
           { href: "/app/expenses", label: "Expenses", icon: "list", perm: "finance.expense.manage" },
           { href: "/app/purchases", label: "Purchases & suppliers", icon: "tag", perm: "purchase.view", feature: "svc.purchases" },
           { href: "/app/pnl", label: "Profit & loss", icon: "trend", perm: "finance.pnl.view" },
+          { href: "/app/books", label: "Books & balance sheet", icon: "receipt", perm: "books.view", feature: "svc.books" },
           { href: "/app/accounting", label: "Accounting sync", icon: "refresh", perm: "finance.accounting" },
           { href: "/app/gst-returns", label: "GST returns", icon: "checklist", perm: "gst.view", feature: "svc.gst" }
         ]),
@@ -11801,6 +11809,7 @@ var require_site_features = __commonJS({
           { id: "online-store", title: "Online store", text: "Your own shop on the internet, on your own domain if you like: customers fill a cart and pay online or on delivery, and the order, the stock and the GST bill are done by themselves.", points: ["UPI, cards and cash on delivery", "Sizes, photos, coupons and delivery by PIN code", "Cancelling, returns and refunds"], pages: ["/app/store"], added: "2026-12-29" },
           { id: "shop-counter", title: "Shop counter (POS) with barcodes", text: "Scan, take the money and print the GST bill on a thermal printer. When the internet goes, the counter carries on and sends the bills later.", points: ["Works without internet", "Cash, UPI QR and card in one bill", "Barcode labels from any printer", "Drawer count at the end of the shift"], pages: ["/app/pos"], added: "2026-12-29" },
           { id: "direct-bills", title: "Bills without a lead", text: "Make a GST bill straight away for a walk-in, a new or a known customer, and record the payment in the same step.", points: ["Walk-in sales without a name", "Customer found by mobile number", "Bill and payment in one step"], pages: ["/app/invoices"], added: "2026-12-24" },
+          { id: "books", title: "Books, balance sheet and bank matching", text: "Every bill, payment, expense, purchase and salary is entered on both sides by itself. See the balance sheet, profit and loss and ledger at any time, and match your bank statement.", points: ["No typing twice", "Bank statement from Excel or CSV", "Payment gateway fees and GST split off", "Close the year, with a full history of changes"], pages: ["/app/books"], added: "2026-12-29" },
           { id: "memberships", title: "Memberships that collect by themselves", text: "The customer approves once by UPI, card or bank mandate at Razorpay. Each payment is then collected on its date, billed with GST and extends their access.", points: ["Weekly to yearly plans", "A public page to join", "Customers can cancel in their portal", "Uses Razorpay Subscriptions on your own account"], pages: ["/app/memberships"], added: "2026-12-24" },
           { id: "credit-notes", title: "Credit and debit notes", text: "Correct an issued invoice the right way: by pieces or by amount, with or without GST, and never more than is left on the line.", points: ["Own number series per financial year", "GST goes back in the same share", "Included in the Tally export"], added: "2026-12-24" },
           { id: "purchases", title: "Purchases and suppliers", text: "Order from suppliers, enter their bills with GST, bring the goods into stock and see whom you still have to pay.", points: ["Purchase orders by email", "Goods into stock in parts", "Payments and what is due per supplier", "Goods sent back"], pages: ["/app/purchases"], added: "2026-12-24" },
@@ -13510,6 +13519,366 @@ var require_store = __commonJS({
   }
 });
 
+// packages/shared/dist/books.js
+var require_books = __commonJS({
+  "packages/shared/dist/books.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.dayBefore = exports2.fyStart = exports2.byDay = exports2.NOT_BY_HAND = exports2.BOOK_LIMITS = exports2.ENTRY_KINDS = exports2.postCommissionPaid = exports2.postCommission = exports2.postCounterCount = exports2.postCounterMove = exports2.postPayrollPaid = exports2.postPayroll = exports2.postExpense = exports2.postPayment = exports2.postRefund = exports2.postInvoice = exports2.outBy = exports2.POSTING_KINDS = exports2.DEFAULT_MODES = exports2.BOOK_MODES = exports2.categoryCode = exports2.ownCode = exports2.systemAccounts = exports2.BOOK_ACCOUNTS = exports2.isProfit = exports2.BOOK_GROUP_KEYS = exports2.BOOK_GROUPS = void 0;
+    exports2.tidy = tidy;
+    exports2.postNote = postNote;
+    exports2.postPurchase = postPurchase;
+    exports2.postSupplierPayment = postSupplierPayment;
+    exports2.stockPostings = stockPostings;
+    exports2.balancesOf = balancesOf;
+    exports2.profitLoss = profitLoss;
+    exports2.balanceSheet = balanceSheet;
+    exports2.carryOver = carryOver;
+    exports2.ledger = ledger;
+    exports2.BOOK_GROUPS = {
+      bank: { side: "asset", label: "Cash and bank" },
+      debtors: { side: "asset", label: "Customers owe us" },
+      stock: { side: "asset", label: "Stock" },
+      tax_in: { side: "asset", label: "Tax to get back" },
+      fixed: { side: "asset", label: "Fixed assets" },
+      other_asset: { side: "asset", label: "Loans, deposits and advances given" },
+      capital: { side: "liability", label: "Owner\u2019s capital" },
+      loan: { side: "liability", label: "Loans taken" },
+      creditors: { side: "liability", label: "We owe suppliers" },
+      tax_out: { side: "liability", label: "Taxes to pay" },
+      staff: { side: "liability", label: "We owe staff" },
+      other_liability: { side: "liability", label: "Other amounts we owe" },
+      sales: { side: "income", label: "Sales" },
+      other_income: { side: "income", label: "Other income" },
+      purchases: { side: "expense", label: "Cost of goods" },
+      staff_cost: { side: "expense", label: "Staff cost" },
+      expense: { side: "expense", label: "Other expenses" }
+    };
+    exports2.BOOK_GROUP_KEYS = Object.keys(exports2.BOOK_GROUPS);
+    var isProfit = (g) => exports2.BOOK_GROUPS[g].side === "income" || exports2.BOOK_GROUPS[g].side === "expense";
+    exports2.isProfit = isProfit;
+    exports2.BOOK_ACCOUNTS = {
+      cash: { name: "Cash", group: "bank", money: true },
+      bank: { name: "Bank account", group: "bank", money: true },
+      gateway: { name: "Online payments on their way to the bank", group: "bank", money: true },
+      debtors: { name: "Customers", group: "debtors" },
+      stock: { name: "Stock", group: "stock" },
+      gst_in: { name: "GST paid on purchases", group: "tax_in" },
+      counter_cash: { name: "Cash taken from or put into a counter", group: "other_asset" },
+      capital: { name: "Owner\u2019s capital", group: "capital" },
+      drawings: { name: "Taken out by the owner", group: "capital" },
+      earlier: { name: "Profit of earlier years", group: "capital" },
+      suppliers: { name: "Suppliers", group: "creditors" },
+      gst_out: { name: "GST on sales", group: "tax_out" },
+      gst_reverse: { name: "GST under reverse charge", group: "tax_out" },
+      tds_suppliers: { name: "TDS kept back from suppliers", group: "tax_out" },
+      salary_due: { name: "Salaries to pay", group: "staff" },
+      staff_dues: { name: "PF, ESI, professional tax and TDS of staff", group: "staff" },
+      customer_advance: { name: "Received without a bill", group: "other_liability" },
+      commission_due: { name: "Partner commission to pay", group: "other_liability" },
+      sales: { name: "Sales", group: "sales" },
+      interest_in: { name: "Interest received", group: "other_income" },
+      other_income: { name: "Other income", group: "other_income" },
+      purchases: { name: "Purchases", group: "purchases" },
+      stock_change: { name: "Change in stock", group: "purchases" },
+      salaries: { name: "Salaries", group: "staff_cost" },
+      employer_dues: { name: "Employer\u2019s PF and ESI", group: "staff_cost" },
+      commission: { name: "Partner commission", group: "expense" },
+      bank_charges: { name: "Bank and payment charges", group: "expense" },
+      interest_out: { name: "Interest paid", group: "expense" },
+      depreciation: { name: "Depreciation", group: "expense" },
+      cash_short: { name: "Counter cash short or over", group: "expense" },
+      rounding: { name: "Rounding", group: "expense" }
+    };
+    var systemAccounts = () => Object.entries(exports2.BOOK_ACCOUNTS).map(([code, a]) => ({ code, name: a.name, group: a.group, money: "money" in a }));
+    exports2.systemAccounts = systemAccounts;
+    var ownCode = (id) => `a:${id}`;
+    exports2.ownCode = ownCode;
+    var categoryCode = (id) => `cat:${id}`;
+    exports2.categoryCode = categoryCode;
+    exports2.BOOK_MODES = ["cash", "upi", "card", "bank", "cheque", "online"];
+    exports2.DEFAULT_MODES = { cash: "cash", upi: "bank", card: "gateway", bank: "bank", cheque: "bank", online: "gateway" };
+    exports2.POSTING_KINDS = { invoice: "Bill", credit_note: "Credit note", debit_note: "Debit note", refund: "Paid back", payment: "Received", expense: "Expense", purchase: "Purchase bill", purchase_return: "Goods sent back", supplier_payment: "Supplier paid", payroll: "Payroll", payroll_paid: "Salaries paid", counter: "Shop counter", commission: "Commission", commission_paid: "Commission paid", entry: "Entry by hand" };
+    function tidy(lines) {
+      const m = /* @__PURE__ */ new Map();
+      for (const l of lines)
+        m.set(l.a, (m.get(l.a) ?? 0) + l.p);
+      return [...m].filter(([, p]) => p !== 0).map(([a, p]) => ({ a, p }));
+    }
+    var outBy = (lines) => lines.reduce((n, l) => n + l.p, 0);
+    exports2.outBy = outBy;
+    var post = (kind, h, lines, cheque = false) => ({ kind, text: "", ...h, lines: tidy(lines), ...cheque ? { cheque } : {} });
+    var postInvoice = (h, v) => post("invoice", h, [{ a: "debtors", p: v.total }, { a: "sales", p: -v.taxable }, { a: "gst_out", p: -v.gst }, { a: "rounding", p: -(v.total - v.taxable - v.gst) }]);
+    exports2.postInvoice = postInvoice;
+    function postNote(h, kind, v) {
+      const s = kind === "credit" ? 1 : -1;
+      return post(kind === "credit" ? "credit_note" : "debit_note", h, [{ a: "sales", p: s * v.taxable }, { a: "gst_out", p: s * v.gst }, { a: "rounding", p: s * (v.total - v.taxable - v.gst) }, { a: "debtors", p: -s * v.total }]);
+    }
+    var money = (m, key, mode) => m.moved(key) ?? m.mode(mode);
+    var paidFrom = (m, key, mode) => money(m, key, mode === "card" || mode === "online" ? "bank" : mode);
+    var postRefund = (h, m, mode, paise) => post("refund", h, [{ a: "debtors", p: paise }, { a: money(m, h.key, mode), p: -paise }], mode === "cheque");
+    exports2.postRefund = postRefund;
+    var postPayment = (h, m, mode, paise, onBill) => post("payment", h, [{ a: money(m, h.key, mode), p: paise }, { a: onBill ? "debtors" : "customer_advance", p: -paise }], mode === "cheque");
+    exports2.postPayment = postPayment;
+    var postExpense = (h, m, categoryId, mode, paise, gst) => post("expense", h, [{ a: m.category(categoryId), p: paise - gst }, { a: "gst_in", p: gst }, { a: paidFrom(m, h.key, mode), p: -paise }], mode === "cheque");
+    exports2.postExpense = postExpense;
+    function postPurchase(h, v, o, sign = 1) {
+      const owed = v.taxable + (o.reverse ? 0 : v.gst);
+      return post(sign > 0 ? "purchase" : "purchase_return", h, [
+        { a: "purchases", p: sign * (v.taxable + (o.claimable ? 0 : v.gst)) },
+        { a: "gst_in", p: sign * (o.claimable ? v.gst : 0) },
+        { a: "gst_reverse", p: sign * (o.reverse ? -v.gst : 0) },
+        { a: "rounding", p: sign * (v.total - owed) },
+        { a: "suppliers", p: -sign * v.total }
+      ]);
+    }
+    function postSupplierPayment(h, m, kind, mode, paise, tds) {
+      const s = kind === "paid" ? 1 : -1;
+      return post("supplier_payment", h, [{ a: "suppliers", p: s * (paise + tds) }, { a: "tds_suppliers", p: -s * tds }, { a: paidFrom(m, h.key, mode), p: -s * paise }], mode === "cheque");
+    }
+    var postPayroll = (h, v) => post("payroll", h, [{ a: "salaries", p: v.gross - v.less }, { a: "employer_dues", p: v.employer }, { a: "staff_dues", p: -(v.dues + v.employer) }, { a: "salary_due", p: -(v.gross - v.less - v.dues) }]);
+    exports2.postPayroll = postPayroll;
+    var postPayrollPaid = (h, m, paise) => post("payroll_paid", h, [{ a: "salary_due", p: paise }, { a: money(m, h.key, "bank"), p: -paise }]);
+    exports2.postPayrollPaid = postPayrollPaid;
+    var postCounterMove = (h, kind, paise) => post("counter", h, [{ a: "cash", p: kind === "in" ? paise : -paise }, { a: "counter_cash", p: kind === "in" ? -paise : paise }]);
+    exports2.postCounterMove = postCounterMove;
+    var postCounterCount = (h, differencePaise) => post("counter", h, [{ a: "cash", p: differencePaise }, { a: "cash_short", p: -differencePaise }]);
+    exports2.postCounterCount = postCounterCount;
+    var postCommission = (h, paise) => post("commission", h, [{ a: "commission", p: paise }, { a: "commission_due", p: -paise }]);
+    exports2.postCommission = postCommission;
+    var postCommissionPaid = (h, m, paise) => post("commission_paid", h, [{ a: "commission_due", p: paise }, { a: money(m, h.key, "bank"), p: -paise }]);
+    exports2.postCommissionPaid = postCommissionPaid;
+    exports2.ENTRY_KINDS = { in: "Money came in", out: "Money went out", move: "Moved between own accounts", journal: "Journal entry", stock: "Value of the stock", opening: "Opening balances" };
+    exports2.BOOK_LIMITS = { lines: 60, accounts: 200, bankLines: 5e3, maxPaise: 1e12 };
+    exports2.NOT_BY_HAND = ["earlier"];
+    function stockPostings(counts, before = 0) {
+      let last = before;
+      return [...counts].sort((a, b) => a.day.localeCompare(b.day)).map(({ paise, ...c }) => {
+        const p = paise - last;
+        last = paise;
+        return post("entry", { ...c, ws: null }, [{ a: "stock", p }, { a: "stock_change", p: -p }]);
+      }).filter((x) => x.lines.length);
+    }
+    function balancesOf(list, from, to, start = /* @__PURE__ */ new Map()) {
+      const out = new Map(start);
+      for (const x of list)
+        if ((from === null || x.day >= from) && x.day <= to)
+          for (const l of x.lines)
+            out.set(l.a, (out.get(l.a) ?? 0) + l.p);
+      for (const [k, v] of out)
+        if (!v)
+          out.delete(k);
+      return out;
+    }
+    function parts(b, accounts, side) {
+      const s = side === "asset" || side === "expense" ? 1 : -1;
+      return exports2.BOOK_GROUP_KEYS.filter((g) => exports2.BOOK_GROUPS[g].side === side).map((group) => {
+        const rows = [...b].filter(([a]) => accounts.get(a)?.group === group).map(([code, p]) => ({ code, name: accounts.get(code).name, paise: s * p })).sort((x, y) => Math.abs(y.paise) - Math.abs(x.paise));
+        return { group, label: exports2.BOOK_GROUPS[group].label, paise: rows.reduce((n, r) => n + r.paise, 0), rows };
+      }).filter((x) => x.rows.length);
+    }
+    var total = (p) => p.reduce((n, x) => n + x.paise, 0);
+    function profitLoss(period, accounts) {
+      const income = parts(period, accounts, "income"), expense = parts(period, accounts, "expense"), of = (l, g) => l.find((x) => x.group === g)?.paise ?? 0;
+      const incomePaise = total(income), expensePaise = total(expense);
+      return { income, expense, incomePaise, expensePaise, grossPaise: of(income, "sales") - of(expense, "purchases"), profitPaise: incomePaise - expensePaise };
+    }
+    function balanceSheet(all, year, accounts) {
+      const profit = (b2) => -[...b2].filter(([a]) => (0, exports2.isProfit)(accounts.get(a).group)).reduce((n, [, p]) => n + p, 0);
+      const now = profit(year), before = profit(all) - now, b = new Map([...all].filter(([a]) => !(0, exports2.isProfit)(accounts.get(a).group)));
+      if (before)
+        b.set("earlier", (b.get("earlier") ?? 0) - before);
+      const assets = parts(b, accounts, "asset"), liabilities = parts(b, accounts, "liability");
+      if (now) {
+        const row = { code: "profit", name: "Profit of this year", paise: now }, cap = liabilities.find((x) => x.group === "capital");
+        if (cap) {
+          cap.rows.push(row);
+          cap.paise += now;
+        } else
+          liabilities.unshift({ group: "capital", label: exports2.BOOK_GROUPS.capital.label, paise: now, rows: [row] });
+      }
+      return { assets, liabilities, assetsPaise: total(assets), liabilitiesPaise: total(liabilities), profitPaise: now };
+    }
+    function carryOver(all, accounts) {
+      const out = /* @__PURE__ */ new Map();
+      for (const [a, p] of all) {
+        const to = (0, exports2.isProfit)(accounts.get(a).group) ? "earlier" : a;
+        out.set(to, (out.get(to) ?? 0) + p);
+      }
+      for (const [k, v] of out)
+        if (!v)
+          out.delete(k);
+      return out;
+    }
+    function ledger(list, account, from, to, start = 0) {
+      const mine = list.filter((x) => x.day <= to && x.lines.some((l) => l.a === account)).sort(exports2.byDay);
+      let bal = start;
+      const rows = [];
+      let openingPaise = start;
+      for (const x of mine) {
+        const paise = x.lines.filter((l) => l.a === account).reduce((n, l) => n + l.p, 0);
+        bal += paise;
+        if (x.day < from) {
+          openingPaise = bal;
+          continue;
+        }
+        rows.push({ key: x.key, day: x.day, kind: x.kind, ref: x.ref, text: x.text, party: x.party ?? null, link: x.link ?? null, paise, balancePaise: bal, other: x.lines.filter((l) => l.a !== account && Math.sign(l.p) !== Math.sign(paise)).map((l) => l.a) });
+      }
+      return { openingPaise, closingPaise: bal, rows };
+    }
+    var byDay = (a, b) => a.day.localeCompare(b.day) || a.key.localeCompare(b.key);
+    exports2.byDay = byDay;
+    var fyStart = (day) => `${Number(day.slice(0, 4)) - (Number(day.slice(5, 7)) >= 4 ? 0 : 1)}-04-01`;
+    exports2.fyStart = fyStart;
+    var dayBefore = (day) => new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10);
+    exports2.dayBefore = dayBefore;
+  }
+});
+
+// packages/shared/dist/bank.js
+var require_bank = __commonJS({
+  "packages/shared/dist/bank.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.isGateway = exports2.lineTopic = void 0;
+    exports2.readDay = readDay;
+    exports2.readPaise = readPaise;
+    exports2.readStatement = readStatement;
+    exports2.lineKeys = lineKeys;
+    exports2.suggest = suggest;
+    exports2.sureMatches = sureMatches;
+    var csv_1 = require_csv();
+    var clean = (s) => s.toLowerCase().replace(/\((inr|rs\.?|₹)\s*\)/g, "").replace(/[^a-z/ ]/g, " ").replace(/\s+/g, " ").trim();
+    var COLS = {
+      day: /^(txn|transaction|tran|trans|posting|post)? ?date$|^date$/,
+      valueDay: /^value (date|dt)$/,
+      text: /narration|description|particulars|remarks|details/,
+      ref: /chq|cheque|ref|utr|instrument/,
+      out: /withdraw|^debit|^dr$|paid out|^debits?/,
+      in: /deposit|^credit|^cr$|paid in|^credits?/,
+      amount: /^(transaction |txn )?amount$/,
+      type: /^(dr ?\/ ?cr|cr ?\/ ?dr|type|debit ?\/ ?credit|transaction type)$/,
+      balance: /balance/
+    };
+    var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    function readDay(s) {
+      const x = s.trim().split(/[ T]\d{1,2}:/)[0].trim(), iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(x), m = /^(\d{1,2})[-/. ](\d{1,2}|[A-Za-z]{3,9})[-/. ,]+(\d{2}|\d{4})$/.exec(x);
+      const [y, mo, d] = iso ? [iso[1], iso[2], iso[3]] : m ? [m[3], m[2], m[1]] : [];
+      if (!y)
+        return null;
+      const month = /^\d/.test(mo) ? Number(mo) : MONTHS.indexOf(mo.slice(0, 3).toLowerCase()) + 1, year = y.length === 2 ? 2e3 + Number(y) : Number(y);
+      const out = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`, t = Date.parse(out);
+      return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== out ? null : out;
+    }
+    function readPaise(s) {
+      const m = /^([-+(]?)\s*(?:₹|rs\.?|inr)?\s*([-+]?)([\d,]+(?:\.\d+)?|\.\d+)\)?\s*(cr|dr)?\.?$/i.exec(s.trim());
+      if (!m)
+        return null;
+      const n = Math.round(Number(m[3].replace(/,/g, "")) * 100);
+      return Number.isSafeInteger(n) ? m[1] === "-" || m[1] === "(" || m[2] === "-" || m[4]?.toLowerCase() === "dr" ? -n : n : null;
+    }
+    function readStatement(input) {
+      const rows = typeof input === "string" ? split(input) : input.map((r) => r.map((c) => String(c ?? "").trim()));
+      if (!rows.length)
+        return { problem: "EMPTY" };
+      let head = -1, at = {};
+      for (let i = 0; i < Math.min(rows.length, 60) && head < 0; i++) {
+        const c = rows[i].map(clean), find = (k, not = []) => {
+          const n = c.findIndex((x, j) => COLS[k].test(x) && !not.includes(j));
+          return n < 0 ? void 0 : n;
+        };
+        const type = find("type"), day = find("day") ?? find("valueDay"), balance = find("balance"), out = find("out", [type, balance]), inn = find("in", [type, balance]), amount = find("amount"), text = find("text", [type]);
+        if (day !== void 0 && (out !== void 0 && inn !== void 0 && out !== inn || amount !== void 0)) {
+          head = i;
+          at = { day, text, ref: find("ref", [text]), out, in: inn, amount, type, balance };
+        }
+      }
+      if (head < 0)
+        return { problem: "NO_HEADER" };
+      const lines = [];
+      let skipped = 0;
+      const cell = (r, k) => at[k] === void 0 ? "" : r[at[k]] ?? "";
+      for (const r of rows.slice(head + 1)) {
+        const day = readDay(cell(r, "day"));
+        if (!day) {
+          const last = lines[lines.length - 1], more = cell(r, "text");
+          if (last && more && !r.some((c, i) => i !== at.text && c))
+            last.text = `${last.text} ${more}`.slice(0, 500);
+          continue;
+        }
+        let paise;
+        if (at.out !== void 0 && at.in !== void 0) {
+          const o = Math.abs(readPaise(cell(r, "out")) ?? 0), i = Math.abs(readPaise(cell(r, "in")) ?? 0);
+          paise = i - o;
+        } else {
+          const raw = readPaise(cell(r, "amount")), type = clean(cell(r, "type"));
+          paise = raw === null ? null : /^d/.test(type) ? -Math.abs(raw) : /^c/.test(type) ? Math.abs(raw) : raw;
+        }
+        if (!paise) {
+          skipped++;
+          continue;
+        }
+        lines.push({ day, text: cell(r, "text").replace(/\s+/g, " ").slice(0, 500), ref: cell(r, "ref").replace(/^0+$|^-$/, "").slice(0, 80) || null, paise, balancePaise: readPaise(cell(r, "balance")) });
+      }
+      if (!lines.length)
+        return { problem: "NO_LINES" };
+      if (lines.length > 1 && lines[0].day > lines[lines.length - 1].day)
+        lines.reverse();
+      return { lines, skipped };
+    }
+    function split(text) {
+      const all = text.replace(/^\uFEFF/, "").split(/\r?\n/), n = (d) => all.filter((l) => l.split(d).length > 3).length, best = [",", "	", ";", "|"].sort((a, b) => n(b) - n(a))[0];
+      if (best === "|")
+        return all.map((l) => l.split("|").map((c) => c.trim())).filter((r) => r.some(Boolean));
+      return (0, csv_1.parseCsv)(`${["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].join(best)}
+${text.replace(/^\uFEFF/, "")}`).slice(1);
+    }
+    function lineKeys(lines) {
+      const seen = /* @__PURE__ */ new Map();
+      return lines.map((l) => {
+        const k = [l.day, l.paise, l.balancePaise ?? "", l.text.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 120)].join("|"), n = seen.get(k) ?? 0;
+        seen.set(k, n + 1);
+        return `${k}|${n}`;
+      });
+    }
+    var gap = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+    var flat = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    function suggest(line, legs, account) {
+      const text = flat(`${line.text} ${line.ref ?? ""}`), words = new Set(line.text.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3));
+      return legs.filter((l) => l.paise === line.paise).map((l) => {
+        const days = gap(line.day, l.day), far = Math.abs(days), ref = flat(l.bankRef ?? ""), same = ref.length >= 6 && text.includes(ref);
+        if (!same && (far > (l.cheque ? 90 : 10) || days < -5))
+          return null;
+        const named = (l.party ?? "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && words.has(w)).length;
+        return { key: l.key, days: far, score: (same ? 100 : 0) + Math.min(named, 2) * 20 + Math.max(0, 20 - far * 2) + (l.account === account ? 5 : 0) };
+      }).filter((x) => !!x).sort((a, b) => b.score - a.score || a.days - b.days).slice(0, 5);
+    }
+    function sureMatches(lines, legs, account) {
+      const all = lines.map((l) => ({ id: l.id, s: suggest(l, legs, account) })), wanted = /* @__PURE__ */ new Map(), used = /* @__PURE__ */ new Set();
+      for (const x of all)
+        for (const s of x.s)
+          wanted.set(s.key, (wanted.get(s.key) ?? 0) + 1);
+      const out = [], take = (id, key) => {
+        if (!used.has(key)) {
+          used.add(key);
+          out.push({ id, key });
+        }
+      };
+      for (const { id, s } of all)
+        if (s[0]?.score >= 100 && !(s[1]?.score >= 100))
+          take(id, s[0].key);
+      for (const { id, s } of all)
+        if (s.length === 1 && s[0].score < 100 && s[0].days <= 3 && wanted.get(s[0].key) === 1)
+          take(id, s[0].key);
+      return out;
+    }
+    var lineTopic = (text) => text.toLowerCase().replace(/[^a-z ]+/g, " ").split(/\s+/).filter((w) => w.length > 2).slice(0, 5).join(" ");
+    exports2.lineTopic = lineTopic;
+    var isGateway = (text) => /razorpay|cashfree|payu|phonepe|paytm|ccavenue|billdesk|stripe|instamojo|easebuzz/i.test(text);
+    exports2.isGateway = isGateway;
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -13634,6 +14003,8 @@ var require_dist = __commonJS({
     __exportStar(require_barcodes(), exports2);
     __exportStar(require_pos(), exports2);
     __exportStar(require_store(), exports2);
+    __exportStar(require_books(), exports2);
+    __exportStar(require_bank(), exports2);
   }
 });
 
@@ -184997,6 +185368,878 @@ var require_gst_returns_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/books/books-core.js
+var require_books_core = __commonJS({
+  "apps/api/dist/modules/books/books-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.dayBefore = exports2.toMap = exports2.lastClose = exports2.lockBooks = exports2.refuse = exports2.today = exports2.MANAGE = exports2.VIEW = void 0;
+    exports2.whole = whole;
+    exports2.setupOf = setupOf;
+    exports2.booksFrom = booksFrom;
+    exports2.postings = postings;
+    exports2.legsOf = legsOf;
+    exports2.nextEntry = nextEntry;
+    exports2.checkEntry = checkEntry;
+    exports2.closed = closed;
+    var shared_1 = require_dist();
+    Object.defineProperty(exports2, "dayBefore", { enumerable: true, get: function() {
+      return shared_1.dayBefore;
+    } });
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var exceptions_12 = require_exceptions();
+    exports2.VIEW = "books.view", exports2.MANAGE = "books.manage";
+    var MOST = 5e4;
+    var DAY_MS = 864e5;
+    var today = () => (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+    exports2.today = today;
+    var refuse = (code, message) => {
+      throw new exceptions_12.BadRequestException({ code, message });
+    };
+    exports2.refuse = refuse;
+    function whole(perm) {
+      if ((0, context_1.auth)().permissions[perm] !== "ORGANIZATION")
+        throw new exceptions_12.ForbiddenException({ code: "WHOLE_ORGANIZATION", message: "The books cover the whole organization. Ask your administrator for this right with \u201Cwhole organization\u201D." });
+    }
+    var lockBooks = (tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`books:${(0, context_1.tenantId)()}`}))`;
+    exports2.lockBooks = lockBooks;
+    async function setupOf(tx) {
+      const setting = await tx.booksSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() } });
+      if (!setting)
+        throw new exceptions_12.NotFoundException({ code: "NOT_STARTED", message: "The books have not been started yet" });
+      const [own, categories, close, matches] = await Promise.all([
+        tx.booksAccount.findMany(),
+        tx.expenseCategory.findMany({ select: { id: true, name: true } }),
+        (0, exports2.lastClose)(tx, "9999"),
+        // A payment that was found on a statement lies in the account of that statement.
+        tx.bankMatch.findMany({ where: { NOT: { postingKey: { startsWith: "entry:" } } }, select: { postingKey: true, line: { select: { account: true } } } })
+      ]);
+      const accounts = new Map((0, shared_1.systemAccounts)().map((a) => [a.code, a]));
+      for (const a of own)
+        accounts.set((0, shared_1.ownCode)(a.id), { code: (0, shared_1.ownCode)(a.id), name: a.name, group: a.group, money: a.group === "bank", own: true, last4: a.last4, archived: a.isArchived });
+      for (const c of categories)
+        accounts.set((0, shared_1.categoryCode)(c.id), { code: (0, shared_1.categoryCode)(c.id), name: c.name, group: "expense", money: false });
+      const modes = { ...shared_1.DEFAULT_MODES, ...setting.modes }, put = setting.categories, moved = new Map(matches.map((m) => [m.postingKey, m.line.account]));
+      const known = (code, other) => code && accounts.has(code) ? code : other;
+      return { setting, accounts, closedOn: close?.closesOn ?? null, map: { mode: (m) => known(modes[m], "bank"), category: (id) => known(put[id], accounts.has((0, shared_1.categoryCode)(id)) ? (0, shared_1.categoryCode)(id) : "rounding"), moved: (k) => moved.get(k) } };
+    }
+    var lastClose = (tx, before) => tx.booksClose.findFirst({ where: { reopenedAt: null, closesOn: { lt: before } }, orderBy: { closesOn: "desc" } });
+    exports2.lastClose = lastClose;
+    var toMap = (v) => new Map(Object.entries(v));
+    exports2.toMap = toMap;
+    async function booksFrom(tx, s, from, to) {
+      const close = await (0, exports2.lastClose)(tx, from);
+      const first = close ? new Date(Date.parse(close.closesOn) + DAY_MS).toISOString().slice(0, 10) : s.setting.startsOn, start = close ? (0, exports2.toMap)(close.balances) : /* @__PURE__ */ new Map();
+      return { start, list: await postings(tx, s, first, to, start.get("stock") ?? 0) };
+    }
+    var DUES = ["PF", "ESI", "PT", "TDS"];
+    var amount = (v, only) => v.filter((l) => !only || only.includes(l.code)).reduce((n, l) => n + l.amountPaise, 0);
+    var GST = { cgstPaise: true, sgstPaise: true, igstPaise: true, taxablePaise: true, totalPaise: true };
+    var taxed = (v) => {
+      const gst = v.cgstPaise + v.sgstPaise + v.igstPaise;
+      return { taxable: v.taxablePaise, gst, round: v.totalPaise - v.taxablePaise - gst, total: v.totalPaise };
+    };
+    async function postings(tx, s, from, to, stockBefore = 0) {
+      if (from > to)
+        return [];
+      const at = { gte: /* @__PURE__ */ new Date(`${from}T00:00:00+05:30`), lt: new Date(Date.parse(`${to}T00:00:00+05:30`) + DAY_MS) }, days = { gte: from, lte: to }, take = MOST + 1, m = s.map, out = [];
+      const few = (rows) => {
+        if (rows.length > MOST)
+          (0, exports2.refuse)("TOO_MANY", "There are too many papers in this time for one report. Choose a shorter time, or close the finished years first.");
+        return rows;
+      };
+      const month = (d) => d.slice(0, 7);
+      for (const i of few(await tx.invoice.findMany({ where: { status: "issued", issuedAt: at }, take, select: { ...GST, id: true, number: true, issuedAt: true, workspaceId: true, customerName: true } })))
+        out.push((0, shared_1.postInvoice)({ key: `inv:${i.id}`, day: (0, ist_1.istDate)(i.issuedAt), ref: i.number ?? "", ws: i.workspaceId, party: i.customerName, link: `/app/invoices/${i.id}` }, taxed(i)));
+      for (const c of few(await tx.creditNote.findMany({ where: { status: "issued", OR: [{ issuedAt: at }, { refundedAt: at }] }, take, select: { ...GST, id: true, kind: true, number: true, issuedAt: true, refundedAt: true, refundPaise: true, refundMode: true, refundReference: true, workspaceId: true, invoice: { select: { id: true, number: true, customerName: true } } } }))) {
+        const h = { ref: c.number, ws: c.workspaceId, party: c.invoice.customerName, text: c.invoice.number ?? "", link: `/app/invoices/${c.invoice.id}` }, day = (0, ist_1.istDate)(c.issuedAt), back = c.refundedAt && (0, ist_1.istDate)(c.refundedAt);
+        if (day >= from && day <= to)
+          out.push((0, shared_1.postNote)({ ...h, key: `cn:${c.id}`, day }, c.kind === "debit" ? "debit" : "credit", taxed(c)));
+        if (c.refundPaise && back && back >= from && back <= to)
+          out.push((0, shared_1.postRefund)({ ...h, key: `ref:${c.id}`, day: back, bankRef: c.refundReference }, m, c.refundMode ?? "bank", c.refundPaise));
+      }
+      const names = async (ids) => new Map((await tx.customer.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+      const paid = few(await tx.payment.findMany({ where: { isVoided: false, receivedAt: at }, take, select: { id: true, amountPaise: true, mode: true, reference: true, receivedAt: true, receiptNumber: true, workspaceId: true, customerId: true, leadId: true, invoiceId: true } })), who = await names(paid.map((p) => p.customerId));
+      for (const p of paid)
+        out.push((0, shared_1.postPayment)({ key: `pay:${p.id}`, day: (0, ist_1.istDate)(p.receivedAt), ref: p.receiptNumber ?? "", ws: p.workspaceId, party: who.get(p.customerId) ?? null, text: p.reference ?? "", bankRef: p.reference, link: p.invoiceId ? `/app/invoices/${p.invoiceId}` : p.leadId ? `/app/leads/${p.leadId}` : void 0 }, m, p.mode, p.amountPaise, !!p.invoiceId));
+      for (const r of few(await tx.eventRegistration.findMany({ where: { paidAt: at, amountPaise: { gt: 0 } }, take, select: { id: true, name: true, amountPaise: true, paidAt: true, paymentRef: true, paymentMode: true, eventId: true, event: { select: { workspaceId: true, title: true } } } })))
+        out.push((0, shared_1.postPayment)({ key: `tick:${r.id}`, day: (0, ist_1.istDate)(r.paidAt), ref: "", ws: r.event.workspaceId, party: r.name, text: r.event.title, bankRef: r.paymentRef, link: `/app/events/${r.eventId}` }, m, r.paymentMode ?? "online", r.amountPaise, false));
+      for (const o of few(await tx.storeOrder.findMany({ where: { paidAt: at, paidPaise: { gt: 0 }, invoiceId: null }, take, select: { id: true, name: true, paidPaise: true, refundPaise: true, paidAt: true, paymentRef: true, workspaceId: true } })))
+        if (o.paidPaise > o.refundPaise)
+          out.push((0, shared_1.postPayment)({ key: `shop:${o.id}`, day: (0, ist_1.istDate)(o.paidAt), ref: "", ws: o.workspaceId, party: o.name, bankRef: o.paymentRef, link: `/app/store?order=${o.id}` }, m, "online", o.paidPaise - o.refundPaise, false));
+      for (const e of few(await tx.expense.findMany({ where: { isVoided: false, spentAt: at }, take, select: { id: true, categoryId: true, spentAt: true, amountPaise: true, gstPaise: true, vendor: true, description: true, mode: true, reference: true, workspaceId: true } })))
+        out.push((0, shared_1.postExpense)({ key: `exp:${e.id}`, day: (0, ist_1.istDate)(e.spentAt), ref: "", ws: e.workspaceId, party: e.vendor, text: e.description, bankRef: e.reference, link: "/app/expenses" }, m, e.categoryId, e.mode, e.amountPaise, e.gstPaise));
+      for (const b of few(await tx.purchaseBill.findMany({ where: { status: "open", billedOn: days }, take, select: { ...GST, id: true, kind: true, number: true, billedOn: true, workspaceId: true, gstClaimable: true, reverseCharge: true, supplier: { select: { name: true } } } }))) {
+        const h = { key: `pb:${b.id}`, day: b.billedOn, ref: b.number, ws: b.workspaceId, party: b.supplier.name, link: "/app/purchases" };
+        out.push(b.kind === "opening" ? { ...h, kind: "purchase", text: "Owed from before", lines: [{ a: "capital", p: b.totalPaise }, { a: "suppliers", p: -b.totalPaise }] } : (0, shared_1.postPurchase)(h, taxed(b), { claimable: b.gstClaimable, reverse: b.reverseCharge }));
+      }
+      for (const r of few(await tx.purchaseReturn.findMany({ where: { returnedOn: days }, take, select: { ...GST, id: true, number: true, returnedOn: true, workspaceId: true, bill: { select: { gstClaimable: true, reverseCharge: true, number: true, supplier: { select: { name: true } } } } } })))
+        out.push((0, shared_1.postPurchase)({ key: `pr:${r.id}`, day: r.returnedOn, ref: r.number, ws: r.workspaceId, party: r.bill.supplier.name, text: r.bill.number, link: "/app/purchases" }, taxed(r), { claimable: r.bill.gstClaimable, reverse: r.bill.reverseCharge }, -1));
+      for (const p of few(await tx.supplierPayment.findMany({ where: { isVoided: false, paidOn: days }, take, select: { id: true, kind: true, amountPaise: true, tdsPaise: true, mode: true, reference: true, paidOn: true, workspaceId: true, supplier: { select: { name: true } } } })))
+        out.push((0, shared_1.postSupplierPayment)({ key: `sp:${p.id}`, day: p.paidOn, ref: "", ws: p.workspaceId, party: p.supplier.name, text: p.reference ?? "", bankRef: p.reference, link: "/app/purchases" }, m, p.kind === "refund" ? "refund" : "paid", p.mode, p.amountPaise, p.tdsPaise));
+      if (s.setting.payroll)
+        for (const r of await tx.payrollRun.findMany({ where: { status: { in: ["approved", "paid"] }, OR: [{ month: { gte: month(from), lte: month(to) } }, { paidAt: at }] }, include: { payslips: true } })) {
+          const last = new Date(Date.UTC(Number(r.month.slice(0, 4)), Number(r.month.slice(5)), 0)).toISOString().slice(0, 10), sum = (f) => r.payslips.reduce((n, p) => n + f(p), 0), h = { ref: r.month, ws: null, text: `${r.payslips.length} payslips`, link: "/app/hr" };
+          const dues = sum((p) => amount(p.deductions, DUES)), day = r.paidAt && (0, ist_1.istDate)(r.paidAt);
+          if (last >= from && last <= to)
+            out.push((0, shared_1.postPayroll)({ ...h, key: `run:${r.id}`, day: last }, { gross: sum((p) => p.grossPaise), dues, less: sum((p) => p.deductionsPaise) - dues, net: sum((p) => p.netPaise), employer: sum((p) => amount(p.employer)) }));
+          if (r.status === "paid" && day && day >= from && day <= to)
+            out.push((0, shared_1.postPayrollPaid)({ ...h, key: `runpaid:${r.id}`, day, bankRef: r.paymentRef }, m, sum((p) => p.hold ? 0 : p.netPaise)));
+        }
+      for (const x of few(await tx.posCashMove.findMany({ where: { createdAt: at }, take, select: { id: true, kind: true, amountPaise: true, reason: true, createdAt: true, shift: { select: { workspaceId: true } } } })))
+        out.push((0, shared_1.postCounterMove)({ key: `till:${x.id}`, day: (0, ist_1.istDate)(x.createdAt), ref: "", ws: x.shift.workspaceId, text: x.reason, link: "/app/pos" }, x.kind === "in" ? "in" : "out", x.amountPaise));
+      for (const x of few(await tx.posShift.findMany({ where: { closedAt: at, countedPaise: { not: null }, expectedPaise: { not: null } }, take, select: { id: true, closedAt: true, countedPaise: true, expectedPaise: true, workspaceId: true } })))
+        if (x.countedPaise !== x.expectedPaise)
+          out.push((0, shared_1.postCounterCount)({ key: `shift:${x.id}`, day: (0, ist_1.istDate)(x.closedAt), ref: "", ws: x.workspaceId, text: "Counted at the end of the shift", link: "/app/pos" }, x.countedPaise - x.expectedPaise));
+      const partners = await tx.partnerCommission.findMany({ where: { status: { in: ["approved", "paid"] }, amountPaise: { gt: 0 }, OR: [{ decidedAt: at }, { paidAt: at }] }, take, select: { id: true, amountPaise: true, decidedAt: true, createdAt: true, paidAt: true, paidRef: true, status: true, workspaceId: true, partnerId: true } });
+      const partner = new Map((await tx.partner.findMany({ where: { id: { in: [...new Set(partners.map((c) => c.partnerId))] } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
+      for (const c of few(partners)) {
+        const h = { ref: "", ws: c.workspaceId, party: partner.get(c.partnerId) ?? null, link: "/app/partners" }, day = (0, ist_1.istDate)(c.decidedAt ?? c.createdAt), given = c.paidAt && (0, ist_1.istDate)(c.paidAt);
+        if (day >= from && day <= to)
+          out.push((0, shared_1.postCommission)({ ...h, key: `com:${c.id}`, day }, c.amountPaise));
+        if (c.status === "paid" && given && given >= from && given <= to)
+          out.push((0, shared_1.postCommissionPaid)({ ...h, key: `compaid:${c.id}`, day: given, bankRef: c.paidRef }, m, c.amountPaise));
+      }
+      const entries = few(await tx.booksEntry.findMany({ where: { isVoided: false, day: days }, take, orderBy: [{ day: "asc" }, { createdAt: "asc" }] })), opening = entries.find((e) => e.kind === "opening");
+      const head = (e) => ({ key: `entry:${e.id}`, day: e.day, ref: e.number, ws: null, text: e.note });
+      for (const e of entries)
+        if (e.kind !== "stock")
+          out.push({ ...head(e), kind: "entry", lines: e.lines.map((l) => s.accounts.has(l.a) ? l : { ...l, a: "rounding" }) });
+      const before = stockBefore || (opening?.lines?.find((l) => l.a === "stock")?.p ?? 0);
+      out.push(...(0, shared_1.stockPostings)(entries.filter((e) => e.kind === "stock").map((e) => ({ key: `entry:${e.id}`, day: e.day, ref: e.number, text: e.note, paise: Number(e.stockPaise ?? 0) })), before));
+      return out;
+    }
+    function legsOf(list, accounts) {
+      return list.flatMap((x) => x.lines.filter((l) => accounts.get(l.a)?.money).map((l) => ({ key: x.kind === "entry" ? `${x.key}@${l.a}` : x.key, day: x.day, paise: l.p, text: x.text || shared_1.POSTING_KINDS[x.kind], party: x.party ?? null, ref: x.ref, bankRef: x.bankRef ?? null, cheque: !!x.cheque, account: l.a })));
+    }
+    async function nextEntry(tx, day) {
+      const fy = (0, shared_1.financialYear)(/* @__PURE__ */ new Date(`${day}T12:00:00+05:30`)), key = "JV-BOOKS";
+      const n = await tx.invoiceSeries.upsert({ where: { tenantId_prefix_fy: { tenantId: (0, context_1.tenantId)(), prefix: key, fy } }, create: { tenantId: (0, context_1.tenantId)(), prefix: key, fy, next: 2 }, update: { next: { increment: 1 } } });
+      return `JV/${fy}/${String(n.next - 1).padStart(4, "0")}`;
+    }
+    function checkEntry(s, day, lines, used = {}) {
+      if (day < s.setting.startsOn)
+        (0, exports2.refuse)("BEFORE_START", `The books start on ${s.setting.startsOn}`);
+      if (day > (0, exports2.today)())
+        (0, exports2.refuse)("FUTURE_DATE", "The date cannot be in the future");
+      closed(s, day);
+      for (const l of lines) {
+        const a = s.accounts.get(l.a);
+        if (!a || a.archived)
+          (0, exports2.refuse)("ACCOUNT_NOT_FOUND", "Choose an account from the list");
+        if (l.a === "earlier" || l.a === "stock" && !used.stock)
+          (0, exports2.refuse)("ACCOUNT_AUTO", `\u201C${shared_1.BOOK_ACCOUNTS[l.a].name}\u201D is worked out by UBOS. Write down the value of the stock instead.`);
+        if (!Number.isSafeInteger(l.p) || Math.abs(l.p) > shared_1.BOOK_LIMITS.maxPaise)
+          (0, exports2.refuse)("AMOUNT", "That amount is too large");
+      }
+    }
+    function closed(s, day) {
+      if (s.closedOn && day <= s.closedOn)
+        (0, exports2.refuse)("YEAR_CLOSED", `The books are closed up to ${s.closedOn}. Open the year again first.`);
+    }
+  }
+});
+
+// apps/api/dist/modules/books/bank.controller.js
+var require_bank_controller = __commonJS({
+  "apps/api/dist/modules/books/bank.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.BankRoutes = exports2.BankController = void 0;
+    var crypto_12 = require("crypto");
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var read_upload_1 = require_read_upload();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var books_core_1 = require_books_core();
+    var FILE_BYTES = 5 * 1024 * 1024;
+    var SIZE = 50;
+    var Code = zod_1.z.string().min(1).max(80);
+    var Paise = zod_1.z.number().int().min(0).max(shared_1.BOOK_LIMITS.maxPaise);
+    var List = zod_1.z.object({ account: Code, status: zod_1.z.enum(["open", "done", "ignored"]).default("open"), page: zod_1.z.coerce.number().int().min(1).max(1e4).default(1) });
+    var File2 = zod_1.z.object({ account: Code, note: zod_1.z.string().trim().max(300).default(""), chargesPaise: Paise.default(0), gstPaise: Paise.default(0) }).strict();
+    var back = (day, days) => new Date(Date.parse(day) - days * 864e5).toISOString().slice(0, 10);
+    var BankController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      account(s, code) {
+        const a = s.accounts.get(code);
+        if (!a?.money || code === "cash")
+          (0, books_core_1.refuse)("NOT_A_BANK", "Choose a bank account");
+        return a;
+      }
+      /** Payments that may still be on this statement. Cash never is; an entry by hand counts only in the account it was written for. */
+      async legs(tx, s, account, from) {
+        const first = from < s.setting.startsOn ? s.setting.startsOn : from, { list } = await (0, books_core_1.booksFrom)(tx, s, first, (0, books_core_1.today)()), opening = new Set((await tx.booksEntry.findMany({ where: { kind: "opening" }, select: { id: true } })).map((e) => `entry:${e.id}`));
+        const all = (0, books_core_1.legsOf)(list.filter((x) => x.kind !== "counter" && !opening.has(x.key)), s.accounts).filter((l) => l.account !== "cash" && (!l.key.startsWith("entry:") || l.account === account));
+        const used = new Set((await tx.bankMatch.findMany({ select: { legKey: true } })).map((m) => m.legKey));
+        return { all, free: all.filter((l) => !used.has(l.key)) };
+      }
+      async line(tx, id) {
+        const row = zod_1.z.string().uuid().safeParse(id).success ? await tx.bankLine.findUnique({ where: { id }, include: { matches: true } }) : null;
+        if (!row)
+          throw new exceptions_12.NotFoundException({ code: "LINE_NOT_FOUND", message: "This line of the statement was not found" });
+        return row;
+      }
+      plain = (l) => ({ id: l.id, day: l.day, text: l.text, ref: l.ref, paise: Number(l.paise), balancePaise: l.balancePaise === null ? null : Number(l.balancePaise), status: l.status });
+      async tick(tx, s, line, legs) {
+        for (const l of legs)
+          if (l.account !== line.account)
+            (0, books_core_1.closed)(s, l.day);
+        await tx.bankMatch.createMany({ data: legs.map((l) => ({ tenantId: (0, context_1.tenantId)(), lineId: line.id, legKey: l.key, postingKey: l.key.split("@")[0], paise: l.paise, createdById: (0, context_1.auth)().userId })) });
+        await tx.bankLine.update({ where: { id: line.id }, data: { status: "done" } });
+      }
+      list(raw) {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        const q = (0, errors_12.parse)(List, raw);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx);
+          this.account(s, q.account);
+          const where = { account: q.account }, [counts, rows, first, last] = await Promise.all([
+            tx.bankLine.groupBy({ by: ["status"], where, _count: { _all: true } }),
+            tx.bankLine.findMany({ where: { ...where, status: q.status }, include: { matches: true }, orderBy: [{ day: q.status === "open" ? "asc" : "desc" }, { position: "asc" }], skip: (q.page - 1) * SIZE, take: SIZE }),
+            tx.bankLine.findFirst({ where, orderBy: [{ day: "asc" }, { position: "asc" }] }),
+            tx.bankLine.findFirst({ where, orderBy: [{ day: "desc" }, { createdAt: "desc" }, { position: "desc" }] })
+          ]);
+          const count = Object.fromEntries(counts.map((c) => [c.status, c._count._all])), total = count[q.status] ?? 0;
+          if (!first || !last)
+            return { count, pages: 1, rows: [], summary: null };
+          const { all, free } = await this.legs(tx, s, q.account, back(first.day, 90)), by = new Map(all.map((l) => [l.key, l])), show = (l) => ({ key: l.key, day: l.day, paise: l.paise, text: l.text, party: l.party, ref: l.ref, account: s.accounts.get(l.account)?.name ?? l.account }), freeBy = new Map(free.map((l) => [l.key, l]));
+          const lately = q.status === "open" ? await tx.booksEntry.findMany({ where: { isVoided: false, bankLineId: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select: { bankLineId: true, lines: true } }) : [], texts = new Map((await tx.bankLine.findMany({ where: { id: { in: lately.map((e) => e.bankLineId) } }, select: { id: true, text: true, account: true } })).map((l) => [l.id, l])), habit = /* @__PURE__ */ new Map();
+          for (const e of lately) {
+            const l = texts.get(e.bankLineId), other = e.lines.filter((x) => x.a !== l?.account && x.a !== "gst_in"), to = other.sort((a, b) => Math.abs(b.p) - Math.abs(a.p))[0];
+            if (l && to && (0, shared_1.lineTopic)(l.text) && !habit.has((0, shared_1.lineTopic)(l.text)))
+              habit.set((0, shared_1.lineTopic)(l.text), to.a);
+          }
+          return {
+            count,
+            pages: Math.max(1, Math.ceil(total / SIZE)),
+            rows: rows.map((l) => {
+              const p = this.plain(l);
+              if (l.status !== "open")
+                return { ...p, matches: l.matches.map((m) => {
+                  const leg = by.get(m.legKey);
+                  return leg ? { ...show(leg), gone: leg.paise !== Number(m.paise) } : { key: m.legKey, day: l.day, paise: Number(m.paise), text: "", party: null, ref: "", account: "", gone: l.day >= s.setting.startsOn };
+                }) };
+              return { ...p, suggestions: (0, shared_1.suggest)(p, free, q.account).map((x) => ({ ...show(freeBy.get(x.key)), sure: x.score >= 100 })), habit: habit.get((0, shared_1.lineTopic)(l.text)) ?? (l.paise > 0 && (0, shared_1.isGateway)(l.text) && q.account !== "gateway" ? "gateway" : null) };
+            }),
+            summary: await this.summary(tx, s, q.account, first.day, last, free)
+          };
+        });
+      }
+      /** Why the bank and the books show different amounts. */
+      async summary(tx, s, account, firstDay, last, free) {
+        const { start, list } = await (0, books_core_1.booksFrom)(tx, s, last.day, last.day), booksPaise = (0, shared_1.balancesOf)(list, null, last.day, start).get(account) ?? 0;
+        const left = free.filter((l) => l.account === account && l.day >= firstDay && l.day <= last.day), open = await tx.bankLine.aggregate({ where: { account, status: { not: "done" } }, _sum: { paise: true }, _count: { _all: true } });
+        const notInBank = left.reduce((n, l) => n + l.paise, 0), notInBooks = Number(open._sum.paise ?? 0), bank = last.balancePaise === null ? null : Number(last.balancePaise);
+        return { firstDay, lastDay: last.day, bankPaise: bank, booksPaise, notInBankPaise: notInBank, notInBankCount: left.length, notInBank: left.sort((a, b) => a.day.localeCompare(b.day)).slice(0, 100).map((l) => ({ key: l.key, day: l.day, paise: l.paise, text: l.text, party: l.party, ref: l.ref })), notInBooksPaise: notInBooks, notInBooksCount: open._count._all, differencePaise: bank === null ? null : bank - (booksPaise - notInBank + notInBooks) };
+      }
+      /** The file itself is not kept, only its lines. Reading the same file again adds nothing. */
+      async import(req) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const { account } = (0, errors_12.parse)(zod_1.z.object({ account: Code }), (0, router_12.query)(req)), text = (await (0, read_upload_1.readUpload)(req, FILE_BYTES)).toString("utf8"), read = (0, shared_1.readStatement)(text);
+        if ("problem" in read)
+          return (0, books_core_1.refuse)(read.problem, { EMPTY: "This file is empty", NO_HEADER: "UBOS did not find the columns date, amount and balance in this file. Download the statement as Excel or CSV from your bank.", NO_LINES: "There are no payments in this file" }[read.problem]);
+        if (read.lines.length > shared_1.BOOK_LIMITS.bankLines)
+          (0, books_core_1.refuse)("TOO_MANY_LINES", `At most ${shared_1.BOOK_LIMITS.bankLines} lines in one file. Choose a shorter time.`);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx);
+          if (this.account(s, account).archived)
+            (0, books_core_1.refuse)("NOT_A_BANK", "Choose a bank account");
+          const keys = (0, shared_1.lineKeys)(read.lines), importId = (0, crypto_12.randomUUID)(), rows = read.lines.map((l, i) => ({ ...l, position: i, lineKey: keys[i] })), wanted = rows.filter((l) => l.day >= s.setting.startsOn && l.day <= (0, books_core_1.today)());
+          const { count } = await tx.bankLine.createMany({ data: wanted.map((l) => ({ tenantId: (0, context_1.tenantId)(), account, importId, position: l.position, day: l.day, text: l.text, ref: l.ref, paise: l.paise, balancePaise: l.balancePaise, lineKey: l.lineKey, createdById: (0, context_1.auth)().userId })), skipDuplicates: true });
+          const fresh = await tx.bankLine.findMany({ where: { importId }, orderBy: { position: "asc" } });
+          let matched = 0;
+          if (fresh.length) {
+            const { free } = await this.legs(tx, s, account, back(fresh.reduce((d, l) => l.day < d ? l.day : d, fresh[0].day), 90)), by = new Map(free.map((l) => [l.key, l])), lines = new Map(fresh.map((l) => [l.id, l]));
+            for (const m of (0, shared_1.sureMatches)(fresh.map((l) => this.plain(l)), free, account)) {
+              const leg = by.get(m.key);
+              if (leg.account !== account && s.closedOn && leg.day <= s.closedOn)
+                continue;
+              await this.tick(tx, s, lines.get(m.id), [leg]);
+              matched++;
+            }
+            await this.db.audit(tx, { entity: "bank_statement", entityId: importId, action: "bank_statement.read", newValue: { account, lines: count, matched, from: fresh[0].day, to: fresh[fresh.length - 1].day } });
+          }
+          return { importId, added: count, known: wanted.length - count, outside: rows.length - wanted.length, skipped: read.skipped, matched };
+        });
+      }
+      /** Takes a file out that was read into the wrong account, as long as nobody worked on it by hand. */
+      undoImport(raw) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const { importId } = (0, errors_12.parse)(zod_1.z.object({ importId: zod_1.z.string().uuid() }), raw);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const lines = await tx.bankLine.findMany({ where: { importId }, select: { id: true, account: true } }), ids = lines.map((l) => l.id);
+          if (!lines.length)
+            throw new exceptions_12.NotFoundException({ code: "LINE_NOT_FOUND", message: "This line of the statement was not found" });
+          if (await tx.booksEntry.count({ where: { bankLineId: { in: ids }, isVoided: false } }))
+            throw new exceptions_12.ConflictException({ code: "IMPORT_IN_USE", message: "Some of these lines already have entries. Undo those first." });
+          const s = await (0, books_core_1.setupOf)(tx), days = await tx.bankMatch.findMany({ where: { lineId: { in: ids } }, select: { line: { select: { day: true } } } });
+          for (const d of days)
+            (0, books_core_1.closed)(s, d.line.day);
+          await tx.bankMatch.deleteMany({ where: { lineId: { in: ids } } });
+          await tx.bankLine.deleteMany({ where: { id: { in: ids } } });
+          await this.db.audit(tx, { entity: "bank_statement", entityId: importId, action: "bank_statement.removed", oldValue: { account: lines[0].account, lines: lines.length } });
+          return { ok: true };
+        });
+      }
+      /** Payments to choose from by hand, also several for one line (e.g. one transfer for two bills). */
+      find(id, raw) {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        const q = (0, errors_12.parse)(zod_1.z.object({ q: zod_1.z.string().trim().max(80).default("") }), raw);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx), line = await this.line(tx, id), paise = Number(line.paise), { free } = await this.legs(tx, s, line.account, back(line.day, 120)), words = q.q.toLowerCase();
+          const near = (l) => Math.abs(Date.parse(l.day) - Date.parse(line.day));
+          return free.filter((l) => Math.sign(l.paise) === Math.sign(paise) && Math.abs(l.paise) <= Math.abs(paise) && (!words || `${l.party ?? ""} ${l.text} ${l.ref} ${l.bankRef ?? ""} ${Math.abs(l.paise) / 100}`.toLowerCase().includes(words))).sort((a, b) => near(a) - near(b)).slice(0, 60).map((l) => ({ key: l.key, day: l.day, paise: l.paise, text: l.text, party: l.party, ref: l.ref, account: s.accounts.get(l.account)?.name ?? l.account }));
+        });
+      }
+      match(id, body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const { keys } = (0, errors_12.parse)(zod_1.z.object({ keys: zod_1.z.array(zod_1.z.string().max(120)).min(1).max(50) }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx), line = await this.line(tx, id);
+          if (line.status === "done")
+            throw new exceptions_12.ConflictException({ code: "LINE_DONE", message: "This line is already done" });
+          const { free } = await this.legs(tx, s, line.account, back(line.day, 120)), by = new Map(free.map((l) => [l.key, l])), legs = [...new Set(keys)].map((k) => by.get(k));
+          if (legs.some((l) => !l))
+            throw new exceptions_12.ConflictException({ code: "PAYMENT_TAKEN", message: "One of these payments is not there any more, or already belongs to another line" });
+          if (legs.reduce((n, l) => n + l.paise, 0) !== Number(line.paise))
+            (0, books_core_1.refuse)("SUM_DIFFERENT", "The payments must add up to the amount of the line");
+          await this.tick(tx, s, line, legs);
+          await this.db.audit(tx, { entity: "bank_line", entityId: id, action: "bank_line.matched", newValue: { account: line.account, day: line.day, paise: Number(line.paise), keys } });
+          return { ok: true };
+        });
+      }
+      /** Writes the entry a line needs: bank charges, rent, money from the payment gateway less its fee, a transfer to another account. */
+      file(id, body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const input = (0, errors_12.parse)(File2, body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx), line = await this.line(tx, id), paise = Number(line.paise);
+          if (line.status === "done")
+            throw new exceptions_12.ConflictException({ code: "LINE_DONE", message: "This line is already done" });
+          if (input.account === line.account)
+            (0, books_core_1.refuse)("SAME_ACCOUNT", "Choose two different accounts");
+          if (paise < 0 && input.chargesPaise + input.gstPaise >= -paise)
+            (0, books_core_1.refuse)("GST_TOO_HIGH", "The GST must be less than the whole amount");
+          const lines = (0, shared_1.tidy)([{ a: line.account, p: paise }, { a: "bank_charges", p: input.chargesPaise }, { a: "gst_in", p: input.gstPaise }, { a: input.account, p: -(paise + input.chargesPaise + input.gstPaise) }]);
+          if (lines.length < 2)
+            (0, books_core_1.refuse)("NOT_ENOUGH_LINES", "An entry needs at least two accounts");
+          (0, books_core_1.checkEntry)(s, line.day, lines);
+          const money = s.accounts.get(input.account).money, note = input.note || line.text || "From the bank statement";
+          const entry = await tx.booksEntry.create({ data: { tenantId: (0, context_1.tenantId)(), number: await (0, books_core_1.nextEntry)(tx, line.day), day: line.day, kind: money ? "move" : paise > 0 ? "in" : "out", lines, note: note.slice(0, 300), bankLineId: id, createdById: (0, context_1.auth)().userId } }), key = `entry:${entry.id}`;
+          await tx.bankMatch.create({ data: { tenantId: (0, context_1.tenantId)(), lineId: id, legKey: `${key}@${line.account}`, postingKey: key, paise, createdById: (0, context_1.auth)().userId } });
+          await tx.bankLine.update({ where: { id }, data: { status: "done" } });
+          await this.db.audit(tx, { entity: "books_entry", entityId: entry.id, action: "books_entry.created", newValue: { number: entry.number, day: entry.day, kind: entry.kind, lines, note: entry.note, bankLine: id } });
+          return { number: entry.number };
+        });
+      }
+      ignore(id) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const line = await this.line(tx, id);
+          if (line.status === "done")
+            throw new exceptions_12.ConflictException({ code: "LINE_DONE", message: "This line is already done" });
+          await tx.bankLine.update({ where: { id }, data: { status: "ignored" } });
+          await this.db.audit(tx, { entity: "bank_line", entityId: id, action: "bank_line.ignored", newValue: { day: line.day, paise: Number(line.paise), text: line.text } });
+          return { ok: true };
+        });
+      }
+      /** Opens a line again. The entry that was written from it is cancelled. */
+      reopen(id) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx), line = await this.line(tx, id), entry = await tx.booksEntry.findUnique({ where: { bankLineId: id } });
+          if (line.status === "open")
+            return { ok: true };
+          if (line.status === "done")
+            (0, books_core_1.closed)(s, line.day);
+          if (entry) {
+            const others = (await tx.bankMatch.findMany({ where: { postingKey: `entry:${entry.id}` }, select: { lineId: true } })).map((m) => m.lineId);
+            await tx.bankMatch.deleteMany({ where: { lineId: { in: others } } });
+            await tx.bankLine.updateMany({ where: { id: { in: others } }, data: { status: "open" } });
+            await tx.booksEntry.update({ where: { id: entry.id }, data: { isVoided: true, voidReason: "The line of the bank statement was opened again", voidedById: (0, context_1.auth)().userId, voidedAt: /* @__PURE__ */ new Date(), bankLineId: null } });
+          }
+          await tx.bankMatch.deleteMany({ where: { lineId: id } });
+          await tx.bankLine.update({ where: { id }, data: { status: "open" } });
+          await this.db.audit(tx, { entity: "bank_line", entityId: id, action: "bank_line.reopened", oldValue: { status: line.status, matches: line.matches.map((m) => m.legKey), entry: entry?.number ?? null } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.BankController = BankController;
+    exports2.BankRoutes = (0, router_12.controller)({ prefix: "api/v1/books/bank", feature: "svc.books", create: (get) => new BankController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { perm: books_core_1.VIEW }, (req) => c.list((0, router_12.query)(req)));
+      r.post("import", { perm: books_core_1.MANAGE }, (req) => c.import(req));
+      r.delete("import", { perm: books_core_1.MANAGE }, (req) => c.undoImport((0, router_12.query)(req)));
+      r.get("lines/:id/payments", { perm: books_core_1.VIEW }, (req) => c.find((0, router_12.param)(req, "id"), (0, router_12.query)(req)));
+      r.post("lines/:id/match", { perm: books_core_1.MANAGE }, (req) => c.match((0, router_12.param)(req, "id"), req.body));
+      r.post("lines/:id/file", { perm: books_core_1.MANAGE }, (req) => c.file((0, router_12.param)(req, "id"), req.body));
+      r.post("lines/:id/ignore", { perm: books_core_1.MANAGE }, (req) => c.ignore((0, router_12.param)(req, "id")));
+      r.post("lines/:id/reopen", { perm: books_core_1.MANAGE }, (req) => c.reopen((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/books/books.controller.js
+var require_books_controller = __commonJS({
+  "apps/api/dist/modules/books/books.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.BooksRoutes = exports2.BooksController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var books_core_1 = require_books_core();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day").refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), "Choose a day");
+    var Paise = zod_1.z.number().int().positive("Enter an amount").max(shared_1.BOOK_LIMITS.maxPaise);
+    var Code = zod_1.z.string().min(1).max(80);
+    var Note = zod_1.z.string().trim().min(2, "Write what this is for").max(300);
+    var Reason = zod_1.z.object({ reason: zod_1.z.string().trim().min(3, "Write a reason").max(300) });
+    var Range = zod_1.z.object({ from: Day, to: Day });
+    var Setting = zod_1.z.object({ startsOn: Day, modes: zod_1.z.partialRecord(zod_1.z.enum(shared_1.BOOK_MODES), Code), categories: zod_1.z.record(zod_1.z.string().uuid(), Code), payroll: zod_1.z.boolean() }).partial().strict();
+    var Account = zod_1.z.object({ name: zod_1.z.string().trim().min(2, "Enter a name").max(80), group: zod_1.z.enum(shared_1.BOOK_GROUP_KEYS), last4: zod_1.z.string().trim().regex(/^\d{4}$/, "Enter the last 4 digits").nullable().optional() }).strict();
+    var Entry = zod_1.z.discriminatedUnion("kind", [
+      zod_1.z.object({ kind: zod_1.z.enum(["in", "out"]), day: Day, note: Note, money: Code, account: Code, paise: Paise, gstPaise: zod_1.z.number().int().min(0).default(0) }).strict(),
+      zod_1.z.object({ kind: zod_1.z.literal("move"), day: Day, note: Note, from: Code, to: Code, paise: Paise }).strict(),
+      zod_1.z.object({ kind: zod_1.z.literal("journal"), day: Day, note: Note, lines: zod_1.z.array(zod_1.z.object({ a: Code, p: zod_1.z.number().int() }).strict()).min(2).max(shared_1.BOOK_LIMITS.lines) }).strict(),
+      zod_1.z.object({ kind: zod_1.z.literal("stock"), day: Day, note: Note, paise: zod_1.z.number().int().min(0).max(shared_1.BOOK_LIMITS.maxPaise) }).strict()
+    ]);
+    var Opening = zod_1.z.object({ lines: zod_1.z.array(zod_1.z.object({ a: Code, p: zod_1.z.number().int() }).strict()).max(shared_1.BOOK_LIMITS.accounts) }).strict();
+    var ROWS = 1e3;
+    var CSV_ROWS = 5e4;
+    var rupees = (p) => (p / 100).toFixed(2);
+    var BooksController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      start() {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        return this.db.tenant(async (tx) => {
+          const categories = await tx.expenseCategory.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), mayManage = (0, context_1.auth)().permissions[books_core_1.MANAGE] === "ORGANIZATION";
+          if (!await tx.booksSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() } }))
+            return { started: false, mayManage, today: (0, books_core_1.today)(), startsOn: (0, shared_1.fyStart)((0, books_core_1.today)()) };
+          const s = await (0, books_core_1.setupOf)(tx), { start, list } = await (0, books_core_1.booksFrom)(tx, s, (0, books_core_1.today)(), (0, books_core_1.today)()), now = (0, shared_1.balancesOf)(list, null, (0, books_core_1.today)(), start);
+          const [closes, opening, entries] = await Promise.all([tx.booksClose.findMany({ where: { reopenedAt: null }, orderBy: { closesOn: "desc" }, select: { id: true, closesOn: true, createdAt: true } }), tx.booksEntry.count({ where: { kind: "opening", isVoided: false } }), tx.booksEntry.count({ where: { isVoided: false } })]);
+          const canClose = this.nextClose(s);
+          return {
+            started: true,
+            mayManage,
+            today: (0, books_core_1.today)(),
+            startsOn: s.setting.startsOn,
+            modes: Object.fromEntries(shared_1.BOOK_MODES.map((m) => [m, s.map.mode(m)])),
+            categories: categories.map((c) => ({ ...c, account: s.map.category(c.id) })),
+            payroll: s.setting.payroll,
+            accounts: [...s.accounts.values()].map((a) => ({ ...a, paise: now.get(a.code) ?? 0 })),
+            closes,
+            closedOn: s.closedOn,
+            canClose: canClose <= (0, books_core_1.today)() ? canClose : null,
+            hasOpening: opening > 0,
+            entries
+          };
+        });
+      }
+      begin(body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const input = (0, errors_12.parse)(zod_1.z.object({ startsOn: Day }).strict(), body);
+        if (input.startsOn > (0, books_core_1.today)())
+          (0, books_core_1.refuse)("FUTURE_DATE", "The date cannot be in the future");
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          if (await tx.booksSetting.findUnique({ where: { tenantId: (0, context_1.tenantId)() } }))
+            throw new exceptions_12.ConflictException({ code: "ALREADY_STARTED", message: "The books have already been started" });
+          await tx.booksSetting.create({ data: { tenantId: (0, context_1.tenantId)(), startsOn: input.startsOn, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "books", entityId: (0, context_1.tenantId)(), action: "books.started", newValue: input });
+          return { ok: true };
+        });
+      }
+      saveSetting(body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const input = (0, errors_12.parse)(Setting, body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx), old = s.setting;
+          if (input.startsOn && input.startsOn !== old.startsOn) {
+            if (input.startsOn > (0, books_core_1.today)())
+              (0, books_core_1.refuse)("FUTURE_DATE", "The date cannot be in the future");
+            if (await tx.booksEntry.count({ where: { isVoided: false } }) || s.closedOn)
+              throw new exceptions_12.ConflictException({ code: "BOOKS_IN_USE", message: "The first day can only be changed while there are no entries and no closed year" });
+          }
+          const money = (code) => {
+            const a = s.accounts.get(code);
+            if (!a?.money || a.archived)
+              (0, books_core_1.refuse)("NOT_MONEY", "Choose an account where money lies");
+          };
+          Object.values(input.modes ?? {}).forEach((c) => money(c));
+          for (const [id, code] of Object.entries(input.categories ?? {}))
+            if (!s.accounts.has(`cat:${id}`) || !s.accounts.has(code) || s.accounts.get(code).archived || code === "earlier" || code === "stock")
+              (0, books_core_1.refuse)("ACCOUNT_NOT_FOUND", "Choose an account from the list");
+          await tx.booksSetting.update({ where: { tenantId: (0, context_1.tenantId)() }, data: { ...input.startsOn ? { startsOn: input.startsOn } : {}, ...input.payroll === void 0 ? {} : { payroll: input.payroll }, ...input.modes ? { modes: { ...old.modes, ...input.modes } } : {}, ...input.categories ? { categories: { ...old.categories, ...input.categories } } : {} } });
+          await this.db.audit(tx, { entity: "books", entityId: (0, context_1.tenantId)(), action: "books.settings", oldValue: { startsOn: old.startsOn, modes: old.modes, categories: old.categories, payroll: old.payroll }, newValue: input });
+          return { ok: true };
+        });
+      }
+      addAccount(body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const input = (0, errors_12.parse)(Account, body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          await (0, books_core_1.setupOf)(tx);
+          if (await tx.booksAccount.count() >= shared_1.BOOK_LIMITS.accounts)
+            (0, books_core_1.refuse)("TOO_MANY_ACCOUNTS", `At most ${shared_1.BOOK_LIMITS.accounts} accounts of your own`);
+          await this.free(tx, input.name);
+          const row = await tx.booksAccount.create({ data: { tenantId: (0, context_1.tenantId)(), name: input.name, group: input.group, last4: input.group === "bank" ? input.last4 ?? null : null, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "books_account", entityId: row.id, action: "books_account.created", newValue: input });
+          return { code: (0, shared_1.ownCode)(row.id) };
+        });
+      }
+      /** The group stays: closed years were worked out with it. */
+      editAccount(id, body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const input = (0, errors_12.parse)(zod_1.z.object({ name: Account.shape.name, last4: Account.shape.last4, isArchived: zod_1.z.boolean() }).partial().strict(), body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const old = zod_1.z.string().uuid().safeParse(id).success ? await tx.booksAccount.findUnique({ where: { id } }) : null;
+          if (!old)
+            throw new exceptions_12.NotFoundException({ code: "ACCOUNT_NOT_FOUND", message: "Choose an account from the list" });
+          if (input.name && input.name !== old.name)
+            await this.free(tx, input.name, id);
+          if (input.isArchived && !old.isArchived) {
+            const s = await (0, books_core_1.setupOf)(tx), { start, list } = await (0, books_core_1.booksFrom)(tx, s, (0, books_core_1.today)(), (0, books_core_1.today)());
+            if ((0, shared_1.balancesOf)(list, null, (0, books_core_1.today)(), start).get((0, shared_1.ownCode)(id)))
+              throw new exceptions_12.ConflictException({ code: "ACCOUNT_NOT_EMPTY", message: "There is still an amount in this account. Move it to another account first." });
+            if ([...Object.values(s.setting.modes), ...Object.values(s.setting.categories)].includes((0, shared_1.ownCode)(id)))
+              throw new exceptions_12.ConflictException({ code: "ACCOUNT_IN_USE", message: "This account is chosen in the settings of the books. Choose another one there first." });
+          }
+          await tx.booksAccount.update({ where: { id }, data: { ...input, ...old.group === "bank" ? {} : { last4: null } } });
+          await this.db.audit(tx, { entity: "books_account", entityId: id, action: "books_account.updated", oldValue: { name: old.name, last4: old.last4, isArchived: old.isArchived }, newValue: input });
+          return { ok: true };
+        });
+      }
+      async free(tx, name, not) {
+        const same = (n) => n.toLowerCase() === name.toLowerCase();
+        if (Object.values(shared_1.BOOK_ACCOUNTS).some((a) => same(a.name)) || (await tx.booksAccount.findMany({ select: { id: true, name: true } })).some((a) => a.id !== not && same(a.name)))
+          throw new exceptions_12.ConflictException({ code: "NAME_TAKEN", message: "There is already an account with this name" });
+      }
+      // ── Entries ──
+      entries(raw) {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        const q = (0, errors_12.parse)(zod_1.z.object({ page: zod_1.z.coerce.number().int().min(1).max(1e4).default(1) }), raw), size = 50;
+        return this.db.tenant(async (tx) => {
+          const [rows, total] = await Promise.all([tx.booksEntry.findMany({ orderBy: [{ day: "desc" }, { createdAt: "desc" }], skip: (q.page - 1) * size, take: size }), tx.booksEntry.count()]);
+          const people = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.createdById, r.voidedById ?? ""]))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+          return { total, pages: Math.max(1, Math.ceil(total / size)), rows: rows.map((r) => ({ id: r.id, number: r.number, day: r.day, kind: r.kind, note: r.note, lines: r.lines, stockPaise: r.stockPaise === null ? null : Number(r.stockPaise), fromBank: !!r.bankLineId, isVoided: r.isVoided, voidReason: r.voidReason, voidedBy: r.voidedById ? people.get(r.voidedById) ?? null : null, createdBy: people.get(r.createdById) ?? null, createdAt: r.createdAt })) };
+        });
+      }
+      addEntry(body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const input = (0, errors_12.parse)(Entry, body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx);
+          let lines = [];
+          if (input.kind === "in" || input.kind === "out") {
+            if (!s.accounts.get(input.money)?.money)
+              (0, books_core_1.refuse)("NOT_MONEY", "Choose an account where money lies");
+            if (s.accounts.get(input.account)?.money)
+              (0, books_core_1.refuse)("USE_MOVE", "Both are accounts where money lies. Choose \u201CMoved between own accounts\u201D.");
+            if (input.gstPaise >= input.paise)
+              (0, books_core_1.refuse)("GST_TOO_HIGH", "The GST must be less than the whole amount");
+            const sign = input.kind === "in" ? 1 : -1;
+            lines = [{ a: input.money, p: sign * input.paise }, { a: input.account, p: -sign * (input.paise - input.gstPaise) }, { a: input.kind === "in" ? "gst_out" : "gst_in", p: -sign * input.gstPaise }];
+          } else if (input.kind === "move") {
+            for (const a of [input.from, input.to])
+              if (!s.accounts.get(a)?.money)
+                (0, books_core_1.refuse)("NOT_MONEY", "Choose an account where money lies");
+            if (input.from === input.to)
+              (0, books_core_1.refuse)("SAME_ACCOUNT", "Choose two different accounts");
+            lines = [{ a: input.to, p: input.paise }, { a: input.from, p: -input.paise }];
+          } else if (input.kind === "journal")
+            lines = input.lines;
+          (0, books_core_1.checkEntry)(s, input.day, lines);
+          lines = (0, shared_1.tidy)(lines);
+          if (input.kind !== "stock" && lines.length < 2)
+            (0, books_core_1.refuse)("NOT_ENOUGH_LINES", "An entry needs at least two accounts");
+          if ((0, shared_1.outBy)(lines))
+            (0, books_core_1.refuse)("NOT_EQUAL", "Debit and credit must be the same");
+          if (input.kind === "stock" && await tx.booksEntry.count({ where: { kind: "stock", day: input.day, isVoided: false } }))
+            throw new exceptions_12.ConflictException({ code: "STOCK_ALREADY", message: "The value of the stock is already written down for this day. Cancel that entry first." });
+          const row = await tx.booksEntry.create({ data: { tenantId: (0, context_1.tenantId)(), number: await (0, books_core_1.nextEntry)(tx, input.day), day: input.day, kind: input.kind, lines, stockPaise: input.kind === "stock" ? input.paise : null, note: input.note, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "books_entry", entityId: row.id, action: "books_entry.created", newValue: { number: row.number, day: row.day, kind: row.kind, lines, stockPaise: input.kind === "stock" ? input.paise : null, note: row.note } });
+          return { id: row.id, number: row.number };
+        });
+      }
+      /** An entry is never deleted or changed: it is cancelled with a reason and stays in the list. */
+      voidEntry(id, body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx), row = zod_1.z.string().uuid().safeParse(id).success ? await tx.booksEntry.findUnique({ where: { id } }) : null;
+          if (!row)
+            throw new exceptions_12.NotFoundException({ code: "ENTRY_NOT_FOUND", message: "Entry not found" });
+          if (row.isVoided)
+            throw new exceptions_12.ConflictException({ code: "ALREADY_VOID", message: "This entry is already cancelled" });
+          (0, books_core_1.closed)(s, row.day);
+          await this.cancel(tx, id, reason);
+          await this.db.audit(tx, { entity: "books_entry", entityId: id, action: "books_entry.voided", oldValue: { number: row.number, day: row.day, kind: row.kind, lines: row.lines }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+      async cancel(tx, id, reason) {
+        const matches = await tx.bankMatch.findMany({ where: { postingKey: `entry:${id}` }, select: { lineId: true } }), lines = matches.map((m) => m.lineId);
+        await tx.bankMatch.deleteMany({ where: { lineId: { in: lines } } });
+        await tx.bankLine.updateMany({ where: { id: { in: lines } }, data: { status: "open" } });
+        await tx.booksEntry.update({ where: { id }, data: { isVoided: true, voidReason: reason, voidedById: (0, context_1.auth)().userId, voidedAt: /* @__PURE__ */ new Date(), bankLineId: null } });
+      }
+      /** What UBOS knows of the time before the books start. Money in the bank and the owner's capital it cannot know. */
+      openingHint() {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx), before = (0, shared_1.balancesOf)(await (0, books_core_1.postings)(tx, s, "2000-01-01", (0, shared_1.dayBefore)(s.setting.startsOn)), null, "9999-12-31");
+          const now = await tx.booksEntry.findFirst({ where: { kind: "opening", isVoided: false } });
+          return { startsOn: s.setting.startsOn, closed: !!s.closedOn, lines: now?.lines ?? null, number: now?.number ?? null, known: ["debtors", "suppliers", "customer_advance", "tds_suppliers", "salary_due", "staff_dues", "commission_due"].map((a) => ({ a, p: before.get(a) ?? 0 })).filter((l) => l.p) };
+        });
+      }
+      saveOpening(body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const input = (0, errors_12.parse)(Opening, body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx), day = s.setting.startsOn;
+          let lines = (0, shared_1.tidy)(input.lines);
+          (0, books_core_1.checkEntry)(s, day, lines, { stock: true });
+          lines = (0, shared_1.tidy)([...lines, { a: "capital", p: -(0, shared_1.outBy)(lines) }]);
+          if (Math.abs((0, shared_1.outBy)(lines.filter((l) => l.p > 0))) > shared_1.BOOK_LIMITS.maxPaise)
+            (0, books_core_1.refuse)("AMOUNT", "That amount is too large");
+          const old = await tx.booksEntry.findFirst({ where: { kind: "opening", isVoided: false } });
+          if (old)
+            await this.cancel(tx, old.id, "Opening balances entered again");
+          if (!lines.length)
+            return { ok: true };
+          const row = await tx.booksEntry.create({ data: { tenantId: (0, context_1.tenantId)(), number: await (0, books_core_1.nextEntry)(tx, day), day, kind: "opening", lines, note: shared_1.ENTRY_KINDS.opening, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "books_entry", entityId: row.id, action: "books_entry.opening", oldValue: old ? { number: old.number, lines: old.lines } : void 0, newValue: { number: row.number, day, lines } });
+          return { ok: true };
+        });
+      }
+      /** Pieces in stock at the price they were last bought for, without GST. A suggestion only. */
+      stockValue() {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        return this.db.tenant(async (tx) => {
+          const levels = await tx.stockLevel.groupBy({ by: ["packageId"], where: { onHand: { gt: 0 } }, _sum: { onHand: true } }), ids = levels.map((l) => l.packageId);
+          const bought = await tx.purchaseBillItem.findMany({ where: { packageId: { in: ids }, bill: { status: "open" }, qty: { gt: 0 } }, orderBy: [{ packageId: "asc" }, { bill: { billedOn: "desc" } }], distinct: ["packageId"], select: { packageId: true, taxablePaise: true, qty: true } }), price = new Map(bought.map((b) => [b.packageId, b.taxablePaise / b.qty]));
+          return { paise: levels.reduce((n, l) => n + Math.round((l._sum.onHand ?? 0) * (price.get(l.packageId) ?? 0)), 0), products: levels.length, withoutPrice: levels.filter((l) => !price.has(l.packageId)).length };
+        });
+      }
+      // ── Reports ──
+      range(s, raw) {
+        const q = (0, errors_12.parse)(Range, raw);
+        if (q.from > q.to)
+          (0, books_core_1.refuse)("PERIOD", "The first day must be before the last day");
+        if (q.to < s.setting.startsOn)
+          (0, books_core_1.refuse)("BEFORE_START", `The books start on ${s.setting.startsOn}`);
+        return { from: q.from < s.setting.startsOn ? s.setting.startsOn : q.from, to: q.to > (0, books_core_1.today)() ? (0, books_core_1.today)() : q.to };
+      }
+      /** Balances at the end of a day, with the profit of finished years moved to the owner's side. */
+      at(s, list, start, day) {
+        const fy = (0, shared_1.fyStart)(day);
+        return (0, shared_1.balancesOf)(list, fy, day, (0, shared_1.carryOver)((0, shared_1.balancesOf)(list, null, (0, shared_1.dayBefore)(fy), start), s.accounts));
+      }
+      report(raw) {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx), { from, to } = this.range(s, raw), early = (0, shared_1.fyStart)(to) < from ? (0, shared_1.fyStart)(to) : from, { start, list } = await (0, books_core_1.booksFrom)(tx, s, early, to), fy = (0, shared_1.fyStart)(to);
+          const sheet = (0, shared_1.balanceSheet)((0, shared_1.balancesOf)(list, null, to, start), (0, shared_1.balancesOf)(list, fy, to), s.accounts), pl = (0, shared_1.profitLoss)((0, shared_1.balancesOf)(list, from, to), s.accounts);
+          const opening = this.at(s, list, start, (0, shared_1.dayBefore)(from)), base = (0, shared_1.fyStart)(from) === from ? (0, shared_1.carryOver)(opening, s.accounts) : opening, side = (sign) => {
+            const m = /* @__PURE__ */ new Map();
+            for (const x of list)
+              if (x.day >= from && x.day <= to) {
+                for (const l of x.lines)
+                  if (Math.sign(l.p) === sign)
+                    m.set(l.a, (m.get(l.a) ?? 0) + Math.abs(l.p));
+              }
+            return m;
+          };
+          const debit = side(1), credit = side(-1), codes = /* @__PURE__ */ new Set([...base.keys(), ...debit.keys(), ...credit.keys()]);
+          const trial = [...codes].map((code) => {
+            const a = s.accounts.get(code), o = base.get(code) ?? 0, d = debit.get(code) ?? 0, c = credit.get(code) ?? 0;
+            return { code, name: a.name, group: a.group, openingPaise: o, debitPaise: d, creditPaise: c, closingPaise: o + d - c };
+          }).filter((r) => r.openingPaise || r.debitPaise || r.creditPaise).sort((a, b) => shared_1.BOOK_GROUP_KEYS.indexOf(a.group) - shared_1.BOOK_GROUP_KEYS.indexOf(b.group) || a.name.localeCompare(b.name));
+          return { from, to, sheet, pl, trial };
+        });
+      }
+      ledger(raw, most = ROWS) {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        const { account } = (0, errors_12.parse)(zod_1.z.object({ account: Code }), raw);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx), { from, to } = this.range(s, raw), a = s.accounts.get(account);
+          if (!a)
+            throw new exceptions_12.NotFoundException({ code: "ACCOUNT_NOT_FOUND", message: "Choose an account from the list" });
+          const { start, list } = await (0, books_core_1.booksFrom)(tx, s, from, to), profit = shared_1.BOOK_GROUPS[a.group].side === "income" || shared_1.BOOK_GROUPS[a.group].side === "expense";
+          const l = profit ? (0, shared_1.ledger)(list.filter((x) => x.day >= (0, shared_1.fyStart)(from)), account, from, to) : (0, shared_1.ledger)(list, account, from, to, start.get(account) ?? 0);
+          return { account: a, from, to, ...l, more: l.rows.length > most, rows: l.rows.slice(0, most).map((r) => ({ ...r, other: r.other.map((c) => s.accounts.get(c)?.name ?? c) })) };
+        });
+      }
+      daybook(raw, most = ROWS) {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx), { from, to } = this.range(s, raw), { list } = await (0, books_core_1.booksFrom)(tx, s, from, to), rows = list.filter((x) => x.day >= from && x.day <= to).sort(shared_1.byDay).reverse();
+          return { from, to, total: rows.length, more: rows.length > most, rows: rows.slice(0, most).map((x) => ({ key: x.key, day: x.day, kind: x.kind, ref: x.ref, text: x.text, party: x.party ?? null, link: x.link ?? null, lines: x.lines.map((l) => ({ code: l.a, name: s.accounts.get(l.a)?.name ?? l.a, paise: l.p })) })) };
+        });
+      }
+      async csv(kind, raw) {
+        if (kind === "ledger") {
+          const l = await this.ledger(raw, CSV_ROWS);
+          return (0, shared_1.toCsv)([[l.account.name, `${l.from} to ${l.to}`], ["Date", "What", "Number", "Who", "Details", "Other account", "Debit", "Credit", "Balance"], [l.from, "Opening balance", "", "", "", "", "", "", rupees(l.openingPaise)], ...l.rows.map((r2) => [r2.day, shared_1.POSTING_KINDS[r2.kind], r2.ref, r2.party, r2.text, r2.other.join(", "), r2.paise > 0 ? rupees(r2.paise) : "", r2.paise < 0 ? rupees(-r2.paise) : "", rupees(r2.balancePaise)]), [l.to, "Closing balance", "", "", "", "", "", "", rupees(l.closingPaise)]]);
+        }
+        if (kind === "daybook") {
+          const d = await this.daybook(raw, CSV_ROWS);
+          return (0, shared_1.toCsv)([["Date", "What", "Number", "Who", "Details", "Account", "Debit", "Credit"], ...d.rows.flatMap((x) => x.lines.map((l) => [x.day, shared_1.POSTING_KINDS[x.kind], x.ref, x.party, x.text, l.name, l.paise > 0 ? rupees(l.paise) : "", l.paise < 0 ? rupees(-l.paise) : ""]))]);
+        }
+        const r = await this.report(raw), parts = (l) => l.flatMap((g) => [[g.label, "", rupees(g.paise)], ...g.rows.map((x) => ["", x.name, rupees(x.paise)])]);
+        if (kind === "trial")
+          return (0, shared_1.toCsv)([["Group", "Account", "Opening", "Debit", "Credit", "Closing"], ...r.trial.map((x) => [shared_1.BOOK_GROUPS[x.group].label, x.name, rupees(x.openingPaise), rupees(x.debitPaise), rupees(x.creditPaise), rupees(x.closingPaise)])]);
+        if (kind === "pl")
+          return (0, shared_1.toCsv)([["Profit and loss", `${r.from} to ${r.to}`], ["Income"], ...parts(r.pl.income), ["Income in all", "", rupees(r.pl.incomePaise)], ["Costs"], ...parts(r.pl.expense), ["Costs in all", "", rupees(r.pl.expensePaise)], [r.pl.profitPaise < 0 ? "Loss" : "Profit", "", rupees(Math.abs(r.pl.profitPaise))]]);
+        if (kind === "sheet")
+          return (0, shared_1.toCsv)([["Balance sheet", r.to], ["What the business has"], ...parts(r.sheet.assets), ["In all", "", rupees(r.sheet.assetsPaise)], ["Where it came from"], ...parts(r.sheet.liabilities), ["In all", "", rupees(r.sheet.liabilitiesPaise)]]);
+        throw new exceptions_12.NotFoundException({ code: "REPORT_NOT_FOUND", message: "Report not found" });
+      }
+      // ── Look at this first ──
+      checks() {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx), { start, list } = await (0, books_core_1.booksFrom)(tx, s, (0, books_core_1.today)(), (0, books_core_1.today)()), now = (0, shared_1.balancesOf)(list, null, (0, books_core_1.today)(), start), out = [];
+          if (!await tx.booksEntry.count({ where: { kind: "opening", isVoided: false } }))
+            out.push({ key: "opening" });
+          for (const [code, a] of s.accounts)
+            if (a.money && (now.get(code) ?? 0) < 0)
+              out.push({ key: "negative", name: a.name, paise: now.get(code) });
+          const advance = -(now.get("customer_advance") ?? 0);
+          if (advance > 0)
+            out.push({ key: "advance", paise: advance });
+          const open = await tx.bankLine.count({ where: { status: "open" } });
+          if (open)
+            out.push({ key: "bank", count: open });
+          const stock = await tx.stockLevel.count({ where: { onHand: { gt: 0 } } }), month = (0, shared_1.dayBefore)(`${(0, books_core_1.today)().slice(0, 7)}-01`);
+          if (stock && !await tx.booksEntry.count({ where: { isVoided: false, kind: { in: ["stock", "opening"] }, day: { gte: `${(0, shared_1.dayBefore)(`${month.slice(0, 7)}-01`).slice(0, 7)}-01` } } }))
+            out.push({ key: "stock", count: stock });
+          if (s.setting.payroll && await tx.payrollRun.count({ where: { status: { in: ["approved", "paid"] } } })) {
+            for (const c of await tx.expenseCategory.findMany({ where: { name: { contains: "salar", mode: "insensitive" } }, select: { id: true, name: true } }))
+              if (s.map.category(c.id) === `cat:${c.id}` && list.some((x) => x.kind === "expense" && x.lines.some((l) => l.a === `cat:${c.id}`)))
+                out.push({ key: "salaries", name: c.name });
+          }
+          const next = this.nextClose(s);
+          if (next < (0, books_core_1.today)())
+            out.push({ key: "close", day: next });
+          for (const c of await tx.booksClose.findMany({ where: { reopenedAt: null }, orderBy: { closesOn: "asc" } }))
+            if ((await this.drift(tx, s, c)).length) {
+              out.push({ key: "changed", day: c.closesOn });
+              break;
+            }
+          return out;
+        });
+      }
+      async drift(tx, s, c) {
+        const { start, list } = await (0, books_core_1.booksFrom)(tx, s, c.closesOn, c.closesOn), now = (0, shared_1.carryOver)((0, shared_1.balancesOf)(list, null, c.closesOn, start), s.accounts), then = (0, books_core_1.toMap)(c.balances);
+        return [.../* @__PURE__ */ new Set([...now.keys(), ...then.keys()])].filter((a) => (now.get(a) ?? 0) !== (then.get(a) ?? 0)).map((a) => ({ name: s.accounts.get(a)?.name ?? a, thenPaise: then.get(a) ?? 0, nowPaise: now.get(a) ?? 0 }));
+      }
+      // ── Closing a year ──
+      /** 31 March of the first year that is still open. */
+      nextClose(s) {
+        const first = s.closedOn ? new Date(Date.parse(s.closedOn) + 864e5).toISOString().slice(0, 10) : s.setting.startsOn;
+        return `${Number((0, shared_1.fyStart)(first).slice(0, 4)) + 1}-03-31`;
+      }
+      years() {
+        (0, books_core_1.whole)(books_core_1.VIEW);
+        return this.db.tenant(async (tx) => {
+          const s = await (0, books_core_1.setupOf)(tx), rows = await tx.booksClose.findMany({ orderBy: [{ closesOn: "desc" }, { createdAt: "desc" }] }), next = this.nextClose(s), people = new Map((await tx.user.findMany({ where: { id: { in: rows.flatMap((r) => [r.createdById, r.reopenedById ?? ""]) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+          const closes = [];
+          for (const r of rows)
+            closes.push({ id: r.id, closesOn: r.closesOn, createdAt: r.createdAt, createdBy: people.get(r.createdById) ?? null, reopenedAt: r.reopenedAt, reopenedBy: r.reopenedById ? people.get(r.reopenedById) ?? null : null, changed: r.reopenedAt ? [] : await this.drift(tx, s, r) });
+          if (next >= (0, books_core_1.today)())
+            return { closes, next: { closesOn: next, ready: false } };
+          const { start, list } = await (0, books_core_1.booksFrom)(tx, s, next, next), all = (0, shared_1.balancesOf)(list, null, next, start), year = (0, shared_1.balancesOf)(list, (0, shared_1.fyStart)(next), next);
+          return { closes, next: { closesOn: next, ready: true, profitPaise: (0, shared_1.balanceSheet)(all, year, s.accounts).profitPaise, openLines: await tx.bankLine.count({ where: { status: "open", day: { lte: next } } }), stockWritten: !!await tx.booksEntry.count({ where: { kind: "stock", day: next, isVoided: false } }), hasStock: await tx.stockLevel.count({ where: { onHand: { gt: 0 } } }) > 0, hasOpening: await tx.booksEntry.count({ where: { kind: "opening", isVoided: false } }) > 0 } };
+        });
+      }
+      close(body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const { closesOn } = (0, errors_12.parse)(zod_1.z.object({ closesOn: Day }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const s = await (0, books_core_1.setupOf)(tx);
+          if (closesOn !== this.nextClose(s))
+            throw new exceptions_12.ConflictException({ code: "NOT_THE_NEXT_YEAR", message: "Years are closed one after the other" });
+          if (closesOn >= (0, books_core_1.today)())
+            (0, books_core_1.refuse)("YEAR_NOT_OVER", "This year is not over yet");
+          const { start, list } = await (0, books_core_1.booksFrom)(tx, s, closesOn, closesOn), balances = Object.fromEntries((0, shared_1.carryOver)((0, shared_1.balancesOf)(list, null, closesOn, start), s.accounts));
+          if (Object.values(balances).reduce((n, p) => n + p, 0))
+            throw new exceptions_12.BadRequestException({ code: "NOT_EQUAL", message: "Debit and credit must be the same" });
+          const row = await tx.booksClose.create({ data: { tenantId: (0, context_1.tenantId)(), closesOn, balances, createdById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "books_close", entityId: row.id, action: "books_close.closed", newValue: { closesOn, balances } });
+          return { ok: true };
+        });
+      }
+      reopen(body) {
+        (0, books_core_1.whole)(books_core_1.MANAGE);
+        const { reason } = (0, errors_12.parse)(Reason, body);
+        return this.db.tenant(async (tx) => {
+          await (0, books_core_1.lockBooks)(tx);
+          const row = await (0, books_core_1.lastClose)(tx, "9999");
+          if (!row)
+            throw new exceptions_12.NotFoundException({ code: "NO_CLOSED_YEAR", message: "No year is closed" });
+          await tx.booksClose.update({ where: { id: row.id }, data: { reopenedAt: /* @__PURE__ */ new Date(), reopenedById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { entity: "books_close", entityId: row.id, action: "books_close.reopened", oldValue: { closesOn: row.closesOn, balances: row.balances }, newValue: { reason } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.BooksController = BooksController;
+    var file = (name) => ({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" });
+    exports2.BooksRoutes = (0, router_12.controller)({ prefix: "api/v1/books", feature: "svc.books", create: (get) => new BooksController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { perm: books_core_1.VIEW }, () => c.start());
+      r.post("start", { perm: books_core_1.MANAGE }, (req) => c.begin(req.body));
+      r.put("settings", { perm: books_core_1.MANAGE }, (req) => c.saveSetting(req.body));
+      r.get("checks", { perm: books_core_1.VIEW }, () => c.checks());
+      r.post("accounts", { perm: books_core_1.MANAGE }, (req) => c.addAccount(req.body));
+      r.patch("accounts/:id", { perm: books_core_1.MANAGE }, (req) => c.editAccount((0, router_12.param)(req, "id"), req.body));
+      r.get("entries", { perm: books_core_1.VIEW }, (req) => c.entries((0, router_12.query)(req)));
+      r.post("entries", { perm: books_core_1.MANAGE }, (req) => c.addEntry(req.body));
+      r.post("entries/:id/void", { perm: books_core_1.MANAGE }, (req) => c.voidEntry((0, router_12.param)(req, "id"), req.body));
+      r.get("opening", { perm: books_core_1.VIEW }, () => c.openingHint());
+      r.put("opening", { perm: books_core_1.MANAGE }, (req) => c.saveOpening(req.body));
+      r.get("stock-value", { perm: books_core_1.VIEW }, () => c.stockValue());
+      r.get("report", { perm: books_core_1.VIEW }, (req) => c.report((0, router_12.query)(req)));
+      r.get("ledger", { perm: books_core_1.VIEW }, (req) => c.ledger((0, router_12.query)(req)));
+      r.get("daybook", { perm: books_core_1.VIEW }, (req) => c.daybook((0, router_12.query)(req)));
+      r.get("years", { perm: books_core_1.VIEW }, () => c.years());
+      r.post("close", { perm: books_core_1.MANAGE }, (req) => c.close(req.body));
+      r.post("reopen", { perm: books_core_1.MANAGE }, (req) => c.reopen(req.body));
+      for (const kind of ["ledger", "daybook", "trial", "pl", "sheet"])
+        r.get(`${kind}.csv`, { perm: books_core_1.VIEW, headers: file(`${kind}.csv`) }, (req) => c.csv(kind, (0, router_12.query)(req)));
+    });
+  }
+});
+
 // apps/api/dist/modules/business/papers.js
 var require_papers = __commonJS({
   "apps/api/dist/modules/business/papers.js"(exports2) {
@@ -203914,12 +205157,13 @@ var require_usage_controller = __commonJS({
           p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
           p.posSale.groupBy(by),
           p.storeOrder.groupBy({ ...by, where: { status: "placed" } }),
+          p.bankLine.groupBy(by),
           p.communityPost.groupBy({ ...by, where: { deletedAt: null } }),
           p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, communityPost, trainee, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, posSale, storeOrder, bankLine, communityPost, trainee, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
         return {
@@ -203943,7 +205187,7 @@ var require_usage_controller = __commonJS({
               filesOwnGb: t.filesLimitGb,
               filesLimitGb: (0, shared_1.limitGb)(t.filesLimitGb, filesStandard),
               filesPct: (0, shared_1.usedPct)(room.get(t.id) ?? 0, (0, shared_1.limitGb)(t.filesLimitGb, filesStandard)),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), posSale: of(posSale), storeOrder: of(storeOrder), bankLine: of(bankLine), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), communityPost: of(communityPost), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -210381,6 +211625,8 @@ var require_routes = __commonJS({
     var e_invoices_controller_1 = require_e_invoices_controller();
     var eway_bills_controller_1 = require_eway_bills_controller();
     var gst_returns_controller_1 = require_gst_returns_controller();
+    var bank_controller_1 = require_bank_controller();
+    var books_controller_1 = require_books_controller();
     var purchase_bills_controller_1 = require_purchase_bills_controller();
     var payment_links_1 = require_payment_links();
     var grid_controller_1 = require_grid_controller();
@@ -210517,6 +211763,8 @@ var require_routes = __commonJS({
       purchase_orders_controller_1.PurchaseOrdersRoutes,
       purchase_bills_controller_1.PurchaseBillsRoutes,
       gst_returns_controller_1.GstReturnsRoutes,
+      bank_controller_1.BankRoutes,
+      books_controller_1.BooksRoutes,
       e_invoices_controller_1.EInvoicesRoutes,
       eway_bills_controller_1.EwayBillsRoutes,
       credit_notes_controller_1.CreditNotesRoutes,
