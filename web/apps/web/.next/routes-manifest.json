@@ -1514,6 +1514,12 @@
       "namedRegex": "^/app/website(?:/)?$"
     },
     {
+      "page": "/app/whatsapp-shop",
+      "regex": "^/app/whatsapp\\-shop(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/whatsapp\\-shop(?:/)?$"
+    },
+    {
       "page": "/app/workspaces",
       "regex": "^/app/workspaces(?:/)?$",
       "routeKeys": {},

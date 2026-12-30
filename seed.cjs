@@ -2044,7 +2044,8 @@ var require_permissions = __commonJS({
       "svc.gst": "GST return reports",
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
-      "svc.courier": "Courier booking & tracking"
+      "svc.courier": "Courier booking & tracking",
+      "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -8866,8 +8867,8 @@ var require_licence_modules = __commonJS({
         key: "followups",
         label: "Follow-ups & Calling",
         features: ["module.followups"],
-        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }],
-        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot"
+        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_shop", "module.whatsapp")],
+        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot, WhatsApp shop"
       },
       {
         key: "marketing",
@@ -9259,6 +9260,7 @@ var require_nav = __commonJS({
         ...section("Messages", [
           { href: "/app/outreach", label: "SMS & Email", icon: "mail", perm: "crm.message.send" },
           { href: "/app/inbox", label: "Inbox", icon: "forum", perm: "crm.whatsapp.chat", feature: "module.whatsapp" },
+          { href: "/app/whatsapp-shop", label: "WhatsApp shop", icon: "share", perm: "crm.whatsapp.chat", feature: "svc.whatsapp_shop" },
           { href: "/app/chatbot", label: "Chatbot & web chat", icon: "ai", perm: "crm.chatbot.manage", feature: "module.whatsapp" }
         ])
       ] },
@@ -11215,6 +11217,7 @@ var require_site_features = __commonJS({
           { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Calling campaigns with a queue", "Coaching comments on recordings"], pages: ["/app/calls", "/app/campaigns"] },
           { id: "ivr", title: "IVR and call routing", text: "Route incoming calls by menu, business line or the customer's owner; missed calls and voicemails become call-back tasks automatically.", points: ["Routing by owner or team", "Missed call and voicemail tasks", "Voicemail drop", "Works with Exotel and Knowlarity"], pages: ["/app/ivr"] },
           { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
+          { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
           { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
           { id: "predictive-dialer", title: "Predictive dialer", text: "Callers press Start and wait. The dialer rings customers for them and connects each answered call to the caller who has waited longest, with the lead open on the screen.", points: ["Preview or predictive per campaign", "Runs on your own dialer provider"], added: "2026-12-16" },
           { id: "booking", title: "Calendar and booking links", text: "Customers pick a free time from your link, and meetings stay in step with Google Calendar or Outlook.", points: ["Booking links for calls and meetings", "Two-way Google and Outlook calendar sync", "Tasks and follow-ups in one calendar"], pages: ["/app/booking", "/app/calendar"] }
@@ -12116,6 +12119,122 @@ var require_courier = __commonJS({
   }
 });
 
+// packages/shared/dist/whatsapp-shop.js
+var require_whatsapp_shop = __commonJS({
+  "packages/shared/dist/whatsapp-shop.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.withGst = void 0;
+    exports2.feedGap = feedGap;
+    exports2.catalogueCsv = catalogueCsv;
+    exports2.readCart = readCart;
+    exports2.payLines = payLines;
+    exports2.payGap = payGap;
+    exports2.payMessage = payMessage;
+    exports2.paidTransaction = paidTransaction;
+    var withGst = (paise, gstBp, registered) => registered ? paise + Math.round(paise * gstBp / 1e4) : paise;
+    exports2.withGst = withGst;
+    function feedGap(p) {
+      if (!p.showInGallery)
+        return "hidden";
+      if (!p.photoType)
+        return "no_photo";
+      if (!["image/jpeg", "image/png"].includes(p.photoType))
+        return "photo_kind";
+      return p.pricePaise > 0 ? null : "no_price";
+    }
+    var plain = (s) => s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    var cell = (v) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    function catalogueCsv(products, o) {
+      const head = ["id", "title", "description", "availability", "condition", "price", "link", "image_link", "brand", "product_type", "origin_country", "wa_compliance_category"];
+      const rows = products.filter((p) => !feedGap(p)).map((p) => {
+        const title = plain(p.name).slice(0, 200);
+        return [
+          p.id,
+          title,
+          plain(p.description ?? "").slice(0, 5e3) || `${title} from ${plain(o.brand)}`,
+          "in stock",
+          "new",
+          `${(p.pricePaise / 100).toFixed(2)} INR`,
+          o.pageUrl,
+          o.photoUrl(p.id),
+          plain(o.brand).slice(0, 100),
+          plain(p.category ?? "").slice(0, 200),
+          o.goods === "india" ? "IN" : "",
+          o.goods === "service" ? "COUNTRY_ORIGIN_EXEMPT" : "DEFAULT"
+        ];
+      });
+      return [head, ...rows].map((r) => r.map(cell).join(",")).join("\n") + "\n";
+    }
+    function readCart(order) {
+      const items = order?.product_items;
+      const out = /* @__PURE__ */ new Map();
+      for (const i of Array.isArray(items) ? items.slice(0, 100) : []) {
+        const { product_retailer_id: id, quantity, item_price: price } = i ?? {};
+        const qty = Math.floor(Number(quantity)), asked = Math.round(Number(price) * 100);
+        if (typeof id !== "string" || !id || id.length > 100 || !(qty >= 1 && qty <= 1e5))
+          continue;
+        const line = out.get(id);
+        if (line)
+          line.qty = Math.min(1e5, line.qty + qty);
+        else
+          out.set(id, { retailerId: id, qty, askedPaise: Number.isFinite(asked) && asked > 0 && asked < 1e9 ? asked : 0 });
+      }
+      return [...out.values()];
+    }
+    function payLines(lines, duePaise, billName) {
+      const goods = lines.filter((l) => l.taxablePaise > 0);
+      const out = goods.map((l) => l.discountPaise || l.qty * l.unitPaise !== l.taxablePaise ? { name: `${l.qty > 1 ? `${l.qty} \xD7 ` : ""}${l.name}`.slice(0, 60), qty: 1, paise: l.taxablePaise } : { name: l.name.slice(0, 60), qty: l.qty, paise: l.unitPaise });
+      const subtotalPaise = goods.reduce((n, l) => n + l.taxablePaise, 0), taxPaise = lines.reduce((n, l) => n + l.taxPaise, 0);
+      if (goods.length && goods.length === lines.length && goods.length <= 10 && subtotalPaise + taxPaise === duePaise)
+        return { lines: out, subtotalPaise, taxPaise };
+      return { lines: [{ name: billName.slice(0, 60), qty: 1, paise: duePaise }], subtotalPaise: duePaise, taxPaise: 0 };
+    }
+    function payGap(a) {
+      if (a.goods === "other")
+        return "origin";
+      if (!a.seller.line1 || !a.seller.pincode)
+        return "seller";
+      return a.goods === "india" && (!a.buyer.line1 || !a.buyer.pincode) ? "address" : null;
+    }
+    var rupee = (value) => ({ value, offset: 100 });
+    function payMessage(a) {
+      const p = payLines(a.lines, a.duePaise, a.billName);
+      const maker = { country_of_origin: "India", importer_name: a.seller.name.slice(0, 200), importer_address: { address_line1: a.seller.line1, ...a.seller.line2 ? { address_line2: a.seller.line2 } : {}, postal_code: a.seller.pincode, country_code: "IN" } };
+      return {
+        type: "order_details",
+        body: { text: a.text.slice(0, 1024) },
+        action: { name: "review_and_pay", parameters: {
+          reference_id: a.referenceId,
+          type: a.goods === "service" ? "digital-goods" : "physical-goods",
+          ...a.goods === "service" ? {} : { beneficiaries: [{ name: a.buyer.name.slice(0, 200), address_line1: a.buyer.line1, ...a.buyer.line2 ? { address_line2: a.buyer.line2 } : {}, ...a.buyer.city ? { city: a.buyer.city } : {}, ...a.buyer.state ? { state: a.buyer.state } : {}, country: "India", postal_code: a.buyer.pincode }] },
+          payment_settings: [{ type: "payment_gateway", payment_gateway: { type: "razorpay", configuration_name: a.config, razorpay: { receipt: a.referenceId, notes: { bill: a.billName.slice(0, 256) } } } }],
+          currency: "INR",
+          total_amount: rupee(a.duePaise),
+          order: {
+            status: "pending",
+            expiration: { timestamp: String(Math.floor(a.expiresAt.getTime() / 1e3)), description: "This payment request has ended." },
+            items: p.lines.map((l, i) => ({ retailer_id: `line-${i + 1}`, name: l.name, amount: rupee(l.paise), quantity: l.qty, ...maker })),
+            subtotal: rupee(p.subtotalPaise),
+            tax: { ...rupee(p.taxPaise), description: p.taxPaise ? "GST" : "GST included" }
+          }
+        } }
+      };
+    }
+    function paidTransaction(answer, want) {
+      const a = answer;
+      if (!a || a.reference_id !== want.referenceId)
+        return { state: "odd" };
+      const t = a.transactions?.find((x) => x.status === "success");
+      if (a.status === "captured" && t?.id) {
+        const paise = Math.round(Number(a.total_amount?.value) * 100 / Number(a.total_amount?.offset ?? 100)), at = Number(t.updated_timestamp) * 1e3;
+        return a.currency === "INR" && paise === want.amountPaise ? { state: "paid", id: t.id.slice(0, 80), at: at > 0 && at <= Date.now() ? new Date(at) : null } : { state: "odd" };
+      }
+      return { state: a.status === "failed" || a.status === "canceled" ? "failed" : "open" };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12229,6 +12348,7 @@ var require_dist = __commonJS({
     __exportStar(require_tax_docs(), exports2);
     __exportStar(require_lots(), exports2);
     __exportStar(require_courier(), exports2);
+    __exportStar(require_whatsapp_shop(), exports2);
   }
 });
 

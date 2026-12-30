@@ -106,4 +106,5 @@ __exportStar(require("./gst-returns"), exports);
 __exportStar(require("./tax-docs"), exports);
 __exportStar(require("./lots"), exports);
 __exportStar(require("./courier"), exports);
+__exportStar(require("./whatsapp-shop"), exports);
 //# sourceMappingURL=index.js.map

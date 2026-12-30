@@ -2480,7 +2480,8 @@ var require_permissions = __commonJS({
       "svc.gst": "GST return reports",
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
-      "svc.courier": "Courier booking & tracking"
+      "svc.courier": "Courier booking & tracking",
+      "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -9302,8 +9303,8 @@ var require_licence_modules = __commonJS({
         key: "followups",
         label: "Follow-ups & Calling",
         features: ["module.followups"],
-        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }],
-        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot"
+        services: [{ key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_shop", "module.whatsapp")],
+        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot, WhatsApp shop"
       },
       {
         key: "marketing",
@@ -9695,6 +9696,7 @@ var require_nav = __commonJS({
         ...section("Messages", [
           { href: "/app/outreach", label: "SMS & Email", icon: "mail", perm: "crm.message.send" },
           { href: "/app/inbox", label: "Inbox", icon: "forum", perm: "crm.whatsapp.chat", feature: "module.whatsapp" },
+          { href: "/app/whatsapp-shop", label: "WhatsApp shop", icon: "share", perm: "crm.whatsapp.chat", feature: "svc.whatsapp_shop" },
           { href: "/app/chatbot", label: "Chatbot & web chat", icon: "ai", perm: "crm.chatbot.manage", feature: "module.whatsapp" }
         ])
       ] },
@@ -11651,6 +11653,7 @@ var require_site_features = __commonJS({
           { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Calling campaigns with a queue", "Coaching comments on recordings"], pages: ["/app/calls", "/app/campaigns"] },
           { id: "ivr", title: "IVR and call routing", text: "Route incoming calls by menu, business line or the customer's owner; missed calls and voicemails become call-back tasks automatically.", points: ["Routing by owner or team", "Missed call and voicemail tasks", "Voicemail drop", "Works with Exotel and Knowlarity"], pages: ["/app/ivr"] },
           { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
+          { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
           { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
           { id: "predictive-dialer", title: "Predictive dialer", text: "Callers press Start and wait. The dialer rings customers for them and connects each answered call to the caller who has waited longest, with the lead open on the screen.", points: ["Preview or predictive per campaign", "Runs on your own dialer provider"], added: "2026-12-16" },
           { id: "booking", title: "Calendar and booking links", text: "Customers pick a free time from your link, and meetings stay in step with Google Calendar or Outlook.", points: ["Booking links for calls and meetings", "Two-way Google and Outlook calendar sync", "Tasks and follow-ups in one calendar"], pages: ["/app/booking", "/app/calendar"] }
@@ -12552,6 +12555,122 @@ var require_courier = __commonJS({
   }
 });
 
+// packages/shared/dist/whatsapp-shop.js
+var require_whatsapp_shop = __commonJS({
+  "packages/shared/dist/whatsapp-shop.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.withGst = void 0;
+    exports2.feedGap = feedGap;
+    exports2.catalogueCsv = catalogueCsv;
+    exports2.readCart = readCart;
+    exports2.payLines = payLines;
+    exports2.payGap = payGap;
+    exports2.payMessage = payMessage;
+    exports2.paidTransaction = paidTransaction;
+    var withGst = (paise, gstBp, registered) => registered ? paise + Math.round(paise * gstBp / 1e4) : paise;
+    exports2.withGst = withGst;
+    function feedGap(p) {
+      if (!p.showInGallery)
+        return "hidden";
+      if (!p.photoType)
+        return "no_photo";
+      if (!["image/jpeg", "image/png"].includes(p.photoType))
+        return "photo_kind";
+      return p.pricePaise > 0 ? null : "no_price";
+    }
+    var plain = (s) => s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    var cell = (v) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    function catalogueCsv(products, o) {
+      const head = ["id", "title", "description", "availability", "condition", "price", "link", "image_link", "brand", "product_type", "origin_country", "wa_compliance_category"];
+      const rows = products.filter((p) => !feedGap(p)).map((p) => {
+        const title = plain(p.name).slice(0, 200);
+        return [
+          p.id,
+          title,
+          plain(p.description ?? "").slice(0, 5e3) || `${title} from ${plain(o.brand)}`,
+          "in stock",
+          "new",
+          `${(p.pricePaise / 100).toFixed(2)} INR`,
+          o.pageUrl,
+          o.photoUrl(p.id),
+          plain(o.brand).slice(0, 100),
+          plain(p.category ?? "").slice(0, 200),
+          o.goods === "india" ? "IN" : "",
+          o.goods === "service" ? "COUNTRY_ORIGIN_EXEMPT" : "DEFAULT"
+        ];
+      });
+      return [head, ...rows].map((r) => r.map(cell).join(",")).join("\n") + "\n";
+    }
+    function readCart(order) {
+      const items = order?.product_items;
+      const out = /* @__PURE__ */ new Map();
+      for (const i of Array.isArray(items) ? items.slice(0, 100) : []) {
+        const { product_retailer_id: id, quantity, item_price: price } = i ?? {};
+        const qty = Math.floor(Number(quantity)), asked = Math.round(Number(price) * 100);
+        if (typeof id !== "string" || !id || id.length > 100 || !(qty >= 1 && qty <= 1e5))
+          continue;
+        const line = out.get(id);
+        if (line)
+          line.qty = Math.min(1e5, line.qty + qty);
+        else
+          out.set(id, { retailerId: id, qty, askedPaise: Number.isFinite(asked) && asked > 0 && asked < 1e9 ? asked : 0 });
+      }
+      return [...out.values()];
+    }
+    function payLines(lines, duePaise, billName) {
+      const goods = lines.filter((l) => l.taxablePaise > 0);
+      const out = goods.map((l) => l.discountPaise || l.qty * l.unitPaise !== l.taxablePaise ? { name: `${l.qty > 1 ? `${l.qty} \xD7 ` : ""}${l.name}`.slice(0, 60), qty: 1, paise: l.taxablePaise } : { name: l.name.slice(0, 60), qty: l.qty, paise: l.unitPaise });
+      const subtotalPaise = goods.reduce((n, l) => n + l.taxablePaise, 0), taxPaise = lines.reduce((n, l) => n + l.taxPaise, 0);
+      if (goods.length && goods.length === lines.length && goods.length <= 10 && subtotalPaise + taxPaise === duePaise)
+        return { lines: out, subtotalPaise, taxPaise };
+      return { lines: [{ name: billName.slice(0, 60), qty: 1, paise: duePaise }], subtotalPaise: duePaise, taxPaise: 0 };
+    }
+    function payGap(a) {
+      if (a.goods === "other")
+        return "origin";
+      if (!a.seller.line1 || !a.seller.pincode)
+        return "seller";
+      return a.goods === "india" && (!a.buyer.line1 || !a.buyer.pincode) ? "address" : null;
+    }
+    var rupee = (value) => ({ value, offset: 100 });
+    function payMessage(a) {
+      const p = payLines(a.lines, a.duePaise, a.billName);
+      const maker = { country_of_origin: "India", importer_name: a.seller.name.slice(0, 200), importer_address: { address_line1: a.seller.line1, ...a.seller.line2 ? { address_line2: a.seller.line2 } : {}, postal_code: a.seller.pincode, country_code: "IN" } };
+      return {
+        type: "order_details",
+        body: { text: a.text.slice(0, 1024) },
+        action: { name: "review_and_pay", parameters: {
+          reference_id: a.referenceId,
+          type: a.goods === "service" ? "digital-goods" : "physical-goods",
+          ...a.goods === "service" ? {} : { beneficiaries: [{ name: a.buyer.name.slice(0, 200), address_line1: a.buyer.line1, ...a.buyer.line2 ? { address_line2: a.buyer.line2 } : {}, ...a.buyer.city ? { city: a.buyer.city } : {}, ...a.buyer.state ? { state: a.buyer.state } : {}, country: "India", postal_code: a.buyer.pincode }] },
+          payment_settings: [{ type: "payment_gateway", payment_gateway: { type: "razorpay", configuration_name: a.config, razorpay: { receipt: a.referenceId, notes: { bill: a.billName.slice(0, 256) } } } }],
+          currency: "INR",
+          total_amount: rupee(a.duePaise),
+          order: {
+            status: "pending",
+            expiration: { timestamp: String(Math.floor(a.expiresAt.getTime() / 1e3)), description: "This payment request has ended." },
+            items: p.lines.map((l, i) => ({ retailer_id: `line-${i + 1}`, name: l.name, amount: rupee(l.paise), quantity: l.qty, ...maker })),
+            subtotal: rupee(p.subtotalPaise),
+            tax: { ...rupee(p.taxPaise), description: p.taxPaise ? "GST" : "GST included" }
+          }
+        } }
+      };
+    }
+    function paidTransaction(answer, want) {
+      const a = answer;
+      if (!a || a.reference_id !== want.referenceId)
+        return { state: "odd" };
+      const t = a.transactions?.find((x) => x.status === "success");
+      if (a.status === "captured" && t?.id) {
+        const paise = Math.round(Number(a.total_amount?.value) * 100 / Number(a.total_amount?.offset ?? 100)), at = Number(t.updated_timestamp) * 1e3;
+        return a.currency === "INR" && paise === want.amountPaise ? { state: "paid", id: t.id.slice(0, 80), at: at > 0 && at <= Date.now() ? new Date(at) : null } : { state: "odd" };
+      }
+      return { state: a.status === "failed" || a.status === "canceled" ? "failed" : "open" };
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12665,6 +12784,7 @@ var require_dist = __commonJS({
     __exportStar(require_tax_docs(), exports2);
     __exportStar(require_lots(), exports2);
     __exportStar(require_courier(), exports2);
+    __exportStar(require_whatsapp_shop(), exports2);
   }
 });
 
@@ -140128,6 +140248,7 @@ var require_whatsapp_service = __commonJS({
       db;
       /** Set by the chatbot, so it can follow each customer message. */
       onCustomerMessage = null;
+      shop = null;
       constructor(db) {
         this.db = db;
       }
@@ -140156,7 +140277,11 @@ var require_whatsapp_service = __commonJS({
             await this.inbound(tenantId, cfg, m, name) ? out.messages++ : out.duplicates++;
           }
           for (const s of v.statuses ?? []) {
-            await this.status(tenantId, s);
+            if (s.type === "payment") {
+              if (s.payment?.reference_id)
+                await this.shop?.paymentNews(String(s.payment.reference_id));
+            } else
+              await this.status(tenantId, s);
             out.statuses++;
           }
         }
@@ -140164,7 +140289,7 @@ var require_whatsapp_service = __commonJS({
       }
       async inbound(tenantId, cfg, m, profileName) {
         const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? m.image?.caption ?? m.document?.filename ?? null;
-        const type = ["text", "button", "interactive"].includes(m.type) ? "text" : ["image", "document", "audio"].includes(m.type) ? m.type : "other";
+        const type = ["text", "button", "interactive"].includes(m.type) ? "text" : ["image", "document", "audio"].includes(m.type) ? m.type : m.type === "order" ? "order" : "other";
         const at = m.timestamp ? new Date(Number(m.timestamp) * 1e3) : /* @__PURE__ */ new Date();
         const r = await this.db.tenant(async (tx) => {
           if (await tx.message.findFirst({ where: { waMessageId: m.id } }))
@@ -140203,11 +140328,14 @@ var require_whatsapp_service = __commonJS({
             if (lead)
               await tx.leadActivity.create({ data: (0, lead_ops_1.activity)(lead, null, { type: "remark", remark: optOut ? "Opted out of WhatsApp messages (replied STOP)" : "Opted back in to WhatsApp messages", data: { via: "whatsapp" } }) });
           }
-          return { conv, msg };
+          const cart = m.order && this.shop ? await this.shop.cart(tx, conv, msg.id, m.order) : null;
+          return { conv, msg, cart };
         });
         if (!r)
           return false;
         live_1.live.publish(tenantId, { type: "message.received", conversationId: r.conv.id, leadId: r.conv.leadId, userId: r.conv.assigneeId });
+        if (r.cart)
+          await this.shop?.thank(r.conv, r.cart);
         if (text && this.onCustomerMessage)
           await this.onCustomerMessage(r.conv, text);
         return true;
@@ -140284,6 +140412,22 @@ var require_whatsapp_service = __commonJS({
           return;
         const payload = options.length ? { to: waId, type: "interactive", interactive: { type: "button", body: { text }, action: { buttons: options.map((title, i) => ({ type: "reply", reply: { id: `opt${i + 1}`, title } })) } } } : { to: waId, type: "text", text: { body: text, preview_url: false } };
         return this.deliver(tenantId, conversationId, waId, null, { type: "text", body: text, options, keepUnread: true }, () => this.graph(cfg, payload));
+      }
+      /** A message with products or a bill to pay. Like every free message it needs an open 24-hour window. */
+      async sendInteractive(tenantId, conv, userId, m) {
+        const cfg = await this.db.tenant((tx) => this.config(tx));
+        if (!cfg)
+          throw new exceptions_12.BadRequestException({ code: "WHATSAPP_OFF", message: "WhatsApp is not connected (Integrations \u2192 WhatsApp Cloud API)" });
+        if (conv.channel !== "whatsapp" || !(0, exports2.windowOpen)(conv.lastInboundAt))
+          throw new exceptions_12.BadRequestException({ code: "WINDOW_CLOSED", message: "More than 24 hours since the customer\u2019s last message. This can be sent once they write again." });
+        return this.deliver(tenantId, conv.id, conv.waId, userId, { type: m.type, body: m.body, keepUnread: !userId }, () => this.graph(cfg, { recipient_type: "individual", to: conv.waId, type: "interactive", interactive: m.interactive }));
+      }
+      /** What Meta knows about a payment request. Null when it cannot be asked just now. */
+      async paymentState(cfg, configName, referenceId) {
+        const base = (cfg.values.apiBase || "https://graph.facebook.com/v21.0").replace(/\/$/, "");
+        const url = `${base}/${encodeURIComponent(cfg.values.phoneNumberId ?? "")}/payments/${encodeURIComponent(configName)}/${encodeURIComponent(referenceId)}`;
+        const res = await (0, integration_runtime_1.publicFetch)(url, { signal: AbortSignal.timeout(15e3), headers: { Authorization: `Bearer ${cfg.values.accessToken ?? ""}` } }).catch(() => null);
+        return res?.ok ? res.json().catch(() => null) : null;
       }
       /** An approved template with {{n}} placeholders filled from the lead; refused for customers who opted out. */
       async sendTemplate(tenantId, leadId, templateId, userId, broadcastId) {
@@ -189759,11 +189903,12 @@ var require_scheduler_service = __commonJS({
       taxDocs;
       lots;
       shipments;
+      waShop;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -189787,6 +189932,7 @@ var require_scheduler_service = __commonJS({
         this.taxDocs = taxDocs;
         this.lots = lots;
         this.shipments = shipments;
+        this.waShop = waShop;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -189832,6 +189978,7 @@ var require_scheduler_service = __commonJS({
               await this.taxDocs.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.lots.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.shipments.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.waShop.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -190265,17 +190412,19 @@ var require_orders_controller = __commonJS({
       }
       create(body) {
         const input = (0, errors_12.parse)(NewOrder, body);
-        return this.db.tenant(async (tx) => {
-          const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } });
-          if (!lead)
-            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-          const items = await this.productLines(tx, lead.workspaceId, input.items);
-          const o = await tx.salesOrder.create({
-            data: { tenantId: (0, context_1.tenantId)(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, "SO"), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: (0, context_1.auth)().userId, ...this.totals(items), items: { create: items } }
-          });
-          await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, totalPaise: o.totalPaise } });
-          return o;
+        return this.db.tenant((tx) => this.createIn(tx, input));
+      }
+      /** The same inside a transaction of the caller (orders that come from WhatsApp, 8.25). */
+      async createIn(tx, input) {
+        const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await (0, scope_1.scopeFilter)(tx, MANAGE)] } });
+        if (!lead)
+          throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        const items = await this.productLines(tx, lead.workspaceId, input.items);
+        const o = await tx.salesOrder.create({
+          data: { tenantId: (0, context_1.tenantId)(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, "SO"), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: (0, context_1.auth)().userId, ...this.totals(items), items: { create: items } }
         });
+        await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: "sales_order", entityId: o.id, action: "order.created", newValue: { number: o.number, totalPaise: o.totalPaise } });
+        return o;
       }
       fromQuote(quoteId, body) {
         const input = (0, errors_12.parse)(FromQuote, body ?? {});
@@ -190997,6 +191146,818 @@ var require_shipments_controller = __commonJS({
       r.get(":id/label", { perm: DISPATCH }, (req) => c.label((0, router_12.param)(req, "id")));
       r.post(":id/refresh", { perm: VIEW, status: 200 }, (req) => c.refresh((0, router_12.param)(req, "id")));
       r.post(":id/cancel", { perm: DISPATCH, status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
+// apps/api/dist/modules/whatsapp-shop/shop-core.js
+var require_shop_core = __commonJS({
+  "apps/api/dist/modules/whatsapp-shop/shop-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.galleryUrl = exports2.isRegistered = exports2.rupees = void 0;
+    exports2.shopProducts = shopProducts;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var providers_1 = require_providers();
+    var rupees = (paise) => `\u20B9${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+    exports2.rupees = rupees;
+    var isRegistered = async (tx, workspaceId) => !!(await tx.billingProfile.findUnique({ where: { workspaceId }, select: { gstin: true } }))?.gstin;
+    exports2.isRegistered = isRegistered;
+    var galleryUrl = (slug) => `${(0, providers_1.webBase)()}/g/${(0, context_1.ctx)().tenant.slug}/${slug}`;
+    exports2.galleryUrl = galleryUrl;
+    var picked = { id: true, name: true, description: true, category: true, mrpPaise: true, offerPaise: true, gstRate: true, showInGallery: true, photoKey: true, photoType: true, updatedAt: true };
+    async function shopProducts(tx, workspaceId, ids) {
+      const registered = await (0, exports2.isRegistered)(tx, workspaceId);
+      const rows = await tx.package.findMany({ where: { workspaceId, isArchived: false, ...ids ? { id: { in: ids } } : {} }, orderBy: [{ category: "asc" }, { name: "asc" }], take: 5e3, select: picked });
+      return rows.map(({ mrpPaise, offerPaise, gstRate, photoKey, photoType, ...p }) => {
+        const unitPaise = offerPaise ?? mrpPaise, gstBp = Math.round(Number(gstRate) * 100);
+        return { ...p, unitPaise, gstBp, pricePaise: (0, shared_1.withGst)(unitPaise, gstBp, registered), photoType: photoKey ? photoType ?? "image/jpeg" : null };
+      });
+    }
+  }
+});
+
+// apps/api/dist/modules/whatsapp-shop/catalogue-feed.js
+var require_catalogue_feed = __commonJS({
+  "apps/api/dist/modules/whatsapp-shop/catalogue-feed.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.CatalogueFeedRoutes = exports2.CatalogueFeedController = void 0;
+    var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
+    var db_service_12 = require_db_service();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var providers_1 = require_providers();
+    var integration_runtime_1 = require_integration_runtime();
+    var shop_core_1 = require_shop_core();
+    var CatalogueFeedController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      feed(org, file, res) {
+        const slug = file.replace(/\.csv$/, "");
+        return (0, integration_runtime_1.asTenant)(this.db, org, async (t) => {
+          (0, integration_runtime_1.rateLimit)(`catalogue:${t.id}`, 30);
+          const off = () => new exceptions_12.NotFoundException({ code: "GALLERY_NOT_FOUND", message: "This gallery is not available" });
+          if (!await (0, auth_for_1.licensed)(this.db, "svc.whatsapp_shop"))
+            throw off();
+          const csv = await this.db.tenant(async (tx) => {
+            const g = await tx.workspaceGallery.findFirst({ where: { slug, isActive: true } });
+            if (!g)
+              return null;
+            const shop = await tx.whatsAppShop.findFirst({ where: { workspaceId: g.workspaceId }, select: { goods: true } });
+            const products = await (0, shop_core_1.shopProducts)(tx, g.workspaceId), changed = new Map(products.map((p) => [p.id, p.updatedAt.getTime()]));
+            return (0, shared_1.catalogueCsv)(products, { brand: g.title, goods: shop?.goods ?? "india", pageUrl: (0, shop_core_1.galleryUrl)(g.slug), photoUrl: (id) => `${(0, providers_1.apiBase)()}/public/gallery/${t.slug}/${g.slug}/photo/${id}?v=${changed.get(id)}` });
+          });
+          if (csv === null)
+            throw off();
+          res.setHeader("Cache-Control", "public, max-age=300");
+          res.setHeader("Content-Type", "text/csv; charset=utf-8");
+          return csv;
+        });
+      }
+    };
+    exports2.CatalogueFeedController = CatalogueFeedController;
+    exports2.CatalogueFeedRoutes = (0, router_12.controller)({ prefix: "public/catalogue", create: (get) => new CatalogueFeedController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get(":org/:file", {}, (req, res) => c.feed((0, router_12.param)(req, "org"), (0, router_12.param)(req, "file"), res));
+    });
+  }
+});
+
+// apps/api/dist/modules/whatsapp/whatsapp.controller.js
+var require_whatsapp_controller = __commonJS({
+  "apps/api/dist/modules/whatsapp/whatsapp.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.WhatsAppRoutes = exports2.WhatsAppController = void 0;
+    exports2.chatFor = chatFor;
+    var social_service_1 = require_social_service();
+    var lead_intake_1 = require_lead_intake();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var field_access_1 = require_field_access();
+    var whatsapp_service_1 = require_whatsapp_service();
+    var router_12 = require_router2();
+    var Variable = zod_1.z.string().regex(/^(name|mobile|city|owner|cf:[a-z][a-z0-9_]*|text:.{1,60})$/, "Use name, mobile, city, owner, cf:<field> or text:<fixed text>");
+    var TemplateBody = zod_1.z.object({
+      name: zod_1.z.string().trim().regex(/^[a-z0-9_]{1,512}$/, "Use the template name exactly as approved (lowercase, digits, _)"),
+      language: zod_1.z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/).default("en"),
+      category: zod_1.z.enum(["marketing", "utility", "authentication"]).default("marketing"),
+      body: zod_1.z.string().trim().min(1).max(1024),
+      variables: zod_1.z.array(Variable).max(10).default([])
+    });
+    var ListQuery = zod_1.z.object({ view: zod_1.z.enum(["mine", "unassigned", "all"]).default("all"), q: zod_1.z.string().trim().max(60).optional(), channel: zod_1.z.enum(["all", "whatsapp", "messenger", "instagram", "webchat"]).default("all") });
+    async function visibleChats(tx) {
+      const leads = await tx.lead.findMany({ where: await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.chat"), select: { id: true }, take: 5e4 });
+      return { OR: [{ leadId: { in: leads.map((l) => l.id) } }, { assigneeId: (0, context_1.auth)().userId }, ...(0, context_1.auth)().permissions["crm.lead.assign"] ? [{ leadId: null }] : []] };
+    }
+    async function chatFor(tx, id) {
+      const c = await tx.conversation.findFirst({ where: { AND: [await visibleChats(tx), { id }] } });
+      if (!c)
+        throw new exceptions_12.NotFoundException({ code: "CONVERSATION_NOT_FOUND", message: "Chat not found" });
+      return c;
+    }
+    var WhatsAppController = class {
+      db;
+      wa;
+      social;
+      constructor(db, wa, social) {
+        this.db = db;
+        this.wa = wa;
+        this.social = social;
+      }
+      /** A chat without a lead (Messenger / Instagram / website): staff enter the mobile (or email) and the lead is made and linked. */
+      makeLead(id, body) {
+        const input = (0, errors_12.parse)(zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), mobile: zod_1.z.string().trim().max(20).optional().or(zod_1.z.literal("")), email: zod_1.z.string().trim().email().max(160).optional().or(zod_1.z.literal("")) }), body);
+        return this.db.tenant(async (tx) => {
+          const conv = await chatFor(tx, id);
+          if (conv.leadId)
+            throw new exceptions_12.BadRequestException({ code: "HAS_LEAD", message: "This chat already has a lead" });
+          const ws = conv.workspaceId ?? (0, context_1.auth)().workspaceId;
+          if (!ws)
+            throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+          const source = conv.channel === "instagram" ? "instagram" : conv.channel === "messenger" ? "facebook_messenger" : conv.channel === "webchat" ? "website_chat" : "whatsapp";
+          const res = await (0, lead_intake_1.intakeLead)(tx, (0, context_1.tenantId)(), ws, { name: input.name, mobile: input.mobile || null, email: input.email || null, source, remark: `Lead made from a ${conv.channel} chat`, attribution: conv.channel === "instagram" || conv.channel === "messenger" ? { utm_source: conv.channel === "instagram" ? "instagram" : "facebook", utm_medium: "dm" } : void 0 }, "add_remark", `${conv.channel} chat`);
+          if (res.outcome === "rejected")
+            throw new exceptions_12.BadRequestException({ code: "INVALID", message: res.errors.join(". ") });
+          const lead = await tx.lead.findUnique({ where: { id: res.leadId }, select: { ownerId: true } });
+          await tx.conversation.update({ where: { id }, data: { leadId: res.leadId, customerId: res.customerId, workspaceId: ws, assigneeId: conv.assigneeId ?? lead?.ownerId ?? null } });
+          await this.db.audit(tx, { workspaceId: ws, entity: "conversation", entityId: id, action: "conversation.lead_made", newValue: { leadId: res.leadId, outcome: res.outcome } });
+          return { leadId: res.leadId, outcome: res.outcome };
+        });
+      }
+      // ── Quick replies (any channel) ──
+      quickReplies() {
+        return this.db.tenant((tx) => tx.quickReply.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, ...(0, context_1.auth)().workspaceId ? [{ workspaceId: (0, context_1.auth)().workspaceId }] : [{ workspaceId: { in: (0, context_1.auth)().accessibleWorkspaceIds } }]] }, orderBy: { title: "asc" } }));
+      }
+      addQuickReply(body) {
+        const input = (0, errors_12.parse)(zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(60), body: zod_1.z.string().trim().min(1).max(2e3), allLines: zod_1.z.boolean().default(false) }), body);
+        if (!input.allLines && !(0, context_1.auth)().workspaceId)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        if (input.allLines && (0, context_1.auth)().permissions["crm.message.manage"] !== "ORGANIZATION")
+          throw new exceptions_12.BadRequestException({ code: "ORG_ONLY", message: "Only organization admins can add replies for every business line" });
+        return this.db.tenant(async (tx) => tx.quickReply.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: input.allLines ? null : (0, context_1.auth)().workspaceId, title: input.title, body: input.body, createdById: (0, context_1.auth)().userId } }));
+      }
+      archiveQuickReply(id) {
+        return this.db.tenant(async (tx) => {
+          const q = await tx.quickReply.findUnique({ where: { id } });
+          if (!q || q.workspaceId && !(0, context_1.auth)().accessibleWorkspaceIds.includes(q.workspaceId))
+            throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Reply not found" });
+          await tx.quickReply.update({ where: { id }, data: { isArchived: true } });
+          return { ok: true };
+        });
+      }
+      list(query) {
+        const q = (0, errors_12.parse)(ListQuery, query);
+        return this.db.tenant(async (tx) => {
+          const me = (0, context_1.auth)().userId;
+          const where = {
+            AND: [
+              await visibleChats(tx),
+              q.channel === "all" ? { channel: { in: ["whatsapp", "webchat", "messenger", "instagram"] } } : { channel: q.channel },
+              q.view === "mine" ? { assigneeId: me } : q.view === "unassigned" ? { assigneeId: null } : {},
+              q.q ? { OR: [{ waId: { contains: q.q.replace(/\D/g, "") || "\xA7" } }, { leadId: { in: (await tx.lead.findMany({ where: { customer: { name: { contains: q.q, mode: "insensitive" } } }, select: { id: true }, take: 200 })).map((l) => l.id) } }] } : {}
+            ]
+          };
+          const rows = await tx.conversation.findMany({ where, orderBy: { lastMessageAt: "desc" }, take: 200 });
+          return this.describe(tx, rows);
+        });
+      }
+      thread(id) {
+        return this.db.tenant(async (tx) => {
+          const conv = await chatFor(tx, id);
+          const messages = await tx.message.findMany({ where: { conversationId: id }, orderBy: { createdAt: "asc" }, take: 500 });
+          if (conv.unread && conv.assigneeId === (0, context_1.auth)().userId)
+            await tx.conversation.update({ where: { id }, data: { unread: 0 } });
+          const users = new Map((await tx.user.findMany({ where: { id: { in: messages.map((m) => m.userId).filter(Boolean) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+          const [desc] = await this.describe(tx, [conv]);
+          return { ...desc, messages: messages.map((m) => ({ id: m.id, options: m.options, direction: m.direction, type: m.type, body: m.body, templateName: m.templateName, status: m.status, error: m.error, at: m.createdAt, by: m.userId ? users.get(m.userId) ?? null : null })) };
+        });
+      }
+      async reply(id, body) {
+        const { text } = (0, errors_12.parse)(zod_1.z.object({ text: zod_1.z.string().trim().min(1).max(4096) }), body);
+        const conv = await this.db.tenant((tx) => chatFor(tx, id));
+        if (conv.channel === "messenger" || conv.channel === "instagram")
+          return this.social.sendText((0, context_1.tenantId)(), id, (0, context_1.auth)().userId, text);
+        return this.wa.sendText((0, context_1.tenantId)(), id, (0, context_1.auth)().userId, text);
+      }
+      assign(id, body) {
+        const { userId } = (0, errors_12.parse)(zod_1.z.object({ userId: zod_1.z.string().uuid().nullable() }), body);
+        return this.db.tenant(async (tx) => {
+          const conv = await chatFor(tx, id);
+          if (userId && !await tx.user.findFirst({ where: { id: userId, isActive: true } }))
+            throw new exceptions_12.BadRequestException({ code: "INVALID_USER", message: "Choose an active person" });
+          await tx.conversation.update({ where: { id }, data: { assigneeId: userId } });
+          await this.db.audit(tx, { workspaceId: conv.workspaceId, entity: "conversation", entityId: id, action: "conversation.assigned", oldValue: { assigneeId: conv.assigneeId }, newValue: { assigneeId: userId } });
+          return { ok: true };
+        });
+      }
+      setStatus(id, body) {
+        const { status } = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["open", "closed"]) }), body);
+        return this.db.tenant(async (tx) => {
+          await chatFor(tx, id);
+          await tx.conversation.update({ where: { id }, data: { status } });
+          return { ok: true };
+        });
+      }
+      /** The lead's WhatsApp chat (by the customer's number) and what the person may do. */
+      leadChat(id) {
+        return this.db.tenant(async (tx) => {
+          const lead = await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.chat"), { id }] }, include: { customer: true } });
+          if (!lead)
+            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+          const conv = lead.customer.mobile ? await tx.conversation.findUnique({ where: { tenantId_channel_waId: { tenantId: (0, context_1.tenantId)(), channel: "whatsapp", waId: (0, whatsapp_service_1.toWaId)(lead.customer.mobile) } } }) : null;
+          const connected = !!await this.wa.config(tx);
+          return { connected, conversationId: conv?.id ?? null, windowOpen: (0, whatsapp_service_1.windowOpen)(conv?.lastInboundAt ?? null), optedOut: lead.customer.whatsappOptOut, hasNumber: !!lead.customer.mobile };
+        });
+      }
+      async sendTemplate(id, body) {
+        const { templateId } = (0, errors_12.parse)(zod_1.z.object({ templateId: zod_1.z.string().uuid() }), body);
+        await this.db.tenant(async (tx) => {
+          if (!await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.chat"), { id }] } }))
+            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
+        });
+        return this.wa.sendTemplate((0, context_1.tenantId)(), id, templateId, (0, context_1.auth)().userId);
+      }
+      // ── Templates ──
+      templates(archived) {
+        return this.db.tenant(async (tx) => ({
+          canManage: !!(0, context_1.auth)().permissions["crm.whatsapp.broadcast"],
+          templates: await tx.messageTemplate.findMany({ where: { channel: "whatsapp", isArchived: archived === "true" }, orderBy: { name: "asc" } })
+        }));
+      }
+      /** Templates are approved in WhatsApp Manager first; here they are registered with how their {{n}} are filled. */
+      createTemplate(body) {
+        const input = (0, errors_12.parse)(TemplateBody, body);
+        const n = Math.max(0, ...[...input.body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])));
+        if (n !== input.variables.length)
+          throw new exceptions_12.BadRequestException({ code: "VARIABLES_MISMATCH", message: `The text has ${n} placeholder(s) \u2014 say what fills each one` });
+        return this.db.tenant(async (tx) => {
+          if (await tx.messageTemplate.findFirst({ where: { channel: "whatsapp", name: input.name, language: input.language } }))
+            throw new exceptions_12.BadRequestException({ code: "DUPLICATE_TEMPLATE", message: "This template is already registered" });
+          const t = await tx.messageTemplate.create({ data: { tenantId: (0, context_1.tenantId)(), createdById: (0, context_1.auth)().userId, ...input } });
+          await this.db.audit(tx, { entity: "message_template", entityId: t.id, action: "message_template.created", newValue: { name: t.name, language: t.language } });
+          return t;
+        });
+      }
+      archiveTemplate(id, body) {
+        const { isArchived } = (0, errors_12.parse)(zod_1.z.object({ isArchived: zod_1.z.boolean() }), body);
+        return this.db.tenant(async (tx) => {
+          await tx.messageTemplate.update({ where: { id }, data: { isArchived } }).catch(() => {
+            throw new exceptions_12.NotFoundException({ code: "TEMPLATE_NOT_FOUND", message: "Template not found" });
+          });
+          await this.db.audit(tx, { entity: "message_template", entityId: id, action: isArchived ? "message_template.archived" : "message_template.restored" });
+          return { ok: true };
+        });
+      }
+      // ── Broadcasts ──
+      /** Sends a template to many leads (in the person's scope). Opted-out customers and leads without a number are skipped. */
+      async broadcast(body) {
+        const input = (0, errors_12.parse)(zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), templateId: zod_1.z.string().uuid(), leadIds: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(1e3) }), body);
+        const { leads, b } = await this.db.tenant(async (tx) => {
+          const leads2 = await tx.lead.findMany({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.broadcast"), { id: { in: input.leadIds } }] }, include: { customer: true } });
+          if (!await tx.messageTemplate.findFirst({ where: { id: input.templateId, isArchived: false } }))
+            throw new exceptions_12.BadRequestException({ code: "TEMPLATE_NOT_FOUND", message: "Choose an active template" });
+          const b2 = await tx.broadcast.create({ data: { tenantId: (0, context_1.tenantId)(), templateId: input.templateId, name: input.name, total: leads2.length, createdById: (0, context_1.auth)().userId } });
+          return { leads: leads2, b: b2 };
+        });
+        let sent = 0, skipped = 0, failed = 0;
+        const seen = /* @__PURE__ */ new Set();
+        for (const l of leads) {
+          const waId = l.customer.mobile ? (0, whatsapp_service_1.toWaId)(l.customer.mobile) : null;
+          if (!waId || l.customer.whatsappOptOut || seen.has(waId)) {
+            skipped++;
+            continue;
+          }
+          seen.add(waId);
+          try {
+            await this.wa.sendTemplate((0, context_1.tenantId)(), l.id, input.templateId, (0, context_1.auth)().userId, b.id);
+            sent++;
+          } catch {
+            failed++;
+          }
+        }
+        return this.db.tenant(async (tx) => {
+          const done = await tx.broadcast.update({ where: { id: b.id }, data: { sent, skipped, failed } });
+          await this.db.audit(tx, { entity: "broadcast", entityId: b.id, action: "broadcast.sent", newValue: { name: input.name, total: leads.length, sent, skipped, failed } });
+          return done;
+        });
+      }
+      broadcasts() {
+        return this.db.tenant((tx) => tx.broadcast.findMany({ orderBy: { createdAt: "desc" }, take: 100 }));
+      }
+      // ── helpers ──
+      async describe(tx, rows) {
+        const fa = await (0, field_access_1.fieldAccess)(tx);
+        const [customers, users, lasts] = await Promise.all([
+          tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId).filter(Boolean) } }, select: { id: true, name: true, whatsappOptOut: true } }),
+          tx.user.findMany({ where: { id: { in: rows.map((r) => r.assigneeId).filter(Boolean) } }, select: { id: true, name: true } }),
+          Promise.all(rows.map((r) => tx.message.findFirst({ where: { conversationId: r.id }, orderBy: { createdAt: "desc" }, select: { body: true, direction: true, status: true } })))
+        ]);
+        return rows.map((r, i) => {
+          const c = customers.find((x) => x.id === r.customerId);
+          return {
+            id: r.id,
+            channel: r.channel,
+            phone: r.channel === "whatsapp" ? (0, field_access_1.contact)(fa, "mobile", `+${r.waId}`) : null,
+            name: c?.name ?? r.contactName ?? (r.channel === "webchat" ? "Website visitor" : r.channel === "messenger" ? "Messenger contact" : r.channel === "instagram" ? "Instagram contact" : `+${r.waId}`),
+            leadId: r.leadId,
+            workspaceId: r.workspaceId,
+            assigneeId: r.assigneeId,
+            assigneeName: users.find((u) => u.id === r.assigneeId)?.name ?? null,
+            status: r.status,
+            unread: r.unread,
+            lastMessageAt: r.lastMessageAt,
+            windowOpen: r.channel === "webchat" || (r.channel === "messenger" || r.channel === "instagram" ? (0, shared_1.socialReplyMode)(r.lastInboundAt) !== "closed" : (0, whatsapp_service_1.windowOpen)(r.lastInboundAt)),
+            replyMode: r.channel === "messenger" || r.channel === "instagram" ? (0, shared_1.socialReplyMode)(r.lastInboundAt) : null,
+            optedOut: !!c?.whatsappOptOut,
+            last: lasts[i]
+          };
+        });
+      }
+    };
+    exports2.WhatsAppController = WhatsAppController;
+    exports2.WhatsAppRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.whatsapp", create: (get) => new WhatsAppController(get(db_service_12.DbService), get(whatsapp_service_1.WhatsAppService), get(social_service_1.SocialInboxService)) }, (r, c) => {
+      r.post("conversations/:id/lead", { perm: "crm.lead.create" }, (req) => c.makeLead((0, router_12.param)(req, "id"), req.body));
+      r.get("quick-replies", { perm: "crm.whatsapp.chat" }, () => c.quickReplies());
+      r.post("quick-replies", { perm: "crm.message.manage" }, (req) => c.addQuickReply(req.body));
+      r.post("quick-replies/:id/archive", { perm: "crm.message.manage" }, (req) => c.archiveQuickReply((0, router_12.param)(req, "id")));
+      r.get("conversations", { perm: "crm.whatsapp.chat" }, (req) => c.list((0, router_12.query)(req)));
+      r.get("conversations/:id", { perm: "crm.whatsapp.chat" }, (req) => c.thread((0, router_12.param)(req, "id")));
+      r.post("conversations/:id/messages", { perm: "crm.whatsapp.chat" }, (req) => c.reply((0, router_12.param)(req, "id"), req.body));
+      r.post("conversations/:id/assign", { perm: "crm.lead.assign" }, (req) => c.assign((0, router_12.param)(req, "id"), req.body));
+      r.post("conversations/:id/status", { perm: "crm.whatsapp.chat" }, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
+      r.get("leads/:id/whatsapp", { perm: "crm.whatsapp.chat" }, (req) => c.leadChat((0, router_12.param)(req, "id")));
+      r.post("leads/:id/whatsapp/template", { perm: "crm.whatsapp.chat" }, (req) => c.sendTemplate((0, router_12.param)(req, "id"), req.body));
+      r.get("message-templates", { perm: "crm.whatsapp.chat" }, (req) => c.templates((0, router_12.query)(req, "archived")));
+      r.post("message-templates", { perm: "crm.whatsapp.broadcast" }, (req) => c.createTemplate(req.body));
+      r.patch("message-templates/:id", { perm: "crm.whatsapp.broadcast" }, (req) => c.archiveTemplate((0, router_12.param)(req, "id"), req.body));
+      r.post("broadcasts", { perm: "crm.whatsapp.broadcast" }, (req) => c.broadcast(req.body));
+      r.get("broadcasts", { perm: "crm.whatsapp.broadcast" }, () => c.broadcasts());
+    });
+  }
+});
+
+// apps/api/dist/modules/whatsapp-shop/shop.service.js
+var require_shop_service = __commonJS({
+  "apps/api/dist/modules/whatsapp-shop/shop.service.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.firstCheck = exports2.WhatsAppShopService = void 0;
+    var shared_1 = require_dist();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var live_1 = require_live();
+    var notify_1 = require_notify();
+    var logger_12 = require_logger();
+    var invoice_payments_1 = require_invoice_payments();
+    var shop_core_1 = require_shop_core();
+    var MINUTE = 6e4;
+    var HOUR = 36e5;
+    var MAX_PAISE = 2e9;
+    var WhatsAppShopService = class {
+      db;
+      wa;
+      log = new logger_12.Logger("WhatsAppShop");
+      constructor(db, wa) {
+        this.db = db;
+        this.wa = wa;
+        wa.shop = this;
+      }
+      /** Keeps the cart, with our own prices: what the message says was only what the customer's phone showed. */
+      async cart(tx, conv, messageId, order) {
+        const cart = (0, shared_1.readCart)(order);
+        const shop = await tx.whatsAppShop.findFirst();
+        const workspaceId = shop?.workspaceId ?? conv.workspaceId;
+        if (!workspaceId || !cart.length || !(await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.whatsapp_shop"))
+          return null;
+        const products = new Map((await (0, shop_core_1.shopProducts)(tx, workspaceId, cart.map((l) => l.retailerId))).map((p) => [p.id, p]));
+        const known = cart.filter((l) => products.has(l.retailerId));
+        const items = known.map((l) => {
+          const p = products.get(l.retailerId);
+          return { packageId: p.id, name: p.name, qty: l.qty, unitPaise: p.unitPaise, gstBp: p.gstBp, askedPaise: l.askedPaise };
+        });
+        const total = known.reduce((n, l) => n + l.qty * products.get(l.retailerId).pricePaise, 0), asked = known.reduce((n, l) => n + l.qty * l.askedPaise, 0);
+        const note = typeof order.text === "string" ? order.text.trim().slice(0, 1e3) || null : null;
+        const o = await tx.whatsAppOrder.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId, conversationId: conv.id, messageId, items, unknownLines: cart.length - known.length, note, totalPaise: Math.min(total, MAX_PAISE), askedPaise: Math.min(asked, MAX_PAISE) } });
+        await tx.message.update({ where: { id: messageId }, data: { body: [`Order from WhatsApp: ${items.map((i) => `${i.qty} \xD7 ${i.name}`).join(", ") || "products we do not have"}`.slice(0, 3e3), note].filter(Boolean).join("\n") } });
+        const lead = conv.leadId ? await tx.lead.findUnique({ where: { id: conv.leadId }, select: { ownerId: true } }) : null;
+        await (0, notify_1.notify)(tx, [conv.assigneeId, lead?.ownerId].filter((x) => !!x), { type: "order", title: `New order on WhatsApp${items.length ? `: ${(0, shop_core_1.rupees)(o.totalPaise)}` : ""}`, body: items.map((i) => `${i.qty} \xD7 ${i.name}`).join(", ").slice(0, 300) || null, link: `/app/inbox?c=${conv.id}` });
+        await this.db.audit(tx, { workspaceId, entity: "whatsapp_order", entityId: o.id, action: "whatsapp_order.received", newValue: { lines: items.length, totalPaise: o.totalPaise } });
+        return o.id;
+      }
+      /** Tells the customer that the order arrived. A failure here must not make Meta send the order again. */
+      async thank(conv, orderId) {
+        const o = await this.db.tenant(async (tx) => (await tx.whatsAppShop.findFirst())?.autoReply ? tx.whatsAppOrder.findUnique({ where: { id: orderId } }) : null);
+        const items = o?.items ?? [];
+        if (!o || !items.length)
+          return;
+        const text = [`Thank you! We have your order:`, ...items.slice(0, 20).map((i) => `\u2022 ${i.qty} \xD7 ${i.name}`), ...items.length > 20 ? [`and ${items.length - 20} more`] : [], `Total: ${(0, shop_core_1.rupees)(o.totalPaise)} (taxes included)`, "We will confirm it here shortly."].join("\n");
+        await this.wa.sendBot(conv.tenantId, conv.id, conv.waId, text, []).catch((e) => this.log.warn(e instanceof Error ? e.message : String(e)));
+      }
+      async paymentNews(referenceId) {
+        const p = await this.db.tenant((tx) => tx.whatsAppPayment.findFirst({ where: { referenceId }, select: { id: true } }));
+        if (p)
+          await this.check(p.id);
+      }
+      /**
+       * Asks Meta about one request and records the money when it has arrived. The webhook itself is never believed.
+       * This also runs when the licence no longer has the shop: money that a customer paid must reach the bill.
+       */
+      async check(id) {
+        const job = await this.db.tenant(async (tx) => ({ p: await tx.whatsAppPayment.findUniqueOrThrow({ where: { id } }), cfg: await this.wa.config(tx) }));
+        if (job.p.status === "paid" || !job.cfg)
+          return job.p.status;
+        const found = (0, shared_1.paidTransaction)(await this.wa.paymentState(job.cfg, job.p.configName, job.p.referenceId), job.p);
+        if (found.state !== "paid") {
+          const problem = found.state === "failed" ? "The last try to pay did not go through" : null;
+          if (problem !== job.p.problem && job.p.status === "pending")
+            await this.db.tenant((tx) => tx.whatsAppPayment.update({ where: { id }, data: { problem } }));
+          return job.p.status;
+        }
+        const done = await this.db.tenant(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice-pay:${job.p.invoiceId}`}))`;
+          const claimed = await tx.whatsAppPayment.updateMany({ where: { id, status: { not: "paid" } }, data: { status: "paid", paidAt: found.at ?? /* @__PURE__ */ new Date(), gatewayRef: found.id, nextCheckAt: null, problem: null } });
+          if (!claimed.count || await tx.payment.findFirst({ where: { source: "gateway", reference: found.id }, select: { id: true } }))
+            return null;
+          const inv = await tx.invoice.findUniqueOrThrow({ where: { id: job.p.invoiceId } });
+          const pay = await (0, invoice_payments_1.recordInvoicePayment)(tx, inv, { amountPaise: job.p.amountPaise, mode: "online", reference: found.id, receivedAt: found.at ?? /* @__PURE__ */ new Date(), userId: null, source: "gateway" });
+          const lead = inv.leadId ? await tx.lead.findUnique({ where: { id: inv.leadId }, select: { ownerId: true } }) : null;
+          const odd = inv.status !== "issued" ? " The invoice was cancelled; check this payment." : job.p.amountPaise > inv.duePaise ? " This is more than was due; check this payment." : "";
+          await (0, notify_1.notify)(tx, [job.p.createdById, ...lead?.ownerId ? [lead.ownerId] : []], { type: "assignment", title: `Payment received on invoice ${inv.number}`, body: `${(0, shop_core_1.rupees)(job.p.amountPaise)} paid in WhatsApp.${odd}`, link: `/app/invoices/${inv.id}` });
+          await this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "payment", entityId: pay.id, action: "payment.gateway_received", newValue: { invoice: inv.number, amountPaise: pay.amountPaise, reference: pay.reference, via: "whatsapp" } });
+          return { inv, conv: await tx.conversation.findUnique({ where: { id: job.p.conversationId } }) };
+        });
+        if (done?.conv) {
+          live_1.live.publish(done.conv.tenantId, { type: "message.updated", conversationId: done.conv.id });
+          await this.orderStatus(done.conv, job.p.referenceId, "processing", `We received ${(0, shop_core_1.rupees)(job.p.amountPaise)} for invoice ${done.inv.number}. Thank you!`);
+        }
+        return "paid";
+      }
+      /** Changes what the customer's payment screen says. Nice to have: a failure is only noted. */
+      async orderStatus(conv, referenceId, status, text) {
+        await this.wa.sendInteractive(conv.tenantId, conv, null, { type: "payment", body: text, interactive: { type: "order_status", body: { text }, action: { name: "review_order", parameters: { reference_id: referenceId, order: { status } } } } }).catch((e) => this.log.warn(e instanceof Error ? e.message : String(e)));
+      }
+      /** Asks about open requests, in case Meta's message never came: after 10 minutes, then every hour until they end. */
+      async run(force) {
+        const now = /* @__PURE__ */ new Date();
+        const due = await this.db.tenant(async (tx) => {
+          const rows = await tx.whatsAppPayment.findMany({ where: { nextCheckAt: force ? { not: null } : { lte: now } }, orderBy: { nextCheckAt: "asc" }, take: 20 });
+          if (rows.length)
+            await tx.whatsAppPayment.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { nextCheckAt: new Date(now.getTime() + HOUR) } });
+          return rows;
+        });
+        for (const p of due) {
+          const status = await this.check(p.id);
+          if (status !== "paid" && p.expiresAt.getTime() + HOUR < now.getTime())
+            await this.db.tenant((tx) => tx.whatsAppPayment.updateMany({ where: { id: p.id, status: { not: "paid" } }, data: { nextCheckAt: null, ...p.status === "pending" ? { status: "expired" } : {} } }));
+        }
+        return due.length;
+      }
+    };
+    exports2.WhatsAppShopService = WhatsAppShopService;
+    var firstCheck = () => new Date(Date.now() + 10 * MINUTE);
+    exports2.firstCheck = firstCheck;
+  }
+});
+
+// apps/api/dist/modules/whatsapp-shop/shop.controller.js
+var require_shop_controller = __commonJS({
+  "apps/api/dist/modules/whatsapp-shop/shop.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.WhatsAppShopRoutes = exports2.WhatsAppShopController = void 0;
+    var crypto_12 = require("crypto");
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var scope_1 = require_scope();
+    var providers_1 = require_providers();
+    var invoices_controller_1 = require_invoices_controller();
+    var payment_links_1 = require_payment_links();
+    var integration_runtime_1 = require_integration_runtime();
+    var orders_controller_1 = require_orders_controller();
+    var whatsapp_controller_1 = require_whatsapp_controller();
+    var whatsapp_service_1 = require_whatsapp_service();
+    var shop_core_1 = require_shop_core();
+    var shop_service_1 = require_shop_service();
+    var CHAT = "crm.whatsapp.chat";
+    var SETUP = "crm.product.manage";
+    var ORDER = "crm.order.manage";
+    var BILL = "finance.invoice.manage";
+    var ISSUE = "finance.invoice.issue";
+    var DAYS = 3;
+    var Settings = zod_1.z.object({
+      catalogId: zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().regex(/^\d{5,25}$/, "The catalogue ID is a number, shown in Commerce Manager under Settings")]).default(""),
+      payConfig: zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().regex(/^[\w .-]{1,60}$/, "Write the name exactly as in WhatsApp Manager")]).default(""),
+      goods: zod_1.z.enum(["service", "india", "other"]),
+      autoReply: zod_1.z.boolean()
+    }).strict();
+    var Send = zod_1.z.object({ packageIds: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(30), text: zod_1.z.string().trim().max(1e3).default("") }).strict();
+    var Ask = zod_1.z.object({ invoiceId: zod_1.z.string().uuid() }).strict();
+    var MakeBill = zod_1.z.object({ issue: zod_1.z.boolean().default(false) }).strict();
+    var WhatsAppShopController = class {
+      db;
+      wa;
+      shop;
+      constructor(db, wa, shop) {
+        this.db = db;
+        this.wa = wa;
+        this.shop = shop;
+      }
+      settings() {
+        return this.db.tenant(async (tx) => {
+          const s = await tx.whatsAppShop.findFirst();
+          const ws = s && (0, context_1.auth)().accessibleWorkspaceIds.includes(s.workspaceId) ? s.workspaceId : (0, context_1.auth)().workspaceId;
+          const [conn, gallery, line, products, orders, razorpay] = await Promise.all([
+            tx.integrationConnection.findFirst({ where: { key: "whatsapp", workspaceId: null, status: "active" } }),
+            ws ? tx.workspaceGallery.findUnique({ where: { workspaceId: ws } }) : null,
+            ws ? tx.workspace.findUnique({ where: { id: ws }, select: { id: true, name: true } }) : null,
+            ws ? (0, shop_core_1.shopProducts)(tx, ws) : [],
+            tx.whatsAppOrder.groupBy({ by: ["status"], _count: { _all: true } }),
+            tx.integrationConnection.findFirst({ where: { key: "razorpay", workspaceId: null, status: "active" }, select: { id: true } })
+          ]);
+          const chatsGoTo = conn ? (0, integration_runtime_1.readConfig)(conn.configEncrypted).values.businessLine || null : null;
+          return {
+            connected: !!conn,
+            razorpay: !!razorpay,
+            canSetUp: !!(0, context_1.auth)().permissions[SETUP],
+            saved: !!s,
+            line,
+            elsewhere: !!(line && chatsGoTo && chatsGoTo !== line.id),
+            catalogId: s?.catalogId ?? "",
+            payConfig: s?.payConfig ?? "",
+            goods: s?.goods ?? "india",
+            autoReply: s?.autoReply ?? true,
+            gallery: gallery && { isActive: gallery.isActive, url: (0, shop_core_1.galleryUrl)(gallery.slug), feedUrl: `${(0, providers_1.apiBase)()}/public/catalogue/${(0, context_1.ctx)().tenant.slug}/${gallery.slug}.csv` },
+            products: products.map((p) => ({ id: p.id, name: p.name, category: p.category, pricePaise: p.pricePaise, gap: (0, shared_1.feedGap)(p) })),
+            newOrders: orders.find((o) => o.status === "new")?._count._all ?? 0,
+            allOrders: orders.reduce((n, o) => n + o._count._all, 0)
+          };
+        });
+      }
+      save(body) {
+        const input = (0, errors_12.parse)(Settings, body);
+        return this.db.tenant(async (tx) => {
+          const old = await tx.whatsAppShop.findFirst();
+          const workspaceId = old?.workspaceId ?? (0, context_1.auth)().workspaceId;
+          if (!workspaceId)
+            throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+          if (!(0, context_1.auth)().accessibleWorkspaceIds.includes(workspaceId))
+            throw new exceptions_12.ForbiddenException({ code: "FORBIDDEN", message: "The WhatsApp shop belongs to a business line you cannot open" });
+          const data = { catalogId: input.catalogId || null, payConfig: input.payConfig || null, goods: input.goods, autoReply: input.autoReply, updatedById: (0, context_1.auth)().userId };
+          const s = await tx.whatsAppShop.upsert({ where: { tenantId: (0, context_1.tenantId)() }, create: { tenantId: (0, context_1.tenantId)(), workspaceId, ...data }, update: data });
+          await this.db.audit(tx, { workspaceId, entity: "whatsapp_shop", entityId: s.id, action: "whatsapp_shop.saved", oldValue: old && { catalogId: old.catalogId, payConfig: old.payConfig, goods: old.goods }, newValue: { catalogId: s.catalogId, payConfig: s.payConfig, goods: s.goods } });
+          return { ok: true };
+        });
+      }
+      /** Lets another business line have the shop: there is one WhatsApp number, so also one catalogue. */
+      move() {
+        const workspaceId = (0, context_1.auth)().workspaceId;
+        if (!workspaceId)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return this.db.tenant(async (tx) => {
+          const s = await tx.whatsAppShop.findFirst();
+          if (!s || !(0, context_1.auth)().accessibleWorkspaceIds.includes(s.workspaceId))
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Set up the shop first" });
+          await tx.whatsAppShop.update({ where: { id: s.id }, data: { workspaceId, updatedById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId, entity: "whatsapp_shop", entityId: s.id, action: "whatsapp_shop.moved", oldValue: { workspaceId: s.workspaceId }, newValue: { workspaceId } });
+          return { ok: true };
+        });
+      }
+      /** What the chat shows beside the messages: orders from the customer, bills to pay and requests on their way. */
+      chat(id) {
+        return this.db.tenant(async (tx) => {
+          const conv = await (0, whatsapp_controller_1.chatFor)(tx, id), may = (0, context_1.auth)().permissions;
+          const shop = await tx.whatsAppShop.findFirst();
+          const [orders, payments, bills] = await Promise.all([
+            tx.whatsAppOrder.findMany({ where: { conversationId: id }, orderBy: { createdAt: "desc" }, take: 10 }),
+            tx.whatsAppPayment.findMany({ where: { conversationId: id, status: { not: "replaced" } }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, invoiceId: true, amountPaise: true, status: true, problem: true, expiresAt: true, paidAt: true, createdAt: true } }),
+            may[BILL] && conv.customerId ? tx.invoice.findMany({ where: { AND: [{ customerId: conv.customerId, status: "issued", duePaise: { gt: 0 } }, await (0, scope_1.invoiceScope)(tx, BILL)] }, orderBy: { issuedAt: "desc" }, take: 20, select: { id: true, number: true, duePaise: true } }) : []
+          ]);
+          const registered = new Map((await tx.invoice.findMany({ where: { id: { in: [...orders.map((o) => o.invoiceId), ...payments.map((p) => p.invoiceId)].filter((x) => !!x) } }, select: { id: true, number: true } })).map((i) => [i.id, i.number]));
+          return {
+            whatsapp: conv.channel === "whatsapp",
+            workspaceId: shop?.workspaceId ?? conv.workspaceId,
+            catalogue: !!shop?.catalogId,
+            inChatPay: !!shop?.payConfig,
+            orders: orders.map((o) => ({ id: o.id, items: o.items.map(({ name, qty }) => ({ name, qty })), unknownLines: o.unknownLines, note: o.note, totalPaise: o.totalPaise, askedPaise: o.askedPaise, status: o.status, salesOrderId: o.salesOrderId, invoiceId: o.invoiceId, invoiceNumber: registered.get(o.invoiceId ?? "") ?? null, createdAt: o.createdAt })),
+            payments: payments.map((p) => ({ ...p, invoice: registered.get(p.invoiceId) ?? null })),
+            bills,
+            can: { order: !!conv.leadId && !!may[ORDER] && (0, context_1.auth)().features.has("svc.orders"), bill: !!conv.customerId && !!may[BILL] && (0, context_1.auth)().features.has("svc.invoices"), issue: !!may[ISSUE] }
+          };
+        });
+      }
+      /** What can be sent into a chat: products shown in the gallery. */
+      products() {
+        return this.db.tenant(async (tx) => {
+          const ws = (await tx.whatsAppShop.findFirst())?.workspaceId ?? (0, context_1.auth)().workspaceId;
+          return ws ? (await (0, shop_core_1.shopProducts)(tx, ws)).filter((p) => p.showInGallery).map((p) => ({ id: p.id, name: p.name, category: p.category, pricePaise: p.pricePaise, ready: !(0, shared_1.feedGap)(p) })) : [];
+        });
+      }
+      /** Sends products: from Meta's catalogue when there is one, otherwise as a price list with the gallery link. */
+      async send(id, body) {
+        const input = (0, errors_12.parse)(Send, body);
+        const job = await this.db.tenant(async (tx) => {
+          const conv2 = await this.open(tx, id), shop2 = await tx.whatsAppShop.findFirst(), ws = shop2?.workspaceId ?? (0, context_1.auth)().workspaceId;
+          const products2 = ws ? (await (0, shop_core_1.shopProducts)(tx, ws, input.packageIds)).filter((p) => p.showInGallery) : [];
+          if (products2.length !== new Set(input.packageIds).size)
+            throw new exceptions_12.BadRequestException({ code: "PRODUCT_NOT_FOUND", message: "A product is no longer in your gallery" });
+          const missing = shop2?.catalogId ? products2.filter((p) => (0, shared_1.feedGap)(p)) : [];
+          if (missing.length)
+            throw new exceptions_12.BadRequestException({ code: "NOT_IN_CATALOGUE", message: `Not in the WhatsApp catalogue yet: ${missing.map((p) => p.name).join(", ")}. Add a photo (JPG or PNG) and a price in the gallery.`.slice(0, 400) });
+          const gallery2 = ws ? await tx.workspaceGallery.findUnique({ where: { workspaceId: ws } }) : null;
+          return { conv: conv2, shop: shop2, products: products2, gallery: gallery2 };
+        });
+        const { conv, shop, products, gallery } = job, names = products.map((p) => p.name).join(", ");
+        if (!shop?.catalogId) {
+          const list = products.map((p) => `\u2022 ${p.name}: ${(0, shop_core_1.rupees)(p.pricePaise)}`).join("\n");
+          return this.wa.sendText((0, context_1.tenantId)(), id, (0, context_1.auth)().userId, [input.text, list, gallery?.isActive ? (0, shop_core_1.galleryUrl)(gallery.slug) : ""].filter(Boolean).join("\n\n").slice(0, 4096));
+        }
+        const text = input.text || "Have a look, and add what you like to your cart.", catalog_id = shop.catalogId;
+        return this.wa.sendInteractive((0, context_1.tenantId)(), conv, (0, context_1.auth)().userId, {
+          type: "product",
+          body: `${text}
+Products: ${names}`.slice(0, 4e3),
+          interactive: products.length === 1 ? { type: "product", body: { text }, action: { catalog_id, product_retailer_id: products[0].id } } : { type: "product_list", header: { type: "text", text: (gallery?.title ?? "Our products").slice(0, 60) }, body: { text }, action: { catalog_id, sections: [{ title: "Products", product_items: products.map((p) => ({ product_retailer_id: p.id })) }] } }
+        });
+      }
+      // ── The customer's cart ──
+      /** Takes a cart for one person, so that two people cannot both turn it into something. */
+      async take(tx, id, status) {
+        const o = zod_1.z.string().uuid().safeParse(id).success ? await tx.whatsAppOrder.findUnique({ where: { id } }) : null;
+        if (!o)
+          throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        const conv = await (0, whatsapp_controller_1.chatFor)(tx, o.conversationId);
+        const taken = await tx.whatsAppOrder.updateMany({ where: { id, status: "new" }, data: { status, handledById: (0, context_1.auth)().userId, handledAt: /* @__PURE__ */ new Date() } });
+        if (!taken.count)
+          throw new exceptions_12.ConflictException({ code: "ALREADY_HANDLED", message: "Someone has already handled this order" });
+        const items = o.items;
+        if (status !== "closed" && !items.length)
+          throw new exceptions_12.BadRequestException({ code: "EMPTY", message: "None of these products are in your list any more" });
+        return { o, conv, items, notes: `Order from WhatsApp${o.note ? `: ${o.note}` : ""}` };
+      }
+      order(id) {
+        if (!(0, context_1.auth)().features.has("svc.orders"))
+          throw new exceptions_12.ForbiddenException({ code: "MODULE_NOT_ENABLED", message: "Sales orders are not in your licence" });
+        return this.db.tenant(async (tx) => {
+          const { o, conv, items, notes } = await this.take(tx, id, "ordered");
+          if (!conv.leadId)
+            throw new exceptions_12.BadRequestException({ code: "LEAD_NEEDED", message: "Create a lead from this chat first" });
+          const made = await new orders_controller_1.OrdersController(this.db).createIn(tx, { leadId: conv.leadId, items: items.map(({ packageId, qty }) => ({ packageId, qty })), notes });
+          await tx.whatsAppOrder.update({ where: { id: o.id }, data: { salesOrderId: made.id } });
+          return { id: made.id, number: made.number };
+        });
+      }
+      bill(id, body) {
+        const { issue } = (0, errors_12.parse)(MakeBill, body ?? {});
+        if (!(0, context_1.auth)().features.has("svc.invoices"))
+          throw new exceptions_12.ForbiddenException({ code: "MODULE_NOT_ENABLED", message: "Invoices are not in your licence" });
+        if (issue && !(0, context_1.auth)().permissions[ISSUE])
+          throw new exceptions_12.BadRequestException({ code: "CANNOT_ISSUE", message: "You can save a draft; someone who may issue invoices has to issue it" });
+        return this.db.tenant(async (tx) => {
+          const { o, conv, items, notes } = await this.take(tx, id, "billed");
+          if (!conv.customerId)
+            throw new exceptions_12.BadRequestException({ code: "LEAD_NEEDED", message: "Create a lead from this chat first" });
+          const lead = conv.leadId ? await tx.lead.findFirst({ where: { id: conv.leadId, workspaceId: o.workspaceId }, select: { id: true } }) : null;
+          const draft = await (0, invoices_controller_1.draftInvoice)(this.db, tx, { id: lead?.id ?? null, workspaceId: o.workspaceId, customerId: conv.customerId }, { items: items.map((i) => ({ description: i.name.slice(0, 300), hsnSac: null, qty: i.qty, unitPaise: i.unitPaise, discountPaise: 0, gstBp: i.gstBp })), notes: notes.slice(0, 2e3) }, null);
+          const inv = issue ? await (0, invoices_controller_1.issueInvoice)(this.db, tx, draft) : draft;
+          await tx.whatsAppOrder.update({ where: { id: o.id }, data: { invoiceId: inv.id } });
+          return { id: inv.id, number: inv.number };
+        });
+      }
+      close(id) {
+        return this.db.tenant(async (tx) => {
+          const { o } = await this.take(tx, id, "closed");
+          await this.db.audit(tx, { workspaceId: o.workspaceId, entity: "whatsapp_order", entityId: o.id, action: "whatsapp_order.closed" });
+          return { ok: true };
+        });
+      }
+      // ── Money ──
+      async open(tx, id) {
+        const conv = await (0, whatsapp_controller_1.chatFor)(tx, id);
+        if (conv.channel !== "whatsapp")
+          throw new exceptions_12.BadRequestException({ code: "ONLY_WHATSAPP", message: "This works in WhatsApp chats only" });
+        if (!(0, whatsapp_service_1.windowOpen)(conv.lastInboundAt))
+          throw new exceptions_12.BadRequestException({ code: "WINDOW_CLOSED", message: "More than 24 hours since the customer\u2019s last message. This can be sent once they write again." });
+        return conv;
+      }
+      dueBill(tx, conv, invoiceId, scope) {
+        return tx.invoice.findFirst({ where: { AND: [{ id: invoiceId, customerId: conv.customerId ?? "-", status: "issued" }, scope] }, include: { items: { orderBy: { position: "asc" } } } });
+      }
+      /** Asks for the money of a bill: inside WhatsApp when that is set up, otherwise with a Razorpay link. */
+      async ask(id, body) {
+        const { invoiceId } = (0, errors_12.parse)(Ask, body);
+        const earlier = await this.db.tenant(async (tx) => {
+          const conv = await this.open(tx, id);
+          if (!await this.dueBill(tx, conv, invoiceId, await (0, scope_1.invoiceScope)(tx, BILL)))
+            throw new exceptions_12.NotFoundException({ code: "INVOICE_NOT_FOUND", message: "Choose an issued bill of this customer" });
+          return { conv, rows: await tx.whatsAppPayment.findMany({ where: { invoiceId, status: "pending" } }) };
+        });
+        for (const p of earlier.rows) {
+          if (await this.shop.check(p.id) === "paid")
+            continue;
+          const ended = await this.db.tenant(async (tx) => (await tx.whatsAppPayment.updateMany({ where: { id: p.id, status: "pending" }, data: { status: "replaced" } })).count && tx.conversation.findUnique({ where: { id: p.conversationId } }));
+          if (ended)
+            await this.shop.orderStatus(ended, p.referenceId, "canceled", "This payment request was replaced by a new one.");
+        }
+        const job = await this.db.tenant(async (tx) => {
+          const inv2 = await this.dueBill(tx, earlier.conv, invoiceId, await (0, scope_1.invoiceScope)(tx, BILL));
+          if (!inv2 || inv2.duePaise <= 0)
+            throw new exceptions_12.BadRequestException({ code: "NOTHING_DUE", message: "This bill is already paid" });
+          const shop = await tx.whatsAppShop.findFirst(), customer = await tx.customer.findUniqueOrThrow({ where: { id: inv2.customerId }, select: { city: true } });
+          return { inv: inv2, shop, ask: shop?.payConfig ? this.request(inv2, { goods: shop.goods, payConfig: shop.payConfig }, customer.city) : null };
+        });
+        const { inv } = job;
+        let why = job.ask ? (0, shared_1.payGap)(job.ask) : null, note = why && GAP[why];
+        if (job.ask && !why) {
+          const p = await this.db.tenant((tx) => tx.whatsAppPayment.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: inv.workspaceId, conversationId: id, invoiceId, referenceId: job.ask.referenceId, configName: job.ask.config, amountPaise: inv.duePaise, expiresAt: job.ask.expiresAt, nextCheckAt: (0, shop_service_1.firstCheck)(), createdById: (0, context_1.auth)().userId } })).catch((e) => {
+            throw e.code === "P2002" ? new exceptions_12.ConflictException({ code: "ALREADY_ASKED", message: "Someone is asking for this bill right now" }) : e;
+          });
+          try {
+            await this.wa.sendInteractive((0, context_1.tenantId)(), earlier.conv, (0, context_1.auth)().userId, { type: "payment", body: `${job.ask.text}
+${(0, shop_core_1.rupees)(inv.duePaise)}`, interactive: (0, shared_1.payMessage)(job.ask) });
+            await this.noted(inv, "whatsapp", p.id);
+            return { how: "chat", note: null };
+          } catch (e) {
+            if (!refused(e))
+              throw e;
+            note = e.message;
+            await this.db.tenant((tx) => tx.whatsAppPayment.update({ where: { id: p.id }, data: { status: "failed", nextCheckAt: null, problem: note.slice(0, 300) } }));
+          }
+        }
+        const link = await (0, payment_links_1.portalPaymentLink)(this.db, invoiceId).catch((e) => {
+          throw codeOf(e) === "GATEWAY_OFF" ? new exceptions_12.BadRequestException({ code: "GATEWAY_OFF", message: [note, "Connect Razorpay under Integrations first."].filter(Boolean).join(" ") }) : e;
+        });
+        await this.wa.sendText((0, context_1.tenantId)(), id, (0, context_1.auth)().userId, `Bill ${inv.number}: ${(0, shop_core_1.rupees)(link.amountPaise)}
+Pay here with UPI, card or net banking: ${link.url}`);
+        await this.noted(inv, "link", link.id);
+        return { how: "link", note };
+      }
+      noted(inv, how, ref) {
+        return this.db.tenant((tx) => this.db.audit(tx, { workspaceId: inv.workspaceId, entity: "invoice", entityId: inv.id, action: "invoice.payment_asked", newValue: { invoice: inv.number, amountPaise: inv.duePaise, via: "whatsapp", how, ref } }));
+      }
+      request(inv, shop, city) {
+        const seller = inv.seller ?? {};
+        const place = (address) => {
+          const [line1, line2] = (0, shared_1.addressLines)(address ?? "");
+          return { line1, line2, pincode: (0, shared_1.pinIn)(address) };
+        };
+        return {
+          referenceId: `${inv.number.replace(/[^A-Za-z0-9]/g, "-").slice(0, 22)}-${(0, crypto_12.randomBytes)(5).toString("hex")}`,
+          config: shop.payConfig,
+          duePaise: inv.duePaise,
+          billName: `Invoice ${inv.number}`,
+          expiresAt: new Date(Date.now() + DAYS * 864e5),
+          text: `Your bill ${inv.number} from ${seller.legalName ?? (0, context_1.ctx)().tenant.name}. Check it and pay right here.`,
+          goods: shop.goods,
+          lines: inv.items.map((i) => ({ name: i.description, qty: i.qty, unitPaise: i.unitPaise, discountPaise: i.discountPaise, taxablePaise: i.taxablePaise, taxPaise: i.cgstPaise + i.sgstPaise + i.igstPaise })),
+          seller: { name: seller.legalName ?? (0, context_1.ctx)().tenant.name, ...place(seller.address) },
+          buyer: { name: inv.customerName, city, state: shared_1.GST_STATES[inv.placeOfSupply] ?? null, ...place(inv.customerAddress) }
+        };
+      }
+      async check(id) {
+        await this.db.tenant(async (tx) => {
+          const p = zod_1.z.string().uuid().safeParse(id).success ? await tx.whatsAppPayment.findUnique({ where: { id } }) : null;
+          if (!p)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+          await (0, whatsapp_controller_1.chatFor)(tx, p.conversationId);
+        });
+        return { status: await this.shop.check(id) };
+      }
+    };
+    exports2.WhatsAppShopController = WhatsAppShopController;
+    var GAP = {
+      origin: "Goods made outside India cannot be paid inside WhatsApp from here, so a link was sent.",
+      seller: "Your billing address needs a PIN code to be paid inside WhatsApp, so a link was sent.",
+      address: "The bill has no delivery address with a PIN code, so a link was sent."
+    };
+    var codeOf = (e) => e instanceof exceptions_12.HttpException ? e.getResponse().code : void 0;
+    var refused = (e) => codeOf(e) === "WHATSAPP_REFUSED";
+    exports2.WhatsAppShopRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "svc.whatsapp_shop", create: (get) => new WhatsAppShopController(get(db_service_12.DbService), get(whatsapp_service_1.WhatsAppService), get(shop_service_1.WhatsAppShopService)) }, (r, c) => {
+      r.get("whatsapp-shop", { perm: CHAT }, () => c.settings());
+      r.put("whatsapp-shop", { perm: SETUP }, (req) => c.save(req.body));
+      r.post("whatsapp-shop/move", { perm: SETUP }, () => c.move());
+      r.get("whatsapp-shop/products", { perm: CHAT }, () => c.products());
+      r.get("conversations/:id/shop", { perm: CHAT }, (req) => c.chat((0, router_12.param)(req, "id")));
+      r.post("conversations/:id/products", { perm: CHAT }, (req) => c.send((0, router_12.param)(req, "id"), req.body));
+      r.post("conversations/:id/pay", { perm: BILL }, (req) => c.ask((0, router_12.param)(req, "id"), req.body));
+      r.post("whatsapp-orders/:id/order", { perm: ORDER }, (req) => c.order((0, router_12.param)(req, "id")));
+      r.post("whatsapp-orders/:id/bill", { perm: BILL }, (req) => c.bill((0, router_12.param)(req, "id"), req.body));
+      r.post("whatsapp-orders/:id/close", { perm: CHAT }, (req) => c.close((0, router_12.param)(req, "id")));
+      r.post("whatsapp-payments/:id/check", { perm: BILL }, (req) => c.check((0, router_12.param)(req, "id")));
     });
   }
 });
@@ -193916,6 +194877,7 @@ var require_privacy_controller = __commonJS({
           await tx.followUp.updateMany({ where: { leadId: { in: leadIds }, note: { not: null } }, data: { note: null } });
           await tx.task.updateMany({ where: { leadId: { in: leadIds }, notes: { not: null } }, data: { notes: null } });
           await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null } });
+          await tx.whatsAppOrder.updateMany({ where: { conversationId: { in: convIds } }, data: { note: null } });
           for (const cv of convIds)
             await tx.conversation.update({ where: { id: cv }, data: { waId: `erased-${cv}` } });
           await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: "deleted" } });
@@ -196815,10 +197777,11 @@ var require_usage_controller = __commonJS({
           p.ewayBill.groupBy({ ...by, where: { number: { not: null } } }),
           p.stockLot.groupBy(by),
           p.shipment.groupBy({ ...by, where: { awb: { not: null } } }),
+          p.whatsAppOrder.groupBy(by),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null;
         return {
@@ -196837,7 +197800,7 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -199562,285 +200525,6 @@ var require_views_tasks_controller = __commonJS({
   }
 });
 
-// apps/api/dist/modules/whatsapp/whatsapp.controller.js
-var require_whatsapp_controller = __commonJS({
-  "apps/api/dist/modules/whatsapp/whatsapp.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.WhatsAppRoutes = exports2.WhatsAppController = void 0;
-    var social_service_1 = require_social_service();
-    var lead_intake_1 = require_lead_intake();
-    var shared_1 = require_dist();
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var scope_1 = require_scope();
-    var field_access_1 = require_field_access();
-    var whatsapp_service_1 = require_whatsapp_service();
-    var router_12 = require_router2();
-    var Variable = zod_1.z.string().regex(/^(name|mobile|city|owner|cf:[a-z][a-z0-9_]*|text:.{1,60})$/, "Use name, mobile, city, owner, cf:<field> or text:<fixed text>");
-    var TemplateBody = zod_1.z.object({
-      name: zod_1.z.string().trim().regex(/^[a-z0-9_]{1,512}$/, "Use the template name exactly as approved (lowercase, digits, _)"),
-      language: zod_1.z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/).default("en"),
-      category: zod_1.z.enum(["marketing", "utility", "authentication"]).default("marketing"),
-      body: zod_1.z.string().trim().min(1).max(1024),
-      variables: zod_1.z.array(Variable).max(10).default([])
-    });
-    var ListQuery = zod_1.z.object({ view: zod_1.z.enum(["mine", "unassigned", "all"]).default("all"), q: zod_1.z.string().trim().max(60).optional(), channel: zod_1.z.enum(["all", "whatsapp", "messenger", "instagram", "webchat"]).default("all") });
-    var WhatsAppController = class {
-      db;
-      wa;
-      social;
-      constructor(db, wa, social) {
-        this.db = db;
-        this.wa = wa;
-        this.social = social;
-      }
-      /** A chat without a lead (Messenger / Instagram / website): staff enter the mobile (or email) and the lead is made and linked. */
-      makeLead(id, body) {
-        const input = (0, errors_12.parse)(zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(120), mobile: zod_1.z.string().trim().max(20).optional().or(zod_1.z.literal("")), email: zod_1.z.string().trim().email().max(160).optional().or(zod_1.z.literal("")) }), body);
-        return this.db.tenant(async (tx) => {
-          const conv = await this.conversation(tx, id);
-          if (conv.leadId)
-            throw new exceptions_12.BadRequestException({ code: "HAS_LEAD", message: "This chat already has a lead" });
-          const ws = conv.workspaceId ?? (0, context_1.auth)().workspaceId;
-          if (!ws)
-            throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-          const source = conv.channel === "instagram" ? "instagram" : conv.channel === "messenger" ? "facebook_messenger" : conv.channel === "webchat" ? "website_chat" : "whatsapp";
-          const res = await (0, lead_intake_1.intakeLead)(tx, (0, context_1.tenantId)(), ws, { name: input.name, mobile: input.mobile || null, email: input.email || null, source, remark: `Lead made from a ${conv.channel} chat`, attribution: conv.channel === "instagram" || conv.channel === "messenger" ? { utm_source: conv.channel === "instagram" ? "instagram" : "facebook", utm_medium: "dm" } : void 0 }, "add_remark", `${conv.channel} chat`);
-          if (res.outcome === "rejected")
-            throw new exceptions_12.BadRequestException({ code: "INVALID", message: res.errors.join(". ") });
-          const lead = await tx.lead.findUnique({ where: { id: res.leadId }, select: { ownerId: true } });
-          await tx.conversation.update({ where: { id }, data: { leadId: res.leadId, customerId: res.customerId, workspaceId: ws, assigneeId: conv.assigneeId ?? lead?.ownerId ?? null } });
-          await this.db.audit(tx, { workspaceId: ws, entity: "conversation", entityId: id, action: "conversation.lead_made", newValue: { leadId: res.leadId, outcome: res.outcome } });
-          return { leadId: res.leadId, outcome: res.outcome };
-        });
-      }
-      // ── Quick replies (any channel) ──
-      quickReplies() {
-        return this.db.tenant((tx) => tx.quickReply.findMany({ where: { isArchived: false, OR: [{ workspaceId: null }, ...(0, context_1.auth)().workspaceId ? [{ workspaceId: (0, context_1.auth)().workspaceId }] : [{ workspaceId: { in: (0, context_1.auth)().accessibleWorkspaceIds } }]] }, orderBy: { title: "asc" } }));
-      }
-      addQuickReply(body) {
-        const input = (0, errors_12.parse)(zod_1.z.object({ title: zod_1.z.string().trim().min(2).max(60), body: zod_1.z.string().trim().min(1).max(2e3), allLines: zod_1.z.boolean().default(false) }), body);
-        if (!input.allLines && !(0, context_1.auth)().workspaceId)
-          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
-        if (input.allLines && (0, context_1.auth)().permissions["crm.message.manage"] !== "ORGANIZATION")
-          throw new exceptions_12.BadRequestException({ code: "ORG_ONLY", message: "Only organization admins can add replies for every business line" });
-        return this.db.tenant(async (tx) => tx.quickReply.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId: input.allLines ? null : (0, context_1.auth)().workspaceId, title: input.title, body: input.body, createdById: (0, context_1.auth)().userId } }));
-      }
-      archiveQuickReply(id) {
-        return this.db.tenant(async (tx) => {
-          const q = await tx.quickReply.findUnique({ where: { id } });
-          if (!q || q.workspaceId && !(0, context_1.auth)().accessibleWorkspaceIds.includes(q.workspaceId))
-            throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Reply not found" });
-          await tx.quickReply.update({ where: { id }, data: { isArchived: true } });
-          return { ok: true };
-        });
-      }
-      list(query) {
-        const q = (0, errors_12.parse)(ListQuery, query);
-        return this.db.tenant(async (tx) => {
-          const me = (0, context_1.auth)().userId;
-          const where = {
-            AND: [
-              await this.visible(tx),
-              q.channel === "all" ? { channel: { in: ["whatsapp", "webchat", "messenger", "instagram"] } } : { channel: q.channel },
-              q.view === "mine" ? { assigneeId: me } : q.view === "unassigned" ? { assigneeId: null } : {},
-              q.q ? { OR: [{ waId: { contains: q.q.replace(/\D/g, "") || "\xA7" } }, { leadId: { in: (await tx.lead.findMany({ where: { customer: { name: { contains: q.q, mode: "insensitive" } } }, select: { id: true }, take: 200 })).map((l) => l.id) } }] } : {}
-            ]
-          };
-          const rows = await tx.conversation.findMany({ where, orderBy: { lastMessageAt: "desc" }, take: 200 });
-          return this.describe(tx, rows);
-        });
-      }
-      thread(id) {
-        return this.db.tenant(async (tx) => {
-          const conv = await this.conversation(tx, id);
-          const messages = await tx.message.findMany({ where: { conversationId: id }, orderBy: { createdAt: "asc" }, take: 500 });
-          if (conv.unread && conv.assigneeId === (0, context_1.auth)().userId)
-            await tx.conversation.update({ where: { id }, data: { unread: 0 } });
-          const users = new Map((await tx.user.findMany({ where: { id: { in: messages.map((m) => m.userId).filter(Boolean) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
-          const [desc] = await this.describe(tx, [conv]);
-          return { ...desc, messages: messages.map((m) => ({ id: m.id, options: m.options, direction: m.direction, type: m.type, body: m.body, templateName: m.templateName, status: m.status, error: m.error, at: m.createdAt, by: m.userId ? users.get(m.userId) ?? null : null })) };
-        });
-      }
-      async reply(id, body) {
-        const { text } = (0, errors_12.parse)(zod_1.z.object({ text: zod_1.z.string().trim().min(1).max(4096) }), body);
-        const conv = await this.db.tenant((tx) => this.conversation(tx, id));
-        if (conv.channel === "messenger" || conv.channel === "instagram")
-          return this.social.sendText((0, context_1.tenantId)(), id, (0, context_1.auth)().userId, text);
-        return this.wa.sendText((0, context_1.tenantId)(), id, (0, context_1.auth)().userId, text);
-      }
-      assign(id, body) {
-        const { userId } = (0, errors_12.parse)(zod_1.z.object({ userId: zod_1.z.string().uuid().nullable() }), body);
-        return this.db.tenant(async (tx) => {
-          const conv = await this.conversation(tx, id);
-          if (userId && !await tx.user.findFirst({ where: { id: userId, isActive: true } }))
-            throw new exceptions_12.BadRequestException({ code: "INVALID_USER", message: "Choose an active person" });
-          await tx.conversation.update({ where: { id }, data: { assigneeId: userId } });
-          await this.db.audit(tx, { workspaceId: conv.workspaceId, entity: "conversation", entityId: id, action: "conversation.assigned", oldValue: { assigneeId: conv.assigneeId }, newValue: { assigneeId: userId } });
-          return { ok: true };
-        });
-      }
-      setStatus(id, body) {
-        const { status } = (0, errors_12.parse)(zod_1.z.object({ status: zod_1.z.enum(["open", "closed"]) }), body);
-        return this.db.tenant(async (tx) => {
-          await this.conversation(tx, id);
-          await tx.conversation.update({ where: { id }, data: { status } });
-          return { ok: true };
-        });
-      }
-      /** The lead's WhatsApp chat (by the customer's number) and what the person may do. */
-      leadChat(id) {
-        return this.db.tenant(async (tx) => {
-          const lead = await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.chat"), { id }] }, include: { customer: true } });
-          if (!lead)
-            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-          const conv = lead.customer.mobile ? await tx.conversation.findUnique({ where: { tenantId_channel_waId: { tenantId: (0, context_1.tenantId)(), channel: "whatsapp", waId: (0, whatsapp_service_1.toWaId)(lead.customer.mobile) } } }) : null;
-          const connected = !!await this.wa.config(tx);
-          return { connected, conversationId: conv?.id ?? null, windowOpen: (0, whatsapp_service_1.windowOpen)(conv?.lastInboundAt ?? null), optedOut: lead.customer.whatsappOptOut, hasNumber: !!lead.customer.mobile };
-        });
-      }
-      async sendTemplate(id, body) {
-        const { templateId } = (0, errors_12.parse)(zod_1.z.object({ templateId: zod_1.z.string().uuid() }), body);
-        await this.db.tenant(async (tx) => {
-          if (!await tx.lead.findFirst({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.chat"), { id }] } }))
-            throw new exceptions_12.NotFoundException({ code: "LEAD_NOT_FOUND", message: "Lead not found" });
-        });
-        return this.wa.sendTemplate((0, context_1.tenantId)(), id, templateId, (0, context_1.auth)().userId);
-      }
-      // ── Templates ──
-      templates(archived) {
-        return this.db.tenant(async (tx) => ({
-          canManage: !!(0, context_1.auth)().permissions["crm.whatsapp.broadcast"],
-          templates: await tx.messageTemplate.findMany({ where: { channel: "whatsapp", isArchived: archived === "true" }, orderBy: { name: "asc" } })
-        }));
-      }
-      /** Templates are approved in WhatsApp Manager first; here they are registered with how their {{n}} are filled. */
-      createTemplate(body) {
-        const input = (0, errors_12.parse)(TemplateBody, body);
-        const n = Math.max(0, ...[...input.body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])));
-        if (n !== input.variables.length)
-          throw new exceptions_12.BadRequestException({ code: "VARIABLES_MISMATCH", message: `The text has ${n} placeholder(s) \u2014 say what fills each one` });
-        return this.db.tenant(async (tx) => {
-          if (await tx.messageTemplate.findFirst({ where: { channel: "whatsapp", name: input.name, language: input.language } }))
-            throw new exceptions_12.BadRequestException({ code: "DUPLICATE_TEMPLATE", message: "This template is already registered" });
-          const t = await tx.messageTemplate.create({ data: { tenantId: (0, context_1.tenantId)(), createdById: (0, context_1.auth)().userId, ...input } });
-          await this.db.audit(tx, { entity: "message_template", entityId: t.id, action: "message_template.created", newValue: { name: t.name, language: t.language } });
-          return t;
-        });
-      }
-      archiveTemplate(id, body) {
-        const { isArchived } = (0, errors_12.parse)(zod_1.z.object({ isArchived: zod_1.z.boolean() }), body);
-        return this.db.tenant(async (tx) => {
-          await tx.messageTemplate.update({ where: { id }, data: { isArchived } }).catch(() => {
-            throw new exceptions_12.NotFoundException({ code: "TEMPLATE_NOT_FOUND", message: "Template not found" });
-          });
-          await this.db.audit(tx, { entity: "message_template", entityId: id, action: isArchived ? "message_template.archived" : "message_template.restored" });
-          return { ok: true };
-        });
-      }
-      // ── Broadcasts ──
-      /** Sends a template to many leads (in the person's scope). Opted-out customers and leads without a number are skipped. */
-      async broadcast(body) {
-        const input = (0, errors_12.parse)(zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(80), templateId: zod_1.z.string().uuid(), leadIds: zod_1.z.array(zod_1.z.string().uuid()).min(1).max(1e3) }), body);
-        const { leads, b } = await this.db.tenant(async (tx) => {
-          const leads2 = await tx.lead.findMany({ where: { AND: [await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.broadcast"), { id: { in: input.leadIds } }] }, include: { customer: true } });
-          if (!await tx.messageTemplate.findFirst({ where: { id: input.templateId, isArchived: false } }))
-            throw new exceptions_12.BadRequestException({ code: "TEMPLATE_NOT_FOUND", message: "Choose an active template" });
-          const b2 = await tx.broadcast.create({ data: { tenantId: (0, context_1.tenantId)(), templateId: input.templateId, name: input.name, total: leads2.length, createdById: (0, context_1.auth)().userId } });
-          return { leads: leads2, b: b2 };
-        });
-        let sent = 0, skipped = 0, failed = 0;
-        const seen = /* @__PURE__ */ new Set();
-        for (const l of leads) {
-          const waId = l.customer.mobile ? (0, whatsapp_service_1.toWaId)(l.customer.mobile) : null;
-          if (!waId || l.customer.whatsappOptOut || seen.has(waId)) {
-            skipped++;
-            continue;
-          }
-          seen.add(waId);
-          try {
-            await this.wa.sendTemplate((0, context_1.tenantId)(), l.id, input.templateId, (0, context_1.auth)().userId, b.id);
-            sent++;
-          } catch {
-            failed++;
-          }
-        }
-        return this.db.tenant(async (tx) => {
-          const done = await tx.broadcast.update({ where: { id: b.id }, data: { sent, skipped, failed } });
-          await this.db.audit(tx, { entity: "broadcast", entityId: b.id, action: "broadcast.sent", newValue: { name: input.name, total: leads.length, sent, skipped, failed } });
-          return done;
-        });
-      }
-      broadcasts() {
-        return this.db.tenant((tx) => tx.broadcast.findMany({ orderBy: { createdAt: "desc" }, take: 100 }));
-      }
-      // ── helpers ──
-      /** Chats on leads in the person's scope, chats assigned to them, and unlinked chats for people who can assign. */
-      async visible(tx) {
-        const leads = await tx.lead.findMany({ where: await (0, scope_1.scopeFilter)(tx, "crm.whatsapp.chat"), select: { id: true }, take: 5e4 });
-        return { OR: [{ leadId: { in: leads.map((l) => l.id) } }, { assigneeId: (0, context_1.auth)().userId }, ...(0, context_1.auth)().permissions["crm.lead.assign"] ? [{ leadId: null }] : []] };
-      }
-      async conversation(tx, id) {
-        const c = await tx.conversation.findFirst({ where: { AND: [await this.visible(tx), { id }] } });
-        if (!c)
-          throw new exceptions_12.NotFoundException({ code: "CONVERSATION_NOT_FOUND", message: "Chat not found" });
-        return c;
-      }
-      async describe(tx, rows) {
-        const fa = await (0, field_access_1.fieldAccess)(tx);
-        const [customers, users, lasts] = await Promise.all([
-          tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId).filter(Boolean) } }, select: { id: true, name: true, whatsappOptOut: true } }),
-          tx.user.findMany({ where: { id: { in: rows.map((r) => r.assigneeId).filter(Boolean) } }, select: { id: true, name: true } }),
-          Promise.all(rows.map((r) => tx.message.findFirst({ where: { conversationId: r.id }, orderBy: { createdAt: "desc" }, select: { body: true, direction: true, status: true } })))
-        ]);
-        return rows.map((r, i) => {
-          const c = customers.find((x) => x.id === r.customerId);
-          return {
-            id: r.id,
-            channel: r.channel,
-            phone: r.channel === "whatsapp" ? (0, field_access_1.contact)(fa, "mobile", `+${r.waId}`) : null,
-            name: c?.name ?? r.contactName ?? (r.channel === "webchat" ? "Website visitor" : r.channel === "messenger" ? "Messenger contact" : r.channel === "instagram" ? "Instagram contact" : `+${r.waId}`),
-            leadId: r.leadId,
-            workspaceId: r.workspaceId,
-            assigneeId: r.assigneeId,
-            assigneeName: users.find((u) => u.id === r.assigneeId)?.name ?? null,
-            status: r.status,
-            unread: r.unread,
-            lastMessageAt: r.lastMessageAt,
-            windowOpen: r.channel === "webchat" || (r.channel === "messenger" || r.channel === "instagram" ? (0, shared_1.socialReplyMode)(r.lastInboundAt) !== "closed" : (0, whatsapp_service_1.windowOpen)(r.lastInboundAt)),
-            replyMode: r.channel === "messenger" || r.channel === "instagram" ? (0, shared_1.socialReplyMode)(r.lastInboundAt) : null,
-            optedOut: !!c?.whatsappOptOut,
-            last: lasts[i]
-          };
-        });
-      }
-    };
-    exports2.WhatsAppController = WhatsAppController;
-    exports2.WhatsAppRoutes = (0, router_12.controller)({ prefix: "api/v1", feature: "module.whatsapp", create: (get) => new WhatsAppController(get(db_service_12.DbService), get(whatsapp_service_1.WhatsAppService), get(social_service_1.SocialInboxService)) }, (r, c) => {
-      r.post("conversations/:id/lead", { perm: "crm.lead.create" }, (req) => c.makeLead((0, router_12.param)(req, "id"), req.body));
-      r.get("quick-replies", { perm: "crm.whatsapp.chat" }, () => c.quickReplies());
-      r.post("quick-replies", { perm: "crm.message.manage" }, (req) => c.addQuickReply(req.body));
-      r.post("quick-replies/:id/archive", { perm: "crm.message.manage" }, (req) => c.archiveQuickReply((0, router_12.param)(req, "id")));
-      r.get("conversations", { perm: "crm.whatsapp.chat" }, (req) => c.list((0, router_12.query)(req)));
-      r.get("conversations/:id", { perm: "crm.whatsapp.chat" }, (req) => c.thread((0, router_12.param)(req, "id")));
-      r.post("conversations/:id/messages", { perm: "crm.whatsapp.chat" }, (req) => c.reply((0, router_12.param)(req, "id"), req.body));
-      r.post("conversations/:id/assign", { perm: "crm.lead.assign" }, (req) => c.assign((0, router_12.param)(req, "id"), req.body));
-      r.post("conversations/:id/status", { perm: "crm.whatsapp.chat" }, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
-      r.get("leads/:id/whatsapp", { perm: "crm.whatsapp.chat" }, (req) => c.leadChat((0, router_12.param)(req, "id")));
-      r.post("leads/:id/whatsapp/template", { perm: "crm.whatsapp.chat" }, (req) => c.sendTemplate((0, router_12.param)(req, "id"), req.body));
-      r.get("message-templates", { perm: "crm.whatsapp.chat" }, (req) => c.templates((0, router_12.query)(req, "archived")));
-      r.post("message-templates", { perm: "crm.whatsapp.broadcast" }, (req) => c.createTemplate(req.body));
-      r.patch("message-templates/:id", { perm: "crm.whatsapp.broadcast" }, (req) => c.archiveTemplate((0, router_12.param)(req, "id"), req.body));
-      r.post("broadcasts", { perm: "crm.whatsapp.broadcast" }, (req) => c.broadcast(req.body));
-      r.get("broadcasts", { perm: "crm.whatsapp.broadcast" }, () => c.broadcasts());
-    });
-  }
-});
-
 // apps/api/dist/modules/workspace-settings.controller.js
 var require_workspace_settings_controller = __commonJS({
   "apps/api/dist/modules/workspace-settings.controller.js"(exports2) {
@@ -202550,6 +203234,8 @@ var require_routes = __commonJS({
     var messaging_controller_1 = require_messaging_controller();
     var notifications_settings_controller_1 = require_notifications_settings_controller();
     var shipments_controller_1 = require_shipments_controller();
+    var catalogue_feed_1 = require_catalogue_feed();
+    var shop_controller_1 = require_shop_controller();
     var lots_controller_1 = require_lots_controller();
     var inventory_controller_1 = require_inventory_controller();
     var orders_controller_1 = require_orders_controller();
@@ -202738,6 +203424,8 @@ var require_routes = __commonJS({
       inventory_controller_1.InventoryRoutes,
       lots_controller_1.LotsRoutes,
       shipments_controller_1.ShipmentsRoutes,
+      shop_controller_1.WhatsAppShopRoutes,
+      catalogue_feed_1.CatalogueFeedRoutes,
       projects_controller_1.ProjectsRoutes,
       payroll_controller_1.PayrollRoutes,
       payroll_controller_1.MyPayslipsRoutes,
@@ -203755,6 +204443,7 @@ var require_services2 = __commonJS({
     exports2.registerServices = registerServices;
     var lot_reminders_1 = require_lot_reminders();
     var shipment_tracker_1 = require_shipment_tracker();
+    var shop_service_1 = require_shop_service();
     var tax_doc_reminders_1 = require_tax_doc_reminders();
     var purchase_reminders_1 = require_purchase_reminders();
     var jwt_1 = require_jwt();
@@ -203808,7 +204497,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -203827,6 +204516,7 @@ var require_services2 = __commonJS({
       c.provide(mail_service_1.MailService, (get) => new mail_service_1.MailService(get(db_service_12.DbService)));
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(shop_service_1.WhatsAppShopService, (get) => new shop_service_1.WhatsAppShopService(get(db_service_12.DbService), get(whatsapp_service_1.WhatsAppService)));
       c.provide(shipment_tracker_1.ShipmentTracker, (get) => new shipment_tracker_1.ShipmentTracker(get(db_service_12.DbService)));
       c.provide(lot_reminders_1.LotReminders, (get) => new lot_reminders_1.LotReminders(get(db_service_12.DbService)));
       c.provide(tax_doc_reminders_1.TaxDocReminders, (get) => new tax_doc_reminders_1.TaxDocReminders(get(db_service_12.DbService)));
