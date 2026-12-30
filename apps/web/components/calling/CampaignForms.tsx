@@ -3,9 +3,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { readCallNumbers } from '@ubos/shared';
 import { api, ApiError } from '@/lib/api';
-import { Button, Field, Input, Message, Select } from '@/components/ui';
+import { Button, Field, Input, Message, Select, Tabs } from '@/components/ui';
 import { DialingFields } from '@/components/dialer/DialingFields';
-import { CALL_PURPOSES, DIALING_DEFAULTS, NEW_AUDIENCE, NEW_CALLERS, callersBody, callersOf, dialingOf, filterBody, numbersText, pairs, sendNumbers, type AudienceForm, type CallOptions, type CallPurpose, type Campaign, type NumbersResult } from '@/lib/calling';
+import { CALL_PURPOSES, DIALING_DEFAULTS, NEW_AUDIENCE, NEW_CALLERS, callersBody, callersOf, dialingOf, filterBody, numbersText, pairs, sendNumbers, type AiForm, type AudienceForm, type CallOptions, type CallPurpose, type Campaign, type NumbersResult } from '@/lib/calling';
+import { AiFields } from './AiFields';
 import { AudienceFields } from './AudienceFields';
 import { CallersFields } from './CallersFields';
 
@@ -53,6 +54,8 @@ export function NewCampaign({ opts, onClose, onDone }: { opts: CallOptions; onCl
   const [ready, setReady] = useState(false);
   const [callers, setCallers] = useState(NEW_CALLERS);
   const [dialing, setDialing] = useState(DIALING_DEFAULTS);
+  const [ai, setAi] = useState<AiForm>({ aiCallerId: opts.aiCallers?.length === 1 ? opts.aiCallers[0].value : '', aiMessage: '' });
+  const byAi = dialing.mode === 'ai';
   const [maxAttempts, setMax] = useState(3);
   const [retryAfterMin, setRetry] = useState(60);
   const [err, setErr] = useState('');
@@ -62,7 +65,7 @@ export function NewCampaign({ opts, onClose, onDone }: { opts: CallOptions; onCl
     let made: string | null = null;
     try {
       const paste = who.source === 'paste';
-      const body = { name, purpose, audience: paste ? 'both' : who.source, filter: paste ? null : filterBody(who.filter), maxAttempts, retryAfterMin, ...callersBody(callers), ...dialing };
+      const body = { name, purpose, audience: paste ? 'both' : who.source, filter: paste ? null : filterBody(who.filter), maxAttempts, retryAfterMin, ...dialing, ...(byAi ? ai : callersBody(callers)) };
       let r: { id: string; leads: number };
       try { r = await api('/api/v1/call-campaigns', { method: 'POST', body }); }
       // Only buyers without a lead: the list starts empty and is filled right after.
@@ -76,7 +79,7 @@ export function NewCampaign({ opts, onClose, onDone }: { opts: CallOptions; onCl
     }
   };
   return (
-    <Modal title="New calling campaign" busy={busy} ok="Create campaign" disabled={!ready || !callers.agentIds.length} err={err} onClose={onClose} onSubmit={save}>
+    <Modal title="New calling campaign" busy={busy} ok="Create campaign" disabled={!ready || (byAi ? !ai.aiCallerId || !ai.aiMessage.trim() : !callers.agentIds.length)} err={err} onClose={onClose} onSubmit={save}>
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} placeholder="e.g. Website leads this week" /></Field>
         <Field label="What the calls are for" hint={purpose === 'sales' ? 'People who refused marketing are left out.' : 'Also reaches people who refused marketing. Not for offers.'}><Select value={purpose} onChange={(e) => setPurpose(e.target.value as CallPurpose)} options={pairs(CALL_PURPOSES)} /></Field>
@@ -84,9 +87,12 @@ export function NewCampaign({ opts, onClose, onDone }: { opts: CallOptions; onCl
       <h3 className="form-sub">Customers</h3>
       <AudienceFields opts={opts} value={who} purpose={purpose} onChange={setWho} onReady={setReady} />
       <h3 className="form-sub">Callers</h3>
-      <CallersFields users={opts.users} value={callers} onChange={setCallers} />
-      <h3 className="form-sub">Calls</h3>
-      <DialingFields value={dialing} cloud={opts.cloud} onChange={setDialing} />
+      {opts.aiCallers && <Tabs value={byAi ? 'ai' : 'people'} onChange={(v) => setDialing({ ...dialing, mode: v === 'ai' ? 'ai' : 'preview' })} items={[['people', 'My team calls'], ['ai', 'AI calls']]} />}
+      {byAi ? <AiFields callers={opts.aiCallers ?? []} value={ai} dialing={dialing} onChange={setAi} onDialing={setDialing} /> : <>
+        <CallersFields users={opts.users} value={callers} onChange={setCallers} />
+        <h3 className="form-sub">Calls</h3>
+        <DialingFields value={dialing} cloud={opts.cloud} onChange={setDialing} />
+      </>}
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         <Field label="Tries per customer"><Input type="number" min={1} max={10} value={maxAttempts} onChange={(e) => setMax(Number(e.target.value))} required /></Field>
         <Field label="Minutes between tries"><Input type="number" min={5} max={10080} value={retryAfterMin} onChange={(e) => setRetry(Number(e.target.value))} required /></Field>
@@ -99,18 +105,22 @@ export function NewCampaign({ opts, onClose, onDone }: { opts: CallOptions; onCl
 export function EditCallers({ c, opts, onClose, onDone }: { c: Campaign; opts: CallOptions; onClose: () => void; onDone: (t: string) => void }) {
   const [callers, setCallers] = useState(callersOf(c));
   const [dialing, setDialing] = useState(dialingOf(c));
+  const [ai, setAi] = useState<AiForm>({ aiCallerId: c.aiCallerId ?? '', aiMessage: c.aiMessage ?? '' });
+  const byAi = c.mode === 'ai';
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const save = async () => {
     setBusy('Saving…'); setErr('');
-    try { await api(`/api/v1/call-campaigns/${c.id}`, { method: 'PATCH', body: { ...callersBody(callers), ...dialing } }); onDone(`${c.name} saved.`); }
+    try { await api(`/api/v1/call-campaigns/${c.id}`, { method: 'PATCH', body: { ...dialing, ...(byAi ? ai : callersBody(callers)) } }); onDone(`${c.name} saved.`); }
     catch (e) { setErr(problem(e)); setBusy(''); }
   };
   return (
-    <Modal title={`Callers of ${c.name}`} busy={busy} ok="Save" disabled={!callers.agentIds.length} err={err} onClose={onClose} onSubmit={save}>
-      <CallersFields users={opts.users} value={callers} onChange={setCallers} />
-      <h3 className="form-sub">Calls</h3>
-      <DialingFields value={dialing} cloud={opts.cloud} onChange={setDialing} />
+    <Modal title={byAi ? `Message of ${c.name}` : `Callers of ${c.name}`} busy={busy} ok="Save" disabled={byAi ? !ai.aiCallerId || !ai.aiMessage.trim() : !callers.agentIds.length} err={err} onClose={onClose} onSubmit={save}>
+      {byAi ? <AiFields callers={opts.aiCallers ?? []} value={ai} dialing={dialing} onChange={setAi} onDialing={setDialing} /> : <>
+        <CallersFields users={opts.users} value={callers} onChange={setCallers} />
+        <h3 className="form-sub">Calls</h3>
+        <DialingFields value={dialing} cloud={opts.cloud} onChange={setDialing} />
+      </>}
     </Modal>
   );
 }

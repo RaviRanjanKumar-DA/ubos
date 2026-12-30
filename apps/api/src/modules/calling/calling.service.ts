@@ -83,7 +83,7 @@ export class CallingService {
   }
 
   /** "Copy into UBOS" downloads the provider's file (encrypted at rest); "link only" stores the address, encrypted. */
-  private async keepRecording(tenantId: string, callId: string, url: string, mode: string) {
+  async keepRecording(tenantId: string, callId: string, url: string, mode: string) {
     if (mode === 'ubos') {
       try {
         await assertPublicUrl(url);

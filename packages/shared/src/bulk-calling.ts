@@ -24,7 +24,7 @@ export type AssignMode = keyof typeof ASSIGN_MODES;
 export const STICKY_BY = { owner: 'The lead owner first', last_caller: 'The person who spoke with them last' } as const;
 export type StickyBy = keyof typeof STICKY_BY;
 
-export const CALL_MODES = { preview: 'Manual', cloud: 'Cloud, one after another', predictive: 'Cloud, predictive' } as const;
+export const CALL_MODES = { preview: 'Manual', cloud: 'Cloud, one after another', predictive: 'Cloud, predictive', ai: 'AI caller' } as const;
 export type CallMode = keyof typeof CALL_MODES;
 
 export const BULK_CALL_LIMITS = {

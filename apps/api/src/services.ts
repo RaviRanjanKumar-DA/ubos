@@ -19,6 +19,7 @@ import { DbService } from './common/db.service';
 import { SecurityAlerts } from './common/security-alerts';
 import { AgentRunner } from './modules/ai/agent-runner';
 import { AiService } from './modules/ai/ai.service';
+import { AiCallRunner } from './modules/ai-calling/ai-call-runner';
 import { VoiceDialer } from './modules/ai/voice-agent';
 import { AutomationService } from './modules/automation/automation.service';
 import { ReportScheduleRunner } from './modules/automation/automations.controller';
@@ -79,6 +80,7 @@ export function registerServices(c: Container): void {
   c.provide(ReportScheduleRunner, (get) => new ReportScheduleRunner(get(DbService), get(Mailer)));
   c.provide(PushSender, (get) => new PushSender(get(DbService)));
   c.provide(CallingService, (get) => new CallingService(get(DbService)));
+  c.provide(AiCallRunner, (get) => new AiCallRunner(get(DbService), get(CallingService)));
   c.provide(DialerService, (get) => new DialerService(get(DbService)));
   c.provide(ChatDispatcher, (get) => new ChatDispatcher(get(DbService)));
   c.provide(ChatbotService, (get) => new ChatbotService(get(DbService), get(WhatsAppService), get(MessagingService)));

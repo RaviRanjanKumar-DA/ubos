@@ -72,6 +72,7 @@ export const NAV: NavGroup[] = [
       { href: '/app/calls', label: 'Calls', icon: 'calls', perm: 'crm.lead.view' },
       { href: '/app/ivr', label: 'IVR & routing', icon: 'tree', perm: 'crm.routing.manage', feature: 'module.telephony' },
       { href: '/app/campaigns', label: 'Bulk calling', icon: 'checklist', perm: 'crm.lead.update', feature: 'svc.bulkcalls' },
+      { href: '/app/ai-calling', label: 'AI calling', icon: 'ai', perm: 'crm.campaign.manage', feature: 'svc.ai_calls' },
     ]),
     ...section('Messages', [
       { href: '/app/outreach', label: 'SMS & Email', icon: 'mail', perm: 'crm.message.send' },
@@ -269,7 +270,7 @@ export function modulePages(moduleKey: string, features: Iterable<string>): NavL
 /** Pages that fit some businesses and not others. Everything else always stays in the menu. */
 export const BUSINESS_PAGES = [
   '/app/journeys', '/app/grid', '/app/gallery', '/app/booking', '/app/contracts', '/app/access', '/app/store', '/app/orders', '/app/shipments', '/app/incentives', '/app/my-incentives',
-  '/app/ivr', '/app/campaigns', '/app/pos', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
+  '/app/ivr', '/app/campaigns', '/app/ai-calling', '/app/pos', '/app/inventory', '/app/projects', '/app/timesheet', '/app/field', '/app/events', '/app/videos', '/app/courses', '/app/tests', '/app/batches', '/app/certificates', '/app/partners',
   '/app/automation/api-templates', '/app/developer', '/app/extension', '/app/ai-connections',
 ];
 /** Pages that can never be put away: without them a person could not find the way back. */

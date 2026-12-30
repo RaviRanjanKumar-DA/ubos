@@ -46,7 +46,7 @@ export default function CampaignsPage() {
       <div className="page-head">
         <div>
           <h1>Bulk calling</h1>
-          <p className="muted small page-note">Work through a list of new or existing customers, by hand or with automatic cloud calls. Every call needs an outcome before the next customer comes.</p>
+          <p className="muted small page-note">Work through a list of new or existing customers, by hand, with automatic cloud calls or with an AI caller.</p>
         </div>
         {opts?.canManage && <button className="btn" onClick={() => setOpen({ form: 'new' })}>+ New campaign</button>}
       </div>
@@ -62,14 +62,14 @@ export default function CampaignsPage() {
               <div className="card camp-card" key={c.id}>
                 <div className="camp-top"><h2>{c.name}</h2><span className="flex gap-1"><span className={`badge ${TONE[c.status] ?? ''}`}>{LABEL[c.status] ?? c.status}</span></span></div>
                 <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-label="Leads finished"><span style={{ width: `${total ? Math.round((finished / total) * 100) : 0}%` }} /></div>
-                <p className="small muted camp-meta">{finished} of {total} leads finished · {c.pending} waiting{c.active ? ` · ${c.active} ${c.mode === 'predictive' ? 'ringing or on a call' : 'on a call'}` : ''}</p>
-                <p className="camp-meta flex flex-wrap gap-1">{[MODE_BADGE[c.mode], AUDIENCE_BADGE[c.audience], ASSIGN_BADGE[c.assignMode], ...(c.purpose === 'service' ? ['Service calls'] : [])].map((b) => <span className="badge" key={b}>{b}</span>)}</p>
-                <p className="small muted camp-meta">Up to {c.maxAttempts} tries, {c.retryAfterMin} minutes apart · {hoursText(c.callFrom, c.callTo)} · {c.agents.join(', ')}{c.tempAgentIds.length ? ` (${c.tempAgentIds.length} temporary${c.tempUntil ? ` until ${lastDay(c.tempUntil)}` : ''})` : ''}</p>
+                <p className="small muted camp-meta">{finished} of {total} leads finished · {c.pending} waiting{c.active ? ` · ${c.active} ${c.mode === 'predictive' || c.mode === 'ai' ? 'ringing or on a call' : 'on a call'}` : ''}</p>
+                <p className="camp-meta flex flex-wrap gap-1">{[MODE_BADGE[c.mode], AUDIENCE_BADGE[c.audience], ...(c.mode === 'ai' ? [] : [ASSIGN_BADGE[c.assignMode]]), ...(c.purpose === 'service' ? ['Service calls'] : [])].map((b) => <span className="badge" key={b}>{b}</span>)}</p>
+                <p className="small muted camp-meta">Up to {c.maxAttempts} tries, {c.retryAfterMin} minutes apart · {hoursText(c.callFrom, c.callTo)} · {c.mode === 'ai' ? c.aiCaller : c.agents.join(', ')}{c.tempAgentIds.length ? ` (${c.tempAgentIds.length} temporary${c.tempUntil ? ` until ${lastDay(c.tempUntil)}` : ''})` : ''}</p>
                 {c.myTurnOver && <p className="small camp-meta">Your time as a temporary caller here is over.</p>}
                 <div className="row camp-actions">
                   {c.isAgent && c.status !== 'completed' && (!c.myTurnOver || c.hasMyOpenCall) && <Link className="btn sm" href={`/app/campaigns/${c.id}`}>{c.hasMyOpenCall ? 'Resume call' : c.mode === 'predictive' ? 'Take calls' : 'Start calling'}</Link>}
                   {c.canManage && <Link className="btn sm outline" href={`/app/campaigns/${c.id}/report`}>Report</Link>}
-                  {c.canManage && opts?.canManage && <button className="btn sm ghost" onClick={() => setOpen({ form: 'edit', c })}>Callers</button>}
+                  {c.canManage && opts?.canManage && <button className="btn sm ghost" onClick={() => setOpen({ form: 'edit', c })}>{c.mode === 'ai' ? 'Message' : 'Callers'}</button>}
                   {c.canManage && opts?.canManage && <button className="btn sm ghost" onClick={() => setOpen({ form: 'add', c })}>Add customers</button>}
                   {c.canManage && c.status === 'active' && <button className="btn sm ghost" onClick={() => act(c.id, { status: 'paused' }, `${c.name} paused.`)}>Pause</button>}
                   {c.canManage && c.status === 'paused' && <button className="btn sm ghost" onClick={() => act(c.id, { status: 'active' }, `${c.name} resumed.`)}>Resume</button>}

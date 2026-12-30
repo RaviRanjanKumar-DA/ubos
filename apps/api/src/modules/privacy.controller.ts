@@ -175,7 +175,8 @@ export class PrivacyController {
       await tx.message.updateMany({ where: { conversationId: { in: convIds } }, data: { body: ERASED, subject: null } });
       await tx.whatsAppOrder.updateMany({ where: { conversationId: { in: convIds } }, data: { note: null } });
       for (const cv of convIds) await tx.conversation.update({ where: { id: cv }, data: { waId: `erased-${cv}` } });
-      await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: 'deleted' } });
+      await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: 'deleted', transcript: null, aiSummary: null, aiIntent: null, aiNextSteps: [] } });
+      await tx.aiCallerCall.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, summary: null } });
       await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });
       await tx.ticketMessage.updateMany({ where: { ticketId: { in: ticketIds } }, data: { body: ERASED } });
       await tx.partner.updateMany({ where: { customerId: c.id }, data: { name: ERASED, contactName: null, email: null, mobile: null, city: null, gstin: null, notes: null, payToEnc: null, refCode: null, status: 'paused' } });

@@ -48,7 +48,7 @@ export default function CampaignReport({ params }: { params: Promise<{ id: strin
   return (
     <>
       <div className="page-head">
-        <div><h1>{r.name}</h1><p className="muted small page-note"><Link href="/app/campaigns">Back to campaigns</Link> · {MODE_BADGE[r.mode]} · {AUDIENCE_BADGE[r.audience]} · {ASSIGN_BADGE[r.assignMode]} · {t.pending} waiting · up to {r.maxAttempts} tries, {r.retryAfterMin} minutes apart{r.refused ? ` · ${r.refused} left out: they said no to calls` : ''}</p></div>
+        <div><h1>{r.name}</h1><p className="muted small page-note"><Link href="/app/campaigns">Back to campaigns</Link> · {MODE_BADGE[r.mode]} · {AUDIENCE_BADGE[r.audience]}{r.mode === 'ai' ? '' : ` · ${ASSIGN_BADGE[r.assignMode]}`} · {t.pending} waiting · up to {r.maxAttempts} tries, {r.retryAfterMin} minutes apart{r.refused ? ` · ${r.refused} left out: they said no to calls` : ''}</p></div>
         {can('crm.lead.export') && <button className="btn outline" onClick={download}>Export CSV</button>}
       </div>
       {err && <div className="error">{err}</div>}
