@@ -96,3 +96,4 @@ export * from './google-reviews';
 export * from './recruitment';
 export * from './files';
 export * from './training';
+export * from './console-access';

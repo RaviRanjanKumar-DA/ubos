@@ -7,7 +7,7 @@ import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
 import { controller, param } from '../http/router';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 
 const ShowBody = z.object({ show: z.boolean() });
 
@@ -42,6 +42,6 @@ export const SiteFeatureRoutes = controller({ prefix: 'public/v1/site', create: 
   r.get('features', {}, () => c.choices());
 });
 export const SiteFeatureOwnerRoutes = controller({ prefix: 'platform/v1/site-features', guards: [PlatformGuard], create: (get) => new SiteFeatureController(get(DbService)) }, (r, c) => {
-  r.get('', {}, () => c.choices());
-  r.put(':id', {}, (req) => c.save(param(req, 'id'), req.body));
+  r.get('', { console: 'website.view' }, () => c.choices());
+  r.put(':id', { console: 'website.manage' }, (req) => c.save(param(req, 'id'), req.body));
 });

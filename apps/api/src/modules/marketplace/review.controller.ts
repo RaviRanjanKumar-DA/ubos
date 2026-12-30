@@ -5,7 +5,7 @@ import { appendAudit, Prisma } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { ctx } from '../../common/context';
 import { parse } from '../../common/errors';
-import { PlatformGuard } from '../../platform/platform.controller';
+import { PlatformGuard } from '../../platform/console-guard';
 import { asManifest } from './app-runtime';
 import { rollOut } from './apps.controller';
 import { controller, param, query, uuid } from '../../http/router';
@@ -98,9 +98,9 @@ export class AppReviewController {
 
 /** Routes of AppReviewController (Express). */
 export const AppReviewRoutes = controller({ prefix: 'platform/v1/apps', guards: [PlatformGuard], create: (get) => new AppReviewController(get(DbService)) }, (r, c) => {
-  r.get('', {}, (req) => c.list(query(req, 'status')));
-  r.post(':id/approve', { status: 200 }, (req) => c.approve(uuid(param(req, 'id'))));
-  r.post(':id/reject', { status: 200 }, (req) => c.reject(uuid(param(req, 'id')), req.body));
-  r.post(':id/suspend', { status: 200 }, (req) => c.suspend(uuid(param(req, 'id')), req.body));
-  r.post(':id/restore', { status: 200 }, (req) => c.restore(uuid(param(req, 'id'))));
+  r.get('', { console: 'apps.view' }, (req) => c.list(query(req, 'status')));
+  r.post(':id/approve', { console: 'apps.manage', status: 200 }, (req) => c.approve(uuid(param(req, 'id'))));
+  r.post(':id/reject', { console: 'apps.manage', status: 200 }, (req) => c.reject(uuid(param(req, 'id')), req.body));
+  r.post(':id/suspend', { console: 'apps.manage', status: 200 }, (req) => c.suspend(uuid(param(req, 'id')), req.body));
+  r.post(':id/restore', { console: 'apps.manage', status: 200 }, (req) => c.restore(uuid(param(req, 'id'))));
 });

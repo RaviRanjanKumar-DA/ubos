@@ -11,7 +11,7 @@ import { isDevMode } from '../common/env';
 import { decrypt, encrypt, randomToken } from '../auth/crypto';
 import { apiBase } from '../modules/connected/providers';
 import { managedMinutes } from '../modules/calling/managed-calling';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 
 const Id = z.string().uuid();
 const AccountBody = z.object({
@@ -116,9 +116,9 @@ export class ManagedCallingController {
 
 /** Routes of ManagedCallingController (Express). */
 export const ManagedCallingRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new ManagedCallingController(get(DbService)) }, (r, c) => {
-  r.get('calling', {}, () => c.account());
-  r.put('calling', {}, (req) => c.saveAccount(req.body));
-  r.post('calling/new-webhook', { status: 200 }, () => c.newWebhook());
-  r.get('tenants/:id/calling', {}, (req) => c.customer(param(req, 'id')));
-  r.put('tenants/:id/calling', {}, (req) => c.saveCustomer(param(req, 'id'), req.body));
+  r.get('calling', { console: 'settings.view' }, () => c.account());
+  r.put('calling', { console: 'settings.manage' }, (req) => c.saveAccount(req.body));
+  r.post('calling/new-webhook', { console: 'settings.manage', status: 200 }, () => c.newWebhook());
+  r.get('tenants/:id/calling', { console: 'licences.view' }, (req) => c.customer(param(req, 'id')));
+  r.put('tenants/:id/calling', { console: 'licences.manage' }, (req) => c.saveCustomer(param(req, 'id'), req.body));
 });

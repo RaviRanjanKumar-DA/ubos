@@ -144,6 +144,7 @@ import { WorkspaceSettingsRoutes } from './modules/workspace-settings.controller
 import { WorkspacesRoutes } from './modules/workspaces.controller';
 import { KeysRoutes } from './platform/keys.controller';
 import { PlatformSecurityRoutes } from './platform/security.controller';
+import { StaffRoutes } from './platform/staff.controller';
 import { OwnerPanelRoutes, OwnerProfileRoutes } from './platform/owner.controller';
 import { PlatformRoutes } from './platform/platform.controller';
 import { TenantLinesRoutes } from './platform/tenant-lines.controller';
@@ -325,6 +326,7 @@ export const expressRoutes = [
   SecurityCentreRoutes,
   KeysRoutes,
   PlatformSecurityRoutes,
+  StaffRoutes,
   SelfHostRoutes,
   SelfHostReleaseRoutes,
   PortalRoutes,

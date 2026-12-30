@@ -9,7 +9,7 @@ import {
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 import { controller, param } from '../http/router';
 
 type PTx = Prisma.TransactionClient | PrismaClient;
@@ -136,8 +136,8 @@ export class TenantModulesController {
 
 /** Routes of TenantModulesController (Express). */
 export const TenantModulesRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new TenantModulesController(get(DbService)) }, (r, c) => {
-  r.get('module-prices', {}, () => c.prices());
-  r.put('module-prices', {}, (req) => c.setPrices(req.body));
-  r.get('tenants/:id/modules', {}, (req) => c.get(param(req, 'id')));
-  r.put('tenants/:id/modules', {}, (req) => c.set(param(req, 'id'), req.body));
+  r.get('module-prices', { console: ['pricing.view', 'licences.view'] }, () => c.prices());
+  r.put('module-prices', { console: 'pricing.manage' }, (req) => c.setPrices(req.body));
+  r.get('tenants/:id/modules', { console: 'licences.view' }, (req) => c.get(param(req, 'id')));
+  r.put('tenants/:id/modules', { console: 'licences.manage' }, (req) => c.set(param(req, 'id'), req.body));
 });

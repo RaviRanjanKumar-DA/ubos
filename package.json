@@ -87,6 +87,7 @@
     "verify:events": "node scripts/verify-events.mjs",
     "verify:recordings": "node scripts/verify-recordings.mjs",
     "verify:ownerfeatures": "node scripts/verify-ownerfeatures.mjs",
+    "verify:ownerstaff": "node scripts/verify-ownerstaff.mjs",
     "verify:purchases": "node scripts/verify-purchases.mjs",
     "verify:taxdocs": "node scripts/verify-taxdocs.mjs",
     "verify:lots": "node scripts/verify-lots.mjs",

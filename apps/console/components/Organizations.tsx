@@ -3,12 +3,15 @@
 import { useState } from 'react';
 import { rupees } from '@ubos/ui/api';
 import { Badge, Stat, StatRow } from '@ubos/ui/kit';
+import { useCan } from './Access';
 import { customerHref } from '../lib/nav';
 import { istDate } from '../lib/owner';
 import { ORG_FILTERS, orgMatches, orgStatus, type Metrics, type OrgFilter, type Tenant } from '../lib/tenants';
 
 /** Every company using UBOS: find one, see its plan and state, open it to manage everything else. */
 export function Organizations({ tenants, metrics, failed, onEdit }: { tenants: Tenant[] | null; metrics: Metrics | null; failed: boolean; onEdit: (t: Tenant) => void }) {
+  const canChange = useCan('licences.manage');
+  const money = useCan(['dashboard.view', 'billing.view']);
   const [filter, setFilter] = useState<OrgFilter>('all');
   const [q, setQ] = useState('');
   const shown = tenants?.filter((t) => orgMatches(t, filter, q)) ?? null;
@@ -31,7 +34,7 @@ export function Organizations({ tenants, metrics, failed, onEdit }: { tenants: T
       <div className="card" style={{ padding: 0 }}>
         <div className="table-wrap">
           <table className="table" style={{ minWidth: 820 }}>
-            <thead><tr><th>Organization</th><th>Plan</th><th>Status</th><th>Setup</th><th className="text-right">Users</th><th className="text-right">Lines</th><th className="text-right">MRR</th><th /></tr></thead>
+            <thead><tr><th>Organization</th><th>Plan</th><th>Status</th><th>Setup</th><th className="text-right">Users</th><th className="text-right">Lines</th>{money && <th className="text-right">MRR</th>}<th /></tr></thead>
             <tbody>
               {shown?.map((t) => {
                 const s = orgStatus(t);
@@ -49,9 +52,9 @@ export function Organizations({ tenants, metrics, failed, onEdit }: { tenants: T
                     <td className="small" title="Setup Guide steps done (available steps)">{t.setup ? `${t.setup.done} of ${t.setup.total}` : '—'}</td>
                     <td className="text-right tabular-nums">{t.users}</td>
                     <td className="text-right tabular-nums">{t.workspaces}</td>
-                    <td className="text-right tabular-nums">{t.mrrPaise ? rupees(t.mrrPaise) : '—'}</td>
+                    {money && <td className="text-right tabular-nums">{t.mrrPaise ? rupees(t.mrrPaise) : '—'}</td>}
                     <td className="whitespace-nowrap text-right">
-                      {!t.isInternal && <button className="btn sm ghost" onClick={() => onEdit(t)}>Subscription</button>}
+                      {!t.isInternal && canChange && <button className="btn sm ghost" onClick={() => onEdit(t)}>Subscription</button>}
                       <a className="btn sm outline" href={customerHref(t.id)}>Open</a>
                     </td>
                   </tr>

@@ -5,7 +5,7 @@ import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { storage } from '../common/storage';
 import { currentKeyId, decrypt, encrypt, keyRing } from '../auth/crypto';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 import { controller } from '../http/router';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -92,6 +92,6 @@ export class KeysController {
 
 /** Routes of KeysController (Express). */
 export const KeysRoutes = controller({ prefix: 'platform/v1/keys', guards: [PlatformGuard], create: (get) => new KeysController(get(DbService)) }, (r, c) => {
-  r.get('', {}, () => c.status());
-  r.post('reencrypt', { status: 202 }, () => c.start());
+  r.get('', { console: 'keys.view' }, () => c.status());
+  r.post('reencrypt', { console: 'keys.manage', status: 202 }, () => c.start());
 });

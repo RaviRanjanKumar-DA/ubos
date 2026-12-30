@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, platformApi } from '@ubos/ui/api';
+import { useQueryClient } from '@ubos/ui/query';
 import { consolePath, webPath } from '../lib/paths';
 import { LogoMark } from '@ubos/ui/Logo';
 
 export default function ConsoleLogin() {
   const router = useRouter();
+  const qc = useQueryClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -28,6 +30,7 @@ export default function ConsoleLogin() {
         setBusy(false);
         return;
       }
+      qc.clear(); // nothing of the person who was signed in here before
       router.push(consolePath('/'));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Cannot reach the server');

@@ -12,7 +12,7 @@ import { isDevMode } from '../common/env';
 import { normalizeIp } from '../auth/ip';
 import { rateLimit } from '../modules/integration-runtime';
 import { apiBase } from '../modules/connected/providers';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 import { ADAPTERS, PROVIDER_INFO, PROVIDERS, gatewayAccount, isProvider, type Provider } from './gateways';
 import { priceCart, quoteView, receiveGatewayWebhook } from './checkout';
 
@@ -170,14 +170,14 @@ export class PaymentsAdminController {
 }
 
 export const PaymentsAdminRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new PaymentsAdminController(get(DbService)) }, (r, c) => {
-  r.get('payments/gateways', {}, () => c.gateways());
-  r.put('payments/active', {}, (req) => c.setActive(req.body));
-  r.put('payments/gateways/:provider', {}, (req) => c.saveGateway(providerParam(param(req, 'provider')), req.body));
-  r.post('payments/gateways/:provider/test', { status: 200 }, (req) => c.testGateway(providerParam(param(req, 'provider'))));
-  r.delete('payments/gateways/:provider', {}, (req) => c.removeGateway(providerParam(param(req, 'provider'))));
-  r.get('offers', {}, () => c.offers());
-  r.post('offers', {}, (req) => c.createOffer(req.body));
-  r.put('offers/:id', {}, (req) => c.updateOffer(param(req, 'id'), req.body));
+  r.get('payments/gateways', { console: 'gateway.view' }, () => c.gateways());
+  r.put('payments/active', { console: 'gateway.manage' }, (req) => c.setActive(req.body));
+  r.put('payments/gateways/:provider', { console: 'gateway.manage' }, (req) => c.saveGateway(providerParam(param(req, 'provider')), req.body));
+  r.post('payments/gateways/:provider/test', { console: 'gateway.manage', status: 200 }, (req) => c.testGateway(providerParam(param(req, 'provider'))));
+  r.delete('payments/gateways/:provider', { console: 'gateway.manage' }, (req) => c.removeGateway(providerParam(param(req, 'provider'))));
+  r.get('offers', { console: 'offers.view' }, () => c.offers());
+  r.post('offers', { console: 'offers.manage' }, (req) => c.createOffer(req.body));
+  r.put('offers/:id', { console: 'offers.manage' }, (req) => c.updateOffer(param(req, 'id'), req.body));
 });
 
 const QuoteBody = z.object({

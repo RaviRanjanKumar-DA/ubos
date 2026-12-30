@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException, HttpException, NotFoundException } from '../http/exceptions';
+import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { appendAudit } from '@ubos/database';
-import { BANK_ACCOUNT_RE, GST_STATES, IFSC_RE, PAN_RE, PHONE_RE, SALES_FOLLOW, UPI_RE, istClock, istInstant, isDay, validGstin } from '@ubos/shared';
+import { BANK_ACCOUNT_RE, GST_STATES, IFSC_RE, PAN_RE, PHONE_RE, SALES_FOLLOW, UPI_RE, consoleRoleName, istClock, istInstant, isDay, validGstin } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
@@ -14,16 +14,13 @@ import { Mailer } from '../auth/mailer';
 import { codeAlreadyUsed, totpCheck, totpSecret, totpUri } from '../auth/totp';
 import { PasswordRule } from '../modules/auth.controller';
 import { webBase } from '../modules/connected/providers';
-import { PlatformGuard } from './platform.controller';
-import { BillingLifecycle, platformSettings } from './billing-lifecycle';
+import { PlatformGuard, hasConsole, needConsole } from './console-guard';
+import { checkOwnPassword } from './console-password';
+import { BillingLifecycle, platformSettings, settingsForOwner } from './billing-lifecycle';
 import { billingAdmins } from './billing-orders';
 import { dashboardData, licenceRows, salesLeadRows } from './owner-data';
 import { controller, param } from '../http/router';
 
-/** Wrong current-password attempts per console user (one API instance; a restart clears it). */
-const failedChecks = new Map<string, { start: number; count: number }>();
-const CHECK_WINDOW_MS = 15 * 60_000;
-const CHECK_MAX_FAILS = 5;
 type PReq = Request & { platformSessionId?: string };
 const Code = z.string().regex(/^\d{6}$/, 'Enter the 6-digit code');
 const opt = <T extends z.ZodTypeAny>(s: T) => s.nullable().optional().or(z.literal('')).transform((v) => (v ? v : null));
@@ -46,26 +43,9 @@ export class OwnerProfileController {
     return this.db.platform.platformUser.findUniqueOrThrow({ where: { id: ctx().platformUserId } });
   }
 
-  /**
-   * Checks the current password before a sensitive change. After 5 wrong passwords in 15 minutes the account's checks
-   * stop for the rest of that window, so a stolen session cannot be used to guess the password.
-   */
-  private async checkPassword(hash: string, password: string | undefined) {
-    const key = ctx().platformUserId!;
-    const now = Date.now();
-    const f = failedChecks.get(key);
-    if (f && now - f.start < CHECK_WINDOW_MS && f.count >= CHECK_MAX_FAILS) throw new HttpException({ code: 'RATE_LIMITED', message: 'Too many wrong passwords. Try again in 15 minutes.' }, 429);
-    if (!password) throw new BadRequestException({ code: 'WRONG_PASSWORD', message: 'Enter your current password' });
-    if (!(await bcrypt.compare(password, hash))) {
-      if (!f || now - f.start >= CHECK_WINDOW_MS) failedChecks.set(key, { start: now, count: 1 }); else f.count++;
-      await this.audit('platform.password_check_failed', 'platform_user', key);
-      throw new BadRequestException({ code: 'WRONG_PASSWORD', message: 'Your current password is wrong' });
-    }
-  }
-
   async me() {
-    const u = await this.user();
-    return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
+    const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: ctx().platformUserId }, include: { ownRole: true } });
+    return { id: u.id, name: u.name, email: u.email, role: u.role, roleName: consoleRoleName(u), totpEnabled: u.totpEnabled, twoFactorRequired: u.twoFactorRequired };
   }
 
   /** Name and sign-in email. Changing the email needs the current password, and the old address is told about it. */
@@ -74,7 +54,7 @@ export class OwnerProfileController {
     const u = await this.user();
     const emailChanged = input.email !== u.email;
     if (emailChanged) {
-      await this.checkPassword(u.passwordHash, input.currentPassword);
+      await checkOwnPassword(this.db, u.passwordHash, input.currentPassword);
       if (await this.db.platform.platformUser.findUnique({ where: { email: input.email } })) throw new ConflictException({ code: 'EMAIL_TAKEN', message: 'Another console user already has this email' });
     }
     await this.db.platform.platformUser.update({ where: { id: u.id }, data: { name: input.name, email: input.email } });
@@ -87,10 +67,10 @@ export class OwnerProfileController {
   async password(body: unknown, req: PReq) {
     const input = parse(PasswordBody, body);
     const u = await this.user();
-    await this.checkPassword(u.passwordHash, input.currentPassword);
+    await checkOwnPassword(this.db, u.passwordHash, input.currentPassword);
     if (await bcrypt.compare(input.newPassword, u.passwordHash)) throw new BadRequestException({ code: 'SAME_PASSWORD', message: 'Choose a password different from the current one' });
     await this.db.platform.$transaction(async (tx) => {
-      await tx.platformUser.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(input.newPassword, 12), failedLogins: 0, lockedUntil: null } });
+      await tx.platformUser.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(input.newPassword, 12), failedLogins: 0, lockedUntil: null, tempPasswordUntil: null } });
       await tx.session.updateMany({ where: { platformUserId: u.id, revokedAt: null, id: { not: req.platformSessionId } }, data: { revokedAt: new Date(), revokedReason: 'password_changed' } });
     });
     await this.audit('platform.password_changed', 'platform_user', u.id);
@@ -102,7 +82,7 @@ export class OwnerProfileController {
   async setup(body: unknown) {
     const { currentPassword } = parse(PasswordOnly, body);
     const u = await this.user();
-    await this.checkPassword(u.passwordHash, currentPassword);
+    await checkOwnPassword(this.db, u.passwordHash, currentPassword);
     if (u.totpEnabled) throw new BadRequestException({ code: 'MFA_ALREADY_ON', message: 'Two-factor sign-in is already on' });
     const secret = totpSecret();
     await this.db.platform.platformUser.update({ where: { id: u.id }, data: { totpSecret: encrypt(secret) } });
@@ -128,7 +108,8 @@ export class OwnerProfileController {
   async disable(body: unknown) {
     const { currentPassword, code } = parse(PasswordOnly.extend({ code: Code }), body);
     const u = await this.user();
-    await this.checkPassword(u.passwordHash, currentPassword);
+    if (u.twoFactorRequired) throw new BadRequestException({ code: 'MFA_REQUIRED', message: 'The owner of this console requires two-factor sign-in for you' });
+    await checkOwnPassword(this.db, u.passwordHash, currentPassword);
     if (!u.totpEnabled || !u.totpSecret || !totpCheck(code, decrypt(u.totpSecret)) || codeAlreadyUsed(`p:${u.id}`, code)) {
       throw new BadRequestException({ code: 'INVALID_CODE', message: 'Wrong authenticator code' });
     }
@@ -164,15 +145,15 @@ export class OwnerProfileController {
 
 /** Routes of OwnerProfileController (Express). */
 export const OwnerProfileRoutes = controller({ prefix: 'platform/v1/me', guards: [PlatformGuard], create: (get) => new OwnerProfileController(get(DbService), get(Mailer)) }, (r, c) => {
-  r.get('', {}, () => c.me());
-  r.patch('', {}, (req) => c.update(req.body));
-  r.post('password', { status: 200 }, (req) => c.password(req.body, req));
-  r.post('2fa/setup', { status: 200 }, (req) => c.setup(req.body));
-  r.post('2fa/enable', { status: 200 }, (req) => c.enable(req.body));
-  r.post('2fa/disable', { status: 200 }, (req) => c.disable(req.body));
-  r.get('sessions', {}, (req) => c.sessions(req));
-  r.post('sessions/:id/revoke', { status: 200 }, (req) => c.revoke(param(req, 'id'), req));
-  r.post('sessions/revoke-others', { status: 200 }, (req) => c.revokeOthers(req));
+  r.get('', { console: 'self' }, () => c.me());
+  r.patch('', { console: 'self' }, (req) => c.update(req.body));
+  r.post('password', { console: 'self', status: 200 }, (req) => c.password(req.body, req));
+  r.post('2fa/setup', { console: 'self', status: 200 }, (req) => c.setup(req.body));
+  r.post('2fa/enable', { console: 'self', status: 200 }, (req) => c.enable(req.body));
+  r.post('2fa/disable', { console: 'self', status: 200 }, (req) => c.disable(req.body));
+  r.get('sessions', { console: 'self' }, (req) => c.sessions(req));
+  r.post('sessions/:id/revoke', { console: 'self', status: 200 }, (req) => c.revoke(param(req, 'id'), req));
+  r.post('sessions/revoke-others', { console: 'self', status: 200 }, (req) => c.revokeOthers(req));
 });
 
 const TenantProfile = z.object({
@@ -279,15 +260,15 @@ export class OwnerPanelController {
       p.user.findMany({ where: { tenantId: id, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: 'org.billing.manage' } } } } } } }, select: { name: true, email: true }, take: 10 }),
       t.isInternal ? null : licenceRows(p).then((r) => r.find((x) => x.tenantId === id) ?? null),
     ]);
-    const sub = t.subscriptions[0];
+    const sub = t.subscriptions[0], money = hasConsole('billing.view');
     return {
       id: t.id, name: t.name, slug: t.slug, status: t.status, industry: t.industry, isInternal: t.isInternal, createdAt: t.createdAt, signedUpVia: t.signedUpVia,
       gstin: t.gstin, billingName: t.billingName, billingAddress: t.billingAddress, billingStateCode: t.billingStateCode,
       contactName: t.account?.contactName ?? null, contactEmail: t.account?.contactEmail ?? null, contactPhone: t.account?.contactPhone ?? null, notes: t.account?.notes ?? null,
       users: t._count.users, workspaces: t._count.workspaces,
       subscription: sub ? { plan: sub.plan.name, planCode: sub.plan.code, licences: sub.licences, status: sub.status, period: sub.period, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd } : null,
-      licence, orders, invoices, admins,
-      revenuePaise: invoices.filter((i) => i.status !== 'void').reduce((n, i) => n + i.taxablePaise, 0),
+      licence: hasConsole('licences.view') ? licence : null, orders: money ? orders : [], invoices: money ? invoices : [], admins, billingHidden: !money,
+      revenuePaise: !money ? 0 : invoices.filter((i) => i.status !== 'void').reduce((n, i) => n + i.taxablePaise, 0),
     };
   }
 
@@ -336,6 +317,7 @@ export class OwnerPanelController {
 
   /** Emails today's licence-expiry list to me now (to check it looks right). */
   async digestNow() {
+    needConsole('licences.view');
     rateLimit(`pdigest:${ctx().platformUserId}`, 3);
     const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: ctx().platformUserId } });
     const r = await this.lifecycle.ownerDigest({ force: true, to: [u.email] });
@@ -343,21 +325,20 @@ export class OwnerPanelController {
   }
 
   private async settingsView() {
-    const { razorpaySecretEnc, razorpayWebhookSecretEnc, ...rest } = await platformSettings(this.db.platform);
-    return { ...rest, hasRazorpaySecret: !!razorpaySecretEnc, hasWebhookSecret: !!razorpayWebhookSecretEnc };
+    return settingsForOwner(await platformSettings(this.db.platform));
   }
 }
 
 /** Routes of OwnerPanelController (Express). */
 export const OwnerPanelRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new OwnerPanelController(get(DbService), get(Mailer), get(BillingLifecycle)) }, (r, c) => {
-  r.get('dashboard', {}, () => c.dashboard());
-  r.get('licences', {}, () => c.licences());
-  r.get('sales-leads', {}, () => c.salesLeads());
-  r.patch('sales-leads/:id', {}, (req) => c.saveSalesLead(param(req, 'id'), req.body));
-  r.post('tenants/:id/remind', { status: 200 }, (req) => c.remind(param(req, 'id')));
-  r.get('tenants/:id', {}, (req) => c.tenant(param(req, 'id')));
-  r.patch('tenants/:id/profile', {}, (req) => c.saveTenant(param(req, 'id'), req.body));
-  r.put('settings/company', {}, (req) => c.saveCompany(req.body));
-  r.put('settings/reminders', {}, (req) => c.saveReminders(req.body));
-  r.post('reminders/digest', { status: 200 }, () => c.digestNow());
+  r.get('dashboard', { console: 'dashboard.view' }, () => c.dashboard());
+  r.get('licences', { console: 'licences.view' }, () => c.licences());
+  r.get('sales-leads', { console: 'leads.view' }, () => c.salesLeads());
+  r.patch('sales-leads/:id', { console: 'leads.manage' }, (req) => c.saveSalesLead(param(req, 'id'), req.body));
+  r.post('tenants/:id/remind', { console: 'licences.manage', status: 200 }, (req) => c.remind(param(req, 'id')));
+  r.get('tenants/:id', { console: 'customers.view' }, (req) => c.tenant(param(req, 'id')));
+  r.patch('tenants/:id/profile', { console: 'customers.manage' }, (req) => c.saveTenant(param(req, 'id'), req.body));
+  r.put('settings/company', { console: 'settings.manage' }, (req) => c.saveCompany(req.body));
+  r.put('settings/reminders', { console: 'settings.manage' }, (req) => c.saveReminders(req.body));
+  r.post('reminders/digest', { console: 'settings.manage', status: 200 }, () => c.digestNow());
 });
