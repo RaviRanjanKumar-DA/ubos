@@ -5854,12 +5854,15 @@ model Course {
   inOrder     Boolean         @default(false) // the next lesson opens when the one before is finished
   emailNew    Boolean         @default(false) // email a student the morning new lessons open
   isPublished Boolean         @default(false)
+  forStaff    Boolean         @default(false) // made for staff only (8.30): its product stays archived, so it is never sold
   createdById String
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @default(now()) @updatedAt
   chapters    CourseChapter[]
   lessons     CourseLesson[]
   students    CourseStudent[]
+  trainees    TrainingPerson[]
+  trainRules  TrainingRule[]
 
   @@index([tenantId, workspaceId])
 }
@@ -5930,6 +5933,40 @@ model CourseStudent {
 
   @@unique([courseId, customerId])
   @@index([tenantId, customerId])
+}
+
+// ── Staff training (8.30) ──
+/// One member of staff with one course. What they studied stands in LessonProgress, VideoView and AssessmentAttempt under "trainee:<userId>".
+model TrainingPerson {
+  id           String    @id @default(uuid())
+  tenantId     String
+  courseId     String
+  course       Course    @relation(fields: [courseId], references: [id])
+  userId       String
+  startsAt     DateTime  @default(now()) // day 0 for lessons that open day by day
+  dueOn        DateTime? @db.Date
+  assignedById String
+  told         Int       @default(0) // reminders sent: 1 before the last day, 2 after it
+  finishedAt   DateTime?
+  removedAt    DateTime? // taken away by a person; a rule does not bring it back
+
+  @@unique([courseId, userId])
+  @@index([tenantId, userId])
+}
+
+/// Whoever is, or later comes, into this group gets the course.
+model TrainingRule {
+  id          String   @id @default(uuid())
+  tenantId    String
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id])
+  kind        String // everyone | team | role
+  refId       String?
+  days        Int? // to finish it, from the day they get it
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, courseId])
 }
 
 // ── Tests, quizzes and assignments (8.12) ──

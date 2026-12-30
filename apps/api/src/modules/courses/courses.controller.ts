@@ -26,6 +26,7 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a
 
 /** Sends a lesson's file so that it opens in the browser and is never run or cached by others. */
 export async function sendLessonFile(res: Response, l: { fileKey: string | null; fileName: string | null; fileType: string | null }) {
+  if (!l.fileKey) throw new NotFoundException({ code: 'NO_FILE', message: 'File not found' });
   res.setHeader('Content-Type', l.fileType!);
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(l.fileName!)}"`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -55,9 +56,9 @@ export class CoursesController {
   list() {
     const ws = this.ws();
     return this.db.tenant(async (tx) => {
-      const packages = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, OR: [{ accessKind: 'course' }, { course: { isNot: null } }] }, orderBy: { name: 'asc' }, select: { id: true, name: true, course: { include: COURSE_INCLUDE }, videos: { where: { isArchived: false }, select: { id: true } } } });
+      const packages = await tx.package.findMany({ where: { workspaceId: ws, OR: [{ isArchived: false, accessKind: 'course' }, { isArchived: false, course: { isNot: null } }, { course: { forStaff: true } }] }, orderBy: { name: 'asc' }, select: { id: true, name: true, course: { include: COURSE_INCLUDE }, videos: { where: { isArchived: false }, select: { id: true } } } });
       const students = await tx.customerAccess.findMany({ where: { packageId: { in: packages.map((p) => p.id) }, status: 'active', customer: { erasedAt: null } }, distinct: ['packageId', 'customerId'], select: { packageId: true } });
-      return packages.map((p) => ({ packageId: p.id, name: p.name, videos: p.videos.length, students: students.filter((s) => s.packageId === p.id).length, course: p.course && { id: p.course.id, isPublished: p.course.isPublished, chapters: p.course.chapters.length, lessons: lessonsOf(p.course).length } }));
+      return packages.map((p) => ({ packageId: p.id, name: p.name, videos: p.videos.length, students: students.filter((s) => s.packageId === p.id).length, course: p.course && { id: p.course.id, forStaff: p.course.forStaff, isPublished: p.course.isPublished, chapters: p.course.chapters.length, lessons: lessonsOf(p.course).length } }));
     });
   }
 
@@ -242,7 +243,7 @@ export class CoursesController {
     const used = c.lessons.map((l) => l.videoId).filter(Boolean) as string[];
     const spare = await tx.classVideo.findMany({ where: { packageId: c.packageId, isArchived: false, id: { notIn: used } }, orderBy: { position: 'asc' }, select: { id: true, title: true } });
     return {
-      id: c.id, packageId: c.packageId, name: c.package.name, about: c.about, pace: c.pace, paceCount: c.paceCount, paceEvery: c.paceEvery, inOrder: c.inOrder, emailNew: c.emailNew, isPublished: c.isPublished,
+      id: c.id, packageId: c.packageId, name: c.package.name, about: c.about, pace: c.pace, paceCount: c.paceCount, paceEvery: c.paceEvery, inOrder: c.inOrder, emailNew: c.emailNew, isPublished: c.isPublished, forStaff: c.forStaff,
       days: courseDays(c, lessonsOf(c)), spareVideos: spare,
       chapters: c.chapters.map((ch) => ({ id: ch.id, title: ch.title, lessons: c.lessons.filter((l) => l.chapterId === ch.id).map((l) => ({
         id: l.id, title: l.title, kind: l.kind, body: l.body, openDay: l.openDay, gap: lessonGap(c, l), fileName: l.fileName, fileBytes: l.fileBytes,

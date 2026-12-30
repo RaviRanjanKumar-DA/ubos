@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { errorText } from '@/lib/download';
 import { t } from '@/lib/i18n';
 import { apiKey, useApi, useQueryClient } from '@/lib/query';
+import { useShell } from '@/components/AppShell';
 import { askConfirm } from '@/components/Dialogs';
 import { Lessons } from '@/components/courses/Lessons';
 import { CourseSettings } from '@/components/courses/CourseSettings';
@@ -18,6 +19,7 @@ type Tab = 'lessons' | 'settings' | 'students';
 export default function CoursePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const path = `/api/v1/courses/${id}`;
+  const { me, can } = useShell();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('lessons');
   const [msg, setMsg] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null);
@@ -33,7 +35,7 @@ export default function CoursePage({ params }: { params: Promise<{ id: string }>
     return ok;
   };
   const publish = async () => {
-    const text = c.isPublished
+    const text = c.forStaff ? (c.isPublished ? t('Take this course back to draft? Your people stop seeing it. Their progress is kept.') : t('Publish this course? Whoever you give it to sees it under Training.')) : c.isPublished
       ? t('Take this course back to draft? Students stop seeing its lessons, and see only the plain class videos again. Their progress is kept.')
       : t('Publish this course? Students with access see it in the customer portal. Their plain class videos of this course are replaced by the lessons.');
     if (await askConfirm(text, c.isPublished ? t('Back to draft') : t('Publish'))) await run(() => api(path, { method: 'PATCH', body: { isPublished: !c.isPublished } }), c.isPublished ? t('The course is a draft again.') : t('The course is published.'));
@@ -41,8 +43,8 @@ export default function CoursePage({ params }: { params: Promise<{ id: string }>
   return (
     <>
       <PageHeader title={c.name} note={<Link href="/app/courses">{t('All courses')}</Link>}
-        actions={<>{c.isPublished ? <Badge tone="ok">{t('Published')}</Badge> : <Badge tone="warn">{t('Draft')}</Badge>}<Button variant={c.isPublished ? 'outline' : 'primary'} onClick={publish}>{c.isPublished ? t('Back to draft') : t('Publish')}</Button></>} />
-      <Tabs<Tab> value={tab} onChange={setTab} items={[['lessons', t('Lessons')], ['settings', t('When lessons open')], ['students', t('Students')]]} />
+        actions={<>{c.forStaff && <Badge tone="brand">{t('For staff')}</Badge>}{me.features.includes('svc.training') && can('training.manage') && <Link className="btn outline" href={`/app/training/${c.id}`}>{t('Give to staff')}</Link>}{c.isPublished ? <Badge tone="ok">{t('Published')}</Badge> : <Badge tone="warn">{t('Draft')}</Badge>}<Button variant={c.isPublished ? 'outline' : 'primary'} onClick={publish}>{c.isPublished ? t('Back to draft') : t('Publish')}</Button></>} />
+      <Tabs<Tab> value={tab} onChange={setTab} items={[['lessons', t('Lessons')], ['settings', t('When lessons open')], ...(c.forStaff ? [] : [['students', t('Students')] as [Tab, string]])]} />
       <Message kind={msg?.kind}>{msg?.text}</Message>
       {tab === 'lessons' && <Lessons course={c} path={path} run={run} />}
       {tab === 'settings' && <CourseSettings key={c.id} course={c} path={path} run={run} />}

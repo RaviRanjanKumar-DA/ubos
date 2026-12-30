@@ -3,6 +3,7 @@ import { hiSocial } from './hi-social';
 import { hiReviews } from './hi-reviews';
 import { hiRecruitment } from './hi-recruitment';
 import { hiFiles } from './hi-files';
+import { hiTraining } from './hi-training';
 import { hiCourier } from './hi-courier';
 import { hiLots } from './hi-lots';
 import { hiTaxDocs } from './hi-taxdocs';
@@ -319,4 +320,5 @@ export const hi: Record<string, string> = {
   ...hiReviews,
   ...hiRecruitment,
   ...hiFiles,
+  ...hiTraining,
 };

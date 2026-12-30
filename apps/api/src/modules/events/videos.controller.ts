@@ -10,9 +10,10 @@ import { needVideoSpace, videoSpace } from '../../common/video-space';
 import { storage } from '../../common/storage';
 import { asTenantWith } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
-import { videoIsOpen } from '../courses/course-core';
+import { learnerAccess, videoIsOpen } from '../courses/course-core';
 import { alwaysSays, checkPermit, markVideoDevice, sendVideo, streamPermit, videoDevice, type Permit } from './video-files';
 import { needSeat, protectionOf } from './video-protection';
+import { staffNames } from '../training/training-core';
 import { controller, header, param, query } from '../../http/router';
 
 const MANAGE = 'events.manage';
@@ -42,10 +43,7 @@ export function playable(v: VideoRow, org: string, permit: Permit) {
 /** A customer's video, only while their access to its course is active (and the video is live and, in a built course, its lesson is open). */
 export async function customerVideo(tx: Tx, customerId: string, id: string) {
   const v = await tx.classVideo.findUnique({ where: { id } });
-  const now = new Date();
-  const ok = v && !v.isArchived && (v.source !== 'upload' || v.uploadStatus === 'ready') && (await tx.customerAccess.findFirst({
-    where: { customerId, packageId: v.packageId, status: 'active', startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true },
-  }));
+  const ok = v && !v.isArchived && (v.source !== 'upload' || v.uploadStatus === 'ready') && (await learnerAccess(tx, customerId, new Date(), v.packageId)).length > 0;
   if (!ok || !(await videoIsOpen(tx, customerId, v!))) throw new NotFoundException({ code: 'VIDEO_NOT_FOUND', message: 'This video is not available to you' });
   return v!;
 }
@@ -110,7 +108,7 @@ export class VideosController {
     const ws = this.ws(), space = await videoSpace(this.db.platform, tenantId());
     return this.db.tenant(async (tx) => ({
       space,
-      courses: (await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: 'none' } }, orderBy: { name: 'asc' }, select: { id: true, name: true, accessKind: true } })).map((p) => ({ value: p.id, label: p.name, kind: p.accessKind })),
+      courses: (await tx.package.findMany({ where: { workspaceId: ws, accessKind: { not: 'none' }, OR: [{ isArchived: false }, { course: { forStaff: true } }] }, orderBy: { name: 'asc' }, select: { id: true, name: true, accessKind: true } })).map((p) => ({ value: p.id, label: p.name, kind: p.accessKind })),
       sources: Object.entries(VIDEO_SOURCES).map(([value, label]) => ({ value, label })), maxBytes: MAX_VIDEO_BYTES,
       events: (await tx.event.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { startsAt: 'desc' }, take: 50, select: { id: true, title: true } })).map((e) => ({ value: e.id, label: e.title })),
     }));
@@ -226,8 +224,8 @@ export class VideosController {
       await this.find(tx, id);
       const rows = await tx.videoView.findMany({ where: { videoId: id }, orderBy: { lastAt: 'desc' }, take: 1000 });
       const cs = await tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId) } }, select: { id: true, code: true, name: true, mobile: true } });
-      const by = new Map(cs.map((c) => [c.id, c]));
-      return rows.map((r) => ({ customer: by.get(r.customerId) ?? null, opens: r.opens, percent: r.percent, secondsWatched: r.secondsWatched, completedAt: r.completedAt, firstAt: r.firstAt, lastAt: r.lastAt }));
+      const by = new Map(cs.map((c) => [c.id, c])), staff = await staffNames(tx, rows.map((r) => r.customerId));
+      return rows.map((r) => ({ customer: by.get(r.customerId) ?? null, staff: staff.get(r.customerId) ?? null, opens: r.opens, percent: r.percent, secondsWatched: r.secondsWatched, completedAt: r.completedAt, firstAt: r.firstAt, lastAt: r.lastAt }));
     });
   }
 }

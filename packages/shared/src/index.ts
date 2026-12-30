@@ -95,3 +95,4 @@ export * from './social-posts';
 export * from './google-reviews';
 export * from './recruitment';
 export * from './files';
+export * from './training';

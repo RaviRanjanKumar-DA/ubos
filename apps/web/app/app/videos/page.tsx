@@ -18,7 +18,7 @@ import { uploadVideo } from '@/lib/video-upload';
 interface Opt { value: string; label: string }
 interface Options { courses: (Opt & { kind: string })[]; sources: Opt[]; maxBytes: number; events: Opt[]; space: { usedBytes: number; limitGb: number | null } }
 interface Video { id: string; packageId: string; title: string; description: string | null; source: string; url: string | null; uploadStatus: string; fileBytes: number; fileTotal: number; durationSec: number | null; position: number; viewers: number; completed: number; avgPercent: number }
-interface Viewer { customer: { id: string; code: string; name: string; mobile: string | null } | null; opens: number; percent: number; secondsWatched: number; completedAt: string | null; lastAt: string }
+interface Viewer { customer: { id: string; code: string; name: string; mobile: string | null } | null; staff: string | null; opens: number; percent: number; secondsWatched: number; completedAt: string | null; lastAt: string }
 const mins = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 
 /** Class videos of each course: customers with active access watch them in the customer portal. */
@@ -170,7 +170,7 @@ function Viewers({ video, onClose }: { video: Video; onClose: () => void }) {
               <thead><tr><th>Customer</th><th className="num">Reached</th><th className="num">Minutes</th><th className="num">Opened</th><th>Last</th></tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={r.customer?.id ?? i}>
-                  <td data-label="Customer">{r.customer ? <Link href={`/app/customers/${r.customer.id}`}>{r.customer.name}</Link> : '—'}<div className="small muted">{r.customer?.code}</div></td>
+                  <td data-label="Customer">{r.customer ? <Link href={`/app/customers/${r.customer.id}`}>{r.customer.name}</Link> : r.staff ?? '—'}<div className="small muted">{r.customer?.code ?? (r.staff && 'Staff')}</div></td>
                   <td data-label="Reached" className="num">{r.completedAt ? <span className="badge ok">Finished</span> : `${r.percent}%`}</td>
                   <td data-label="Minutes" className="num">{Math.round(r.secondsWatched / 60)}</td>
                   <td data-label="Opened" className="num">{r.opens}×</td>

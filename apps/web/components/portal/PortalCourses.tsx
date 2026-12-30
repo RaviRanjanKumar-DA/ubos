@@ -1,16 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { textPieces } from '@ubos/shared';
+import { textPieces, type TrainingState } from '@ubos/shared';
+import { t } from '@/lib/i18n';
 import { portalApi } from '@/lib/portal';
 import { Player, type Play, openVideo } from './PortalVideos';
 
 interface LessonRow { id: string; title: string; kind: string; durationSec: number | null; seen: boolean; open: boolean; done: boolean; opensAt?: string | null; needs?: string | null }
-export interface StudentCourse { id: string; name: string; about: string; accessUntil: string | null; done: number; of: number; percent: number; finished: boolean; chapters: { id: string; title: string; lessons: LessonRow[] }[] }
+export interface StudentCourse { id: string; name: string; about: string; accessUntil: string | null; done: number; of: number; percent: number; finished: boolean; /** Only for staff in training. */ dueOn?: string | null; state?: TrainingState; chapters: { id: string; title: string; lessons: LessonRow[] }[] }
 interface Lesson { id: string; title: string; kind: string; body: string; videoId: string | null; fileName: string | null; fileType: string | null; done: boolean }
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const fail = (e: unknown) => (e instanceof Error ? e.message : 'Failed');
-const about = (l: LessonRow) => [{ video: 'Video', text: 'Reading', file: 'File' }[l.kind], l.durationSec ? `${Math.max(1, Math.round(l.durationSec / 60))} min` : '', l.done ? 'Finished' : l.open ? (l.seen ? 'Started' : 'Ready') : l.opensAt ? `Opens on ${day(l.opensAt)}` : 'Opens after the lesson before it'].filter(Boolean).join(' · ');
+const about = (l: LessonRow) => [l.kind === 'video' ? t('Video') : l.kind === 'text' ? t('Reading') : t('File'), l.durationSec ? t('{n} min', { n: Math.max(1, Math.round(l.durationSec / 60)) }) : '', l.done ? t('Finished') : l.open ? (l.seen ? t('Started') : t('Ready')) : l.opensAt ? t('Opens on {d}', { d: day(l.opensAt) }) : t('Opens after the lesson before it')].filter(Boolean).join(' · ');
 
 /** Customer portal: the student's courses, chapter by chapter. The server decides what is open; this only shows it. */
 export function PortalCourses({ org, courses, reload }: { org: string; courses: StudentCourse[]; reload: () => Promise<void> }) {
@@ -39,9 +41,11 @@ export function PortalCourses({ org, courses, reload }: { org: string; courses: 
             <h3 className="portal-h2">{c.name}</h3>
             {c.about && <p className="m-0 mb-2 text-sm whitespace-pre-wrap">{c.about}</p>}
             <div className="mb-3 flex flex-wrap items-center gap-3">
-              <span className="ev-bar-mini min-w-32 flex-1" role="progressbar" aria-label={`Progress in ${c.name}`} aria-valuenow={c.percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${c.percent}%` }} /></span>
-              <span className="small muted">{c.finished ? 'Course finished' : `${c.done} of ${c.of} lessons finished`}{c.accessUntil ? ` · until ${day(c.accessUntil)}` : ''}</span>
-              {next && <button className="btn sm" disabled={!!busy} onClick={() => show(c.id, next.id)}>{c.done || next.seen ? 'Continue' : 'Start'}</button>}
+              <span className="ev-bar-mini min-w-32 flex-1" role="progressbar" aria-label={t('Progress in {name}', { name: c.name })} aria-valuenow={c.percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${c.percent}%` }} /></span>
+              <span className="small muted">{c.finished ? t('Course finished') : c.state ? t('{done} of {of} lessons and tests finished', { done: c.done, of: c.of }) : t('{done} of {of} lessons finished', { done: c.done, of: c.of })}{c.accessUntil ? ` · ${t('until {d}', { d: day(c.accessUntil) })}` : ''}</span>
+              {c.dueOn && !c.finished && <span className={`badge ${c.state === 'late' ? 'bad' : 'grey'}`}>{c.state === 'late' ? t('Late, last day was {d}', { d: day(c.dueOn) }) : t('Last day: {d}', { d: day(c.dueOn) })}</span>}
+              {next && <button className="btn sm" disabled={!!busy} onClick={() => show(c.id, next.id)}>{c.done || next.seen ? t('Continue') : t('Start')}</button>}
+              {!next && c.state && !c.finished && c.done >= c.chapters.flatMap((x) => x.lessons).length && <Link className="btn sm" href="/app/training?tab=tests">{t('Go to the test')}</Link>}
             </div>
             {c.chapters.map((ch) => (
               <div key={ch.id} className="mb-4">
@@ -50,7 +54,7 @@ export function PortalCourses({ org, courses, reload }: { org: string; courses: 
                   {ch.lessons.map((l) => (
                     <li key={l.id}>
                       <div className="portal-li-main"><b className={l.open ? '' : 'text-muted-foreground'}>{l.title}</b><span className="small muted">{about(l)}</span></div>
-                      <div className="portal-li-act">{l.open && <button className="btn sm outline" disabled={!!busy} aria-label={`Open ${l.title}`} onClick={() => show(c.id, l.id)}>{busy === l.id ? 'Opening…' : 'Open'}</button>}</div>
+                      <div className="portal-li-act">{l.open && <button className="btn sm outline" disabled={!!busy} aria-label={t('Open {name}', { name: l.title })} onClick={() => show(c.id, l.id)}>{busy === l.id ? t('Opening…') : t('Open')}</button>}</div>
                     </li>
                   ))}
                 </ul>
@@ -88,15 +92,15 @@ function Reading({ org, course, lesson, next, onClose, onDone, onNext }: { org: 
       <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label={lesson.title} onClick={(e) => e.stopPropagation()}>
         <h2>{lesson.title}</h2>
         {err && <div className="error">{err}</div>}
-        {lesson.kind === 'file' && (!url ? !err && <p className="muted">Loading…</p> : lesson.fileType === 'application/pdf'
-          ? <p><a className="btn" href={url} target="_blank" rel="noopener">Open the PDF</a> <span className="small muted">{lesson.fileName}</span></p>
+        {lesson.kind === 'file' && (!url ? !err && <p className="muted">{t('Loading…')}</p> : lesson.fileType === 'application/pdf'
+          ? <p><a className="btn" href={url} target="_blank" rel="noopener">{t('Open the PDF')}</a> <span className="small muted">{lesson.fileName}</span></p>
           // eslint-disable-next-line @next/next/no-img-element
           : <img src={url} alt={lesson.fileName ?? lesson.title} className="mb-3 h-auto max-w-full rounded" />)}
         {lesson.body && <LessonText text={lesson.body} />}
         <div className="row end mt-4">
-          {done ? <span className="badge ok">Finished</span> : <button className="btn" onClick={finish}>I have finished this</button>}
-          {done && next?.open && <button className="btn" onClick={() => onNext(next.id)}>Next lesson</button>}
-          <button className="btn ghost" onClick={onClose}>Close</button>
+          {done ? <span className="badge ok">{t('Finished')}</span> : <button className="btn" onClick={finish}>{t('I have finished this')}</button>}
+          {done && next?.open && <button className="btn" onClick={() => onNext(next.id)}>{t('Next lesson')}</button>}
+          <button className="btn ghost" onClick={onClose}>{t('Close')}</button>
         </div>
       </div>
     </div>

@@ -1,8 +1,17 @@
-import { lessonDay, lessonStates, type LessonState } from '@ubos/shared';
+import { lessonDay, lessonStates, traineeOf, type LessonState } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 
 /** Access that works now. */
 export const liveAccess = (now: Date): Prisma.CustomerAccessWhereInput => ({ status: 'active', startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] });
+
+/** The products this learner may study now: what a customer has access to, or the courses given to a member of staff (8.30). */
+export async function learnerAccess(tx: Tx, learner: string, now: Date, packageId?: string): Promise<{ packageId: string; startsAt: Date; expiresAt: Date | null }[]> {
+  const userId = traineeOf(learner);
+  if (!userId) return tx.customerAccess.findMany({ where: { AND: [{ customerId: learner }, liveAccess(now)], ...(packageId ? { packageId } : {}) }, select: { packageId: true, startsAt: true, expiresAt: true } });
+  if (!(await tx.user.count({ where: { id: userId, isActive: true } }))) return [];
+  const rows = await tx.trainingPerson.findMany({ where: { userId, removedAt: null, ...(packageId ? { course: { packageId } } : {}) }, select: { startsAt: true, course: { select: { packageId: true } } } });
+  return rows.map((r) => ({ packageId: r.course.packageId, startsAt: r.startsAt, expiresAt: null }));
+}
 
 export const COURSE_INCLUDE = {
   package: { select: { name: true } },
@@ -57,12 +66,12 @@ export interface StudentCourse { course: FullCourse; lessons: FullLesson[]; stat
 /** The published courses this customer can study now, with every lesson open or shut. This one place decides it, also for the video stream. */
 export async function studentCourses(tx: Tx, customerId: string, only: { packageId?: string; id?: string } = {}): Promise<StudentCourse[]> {
   const now = new Date();
-  const access = await tx.customerAccess.findMany({ where: { AND: [{ customerId }, liveAccess(now)], ...(only.packageId ? { packageId: only.packageId } : {}) }, select: { packageId: true, expiresAt: true } });
+  const access = await learnerAccess(tx, customerId, now, only.packageId), staff = traineeOf(customerId) !== null;
   if (!access.length) return [];
   const courses = await tx.course.findMany({ where: { isPublished: true, packageId: { in: access.map((a) => a.packageId) }, ...(only.id ? { id: only.id } : {}) }, include: COURSE_INCLUDE, orderBy: { createdAt: 'asc' } });
   return Promise.all(courses.map(async (course) => {
     const lessons = lessonsOf(course);
-    const [steps, starts] = await Promise.all([stepsOf(tx, lessons, [customerId]), startsOf(tx, course.packageId, [customerId])]);
+    const [steps, starts] = await Promise.all([stepsOf(tx, lessons, [customerId]), staff ? new Map(access.filter((a) => a.packageId === course.packageId).map((a) => [customerId, a.startsAt])) : startsOf(tx, course.packageId, [customerId])]);
     const mine = steps(customerId), ends = access.filter((a) => a.packageId === course.packageId).map((a) => a.expiresAt);
     return {
       course, lessons, steps: mine, states: lessonStates(course, lessons, mine.done, mine.seen, starts.get(customerId) ?? now, now),
@@ -73,7 +82,7 @@ export async function studentCourses(tx: Tx, customerId: string, only: { package
 
 /** Once a course is published, its videos play only through a lesson that is open for this customer. */
 export async function videoIsOpen(tx: Tx, customerId: string, v: { id: string; packageId: string }): Promise<boolean> {
-  if (!(await tx.course.findFirst({ where: { packageId: v.packageId, isPublished: true }, select: { id: true } }))) return true;
+  if (!(await tx.course.findFirst({ where: { packageId: v.packageId, isPublished: true }, select: { id: true } }))) return traineeOf(customerId) === null;
   const [c] = await studentCourses(tx, customerId, { packageId: v.packageId });
   return !!c?.lessons.some((l) => l.videoId === v.id && c.states.get(l.id)!.open);
 }

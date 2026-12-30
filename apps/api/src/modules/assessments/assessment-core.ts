@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { ASSESSMENT_LIMITS, byPerson, checkAll, dueOf, forStudent, portalDocType, safeDocName, totalOf, type Answer, type Mark, type Question } from '@ubos/shared';
+import { ASSESSMENT_LIMITS, byPerson, checkAll, dueOf, forStudent, portalDocType, safeDocName, totalOf, traineeOf, type Answer, type Mark, type Question } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { randomToken } from '../../auth/crypto';
 import { tenantId } from '../../common/context';
@@ -22,10 +22,10 @@ export const json = (v: unknown) => v as Prisma.InputJsonValue;
 export const questionOf = (q: { id: string; type: string; text: string; marks: number; data: Prisma.JsonValue }): Question => ({ ...(q.data as object), id: q.id, type: q.type as Question['type'], text: q.text, marks: q.marks });
 export const QUESTIONS = { where: { isArchived: false }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] } satisfies Prisma.Assessment$questionsArgs;
 
-/** Tests this customer may see now: published, in a product they have working access to. */
+/** Tests this learner may see now: published, in a product they have working access to, or in a course given to them as staff (8.30). */
 const mine = (customerId: string, now: Date): Prisma.AssessmentWhereInput => ({
   isPublished: true, isArchived: false,
-  package: { accessGrants: { some: { customerId, status: 'active', startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } } },
+  package: traineeOf(customerId) !== null ? { course: { isPublished: true, trainees: { some: { userId: traineeOf(customerId)!, removedAt: null } } } } : { accessGrants: { some: { customerId, status: 'active', startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } } },
 });
 
 /** Hands in one open paper: everything that can be checked is checked here. Locked, so a last answer cannot slip in between. */
@@ -37,7 +37,7 @@ async function finish(tx: Tx, id: string, at: Date) {
   const r = totalOf(qs, marks, a.assessment.passPct);
   const done = await tx.assessmentAttempt.update({ where: { id }, include: FULL, data: { marks: json(marks), status: r.waiting ? 'submitted' : 'checked', submittedAt: at, checkedAt: r.waiting ? null : at, score: r.score, maxScore: r.max, percent: r.percent, passed: r.passed } });
   if (r.waiting) {
-    const c = await tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true } });
+    const staff = traineeOf(a.customerId), c = staff ? await tx.user.findUnique({ where: { id: staff }, select: { name: true } }) : await tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true } });
     await notify(tx, [a.assessment.createdById], { type: 'reminder', title: `Answers to check: ${a.assessment.title}`, body: c?.name ?? null, link: `/app/tests/${a.assessmentId}?attempt=${a.id}` });
   }
   return done;

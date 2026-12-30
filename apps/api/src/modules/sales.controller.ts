@@ -71,7 +71,7 @@ export class SalesController {
     const q = parse(ByWs, query);
     const ws = this.ws(q.workspaceId);
     return this.db.tenant(async (tx) => {
-      const rows = await tx.package.findMany({ where: { workspaceId: ws, isArchived: q.archived === 'true' }, orderBy: [{ category: 'asc' }, { name: 'asc' }], include: { _count: { select: { sales: true } } } });
+      const rows = await tx.package.findMany({ where: { workspaceId: ws, isArchived: q.archived === 'true', NOT: { course: { forStaff: true } } }, orderBy: [{ category: 'asc' }, { name: 'asc' }], include: { _count: { select: { sales: true } } } });
       return rows.map(({ _count, gstRate, ...p }) => ({ ...p, gstRate: Number(gstRate), soldCount: _count.sales }));
     });
   }

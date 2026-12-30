@@ -1,4 +1,4 @@
-import { VIDEO_PROTECTION, watermarkText, type VideoProtection } from '@ubos/shared';
+import { traineeOf, VIDEO_PROTECTION, watermarkText, type VideoProtection } from '@ubos/shared';
 import type { Tx } from '@ubos/database';
 import { ForbiddenException } from '../../http/exceptions';
 
@@ -10,6 +10,8 @@ export async function protectionOf(tx: Tx, workspaceId: string): Promise<VideoPr
 /** The text over a customer's video, or null when the business line does not want one. */
 export async function customerMark(tx: Tx, customerId: string, p: VideoProtection) {
   if (!p.watermark) return null;
+  const userId = traineeOf(customerId);
+  if (userId) return watermarkText({ ...(await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, mobile: true, email: true } })), code: 'Staff' });
   return watermarkText(await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { name: true, code: true, mobile: true, email: true } }));
 }
 

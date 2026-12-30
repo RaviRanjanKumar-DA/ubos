@@ -11,7 +11,7 @@ import { useShell } from '@/components/AppShell';
 import { PickWorkspace } from '@/components/PickWorkspace';
 import { Badge, Button, Card, DataTable, Message, PageHeader } from '@/components/ui';
 
-interface Row { packageId: string; name: string; videos: number; students: number; course: { id: string; isPublished: boolean; chapters: number; lessons: number } | null }
+interface Row { packageId: string; name: string; videos: number; students: number; course: { id: string; isPublished: boolean; forStaff: boolean; chapters: number; lessons: number } | null }
 
 /** Course products of this business line, and which of them are built (8.11). */
 export default function CoursesPage() {
@@ -33,7 +33,7 @@ export default function CoursesPage() {
       <Message kind="error">{err || error?.message}</Message>
       <Card>
         <DataTable rows={data ?? (error ? [] : null)} rowKey={(r) => r.packageId} empty={t('No course products yet. Add a product and set “Gives access to” to Course, then build it here.')} columns={[
-          { key: 'name', label: t('Course'), render: (r) => (r.course ? <Link className="font-medium" href={`/app/courses/${r.course.id}`}>{r.name}</Link> : <b>{r.name}</b>) },
+          { key: 'name', label: t('Course'), render: (r) => (r.course ? <><Link className="font-medium" href={`/app/courses/${r.course.id}`}>{r.name}</Link>{r.course.forStaff && <> <Badge tone="brand">{t('For staff')}</Badge></>}</> : <b>{r.name}</b>) },
           { key: 'state', label: t('Status'), render: (r) => (!r.course ? <Badge tone="grey">{t('Not built yet')}</Badge> : r.course.isPublished ? <Badge tone="ok">{t('Published')}</Badge> : <Badge tone="warn">{t('Draft')}</Badge>) },
           { key: 'in', label: t('Inside'), render: (r) => (r.course ? t('Chapters: {c}, lessons: {l}', { c: r.course.chapters, l: r.course.lessons }) : t('Class videos: {n}', { n: r.videos })) },
           { key: 'st', label: t('Students'), align: 'right', render: (r) => r.students },
