@@ -70,7 +70,7 @@ export function PortalCourses({ org, courses, reload }: { org: string; courses: 
 }
 
 /** Plain text with https links; never drawn as HTML. */
-function LessonText({ text }: { text: string }) {
+export function LessonText({ text }: { text: string }) {
   return <div className="max-w-prose text-base leading-relaxed break-words whitespace-pre-wrap">{textPieces(text).map((p, i) => (p.href ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer">{p.text}</a> : p.text))}</div>;
 }
 

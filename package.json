@@ -80,6 +80,7 @@
     "verify:recruitment": "node scripts/verify-recruitment.mjs",
     "verify:files": "node scripts/verify-files.mjs",
     "verify:training": "node scripts/verify-training.mjs",
+    "verify:community": "node scripts/verify-community.mjs",
     "verify:social": "node scripts/verify-social.mjs",
     "verify:ivr": "node scripts/verify-ivr.mjs",
     "verify:ai": "node scripts/verify-ai.mjs",

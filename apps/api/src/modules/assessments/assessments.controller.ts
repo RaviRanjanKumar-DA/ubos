@@ -12,6 +12,7 @@ import { controller, param } from '../../http/router';
 import { AiService } from '../ai/ai.service';
 import { webBase } from '../connected/providers';
 import { rateLimit } from '../integration-runtime';
+import { studied } from '../community/community-core';
 import { settle, staffNames } from '../training/training-core';
 import { answersOf, finishLate, FULL, json, marksOf, paper, QUESTIONS, questionOf, sendFile, type Attempt } from './assessment-core';
 
@@ -174,6 +175,7 @@ export class AssessmentsController {
       await tx.assessmentAttempt.update({ where: { id: a.id }, data: { marks: json(marks), remark: input.remark || null, score: r.score, maxScore: r.max, percent: r.percent, passed: r.passed, status: r.waiting ? 'submitted' : 'checked', checkedAt: r.waiting ? null : new Date(), checkedById: auth().userId } });
       await this.note(tx, a.assessment, 'assessment.marked', { attemptId: a.id, score: r.score, before: a.score, waiting: r.waiting });
       if (!first) return null;
+      if (r.passed) await studied(tx, a.customerId, a.assessment.packageId, 'test', a.assessmentId);
       const trainee = traineeOf(a.customerId);
       if (trainee) {
         await settle(tx, trainee);
