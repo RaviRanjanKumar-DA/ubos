@@ -3,7 +3,7 @@ import { pictureSrc, siteMeta, type SitePage, type SiteView } from '@ubos/shared
 import { PUBLIC_API } from '@/lib/public-api';
 
 export type FoundSite =
-  | { found: true; kind: 'website'; site: SiteView; domain: string | null; trackingKey: string | null }
+  | { found: true; kind: 'website'; site: SiteView; /** Its online store (8.33), open at /shop. */ shop: string | null; domain: string | null; trackingKey: string | null }
   | { found: true; kind: 'landing'; org: string; slug: string; title: string; description: string | null };
 
 // Kept a short while in memory: a whole site is one small answer, and visitors come in bursts. Changes show within a minute.

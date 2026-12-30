@@ -85,13 +85,14 @@ export class CheckoutController {
         tx.checkoutOrder.groupBy({ by: ['couponId'], where: { workspaceId, couponId: { not: null }, status: 'paid' }, _count: true, _sum: { offPaise: true, totalPaise: true } }),
         gateway(tx),
       ]);
+      const inStore = new Map((await tx.storeOrder.groupBy({ by: ['couponId'], where: { workspaceId, couponId: { not: null }, status: 'placed' }, _count: true, _sum: { offPaise: true, totalPaise: true } })).map((u) => [u.couponId, u]));
       const uses = new Map(used.map((u) => [u.couponId, u]));
       return {
         pages: pages.map((p) => {
           const mine = sold.filter((s) => s.pageId === p.id), paid = mine.find((s) => s.status === 'paid');
           return { ...this.pageView(p), started: mine.reduce((n, s) => n + (s.status === 'replaced' ? 0 : s._count), 0), sold: paid?._count ?? 0, soldPaise: paid?._sum.totalPaise ?? 0 };
         }),
-        coupons: coupons.map(({ createdById: _c, tenantId: _t, ...c }) => ({ ...c, uses: uses.get(c.id)?._count ?? 0, offPaise: uses.get(c.id)?._sum.offPaise ?? 0, soldPaise: uses.get(c.id)?._sum.totalPaise ?? 0 })),
+        coupons: coupons.map(({ createdById: _c, tenantId: _t, ...c }) => ({ ...c, uses: (uses.get(c.id)?._count ?? 0) + (inStore.get(c.id)?._count ?? 0), offPaise: (uses.get(c.id)?._sum.offPaise ?? 0) + (inStore.get(c.id)?._sum.offPaise ?? 0), soldPaise: (uses.get(c.id)?._sum.totalPaise ?? 0) + (inStore.get(c.id)?._sum.totalPaise ?? 0) })),
         products, connected: !!open, hasBilling: !!billing, canEdit: !!auth().permissions[ISSUE],
       };
     });

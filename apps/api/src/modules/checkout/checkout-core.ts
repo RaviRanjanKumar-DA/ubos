@@ -24,7 +24,7 @@ const log = new Logger('Checkout');
 export const rupees = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const longDate = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 export const checkoutUrl = (org: string, slug: string) => `${webBase()}/pay/${encodeURIComponent(org)}/${slug}`;
-const lock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+export const lock = (tx: Tx, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 
 export const WITH_PRODUCTS = { package: true, offerPackage: true } satisfies Prisma.CheckoutPageInclude;
 export type PageRow = Prisma.CheckoutPageGetPayload<{ include: typeof WITH_PRODUCTS }>;
@@ -45,16 +45,28 @@ export function itemsOf(p: PageRow, withOffer: boolean): CheckoutItem[] {
 /** Uses of a coupon: paid orders, and unpaid ones whose payment page is still open. */
 export const usesOf = (couponId: string, now = new Date()): Prisma.CheckoutOrderWhereInput => ({ couponId, OR: [{ status: 'paid' }, { status: 'pending', payExpiresAt: { gt: now } }] });
 
+const storeUsesOf = (couponId: string, now = new Date()): Prisma.StoreOrderWhereInput => ({ couponId, OR: [{ status: 'placed' }, { status: 'pending', payExpiresAt: { gt: now } }] });
+/** How often a coupon was used, on checkout pages and in the online store together. */
+export async function couponUses(tx: Tx, couponId: string, customerId?: string) {
+  const count = async (who: object) => (await tx.checkoutOrder.count({ where: { ...usesOf(couponId), ...who } })) + (await tx.storeOrder.count({ where: { ...storeUsesOf(couponId), ...who } }));
+  return { all: await count({}), mine: customerId ? await count({ customerId }) : 0 };
+}
+/** A coupon by its code. With a customer it is locked, so its limit holds when two people order at once. */
+export async function findCoupon(tx: Tx, workspaceId: string, raw: string, items: CheckoutItem[], customerId?: string) {
+  const coupon = await tx.coupon.findFirst({ where: { workspaceId, code: couponCode(raw), isArchived: false } });
+  if (coupon && customerId) await lock(tx, `coupon:${coupon.id}`);
+  const why = coupon ? couponProblem(coupon, items, await couponUses(tx, coupon.id, customerId), new Date()) : 'This coupon is not valid';
+  if (!coupon || why) throw new BadRequestException({ code: 'COUPON', message: why });
+  return coupon;
+}
+
 /** The price of what the buyer picked. With a customer, the coupon is locked, so its limit holds when two people order at once. */
 export async function quote(tx: Tx, p: PageRow, pick: { offer: boolean; coupon?: string | null }, customerId?: string) {
   const items = itemsOf(p, pick.offer);
   let coupon: Prisma.CouponGetPayload<object> | null = null;
   if (pick.coupon) {
-    coupon = p.takesCoupons ? await tx.coupon.findFirst({ where: { workspaceId: p.workspaceId, code: couponCode(pick.coupon), isArchived: false } }) : null;
-    if (coupon && customerId) await lock(tx, `coupon:${coupon.id}`);
-    const [all, mine] = coupon ? await Promise.all([tx.checkoutOrder.count({ where: usesOf(coupon.id) }), customerId ? tx.checkoutOrder.count({ where: { ...usesOf(coupon.id), customerId } }) : 0]) : [0, 0];
-    const why = coupon ? couponProblem(coupon, items, { all, mine }, new Date()) : 'This coupon is not valid';
-    if (why) throw new BadRequestException({ code: 'COUPON', message: why });
+    if (!p.takesCoupons) throw new BadRequestException({ code: 'COUPON', message: 'This coupon is not valid' });
+    coupon = await findCoupon(tx, p.workspaceId, pick.coupon, items, customerId);
   }
   const priced = applyCoupon(items, coupon);
   return { items: priced, coupon, ...checkoutTotals(priced) };

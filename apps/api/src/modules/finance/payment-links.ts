@@ -13,6 +13,7 @@ import { assertPublicUrl, publicFetch, readConfig, type IntegrationConfig } from
 import { recordInvoicePayment } from './invoice-payments';
 import { Mailer } from '../../auth/mailer';
 import { checkoutPaymentReceived } from '../checkout/checkout-core';
+import { storePaymentReceived } from '../store/store-core';
 import { eventPaymentReceived, ticketMail } from '../events/event-core';
 import { membershipNews, type GatewaySubscription } from '../memberships/membership-core';
 import { controller, param } from '../../http/router';
@@ -24,10 +25,10 @@ const MakeLink = z.object({ amountPaise: z.number().int().min(100).optional(), e
 const base = (cfg: IntegrationConfig) => (cfg.values.apiBase || 'https://api.razorpay.com').replace(/\/$/, '');
 const authHeader = (cfg: IntegrationConfig) => `Basic ${Buffer.from(`${cfg.values.keyId}:${cfg.values.apiSecret}`).toString('base64')}`;
 
-export async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown, method: 'POST' | 'GET' = 'POST'): Promise<T> {
+export async function razorpay<T>(cfg: IntegrationConfig, path: string, body?: unknown, method: 'POST' | 'GET' = 'POST', headers: Record<string, string> = {}): Promise<T> {
   const url = `${base(cfg)}${path}`;
   await assertPublicUrl(url);
-  const res = await publicFetch(url, { method, signal: AbortSignal.timeout(15_000), headers: { Authorization: authHeader(cfg), 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}) })
+  const res = await publicFetch(url, { method, signal: AbortSignal.timeout(15_000), headers: { Authorization: authHeader(cfg), 'Content-Type': 'application/json', ...headers }, ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}) })
     .catch((e) => { throw new HttpException({ code: 'GATEWAY_UNREACHABLE', message: `Razorpay could not be reached: ${e instanceof Error ? e.message : e}` }, 502); });
   const out = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
   if (!res.ok) throw new HttpException({ code: 'GATEWAY_REFUSED', message: `Razorpay refused this: ${out.error?.description ?? `HTTP ${res.status}`}` }, 502);
@@ -104,6 +105,8 @@ export class RazorpayWebhooks {
     }
     const sale = await checkoutPaymentReceived(this.db, this.mailer, linkId, { id: pay.id, amount: pay.amount });
     if (sale) return { ok: true, ...sale };
+    const order = await storePaymentReceived(this.db, this.mailer, linkId, { id: pay.id, amount: pay.amount });
+    if (order) return { ok: true, ...order };
     return this.db.tenant(async (tx) => {
       const link = await tx.paymentLink.findFirst({ where: { provider: 'razorpay', providerId: linkId } });
       if (!link) return { ok: true, ignored: true };

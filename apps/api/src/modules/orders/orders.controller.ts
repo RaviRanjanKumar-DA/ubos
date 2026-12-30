@@ -11,6 +11,8 @@ import { notify } from '../../common/notify';
 import { draftInvoice } from '../finance/invoices.controller';
 import { lotsAt, lotsSent, LotsOut, today } from './lots';
 import { changeStock } from './stock';
+import { Mailer } from '../../auth/mailer';
+import { storeOrderSent } from '../store/store-core';
 import { controller, param, query } from '../../http/router';
 
 const VIEW = 'crm.order.view', MANAGE = 'crm.order.manage', DISPATCH = 'crm.order.dispatch';
@@ -52,7 +54,7 @@ export class OrdersController {
     return `${prefix}${String(n + 1).padStart(4, '0')}`;
   }
 
-  private async location(tx: Tx, workspaceId: string, locationId: string | null | undefined) {
+  async location(tx: Tx, workspaceId: string, locationId: string | null | undefined) {
     if (!locationId) return (await tx.stockLocation.findFirst({ where: { workspaceId, isArchived: false }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] }))?.id ?? null;
     const l = await tx.stockLocation.findFirst({ where: { id: locationId, workspaceId, isArchived: false } });
     if (!l) throw new BadRequestException({ code: 'LOCATION_NOT_FOUND', message: 'Choose a stock location of this business line' });
@@ -103,13 +105,14 @@ export class OrdersController {
   one(orderId: string) {
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, VIEW);
-      const [lead, location, invoice, quote] = await Promise.all([
+      const [store, lead, location, invoice, quote] = await Promise.all([
+        storeOrderOf(tx, o.id),
         tx.lead.findUnique({ where: { id: o.leadId }, select: { id: true, customer: { select: { name: true, code: true } } } }),
         o.locationId ? tx.stockLocation.findUnique({ where: { id: o.locationId }, select: { id: true, name: true } }) : null,
         o.invoiceId ? tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, number: true, status: true } }) : null,
         o.quoteId ? tx.quote.findUnique({ where: { id: o.quoteId }, select: { id: true, number: true } }) : null,
       ]);
-      return { ...this.view(o), customer: lead?.customer, location, invoice, quote, lots: await lotsSent(tx, o.id) };
+      return { ...this.view(o), customer: lead?.customer, location, invoice, quote, storeOrderId: store?.id ?? null, lots: await lotsSent(tx, o.id) };
     });
   }
 
@@ -137,8 +140,14 @@ export class OrdersController {
     const lead = await tx.lead.findFirst({ where: { AND: [{ id: input.leadId }, await scopeFilter(tx, MANAGE as never)] } });
     if (!lead) throw new NotFoundException({ code: 'LEAD_NOT_FOUND', message: 'Lead not found' });
     const items = await this.productLines(tx, lead.workspaceId, input.items);
+    return this.write(tx, lead, items, { ...input, ...this.totals(items) });
+  }
+
+  /** Writes a draft order with prices that are already agreed (the online store, 8.33). The caller has checked everything. */
+  async write(tx: Tx, lead: { id: string; workspaceId: string; customerId: string }, items: { packageId: string; name: string; qty: number; pricePaise: number; gstRate: number; position: number }[], input: { locationId?: string | null; shipTo?: string | null; expectedAt?: Date | null; notes?: string | null; subtotalPaise: number; taxPaise: number; totalPaise: number }) {
+    const { subtotalPaise, taxPaise, totalPaise } = input;
     const o = await tx.salesOrder.create({
-      data: { tenantId: tenantId(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, 'SO'), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: auth().userId, ...this.totals(items), items: { create: items } },
+      data: { tenantId: tenantId(), workspaceId: lead.workspaceId, number: await this.nextNumber(tx, 'SO'), leadId: lead.id, customerId: lead.customerId, locationId: await this.location(tx, lead.workspaceId, input.locationId), shipTo: input.shipTo ?? null, expectedAt: input.expectedAt ?? null, notes: input.notes ?? null, createdById: auth().userId, subtotalPaise, taxPaise, totalPaise, items: { create: items.map((i) => ({ ...i, tenantId: tenantId() })) } },
     });
     await this.db.audit(tx, { workspaceId: lead.workspaceId, entity: 'sales_order', entityId: o.id, action: 'order.created', newValue: { number: o.number, totalPaise: o.totalPaise } });
     return o;
@@ -173,6 +182,7 @@ export class OrdersController {
     return this.db.tenant(async (tx) => {
       const o = await this.find(tx, orderId, MANAGE);
       if (o.status !== 'draft') throw new BadRequestException({ code: 'NOT_DRAFT', message: 'Only a draft order can be changed' });
+      if (input.items && (await storeOrderOf(tx, o.id))) throw new BadRequestException({ code: 'STORE_ORDER', message: 'The customer ordered this in the online store. Cancel it there, and ask them to order again.' });
       if (input.items && o.quoteId) throw new BadRequestException({ code: 'FROM_QUOTE', message: 'Items of an order made from a quote follow the quote. Change the quote instead.' });
       const data: Prisma.SalesOrderUpdateInput = {};
       if (input.locationId !== undefined) data.locationId = await this.location(tx, o.workspaceId, input.locationId);
@@ -191,37 +201,46 @@ export class OrdersController {
 
   /** Reserves stock for every product that is counted, at the order's location. All or nothing. */
   confirm(orderId: string) {
-    return this.db.tenant(async (tx) => {
-      const o = await this.find(tx, orderId, MANAGE);
-      const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: 'draft' }, data: { status: 'confirmed', confirmedAt: new Date() } });
-      if (!claimed.count) throw new BadRequestException({ code: 'NOT_DRAFT', message: 'This order is already confirmed or cancelled' });
-      const products = new Map((await tx.package.findMany({ where: { id: { in: o.items.map((i) => i.packageId).filter(Boolean) as string[] } }, select: { id: true, trackStock: true } })).map((p) => [p.id, p.trackStock]));
-      const tracked = o.items.filter((i) => i.packageId && products.get(i.packageId));
-      if (tracked.length && !o.locationId) throw new BadRequestException({ code: 'LOCATION_REQUIRED', message: 'Choose the stock location this order is sent from' });
-      for (const i of tracked) {
-        await changeStock(tx, { workspaceId: o.workspaceId, packageId: i.packageId!, locationId: o.locationId!, kind: 'reserve', reserved: i.qty, orderId: o.id, note: o.number });
-        await tx.salesOrderItem.update({ where: { id: i.id }, data: { trackStock: true, reservedQty: i.qty } });
-      }
-      await this.db.audit(tx, { workspaceId: o.workspaceId, entity: 'sales_order', entityId: o.id, action: 'order.confirmed', newValue: { number: o.number, reservedLines: tracked.length } });
-      return this.view(await this.find(tx, o.id, MANAGE));
-    });
+    return this.db.tenant((tx) => this.confirmIn(tx, orderId));
+  }
+
+  async confirmIn(tx: Tx, orderId: string) {
+    const o = await this.find(tx, orderId, MANAGE);
+    const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: 'draft' }, data: { status: 'confirmed', confirmedAt: new Date() } });
+    if (!claimed.count) throw new BadRequestException({ code: 'NOT_DRAFT', message: 'This order is already confirmed or cancelled' });
+    const products = new Map((await tx.package.findMany({ where: { id: { in: o.items.map((i) => i.packageId).filter(Boolean) as string[] } }, select: { id: true, trackStock: true } })).map((p) => [p.id, p.trackStock]));
+    const tracked = o.items.filter((i) => i.packageId && products.get(i.packageId));
+    if (tracked.length && !o.locationId) throw new BadRequestException({ code: 'LOCATION_REQUIRED', message: 'Choose the stock location this order is sent from' });
+    for (const i of tracked) {
+      await changeStock(tx, { workspaceId: o.workspaceId, packageId: i.packageId!, locationId: o.locationId!, kind: 'reserve', reserved: i.qty, orderId: o.id, note: o.number });
+      await tx.salesOrderItem.update({ where: { id: i.id }, data: { trackStock: true, reservedQty: i.qty } });
+    }
+    await tx.storeOrder.updateMany({ where: { salesOrderId: o.id }, data: { problem: null } });
+    await this.db.audit(tx, { workspaceId: o.workspaceId, entity: 'sales_order', entityId: o.id, action: 'order.confirmed', newValue: { number: o.number, reservedLines: tracked.length } });
+    return this.view(await this.find(tx, o.id, MANAGE));
   }
 
   /** Releases what is still held. Not possible once something is on its way or delivered (return it first). */
   cancel(orderId: string, body: unknown) {
     const { reason } = parse(Reason, body);
     return this.db.tenant(async (tx) => {
-      const o = await this.find(tx, orderId, MANAGE);
-      if (o.dispatches.some((d) => d.status !== 'returned')) throw new BadRequestException({ code: 'HAS_DISPATCHES', message: 'Part of this order has been sent. Mark those dispatches returned first.' });
-      const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: { in: ['draft', 'confirmed'] } }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason } });
-      if (!claimed.count) throw new BadRequestException({ code: 'CANNOT_CANCEL', message: 'This order cannot be cancelled now' });
-      for (const i of o.items.filter((x) => x.trackStock && x.reservedQty > 0 && x.packageId && o.locationId)) {
-        await changeStock(tx, { workspaceId: o.workspaceId, packageId: i.packageId!, locationId: o.locationId!, kind: 'release', reserved: -i.reservedQty, orderId: o.id, note: `${o.number} cancelled` });
-        await tx.salesOrderItem.update({ where: { id: i.id }, data: { reservedQty: 0 } });
-      }
-      await this.db.audit(tx, { workspaceId: o.workspaceId, entity: 'sales_order', entityId: o.id, action: 'order.cancelled', newValue: { number: o.number, reason } });
-      return { ok: true };
+      // The bill and the money hang on it too, so it is cancelled where they are.
+      if (await storeOrderOf(tx, orderId)) throw new BadRequestException({ code: 'STORE_ORDER', message: 'This order came from the online store. Cancel it there, so that the bill and the money are put right too.' });
+      return this.cancelIn(tx, orderId, reason);
     });
+  }
+
+  async cancelIn(tx: Tx, orderId: string, reason: string) {
+    const o = await this.find(tx, orderId, MANAGE);
+    if (o.dispatches.some((d) => d.status !== 'returned')) throw new BadRequestException({ code: 'HAS_DISPATCHES', message: 'Part of this order has been sent. Mark those dispatches returned first.' });
+    const claimed = await tx.salesOrder.updateMany({ where: { id: o.id, status: { in: ['draft', 'confirmed'] } }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason } });
+    if (!claimed.count) throw new BadRequestException({ code: 'CANNOT_CANCEL', message: 'This order cannot be cancelled now' });
+    for (const i of o.items.filter((x) => x.trackStock && x.reservedQty > 0 && x.packageId && o.locationId)) {
+      await changeStock(tx, { workspaceId: o.workspaceId, packageId: i.packageId!, locationId: o.locationId!, kind: 'release', reserved: -i.reservedQty, orderId: o.id, note: `${o.number} cancelled` });
+      await tx.salesOrderItem.update({ where: { id: i.id }, data: { reservedQty: 0 } });
+    }
+    await this.db.audit(tx, { workspaceId: o.workspaceId, entity: 'sales_order', entityId: o.id, action: 'order.cancelled', newValue: { number: o.number, reason } });
+    return { ok: true };
   }
 
   dispatch(orderId: string, body: unknown) {
@@ -293,6 +312,7 @@ export class OrdersController {
       const o = await this.find(tx, orderId, MANAGE);
       const lead = await tx.lead.findFirst({ where: { AND: [{ id: o.leadId }, await scopeFilter(tx, 'finance.invoice.manage' as never)] } });
       if (!lead) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
+      if (await storeOrderOf(tx, o.id)) throw new BadRequestException({ code: 'STORE_ORDER', message: 'The bill of an online store order is made in the store, with its delivery fee and coupon' });
       if (o.status === 'draft' || o.status === 'cancelled') throw new BadRequestException({ code: 'NOT_CONFIRMED', message: 'Confirm the order first' });
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`SOINV:${o.id}`}))`;
       const current = o.invoiceId ? await tx.invoice.findUnique({ where: { id: o.invoiceId }, select: { id: true, status: true } }) : null;
@@ -316,6 +336,8 @@ export class OrdersController {
   }
 }
 
+const storeOrderOf = (tx: Tx, salesOrderId: string) => tx.storeOrder.findFirst({ where: { salesOrderId }, select: { id: true } });
+
 /** The order's own status follows what was sent and what arrived. */
 export async function restatus(tx: Tx, orderId: string) {
   const o = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true, dispatches: true } });
@@ -324,7 +346,7 @@ export async function restatus(tx: Tx, orderId: string) {
 }
 
 /** Routes of OrdersController (Express). */
-export const OrdersRoutes = controller({ prefix: 'api/v1', feature: 'svc.orders', create: (get) => new OrdersController(get(DbService)) }, (r, c) => {
+export const OrdersRoutes = controller({ prefix: 'api/v1', feature: 'svc.orders', create: (get) => Object.assign(new OrdersController(get(DbService)), { sent: (id: string) => storeOrderSent(get(DbService), get(Mailer), id) }) }, (r, c) => {
   r.get('orders', { perm: VIEW }, (req) => c.list(query(req)));
   r.get('leads/:id/orders', { perm: VIEW }, (req) => c.forLead(param(req, 'id')));
   r.get('orders/:id', { perm: VIEW }, (req) => c.one(param(req, 'id')));
@@ -334,7 +356,7 @@ export const OrdersRoutes = controller({ prefix: 'api/v1', feature: 'svc.orders'
   r.put('orders/:id', { perm: MANAGE }, (req) => c.update(param(req, 'id'), req.body));
   r.post('orders/:id/confirm', { perm: MANAGE, status: 200 }, (req) => c.confirm(param(req, 'id')));
   r.post('orders/:id/cancel', { perm: MANAGE, status: 200 }, (req) => c.cancel(param(req, 'id'), req.body));
-  r.post('orders/:id/dispatches', { perm: DISPATCH }, (req) => c.dispatch(param(req, 'id'), req.body));
+  r.post('orders/:id/dispatches', { perm: DISPATCH }, async (req) => { const d = await c.dispatch(param(req, 'id'), req.body); await c.sent(d.orderId); return d; });
   r.post('dispatches/:id/delivered', { perm: DISPATCH, status: 200 }, (req) => c.delivered(param(req, 'id')));
   r.post('dispatches/:id/returned', { perm: DISPATCH, status: 200 }, (req) => c.returned(param(req, 'id'), req.body));
   r.post('orders/:id/invoice', { perm: MANAGE }, (req) => c.invoice(param(req, 'id')));

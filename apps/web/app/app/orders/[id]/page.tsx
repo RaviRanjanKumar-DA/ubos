@@ -23,6 +23,7 @@ interface Order {
   lots: { dispatchId: string; packageId: string; code: string; qty: number }[];
   items: Item[]; dispatches: Dispatch[]; customer?: { name: string; code: string }; location: { id: string; name: string } | null; invoice: { id: string; number: string | null; status: string } | null; quote: { id: string; number: string } | null;
   can: { manage: boolean; dispatch: boolean; invoice: boolean };
+  /** It came from the online store (8.33). */ storeOrderId: string | null;
 }
 interface Loc { id: string; name: string; isArchived: boolean }
 const when = (d: string | null) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -66,6 +67,7 @@ export default function OrderPage() {
           <div className="row" style={{ alignItems: 'center' }}><h1>{o.number}</h1><span className={`badge ${ORDER_TONE[o.status] ?? 'grey'}`}>{ORDER_STATUS_LABELS[o.status] ?? o.status}</span></div>
           <p className="small muted page-note">
             <Link href={`/app/leads/${o.leadId}`}>{o.customer?.name ?? 'Lead'}</Link>
+            {o.storeOrderId && <> · <Link href={`/app/store?order=${o.storeOrderId}`}>{t('Order in the online store')}</Link></>}
             {o.quote && <> · from quote {o.quote.number}</>}
             {o.invoice && <> · invoice <Link href={`/app/invoices/${o.invoice.id}`}>{o.invoice.number ?? 'draft'}</Link></>}
             {' · '}made {when(o.createdAt)}
@@ -73,8 +75,8 @@ export default function OrderPage() {
         </div>
         <div className="row">
           {o.can.manage && o.status === 'draft' && <button className="btn" disabled={busy} onClick={() => act(() => call(`/api/v1/orders/${o.id}/confirm`), 'Confirmed. Stock is held for this order.')}>Confirm order</button>}
-          {o.can.manage && o.can.invoice && !o.invoice && o.status !== 'draft' && o.status !== 'cancelled' && <button className="btn outline" disabled={busy} onClick={() => act(async () => { const inv = await call(`/api/v1/orders/${o.id}/invoice`) as { id: string }; router.push(`/app/invoices/${inv.id}`); }, 'Draft invoice made.')}>Make invoice</button>}
-          {o.can.manage && ['draft', 'confirmed'].includes(o.status) && <button className="btn ghost" disabled={busy} onClick={() => { const r = reason('Why is this order cancelled? (at least 3 letters)'); if (r) act(() => call(`/api/v1/orders/${o.id}/cancel`, { reason: r }), 'Order cancelled. Held stock is free again.'); }}>Cancel order</button>}
+          {o.can.manage && o.can.invoice && !o.storeOrderId && !o.invoice && o.status !== 'draft' && o.status !== 'cancelled' && <button className="btn outline" disabled={busy} onClick={() => act(async () => { const inv = await call(`/api/v1/orders/${o.id}/invoice`) as { id: string }; router.push(`/app/invoices/${inv.id}`); }, 'Draft invoice made.')}>Make invoice</button>}
+          {o.can.manage && !o.storeOrderId && ['draft', 'confirmed'].includes(o.status) && <button className="btn ghost" disabled={busy} onClick={() => { const r = reason('Why is this order cancelled? (at least 3 letters)'); if (r) act(() => call(`/api/v1/orders/${o.id}/cancel`, { reason: r }), 'Order cancelled. Held stock is free again.'); }}>Cancel order</button>}
         </div>
       </div>
       {msg && <div className={msg.kind}>{msg.text}</div>}

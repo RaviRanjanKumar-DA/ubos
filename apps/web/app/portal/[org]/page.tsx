@@ -9,6 +9,7 @@ import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { PortalContracts } from '@/components/portal/PortalContracts';
 import { PortalPoints } from '@/components/portal/PortalPoints';
 import { PortalAffiliate, type AffiliateState } from '@/components/portal/PortalAffiliate';
+import { PortalStoreOrders, type PortalStoreOrder } from '@/components/portal/PortalStoreOrders';
 import { PortalBatches } from '@/components/portal/PortalBatches';
 import { PortalMemberships } from '@/components/portal/PortalMemberships';
 import { PortalCertificates } from '@/components/portal/PortalCertificates';
@@ -25,7 +26,7 @@ interface Ticket { id: string; number: number; subject: string; status: string; 
 interface TicketDetail { id: string; number: number; subject: string; description: string | null; status: string; createdAt: string; messages: { id: string; fromCustomer: boolean; body: string; createdAt: string }[] }
 interface Access { id: string; name: string; category: string | null; startsAt: string; expiresAt: string | null; state: string; daysLeft: number | null; licenceKey: string | null }
 interface Doc { id: string; name: string; contentType: string; size: number; createdAt: string }
-type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'courses' | 'videos' | 'earn' | 'documents' | 'tests' | 'community';
+type Tab = 'invoices' | 'receipts' | 'tickets' | 'access' | 'courses' | 'videos' | 'earn' | 'documents' | 'tests' | 'community' | 'orders';
 
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -163,6 +164,10 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
   const [rooms, setRooms] = useState<CommunityRow[]>([]);
   useEffect(() => { portalApi<CommunityRow[]>(org, '/community').then((r) => { setRooms(r); if (r.length && new URLSearchParams(window.location.search).get('tab') === 'community') setTab('community'); }).catch(() => undefined); }, [org]);
   if (rooms.length) tabs.unshift(['community', 'Community', true]);
+  // Orders in the online store (8.33).
+  const [bought, setBought] = useState<PortalStoreOrder[]>([]);
+  useEffect(() => { portalApi<PortalStoreOrder[]>(org, '/store-orders').then(setBought).catch(() => undefined); }, [org]);
+  if (bought.length) tabs.unshift(['orders', 'My orders', true]);
   const s = me.summary;
   return (
     <>
@@ -183,6 +188,7 @@ function Home({ org, brand, me, reload }: { org: string; brand: Branding; me: Me
         {tab === 'access' && <>{!brand.show.invoices && <PortalMemberships org={org} />}<PortalBatches org={org} /><PortalCertificates org={org} /><AccessList org={org} /></>}
         {tab === 'courses' && <PortalCourses org={org} courses={courses} reload={loadCourses} />}
         {tab === 'tests' && <PortalTests org={org} tests={tests} reload={loadTests} />}
+        {tab === 'orders' && <PortalStoreOrders rows={bought} />}
         {tab === 'community' && <PortalCommunity org={org} rooms={rooms} />}
         {tab === 'videos' && <PortalVideos org={org} />}
         {tab === 'earn' && aff && <PortalAffiliate org={org} state={aff} reload={loadAff} />}

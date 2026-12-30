@@ -21,14 +21,14 @@ const Item = z.object({ showInGallery: z.boolean().optional(), offerPaise: z.num
 const Enquiry = z.object({ name: z.string().trim().min(2).max(120), mobile: z.string().trim().min(8).max(30), email: z.string().trim().email().max(160).optional().or(z.literal('')), note: z.string().trim().max(1000).optional().or(z.literal('')), itemId: z.string().uuid().nullable().optional(), _hp: z.string().optional() });
 
 /** Only real pictures are accepted, told apart by their first bytes rather than by what the browser claims. */
-function photoType(b: Buffer) {
+export function photoType(b: Buffer) {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
   if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (b.length > 12 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
   return null;
 }
 
-function readPhoto(req: Request): Promise<Buffer> {
+export function readPhoto(req: Request): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const parts: Buffer[] = [];
     let size = 0;

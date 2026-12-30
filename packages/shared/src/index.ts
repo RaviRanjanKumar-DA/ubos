@@ -100,3 +100,4 @@ export * from './training';
 export * from './community';
 export * from './barcodes';
 export * from './pos';
+export * from './store';

@@ -10,6 +10,7 @@ import { scopeFilter } from '../../common/scope';
 import { BadRequestException, ConflictException, NotFoundException } from '../../http/exceptions';
 import { controller, param, query } from '../../http/router';
 import { applyTracking, courierAccount, freeDispatch, trackingPage, type Shipment } from './shipment-core';
+import { storeParcel } from '../store/store-core';
 import { CourierError, type Receiver, type Shiprocket } from './shiprocket';
 
 const VIEW = 'crm.order.view', DISPATCH = 'crm.order.dispatch';
@@ -38,7 +39,8 @@ export class ShipmentsController {
     const d = await tx.dispatch.findFirst({ where: { id, order: { lead: await scopeFilter(tx, DISPATCH as never) } }, include: { order: { include: { items: true, lead: { select: { customer: true } } } } } });
     if (!d) throw new NotFoundException({ code: 'DISPATCH_NOT_FOUND', message: 'Dispatch not found' });
     const lines = (d.items as { itemId: string; qty: number }[]).flatMap((t) => { const i = d.order.items.find((x) => x.id === t.itemId); return i && t.qty > 0 ? [{ name: i.name, sku: (i.packageId ?? i.id).slice(0, 36), qty: t.qty, pricePaise: i.pricePaise, gstRate: Number(i.gstRate) }] : []; });
-    return { d, o: d.order, customer: d.order.lead.customer, lines, valuePaise: parcelValue(lines) };
+    const store = await storeParcel(tx, d);
+    return { d, o: d.order, customer: d.order.lead.customer, lines, store, valuePaise: store?.valuePaise ?? parcelValue(lines) };
   }
   private async own(tx: Tx, id: string, perm = DISPATCH) {
     const s = Id.safeParse(id).success ? await tx.shipment.findFirst({ where: { id, dispatch: { order: { lead: await scopeFilter(tx, perm as never) } } } }) : null;
@@ -92,11 +94,11 @@ export class ShipmentsController {
   /** What the form starts with: the customer's address, the last box used and the pickup addresses at Shiprocket. */
   async start(dispatchId: string) {
     const { account, ...form } = await this.db.tenant(async (tx) => {
-      const { d, o, customer: c, valuePaise } = await this.dispatch(tx, parse(Id, dispatchId));
+      const { d, o, customer: c, valuePaise, store } = await this.dispatch(tx, parse(Id, dispatchId));
       const last = await tx.shipment.findFirst({ where: { workspaceId: o.workspaceId }, orderBy: { createdAt: 'desc' }, select: { box: true, pickup: true } }), open = await tx.shipment.findFirst({ where: { dispatchId: d.id, status: 'new' } });
       const address = o.shipTo ?? c.billingAddress ?? '';
-      const to: Receiver = open ? (open.to as unknown as Receiver) : { name: c.name, phone: courierPhone(c.mobile) ?? '', email: c.email, address: address.replace(/\s+/g, ' ').slice(0, 180), city: c.city ?? '', state: GST_STATES[c.stateCode ?? ''] ?? '', pincode: pinIn(address) };
-      return { account: await courierAccount(tx), number: d.number, valuePaise, foreign: o.currency !== BASE_CURRENCY, to, cod: open?.isCod ?? false, box: ((open ?? last)?.box ?? null) as ParcelBox | null, pickup: (open ?? last)?.pickup ?? null };
+      const to: Receiver = open ? (open.to as unknown as Receiver) : store?.to ? store.to : { name: c.name, phone: courierPhone(c.mobile) ?? '', email: c.email, address: address.replace(/\s+/g, ' ').slice(0, 180), city: c.city ?? '', state: GST_STATES[c.stateCode ?? ''] ?? '', pincode: pinIn(address) };
+      return { account: await courierAccount(tx), number: d.number, valuePaise, foreign: o.currency !== BASE_CURRENCY, to, cod: open?.isCod ?? store?.cod ?? false, box: ((open ?? last)?.box ?? null) as ParcelBox | null, pickup: (open ?? last)?.pickup ?? null };
     });
     const base = { ...form, states: Object.values(GST_STATES), connected: !!account, pickups: [] as Awaited<ReturnType<Shiprocket['pickups']>>, problem: null as string | null };
     if (!account) return base;

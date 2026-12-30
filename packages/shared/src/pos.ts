@@ -38,14 +38,14 @@ export function shareOff(lines: PosLine[], billOffPaise: number): number[] {
  * The bill: prices with GST taken apart into the value before GST, as an invoice needs it. Rounding one piece and
  * multiplying would make 100 pieces of ₹10 cost ₹999, so the whole line is taken apart and the rest shown as discount.
  */
-export function posBill(lines: PosLine[], billOffPaise: number, registered: boolean) {
+export function posBill(lines: PosLine[], billOffPaise: number, registered: boolean, intraState = true) {
   const share = shareOff(lines, billOffPaise);
   const net = (paise: number, gstBp: number) => (registered ? (paise * 10_000) / (10_000 + gstBp) : paise);
   const items = lines.map((l, i) => {
     const taxable = Math.round(net(Math.max(0, l.qty * l.unitPaise - l.offPaise - share[i]), l.gstBp)), unitPaise = Math.max(Math.round(net(l.unitPaise, l.gstBp)), Math.ceil(taxable / l.qty));
     return { qty: l.qty, unitPaise, discountPaise: l.qty * unitPaise - taxable, gstBp: l.gstBp };
   });
-  const calc = computeInvoice(items, { intraState: true, registered });
+  const calc = computeInvoice(items, { intraState, registered });
   const shelfPaise = lines.reduce((n, l) => n + l.qty * l.unitPaise, 0), offPaise = lines.reduce((n, l, i) => n + Math.min(l.offPaise, l.qty * l.unitPaise) + share[i], 0);
   return { items, share, shelfPaise, offPaise, ...calc };
 }
