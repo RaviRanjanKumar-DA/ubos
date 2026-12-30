@@ -8,7 +8,7 @@ import { parse } from '../common/errors';
 import { storage } from '../common/storage';
 import { NotFoundException } from '../http/exceptions';
 import { controller, param } from '../http/router';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 
 const Gb = z.number().int().min(0).max(MAX_LIMIT_GB).nullable(), Limit = z.object({ videoLimitGb: Gb }).strict(), FilesLimit = z.object({ filesLimitGb: Gb }).strict();
 type Counted = { tenantId: string; _count: { _all: number } };
@@ -123,9 +123,9 @@ export class PlatformUsageController {
 }
 
 export const PlatformUsageRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new PlatformUsageController(get(DbService)) }, (r, c) => {
-  r.get('usage', {}, () => c.list());
-  r.put('usage/files-limit', {}, (req) => c.setFilesStandard(req.body));
-  r.put('tenants/:id/files-limit', {}, (req) => c.setFilesLimit(param(req, 'id'), req.body));
-  r.put('usage/video-limit', {}, (req) => c.setStandard(req.body));
-  r.put('tenants/:id/video-limit', {}, (req) => c.setLimit(param(req, 'id'), req.body));
+  r.get('usage', { console: 'usage.view' }, () => c.list());
+  r.put('usage/files-limit', { console: 'usage.manage' }, (req) => c.setFilesStandard(req.body));
+  r.put('tenants/:id/files-limit', { console: 'usage.manage' }, (req) => c.setFilesLimit(param(req, 'id'), req.body));
+  r.put('usage/video-limit', { console: 'usage.manage' }, (req) => c.setStandard(req.body));
+  r.put('tenants/:id/video-limit', { console: 'usage.manage' }, (req) => c.setLimit(param(req, 'id'), req.body));
 });

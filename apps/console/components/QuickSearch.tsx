@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Icon } from '@ubos/ui/Icon';
+import { useAccess } from './Access';
 import { jumpHits } from '../lib/nav';
 import { openPage } from '../lib/route';
 
@@ -9,7 +10,7 @@ import { openPage } from '../lib/route';
 export function QuickSearch({ orgs, onClose }: { orgs: { id: string; name: string; slug: string }[]; onClose: () => void }) {
   const [text, setText] = useState('');
   const [cursor, setCursor] = useState(0);
-  const hits = jumpHits(text, orgs);
+  const hits = jumpHits(text, orgs, useAccess());
   const at = Math.min(cursor, Math.max(hits.length - 1, 0));
   const go = (i: number) => { if (hits[i]) { openPage(hits[i].href); onClose(); } };
   const onKey = (e: React.KeyboardEvent) => {

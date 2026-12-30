@@ -11,7 +11,7 @@ import { rateLimit } from '../common/rate-limit';
 import { publicFetch } from '../common/ssrf';
 import { decrypt, encrypt } from '../auth/crypto';
 import { appVersion, edition, isSelfHosted, newSigningKey, readLicence, signLicence } from '../common/self-host';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 import { controller, param, uuid } from '../http/router';
 
 const Issue = z.object({
@@ -112,11 +112,11 @@ export class SelfHostController {
 
 /** Routes of SelfHostController (Express). */
 export const SelfHostRoutes = controller({ prefix: 'platform/v1/selfhost', guards: [PlatformGuard], create: (get) => new SelfHostController(get(DbService)) }, (r, c) => {
-  r.get('', {}, () => c.status());
-  r.post('signing-key', {}, () => c.createKey());
-  r.post('licences', {}, (req) => c.issue(req.body));
-  r.get('licences/:id', {}, (req) => c.one(uuid(param(req, 'id'))));
-  r.post('licences/:id/revoke', { status: 200 }, (req) => c.revoke(uuid(param(req, 'id'))));
+  r.get('', { console: 'selfhost.view' }, () => c.status());
+  r.post('signing-key', { console: 'selfhost.manage' }, () => c.createKey());
+  r.post('licences', { console: 'selfhost.manage' }, (req) => c.issue(req.body));
+  r.get('licences/:id', { console: 'selfhost.manage' }, (req) => c.one(uuid(param(req, 'id'))));
+  r.post('licences/:id/revoke', { console: 'selfhost.manage', status: 200 }, (req) => c.revoke(uuid(param(req, 'id'))));
 });
 
 /** ubos.in tells self-hosted installs which version is newest. Only the version: no customer data comes in or goes out. */

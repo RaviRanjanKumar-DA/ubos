@@ -21,9 +21,10 @@ function roleName(a: AuthInfo, workspaceId: string | null) {
 
 type MenuGroup = { id: string; title: string | null; icon: string | null; items: { href: string; label: string; icon: string; section: string | null }[] };
 
+const ORDER_PAGES = ['/app/orders', '/app/shipments', '/app/store', '/app/inventory'];
 /** Orders and stock under one title of their own for people in operations, who have nothing else of Sales or Accounts. */
 function ordersApart(groups: MenuGroup[]): MenuGroup[] {
-  const alone = groups.filter((g) => g.items.every((i) => i.href === '/app/orders' || i.href === '/app/inventory'));
+  const alone = groups.filter((g) => g.items.every((i) => ORDER_PAGES.includes(i.href)));
   if (!alone.length) return groups;
   const own = { id: 'orders', title: 'Orders & Stock', icon: 'receipt', items: alone.flatMap((g) => g.items.map((i) => ({ ...i, section: null }))) };
   return groups.flatMap((g) => (g === alone[0] ? [own] : alone.includes(g) ? [] : [g]));

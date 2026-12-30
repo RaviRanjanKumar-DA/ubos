@@ -7,7 +7,7 @@ import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse } from '../common/errors';
 import { LineName } from '../modules/workspaces.controller';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 import { controller, param } from '../http/router';
 
 const Template = z.string().max(40).optional();
@@ -91,7 +91,7 @@ export class TenantLinesController {
 
 /** Routes of TenantLinesController (Express). */
 export const TenantLinesRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new TenantLinesController(get(DbService)) }, (r, c) => {
-  r.get('tenants/:id/workspaces', {}, (req) => c.list(param(req, 'id')));
-  r.post('tenants/:id/workspaces', {}, (req) => c.create(param(req, 'id'), req.body));
-  r.patch('tenants/:id/workspaces/:wid', {}, (req) => c.update(param(req, 'id'), param(req, 'wid'), req.body));
+  r.get('tenants/:id/workspaces', { console: 'customers.view' }, (req) => c.list(param(req, 'id')));
+  r.post('tenants/:id/workspaces', { console: 'customers.manage' }, (req) => c.create(param(req, 'id'), req.body));
+  r.patch('tenants/:id/workspaces/:wid', { console: 'customers.manage' }, (req) => c.update(param(req, 'id'), param(req, 'wid'), req.body));
 });

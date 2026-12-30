@@ -5,6 +5,7 @@ import { platformApi } from '@ubos/ui/api';
 import { Badge, Button, Card, Message, Tabs } from '@ubos/ui/kit';
 import { askConfirm, askText } from '@ubos/ui/Dialogs';
 import { statusText, statusTone, type Named } from '@ubos/ui/marketplace';
+import { useCan } from './Access';
 
 interface Row {
   id: string; key: string; name: string; tagline: string; description: string; publisher: string; website: string | null; status: string; listed: boolean;
@@ -15,6 +16,7 @@ type Filter = 'submitted' | 'approved' | 'suspended' | '';
 
 /** Platform Console (7.4): review apps asking for a public listing; suspend an app that misbehaves. */
 export function AppReviews() {
+  const canDecide = useCan('apps.manage');
   const [filter, setFilter] = useState<Filter>('submitted');
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState('');
@@ -41,10 +43,10 @@ export function AppReviews() {
             </div>
             {a.reviewNote && <p className="small muted">Note: {a.reviewNote}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
-              {a.status === 'submitted' && <Button size="sm" onClick={async () => { if (await askConfirm(`Approve ${a.name} ${a.reviewVersion} for every organization?`, 'Approve')) act(() => platformApi(`/platform/v1/apps/${a.id}/approve`, { method: 'POST' }), `${a.name} approved.`); }}>Approve</Button>}
-              {a.status === 'submitted' && <Button size="sm" variant="ghost" onClick={() => withNote('What should the publisher change?', `/platform/v1/apps/${a.id}/reject`, 'Sent back to the publisher.')}>Ask for changes</Button>}
-              {a.status !== 'suspended' && <Button size="sm" variant="ghost" onClick={() => withNote(`Why suspend ${a.name}? It stops working in every organization.`, `/platform/v1/apps/${a.id}/suspend`, `${a.name} suspended.`)}>Suspend</Button>}
-              {a.status === 'suspended' && <Button size="sm" variant="ghost" onClick={() => act(() => platformApi(`/platform/v1/apps/${a.id}/restore`, { method: 'POST' }), `${a.name} restored.`)}>Restore</Button>}
+              {canDecide && a.status === 'submitted' && <Button size="sm" onClick={async () => { if (await askConfirm(`Approve ${a.name} ${a.reviewVersion} for every organization?`, 'Approve')) act(() => platformApi(`/platform/v1/apps/${a.id}/approve`, { method: 'POST' }), `${a.name} approved.`); }}>Approve</Button>}
+              {canDecide && a.status === 'submitted' && <Button size="sm" variant="ghost" onClick={() => withNote('What should the publisher change?', `/platform/v1/apps/${a.id}/reject`, 'Sent back to the publisher.')}>Ask for changes</Button>}
+              {canDecide && a.status !== 'suspended' && <Button size="sm" variant="ghost" onClick={() => withNote(`Why suspend ${a.name}? It stops working in every organization.`, `/platform/v1/apps/${a.id}/suspend`, `${a.name} suspended.`)}>Suspend</Button>}
+              {canDecide && a.status === 'suspended' && <Button size="sm" variant="ghost" onClick={() => act(() => platformApi(`/platform/v1/apps/${a.id}/restore`, { method: 'POST' }), `${a.name} restored.`)}>Restore</Button>}
             </div>
           </Card>
         ))}

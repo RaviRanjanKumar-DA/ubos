@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Badge, Message } from '@ubos/ui/kit';
+import { useCan } from './Access';
 import { customerHref } from '../lib/nav';
 import { BUCKETS, istDate } from '../lib/owner';
 
@@ -14,6 +15,7 @@ type Filter = 'attention' | 'due30' | 'trial' | 'all';
 
 /** Every customer's licence with its end date; follow up on renewals and send a reminder with one click. */
 export function Licences() {
+  const canRemind = useCan('licences.manage');
   const [rows, setRows] = useState<LicenceRow[] | null>(null);
   const [filter, setFilter] = useState<Filter>('attention');
   const [msg, setMsg] = useState<{ kind: 'error' | 'notice'; text: string } | null>(null);
@@ -54,7 +56,7 @@ export function Licences() {
                   <td>{istDate(r.endsAt)}<div className="small muted">{r.phase === 'trial' || r.phase === 'active' ? `${r.daysLeft} ${r.daysLeft === 1 ? 'day' : 'days'} left` : r.phase === 'grace' ? `${r.daysLeft} grace ${r.daysLeft === 1 ? 'day' : 'days'} left` : 'not renewed'}</div></td>
                   <td><Badge tone={BUCKETS[r.bucket].tone}>{BUCKETS[r.bucket].label}</Badge>{r.lastReminderAt && <div className="small muted">reminded {istDate(r.lastReminderAt)}</div>}</td>
                   <td className="text-right tabular-nums">{r.renewalValuePaise ? `${rupees(r.renewalValuePaise)} + GST` : '—'}</td>
-                  <td className="text-right"><button className="btn sm ghost" onClick={() => remind(r)}>Send reminder</button></td>
+                  <td className="text-right">{canRemind && <button className="btn sm ghost" onClick={() => remind(r)}>Send reminder</button>}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, NotFoundException, UnauthorizedException } from '../http/exceptions';
+import { BadRequestException, ConflictException, HttpException, NotFoundException, UnauthorizedException } from '../http/exceptions';
 import { assertInstallAllows } from '../common/self-host';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { appendAudit, provisionTenant, slugify } from '@ubos/database';
 import type { Tx } from '@ubos/database';
-import { FEATURES, FeatureKey, withServices, withoutOrphans } from '@ubos/shared';
+import { FEATURES, FeatureKey, consoleAccess, consoleRoleName, withServices, withoutOrphans } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse, parsePatch } from '../common/errors';
@@ -18,8 +18,8 @@ import { authTransaction, CommitThenThrow } from '../auth/tx';
 import { setupGuide } from '../common/setup-guide';
 import { applyOrderPaid } from './billing-orders';
 import { controller, param } from '../http/router';
+import { PlatformGuard, hasConsole, needConsole, setupLeft } from './console-guard';
 
-/** Platform staff guard: separate cookies and signing secret, so tenant sessions can never reach these routes. */
 /**
  * Features saved on a plan. A list with no service (svc.*) at all comes from an older screen or API caller: it gets the
  * services of its modules, as before services existed. A list that names services is saved as it is.
@@ -27,29 +27,6 @@ import { controller, param } from '../http/router';
 function planFeatures(features: string[]) {
   const unique = [...new Set(features)];
   return withoutOrphans(unique.some((f) => f.startsWith('svc.')) ? unique : withServices(unique));
-}
-
-const CONSOLE_ROLES = ['owner', 'admin'];
-
-export class PlatformGuard {
-  constructor(private sessions: SessionService, private db: DbService) {}
-  async check(req: Request) {
-    const token = this.sessions.tokenFrom(req, 'platform');
-    if (!token) throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Login required' });
-    const claims = await this.sessions.verifyAccess('platform', token);
-    const session = await this.db.platform.session.findUnique({ where: { id: claims.sid } });
-    if (!session || session.revokedAt || session.platformUserId !== claims.sub) {
-      throw new UnauthorizedException({ code: 'SESSION_REVOKED', message: 'You were signed out, please log in again' });
-    }
-    // Someone taken off the console, or past the 30-day limit, is out at once, not when the token runs out.
-    const user = await this.db.platform.platformUser.findUnique({ where: { id: claims.sub }, select: { isActive: true, role: true } });
-    if (!user?.isActive || session.expiresAt < new Date()) throw new UnauthorizedException({ code: 'SESSION_REVOKED', message: 'You were signed out, please log in again' });
-    // The console has one level today: everything. Narrower staff roles stay out until they have their own rules.
-    if (!CONSOLE_ROLES.includes(user.role)) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Your role does not open the Platform Console' });
-    ctx().platformUserId = claims.sub;
-    (req as Request & { platformSessionId?: string }).platformSessionId = session.id;
-    return true;
-  }
 }
 
 const PLATFORM_IDLE_MINUTES = 8 * 60;
@@ -141,6 +118,11 @@ export class PlatformController {
         await audit('platform.login_failed');
         throw new CommitThenThrow(new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Wrong email, password or code' }));
       }
+      // The first password someone gave them works for a few days only.
+      if (user!.tempPasswordUntil && user!.tempPasswordUntil < new Date()) {
+        await audit('platform.login_failed');
+        throw new CommitThenThrow(new UnauthorizedException({ code: 'PASSWORD_EXPIRED', message: 'This first password has expired. Ask the person who added you for a new one.' }));
+      }
       await tx.platformUser.update({ where: { id: user!.id }, data: { failedLogins: 0, lockedUntil: null } });
       const { accessToken, newDevice, device } = await this.sessions.issue(tx, 'platform', { userId: user!.id }, req, res);
       await audit('platform.login');
@@ -172,8 +154,8 @@ export class PlatformController {
   }
 
   async me() {
-    const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: ctx().platformUserId } });
-    return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
+    const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: ctx().platformUserId }, include: { ownRole: true } });
+    return { id: u.id, name: u.name, email: u.email, role: u.role, roleName: consoleRoleName(u), totpEnabled: u.totpEnabled, permissions: consoleAccess(u), setup: setupLeft(u) };
   }
 
   async plans() {
@@ -195,6 +177,8 @@ export class PlatformController {
         _count: { select: { users: true, workspaces: true } },
       },
     });
+    // Revenue per customer is for people who see the dashboard or the bills.
+    const money = hasConsole(['dashboard.view', 'billing.view']);
     // Setup Guide progress per organization (built steps only) — helps onboard new customers.
     const setup = new Map(await Promise.all(tenants.map(async (t) => [t.id, (await setupGuide(this.db.platform, t.id)).available] as const)));
     return tenants.map((t) => {
@@ -203,12 +187,13 @@ export class PlatformController {
         id: t.id, name: t.name, slug: t.slug, status: t.status, industry: t.industry, isInternal: t.isInternal,
         plan: s?.plan.name, planCode: s?.plan.code, licences: s?.licences, subscriptionStatus: s?.status,
         trialEndsAt: s?.trialEndsAt, endsAt: s ? (s.status === 'trialing' ? s.trialEndsAt : s.currentPeriodEnd) : null, signedUpVia: t.signedUpVia, statusChangedAt: t.statusChangedAt, users: t._count.users, workspaces: t._count.workspaces, createdAt: t.createdAt, setup: setup.get(t.id),
-        mrrPaise: s && !t.isInternal && s.status === 'active' ? s.licences * s.plan.pricePerUserPaise : 0,
+        mrrPaise: money && s && !t.isInternal && s.status === 'active' ? s.licences * s.plan.pricePerUserPaise : 0,
       };
     });
   }
 
   async createTenant(body: unknown) {
+    needConsole('licences.manage'); // a new company comes with a licence
     const input = parse(CreateTenant, body);
     await assertInstallAllows(this.db.platform, 'org');
     await assertInstallAllows(this.db.platform, 'user');
@@ -407,18 +392,18 @@ export class PlatformController {
 export const PlatformRoutes = controller({ prefix: 'platform/v1', create: (get) => new PlatformController(get(DbService), get(SessionService)) }, (r, c) => {
   r.post('auth/login', { status: 200 }, (req, res) => c.login(req.body, req, res));
   r.post('auth/refresh', { status: 200 }, (req, res) => c.refresh(req, res));
-  r.post('auth/logout', { guards: [PlatformGuard], status: 200 }, (req, res) => c.logout(req, res));
-  r.get('auth/me', { guards: [PlatformGuard] }, () => c.me());
-  r.get('plans', { guards: [PlatformGuard] }, () => c.plans());
-  r.get('tenants', { guards: [PlatformGuard] }, () => c.tenants());
-  r.post('tenants', { guards: [PlatformGuard] }, (req) => c.createTenant(req.body));
-  r.patch('tenants/:id/status', { guards: [PlatformGuard] }, (req) => c.setStatus(param(req, 'id'), req.body));
-  r.get('orders', { guards: [PlatformGuard] }, () => c.orders());
-  r.get('products', { guards: [PlatformGuard] }, () => c.products());
-  r.post('plans', { guards: [PlatformGuard] }, (req) => c.createPlan(req.body));
-  r.patch('plans/:code', { guards: [PlatformGuard] }, (req) => c.updatePlan(param(req, 'code'), req.body));
-  r.post('products', { guards: [PlatformGuard] }, (req) => c.createProduct(req.body));
-  r.patch('products/:id', { guards: [PlatformGuard] }, (req) => c.updateProduct(param(req, 'id'), req.body));
-  r.post('orders/:id/mark-paid', { guards: [PlatformGuard], status: 200 }, (req) => c.markPaid(param(req, 'id'), req.body));
-  r.get('metrics', { guards: [PlatformGuard] }, () => c.metrics());
+  r.post('auth/logout', { guards: [PlatformGuard], console: 'self', status: 200 }, (req, res) => c.logout(req, res));
+  r.get('auth/me', { guards: [PlatformGuard], console: 'self' }, () => c.me());
+  r.get('plans', { guards: [PlatformGuard], console: ['pricing.view', 'customers.view', 'licences.view', 'settings.view'] }, () => c.plans());
+  r.get('tenants', { guards: [PlatformGuard], console: ['customers.view', 'offers.view'] }, () => c.tenants());
+  r.post('tenants', { guards: [PlatformGuard], console: 'customers.manage' }, (req) => c.createTenant(req.body));
+  r.patch('tenants/:id/status', { guards: [PlatformGuard], console: 'licences.manage' }, (req) => c.setStatus(param(req, 'id'), req.body));
+  r.get('orders', { guards: [PlatformGuard], console: 'billing.view' }, () => c.orders());
+  r.get('products', { guards: [PlatformGuard], console: ['pricing.view', 'offers.view'] }, () => c.products());
+  r.post('plans', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.createPlan(req.body));
+  r.patch('plans/:code', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.updatePlan(param(req, 'code'), req.body));
+  r.post('products', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.createProduct(req.body));
+  r.patch('products/:id', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.updateProduct(param(req, 'id'), req.body));
+  r.post('orders/:id/mark-paid', { guards: [PlatformGuard], console: 'billing.manage', status: 200 }, (req) => c.markPaid(param(req, 'id'), req.body));
+  r.get('metrics', { guards: [PlatformGuard], console: 'dashboard.view' }, () => c.metrics());
 });

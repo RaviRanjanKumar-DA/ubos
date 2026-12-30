@@ -11,6 +11,11 @@ export type UsageMetric = (typeof USAGE_METRICS)[number];
 /** Gauges show the latest value of the month; the rest add up day by day. */
 const GAUGES: UsageMetric[] = ['active_users', 'storage_mb'];
 
+/** The settings as the console shows them: which secrets are saved, never the secrets (not even encrypted). */
+export function settingsForOwner(s: Awaited<ReturnType<typeof platformSettings>>) {
+  return { ...Object.fromEntries(Object.entries(s).filter(([k]) => !k.endsWith('Enc'))), hasRazorpaySecret: !!s.razorpaySecretEnc, hasWebhookSecret: !!s.razorpayWebhookSecretEnc };
+}
+
 export async function platformSettings(p: Pick<PrismaClient, 'platformSetting'>) {
   return (await p.platformSetting.findUnique({ where: { id: 'default' } })) ?? {
     id: 'default', signupEnabled: true, trialDays: 14, trialPlanCode: 'business', trialLicences: 5, graceDays: 7, updatedAt: new Date(),

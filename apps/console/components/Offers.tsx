@@ -5,6 +5,7 @@ import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { Message } from '@ubos/ui/kit';
 import { MAX_OFFER_PCT, offerLabel } from '@ubos/shared';
 import { webPath } from '../lib/paths';
+import { useCan } from './Access';
 
 interface Offer {
   id: string; code: string; name: string; kind: 'percent' | 'amount'; value: number; productCodes: string[]; cycles: string[];
@@ -32,6 +33,7 @@ const toForm = (o: Offer): Form => ({
  * their own, so a customer who is about to leave can be kept with a better price). Discounts come off licences, before GST.
  */
 export function Offers({ tenants }: { tenants: { id: string; name: string; isInternal: boolean }[] }) {
+  const canEdit = useCan('offers.manage');
   const [offers, setOffers] = useState<Offer[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [editing, setEditing] = useState<{ id: string | null; f: Form } | null>(null);
@@ -74,7 +76,7 @@ export function Offers({ tenants }: { tenants: { id: string; name: string; isInt
         <p className="small muted" style={{ margin: 0, maxWidth: 640 }}>
           A <b>code</b> works for anyone who types it on the website or in Billing. A <b>special price for one organization</b> applies to that customer's next orders and renewals on its own; nobody else can use it.
         </p>
-        <button className="btn" onClick={() => setEditing({ id: null, f: blank() })}>New offer</button>
+        {canEdit && <button className="btn" onClick={() => setEditing({ id: null, f: blank() })}>New offer</button>}
       </div>
       <Message kind={msg?.kind}>{msg?.text}</Message>
       {editing && <OfferForm editing={editing} setEditing={setEditing} products={products} tenants={tenants} onSubmit={save} />}
@@ -93,8 +95,8 @@ export function Offers({ tenants }: { tenants: { id: string; name: string; isInt
                   <td>{status(o)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {!o.tenantId && <button className="btn sm ghost" title="Copy a website link with this code filled in" onClick={() => navigator.clipboard?.writeText(shareLink(o)).then(() => setMsg({ kind: 'notice', text: 'Offer link copied. Send it to the customer.' }))}>Copy link</button>}
-                    <button className="btn sm ghost" onClick={() => setEditing({ id: o.id, f: toForm(o) })}>Edit</button>
-                    <button className="btn sm ghost" onClick={() => toggle(o)}>{o.isActive ? 'Turn off' : 'Turn on'}</button>
+                    {canEdit && <button className="btn sm ghost" onClick={() => setEditing({ id: o.id, f: toForm(o) })}>Edit</button>}
+                    {canEdit && <button className="btn sm ghost" onClick={() => toggle(o)}>{o.isActive ? 'Turn off' : 'Turn on'}</button>}
                   </td>
                 </tr>
               ))}

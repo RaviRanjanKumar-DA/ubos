@@ -64,6 +64,7 @@ export * from './selfhost';
 export * from './mail-layout';
 export * from './certificates';
 export * from './licence-modules';
+export * from './console-access';
 export * from './site-stats';
 export * from './managed-calling';
 export * from './nav';
