@@ -1908,6 +1908,7 @@ var require_permissions = __commonJS({
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
       "files.manage": "Shared files: rules for outside links, and taking over a folder",
+      "training.manage": "Staff training: give courses to staff and see how far they are",
       "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
@@ -2041,6 +2042,7 @@ var require_permissions = __commonJS({
       "svc.tests": "Tests & assignments",
       "svc.batches": "Batches & attendance",
       "svc.certificates": "Certificates",
+      "svc.training": "Staff training",
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
@@ -2103,6 +2105,7 @@ var require_permissions = __commonJS({
       "hr.leave.approve": "svc.hr_attendance",
       "hr.leave.manage": "svc.hr_attendance",
       "files.manage": "svc.files",
+      "training.manage": "svc.training",
       "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
@@ -2380,7 +2383,7 @@ var require_permissions = __commonJS({
       {
         name: "HR",
         hint: "Employees, attendance, leave, assets and payroll only.",
-        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "hr.recruit.manage", "payroll.view", "payroll.manage"])
+        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "hr.recruit.manage", "training.manage", "payroll.view", "payroll.manage"])
       }
     ];
   }
@@ -8923,8 +8926,8 @@ var require_licence_modules = __commonJS({
         key: "events",
         label: "Events & courses",
         features: ["module.events"],
-        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates")],
-        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates"
+        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates"), svc("svc.training", "svc.courses")],
+        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates, staff training"
       },
       {
         key: "partners",
@@ -9217,7 +9220,8 @@ var require_nav = __commonJS({
         { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
         { href: "/app/calendar", label: "Calendar & Tasks", icon: "calendar", perm: "crm.lead.view", feature: "module.crm" },
         { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" },
-        { href: "/app/files", label: "Files", icon: "folder", perm: "", feature: "svc.files" }
+        { href: "/app/files", label: "Files", icon: "folder", perm: "", feature: "svc.files" },
+        { href: "/app/training", label: "Training", icon: "flag", perm: "", feature: "svc.training" }
       ] },
       { id: "reports", title: "Reports & Goals", icon: "trend", items: [
         { href: "/app/reports", label: "Reports", icon: "trend", perm: "dashboard.view" },
@@ -11298,6 +11302,7 @@ var require_site_features = __commonJS({
           { id: "team-chat", title: "Team chat and video meetings", text: "Channels for each business line and team, private groups and direct messages, with chat about a lead kept beside the lead.", points: ["Channels made for you", "Chat on leads, customers and tickets", "Start a video meeting from chat"], pages: ["/app/chat"] },
           { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" },
           { id: "files", title: "Shared files and folders", text: "Folders for the whole team or for a few people, with older versions kept, a bin to bring files back, and safe links for people outside.", points: ["Decide who may look, change or share", "Links with an end date and a password", "The last 10 versions of every file", "Every file encrypted on the server"], pages: ["/app/files"], added: "2026-12-29" },
+          { id: "staff-training", title: "Staff training", text: "Teach your team with your own courses: videos, reading, PDF files and tests, with a last day and a reminder.", points: ["New people get their courses by themselves", "See who has finished and who is late", "Tests are checked by themselves"], pages: ["/app/training"], added: "2026-12-29" },
           { id: "recruitment", title: "Hiring", text: "Your own job page, all candidates in one place, interviews in the calendar and offer letters that are accepted online.", points: ["Job page ready for Google job search", "R\xE9sum\xE9 and answers with every candidate", "Interview invitations by email", "An accepted offer becomes an employee"], pages: ["/app/recruitment", "/app/recruitment/interviews"], added: "2026-12-24" },
           { id: "google-reviews", title: "Google reviews", text: "Ask every customer for a Google review with one press or by itself after the work is done, and write good replies with AI.", points: ["By email, WhatsApp link or QR code", "Asks after a solved ticket or finished work", "Never the same customer again for 6 months", "Replies written by AI, checked by you"], pages: ["/app/reviews"], added: "2026-12-24" }
         ]
@@ -12562,6 +12567,44 @@ var require_files = __commonJS({
   }
 });
 
+// packages/shared/dist/training.js
+var require_training = __commonJS({
+  "packages/shared/dist/training.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.traineeOf = exports2.traineeKey = exports2.TRAINING_FOR = exports2.TRAINING = void 0;
+    exports2.trainingState = trainingState;
+    exports2.trainingDone = trainingDone;
+    exports2.trainingReminder = trainingReminder;
+    exports2.TRAINING = { people: 2e3, rules: 20, maxDays: 365, warnDays: 3 };
+    exports2.TRAINING_FOR = { everyone: "Everyone in the company", team: "A team", role: "A role" };
+    var KEY = "trainee:";
+    var traineeKey = (userId) => KEY + userId;
+    exports2.traineeKey = traineeKey;
+    var traineeOf = (key) => key.startsWith(KEY) ? key.slice(KEY.length) : null;
+    exports2.traineeOf = traineeOf;
+    function trainingState(p, today) {
+      if (p.finished)
+        return "done";
+      if (p.dueOn && p.dueOn < today)
+        return "late";
+      return p.started ? "started" : "new";
+    }
+    function trainingDone(lessons, tests) {
+      const done = lessons.done + tests.passed, of = lessons.of + tests.of;
+      return { done, of, percent: of ? Math.floor(done / of * 100) : 0, finished: of > 0 && done === of };
+    }
+    function trainingReminder(dueOn, told, today) {
+      if (!dueOn)
+        return 0;
+      if (dueOn < today)
+        return told < 2 ? 2 : 0;
+      const days = Math.round((Date.parse(dueOn) - Date.parse(today)) / 864e5);
+      return told < 1 && days <= exports2.TRAINING.warnDays ? 1 : 0;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12680,6 +12723,7 @@ var require_dist = __commonJS({
     __exportStar(require_google_reviews(), exports2);
     __exportStar(require_recruitment(), exports2);
     __exportStar(require_files(), exports2);
+    __exportStar(require_training(), exports2);
   }
 });
 

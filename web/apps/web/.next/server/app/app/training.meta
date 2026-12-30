@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/training/layout,_N_T_/app/training/page,_N_T_/app/training"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/49bca36f9069dc0bdbb96c8550a7cbd9d758386561be92b1aba118f6634b73be/$/app/training",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/training/page"
+    },
+    "isFallback": false
+  }
+}

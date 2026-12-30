@@ -612,6 +612,14 @@
       "namedRegex": "^/app/tickets/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/training/[id]",
+      "regex": "^/app/training/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/training/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
       "page": "/app/workspaces/[id]",
       "regex": "^/app/workspaces/([^/]+?)(?:/)?$",
       "routeKeys": {
@@ -1597,6 +1605,12 @@
       "regex": "^/app/tracking(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/tracking(?:/)?$"
+    },
+    {
+      "page": "/app/training",
+      "regex": "^/app/training(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/training(?:/)?$"
     },
     {
       "page": "/app/users",

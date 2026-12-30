@@ -2344,6 +2344,7 @@ var require_permissions = __commonJS({
       "hr.leave.approve": "Approve leave and attendance corrections",
       "hr.leave.manage": "Set leave types, adjust balances and record leave for others",
       "files.manage": "Shared files: rules for outside links, and taking over a folder",
+      "training.manage": "Staff training: give courses to staff and see how far they are",
       "hr.recruit.manage": "Hiring: job openings, candidates, interviews and offer letters (with pay)",
       "payroll.view": "See payroll runs, payslips and the salary register of everyone",
       "payroll.manage": "Set salary structures, payroll settings and one-off pay; prepare payroll runs",
@@ -2477,6 +2478,7 @@ var require_permissions = __commonJS({
       "svc.tests": "Tests & assignments",
       "svc.batches": "Batches & attendance",
       "svc.certificates": "Certificates",
+      "svc.training": "Staff training",
       "svc.affiliates": "Affiliate program",
       "svc.purchases": "Purchases & suppliers",
       "svc.gst": "GST return reports",
@@ -2539,6 +2541,7 @@ var require_permissions = __commonJS({
       "hr.leave.approve": "svc.hr_attendance",
       "hr.leave.manage": "svc.hr_attendance",
       "files.manage": "svc.files",
+      "training.manage": "svc.training",
       "hr.recruit.manage": "svc.recruitment",
       "payroll.view": "svc.hr_payroll",
       "payroll.manage": "svc.hr_payroll",
@@ -2816,7 +2819,7 @@ var require_permissions = __commonJS({
       {
         name: "HR",
         hint: "Employees, attendance, leave, assets and payroll only.",
-        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "hr.recruit.manage", "payroll.view", "payroll.manage"])
+        grants: grants("ORGANIZATION", ["hr.employee.view", "hr.employee.manage", "hr.sensitive.view", "hr.asset.manage", "hr.attendance.view", "hr.attendance.manage", "hr.leave.approve", "hr.leave.manage", "hr.recruit.manage", "training.manage", "payroll.view", "payroll.manage"])
       }
     ];
   }
@@ -9359,8 +9362,8 @@ var require_licence_modules = __commonJS({
         key: "events",
         label: "Events & courses",
         features: ["module.events"],
-        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates")],
-        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates"
+        services: [svc("svc.courses"), svc("svc.class_videos"), svc("svc.tests"), svc("svc.batches"), svc("svc.certificates"), svc("svc.training", "svc.courses")],
+        description: "Workshops and events, registrations, courses, class videos, tests, batches, certificates, staff training"
       },
       {
         key: "partners",
@@ -9653,7 +9656,8 @@ var require_nav = __commonJS({
         { href: "/app/dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard.view" },
         { href: "/app/calendar", label: "Calendar & Tasks", icon: "calendar", perm: "crm.lead.view", feature: "module.crm" },
         { href: "/app/chat", label: "Team chat", icon: "forum", perm: "" },
-        { href: "/app/files", label: "Files", icon: "folder", perm: "", feature: "svc.files" }
+        { href: "/app/files", label: "Files", icon: "folder", perm: "", feature: "svc.files" },
+        { href: "/app/training", label: "Training", icon: "flag", perm: "", feature: "svc.training" }
       ] },
       { id: "reports", title: "Reports & Goals", icon: "trend", items: [
         { href: "/app/reports", label: "Reports", icon: "trend", perm: "dashboard.view" },
@@ -11734,6 +11738,7 @@ var require_site_features = __commonJS({
           { id: "team-chat", title: "Team chat and video meetings", text: "Channels for each business line and team, private groups and direct messages, with chat about a lead kept beside the lead.", points: ["Channels made for you", "Chat on leads, customers and tickets", "Start a video meeting from chat"], pages: ["/app/chat"] },
           { id: "surveys", title: "Surveys and ratings", text: "Ask customers for a star rating and short answers after a ticket is solved or a sale is delivered.", points: ["Up to 10 more questions", "By email or a link for WhatsApp", "Automatic or by hand"], pages: ["/app/surveys"], added: "2026-12-24" },
           { id: "files", title: "Shared files and folders", text: "Folders for the whole team or for a few people, with older versions kept, a bin to bring files back, and safe links for people outside.", points: ["Decide who may look, change or share", "Links with an end date and a password", "The last 10 versions of every file", "Every file encrypted on the server"], pages: ["/app/files"], added: "2026-12-29" },
+          { id: "staff-training", title: "Staff training", text: "Teach your team with your own courses: videos, reading, PDF files and tests, with a last day and a reminder.", points: ["New people get their courses by themselves", "See who has finished and who is late", "Tests are checked by themselves"], pages: ["/app/training"], added: "2026-12-29" },
           { id: "recruitment", title: "Hiring", text: "Your own job page, all candidates in one place, interviews in the calendar and offer letters that are accepted online.", points: ["Job page ready for Google job search", "R\xE9sum\xE9 and answers with every candidate", "Interview invitations by email", "An accepted offer becomes an employee"], pages: ["/app/recruitment", "/app/recruitment/interviews"], added: "2026-12-24" },
           { id: "google-reviews", title: "Google reviews", text: "Ask every customer for a Google review with one press or by itself after the work is done, and write good replies with AI.", points: ["By email, WhatsApp link or QR code", "Asks after a solved ticket or finished work", "Never the same customer again for 6 months", "Replies written by AI, checked by you"], pages: ["/app/reviews"], added: "2026-12-24" }
         ]
@@ -12998,6 +13003,44 @@ var require_files = __commonJS({
   }
 });
 
+// packages/shared/dist/training.js
+var require_training = __commonJS({
+  "packages/shared/dist/training.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.traineeOf = exports2.traineeKey = exports2.TRAINING_FOR = exports2.TRAINING = void 0;
+    exports2.trainingState = trainingState;
+    exports2.trainingDone = trainingDone;
+    exports2.trainingReminder = trainingReminder;
+    exports2.TRAINING = { people: 2e3, rules: 20, maxDays: 365, warnDays: 3 };
+    exports2.TRAINING_FOR = { everyone: "Everyone in the company", team: "A team", role: "A role" };
+    var KEY = "trainee:";
+    var traineeKey = (userId) => KEY + userId;
+    exports2.traineeKey = traineeKey;
+    var traineeOf = (key) => key.startsWith(KEY) ? key.slice(KEY.length) : null;
+    exports2.traineeOf = traineeOf;
+    function trainingState(p, today) {
+      if (p.finished)
+        return "done";
+      if (p.dueOn && p.dueOn < today)
+        return "late";
+      return p.started ? "started" : "new";
+    }
+    function trainingDone(lessons, tests) {
+      const done = lessons.done + tests.passed, of = lessons.of + tests.of;
+      return { done, of, percent: of ? Math.floor(done / of * 100) : 0, finished: of > 0 && done === of };
+    }
+    function trainingReminder(dueOn, told, today) {
+      if (!dueOn)
+        return 0;
+      if (dueOn < today)
+        return told < 2 ? 2 : 0;
+      const days = Math.round((Date.parse(dueOn) - Date.parse(today)) / 864e5);
+      return told < 1 && days <= exports2.TRAINING.warnDays ? 1 : 0;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -13116,6 +13159,7 @@ var require_dist = __commonJS({
     __exportStar(require_google_reviews(), exports2);
     __exportStar(require_recruitment(), exports2);
     __exportStar(require_files(), exports2);
+    __exportStar(require_training(), exports2);
   }
 });
 
@@ -175793,6 +175837,7 @@ var require_course_core = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.openedBetween = exports2.COURSE_INCLUDE = exports2.liveAccess = void 0;
+    exports2.learnerAccess = learnerAccess;
     exports2.lessonGap = lessonGap;
     exports2.lessonsOf = lessonsOf;
     exports2.stepsOf = stepsOf;
@@ -175802,6 +175847,15 @@ var require_course_core = __commonJS({
     var shared_1 = require_dist();
     var liveAccess = (now) => ({ status: "active", startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] });
     exports2.liveAccess = liveAccess;
+    async function learnerAccess(tx, learner, now, packageId) {
+      const userId = (0, shared_1.traineeOf)(learner);
+      if (!userId)
+        return tx.customerAccess.findMany({ where: { AND: [{ customerId: learner }, (0, exports2.liveAccess)(now)], ...packageId ? { packageId } : {} }, select: { packageId: true, startsAt: true, expiresAt: true } });
+      if (!await tx.user.count({ where: { id: userId, isActive: true } }))
+        return [];
+      const rows = await tx.trainingPerson.findMany({ where: { userId, removedAt: null, ...packageId ? { course: { packageId } } : {} }, select: { startsAt: true, course: { select: { packageId: true } } } });
+      return rows.map((r) => ({ packageId: r.course.packageId, startsAt: r.startsAt, expiresAt: null }));
+    }
     exports2.COURSE_INCLUDE = {
       package: { select: { name: true } },
       chapters: { where: { isArchived: false }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
@@ -175851,13 +175905,13 @@ var require_course_core = __commonJS({
     }
     async function studentCourses(tx, customerId, only = {}) {
       const now = /* @__PURE__ */ new Date();
-      const access = await tx.customerAccess.findMany({ where: { AND: [{ customerId }, (0, exports2.liveAccess)(now)], ...only.packageId ? { packageId: only.packageId } : {} }, select: { packageId: true, expiresAt: true } });
+      const access = await learnerAccess(tx, customerId, now, only.packageId), staff = (0, shared_1.traineeOf)(customerId) !== null;
       if (!access.length)
         return [];
       const courses = await tx.course.findMany({ where: { isPublished: true, packageId: { in: access.map((a) => a.packageId) }, ...only.id ? { id: only.id } : {} }, include: exports2.COURSE_INCLUDE, orderBy: { createdAt: "asc" } });
       return Promise.all(courses.map(async (course) => {
         const lessons = lessonsOf(course);
-        const [steps, starts] = await Promise.all([stepsOf(tx, lessons, [customerId]), startsOf(tx, course.packageId, [customerId])]);
+        const [steps, starts] = await Promise.all([stepsOf(tx, lessons, [customerId]), staff ? new Map(access.filter((a) => a.packageId === course.packageId).map((a) => [customerId, a.startsAt])) : startsOf(tx, course.packageId, [customerId])]);
         const mine = steps(customerId), ends = access.filter((a) => a.packageId === course.packageId).map((a) => a.expiresAt);
         return {
           course,
@@ -175870,7 +175924,7 @@ var require_course_core = __commonJS({
     }
     async function videoIsOpen(tx, customerId, v) {
       if (!await tx.course.findFirst({ where: { packageId: v.packageId, isPublished: true }, select: { id: true } }))
-        return true;
+        return (0, shared_1.traineeOf)(customerId) === null;
       const [c] = await studentCourses(tx, customerId, { packageId: v.packageId });
       return !!c?.lessons.some((l) => l.videoId === v.id && c.states.get(l.id).open);
     }
@@ -179389,6 +179443,8 @@ var require_courses_controller = __commonJS({
     var Order = zod_1.z.object({ chapters: zod_1.z.array(zod_1.z.object({ id: zod_1.z.string().uuid(), lessons: zod_1.z.array(zod_1.z.string().uuid()).max(shared_1.COURSE_LIMITS.lessons) }).strict()).max(shared_1.COURSE_LIMITS.chapters) }).strict();
     var sameSet = (a, b) => a.length === b.length && new Set(a).size === a.length && b.every((x) => a.includes(x));
     async function sendLessonFile(res, l) {
+      if (!l.fileKey)
+        throw new exceptions_12.NotFoundException({ code: "NO_FILE", message: "File not found" });
       res.setHeader("Content-Type", l.fileType);
       res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(l.fileName)}"`);
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -179421,9 +179477,9 @@ var require_courses_controller = __commonJS({
       list() {
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
-          const packages = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, OR: [{ accessKind: "course" }, { course: { isNot: null } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, course: { include: course_core_1.COURSE_INCLUDE }, videos: { where: { isArchived: false }, select: { id: true } } } });
+          const packages = await tx.package.findMany({ where: { workspaceId: ws, OR: [{ isArchived: false, accessKind: "course" }, { isArchived: false, course: { isNot: null } }, { course: { forStaff: true } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, course: { include: course_core_1.COURSE_INCLUDE }, videos: { where: { isArchived: false }, select: { id: true } } } });
           const students = await tx.customerAccess.findMany({ where: { packageId: { in: packages.map((p) => p.id) }, status: "active", customer: { erasedAt: null } }, distinct: ["packageId", "customerId"], select: { packageId: true } });
-          return packages.map((p) => ({ packageId: p.id, name: p.name, videos: p.videos.length, students: students.filter((s) => s.packageId === p.id).length, course: p.course && { id: p.course.id, isPublished: p.course.isPublished, chapters: p.course.chapters.length, lessons: (0, course_core_1.lessonsOf)(p.course).length } }));
+          return packages.map((p) => ({ packageId: p.id, name: p.name, videos: p.videos.length, students: students.filter((s) => s.packageId === p.id).length, course: p.course && { id: p.course.id, forStaff: p.course.forStaff, isPublished: p.course.isPublished, chapters: p.course.chapters.length, lessons: (0, course_core_1.lessonsOf)(p.course).length } }));
         });
       }
       /** Starts the course of a product. Its class videos can come in as the first chapter. */
@@ -179635,6 +179691,7 @@ var require_courses_controller = __commonJS({
           inOrder: c.inOrder,
           emailNew: c.emailNew,
           isPublished: c.isPublished,
+          forStaff: c.forStaff,
           days: (0, shared_1.courseDays)(c, (0, course_core_1.lessonsOf)(c)),
           spareVideos: spare,
           chapters: c.chapters.map((ch) => ({ id: ch.id, title: ch.title, lessons: c.lessons.filter((l) => l.chapterId === ch.id).map((l) => ({
@@ -179668,6 +179725,81 @@ var require_courses_controller = __commonJS({
       r.post(":id/lessons/:lessonId/file", { perm: MANAGE, status: 200 }, (req) => c.upload((0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), (0, router_12.query)(req, "name"), req));
       r.get(":id/lessons/:lessonId/file", { perm: MANAGE }, (req, res) => c.file((0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), res));
     });
+  }
+});
+
+// apps/api/dist/modules/training/training-core.js
+var require_training_core = __commonJS({
+  "apps/api/dist/modules/training/training-core.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.dayAfter = exports2.dayOut = exports2.dayIn = void 0;
+    exports2.staffNames = staffNames;
+    exports2.staffSteps = staffSteps;
+    exports2.settle = settle;
+    exports2.peopleIn = peopleIn;
+    exports2.assign = assign;
+    exports2.applyRules = applyRules;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var notify_1 = require_notify();
+    var course_core_1 = require_course_core();
+    var dayIn = (day) => /* @__PURE__ */ new Date(`${day}T00:00:00Z`);
+    exports2.dayIn = dayIn;
+    var dayOut = (d) => d && d.toISOString().slice(0, 10);
+    exports2.dayOut = dayOut;
+    var dayAfter = (days) => (0, exports2.dayIn)((0, ist_1.istDate)(new Date(Date.now() + days * 864e5)));
+    exports2.dayAfter = dayAfter;
+    async function staffNames(tx, learners) {
+      const ids = [...new Set(learners.map(shared_1.traineeOf).filter(Boolean))];
+      return ids.length ? new Map((await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [(0, shared_1.traineeKey)(u.id), u.name])) : /* @__PURE__ */ new Map();
+    }
+    async function staffSteps(tx, c, userIds) {
+      const lessons = (0, course_core_1.lessonsOf)(c), keys = userIds.map(shared_1.traineeKey);
+      const tests = (await tx.assessment.findMany({ where: { packageId: c.packageId, isPublished: true, isArchived: false, questions: { some: { isArchived: false } } }, select: { id: true } })).map((a) => a.id);
+      const [steps, tries] = await Promise.all([(0, course_core_1.stepsOf)(tx, lessons, keys), tests.length ? tx.assessmentAttempt.findMany({ where: { assessmentId: { in: tests }, customerId: { in: keys } }, select: { assessmentId: true, customerId: true, passed: true, percent: true, startedAt: true } }) : []]);
+      return (userId) => {
+        const s = steps((0, shared_1.traineeKey)(userId)), mine = tries.filter((x) => x.customerId === (0, shared_1.traineeKey)(userId)), pct = mine.flatMap((x) => x.percent === null ? [] : [x.percent]);
+        const passed = new Set(mine.filter((x) => x.passed).map((x) => x.assessmentId)).size, last = mine.reduce((m, x) => !m || x.startedAt > m ? x.startedAt : m, s.lastAt);
+        return { ...(0, shared_1.trainingDone)({ done: lessons.filter((l) => s.done.has(l.id)).length, of: lessons.length }, { passed, of: tests.length }), started: s.seen.size > 0 || mine.length > 0, lastAt: last, tests: { passed, of: tests.length, best: pct.length ? Math.round(Math.max(...pct)) : null } };
+      };
+    }
+    async function settle(tx, userId) {
+      const rows = await tx.trainingPerson.findMany({ where: { userId, removedAt: null, finishedAt: null, course: { isPublished: true } }, include: { course: { include: course_core_1.COURSE_INCLUDE } } });
+      if (!rows.length)
+        return;
+      const name = (await tx.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? "";
+      for (const r of rows) {
+        if (!(await staffSteps(tx, r.course, [userId]))(userId).finished)
+          continue;
+        if ((await tx.trainingPerson.updateMany({ where: { id: r.id, finishedAt: null }, data: { finishedAt: /* @__PURE__ */ new Date() } })).count)
+          await (0, notify_1.notify)(tx, [r.assignedById], { type: "reminder", title: `${name} finished the training: ${r.course.package.name}`, link: `/app/training/${r.courseId}` });
+      }
+    }
+    async function peopleIn(tx, r) {
+      const now = /* @__PURE__ */ new Date();
+      const who = r.kind === "everyone" ? {} : r.kind === "team" ? { teamId: r.refId } : { roles: { some: { roleId: r.refId, AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }, { OR: [{ validTo: null }, { validTo: { gte: now } }] }] } } };
+      return (await tx.user.findMany({ where: { isActive: true, ...who }, select: { id: true }, take: 5e3 })).map((u) => u.id);
+    }
+    async function assign(tx, c, userIds, by, dueOn, again) {
+      const known = await tx.trainingPerson.findMany({ where: { courseId: c.id, userId: { in: userIds } }, select: { userId: true, removedAt: true } }), had = new Map(known.map((k) => [k.userId, k.removedAt]));
+      const fresh = userIds.filter((id) => !had.has(id)), back = again ? known.filter((k) => k.removedAt).map((k) => k.userId) : [];
+      if (fresh.length)
+        await tx.trainingPerson.createMany({ data: fresh.map((userId) => ({ tenantId: (0, context_1.tenantId)(), courseId: c.id, userId, assignedById: by, dueOn })), skipDuplicates: true });
+      if (back.length)
+        await tx.trainingPerson.updateMany({ where: { courseId: c.id, userId: { in: back } }, data: { removedAt: null, dueOn, told: 0, assignedById: by } });
+      const people = [...fresh, ...back];
+      await (0, notify_1.notify)(tx, people, { type: "assignment", title: `New training for you: ${c.package.name}`, body: dueOn ? `Please finish it by ${(0, exports2.dayOut)(dueOn).split("-").reverse().join("-")}.` : null, link: "/app/training" });
+      return people.length;
+    }
+    async function applyRules(tx, courseId) {
+      const rules = await tx.trainingRule.findMany({ where: { course: { isPublished: true, ...courseId ? { id: courseId } : {} } }, include: { course: { select: { id: true, package: { select: { name: true } } } } }, orderBy: { createdAt: "asc" } });
+      let n = 0;
+      for (const r of rules)
+        n += await assign(tx, r.course, await peopleIn(tx, r), r.createdById, r.days ? (0, exports2.dayAfter)(r.days) : null, false);
+      return n;
+    }
   }
 });
 
@@ -179742,7 +179874,7 @@ var require_assessment_core = __commonJS({
     var mine = (customerId, now) => ({
       isPublished: true,
       isArchived: false,
-      package: { accessGrants: { some: { customerId, status: "active", startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } } }
+      package: (0, shared_1.traineeOf)(customerId) !== null ? { course: { isPublished: true, trainees: { some: { userId: (0, shared_1.traineeOf)(customerId), removedAt: null } } } } : { accessGrants: { some: { customerId, status: "active", startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } } }
     });
     async function finish(tx, id, at) {
       await tx.$executeRaw`SELECT 1 FROM "AssessmentAttempt" WHERE "id" = ${id} FOR UPDATE`;
@@ -179753,7 +179885,7 @@ var require_assessment_core = __commonJS({
       const r = (0, shared_1.totalOf)(qs, marks, a.assessment.passPct);
       const done = await tx.assessmentAttempt.update({ where: { id }, include: FULL, data: { marks: (0, exports2.json)(marks), status: r.waiting ? "submitted" : "checked", submittedAt: at, checkedAt: r.waiting ? null : at, score: r.score, maxScore: r.max, percent: r.percent, passed: r.passed } });
       if (r.waiting) {
-        const c = await tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true } });
+        const staff = (0, shared_1.traineeOf)(a.customerId), c = staff ? await tx.user.findUnique({ where: { id: staff }, select: { name: true } }) : await tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true } });
         await (0, notify_1.notify)(tx, [a.assessment.createdById], { type: "reminder", title: `Answers to check: ${a.assessment.title}`, body: c?.name ?? null, link: `/app/tests/${a.assessmentId}?attempt=${a.id}` });
       }
       return done;
@@ -179927,11 +180059,13 @@ var require_assessments_controller = __commonJS({
     var context_1 = require_context();
     var db_service_12 = require_db_service();
     var errors_12 = require_errors4();
+    var notify_1 = require_notify();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var ai_service_1 = require_ai_service();
     var providers_1 = require_providers();
     var integration_runtime_1 = require_integration_runtime();
+    var training_core_1 = require_training_core();
     var assessment_core_1 = require_assessment_core();
     var MANAGE = "events.manage";
     var keys = (o) => zod_1.z.enum(Object.keys(o));
@@ -179970,6 +180104,7 @@ var require_assessments_controller = __commonJS({
       const data = q.type === "single" || q.type === "multi" ? { options: q.options, correct: [...new Set(q.correct)] } : q.type === "number" ? { value: q.value, tolerance: q.tolerance ?? 0 } : q.type === "short" ? { accept: q.accept.filter(Boolean) } : {};
       return { type: q.type, text: q.text, marks: q.marks, data: (0, assessment_core_1.json)({ ...data, ...q.explain ? { explain: q.explain } : {} }) };
     }
+    var COURSES = { accessKind: "course", OR: [{ isArchived: false }, { course: { forStaff: true } }] };
     var AssessmentsController = class {
       db;
       ai;
@@ -179983,7 +180118,7 @@ var require_assessments_controller = __commonJS({
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
           await (0, assessment_core_1.finishLate)(tx, { assessment: { workspaceId: ws } });
-          const courses = await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: "course" }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+          const courses = await tx.package.findMany({ where: { workspaceId: ws, ...COURSES }, orderBy: { name: "asc" }, select: { id: true, name: true } });
           const rows = await tx.assessment.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { createdAt: "desc" }, take: 500, include: { package: { select: { name: true } }, _count: { select: { questions: { where: { isArchived: false } } } } } });
           const by = rows.length ? await tx.assessmentAttempt.groupBy({ by: ["assessmentId", "status"], where: { assessmentId: { in: rows.map((r) => r.id) } }, _count: { _all: true } }) : [];
           const n = (id, ...s) => by.filter((b) => b.assessmentId === id && s.includes(b.status)).reduce((x, b) => x + b._count._all, 0);
@@ -179994,7 +180129,7 @@ var require_assessments_controller = __commonJS({
         const input = (0, errors_12.parse)(Create, body);
         const ws = this.ws();
         return this.db.tenant(async (tx) => {
-          const p = await tx.package.findFirst({ where: { id: input.packageId, workspaceId: ws, isArchived: false, accessKind: "course" }, select: { id: true } });
+          const p = await tx.package.findFirst({ where: { id: input.packageId, workspaceId: ws, ...COURSES }, select: { id: true } });
           if (!p)
             throw new exceptions_12.NotFoundException({ code: "PACKAGE_NOT_FOUND", message: "That course is not in this business line" });
           const a = await tx.assessment.create({ data: { ...input, tenantId: (0, context_1.tenantId)(), workspaceId: ws, createdById: (0, context_1.auth)().userId } });
@@ -180085,14 +180220,15 @@ var require_assessments_controller = __commonJS({
           await (0, assessment_core_1.finishLate)(tx, { assessmentId: id });
           const rows = await tx.assessmentAttempt.findMany({ where: { assessmentId: id }, orderBy: { startedAt: "desc" }, take: 2e3, select: { id: true, customerId: true, number: true, status: true, startedAt: true, submittedAt: true, score: true, maxScore: true, percent: true, passed: true } });
           const cs = new Map((await tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId) } }, select: { id: true, code: true, name: true } })).map((c) => [c.id, c]));
-          return rows.map(({ customerId, ...r }) => ({ ...r, customer: cs.get(customerId) ?? null }));
+          const staff = await (0, training_core_1.staffNames)(tx, rows.map((r) => r.customerId));
+          return rows.map(({ customerId, ...r }) => ({ ...r, customer: cs.get(customerId) ?? null, staff: staff.get(customerId) ?? null }));
         });
       }
       attempt(id, attemptId) {
         return this.db.tenant(async (tx) => {
           const a = await this.paperOf(tx, id, attemptId);
           const c = await tx.customer.findUnique({ where: { id: a.customerId }, select: { id: true, code: true, name: true } });
-          return { id: a.id, number: a.number, status: a.status, customer: c, startedAt: a.startedAt, submittedAt: a.submittedAt, score: a.score, maxScore: a.maxScore, percent: a.percent, passed: a.passed, remark: a.remark, questions: (0, assessment_core_1.paper)(a), answers: (0, assessment_core_1.answersOf)(a), marks: (0, assessment_core_1.marksOf)(a), files: a.files.map((f) => ({ id: f.id, questionId: f.questionId, name: f.name, bytes: f.bytes })) };
+          return { id: a.id, number: a.number, status: a.status, customer: c, staff: (await (0, training_core_1.staffNames)(tx, [a.customerId])).get(a.customerId) ?? null, startedAt: a.startedAt, submittedAt: a.submittedAt, score: a.score, maxScore: a.maxScore, percent: a.percent, passed: a.passed, remark: a.remark, questions: (0, assessment_core_1.paper)(a), answers: (0, assessment_core_1.answersOf)(a), marks: (0, assessment_core_1.marksOf)(a), files: a.files.map((f) => ({ id: f.id, questionId: f.questionId, name: f.name, bytes: f.bytes })) };
         });
       }
       /** Marks given by a person: for written answers and files, and to correct what was checked by itself. */
@@ -180115,6 +180251,12 @@ var require_assessments_controller = __commonJS({
           await this.note(tx, a.assessment, "assessment.marked", { attemptId: a.id, score: r.score, before: a.score, waiting: r.waiting });
           if (!first)
             return null;
+          const trainee = (0, shared_1.traineeOf)(a.customerId);
+          if (trainee) {
+            await (0, training_core_1.settle)(tx, trainee);
+            await (0, notify_1.notify)(tx, [trainee], { type: "reminder", title: `Your result: ${a.assessment.title}`, body: `You got ${r.score} of ${r.max} marks.`, link: "/app/training" });
+            return null;
+          }
           const [c, portal] = await Promise.all([tx.customer.findUnique({ where: { id: a.customerId }, select: { name: true, email: true, emailOptOut: true } }), tx.portalSetting.findFirst({ where: { isEnabled: true, showAccess: true }, select: { id: true } })]);
           if (!c?.email || c.emailOptOut || !portal)
             return null;
@@ -180364,6 +180506,9 @@ var require_video_protection2 = __commonJS({
     async function customerMark(tx, customerId, p) {
       if (!p.watermark)
         return null;
+      const userId = (0, shared_1.traineeOf)(customerId);
+      if (userId)
+        return (0, shared_1.watermarkText)({ ...await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, mobile: true, email: true } }), code: "Staff" });
       return (0, shared_1.watermarkText)(await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { name: true, code: true, mobile: true, email: true } }));
     }
     async function takeSeat(tx, tenantId, customerId, device) {
@@ -180403,6 +180548,7 @@ var require_videos_controller = __commonJS({
     var course_core_1 = require_course_core();
     var video_files_1 = require_video_files();
     var video_protection_1 = require_video_protection2();
+    var training_core_1 = require_training_core();
     var router_12 = require_router2();
     var MANAGE = "events.manage";
     var MAX_CHUNK = 8 * 1024 * 1024;
@@ -180431,11 +180577,7 @@ var require_videos_controller = __commonJS({
     }
     async function customerVideo(tx, customerId, id) {
       const v = await tx.classVideo.findUnique({ where: { id } });
-      const now = /* @__PURE__ */ new Date();
-      const ok = v && !v.isArchived && (v.source !== "upload" || v.uploadStatus === "ready") && await tx.customerAccess.findFirst({
-        where: { customerId, packageId: v.packageId, status: "active", startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-        select: { id: true }
-      });
+      const ok = v && !v.isArchived && (v.source !== "upload" || v.uploadStatus === "ready") && (await (0, course_core_1.learnerAccess)(tx, customerId, /* @__PURE__ */ new Date(), v.packageId)).length > 0;
       if (!ok || !await (0, course_core_1.videoIsOpen)(tx, customerId, v))
         throw new exceptions_12.NotFoundException({ code: "VIDEO_NOT_FOUND", message: "This video is not available to you" });
       return v;
@@ -180511,7 +180653,7 @@ var require_videos_controller = __commonJS({
         const ws = this.ws(), space = await (0, video_space_1.videoSpace)(this.db.platform, (0, context_1.tenantId)());
         return this.db.tenant(async (tx) => ({
           space,
-          courses: (await tx.package.findMany({ where: { workspaceId: ws, isArchived: false, accessKind: { not: "none" } }, orderBy: { name: "asc" }, select: { id: true, name: true, accessKind: true } })).map((p) => ({ value: p.id, label: p.name, kind: p.accessKind })),
+          courses: (await tx.package.findMany({ where: { workspaceId: ws, accessKind: { not: "none" }, OR: [{ isArchived: false }, { course: { forStaff: true } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, accessKind: true } })).map((p) => ({ value: p.id, label: p.name, kind: p.accessKind })),
           sources: Object.entries(shared_1.VIDEO_SOURCES).map(([value, label]) => ({ value, label })),
           maxBytes: shared_1.MAX_VIDEO_BYTES,
           events: (await tx.event.findMany({ where: { workspaceId: ws, isArchived: false }, orderBy: { startsAt: "desc" }, take: 50, select: { id: true, title: true } })).map((e) => ({ value: e.id, label: e.title }))
@@ -180636,8 +180778,8 @@ var require_videos_controller = __commonJS({
           await this.find(tx, id);
           const rows = await tx.videoView.findMany({ where: { videoId: id }, orderBy: { lastAt: "desc" }, take: 1e3 });
           const cs = await tx.customer.findMany({ where: { id: { in: rows.map((r) => r.customerId) } }, select: { id: true, code: true, name: true, mobile: true } });
-          const by = new Map(cs.map((c) => [c.id, c]));
-          return rows.map((r) => ({ customer: by.get(r.customerId) ?? null, opens: r.opens, percent: r.percent, secondsWatched: r.secondsWatched, completedAt: r.completedAt, firstAt: r.firstAt, lastAt: r.lastAt }));
+          const by = new Map(cs.map((c) => [c.id, c])), staff = await (0, training_core_1.staffNames)(tx, rows.map((r) => r.customerId));
+          return rows.map((r) => ({ customer: by.get(r.customerId) ?? null, staff: staff.get(r.customerId) ?? null, opens: r.opens, percent: r.percent, secondsWatched: r.secondsWatched, completedAt: r.completedAt, firstAt: r.firstAt, lastAt: r.lastAt }));
         });
       }
     };
@@ -189833,6 +189975,406 @@ var require_files_controller = __commonJS({
   }
 });
 
+// apps/api/dist/modules/courses/learn.js
+var require_learn = __commonJS({
+  "apps/api/dist/modules/courses/learn.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.Progress = void 0;
+    exports2.playVideo = playVideo;
+    exports2.videoProgress = videoProgress;
+    exports2.myCourses = myCourses;
+    exports2.openLesson = openLesson;
+    exports2.readLesson = readLesson;
+    exports2.finishLesson = finishLesson;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var video_files_1 = require_video_files();
+    var video_protection_1 = require_video_protection2();
+    var videos_controller_1 = require_videos_controller();
+    var course_core_1 = require_course_core();
+    exports2.Progress = zod_1.z.object({ watchedSeconds: zod_1.z.number().min(0).max(1e5).optional(), position: zod_1.z.number().min(0).max(1e6).optional(), duration: zod_1.z.number().min(0).max(1e6).optional(), watched: zod_1.z.boolean().optional() });
+    async function playVideo(tx, learner, org, id, req, res) {
+      const v = await (0, videos_controller_1.customerVideo)(tx, learner, id);
+      const device = (0, video_files_1.markVideoDevice)(req, res, v.tenantId), guard = await (0, video_protection_1.protectionOf)(tx, v.workspaceId);
+      const how = (0, videos_controller_1.playable)(v, org, { viewer: learner, device, strict: (0, video_files_1.alwaysSays)(req) });
+      if (guard.oneScreen)
+        await (0, video_protection_1.takeSeat)(tx, v.tenantId, learner, device);
+      const seen = await tx.videoView.upsert({ where: { videoId_customerId: { videoId: id, customerId: learner } }, create: { tenantId: v.tenantId, videoId: id, customerId: learner, opens: 1 }, update: { opens: { increment: 1 }, lastAt: /* @__PURE__ */ new Date() } });
+      return { ...how, mark: await (0, video_protection_1.customerMark)(tx, learner, guard), title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
+    }
+    async function videoProgress(tx, learner, id, input, req) {
+      const v = await (0, videos_controller_1.customerVideo)(tx, learner, id);
+      if (input.watched && v.source === "upload")
+        throw new exceptions_12.BadRequestException({ code: "WATCH_VIDEO", message: "Watch the video to finish it" });
+      const prev = await tx.videoView.findUnique({ where: { videoId_customerId: { videoId: id, customerId: learner } } });
+      if (!prev)
+        throw new exceptions_12.BadRequestException({ code: "NOT_OPENED", message: "Open the video first" });
+      const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : (0, shared_1.addWatch)({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
+      await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: /* @__PURE__ */ new Date(), ...next.completed && !prev.completedAt ? { completedAt: /* @__PURE__ */ new Date() } : {} } });
+      if (v.source === "upload" && !v.durationSec && input.duration && input.duration > 0)
+        await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
+      const taken = v.source === "upload" && (await (0, video_protection_1.protectionOf)(tx, v.workspaceId)).oneScreen && await (0, video_protection_1.seatLost)(tx, v.tenantId, learner, (0, video_files_1.videoDevice)(req, v.tenantId));
+      return { percent: next.percent, completed: next.completed, taken };
+    }
+    async function myCourses(tx, learner) {
+      return (await (0, course_core_1.studentCourses)(tx, learner)).map(({ course: c, lessons, states, steps, accessUntil }) => ({
+        id: c.id,
+        name: c.package.name,
+        about: c.about,
+        accessUntil,
+        ...(0, shared_1.courseDone)(lessons.map((l) => l.id), steps.done),
+        chapters: c.chapters.map((ch) => ({ id: ch.id, title: ch.title, lessons: lessons.filter((l) => l.chapterId === ch.id).map((l) => ({ id: l.id, title: l.title, kind: l.kind, durationSec: l.video?.durationSec ?? null, seen: steps.seen.has(l.id), ...states.get(l.id) })) })).filter((ch) => ch.lessons.length)
+      }));
+    }
+    async function openLesson(tx, learner, id, lessonId) {
+      const [c] = await (0, course_core_1.studentCourses)(tx, learner, { id });
+      const l = c?.lessons.find((x) => x.id === lessonId);
+      if (!l)
+        throw new exceptions_12.NotFoundException({ code: "LESSON_NOT_FOUND", message: "This lesson is not available to you" });
+      const s = c.states.get(l.id);
+      if (!s.open)
+        throw new exceptions_12.ForbiddenException({ code: "LESSON_SHUT", message: s.needs ? "Finish the lesson before this one first" : "This lesson is not open yet" });
+      return { ...l, done: s.done };
+    }
+    async function readLesson(tx, learner, id, lessonId) {
+      const l = await openLesson(tx, learner, id, lessonId);
+      if (l.kind !== "video")
+        await tx.lessonProgress.createMany({ data: { tenantId: l.tenantId, lessonId: l.id, customerId: learner }, skipDuplicates: true });
+      return { id: l.id, title: l.title, kind: l.kind, body: l.body, videoId: l.videoId, fileName: l.fileName, fileType: l.fileType, done: l.done };
+    }
+    async function finishLesson(tx, learner, id, lessonId) {
+      const l = await openLesson(tx, learner, id, lessonId);
+      if (l.kind === "video")
+        throw new exceptions_12.BadRequestException({ code: "WATCH_VIDEO", message: "Watch the video to finish this lesson" });
+      const r = await tx.lessonProgress.updateMany({ where: { lessonId: l.id, customerId: learner, doneAt: null }, data: { doneAt: /* @__PURE__ */ new Date() } });
+      if (!r.count && !l.done)
+        throw new exceptions_12.BadRequestException({ code: "NOT_OPENED", message: "Open the lesson first" });
+      return { done: true };
+    }
+  }
+});
+
+// apps/api/dist/modules/training/training.controller.js
+var require_training_controller = __commonJS({
+  "apps/api/dist/modules/training/training.controller.js"(exports2) {
+    "use strict";
+    var __createBinding = exports2 && exports2.__createBinding || (Object.create ? (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m, k);
+      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m[k];
+    }));
+    var __setModuleDefault = exports2 && exports2.__setModuleDefault || (Object.create ? (function(o, v) {
+      Object.defineProperty(o, "default", { enumerable: true, value: v });
+    }) : function(o, v) {
+      o["default"] = v;
+    });
+    var __importStar = exports2 && exports2.__importStar || /* @__PURE__ */ (function() {
+      var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function(o2) {
+          var ar = [];
+          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
+          return ar;
+        };
+        return ownKeys(o);
+      };
+      return function(mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) {
+          for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        }
+        __setModuleDefault(result, mod);
+        return result;
+      };
+    })();
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TrainingRoutes = exports2.MyTrainingRoutes = exports2.TrainingController = exports2.MyTrainingController = void 0;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var ist_1 = require_ist();
+    var notify_1 = require_notify();
+    var rate_limit_1 = require_rate_limit();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var tests = __importStar(require_assessment_core());
+    var course_core_1 = require_course_core();
+    var courses_controller_1 = require_courses_controller();
+    var learn_1 = require_learn();
+    var training_core_1 = require_training_core();
+    var uuid = zod_1.z.string().uuid();
+    var Day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)), "Choose a day").nullable();
+    var New = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(160), about: zod_1.z.string().trim().max(3e3).default("") }).strict();
+    var People = zod_1.z.object({ userIds: zod_1.z.array(uuid).min(1, "Choose at least one person").max(shared_1.TRAINING.people), dueOn: Day.default(null) }).strict();
+    var Rules = zod_1.z.object({ rules: zod_1.z.array(zod_1.z.object({ kind: zod_1.z.enum(Object.keys(shared_1.TRAINING_FOR)), refId: uuid.nullable().default(null), days: zod_1.z.number().int().min(1).max(shared_1.TRAINING.maxDays).nullable().default(null) }).strict()).max(shared_1.TRAINING.rules) }).strict();
+    var MyTrainingController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      study(fn) {
+        return this.db.tenant((tx) => fn(tx, (0, shared_1.traineeKey)((0, context_1.auth)().userId)));
+      }
+      /** After a step that may have been the last one. */
+      async settled(tx, r, maybe = true) {
+        if (maybe)
+          await (0, training_core_1.settle)(tx, (0, context_1.auth)().userId);
+        return r;
+      }
+      courses() {
+        const userId = (0, context_1.auth)().userId, today = (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+        return this.study(async (tx, me) => {
+          const [courses, rows] = [await (0, learn_1.myCourses)(tx, me), await tx.trainingPerson.findMany({ where: { userId, removedAt: null, course: { isPublished: true } }, include: { course: { include: course_core_1.COURSE_INCLUDE } } })];
+          return Promise.all(courses.map(async (c) => {
+            const r = rows.find((x) => x.courseId === c.id), s = (await (0, training_core_1.staffSteps)(tx, r.course, [userId]))(userId), dueOn = (0, training_core_1.dayOut)(r.dueOn);
+            return { ...c, done: s.done, of: s.of, percent: r.finishedAt ? 100 : s.percent, finished: !!r.finishedAt, dueOn, finishedAt: r.finishedAt, state: (0, shared_1.trainingState)({ finished: !!r.finishedAt, dueOn, started: s.started }, today) };
+          }));
+        });
+      }
+      lesson(id, lessonId) {
+        return this.study((tx, me) => (0, learn_1.readLesson)(tx, me, id, lessonId));
+      }
+      finish(id, lessonId) {
+        return this.study(async (tx, me) => this.settled(tx, await (0, learn_1.finishLesson)(tx, me, id, lessonId)));
+      }
+      async lessonFile(id, lessonId, res) {
+        return (0, courses_controller_1.sendLessonFile)(res, await this.study((tx, me) => (0, learn_1.openLesson)(tx, me, id, lessonId)));
+      }
+      play(id, req, res) {
+        return this.study((tx, me) => (0, learn_1.playVideo)(tx, me, (0, context_1.ctx)().tenant.slug, id, req, res));
+      }
+      progress(id, body, req) {
+        const input = (0, errors_12.parse)(learn_1.Progress, body);
+        return this.study(async (tx, me) => {
+          const r = await (0, learn_1.videoProgress)(tx, me, id, input, req);
+          return this.settled(tx, r, r.completed);
+        });
+      }
+      tests() {
+        return this.study((tx, me) => tests.studentTests(tx, me));
+      }
+      start(id) {
+        return this.study((tx, me) => tests.startTry(tx, me, id));
+      }
+      paper(id) {
+        return this.study((tx, me) => tests.studentPaper(tx, me, id));
+      }
+      answer(id, questionId, body) {
+        const a = (0, errors_12.parse)(tests.parseAnswer, body);
+        return this.study((tx, me) => tests.saveAnswer(tx, me, id, questionId, a));
+      }
+      handIn(id) {
+        return this.study(async (tx, me) => this.settled(tx, await tests.handIn(tx, me, id)));
+      }
+      async addFile(id, questionId, name, req) {
+        await this.study((tx, me) => {
+          (0, rate_limit_1.rateLimit)(`training-test-file:${me}`, 30);
+          return tests.canAddFile(tx, me, id, questionId);
+        });
+        const f = await tests.takeFile(req, name);
+        return this.study((tx, me) => tests.addFile(tx, me, id, questionId, f));
+      }
+      async dropFile(id, fileId) {
+        await storage_1.storage.remove(await this.study((tx, me) => tests.dropFile(tx, me, id, fileId))).catch(() => void 0);
+        return { ok: true };
+      }
+      async file(id, fileId, res) {
+        return tests.sendFile(res, await this.study((tx, me) => tests.studentFile(tx, me, id, fileId)));
+      }
+    };
+    exports2.MyTrainingController = MyTrainingController;
+    var TrainingController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      list() {
+        const ws = this.ws(), today = (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+        return this.db.tenant(async (tx) => {
+          const courses = await tx.course.findMany({ where: { workspaceId: ws }, include: course_core_1.COURSE_INCLUDE, orderBy: { createdAt: "desc" } });
+          const people = await tx.trainingPerson.findMany({ where: { courseId: { in: courses.map((c) => c.id) }, removedAt: null }, select: { courseId: true, userId: true, dueOn: true, finishedAt: true } }), active = await this.active(tx, people.map((p) => p.userId));
+          return courses.map((c) => {
+            const mine = people.filter((p) => p.courseId === c.id && active.has(p.userId));
+            return { id: c.id, name: c.package.name, forStaff: c.forStaff, isPublished: c.isPublished, lessons: (0, course_core_1.lessonsOf)(c).length, people: mine.length, finished: mine.filter((p) => p.finishedAt).length, late: mine.filter((p) => (0, shared_1.trainingState)({ finished: !!p.finishedAt, dueOn: (0, training_core_1.dayOut)(p.dueOn), started: false }, today) === "late").length };
+          });
+        });
+      }
+      /** A course that is never sold: its product is made here and stays archived. */
+      create(body) {
+        const i = (0, errors_12.parse)(New, body), ws = this.ws();
+        return this.db.tenant(async (tx) => {
+          if (await tx.package.count({ where: { workspaceId: ws, name: { equals: i.name, mode: "insensitive" }, OR: [{ isArchived: false }, { course: { forStaff: true } }] } }))
+            throw new exceptions_12.ConflictException({ code: "NAME_TAKEN", message: "There is already a course or product with this name" });
+          const t = (0, context_1.tenantId)(), p = await tx.package.create({ data: { tenantId: t, workspaceId: ws, name: i.name, mrpPaise: 0, gstRate: 0, accessKind: "course", isArchived: true } });
+          const c = await tx.course.create({ data: { tenantId: t, workspaceId: ws, packageId: p.id, about: i.about, forStaff: true, createdById: (0, context_1.auth)().userId, chapters: { create: { tenantId: t, title: "Chapter 1" } } } });
+          await this.note(tx, c, "training.course_created", { name: i.name });
+          return { id: c.id };
+        });
+      }
+      one(id) {
+        const today = (0, ist_1.istDate)(/* @__PURE__ */ new Date());
+        return this.db.tenant(async (tx) => {
+          const c = await this.course(tx, id);
+          const [rows, rules, users, teams, roles] = await Promise.all([tx.trainingPerson.findMany({ where: { courseId: id, removedAt: null } }), tx.trainingRule.findMany({ where: { courseId: id }, orderBy: { createdAt: "asc" }, select: { kind: true, refId: true, days: true } }), tx.user.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 5e3 }), tx.team.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }), tx.role.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } })]);
+          const name = new Map(users.map((u) => [u.id, u.name])), steps = await (0, training_core_1.staffSteps)(tx, c, rows.map((r) => r.userId));
+          return {
+            id,
+            name: c.package.name,
+            forStaff: c.forStaff,
+            isPublished: c.isPublished,
+            lessons: (0, course_core_1.lessonsOf)(c).length,
+            rules,
+            users,
+            teams,
+            roles,
+            people: rows.filter((r) => name.has(r.userId)).map((r) => {
+              const s = steps(r.userId), dueOn = (0, training_core_1.dayOut)(r.dueOn);
+              return { id: r.id, userId: r.userId, name: name.get(r.userId), dueOn, finishedAt: r.finishedAt, percent: r.finishedAt ? 100 : s.percent, done: s.done, of: s.of, tests: s.tests, lastAt: s.lastAt, state: (0, shared_1.trainingState)({ finished: !!r.finishedAt, dueOn, started: s.started }, today) };
+            }).sort((a, b) => a.name.localeCompare(b.name))
+          };
+        });
+      }
+      give(id, body) {
+        const i = (0, errors_12.parse)(People, body);
+        return this.db.tenant(async (tx) => {
+          const c = await this.ready(tx, id), ids = [...new Set(i.userIds)];
+          if ((await this.active(tx, ids)).size !== ids.length)
+            throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Somebody in the list was not found" });
+          if (i.dueOn && i.dueOn < (0, ist_1.istDate)(/* @__PURE__ */ new Date()))
+            throw new exceptions_12.BadRequestException({ code: "DAY_OVER", message: "The last day is already over" });
+          const added = await (0, training_core_1.assign)(tx, c, ids, (0, context_1.auth)().userId, i.dueOn ? (0, training_core_1.dayIn)(i.dueOn) : null, true);
+          await this.note(tx, c, "training.given", { people: added, dueOn: i.dueOn });
+          return { added };
+        });
+      }
+      /** Groups whose present and later people get the course. Taking a group off leaves the course with whoever has it. */
+      rules(id, body) {
+        const { rules } = (0, errors_12.parse)(Rules, body), refs = (k) => [...new Set(rules.filter((r) => r.kind === k).map((r) => r.refId ?? ""))];
+        if (new Set(rules.map((r) => r.kind + (r.refId ?? ""))).size !== rules.length)
+          throw new exceptions_12.BadRequestException({ code: "TWICE", message: "A group is in the list twice" });
+        return this.db.tenant(async (tx) => {
+          const c = await this.ready(tx, id);
+          if (await tx.team.count({ where: { id: { in: refs("team") } } }) !== refs("team").length || await tx.role.count({ where: { id: { in: refs("role") } } }) !== refs("role").length || rules.some((r) => r.kind === "everyone" && r.refId))
+            throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Somebody in the list was not found" });
+          const old = await tx.trainingRule.findMany({ where: { courseId: id }, select: { kind: true, refId: true, days: true } });
+          await tx.trainingRule.deleteMany({ where: { courseId: id } });
+          await tx.trainingRule.createMany({ data: rules.map((r) => ({ ...r, tenantId: (0, context_1.tenantId)(), courseId: id, createdById: (0, context_1.auth)().userId })) });
+          const added = await (0, training_core_1.applyRules)(tx, id);
+          await this.note(tx, c, "training.groups_changed", { rules, added }, { rules: old });
+          return { added };
+        });
+      }
+      /** How many people a group has, before it is saved. */
+      count(q) {
+        const r = (0, errors_12.parse)(zod_1.z.object({ kind: zod_1.z.enum(Object.keys(shared_1.TRAINING_FOR)), refId: uuid.optional() }), q);
+        if (r.kind !== "everyone" && !r.refId)
+          throw new exceptions_12.BadRequestException({ code: "NOT_FOUND", message: "Choose a group" });
+        return this.db.tenant(async (tx) => ({ people: (await (0, training_core_1.peopleIn)(tx, { kind: r.kind, refId: r.refId ?? null })).length }));
+      }
+      day(personId, body) {
+        const { dueOn } = (0, errors_12.parse)(zod_1.z.object({ dueOn: Day }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const p = await this.person(tx, personId);
+          await tx.trainingPerson.update({ where: { id: p.id }, data: { dueOn: dueOn ? (0, training_core_1.dayIn)(dueOn) : null, told: 0 } });
+          await this.note(tx, p.course, "training.day_changed", { userId: p.userId, dueOn }, { dueOn: (0, training_core_1.dayOut)(p.dueOn) });
+          return { ok: true };
+        });
+      }
+      /** What they studied stays, should they get the course again. */
+      take(personId) {
+        return this.db.tenant(async (tx) => {
+          const p = await this.person(tx, personId);
+          await tx.trainingPerson.update({ where: { id: p.id }, data: { removedAt: /* @__PURE__ */ new Date() } });
+          await this.note(tx, p.course, "training.taken_away", { userId: p.userId });
+          return { ok: true };
+        });
+      }
+      remind(id) {
+        return this.db.tenant(async (tx) => {
+          const c = await this.ready(tx, id);
+          (0, rate_limit_1.rateLimit)(`training-remind:${id}`, 2);
+          const open = await tx.trainingPerson.findMany({ where: { courseId: id, removedAt: null, finishedAt: null }, select: { userId: true } });
+          return { told: (await (0, notify_1.notify)(tx, open.map((o) => o.userId), { type: "reminder", title: `Please finish your training: ${c.package.name}`, link: "/app/training" })).length };
+        });
+      }
+      // ── Helpers ──
+      ws() {
+        const ws = (0, context_1.auth)().workspaceId;
+        if (!ws)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return ws;
+      }
+      async active(tx, ids) {
+        return new Set((await tx.user.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true } })).map((u) => u.id));
+      }
+      async course(tx, id) {
+        const c = uuid.safeParse(id).success ? await tx.course.findFirst({ where: { id, workspaceId: this.ws() }, include: course_core_1.COURSE_INCLUDE }) : null;
+        if (!c)
+          throw new exceptions_12.NotFoundException({ code: "COURSE_NOT_FOUND", message: "Course not found" });
+        return c;
+      }
+      async ready(tx, id) {
+        const c = await this.course(tx, id);
+        if (!c.isPublished)
+          throw new exceptions_12.BadRequestException({ code: "NOT_PUBLISHED", message: "Publish the course first" });
+        return c;
+      }
+      async person(tx, id) {
+        const p = uuid.safeParse(id).success ? await tx.trainingPerson.findFirst({ where: { id, removedAt: null, course: { workspaceId: this.ws() } }, include: { course: true } }) : null;
+        if (!p)
+          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "This person does not have the course" });
+        return p;
+      }
+      note(tx, c, action, newValue, oldValue) {
+        return this.db.audit(tx, { workspaceId: c.workspaceId, entity: "course", entityId: c.id, action, oldValue, newValue });
+      }
+    };
+    exports2.TrainingController = TrainingController;
+    var MANAGE = { perm: "training.manage" };
+    var OK = { status: 200 };
+    exports2.MyTrainingRoutes = (0, router_12.controller)({ prefix: "api/v1/training/my", feature: "svc.training", create: (get) => new MyTrainingController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("courses", {}, () => c.courses());
+      r.get("courses/:id/lessons/:lessonId", {}, (req) => c.lesson((0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId")));
+      r.post("courses/:id/lessons/:lessonId/done", OK, (req) => c.finish((0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId")));
+      r.get("courses/:id/lessons/:lessonId/file", {}, (req, res) => c.lessonFile((0, router_12.param)(req, "id"), (0, router_12.param)(req, "lessonId"), res));
+      r.post("videos/:id/play", OK, (req, res) => c.play((0, router_12.param)(req, "id"), req, res));
+      r.post("videos/:id/progress", OK, (req) => c.progress((0, router_12.param)(req, "id"), req.body, req));
+      r.get("tests", {}, () => c.tests());
+      r.post("tests/:id/start", OK, (req) => c.start((0, router_12.param)(req, "id")));
+      r.get("tries/:id", {}, (req) => c.paper((0, router_12.param)(req, "id")));
+      r.put("tries/:id/answers/:questionId", {}, (req) => c.answer((0, router_12.param)(req, "id"), (0, router_12.param)(req, "questionId"), req.body));
+      r.post("tries/:id/hand-in", OK, (req) => c.handIn((0, router_12.param)(req, "id")));
+      r.post("tries/:id/answers/:questionId/files", {}, (req) => c.addFile((0, router_12.param)(req, "id"), (0, router_12.param)(req, "questionId"), (0, router_12.query)(req, "name"), req));
+      r.delete("tries/:id/files/:fileId", {}, (req) => c.dropFile((0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId")));
+      r.get("tries/:id/files/:fileId", {}, (req, res) => c.file((0, router_12.param)(req, "id"), (0, router_12.param)(req, "fileId"), res));
+    });
+    exports2.TrainingRoutes = (0, router_12.controller)({ prefix: "api/v1/training", feature: "svc.training", create: (get) => new TrainingController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", MANAGE, () => c.list());
+      r.post("", { perm: "events.manage" }, (req) => c.create(req.body));
+      r.get("group", MANAGE, (req) => c.count({ kind: (0, router_12.query)(req, "kind"), refId: (0, router_12.query)(req, "refId") }));
+      r.get(":id", MANAGE, (req) => c.one((0, router_12.param)(req, "id")));
+      r.post(":id/people", { ...MANAGE, status: 200 }, (req) => c.give((0, router_12.param)(req, "id"), req.body));
+      r.put(":id/groups", MANAGE, (req) => c.rules((0, router_12.param)(req, "id"), req.body));
+      r.post(":id/remind", { ...MANAGE, status: 200 }, (req) => c.remind((0, router_12.param)(req, "id")));
+      r.patch("people/:id", MANAGE, (req) => c.day((0, router_12.param)(req, "id"), req.body));
+      r.delete("people/:id", MANAGE, (req) => c.take((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
 // apps/api/dist/modules/files/links.controller.js
 var require_links_controller = __commonJS({
   "apps/api/dist/modules/files/links.controller.js"(exports2) {
@@ -192882,11 +193424,12 @@ var require_scheduler_service = __commonJS({
       reviews;
       recruit;
       files;
+      training;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews, recruit, files) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts, reviews, recruit, files, training) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -192915,6 +193458,7 @@ var require_scheduler_service = __commonJS({
         this.reviews = reviews;
         this.recruit = recruit;
         this.files = files;
+        this.training = training;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -192964,6 +193508,7 @@ var require_scheduler_service = __commonJS({
               await this.socialPosts.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reviews.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.recruit.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.training.run(info, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.files.run(info.id, !!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -196973,14 +197518,12 @@ var require_portal_controller = __commonJS({
     var streamable_1 = require_streamable();
     var zod_1 = require_zod();
     var shared_1 = require_dist();
-    var course_core_1 = require_course_core();
+    var learn_1 = require_learn();
     var courses_controller_1 = require_courses_controller();
     var tests = __importStar(require_assessment_core());
     var batch_core_1 = require_batch_core();
     var memberships_controller_1 = require_memberships_controller();
     var membership_core_1 = require_membership_core();
-    var video_files_1 = require_video_files();
-    var video_protection_1 = require_video_protection2();
     var videos_controller_1 = require_videos_controller();
     var db_service_12 = require_db_service();
     var context_1 = require_context();
@@ -197007,7 +197550,6 @@ var require_portal_controller = __commonJS({
     var Verify = zod_1.z.union([zod_1.z.object({ challenge: zod_1.z.string().uuid(), code: zod_1.z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }), zod_1.z.object({ token: zod_1.z.string().min(20).max(100) })]);
     var NewTicket = zod_1.z.object({ subject: zod_1.z.string().trim().min(3).max(140), description: zod_1.z.string().trim().min(3).max(5e3), workspaceId: zod_1.z.string().uuid().optional() });
     var Reply = zod_1.z.object({ body: zod_1.z.string().trim().min(1).max(5e3) });
-    var Progress = zod_1.z.object({ watchedSeconds: zod_1.z.number().min(0).max(1e5).optional(), position: zod_1.z.number().min(0).max(1e6).optional(), duration: zod_1.z.number().min(0).max(1e6).optional(), watched: zod_1.z.boolean().optional() });
     function partOf(i) {
       const part = (0, shared_1.planDue)(i.instalments, i.paidPaise + i.creditedPaise - i.refundedPaise, /* @__PURE__ */ new Date());
       return part && part.amountPaise < i.duePaise ? part.amountPaise : void 0;
@@ -197387,90 +197929,25 @@ ${t.name}`);
           return (0, videos_controller_1.customerLibrary)(tx, me.customerId);
         });
       }
-      /** Opens a video: counts the view and returns how to play it (our stream, an embedded player, or a link). */
+      // ── Studying a course: the rules live in courses/learn.ts, shared with staff training (8.30) ──
       play(org, id, req, res, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          const v = await (0, videos_controller_1.customerVideo)(tx, me.customerId, id);
-          const device = (0, video_files_1.markVideoDevice)(req, res, v.tenantId), guard = await (0, video_protection_1.protectionOf)(tx, v.workspaceId);
-          const how = (0, videos_controller_1.playable)(v, org.toLowerCase(), { viewer: me.customerId, device, strict: (0, video_files_1.alwaysSays)(req) });
-          if (guard.oneScreen)
-            await (0, video_protection_1.takeSeat)(tx, v.tenantId, me.customerId, device);
-          const now = /* @__PURE__ */ new Date();
-          const seen = await tx.videoView.upsert({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } }, create: { tenantId: v.tenantId, videoId: id, customerId: me.customerId, opens: 1 }, update: { opens: { increment: 1 }, lastAt: now } });
-          return { ...how, mark: await (0, video_protection_1.customerMark)(tx, me.customerId, guard), title: v.title, description: v.description, durationSec: v.durationSec, percent: seen.percent, completed: !!seen.completedAt };
-        });
+        return this.studying(org, authz, (tx, me) => (0, learn_1.playVideo)(tx, me, org.toLowerCase(), id, req, res));
       }
-      /** Progress from our player (about every 30 seconds), or "mark as watched" for embedded and linked videos. */
       progress(org, id, body, req, authz) {
-        const input = (0, errors_12.parse)(Progress, body);
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          const v = await (0, videos_controller_1.customerVideo)(tx, me.customerId, id);
-          if (input.watched && v.source === "upload")
-            throw new exceptions_12.BadRequestException({ code: "WATCH_VIDEO", message: "Watch the video to finish it" });
-          const prev = await tx.videoView.findUnique({ where: { videoId_customerId: { videoId: id, customerId: me.customerId } } });
-          if (!prev)
-            throw new exceptions_12.BadRequestException({ code: "NOT_OPENED", message: "Open the video first" });
-          const next = input.watched ? { secondsWatched: prev.secondsWatched, percent: 100, completed: true } : (0, shared_1.addWatch)({ secondsWatched: prev.secondsWatched, percent: prev.percent, completed: !!prev.completedAt }, { watchedSeconds: input.watchedSeconds ?? 0, position: input.position ?? 0, duration: input.duration ?? 0 });
-          await tx.videoView.update({ where: { id: prev.id }, data: { secondsWatched: next.secondsWatched, percent: next.percent, lastAt: /* @__PURE__ */ new Date(), ...next.completed && !prev.completedAt ? { completedAt: /* @__PURE__ */ new Date() } : {} } });
-          if (v.source === "upload" && !v.durationSec && input.duration && input.duration > 0)
-            await tx.classVideo.update({ where: { id }, data: { durationSec: Math.round(input.duration) } });
-          const taken = v.source === "upload" && (await (0, video_protection_1.protectionOf)(tx, v.workspaceId)).oneScreen && await (0, video_protection_1.seatLost)(tx, v.tenantId, me.customerId, (0, video_files_1.videoDevice)(req, v.tenantId));
-          return { percent: next.percent, completed: next.completed, taken };
-        });
+        const input = (0, errors_12.parse)(learn_1.Progress, body);
+        return this.studying(org, authz, (tx, me) => (0, learn_1.videoProgress)(tx, me, id, input, req));
       }
-      /** The published courses this customer can study now, with every lesson: open, finished, or when it opens. */
       courses(org, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          this.need(me, "access");
-          return (await (0, course_core_1.studentCourses)(tx, me.customerId)).map(({ course: c, lessons, states, steps, accessUntil }) => ({
-            id: c.id,
-            name: c.package.name,
-            about: c.about,
-            accessUntil,
-            ...(0, shared_1.courseDone)(lessons.map((l) => l.id), steps.done),
-            chapters: c.chapters.map((ch) => ({ id: ch.id, title: ch.title, lessons: lessons.filter((l) => l.chapterId === ch.id).map((l) => ({ id: l.id, title: l.title, kind: l.kind, durationSec: l.video?.durationSec ?? null, seen: steps.seen.has(l.id), ...states.get(l.id) })) })).filter((ch) => ch.lessons.length)
-          }));
-        });
+        return this.studying(org, authz, learn_1.myCourses);
       }
-      /** Opens a lesson: its text, and what to play or show. A video then plays through /videos/<videoId>/play. */
       lesson(org, id, lessonId, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          const l = await this.openLesson(tx, me, id, lessonId);
-          if (l.kind !== "video")
-            await tx.lessonProgress.createMany({ data: { tenantId: l.tenantId, lessonId: l.id, customerId: me.customerId }, skipDuplicates: true });
-          return { id: l.id, title: l.title, kind: l.kind, body: l.body, videoId: l.videoId, fileName: l.fileName, fileType: l.fileType, done: l.done };
-        });
+        return this.studying(org, authz, (tx, me) => (0, learn_1.readLesson)(tx, me, id, lessonId));
       }
-      /** A text or file lesson is finished when the student says so; a video lesson when the video was watched. */
       finishLesson(org, id, lessonId, authz) {
-        return this.signedIn(org, authz, async (tx, me) => {
-          const l = await this.openLesson(tx, me, id, lessonId);
-          if (l.kind === "video")
-            throw new exceptions_12.BadRequestException({ code: "WATCH_VIDEO", message: "Watch the video to finish this lesson" });
-          const r = await tx.lessonProgress.updateMany({ where: { lessonId: l.id, customerId: me.customerId, doneAt: null }, data: { doneAt: /* @__PURE__ */ new Date() } });
-          if (!r.count && !l.done)
-            throw new exceptions_12.BadRequestException({ code: "NOT_OPENED", message: "Open the lesson first" });
-          return { done: true };
-        });
+        return this.studying(org, authz, (tx, me) => (0, learn_1.finishLesson)(tx, me, id, lessonId));
       }
       async lessonFile(org, id, lessonId, res, authz) {
-        const l = await this.signedIn(org, authz, (tx, me) => this.openLesson(tx, me, id, lessonId));
-        if (l.kind !== "file")
-          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "File not found" });
-        return (0, courses_controller_1.sendLessonFile)(res, l);
-      }
-      async openLesson(tx, me, id, lessonId) {
-        this.need(me, "access");
-        const [c] = await (0, course_core_1.studentCourses)(tx, me.customerId, { id });
-        const l = c?.lessons.find((x) => x.id === lessonId);
-        if (!l)
-          throw new exceptions_12.NotFoundException({ code: "LESSON_NOT_FOUND", message: "This lesson is not available to you" });
-        const s = c.states.get(l.id);
-        if (!s.open)
-          throw new exceptions_12.ForbiddenException({ code: "LESSON_SHUT", message: s.needs ? "Finish the lesson before this one first" : "This lesson is not open yet" });
-        return { ...l, done: s.done };
+        return (0, courses_controller_1.sendLessonFile)(res, await this.studying(org, authz, (tx, me) => (0, learn_1.openLesson)(tx, me, id, lessonId)));
       }
       // ── Tests and assignments (8.12): the rules live in assessments/assessment-core.ts ──
       tests(org, authz) {
@@ -198854,7 +199331,7 @@ var require_sales_controller = __commonJS({
         const q = (0, errors_12.parse)(ByWs, query);
         const ws = this.ws(q.workspaceId);
         return this.db.tenant(async (tx) => {
-          const rows = await tx.package.findMany({ where: { workspaceId: ws, isArchived: q.archived === "true" }, orderBy: [{ category: "asc" }, { name: "asc" }], include: { _count: { select: { sales: true } } } });
+          const rows = await tx.package.findMany({ where: { workspaceId: ws, isArchived: q.archived === "true", NOT: { course: { forStaff: true } } }, orderBy: [{ category: "asc" }, { name: "asc" }], include: { _count: { select: { sales: true } } } });
           return rows.map(({ _count, gstRate, ...p }) => ({ ...p, gstRate: Number(gstRate), soldCount: _count.sales }));
         });
       }
@@ -200772,10 +201249,11 @@ var require_usage_controller = __commonJS({
           p.reviewRequest.groupBy({ ...by, where: { status: "sent" } }),
           p.jobCandidate.groupBy(by),
           p.sharedFile.groupBy({ ...by, where: { deletedAt: null } }),
+          p.trainingPerson.groupBy({ ...by, where: { removedAt: null } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, review, candidate, sharedFile, trainee, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null, filesStandard = setting?.filesLimitGb ?? null, room = new Map(files.map((f) => [f.tenantId, Number(f._sum.bytes ?? 0)]));
         return {
@@ -200799,7 +201277,7 @@ var require_usage_controller = __commonJS({
               filesOwnGb: t.filesLimitGb,
               filesLimitGb: (0, shared_1.limitGb)(t.filesLimitGb, filesStandard),
               filesPct: (0, shared_1.usedPct)(room.get(t.id) ?? 0, (0, shared_1.limitGb)(t.filesLimitGb, filesStandard)),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), review: of(review), candidate: of(candidate), sharedFile: of(sharedFile), trainee: of(trainee), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -206255,6 +206733,7 @@ var require_routes = __commonJS({
     var apps_controller_1 = require_apps_controller();
     var builder_controller_1 = require_builder_controller();
     var files_controller_1 = require_files_controller();
+    var training_controller_1 = require_training_controller();
     var links_controller_1 = require_links_controller();
     var interviews_controller_1 = require_interviews_controller();
     var offers_controller_1 = require_offers_controller();
@@ -206466,6 +206945,8 @@ var require_routes = __commonJS({
       reviews_controller_1.ReviewsRoutes,
       reviews_controller_1.PublicReviewRoutes,
       links_controller_1.FileLinkRoutes,
+      training_controller_1.MyTrainingRoutes,
+      training_controller_1.TrainingRoutes,
       files_controller_1.FileRoutes,
       links_controller_1.PublicFileRoutes,
       recruit_controller_1.RecruitRoutes,
@@ -206656,6 +207137,68 @@ var require_file_runner = __commonJS({
       }
     };
     exports2.FileRunner = FileRunner;
+  }
+});
+
+// apps/api/dist/modules/training/training-runner.js
+var require_training_runner = __commonJS({
+  "apps/api/dist/modules/training/training-runner.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TrainingRunner = void 0;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var ist_1 = require_ist();
+    var auth_for_1 = require_auth_for();
+    var notify_1 = require_notify();
+    var providers_1 = require_providers();
+    var training_core_1 = require_training_core();
+    var TrainingRunner = class {
+      db;
+      mailer;
+      last = /* @__PURE__ */ new Map();
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      async run(t, force) {
+        const id = (0, context_1.tenantId)(), now = /* @__PURE__ */ new Date();
+        if (!force && now.getTime() - (this.last.get(id) ?? 0) < 36e5)
+          return;
+        this.last.set(id, now.getTime());
+        if (!await (0, auth_for_1.licensed)(this.db, "svc.training"))
+          return;
+        const hour = Number(now.toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })), today = (0, ist_1.istDate)(now);
+        const mails = await this.db.tenant(async (tx) => {
+          await (0, training_core_1.applyRules)(tx);
+          if (!force && hour < 9)
+            return [];
+          const rows = await tx.trainingPerson.findMany({ where: { removedAt: null, finishedAt: null, dueOn: { not: null }, told: { lt: 2 }, course: { isPublished: true } }, include: { course: { select: { package: { select: { name: true } } } } }, take: 5e3 });
+          const users = new Map((await tx.user.findMany({ where: { id: { in: rows.map((r) => r.userId) }, isActive: true }, select: { id: true, name: true, email: true } })).map((u) => [u.id, u]));
+          const out = [], late = /* @__PURE__ */ new Map();
+          for (const r of rows) {
+            const u = users.get(r.userId), due = (0, training_core_1.dayOut)(r.dueOn), step = (0, shared_1.trainingReminder)(due, r.told, today);
+            if (!u || !step || !(await tx.trainingPerson.updateMany({ where: { id: r.id, told: r.told }, data: { told: step } })).count)
+              continue;
+            const course = r.course.package.name, day = due.split("-").reverse().join("-"), title = step === 1 ? `Please finish by ${day}: ${course}` : `Your training is late: ${course}`;
+            await (0, notify_1.notify)(tx, [u.id], { type: "reminder", title, link: "/app/training" });
+            if (u.email)
+              out.push({ to: u.email, subject: title.replace(/[\r\n]+/g, " "), text: [`Hello ${u.name},`, "", step === 1 ? `The last day for your training "${course}" is ${day}.` : `Your training "${course}" was to be finished by ${day}.`, "", `Open it here: ${(0, providers_1.webBase)()}/app/training`, "", t.name].join("\n") });
+            if (step === 2) {
+              const k = `${r.assignedById}:${r.courseId}`, l = late.get(k) ?? { to: r.assignedById, courseId: r.courseId, course, names: [] };
+              l.names.push(u.name);
+              late.set(k, l);
+            }
+          }
+          for (const l of late.values())
+            await (0, notify_1.notify)(tx, [l.to], { type: "reminder", title: `Training is late: ${l.course}`, body: l.names.slice(0, 5).join(", ") + (l.names.length > 5 ? ` and ${l.names.length - 5} more` : ""), link: `/app/training/${l.courseId}` });
+          return out;
+        }, { timeoutMs: 6e4 });
+        for (const m of mails)
+          await this.mailer.send(m.to, m.subject, m.text).catch(() => void 0);
+      }
+    };
+    exports2.TrainingRunner = TrainingRunner;
   }
 });
 
@@ -207659,6 +208202,7 @@ var require_services2 = __commonJS({
     var shipment_tracker_1 = require_shipment_tracker();
     var review_service_1 = require_review_service();
     var file_runner_1 = require_file_runner();
+    var training_runner_1 = require_training_runner();
     var recruit_runner_1 = require_recruit_runner();
     var social_runner_1 = require_social_runner();
     var shop_service_1 = require_shop_service();
@@ -207715,7 +208259,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner), get(file_runner_1.FileRunner)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner), get(file_runner_1.FileRunner), get(training_runner_1.TrainingRunner)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -207735,6 +208279,7 @@ var require_services2 = __commonJS({
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(review_service_1.ReviewService, (get) => new review_service_1.ReviewService(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(training_runner_1.TrainingRunner, (get) => new training_runner_1.TrainingRunner(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(file_runner_1.FileRunner, (get) => new file_runner_1.FileRunner(get(db_service_12.DbService)));
       c.provide(recruit_runner_1.RecruitRunner, (get) => new recruit_runner_1.RecruitRunner(get(db_service_12.DbService)));
       c.provide(social_runner_1.SocialRunner, (get) => new social_runner_1.SocialRunner(get(db_service_12.DbService)));

@@ -111,4 +111,5 @@ __exportStar(require("./social-posts"), exports);
 __exportStar(require("./google-reviews"), exports);
 __exportStar(require("./recruitment"), exports);
 __exportStar(require("./files"), exports);
+__exportStar(require("./training"), exports);
 //# sourceMappingURL=index.js.map
