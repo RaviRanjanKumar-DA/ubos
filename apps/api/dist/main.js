@@ -9494,6 +9494,88 @@ var require_licence_modules = __commonJS({
   }
 });
 
+// packages/shared/dist/console-access.js
+var require_console_access = __commonJS({
+  "packages/shared/dist/console-access.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.consoleAllows = exports2.consoleRoleName = exports2.OWN_CONSOLE_ROLE = exports2.CONSOLE_ROLES = exports2.isConsolePermission = exports2.CONSOLE_PERMISSIONS = exports2.CONSOLE_AREAS = void 0;
+    exports2.cleanConsolePermissions = cleanConsolePermissions;
+    exports2.consoleAccess = consoleAccess;
+    exports2.mayHandle = mayHandle;
+    exports2.accessSummary = accessSummary;
+    exports2.CONSOLE_AREAS = [
+      { key: "dashboard", group: "Overview", label: "Dashboard and revenue", note: "Licence sales, monthly revenue and what is waiting" },
+      { key: "visitors", group: "Overview", label: "Website visitors", note: "Visits to the public website" },
+      { key: "customers", group: "Customers", label: "Organizations", note: "Company details, contact person, notes and business lines", manage: "Edit details and business lines (adding a company also needs changing licences)" },
+      { key: "licences", group: "Customers", label: "Licences and modules", note: "Plans, end dates, modules and calling of each customer", manage: "Change plan, dates and modules, send reminders, suspend or reactivate" },
+      { key: "usage", group: "Customers", label: "Usage and space", note: "Which features customers use and how much room they take", manage: "Change video and file limits" },
+      { key: "leads", group: "Sales and billing", label: "Sales leads", note: "People who signed up on the website, with phone and email", manage: "Write follow-ups on a lead" },
+      { key: "billing", group: "Sales and billing", label: "Orders and invoices", note: "Orders, payments and tax invoices", manage: "Mark an order as paid" },
+      { key: "offers", group: "Sales and billing", label: "Offers", note: "Discount codes and special prices", manage: "Create and change offers" },
+      { key: "partners", group: "Sales and billing", label: "Setup partners", note: "Partners, their services and registration orders", manage: "Add partners, settle commission, refund or cancel" },
+      { key: "pricing", group: "Product", label: "Plans and prices", note: "Packages, products on sale and module prices", manage: "Change plans and prices" },
+      { key: "website", group: "Product", label: "Website features", note: "What the public website shows", manage: "Show or hide a feature" },
+      { key: "apps", group: "Product", label: "App marketplace", note: "Apps waiting for a review", manage: "Approve, send back or suspend an app" },
+      { key: "domains", group: "Product", label: "Customer domains", note: "Customers' own web addresses", manage: "Check a domain or take it off" },
+      { key: "selfhost", group: "Product", label: "Self-hosted licences", note: "Licences for customers on their own server", manage: "Issue, open and revoke licences" },
+      { key: "security", group: "System", label: "Security", note: "Protection, blocked sign-ins and weak spots", manage: "Sign out everyone in an organization" },
+      { key: "settings", group: "System", label: "Settings", note: "Company profile, bank, calling, notifications, signup and reminders", manage: "Change these settings and the CRM that sign-ups go to" },
+      { key: "gateway", group: "System", label: "Online payment accounts", note: "Which payment gateway is on (never the secret keys)", manage: "Change payment keys: decides where customers\u2019 money goes" },
+      { key: "keys", group: "System", label: "Encryption key", note: "State of the server\u2019s encryption key", manage: "Re-encrypt saved secrets" },
+      { key: "staff", group: "System", label: "Team and roles", note: "Who works in this console and what they did", manage: "Add people, give roles, reset sign-ins" }
+    ];
+    exports2.CONSOLE_PERMISSIONS = exports2.CONSOLE_AREAS.flatMap((a) => "manage" in a ? [`${a.key}.view`, `${a.key}.manage`] : [`${a.key}.view`]);
+    var KNOWN = new Set(exports2.CONSOLE_PERMISSIONS);
+    var isConsolePermission = (p) => KNOWN.has(p);
+    exports2.isConsolePermission = isConsolePermission;
+    function cleanConsolePermissions(list) {
+      const want = new Set(list.flatMap((p) => p.endsWith(".manage") ? [p, p.replace(/\.manage$/, ".view")] : [p]));
+      return exports2.CONSOLE_PERMISSIONS.filter((p) => want.has(p));
+    }
+    var see = (...keys) => keys.map((k) => `${k}.view`);
+    var change = (...keys) => keys.flatMap((k) => [`${k}.view`, `${k}.manage`]);
+    exports2.CONSOLE_ROLES = [
+      { key: "owner", name: "Owner", note: "Everything, and the only one who can add or change another owner", permissions: exports2.CONSOLE_PERMISSIONS },
+      { key: "admin", name: "Administrator", note: "Everything except changing an owner", permissions: exports2.CONSOLE_PERMISSIONS },
+      { key: "sales", name: "Sales", note: "Works the website sign-ups, sees customers, licences and prices", permissions: cleanConsolePermissions([...see("visitors", "customers", "licences", "offers", "partners", "pricing"), ...change("leads")]) },
+      { key: "support", name: "Support", note: "Helps customers: details, business lines, domains and registrations", permissions: cleanConsolePermissions([...see("licences", "usage"), ...change("customers", "partners", "domains")]) },
+      { key: "finance", name: "Accounts", note: "Orders, invoices, renewals, offers and partner settlements", permissions: cleanConsolePermissions([...see("dashboard", "customers", "pricing"), ...change("licences", "billing", "offers", "partners")]) },
+      { key: "tech", name: "Technical", note: "Space, domains, website features, apps; sees security and settings", permissions: cleanConsolePermissions([...see("selfhost", "security", "settings"), ...change("usage", "domains", "website", "apps")]) }
+    ];
+    exports2.OWN_CONSOLE_ROLE = "custom";
+    var FULL = ["owner", "admin"];
+    function consoleAccess(p) {
+      if (FULL.includes(p.role))
+        return [...exports2.CONSOLE_PERMISSIONS];
+      if (p.role === exports2.OWN_CONSOLE_ROLE)
+        return cleanConsolePermissions(p.ownRole?.permissions ?? []);
+      return [...exports2.CONSOLE_ROLES.find((r) => r.key === p.role)?.permissions ?? []];
+    }
+    var consoleRoleName = (p) => (p.role === exports2.OWN_CONSOLE_ROLE ? p.ownRole?.name : exports2.CONSOLE_ROLES.find((r) => r.key === p.role)?.name) ?? "No role";
+    exports2.consoleRoleName = consoleRoleName;
+    var consoleAllows = (have, need) => (typeof need === "string" ? [need] : need).some((n) => have.includes(n));
+    exports2.consoleAllows = consoleAllows;
+    function mayHandle(actor, target) {
+      if (actor.role === "owner")
+        return true;
+      if (target.role === "owner")
+        return false;
+      const mine = consoleAccess(actor);
+      return consoleAccess(target).every((p) => mine.includes(p));
+    }
+    function accessSummary(permissions) {
+      const list = cleanConsolePermissions(permissions);
+      if (list.length === exports2.CONSOLE_PERMISSIONS.length)
+        return "Everything";
+      const views = list.filter((p) => p.endsWith(".view")).length, edits = list.length - views;
+      if (!views)
+        return "Nothing yet";
+      return `Sees ${views} ${views === 1 ? "area" : "areas"}, ${edits ? `can change ${edits}` : "changes nothing"}`;
+    }
+  }
+});
+
 // packages/shared/dist/site-stats.js
 var require_site_stats = __commonJS({
   "packages/shared/dist/site-stats.js"(exports2) {
@@ -13231,6 +13313,7 @@ var require_dist = __commonJS({
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_certificates(), exports2);
     __exportStar(require_licence_modules(), exports2);
+    __exportStar(require_console_access(), exports2);
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);
     __exportStar(require_nav(), exports2);
@@ -63891,7 +63974,7 @@ var require_router2 = __commonJS({
           chain.push(wrap((req) => layers.authorize(req, rules)));
           for (const G of rules.guards ?? []) {
             const guard = get(G);
-            chain.push(wrap((req) => guard.check(req)));
+            chain.push(wrap((req) => guard.check(req, rules)));
           }
           chain.push(d.opts.sse ? sse(d.handler) : reply(d));
           router[d.method](full, ...chain);
@@ -63917,6 +64000,8 @@ var require_router2 = __commonJS({
         r.minScope = o.minScope;
       if (o.feature !== void 0)
         r.feature = o.feature;
+      if (o.console !== void 0)
+        r.console = o.console;
       if (o.guards !== void 0)
         r.guards = o.guards;
       return r;
@@ -157714,270 +157799,212 @@ var require_flows_controller = __commonJS({
   }
 });
 
-// apps/api/dist/common/setup-guide.js
-var require_setup_guide = __commonJS({
-  "apps/api/dist/common/setup-guide.js"(exports2) {
+// apps/api/dist/platform/console-guard.js
+var require_console_guard = __commonJS({
+  "apps/api/dist/platform/console-guard.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.STEP_IDS = exports2.GUIDES = void 0;
-    exports2.setupGuide = setupGuide;
-    var WS = (tab) => (c) => c.workspaceId ? `/app/workspaces/${c.workspaceId}?tab=${tab}` : "/app/workspaces";
-    var hrefs = {
-      lead_fields: WS("fields"),
-      lead_stages: WS("stages"),
-      call_feedback: WS("feedback"),
-      custom_actions: WS("actions"),
-      sop_forms: WS("stages"),
-      assignment_rules: WS("assignment"),
-      lead_reports: WS("fields"),
-      labels: WS("labels"),
-      ready_setup: WS("ready")
-    };
-    exports2.GUIDES = [
-      {
-        id: "start",
-        title: "All you need to get started",
-        icon: "\u{1F680}",
-        hint: "The essentials \u2014 your leads, your team, and UBOS set up the way you sell.",
-        cards: [
-          {
-            id: "leads",
-            title: "Set up your leads",
-            hint: "Shape your lead data, pipeline and how new leads land.",
-            tone: "#d5efe9",
-            steps: [
-              { id: "lead_fields", title: "Configure lead fields", level: "basic", done: async (c) => await c.db.leadField.count({ where: { tenantId: c.tenantId, isArchived: false } }) > 0 },
-              { id: "lead_stages", title: "Configure lead stages", level: "basic", done: (c) => c.audit("pipeline.") },
-              { id: "add_lead", title: "Add your first lead manually", level: "basic", href: "/app/leads", done: async (c) => await c.db.lead.count({ where: { tenantId: c.tenantId, importId: null } }) > 0 },
-              { id: "import_leads", title: "Import leads from another CRM (Excel / CSV)", level: "basic", href: "/app/leads/import", done: async (c) => await c.db.leadImport.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "import_history", title: "Import past calls and remarks from another CRM", level: "advanced", phase: "1.5c" }
-            ]
-          },
-          {
-            id: "team",
-            title: "Set up your team",
-            hint: "Add your people and decide who can do what.",
-            tone: "#d6e6fb",
-            steps: [
-              { id: "add_members", title: "Add team members", level: "basic", href: "/app/users", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, isActive: true } }) > 1 },
-              { id: "team_structure", title: "Configure branches, departments and teams", level: "basic", href: "/app/org", done: async (c) => await c.db.team.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "member_access", title: "Configure roles and access", level: "advanced", href: "/app/roles", done: async (c) => await c.audit("role.") || await c.audit("user.roles_changed") },
-              { id: "assignment_rules", title: "Set lead assignment rules", level: "basic", done: (c) => c.audit("workspace.assignment_changed") },
-              { id: "role_dashboards", title: "Share a dashboard with a role and make it their landing page", level: "advanced", href: "/app/dashboard", done: (c) => c.audit("dashboard.shared") }
-            ]
-          },
-          {
-            id: "customise",
-            title: "Customise for your business",
-            hint: "Make UBOS sound and behave the way your team already works.",
-            tone: "#fbe0cf",
-            steps: [
-              { id: "ready_setup", title: "Add the ready setup for your kind of business", level: "basic", done: async (c) => await c.audit("workspace.ready_setup") || await c.db.workspace.count({ where: { tenantId: c.tenantId, NOT: { menuHidden: { isEmpty: true } } } }) > 0 },
-              { id: "call_feedback", title: "Configure call feedback and lead statuses", level: "basic", done: async (c) => await c.audit("workspace.call_disposition") || await c.audit("workspace.lead_status") },
-              { id: "custom_actions", title: "Configure custom actions", level: "basic", done: async (c) => await c.db.customAction.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "sop_forms", title: "Add stage rules (required details before a stage)", level: "advanced", done: async (c) => await c.db.leadStage.count({ where: { tenantId: c.tenantId, requiredFieldKeys: { isEmpty: false } } }) > 0 },
-              { id: "labels", title: "Configure labels (tags)", level: "advanced", done: async (c) => await c.db.label.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "products", title: "Add your products, packages and price lists", level: "basic", href: "/app/products", done: async (c) => await c.db.package.count({ where: { tenantId: c.tenantId } }) > 0 },
-              { id: "process_templates", title: "Process templates after a sale (steps, owners, payments)", level: "advanced", href: "/app/processes", done: async (c) => await c.db.processTemplate.count({ where: { tenantId: c.tenantId } }) > 0 }
-            ]
-          },
-          {
-            id: "secure",
-            title: "Secure your organization",
-            hint: "Protect sign-ins and keep your licences in order.",
-            tone: "#e3d9f7",
-            steps: [
-              { id: "two_factor", title: "Turn on two-factor sign-in for yourself", level: "basic", href: "/app/security", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, totpEnabled: true } }) > 0 },
-              { id: "security_policy", title: "Review the security policy (2FA by role, IP allow-list, sign-in methods)", level: "advanced", href: "/app/settings/security", done: (c) => c.audit("settings.security_updated") },
-              { id: "licences", title: "Buy licences for your team", level: "basic", href: "/app/billing", done: async (c) => await c.db.subscription.count({ where: { tenantId: c.tenantId, status: "active" } }) > 0 }
-            ]
-          }
-        ]
-      },
-      {
-        id: "calling",
-        title: "Calling & Messaging",
-        icon: "\u{1F4DE}",
-        hint: "Calls, SMS, message templates, calling campaigns and AI call notes.",
-        cards: [
-          { id: "sim", title: "SIM-based calling", hint: "Use your reps' own SIMs \u2014 calls log automatically.", tone: "#d5efe9", steps: [
-            { id: "sim_recording", title: "Configure SIM call recording", level: "basic", phase: "2" },
-            { id: "sim_mode", title: "SIM mode in the mobile app", level: "basic", phase: "2" }
-          ] },
-          { id: "templates", title: "Messaging templates", hint: "Pre-written WhatsApp, SMS and email so reps send in one tap.", tone: "#f7d3dc", steps: [
-            { id: "message_templates", title: "WhatsApp / SMS / email templates", level: "advanced", phase: "2" }
-          ] },
-          { id: "campaigns", title: "Calling campaigns", hint: "Work through a list of leads in a focused calling sprint.", tone: "#f6d0cb", steps: [
-            { id: "campaign_setup", title: "Configure calling campaigns", level: "basic", phase: "2" },
-            { id: "first_campaign", title: "Run your first campaign", level: "basic", phase: "2" }
-          ] },
-          { id: "summariser", title: "Call summariser", hint: "AI listens to calls and writes the notes for you.", tone: "#d6e6fb", steps: [
-            { id: "call_summary", title: "Configure AI call notes", level: "advanced", phase: "4" }
-          ] }
-        ]
-      },
-      {
-        id: "whatsapp",
-        title: "WhatsApp",
-        icon: "\u{1F4AC}",
-        hint: "Sync chats, or set up the WhatsApp Business API for templates and broadcasts.",
-        cards: [
-          { id: "wa_sync", title: "WhatsApp chat sync", hint: "Bring WhatsApp conversations onto the lead journey.", tone: "#cdeed8", steps: [
-            { id: "wa_chat_sync", title: "Connect WhatsApp chat sync", level: "advanced", phase: "2" }
-          ] },
-          { id: "wa_api", title: "WhatsApp Business API", hint: "Official WhatsApp for templates and broadcasts.", tone: "#dfe8d2", steps: [
-            { id: "wa_business", title: "Set up WhatsApp Business API", level: "advanced", phase: "2" },
-            { id: "wa_templates", title: "Configure message templates", level: "basic", phase: "2" },
-            { id: "wa_broadcast", title: "Send your first broadcast", level: "basic", phase: "2" }
-          ] }
-        ]
-      },
-      {
-        id: "ivr",
-        title: "IVR / Cloud Telephony",
-        icon: "\u260E\uFE0F",
-        hint: "Connect a cloud telephony provider; calls and recordings land on the lead.",
-        cards: [
-          { id: "ivr_providers", title: "Connect your IVR provider", hint: "Already using an Indian telephony provider? Plug it in.", tone: "#d6e6fb", steps: [
-            { id: "ivr_callerdesk", title: "Connect CallerDesk", level: "advanced", phase: "2" },
-            { id: "ivr_telecmi", title: "Connect TeleCMI", level: "advanced", phase: "2" },
-            { id: "ivr_tata", title: "Connect Tata Tele Services", level: "advanced", phase: "2" },
-            { id: "ivr_knowlarity", title: "Connect Knowlarity", level: "advanced", phase: "2" },
-            { id: "ivr_mcube", title: "Connect MCube", level: "advanced", phase: "2" },
-            { id: "ivr_maqsam", title: "Connect Maqsam", level: "advanced", phase: "2" }
-          ] }
-        ]
-      },
-      {
-        id: "integrations",
-        title: "Integrations & Lead Sources",
-        icon: "\u{1F50C}",
-        hint: "Plug in the tools that send you leads or take payments.",
-        cards: [
-          { id: "sources", title: "Lead sources", hint: "Wire up the channels that bring in your leads.", tone: "#d5efe9", steps: [
-            { id: "src_forms", title: "Put a web form on your website (or share its link)", level: "basic", href: "/app/forms", done: async (c) => await c.db.leadForm.count({ where: { tenantId: c.tenantId } }) > 0 },
-            { id: "src_sheets", title: "Connect Google Sheets", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["google_sheets"] }, status: "active" } }) > 0 },
-            { id: "src_portals", title: "Connect lead portals (IndiaMART, JustDial)", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["indiamart", "justdial"] }, status: "active" } }) > 0 },
-            { id: "src_website", title: "Send website / app leads by webhook or Zapier, Make, n8n", level: "advanced", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["website_api", "zapier", "make", "n8n", "pabbly", "wordpress"] }, status: "active" } }) > 0 },
-            { id: "src_facebook", title: "Connect Facebook Lead Ads (native)", level: "basic", phase: "2" }
-          ] },
-          { id: "ecommerce", title: "E-commerce", hint: "Sync orders and abandoned carts as leads.", tone: "#e3d9f7", steps: [
-            { id: "shopify", title: "Connect Shopify", level: "basic", phase: "3" },
-            { id: "woocommerce", title: "Connect WooCommerce", level: "basic", phase: "3" }
-          ] },
-          { id: "payments", title: "Payments", hint: "Send payment links and track them on leads.", tone: "#d5efe9", steps: [
-            { id: "razorpay", title: "Connect Razorpay", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: "razorpay", status: "active" } }) > 0 }
-          ] }
-        ]
-      },
-      {
-        id: "automation",
-        title: "Automation & Workflows",
-        icon: "\u26A1",
-        hint: "Flowcharts, schedules, sequences and webhooks.",
-        cards: [
-          { id: "first_automation", title: "Build your first automation", hint: "Pick the right tool for the job.", tone: "#fbe0cf", steps: [
-            { id: "flowchart", title: "Create a flowchart", level: "advanced", phase: "3" },
-            { id: "schedule", title: "Set up a schedule", level: "advanced", phase: "2" },
-            { id: "api_templates", title: "Use API templates", level: "advanced", phase: "3" },
-            { id: "sequence", title: "Build a sequence", level: "advanced", phase: "2" }
-          ] },
-          { id: "webhooks", title: "Webhooks", hint: "Send UBOS events to any system.", tone: "#d6e6fb", steps: [
-            { id: "webhook_setup", title: "Configure webhooks", level: "advanced", href: "/app/developer", done: async (c) => await c.db.webhookSubscription.count({ where: { tenantId: c.tenantId } }) > 0 }
-          ] }
-        ]
-      },
-      {
-        id: "reports",
-        title: "Reports & Analytics",
-        icon: "\u{1F4CA}",
-        hint: "Numbers your team can act on.",
-        cards: [
-          { id: "numbers", title: "Explore your numbers", hint: "The three reports every team should know.", tone: "#cdeed8", steps: [
-            { id: "leaderboard", title: "View the leaderboard (Company overview / Team dashboards)", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.") },
-            { id: "call_reports", title: "Build your own dashboard with call numbers", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.created") },
-            { id: "lead_reports", title: "Set a deal value field for pipeline value & forecasts", level: "basic", done: (c) => c.audit("workspace.value_field_changed") }
-          ] }
-        ]
-      },
-      {
-        id: "data",
-        title: "Move your Data Around",
-        icon: "\u{1F5C2}\uFE0F",
-        hint: "Get data in, out and updated without spreadsheet pain.",
-        cards: [
-          { id: "export", title: "Export data", hint: "Take leads or actions out of UBOS (as your access allows).", tone: "#d5efe9", steps: [
-            { id: "export_leads", title: "Export leads", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.exported") },
-            { id: "export_actions", title: "Export calls, remarks and actions", level: "basic", phase: "1.5c" }
-          ] },
-          { id: "update", title: "Update data", hint: "Bulk-edit leads in the app or through Excel.", tone: "#fbe0cf", steps: [
-            { id: "bulk_edit", title: "Bulk edit leads (in the app)", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.bulk_") },
-            { id: "bulk_excel", title: "Bulk edit leads (Excel)", level: "advanced", phase: "1.5c" }
-          ] }
-        ]
-      },
-      {
-        id: "ai",
-        title: "AI Assistants & Connectors",
-        icon: "\u{1F916}",
-        hint: "Connect Claude, ChatGPT and other AI tools to your CRM.",
-        cards: [
-          { id: "mcp", title: "Connect Claude, ChatGPT & other AI tools", hint: "One connector \u2014 AI tools read and act on UBOS within your permissions.", tone: "#e3d9f7", steps: [
-            { id: "mcp_setup", title: "Configure the AI connector (MCP)", level: "advanced", phase: "4" }
-          ] }
-        ]
-      },
-      {
-        id: "developer",
-        title: "Developer & Advanced",
-        icon: "\u{1F6E0}\uFE0F",
-        hint: "Build on top of UBOS.",
-        cards: [
-          { id: "api", title: "API access", hint: "Programmatic access to your data.", tone: "#d5efe9", steps: [
-            { id: "api_keys", title: "Generate API keys", level: "advanced", href: "/app/developer", done: async (c) => await c.db.apiKey.count({ where: { tenantId: c.tenantId } }) > 0 }
-          ] },
-          { id: "embed", title: "Customise the app", hint: "Embed your own tools inside UBOS.", tone: "#d6e6fb", steps: [
-            { id: "embedded_apps", title: "Add embedded apps & iframes", level: "advanced", phase: "5" }
-          ] }
-        ]
-      }
-    ];
-    exports2.STEP_IDS = new Set(exports2.GUIDES.flatMap((g) => g.cards.flatMap((c) => c.steps.map((s) => s.id))));
-    async function setupGuide(db, tenantId) {
-      const [settings, ws, actions] = await Promise.all([
-        db.organizationSetting.findUnique({ where: { tenantId }, select: { setupSkipped: true } }),
-        db.workspace.findFirst({ where: { tenantId, isArchived: false }, orderBy: { name: "asc" }, select: { id: true } }),
-        db.auditLog.findMany({ where: { tenantId }, distinct: ["action"], select: { action: true } })
-      ]);
-      const seen = actions.map((a) => a.action);
-      const ctx = { db, tenantId, workspaceId: ws?.id ?? null, audit: async (prefix) => seen.some((a) => a.startsWith(prefix)) };
-      const skipped = new Set(settings?.setupSkipped ?? []);
-      const guides = [];
-      for (const g of exports2.GUIDES) {
-        const cards = [];
-        for (const c of g.cards) {
-          const steps = [];
-          for (const s of c.steps) {
-            const available = !!s.done;
-            const done = available ? await s.done(ctx) : false;
-            steps.push({
-              id: s.id,
-              title: s.title,
-              level: s.level,
-              available,
-              done,
-              skipped: !done && skipped.has(s.id),
-              href: available ? s.href ?? hrefs[s.id]?.(ctx) ?? null : null,
-              phase: s.phase ?? null
-            });
-          }
-          cards.push({ id: c.id, title: c.title, hint: c.hint, tone: c.tone, steps, done: steps.filter((x) => x.done || x.skipped).length, total: steps.length });
-        }
-        guides.push({ id: g.id, title: g.title, icon: g.icon, hint: g.hint, cards, done: cards.reduce((n, c) => n + c.done, 0), total: cards.reduce((n, c) => n + c.total, 0) });
-      }
-      const avail = guides.flatMap((g) => g.cards.flatMap((c) => c.steps)).filter((s) => s.available);
-      return { guides, available: { done: avail.filter((s) => s.done || s.skipped).length, total: avail.length } };
+    exports2.hasConsole = exports2.PlatformGuard = void 0;
+    exports2.setupLeft = setupLeft;
+    exports2.needConsole = needConsole;
+    var shared_1 = require_dist();
+    var context_1 = require_context();
+    var exceptions_12 = require_exceptions();
+    function setupLeft(u) {
+      return u.tempPasswordUntil ? "password" : u.twoFactorRequired && !u.totpEnabled ? "2fa" : null;
     }
+    var FULL = ["owner", "admin"];
+    var refused = (message = "Your role does not allow this. Ask the owner of this console.") => new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message });
+    var PlatformGuard = class {
+      sessions;
+      db;
+      constructor(sessions, db) {
+        this.sessions = sessions;
+        this.db = db;
+      }
+      async check(req, rules) {
+        const token = this.sessions.tokenFrom(req, "platform");
+        if (!token)
+          throw new exceptions_12.UnauthorizedException({ code: "UNAUTHENTICATED", message: "Login required" });
+        const claims = await this.sessions.verifyAccess("platform", token);
+        const session = await this.db.platform.session.findUnique({ where: { id: claims.sid } });
+        const out = () => new exceptions_12.UnauthorizedException({ code: "SESSION_REVOKED", message: "You were signed out, please log in again" });
+        if (!session || session.revokedAt || session.platformUserId !== claims.sub)
+          throw out();
+        const user = await this.db.platform.platformUser.findUnique({
+          where: { id: claims.sub },
+          select: { isActive: true, role: true, totpEnabled: true, twoFactorRequired: true, tempPasswordUntil: true, ownRole: { select: { name: true, permissions: true } } }
+        });
+        if (!user?.isActive || session.expiresAt < /* @__PURE__ */ new Date())
+          throw out();
+        const c = (0, context_1.ctx)();
+        c.platformUserId = claims.sub;
+        c.consoleAccess = (0, shared_1.consoleAccess)(user);
+        req.platformSessionId = session.id;
+        if (rules.console === "self")
+          return true;
+        const left = setupLeft(user);
+        if (left)
+          throw new exceptions_12.ForbiddenException({ code: left === "password" ? "PASSWORD_CHANGE_REQUIRED" : "MFA_SETUP_REQUIRED", message: left === "password" ? "Choose your own password first" : "Turn on two-factor sign-in first" });
+        if (!(rules.console ? (0, shared_1.consoleAllows)(c.consoleAccess, rules.console) : FULL.includes(user.role)))
+          throw refused();
+        return true;
+      }
+    };
+    exports2.PlatformGuard = PlatformGuard;
+    var hasConsole = (need) => (0, shared_1.consoleAllows)((0, context_1.ctx)().consoleAccess ?? [], need);
+    exports2.hasConsole = hasConsole;
+    function needConsole(need) {
+      if (!(0, exports2.hasConsole)(need))
+        throw refused();
+    }
+  }
+});
+
+// apps/api/dist/platform/tenant-modules.controller.js
+var require_tenant_modules_controller = __commonJS({
+  "apps/api/dist/platform/tenant-modules.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.TenantModulesRoutes = exports2.TenantModulesController = void 0;
+    exports2.modulePriceList = modulePriceList;
+    exports2.tenantModules = tenantModules;
+    exports2.tenantMonthlyPaise = tenantMonthlyPaise;
+    var exceptions_12 = require_exceptions();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var console_guard_1 = require_console_guard();
+    var router_12 = require_router2();
+    var Id = zod_1.z.string().uuid();
+    var ModuleKey = zod_1.z.enum(shared_1.LICENCE_MODULE_KEYS);
+    var Tier = zod_1.z.object({ minModules: zod_1.z.number().int().min(2).max(shared_1.LICENCE_MODULE_KEYS.length), discountPct: zod_1.z.number().int().min(1).max(shared_1.MAX_MODULE_TIER_PCT) });
+    var PricesBody = zod_1.z.object({
+      prices: zod_1.z.partialRecord(ModuleKey, zod_1.z.number().int().min(0).max(shared_1.MAX_MODULE_PRICE_PAISE)),
+      tiers: zod_1.z.array(Tier).max(shared_1.LICENCE_MODULE_KEYS.length).optional()
+    });
+    var ServiceKey = zod_1.z.enum([...shared_1.SERVICE_MODULE.keys()]);
+    var ModulesBody = zod_1.z.object({
+      modules: zod_1.z.array(ModuleKey).max(shared_1.LICENCE_MODULE_KEYS.length).nullable(),
+      servicesOff: zod_1.z.array(ServiceKey).max(shared_1.SERVICE_MODULE.size).optional(),
+      servicesOn: zod_1.z.array(ServiceKey).max(shared_1.SERVICE_MODULE.size).optional()
+      // opt-in services switched on
+    });
+    async function modulePriceList(p) {
+      const s = await p.platformSetting.findUnique({ where: { id: "default" }, select: { modulePrices: true, moduleTiers: true } });
+      return { prices: (0, shared_1.cleanModulePrices)(s?.modulePrices), tiers: (0, shared_1.cleanModuleTiers)(s?.moduleTiers) };
+    }
+    async function tenantModules(p, tenantId) {
+      const sub = await p.subscription.findFirst({
+        where: { tenantId, status: { in: ["active", "trialing"] } },
+        include: { plan: { include: { features: true } } },
+        orderBy: { currentPeriodEnd: "desc" }
+      }) ?? await p.subscription.findFirst({ where: { tenantId }, include: { plan: { include: { features: true } } }, orderBy: { currentPeriodEnd: "desc" } });
+      const planFeatures = new Set((sub?.plan.features ?? []).map((f) => f.featureKey));
+      const overrides = await p.tenantEntitlement.findMany({ where: { tenantId } });
+      const features = new Set(planFeatures);
+      for (const o of overrides) {
+        if (o.enabled)
+          features.add(o.featureKey);
+        else
+          features.delete(o.featureKey);
+      }
+      const custom = overrides.some((o) => shared_1.MODULE_FEATURES.has(o.featureKey));
+      const planModules = (0, shared_1.modulesOn)(planFeatures);
+      const modules = (0, shared_1.modulesOn)(features);
+      const priced = custom && modules.join() !== planModules.join();
+      return { plan: sub?.plan ?? null, planModules, modules, servicesOff: (0, shared_1.servicesOff)(features), planServicesOff: (0, shared_1.servicesOff)(planFeatures), custom, priced };
+    }
+    async function tenantMonthlyPaise(p, tenantId, fullMonthlyPaise) {
+      if (!tenantId)
+        return { monthlyPaise: fullMonthlyPaise, modules: null };
+      const m = await tenantModules(p, tenantId);
+      if (!m.priced)
+        return { monthlyPaise: fullMonthlyPaise, modules: null };
+      const { prices, tiers } = await modulePriceList(p);
+      return { monthlyPaise: (0, shared_1.moduleQuote)(fullMonthlyPaise, m.modules, prices, tiers).monthlyPaise, modules: m.modules };
+    }
+    var TenantModulesController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      audit(tx, tenantId, entity, entityId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(tx, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity, entityId, action, oldValue, newValue });
+      }
+      async prices() {
+        return { modules: shared_1.LICENCE_MODULES, ...await modulePriceList(this.db.platform) };
+      }
+      setPrices(body) {
+        const input = (0, errors_12.parse)(PricesBody, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await modulePriceList(tx);
+          const prices = (0, shared_1.cleanModulePrices)(input.prices);
+          const tiers = input.tiers ? (0, shared_1.cleanModuleTiers)(input.tiers) : old.tiers;
+          const data = { modulePrices: prices, moduleTiers: tiers };
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+          await this.audit(tx, null, "platform_setting", "default", "platform.module_prices_updated", old, { prices, tiers });
+          return { prices, tiers };
+        });
+      }
+      async licence(p, planCode, fallbackMonthly) {
+        const product = planCode ? await p.platformProduct.findFirst({ where: { planCode, kind: "licence", isActive: true }, orderBy: { position: "asc" } }) : null;
+        return { product: product ? { code: product.code, name: product.name } : null, fullMonthlyPaise: product?.priceMonthlyPaise ?? fallbackMonthly };
+      }
+      async get(tenantId) {
+        const id = (0, errors_12.parse)(Id, tenantId);
+        const p = this.db.platform;
+        if (!await p.tenant.findUnique({ where: { id }, select: { id: true } }))
+          throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+        const m = await tenantModules(p, id);
+        const { product, fullMonthlyPaise } = await this.licence(p, m.plan?.code ?? null, m.plan?.pricePerUserPaise ?? 0);
+        const { prices, tiers } = await modulePriceList(p);
+        const q = (0, shared_1.moduleQuote)(fullMonthlyPaise, m.modules, prices, tiers);
+        return {
+          plan: m.plan ? { code: m.plan.code, name: m.plan.name } : null,
+          product,
+          custom: m.custom,
+          modules: m.modules,
+          planModules: m.planModules,
+          servicesOff: m.servicesOff,
+          planServicesOff: m.planServicesOff,
+          fullMonthlyPaise,
+          monthlyPaise: m.priced ? q.monthlyPaise : fullMonthlyPaise,
+          comboDiscountPct: m.priced ? q.discountPct : 0,
+          prices,
+          tiers
+        };
+      }
+      set(tenantId, body) {
+        const id = (0, errors_12.parse)(Id, tenantId);
+        const input = (0, errors_12.parse)(ModulesBody, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id }, select: { id: true } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          const before = await tenantModules(tx, id);
+          await tx.tenantEntitlement.deleteMany({ where: { tenantId: id, featureKey: { in: [...shared_1.MODULE_FEATURES] } } });
+          const off = [...new Set(input.servicesOff ?? [])];
+          const optedIn = [...new Set(input.servicesOn ?? [])];
+          const modules = input.modules ?? (off.length || optedIn.length ? before.planModules : null);
+          if (modules)
+            await tx.tenantEntitlement.createMany({ data: (0, shared_1.moduleEntitlements)(modules, off, optedIn).map((e) => ({ tenantId: id, ...e })) });
+          const after = await tenantModules(tx, id);
+          await this.audit(tx, id, "tenant", id, "platform.tenant_modules_updated", { modules: before.modules, servicesOff: before.servicesOff, custom: before.custom }, { modules: modules ? (0, shared_1.normaliseModules)(modules) : null, servicesOff: after.servicesOff, custom: after.custom });
+          return { modules: after.modules, custom: after.custom };
+        }).then(() => this.get(id));
+      }
+    };
+    exports2.TenantModulesController = TenantModulesController;
+    exports2.TenantModulesRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new TenantModulesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("module-prices", { console: ["pricing.view", "licences.view"] }, () => c.prices());
+      r.put("module-prices", { console: "pricing.manage" }, (req) => c.setPrices(req.body));
+      r.get("tenants/:id/modules", { console: "licences.view" }, (req) => c.get((0, router_12.param)(req, "id")));
+      r.put("tenants/:id/modules", { console: "licences.manage" }, (req) => c.set((0, router_12.param)(req, "id"), req.body));
+    });
   }
 });
 
@@ -158154,6 +158181,7 @@ var require_billing_lifecycle = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.BillingLifecycle = exports2.USAGE_METRICS = void 0;
+    exports2.settingsForOwner = settingsForOwner;
     exports2.platformSettings = platformSettings;
     exports2.usageOn = usageOn;
     exports2.usageMonth = usageMonth;
@@ -158164,6 +158192,9 @@ var require_billing_lifecycle = __commonJS({
     var owner_data_1 = require_owner_data();
     exports2.USAGE_METRICS = ["active_users", "storage_mb", "calls", "call_minutes", "whatsapp_out", "sms_out", "email_out"];
     var GAUGES = ["active_users", "storage_mb"];
+    function settingsForOwner(s) {
+      return { ...Object.fromEntries(Object.entries(s).filter(([k]) => !k.endsWith("Enc"))), hasRazorpaySecret: !!s.razorpaySecretEnc, hasWebhookSecret: !!s.razorpayWebhookSecretEnc };
+    }
     async function platformSettings(p) {
       return await p.platformSetting.findUnique({ where: { id: "default" } }) ?? {
         id: "default",
@@ -158365,738 +158396,6 @@ var require_billing_lifecycle = __commonJS({
   }
 });
 
-// apps/api/dist/platform/billing-orders.js
-var require_billing_orders = __commonJS({
-  "apps/api/dist/platform/billing-orders.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.billingAdmins = billingAdmins;
-    exports2.applyOrderPaid = applyOrderPaid;
-    var database_12 = require_dist2();
-    var shared_1 = require_dist();
-    var billing_controller_1 = require_billing_controller();
-    var billing_lifecycle_1 = require_billing_lifecycle();
-    async function billingAdmins(p, tenantId) {
-      return p.user.findMany({ where: { tenantId, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { id: true, email: true } });
-    }
-    async function issueInvoice(tx, order, subscriptionId, paymentRef) {
-      const s = await (0, billing_lifecycle_1.platformSettings)(tx);
-      const t = await tx.tenant.findUniqueOrThrow({ where: { id: order.tenantId } });
-      const now = /* @__PURE__ */ new Date();
-      const fy = (0, shared_1.financialYear)(now);
-      const prefix = s.invoicePrefix || "UB";
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ubos-invoice:${prefix}:${fy}`}))`;
-      const n = await tx.platformInvoice.count({ where: { fy, number: { startsWith: `${prefix}/${fy}/` } } }) + 1;
-      const seller = {
-        name: s.sellerName || "UBOS",
-        gstin: s.sellerGstin ?? null,
-        stateCode: s.sellerStateCode ?? null,
-        address: s.sellerAddress ?? null,
-        email: s.sellerEmail ?? null,
-        tradeName: s.sellerTradeName ?? null,
-        phone: s.sellerPhone ?? null,
-        website: s.sellerWebsite ?? null,
-        pan: s.sellerPan ?? null,
-        cin: s.sellerCin ?? null,
-        bank: s.bankAccountNumber ? { name: s.bankName ?? null, accountName: s.bankAccountName ?? null, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc ?? null } : null,
-        upiId: s.upiId ?? null,
-        terms: s.invoiceTerms ?? null
-      };
-      const buyer = { name: t.billingName || t.name, gstin: t.gstin ?? null, stateCode: t.billingStateCode ?? (t.gstin ? t.gstin.slice(0, 2) : null), address: t.billingAddress ?? null };
-      const intra = !!seller.stateCode && seller.stateCode === buyer.stateCode;
-      const cgst = intra ? Math.floor(order.gstPaise / 2) : 0;
-      return tx.platformInvoice.create({
-        data: {
-          tenantId: order.tenantId,
-          orderId: order.id,
-          subscriptionId,
-          number: `${prefix}/${fy}/${String(n).padStart(4, "0")}`,
-          fy,
-          seller,
-          buyer,
-          items: order.items,
-          placeOfSupply: buyer.stateCode,
-          amountPaise: order.subtotalPaise + order.discountPaise,
-          discountPaise: order.discountPaise,
-          discountLabel: order.discountPaise ? order.offerCode ? `Offer ${order.offerCode}` : "Special price" : null,
-          taxablePaise: order.subtotalPaise,
-          cgstPaise: cgst,
-          sgstPaise: intra ? order.gstPaise - cgst : 0,
-          igstPaise: intra ? 0 : order.gstPaise,
-          gstPaise: order.gstPaise,
-          totalPaise: order.totalPaise,
-          status: "paid",
-          paymentRef,
-          issuedAt: now,
-          paidAt: now
-        }
-      });
-    }
-    async function applyOrderPaid(tx, orderId, pay) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order-pay:${orderId}`}))`;
-      const o = await tx.tenantOrder.findUnique({ where: { id: orderId } });
-      if (!o)
-        return { applied: false, reason: "ORDER_NOT_FOUND" };
-      if (o.status !== "pending")
-        return { applied: false, reason: "ORDER_NOT_PENDING" };
-      const items = o.items;
-      const licences = items.filter((i) => i.kind === "licence");
-      let subId = null;
-      const sub = await tx.subscription.findFirst({ where: { tenantId: o.tenantId }, orderBy: { currentPeriodEnd: "desc" } });
-      if (licences.length) {
-        const plan = await tx.plan.findUniqueOrThrow({ where: { code: licences[0].planCode } });
-        const qty = licences.reduce((n, i) => n + i.quantity, 0);
-        const start = sub && sub.status === "active" && sub.currentPeriodEnd > /* @__PURE__ */ new Date() ? sub.currentPeriodEnd : /* @__PURE__ */ new Date();
-        const end = new Date(start);
-        end.setMonth(end.getMonth() + (billing_controller_1.CYCLE_MONTHS[o.cycle] ?? 12));
-        if (sub) {
-          const licencesNow = o.purpose === "renewal" || sub.status !== "active" ? qty : sub.licences + qty;
-          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: "active", trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
-          subId = sub.id;
-        } else {
-          subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: "active", currentPeriodEnd: end } })).id;
-        }
-        await tx.tenant.update({ where: { id: o.tenantId }, data: { status: "active", statusChangedAt: /* @__PURE__ */ new Date() } });
-      } else
-        subId = sub?.id ?? null;
-      const inv = await issueInvoice(tx, o, subId, pay.paymentRef);
-      if (o.offerId)
-        await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
-      await tx.tenantOrder.update({ where: { id: orderId }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
-      if (o.purpose === "service")
-        await tx.serviceRequest.updateMany({ where: { orderId, status: "awaiting_payment" }, data: { status: "new" } });
-      await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: "order", entityId: orderId, action: "platform.order_paid", newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
-      await (0, database_12.appendAudit)(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: "order", entityId: orderId, action: "billing.order_paid", newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
-      const admins = await billingAdmins(tx, o.tenantId);
-      if (admins.length)
-        await tx.notification.createMany({ data: admins.map((a) => ({ tenantId: o.tenantId, userId: a.id, type: "billing", title: `Payment received for order ${o.number}`, body: `\u20B9${(o.totalPaise / 100).toLocaleString("en-IN")} received. Invoice ${inv.number} is ready in Billing.`, link: "/app/billing" })) });
-      return { applied: true, invoiceId: inv.id, invoiceNumber: inv.number };
-    }
-  }
-});
-
-// apps/api/dist/platform/platform.controller.js
-var require_platform_controller = __commonJS({
-  "apps/api/dist/platform/platform.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.PlatformRoutes = exports2.PlatformController = exports2.PlatformGuard = void 0;
-    var exceptions_12 = require_exceptions();
-    var self_host_1 = require_self_host();
-    var zod_1 = require_zod();
-    var database_12 = require_dist2();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var crypto_12 = require_crypto();
-    var password_1 = require_password();
-    var ip_1 = require_ip();
-    var totp_1 = require_totp();
-    var rate_limit_1 = require_rate_limit();
-    var sessions_12 = require_sessions();
-    var tx_1 = require_tx();
-    var setup_guide_1 = require_setup_guide();
-    var billing_orders_1 = require_billing_orders();
-    var router_12 = require_router2();
-    function planFeatures(features) {
-      const unique = [...new Set(features)];
-      return (0, shared_1.withoutOrphans)(unique.some((f) => f.startsWith("svc.")) ? unique : (0, shared_1.withServices)(unique));
-    }
-    var CONSOLE_ROLES = ["owner", "admin"];
-    var PlatformGuard = class {
-      sessions;
-      db;
-      constructor(sessions, db) {
-        this.sessions = sessions;
-        this.db = db;
-      }
-      async check(req) {
-        const token = this.sessions.tokenFrom(req, "platform");
-        if (!token)
-          throw new exceptions_12.UnauthorizedException({ code: "UNAUTHENTICATED", message: "Login required" });
-        const claims = await this.sessions.verifyAccess("platform", token);
-        const session = await this.db.platform.session.findUnique({ where: { id: claims.sid } });
-        if (!session || session.revokedAt || session.platformUserId !== claims.sub) {
-          throw new exceptions_12.UnauthorizedException({ code: "SESSION_REVOKED", message: "You were signed out, please log in again" });
-        }
-        const user = await this.db.platform.platformUser.findUnique({ where: { id: claims.sub }, select: { isActive: true, role: true } });
-        if (!user?.isActive || session.expiresAt < /* @__PURE__ */ new Date())
-          throw new exceptions_12.UnauthorizedException({ code: "SESSION_REVOKED", message: "You were signed out, please log in again" });
-        if (!CONSOLE_ROLES.includes(user.role))
-          throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Your role does not open the Platform Console" });
-        (0, context_1.ctx)().platformUserId = claims.sub;
-        req.platformSessionId = session.id;
-        return true;
-      }
-    };
-    exports2.PlatformGuard = PlatformGuard;
-    var PLATFORM_IDLE_MINUTES = 8 * 60;
-    var PLATFORM_MAX_FAILED = 5;
-    var PLATFORM_LOCK_MINUTES = 15;
-    var LoginBody = zod_1.z.object({ email: zod_1.z.string().email(), password: zod_1.z.string().min(1), code: zod_1.z.string().regex(/^\d{6}$/).optional() });
-    var CreateTenant = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(100),
-      slug: zod_1.z.string().trim().regex(/^[a-z0-9-]{3,40}$/, "Use 3\u201340 lowercase letters, numbers or dashes").optional(),
-      industry: zod_1.z.string().max(40).optional(),
-      planCode: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/),
-      adminName: zod_1.z.string().trim().min(2).max(80),
-      adminEmail: zod_1.z.string().email(),
-      adminPassword: zod_1.z.string().min(10, "At least 10 characters"),
-      // A ready business line ({ name, template }) or a custom name.
-      workspaces: zod_1.z.array(zod_1.z.union([zod_1.z.string().trim().min(2).max(60), zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60), template: zod_1.z.string().max(40).optional() })])).min(1).max(20)
-    });
-    var Features = zod_1.z.array(zod_1.z.enum(Object.keys(shared_1.FEATURES))).max(30);
-    var PlanBody = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(60),
-      pricePerUserPaise: zod_1.z.number().int().min(0).max(1e7),
-      maxWorkspaces: zod_1.z.number().int().min(1).max(1e3).nullable(),
-      storageGbPerUser: zod_1.z.number().int().min(0).max(1e3),
-      aiCreditsPerUser: zod_1.z.number().int().min(0).max(1e5),
-      recordingRetentionDays: zod_1.z.number().int().min(0).max(3650).default(90),
-      isPublic: zod_1.z.boolean(),
-      features: Features.min(1, "Pick at least one module")
-    });
-    var NewPlan = PlanBody.extend({
-      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
-      // Also put it on sale on the organizations' Billing page as a licence at the same price.
-      sellAsLicence: zod_1.z.boolean().default(true),
-      annualDiscountPct: zod_1.z.number().int().min(0).max(90).default(0)
-    });
-    var ProductBody = zod_1.z.object({
-      name: zod_1.z.string().trim().min(2).max(80),
-      description: zod_1.z.string().trim().max(200).nullable().optional(),
-      priceMonthlyPaise: zod_1.z.number().int().min(0).max(1e7).nullable().optional(),
-      priceOncePaise: zod_1.z.number().int().min(0).max(1e9).nullable().optional(),
-      annualDiscountPct: zod_1.z.number().int().min(0).max(90).optional(),
-      isActive: zod_1.z.boolean().optional(),
-      position: zod_1.z.number().int().min(0).max(1e3).optional()
-    }).partial();
-    var NewProduct = ProductBody.required({ name: true }).extend({
-      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
-      kind: zod_1.z.enum(["licence", "service"]),
-      planCode: zod_1.z.string().max(40).nullable().optional()
-    });
-    var SetStatus = zod_1.z.object({ status: zod_1.z.enum(["active", "suspended"]) });
-    var PlatformController = class {
-      db;
-      sessions;
-      constructor(db, sessions) {
-        this.db = db;
-        this.sessions = sessions;
-      }
-      /** Platform staff sign-in. If 2FA is on, the 6-digit authenticator code must be sent with the password. */
-      login(body, req, res) {
-        const { email, password, code } = (0, errors_12.parse)(LoginBody, body);
-        (0, rate_limit_1.authThrottle)("plogin-ip", req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
-        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), async (tx) => {
-          const user = await tx.platformUser.findUnique({ where: { email: email.toLowerCase() } });
-          const audit = (action) => (0, database_12.appendAudit)(tx, {
-            tenantId: null,
-            actorType: "platform_user",
-            actorId: user?.id ?? null,
-            ip: (0, ip_1.normalizeIp)(req.ip),
-            entity: "platform_user",
-            entityId: user?.id ?? email.toLowerCase(),
-            action
-          });
-          if (user?.lockedUntil && user.lockedUntil > /* @__PURE__ */ new Date()) {
-            throw new exceptions_12.HttpException({ code: "ACCOUNT_LOCKED", message: "Too many failed attempts. Try again later." }, 423);
-          }
-          const passwordOk = await (0, password_1.checkPassword)(password, user?.passwordHash) && !!user?.isActive;
-          if (user) {
-            await tx.$queryRaw`SELECT "id" FROM "PlatformUser" WHERE "id" = ${user.id} FOR UPDATE`;
-            const now = await tx.platformUser.findUniqueOrThrow({ where: { id: user.id }, select: { failedLogins: true, lockedUntil: true } });
-            if (now.lockedUntil && now.lockedUntil > /* @__PURE__ */ new Date())
-              throw new exceptions_12.HttpException({ code: "ACCOUNT_LOCKED", message: "Too many failed attempts. Try again later." }, 423);
-            user.failedLogins = now.failedLogins;
-          }
-          if (passwordOk && user.totpEnabled && !code)
-            return { mfaRequired: true };
-          const codeOk = !user?.totpEnabled || passwordOk && !!code && !!user.totpSecret && (0, totp_1.totpCheck)(code, (0, crypto_12.decrypt)(user.totpSecret)) && !(0, totp_1.codeAlreadyUsed)(`p:${user.id}`, code);
-          if (!passwordOk || !codeOk) {
-            if (user) {
-              const failed = user.failedLogins + 1;
-              const lock = failed >= PLATFORM_MAX_FAILED;
-              await tx.platformUser.update({
-                where: { id: user.id },
-                data: lock ? { failedLogins: 0, lockedUntil: new Date(Date.now() + PLATFORM_LOCK_MINUTES * 6e4) } : { failedLogins: failed }
-              });
-            }
-            await audit("platform.login_failed");
-            throw new tx_1.CommitThenThrow(new exceptions_12.UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Wrong email, password or code" }));
-          }
-          await tx.platformUser.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
-          const { accessToken, newDevice, device } = await this.sessions.issue(tx, "platform", { userId: user.id }, req, res);
-          await audit("platform.login");
-          if (newDevice) {
-            await (0, database_12.appendAudit)(tx, {
-              tenantId: null,
-              actorType: "platform_user",
-              actorId: user.id,
-              ip: (0, ip_1.normalizeIp)(req.ip),
-              entity: "platform_user",
-              entityId: user.id,
-              action: "platform.new_device",
-              newValue: { device }
-            });
-          }
-          return { mfaRequired: false, accessToken, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
-        });
-      }
-      refresh(req, res) {
-        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), (tx) => this.sessions.refresh(tx, "platform", req, res, PLATFORM_IDLE_MINUTES));
-      }
-      async logout(req, res) {
-        await this.db.platform.$transaction(async (tx) => {
-          await this.sessions.revoke(tx, req.platformSessionId, "logout");
-          await (0, database_12.appendAudit)(tx, {
-            tenantId: null,
-            actorType: "platform_user",
-            actorId: (0, context_1.ctx)().platformUserId,
-            ip: (0, ip_1.normalizeIp)(req.ip),
-            entity: "session",
-            entityId: req.platformSessionId,
-            action: "platform.logout"
-          });
-        });
-        this.sessions.clear(res, "platform");
-        return { ok: true };
-      }
-      async me() {
-        const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId } });
-        return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
-      }
-      async plans() {
-        const [plans, subs] = await Promise.all([
-          this.db.platform.plan.findMany({ include: { features: true }, orderBy: { pricePerUserPaise: "asc" } }),
-          this.db.platform.subscription.groupBy({ by: ["planId"], _count: true, where: { status: { in: ["active", "trialing"] } } })
-        ]);
-        const count = new Map(subs.map((x) => [x.planId, x._count]));
-        return plans.map((p) => ({ ...p, organizations: count.get(p.id) ?? 0 }));
-      }
-      /** All customer organizations with plan, status and size. Counts only — no tenant business data. */
-      async tenants() {
-        const tenants = await this.db.platform.tenant.findMany({
-          where: { sandboxOfId: null },
-          // sandboxes (7.3) are test copies, not customers
-          orderBy: { createdAt: "asc" },
-          include: {
-            subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 },
-            _count: { select: { users: true, workspaces: true } }
-          }
-        });
-        const setup = new Map(await Promise.all(tenants.map(async (t) => [t.id, (await (0, setup_guide_1.setupGuide)(this.db.platform, t.id)).available])));
-        return tenants.map((t) => {
-          const s = t.subscriptions[0];
-          return {
-            id: t.id,
-            name: t.name,
-            slug: t.slug,
-            status: t.status,
-            industry: t.industry,
-            isInternal: t.isInternal,
-            plan: s?.plan.name,
-            planCode: s?.plan.code,
-            licences: s?.licences,
-            subscriptionStatus: s?.status,
-            trialEndsAt: s?.trialEndsAt,
-            endsAt: s ? s.status === "trialing" ? s.trialEndsAt : s.currentPeriodEnd : null,
-            signedUpVia: t.signedUpVia,
-            statusChangedAt: t.statusChangedAt,
-            users: t._count.users,
-            workspaces: t._count.workspaces,
-            createdAt: t.createdAt,
-            setup: setup.get(t.id),
-            mrrPaise: s && !t.isInternal && s.status === "active" ? s.licences * s.plan.pricePerUserPaise : 0
-          };
-        });
-      }
-      async createTenant(body) {
-        const input = (0, errors_12.parse)(CreateTenant, body);
-        await (0, self_host_1.assertInstallAllows)(this.db.platform, "org");
-        await (0, self_host_1.assertInstallAllows)(this.db.platform, "user");
-        const slug = input.slug ?? (0, database_12.slugify)(input.name);
-        if (!await this.db.platform.plan.findUnique({ where: { code: input.planCode } })) {
-          throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Unknown plan" });
-        }
-        const names = input.workspaces.map((w) => (typeof w === "string" ? w : w.name).toLowerCase());
-        if (new Set(names).size !== names.length)
-          throw new exceptions_12.ConflictException({ code: "DUPLICATE_WORKSPACE", message: "Each business line can be added once" });
-        if (await this.db.platform.tenant.findUnique({ where: { slug } })) {
-          throw new exceptions_12.ConflictException({ code: "SLUG_TAKEN", message: `Organization code "${slug}" is already in use` });
-        }
-        try {
-          const r = await this.db.platform.$transaction((tx) => (0, database_12.provisionTenant)(tx, {
-            name: input.name,
-            slug,
-            industry: input.industry,
-            planCode: input.planCode,
-            admin: { name: input.adminName, email: input.adminEmail, password: input.adminPassword },
-            workspaces: input.workspaces.map((w) => typeof w === "string" ? { name: w } : w),
-            actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId },
-            readySetup: true
-          }));
-          return { id: r.tenant.id, slug: r.tenant.slug, status: r.tenant.status, workspaces: r.workspaces.map((w) => w.name) };
-        } catch (e) {
-          if (e instanceof Error && e.message.includes("allows at most")) {
-            throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_REACHED", message: e.message });
-          }
-          throw e;
-        }
-      }
-      async setStatus(id, body) {
-        const { status } = (0, errors_12.parse)(SetStatus, body);
-        return this.db.platform.$transaction(async (tx) => {
-          const t = await tx.tenant.findUnique({ where: { id } });
-          if (!t)
-            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
-          await tx.tenant.update({ where: { id }, data: { status } });
-          await (0, database_12.appendAudit)(tx, {
-            tenantId: null,
-            actorType: "platform_user",
-            actorId: (0, context_1.ctx)().platformUserId,
-            ip: (0, context_1.ctx)().ip,
-            entity: "tenant",
-            entityId: id,
-            action: `tenant.${status === "active" ? "reactivated" : "suspended"}`,
-            oldValue: { status: t.status },
-            newValue: { status }
-          });
-          return { id, status };
-        });
-      }
-      /** Orders from all organizations (billing). */
-      async orders() {
-        const orders = await this.db.platform.tenantOrder.findMany({ orderBy: { createdAt: "desc" }, take: 300 });
-        const tenants = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(orders.map((o) => o.tenantId))] } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
-        return orders.map((o) => ({ ...o, tenant: tenants.get(o.tenantId) ?? null }));
-      }
-      products() {
-        return this.db.platform.platformProduct.findMany({ orderBy: { position: "asc" } });
-      }
-      // ── Plans (packages) & products. Prices are edited here; a change applies to new orders, trials and renewals.
-      // Orders already placed keep the price they were placed at (each order stores its own line prices).
-      createPlan(body) {
-        const input = (0, errors_12.parse)(NewPlan, body);
-        return this.db.platform.$transaction(async (tx) => {
-          if (await tx.plan.findUnique({ where: { code: input.code } }))
-            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Plan code "${input.code}" is already in use` });
-          if (input.sellAsLicence && await tx.platformProduct.findUnique({ where: { code: input.code } })) {
-            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `A product with code "${input.code}" already exists` });
-          }
-          const plan = await tx.plan.create({
-            data: {
-              code: input.code,
-              name: input.name,
-              pricePerUserPaise: input.pricePerUserPaise,
-              maxWorkspaces: input.maxWorkspaces,
-              storageGbPerUser: input.storageGbPerUser,
-              aiCreditsPerUser: input.aiCreditsPerUser,
-              recordingRetentionDays: input.recordingRetentionDays,
-              isPublic: input.isPublic,
-              billingPeriods: ["quarterly", "annual"],
-              features: { create: planFeatures(input.features).map((featureKey) => ({ featureKey })) }
-            }
-          });
-          if (input.sellAsLicence) {
-            const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
-            await tx.platformProduct.create({
-              data: { code: input.code, name: input.name, kind: "licence", planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 }
-            });
-          }
-          await this.platformAudit(tx, "plan", plan.id, "platform.plan_created", null, { code: plan.code, name: plan.name, pricePerUserPaise: plan.pricePerUserPaise, features: input.features });
-          return plan;
-        });
-      }
-      updatePlan(code, body) {
-        const input = (0, errors_12.parsePatch)(PlanBody.partial(), body);
-        return this.db.platform.$transaction(async (tx) => {
-          const old = await tx.plan.findUnique({ where: { code }, include: { features: true } });
-          if (!old)
-            throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Plan not found" });
-          const { features, ...data } = input;
-          if (data.maxWorkspaces !== void 0 && data.maxWorkspaces !== null) {
-            const subs = await tx.subscription.findMany({ where: { planId: old.id, status: { in: ["active", "trialing"] } }, select: { tenantId: true } });
-            for (const sub of subs) {
-              const n = await tx.workspace.count({ where: { tenantId: sub.tenantId, isArchived: false } });
-              if (n > data.maxWorkspaces)
-                throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_IN_USE", message: `An organization on this plan already uses ${n} workspaces \u2014 the limit cannot go below that` });
-            }
-          }
-          const plan = await tx.plan.update({ where: { code }, data });
-          if (features) {
-            await tx.planFeature.deleteMany({ where: { planId: old.id } });
-            await tx.planFeature.createMany({ data: planFeatures(features).map((featureKey) => ({ planId: old.id, featureKey })) });
-          }
-          await this.platformAudit(tx, "plan", old.id, "platform.plan_updated", { name: old.name, pricePerUserPaise: old.pricePerUserPaise, maxWorkspaces: old.maxWorkspaces, isPublic: old.isPublic, features: old.features.map((f) => f.featureKey) }, input);
-          return plan;
-        });
-      }
-      createProduct(body) {
-        const input = (0, errors_12.parse)(NewProduct, body);
-        return this.db.platform.$transaction(async (tx) => {
-          if (await tx.platformProduct.findUnique({ where: { code: input.code } }))
-            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Product code "${input.code}" is already in use` });
-          await this.checkProduct(tx, input.kind, input.planCode ?? null, input.priceMonthlyPaise ?? null, input.priceOncePaise ?? null);
-          const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
-          const product = await tx.platformProduct.create({
-            data: {
-              code: input.code,
-              name: input.name,
-              description: input.description ?? null,
-              kind: input.kind,
-              planCode: input.kind === "licence" ? input.planCode : null,
-              priceMonthlyPaise: input.kind === "licence" ? input.priceMonthlyPaise : null,
-              priceOncePaise: input.kind === "service" ? input.priceOncePaise : null,
-              annualDiscountPct: input.kind === "licence" ? input.annualDiscountPct ?? 0 : 0,
-              isActive: input.isActive ?? true,
-              position: input.position ?? (last?.position ?? 0) + 1
-            }
-          });
-          await this.platformAudit(tx, "product", product.id, "platform.product_created", null, product);
-          return product;
-        });
-      }
-      updateProduct(id, body) {
-        const input = (0, errors_12.parsePatch)(ProductBody, body);
-        return this.db.platform.$transaction(async (tx) => {
-          const old = await tx.platformProduct.findUnique({ where: { id } });
-          if (!old)
-            throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
-          const monthly = input.priceMonthlyPaise !== void 0 ? input.priceMonthlyPaise : old.priceMonthlyPaise;
-          const once = input.priceOncePaise !== void 0 ? input.priceOncePaise : old.priceOncePaise;
-          await this.checkProduct(tx, old.kind, old.planCode, monthly, once);
-          const product = await tx.platformProduct.update({
-            where: { id },
-            data: { ...input, ...old.kind === "licence" ? { priceOncePaise: null } : { priceMonthlyPaise: null, annualDiscountPct: 0 } }
-          });
-          await this.platformAudit(tx, "product", id, "platform.product_updated", { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
-          return product;
-        });
-      }
-      async checkProduct(tx, kind, planCode, monthly, once) {
-        if (kind === "licence") {
-          if (!planCode || !await tx.plan.findUnique({ where: { code: planCode } }))
-            throw new exceptions_12.BadRequestException({ code: "PLAN_REQUIRED", message: "A licence must activate an existing plan" });
-          if (monthly === null)
-            throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the price per user per month" });
-        } else if (once === null) {
-          throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the one-time price" });
-        }
-      }
-      platformAudit(tx, entity, entityId, action, oldValue, newValue) {
-        return (0, database_12.appendAudit)(tx, {
-          tenantId: null,
-          actorType: "platform_user",
-          actorId: (0, context_1.ctx)().platformUserId,
-          ip: (0, context_1.ctx)().ip,
-          entity,
-          entityId,
-          action,
-          oldValue,
-          newValue
-        });
-      }
-      /**
-       * Marks a pending order as paid (bank transfer / UPI / cash until a payment gateway is connected) and applies it:
-       * licence lines switch the subscription to that plan, add the user licences and extend validity by the cycle.
-       */
-      markPaid(id, body) {
-        const { paymentRef } = (0, errors_12.parse)(zod_1.z.object({ paymentRef: zod_1.z.string().trim().min(2).max(100) }), body);
-        return this.db.platform.$transaction(async (tx) => {
-          const r = await (0, billing_orders_1.applyOrderPaid)(tx, id, { paymentRef, via: "manual", actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip } });
-          if (!r.applied && r.reason === "ORDER_NOT_FOUND")
-            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
-          if (!r.applied)
-            throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "Only pending orders can be marked paid" });
-          return { ok: true, invoiceNumber: r.invoiceNumber };
-        });
-      }
-      async metrics() {
-        const list = await this.tenants();
-        const paying = list.filter((t) => t.mrrPaise > 0);
-        const mrr = paying.reduce((s, t) => s + t.mrrPaise, 0);
-        return {
-          mrrPaise: mrr,
-          arrPaise: mrr * 12,
-          tenants: list.length,
-          paying: paying.length,
-          trials: list.filter((t) => t.subscriptionStatus === "trialing").length,
-          suspended: list.filter((t) => t.status === "suspended").length,
-          users: list.reduce((s, t) => s + t.users, 0)
-        };
-      }
-    };
-    exports2.PlatformController = PlatformController;
-    exports2.PlatformRoutes = (0, router_12.controller)({ prefix: "platform/v1", create: (get) => new PlatformController(get(db_service_12.DbService), get(sessions_12.SessionService)) }, (r, c) => {
-      r.post("auth/login", { status: 200 }, (req, res) => c.login(req.body, req, res));
-      r.post("auth/refresh", { status: 200 }, (req, res) => c.refresh(req, res));
-      r.post("auth/logout", { guards: [PlatformGuard], status: 200 }, (req, res) => c.logout(req, res));
-      r.get("auth/me", { guards: [PlatformGuard] }, () => c.me());
-      r.get("plans", { guards: [PlatformGuard] }, () => c.plans());
-      r.get("tenants", { guards: [PlatformGuard] }, () => c.tenants());
-      r.post("tenants", { guards: [PlatformGuard] }, (req) => c.createTenant(req.body));
-      r.patch("tenants/:id/status", { guards: [PlatformGuard] }, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
-      r.get("orders", { guards: [PlatformGuard] }, () => c.orders());
-      r.get("products", { guards: [PlatformGuard] }, () => c.products());
-      r.post("plans", { guards: [PlatformGuard] }, (req) => c.createPlan(req.body));
-      r.patch("plans/:code", { guards: [PlatformGuard] }, (req) => c.updatePlan((0, router_12.param)(req, "code"), req.body));
-      r.post("products", { guards: [PlatformGuard] }, (req) => c.createProduct(req.body));
-      r.patch("products/:id", { guards: [PlatformGuard] }, (req) => c.updateProduct((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/mark-paid", { guards: [PlatformGuard], status: 200 }, (req) => c.markPaid((0, router_12.param)(req, "id"), req.body));
-      r.get("metrics", { guards: [PlatformGuard] }, () => c.metrics());
-    });
-  }
-});
-
-// apps/api/dist/platform/tenant-modules.controller.js
-var require_tenant_modules_controller = __commonJS({
-  "apps/api/dist/platform/tenant-modules.controller.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.TenantModulesRoutes = exports2.TenantModulesController = void 0;
-    exports2.modulePriceList = modulePriceList;
-    exports2.tenantModules = tenantModules;
-    exports2.tenantMonthlyPaise = tenantMonthlyPaise;
-    var exceptions_12 = require_exceptions();
-    var zod_1 = require_zod();
-    var database_12 = require_dist2();
-    var shared_1 = require_dist();
-    var db_service_12 = require_db_service();
-    var context_1 = require_context();
-    var errors_12 = require_errors4();
-    var platform_controller_1 = require_platform_controller();
-    var router_12 = require_router2();
-    var Id = zod_1.z.string().uuid();
-    var ModuleKey = zod_1.z.enum(shared_1.LICENCE_MODULE_KEYS);
-    var Tier = zod_1.z.object({ minModules: zod_1.z.number().int().min(2).max(shared_1.LICENCE_MODULE_KEYS.length), discountPct: zod_1.z.number().int().min(1).max(shared_1.MAX_MODULE_TIER_PCT) });
-    var PricesBody = zod_1.z.object({
-      prices: zod_1.z.partialRecord(ModuleKey, zod_1.z.number().int().min(0).max(shared_1.MAX_MODULE_PRICE_PAISE)),
-      tiers: zod_1.z.array(Tier).max(shared_1.LICENCE_MODULE_KEYS.length).optional()
-    });
-    var ServiceKey = zod_1.z.enum([...shared_1.SERVICE_MODULE.keys()]);
-    var ModulesBody = zod_1.z.object({
-      modules: zod_1.z.array(ModuleKey).max(shared_1.LICENCE_MODULE_KEYS.length).nullable(),
-      servicesOff: zod_1.z.array(ServiceKey).max(shared_1.SERVICE_MODULE.size).optional(),
-      servicesOn: zod_1.z.array(ServiceKey).max(shared_1.SERVICE_MODULE.size).optional()
-      // opt-in services switched on
-    });
-    async function modulePriceList(p) {
-      const s = await p.platformSetting.findUnique({ where: { id: "default" }, select: { modulePrices: true, moduleTiers: true } });
-      return { prices: (0, shared_1.cleanModulePrices)(s?.modulePrices), tiers: (0, shared_1.cleanModuleTiers)(s?.moduleTiers) };
-    }
-    async function tenantModules(p, tenantId) {
-      const sub = await p.subscription.findFirst({
-        where: { tenantId, status: { in: ["active", "trialing"] } },
-        include: { plan: { include: { features: true } } },
-        orderBy: { currentPeriodEnd: "desc" }
-      }) ?? await p.subscription.findFirst({ where: { tenantId }, include: { plan: { include: { features: true } } }, orderBy: { currentPeriodEnd: "desc" } });
-      const planFeatures = new Set((sub?.plan.features ?? []).map((f) => f.featureKey));
-      const overrides = await p.tenantEntitlement.findMany({ where: { tenantId } });
-      const features = new Set(planFeatures);
-      for (const o of overrides) {
-        if (o.enabled)
-          features.add(o.featureKey);
-        else
-          features.delete(o.featureKey);
-      }
-      const custom = overrides.some((o) => shared_1.MODULE_FEATURES.has(o.featureKey));
-      const planModules = (0, shared_1.modulesOn)(planFeatures);
-      const modules = (0, shared_1.modulesOn)(features);
-      const priced = custom && modules.join() !== planModules.join();
-      return { plan: sub?.plan ?? null, planModules, modules, servicesOff: (0, shared_1.servicesOff)(features), planServicesOff: (0, shared_1.servicesOff)(planFeatures), custom, priced };
-    }
-    async function tenantMonthlyPaise(p, tenantId, fullMonthlyPaise) {
-      if (!tenantId)
-        return { monthlyPaise: fullMonthlyPaise, modules: null };
-      const m = await tenantModules(p, tenantId);
-      if (!m.priced)
-        return { monthlyPaise: fullMonthlyPaise, modules: null };
-      const { prices, tiers } = await modulePriceList(p);
-      return { monthlyPaise: (0, shared_1.moduleQuote)(fullMonthlyPaise, m.modules, prices, tiers).monthlyPaise, modules: m.modules };
-    }
-    var TenantModulesController = class {
-      db;
-      constructor(db) {
-        this.db = db;
-      }
-      audit(tx, tenantId, entity, entityId, action, oldValue, newValue) {
-        return (0, database_12.appendAudit)(tx, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity, entityId, action, oldValue, newValue });
-      }
-      async prices() {
-        return { modules: shared_1.LICENCE_MODULES, ...await modulePriceList(this.db.platform) };
-      }
-      setPrices(body) {
-        const input = (0, errors_12.parse)(PricesBody, body);
-        return this.db.platform.$transaction(async (tx) => {
-          const old = await modulePriceList(tx);
-          const prices = (0, shared_1.cleanModulePrices)(input.prices);
-          const tiers = input.tiers ? (0, shared_1.cleanModuleTiers)(input.tiers) : old.tiers;
-          const data = { modulePrices: prices, moduleTiers: tiers };
-          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
-          await this.audit(tx, null, "platform_setting", "default", "platform.module_prices_updated", old, { prices, tiers });
-          return { prices, tiers };
-        });
-      }
-      async licence(p, planCode, fallbackMonthly) {
-        const product = planCode ? await p.platformProduct.findFirst({ where: { planCode, kind: "licence", isActive: true }, orderBy: { position: "asc" } }) : null;
-        return { product: product ? { code: product.code, name: product.name } : null, fullMonthlyPaise: product?.priceMonthlyPaise ?? fallbackMonthly };
-      }
-      async get(tenantId) {
-        const id = (0, errors_12.parse)(Id, tenantId);
-        const p = this.db.platform;
-        if (!await p.tenant.findUnique({ where: { id }, select: { id: true } }))
-          throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
-        const m = await tenantModules(p, id);
-        const { product, fullMonthlyPaise } = await this.licence(p, m.plan?.code ?? null, m.plan?.pricePerUserPaise ?? 0);
-        const { prices, tiers } = await modulePriceList(p);
-        const q = (0, shared_1.moduleQuote)(fullMonthlyPaise, m.modules, prices, tiers);
-        return {
-          plan: m.plan ? { code: m.plan.code, name: m.plan.name } : null,
-          product,
-          custom: m.custom,
-          modules: m.modules,
-          planModules: m.planModules,
-          servicesOff: m.servicesOff,
-          planServicesOff: m.planServicesOff,
-          fullMonthlyPaise,
-          monthlyPaise: m.priced ? q.monthlyPaise : fullMonthlyPaise,
-          comboDiscountPct: m.priced ? q.discountPct : 0,
-          prices,
-          tiers
-        };
-      }
-      set(tenantId, body) {
-        const id = (0, errors_12.parse)(Id, tenantId);
-        const input = (0, errors_12.parse)(ModulesBody, body);
-        return this.db.platform.$transaction(async (tx) => {
-          const t = await tx.tenant.findUnique({ where: { id }, select: { id: true } });
-          if (!t)
-            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
-          const before = await tenantModules(tx, id);
-          await tx.tenantEntitlement.deleteMany({ where: { tenantId: id, featureKey: { in: [...shared_1.MODULE_FEATURES] } } });
-          const off = [...new Set(input.servicesOff ?? [])];
-          const optedIn = [...new Set(input.servicesOn ?? [])];
-          const modules = input.modules ?? (off.length || optedIn.length ? before.planModules : null);
-          if (modules)
-            await tx.tenantEntitlement.createMany({ data: (0, shared_1.moduleEntitlements)(modules, off, optedIn).map((e) => ({ tenantId: id, ...e })) });
-          const after = await tenantModules(tx, id);
-          await this.audit(tx, id, "tenant", id, "platform.tenant_modules_updated", { modules: before.modules, servicesOff: before.servicesOff, custom: before.custom }, { modules: modules ? (0, shared_1.normaliseModules)(modules) : null, servicesOff: after.servicesOff, custom: after.custom });
-          return { modules: after.modules, custom: after.custom };
-        }).then(() => this.get(id));
-      }
-    };
-    exports2.TenantModulesController = TenantModulesController;
-    exports2.TenantModulesRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new TenantModulesController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("module-prices", {}, () => c.prices());
-      r.put("module-prices", {}, (req) => c.setPrices(req.body));
-      r.get("tenants/:id/modules", {}, (req) => c.get((0, router_12.param)(req, "id")));
-      r.put("tenants/:id/modules", {}, (req) => c.set((0, router_12.param)(req, "id"), req.body));
-    });
-  }
-});
-
 // apps/api/dist/platform/gateways.js
 var require_gateways = __commonJS({
   "apps/api/dist/platform/gateways.js"(exports2) {
@@ -159270,6 +158569,116 @@ var require_gateways = __commonJS({
       return globalThis.crypto.randomUUID();
     }
     exports2.ADAPTERS = { razorpay, cashfree };
+  }
+});
+
+// apps/api/dist/platform/billing-orders.js
+var require_billing_orders = __commonJS({
+  "apps/api/dist/platform/billing-orders.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.billingAdmins = billingAdmins;
+    exports2.applyOrderPaid = applyOrderPaid;
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var billing_controller_1 = require_billing_controller();
+    var billing_lifecycle_1 = require_billing_lifecycle();
+    async function billingAdmins(p, tenantId) {
+      return p.user.findMany({ where: { tenantId, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { id: true, email: true } });
+    }
+    async function issueInvoice(tx, order, subscriptionId, paymentRef) {
+      const s = await (0, billing_lifecycle_1.platformSettings)(tx);
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: order.tenantId } });
+      const now = /* @__PURE__ */ new Date();
+      const fy = (0, shared_1.financialYear)(now);
+      const prefix = s.invoicePrefix || "UB";
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ubos-invoice:${prefix}:${fy}`}))`;
+      const n = await tx.platformInvoice.count({ where: { fy, number: { startsWith: `${prefix}/${fy}/` } } }) + 1;
+      const seller = {
+        name: s.sellerName || "UBOS",
+        gstin: s.sellerGstin ?? null,
+        stateCode: s.sellerStateCode ?? null,
+        address: s.sellerAddress ?? null,
+        email: s.sellerEmail ?? null,
+        tradeName: s.sellerTradeName ?? null,
+        phone: s.sellerPhone ?? null,
+        website: s.sellerWebsite ?? null,
+        pan: s.sellerPan ?? null,
+        cin: s.sellerCin ?? null,
+        bank: s.bankAccountNumber ? { name: s.bankName ?? null, accountName: s.bankAccountName ?? null, accountNumber: s.bankAccountNumber, ifsc: s.bankIfsc ?? null } : null,
+        upiId: s.upiId ?? null,
+        terms: s.invoiceTerms ?? null
+      };
+      const buyer = { name: t.billingName || t.name, gstin: t.gstin ?? null, stateCode: t.billingStateCode ?? (t.gstin ? t.gstin.slice(0, 2) : null), address: t.billingAddress ?? null };
+      const intra = !!seller.stateCode && seller.stateCode === buyer.stateCode;
+      const cgst = intra ? Math.floor(order.gstPaise / 2) : 0;
+      return tx.platformInvoice.create({
+        data: {
+          tenantId: order.tenantId,
+          orderId: order.id,
+          subscriptionId,
+          number: `${prefix}/${fy}/${String(n).padStart(4, "0")}`,
+          fy,
+          seller,
+          buyer,
+          items: order.items,
+          placeOfSupply: buyer.stateCode,
+          amountPaise: order.subtotalPaise + order.discountPaise,
+          discountPaise: order.discountPaise,
+          discountLabel: order.discountPaise ? order.offerCode ? `Offer ${order.offerCode}` : "Special price" : null,
+          taxablePaise: order.subtotalPaise,
+          cgstPaise: cgst,
+          sgstPaise: intra ? order.gstPaise - cgst : 0,
+          igstPaise: intra ? 0 : order.gstPaise,
+          gstPaise: order.gstPaise,
+          totalPaise: order.totalPaise,
+          status: "paid",
+          paymentRef,
+          issuedAt: now,
+          paidAt: now
+        }
+      });
+    }
+    async function applyOrderPaid(tx, orderId, pay) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order-pay:${orderId}`}))`;
+      const o = await tx.tenantOrder.findUnique({ where: { id: orderId } });
+      if (!o)
+        return { applied: false, reason: "ORDER_NOT_FOUND" };
+      if (o.status !== "pending")
+        return { applied: false, reason: "ORDER_NOT_PENDING" };
+      const items = o.items;
+      const licences = items.filter((i) => i.kind === "licence");
+      let subId = null;
+      const sub = await tx.subscription.findFirst({ where: { tenantId: o.tenantId }, orderBy: { currentPeriodEnd: "desc" } });
+      if (licences.length) {
+        const plan = await tx.plan.findUniqueOrThrow({ where: { code: licences[0].planCode } });
+        const qty = licences.reduce((n, i) => n + i.quantity, 0);
+        const start = sub && sub.status === "active" && sub.currentPeriodEnd > /* @__PURE__ */ new Date() ? sub.currentPeriodEnd : /* @__PURE__ */ new Date();
+        const end = new Date(start);
+        end.setMonth(end.getMonth() + (billing_controller_1.CYCLE_MONTHS[o.cycle] ?? 12));
+        if (sub) {
+          const licencesNow = o.purpose === "renewal" || sub.status !== "active" ? qty : sub.licences + qty;
+          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: "active", trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
+          subId = sub.id;
+        } else {
+          subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: "active", currentPeriodEnd: end } })).id;
+        }
+        await tx.tenant.update({ where: { id: o.tenantId }, data: { status: "active", statusChangedAt: /* @__PURE__ */ new Date() } });
+      } else
+        subId = sub?.id ?? null;
+      const inv = await issueInvoice(tx, o, subId, pay.paymentRef);
+      if (o.offerId)
+        await tx.platformOffer.updateMany({ where: { id: o.offerId }, data: { usedCount: { increment: 1 } } });
+      await tx.tenantOrder.update({ where: { id: orderId }, data: { status: "paid", paidAt: /* @__PURE__ */ new Date(), paymentRef: pay.paymentRef, paidVia: pay.via, invoiceId: inv.id } });
+      if (o.purpose === "service")
+        await tx.serviceRequest.updateMany({ where: { orderId, status: "awaiting_payment" }, data: { status: "new" } });
+      await (0, database_12.appendAudit)(tx, { tenantId: null, actorType: pay.actor.type, actorId: pay.actor.id ?? null, ip: pay.actor.ip ?? null, entity: "order", entityId: orderId, action: "platform.order_paid", newValue: { number: o.number, tenantId: o.tenantId, totalPaise: o.totalPaise, discountPaise: o.discountPaise, offer: o.offerCode, purpose: o.purpose, paymentRef: pay.paymentRef, via: pay.via, invoice: inv.number } });
+      await (0, database_12.appendAudit)(tx, { tenantId: o.tenantId, actorType: pay.actor.type, actorId: pay.actor.id ?? null, entity: "order", entityId: orderId, action: "billing.order_paid", newValue: { number: o.number, totalPaise: o.totalPaise, via: pay.via, invoice: inv.number } });
+      const admins = await billingAdmins(tx, o.tenantId);
+      if (admins.length)
+        await tx.notification.createMany({ data: admins.map((a) => ({ tenantId: o.tenantId, userId: a.id, type: "billing", title: `Payment received for order ${o.number}`, body: `\u20B9${(o.totalPaise / 100).toLocaleString("en-IN")} received. Invoice ${inv.number} is ready in Billing.`, link: "/app/billing" })) });
+      return { applied: true, invoiceId: inv.id, invoiceNumber: inv.number };
+    }
   }
 });
 
@@ -193953,7 +193362,7 @@ var require_review_controller = __commonJS({
     var db_service_12 = require_db_service();
     var context_1 = require_context();
     var errors_12 = require_errors4();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var app_runtime_1 = require_app_runtime();
     var apps_controller_1 = require_apps_controller();
     var router_12 = require_router2();
@@ -194054,12 +193463,12 @@ var require_review_controller = __commonJS({
       }
     };
     exports2.AppReviewController = AppReviewController;
-    exports2.AppReviewRoutes = (0, router_12.controller)({ prefix: "platform/v1/apps", guards: [platform_controller_1.PlatformGuard], create: (get) => new AppReviewController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("", {}, (req) => c.list((0, router_12.query)(req, "status")));
-      r.post(":id/approve", { status: 200 }, (req) => c.approve((0, router_12.uuid)((0, router_12.param)(req, "id"))));
-      r.post(":id/reject", { status: 200 }, (req) => c.reject((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
-      r.post(":id/suspend", { status: 200 }, (req) => c.suspend((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
-      r.post(":id/restore", { status: 200 }, (req) => c.restore((0, router_12.uuid)((0, router_12.param)(req, "id"))));
+    exports2.AppReviewRoutes = (0, router_12.controller)({ prefix: "platform/v1/apps", guards: [console_guard_1.PlatformGuard], create: (get) => new AppReviewController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { console: "apps.view" }, (req) => c.list((0, router_12.query)(req, "status")));
+      r.post(":id/approve", { console: "apps.manage", status: 200 }, (req) => c.approve((0, router_12.uuid)((0, router_12.param)(req, "id"))));
+      r.post(":id/reject", { console: "apps.manage", status: 200 }, (req) => c.reject((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
+      r.post(":id/suspend", { console: "apps.manage", status: 200 }, (req) => c.suspend((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
+      r.post(":id/restore", { console: "apps.manage", status: 200 }, (req) => c.restore((0, router_12.uuid)((0, router_12.param)(req, "id"))));
     });
   }
 });
@@ -202123,7 +201532,7 @@ var require_usage_controller = __commonJS({
     var storage_1 = require_storage();
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var Gb = zod_1.z.number().int().min(0).max(shared_1.MAX_LIMIT_GB).nullable();
     var Limit = zod_1.z.object({ videoLimitGb: Gb }).strict();
     var FilesLimit = zod_1.z.object({ filesLimitGb: Gb }).strict();
@@ -202246,12 +201655,12 @@ var require_usage_controller = __commonJS({
       }
     };
     exports2.PlatformUsageController = PlatformUsageController;
-    exports2.PlatformUsageRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PlatformUsageController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("usage", {}, () => c.list());
-      r.put("usage/files-limit", {}, (req) => c.setFilesStandard(req.body));
-      r.put("tenants/:id/files-limit", {}, (req) => c.setFilesLimit((0, router_12.param)(req, "id"), req.body));
-      r.put("usage/video-limit", {}, (req) => c.setStandard(req.body));
-      r.put("tenants/:id/video-limit", {}, (req) => c.setLimit((0, router_12.param)(req, "id"), req.body));
+    exports2.PlatformUsageRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new PlatformUsageController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("usage", { console: "usage.view" }, () => c.list());
+      r.put("usage/files-limit", { console: "usage.manage" }, (req) => c.setFilesStandard(req.body));
+      r.put("tenants/:id/files-limit", { console: "usage.manage" }, (req) => c.setFilesLimit((0, router_12.param)(req, "id"), req.body));
+      r.put("usage/video-limit", { console: "usage.manage" }, (req) => c.setStandard(req.body));
+      r.put("tenants/:id/video-limit", { console: "usage.manage" }, (req) => c.setLimit((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -202268,7 +201677,7 @@ var require_site_domains_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var site_domains_1 = require_site_domains();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var PlatformSiteDomainsController = class {
       db;
       domains;
@@ -202304,10 +201713,10 @@ var require_site_domains_controller = __commonJS({
       }
     };
     exports2.PlatformSiteDomainsController = PlatformSiteDomainsController;
-    exports2.PlatformSiteDomainsRoutes = (0, router_12.controller)({ prefix: "platform/v1/site-domains", guards: [platform_controller_1.PlatformGuard], create: (get) => new PlatformSiteDomainsController(get(db_service_12.DbService), get(site_domains_1.SiteDomains)) }, (r, c) => {
-      r.get("", {}, () => c.list());
-      r.post(":id/check", { status: 200 }, (req) => c.check((0, router_12.param)(req, "id")));
-      r.post(":id/taken-off", { status: 200 }, (req) => c.takenOff((0, router_12.param)(req, "id")));
+    exports2.PlatformSiteDomainsRoutes = (0, router_12.controller)({ prefix: "platform/v1/site-domains", guards: [console_guard_1.PlatformGuard], create: (get) => new PlatformSiteDomainsController(get(db_service_12.DbService), get(site_domains_1.SiteDomains)) }, (r, c) => {
+      r.get("", { console: "domains.view" }, () => c.list());
+      r.post(":id/check", { console: "domains.manage", status: 200 }, (req) => c.check((0, router_12.param)(req, "id")));
+      r.post(":id/taken-off", { console: "domains.manage", status: 200 }, (req) => c.takenOff((0, router_12.param)(req, "id")));
     });
   }
 });
@@ -203189,7 +202598,7 @@ var require_setup_partners_controller = __commonJS({
     var exceptions_12 = require_exceptions();
     var router_12 = require_router2();
     var providers_1 = require_providers();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var keysOf = (o) => Object.keys(o);
     var text = (max) => zod_1.z.string().trim().max(max).nullable().optional().transform((v) => v || null);
     var rupees = zod_1.z.number().int().min(0).max(1e8);
@@ -203356,16 +202765,16 @@ Sign in with this email address. We send a code each time, so there is no passwo
       }
     };
     exports2.SetupPartnersAdminController = SetupPartnersAdminController;
-    exports2.SetupPartnersAdminRoutes = (0, router_12.controller)({ prefix: "platform/v1/setup-partners", guards: [platform_controller_1.PlatformGuard], create: (get) => new SetupPartnersAdminController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
-      r.get("", {}, () => c.list());
-      r.post("partners", {}, (req) => c.savePartner(null, req.body));
-      r.put("partners/:id", {}, (req) => c.savePartner((0, router_12.param)(req, "id"), req.body));
-      r.post("offers", {}, (req) => c.saveOffer(null, req.body));
-      r.put("offers/:id", {}, (req) => c.saveOffer((0, router_12.param)(req, "id"), req.body));
-      r.get("orders", {}, () => c.orders());
-      r.post("orders/:id/commission", { status: 200 }, (req) => c.commission((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/refund", { status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
-      r.post("orders/:id/cancel", { status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
+    exports2.SetupPartnersAdminRoutes = (0, router_12.controller)({ prefix: "platform/v1/setup-partners", guards: [console_guard_1.PlatformGuard], create: (get) => new SetupPartnersAdminController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", { console: "partners.view" }, () => c.list());
+      r.post("partners", { console: "partners.manage" }, (req) => c.savePartner(null, req.body));
+      r.put("partners/:id", { console: "partners.manage" }, (req) => c.savePartner((0, router_12.param)(req, "id"), req.body));
+      r.post("offers", { console: "partners.manage" }, (req) => c.saveOffer(null, req.body));
+      r.put("offers/:id", { console: "partners.manage" }, (req) => c.saveOffer((0, router_12.param)(req, "id"), req.body));
+      r.get("orders", { console: "partners.view" }, () => c.orders());
+      r.post("orders/:id/commission", { console: "partners.manage", status: 200 }, (req) => c.commission((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/refund", { console: "partners.manage", status: 200 }, (req) => c.refund((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/cancel", { console: "partners.manage", status: 200 }, (req) => c.cancel((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -203730,6 +203139,273 @@ var require_ready_setup_controller = __commonJS({
       r.get(":ws/:key", admin, (req) => c.preview((0, router_12.param)(req, "ws"), (0, router_12.param)(req, "key"), req.query.language));
       r.post(":ws/:key", { ...admin, status: 200 }, (req) => c.add((0, router_12.param)(req, "ws"), (0, router_12.param)(req, "key"), req.body));
     });
+  }
+});
+
+// apps/api/dist/common/setup-guide.js
+var require_setup_guide = __commonJS({
+  "apps/api/dist/common/setup-guide.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.STEP_IDS = exports2.GUIDES = void 0;
+    exports2.setupGuide = setupGuide;
+    var WS = (tab) => (c) => c.workspaceId ? `/app/workspaces/${c.workspaceId}?tab=${tab}` : "/app/workspaces";
+    var hrefs = {
+      lead_fields: WS("fields"),
+      lead_stages: WS("stages"),
+      call_feedback: WS("feedback"),
+      custom_actions: WS("actions"),
+      sop_forms: WS("stages"),
+      assignment_rules: WS("assignment"),
+      lead_reports: WS("fields"),
+      labels: WS("labels"),
+      ready_setup: WS("ready")
+    };
+    exports2.GUIDES = [
+      {
+        id: "start",
+        title: "All you need to get started",
+        icon: "\u{1F680}",
+        hint: "The essentials \u2014 your leads, your team, and UBOS set up the way you sell.",
+        cards: [
+          {
+            id: "leads",
+            title: "Set up your leads",
+            hint: "Shape your lead data, pipeline and how new leads land.",
+            tone: "#d5efe9",
+            steps: [
+              { id: "lead_fields", title: "Configure lead fields", level: "basic", done: async (c) => await c.db.leadField.count({ where: { tenantId: c.tenantId, isArchived: false } }) > 0 },
+              { id: "lead_stages", title: "Configure lead stages", level: "basic", done: (c) => c.audit("pipeline.") },
+              { id: "add_lead", title: "Add your first lead manually", level: "basic", href: "/app/leads", done: async (c) => await c.db.lead.count({ where: { tenantId: c.tenantId, importId: null } }) > 0 },
+              { id: "import_leads", title: "Import leads from another CRM (Excel / CSV)", level: "basic", href: "/app/leads/import", done: async (c) => await c.db.leadImport.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "import_history", title: "Import past calls and remarks from another CRM", level: "advanced", phase: "1.5c" }
+            ]
+          },
+          {
+            id: "team",
+            title: "Set up your team",
+            hint: "Add your people and decide who can do what.",
+            tone: "#d6e6fb",
+            steps: [
+              { id: "add_members", title: "Add team members", level: "basic", href: "/app/users", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, isActive: true } }) > 1 },
+              { id: "team_structure", title: "Configure branches, departments and teams", level: "basic", href: "/app/org", done: async (c) => await c.db.team.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "member_access", title: "Configure roles and access", level: "advanced", href: "/app/roles", done: async (c) => await c.audit("role.") || await c.audit("user.roles_changed") },
+              { id: "assignment_rules", title: "Set lead assignment rules", level: "basic", done: (c) => c.audit("workspace.assignment_changed") },
+              { id: "role_dashboards", title: "Share a dashboard with a role and make it their landing page", level: "advanced", href: "/app/dashboard", done: (c) => c.audit("dashboard.shared") }
+            ]
+          },
+          {
+            id: "customise",
+            title: "Customise for your business",
+            hint: "Make UBOS sound and behave the way your team already works.",
+            tone: "#fbe0cf",
+            steps: [
+              { id: "ready_setup", title: "Add the ready setup for your kind of business", level: "basic", done: async (c) => await c.audit("workspace.ready_setup") || await c.db.workspace.count({ where: { tenantId: c.tenantId, NOT: { menuHidden: { isEmpty: true } } } }) > 0 },
+              { id: "call_feedback", title: "Configure call feedback and lead statuses", level: "basic", done: async (c) => await c.audit("workspace.call_disposition") || await c.audit("workspace.lead_status") },
+              { id: "custom_actions", title: "Configure custom actions", level: "basic", done: async (c) => await c.db.customAction.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "sop_forms", title: "Add stage rules (required details before a stage)", level: "advanced", done: async (c) => await c.db.leadStage.count({ where: { tenantId: c.tenantId, requiredFieldKeys: { isEmpty: false } } }) > 0 },
+              { id: "labels", title: "Configure labels (tags)", level: "advanced", done: async (c) => await c.db.label.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "products", title: "Add your products, packages and price lists", level: "basic", href: "/app/products", done: async (c) => await c.db.package.count({ where: { tenantId: c.tenantId } }) > 0 },
+              { id: "process_templates", title: "Process templates after a sale (steps, owners, payments)", level: "advanced", href: "/app/processes", done: async (c) => await c.db.processTemplate.count({ where: { tenantId: c.tenantId } }) > 0 }
+            ]
+          },
+          {
+            id: "secure",
+            title: "Secure your organization",
+            hint: "Protect sign-ins and keep your licences in order.",
+            tone: "#e3d9f7",
+            steps: [
+              { id: "two_factor", title: "Turn on two-factor sign-in for yourself", level: "basic", href: "/app/security", done: async (c) => await c.db.user.count({ where: { tenantId: c.tenantId, totpEnabled: true } }) > 0 },
+              { id: "security_policy", title: "Review the security policy (2FA by role, IP allow-list, sign-in methods)", level: "advanced", href: "/app/settings/security", done: (c) => c.audit("settings.security_updated") },
+              { id: "licences", title: "Buy licences for your team", level: "basic", href: "/app/billing", done: async (c) => await c.db.subscription.count({ where: { tenantId: c.tenantId, status: "active" } }) > 0 }
+            ]
+          }
+        ]
+      },
+      {
+        id: "calling",
+        title: "Calling & Messaging",
+        icon: "\u{1F4DE}",
+        hint: "Calls, SMS, message templates, calling campaigns and AI call notes.",
+        cards: [
+          { id: "sim", title: "SIM-based calling", hint: "Use your reps' own SIMs \u2014 calls log automatically.", tone: "#d5efe9", steps: [
+            { id: "sim_recording", title: "Configure SIM call recording", level: "basic", phase: "2" },
+            { id: "sim_mode", title: "SIM mode in the mobile app", level: "basic", phase: "2" }
+          ] },
+          { id: "templates", title: "Messaging templates", hint: "Pre-written WhatsApp, SMS and email so reps send in one tap.", tone: "#f7d3dc", steps: [
+            { id: "message_templates", title: "WhatsApp / SMS / email templates", level: "advanced", phase: "2" }
+          ] },
+          { id: "campaigns", title: "Calling campaigns", hint: "Work through a list of leads in a focused calling sprint.", tone: "#f6d0cb", steps: [
+            { id: "campaign_setup", title: "Configure calling campaigns", level: "basic", phase: "2" },
+            { id: "first_campaign", title: "Run your first campaign", level: "basic", phase: "2" }
+          ] },
+          { id: "summariser", title: "Call summariser", hint: "AI listens to calls and writes the notes for you.", tone: "#d6e6fb", steps: [
+            { id: "call_summary", title: "Configure AI call notes", level: "advanced", phase: "4" }
+          ] }
+        ]
+      },
+      {
+        id: "whatsapp",
+        title: "WhatsApp",
+        icon: "\u{1F4AC}",
+        hint: "Sync chats, or set up the WhatsApp Business API for templates and broadcasts.",
+        cards: [
+          { id: "wa_sync", title: "WhatsApp chat sync", hint: "Bring WhatsApp conversations onto the lead journey.", tone: "#cdeed8", steps: [
+            { id: "wa_chat_sync", title: "Connect WhatsApp chat sync", level: "advanced", phase: "2" }
+          ] },
+          { id: "wa_api", title: "WhatsApp Business API", hint: "Official WhatsApp for templates and broadcasts.", tone: "#dfe8d2", steps: [
+            { id: "wa_business", title: "Set up WhatsApp Business API", level: "advanced", phase: "2" },
+            { id: "wa_templates", title: "Configure message templates", level: "basic", phase: "2" },
+            { id: "wa_broadcast", title: "Send your first broadcast", level: "basic", phase: "2" }
+          ] }
+        ]
+      },
+      {
+        id: "ivr",
+        title: "IVR / Cloud Telephony",
+        icon: "\u260E\uFE0F",
+        hint: "Connect a cloud telephony provider; calls and recordings land on the lead.",
+        cards: [
+          { id: "ivr_providers", title: "Connect your IVR provider", hint: "Already using an Indian telephony provider? Plug it in.", tone: "#d6e6fb", steps: [
+            { id: "ivr_callerdesk", title: "Connect CallerDesk", level: "advanced", phase: "2" },
+            { id: "ivr_telecmi", title: "Connect TeleCMI", level: "advanced", phase: "2" },
+            { id: "ivr_tata", title: "Connect Tata Tele Services", level: "advanced", phase: "2" },
+            { id: "ivr_knowlarity", title: "Connect Knowlarity", level: "advanced", phase: "2" },
+            { id: "ivr_mcube", title: "Connect MCube", level: "advanced", phase: "2" },
+            { id: "ivr_maqsam", title: "Connect Maqsam", level: "advanced", phase: "2" }
+          ] }
+        ]
+      },
+      {
+        id: "integrations",
+        title: "Integrations & Lead Sources",
+        icon: "\u{1F50C}",
+        hint: "Plug in the tools that send you leads or take payments.",
+        cards: [
+          { id: "sources", title: "Lead sources", hint: "Wire up the channels that bring in your leads.", tone: "#d5efe9", steps: [
+            { id: "src_forms", title: "Put a web form on your website (or share its link)", level: "basic", href: "/app/forms", done: async (c) => await c.db.leadForm.count({ where: { tenantId: c.tenantId } }) > 0 },
+            { id: "src_sheets", title: "Connect Google Sheets", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["google_sheets"] }, status: "active" } }) > 0 },
+            { id: "src_portals", title: "Connect lead portals (IndiaMART, JustDial)", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["indiamart", "justdial"] }, status: "active" } }) > 0 },
+            { id: "src_website", title: "Send website / app leads by webhook or Zapier, Make, n8n", level: "advanced", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: { in: ["website_api", "zapier", "make", "n8n", "pabbly", "wordpress"] }, status: "active" } }) > 0 },
+            { id: "src_facebook", title: "Connect Facebook Lead Ads (native)", level: "basic", phase: "2" }
+          ] },
+          { id: "ecommerce", title: "E-commerce", hint: "Sync orders and abandoned carts as leads.", tone: "#e3d9f7", steps: [
+            { id: "shopify", title: "Connect Shopify", level: "basic", phase: "3" },
+            { id: "woocommerce", title: "Connect WooCommerce", level: "basic", phase: "3" }
+          ] },
+          { id: "payments", title: "Payments", hint: "Send payment links and track them on leads.", tone: "#d5efe9", steps: [
+            { id: "razorpay", title: "Connect Razorpay", level: "basic", href: "/app/integrations", done: async (c) => await c.db.integrationConnection.count({ where: { tenantId: c.tenantId, key: "razorpay", status: "active" } }) > 0 }
+          ] }
+        ]
+      },
+      {
+        id: "automation",
+        title: "Automation & Workflows",
+        icon: "\u26A1",
+        hint: "Flowcharts, schedules, sequences and webhooks.",
+        cards: [
+          { id: "first_automation", title: "Build your first automation", hint: "Pick the right tool for the job.", tone: "#fbe0cf", steps: [
+            { id: "flowchart", title: "Create a flowchart", level: "advanced", phase: "3" },
+            { id: "schedule", title: "Set up a schedule", level: "advanced", phase: "2" },
+            { id: "api_templates", title: "Use API templates", level: "advanced", phase: "3" },
+            { id: "sequence", title: "Build a sequence", level: "advanced", phase: "2" }
+          ] },
+          { id: "webhooks", title: "Webhooks", hint: "Send UBOS events to any system.", tone: "#d6e6fb", steps: [
+            { id: "webhook_setup", title: "Configure webhooks", level: "advanced", href: "/app/developer", done: async (c) => await c.db.webhookSubscription.count({ where: { tenantId: c.tenantId } }) > 0 }
+          ] }
+        ]
+      },
+      {
+        id: "reports",
+        title: "Reports & Analytics",
+        icon: "\u{1F4CA}",
+        hint: "Numbers your team can act on.",
+        cards: [
+          { id: "numbers", title: "Explore your numbers", hint: "The three reports every team should know.", tone: "#cdeed8", steps: [
+            { id: "leaderboard", title: "View the leaderboard (Company overview / Team dashboards)", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.") },
+            { id: "call_reports", title: "Build your own dashboard with call numbers", level: "basic", href: "/app/dashboard", done: (c) => c.audit("dashboard.created") },
+            { id: "lead_reports", title: "Set a deal value field for pipeline value & forecasts", level: "basic", done: (c) => c.audit("workspace.value_field_changed") }
+          ] }
+        ]
+      },
+      {
+        id: "data",
+        title: "Move your Data Around",
+        icon: "\u{1F5C2}\uFE0F",
+        hint: "Get data in, out and updated without spreadsheet pain.",
+        cards: [
+          { id: "export", title: "Export data", hint: "Take leads or actions out of UBOS (as your access allows).", tone: "#d5efe9", steps: [
+            { id: "export_leads", title: "Export leads", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.exported") },
+            { id: "export_actions", title: "Export calls, remarks and actions", level: "basic", phase: "1.5c" }
+          ] },
+          { id: "update", title: "Update data", hint: "Bulk-edit leads in the app or through Excel.", tone: "#fbe0cf", steps: [
+            { id: "bulk_edit", title: "Bulk edit leads (in the app)", level: "basic", href: "/app/leads", done: (c) => c.audit("lead.bulk_") },
+            { id: "bulk_excel", title: "Bulk edit leads (Excel)", level: "advanced", phase: "1.5c" }
+          ] }
+        ]
+      },
+      {
+        id: "ai",
+        title: "AI Assistants & Connectors",
+        icon: "\u{1F916}",
+        hint: "Connect Claude, ChatGPT and other AI tools to your CRM.",
+        cards: [
+          { id: "mcp", title: "Connect Claude, ChatGPT & other AI tools", hint: "One connector \u2014 AI tools read and act on UBOS within your permissions.", tone: "#e3d9f7", steps: [
+            { id: "mcp_setup", title: "Configure the AI connector (MCP)", level: "advanced", phase: "4" }
+          ] }
+        ]
+      },
+      {
+        id: "developer",
+        title: "Developer & Advanced",
+        icon: "\u{1F6E0}\uFE0F",
+        hint: "Build on top of UBOS.",
+        cards: [
+          { id: "api", title: "API access", hint: "Programmatic access to your data.", tone: "#d5efe9", steps: [
+            { id: "api_keys", title: "Generate API keys", level: "advanced", href: "/app/developer", done: async (c) => await c.db.apiKey.count({ where: { tenantId: c.tenantId } }) > 0 }
+          ] },
+          { id: "embed", title: "Customise the app", hint: "Embed your own tools inside UBOS.", tone: "#d6e6fb", steps: [
+            { id: "embedded_apps", title: "Add embedded apps & iframes", level: "advanced", phase: "5" }
+          ] }
+        ]
+      }
+    ];
+    exports2.STEP_IDS = new Set(exports2.GUIDES.flatMap((g) => g.cards.flatMap((c) => c.steps.map((s) => s.id))));
+    async function setupGuide(db, tenantId) {
+      const [settings, ws, actions] = await Promise.all([
+        db.organizationSetting.findUnique({ where: { tenantId }, select: { setupSkipped: true } }),
+        db.workspace.findFirst({ where: { tenantId, isArchived: false }, orderBy: { name: "asc" }, select: { id: true } }),
+        db.auditLog.findMany({ where: { tenantId }, distinct: ["action"], select: { action: true } })
+      ]);
+      const seen = actions.map((a) => a.action);
+      const ctx = { db, tenantId, workspaceId: ws?.id ?? null, audit: async (prefix) => seen.some((a) => a.startsWith(prefix)) };
+      const skipped = new Set(settings?.setupSkipped ?? []);
+      const guides = [];
+      for (const g of exports2.GUIDES) {
+        const cards = [];
+        for (const c of g.cards) {
+          const steps = [];
+          for (const s of c.steps) {
+            const available = !!s.done;
+            const done = available ? await s.done(ctx) : false;
+            steps.push({
+              id: s.id,
+              title: s.title,
+              level: s.level,
+              available,
+              done,
+              skipped: !done && skipped.has(s.id),
+              href: available ? s.href ?? hrefs[s.id]?.(ctx) ?? null : null,
+              phase: s.phase ?? null
+            });
+          }
+          cards.push({ id: c.id, title: c.title, hint: c.hint, tone: c.tone, steps, done: steps.filter((x) => x.done || x.skipped).length, total: steps.length });
+        }
+        guides.push({ id: g.id, title: g.title, icon: g.icon, hint: g.hint, cards, done: cards.reduce((n, c) => n + c.done, 0), total: cards.reduce((n, c) => n + c.total, 0) });
+      }
+      const avail = guides.flatMap((g) => g.cards.flatMap((c) => c.steps)).filter((s) => s.available);
+      return { guides, available: { done: avail.filter((s) => s.done || s.skipped).length, total: avail.length } };
+    }
   }
 });
 
@@ -205469,7 +205145,7 @@ var require_keys_controller = __commonJS({
     var context_1 = require_context();
     var storage_1 = require_storage();
     var crypto_12 = require_crypto();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var router_12 = require_router2();
     var IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
     var BATCH = 300;
@@ -205563,9 +205239,9 @@ var require_keys_controller = __commonJS({
       }
     };
     exports2.KeysController = KeysController;
-    exports2.KeysRoutes = (0, router_12.controller)({ prefix: "platform/v1/keys", guards: [platform_controller_1.PlatformGuard], create: (get) => new KeysController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("", {}, () => c.status());
-      r.post("reencrypt", { status: 202 }, () => c.start());
+    exports2.KeysRoutes = (0, router_12.controller)({ prefix: "platform/v1/keys", guards: [console_guard_1.PlatformGuard], create: (get) => new KeysController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { console: "keys.view" }, () => c.status());
+      r.post("reencrypt", { console: "keys.manage", status: 202 }, () => c.start());
     });
   }
 });
@@ -205664,7 +205340,7 @@ var require_security_controller2 = __commonJS({
     var crypto_12 = require_crypto();
     var sessions_12 = require_sessions();
     var router_12 = require_router2();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var quantum_check_1 = require_quantum_check();
     var security_checks_1 = require_security_checks();
     var DAY = 864e5;
@@ -205680,7 +205356,9 @@ var require_security_controller2 = __commonJS({
       "platform.new_device": "Console sign-in from a new device",
       "platform.2fa_disabled": "Console two-factor turned off",
       "platform.password_check_failed": "Wrong password inside this console",
-      "platform.org_signed_out": "Everyone signed out by the owner"
+      "platform.org_signed_out": "Everyone signed out by the owner",
+      "platform.staff_added": "Person added to this console",
+      "platform.staff_reset": "New first password given in this console"
     };
     var SignOut = zod_1.z.object({ reason: zod_1.z.string().trim().min(3, "Write a short reason").max(300) });
     var PlatformSecurityController = class {
@@ -205760,9 +205438,309 @@ var require_security_controller2 = __commonJS({
       }
     };
     exports2.PlatformSecurityController = PlatformSecurityController;
-    exports2.PlatformSecurityRoutes = (0, router_12.controller)({ prefix: "platform/v1/security", guards: [platform_controller_1.PlatformGuard], create: (get) => new PlatformSecurityController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("", {}, (req) => c.overview((0, router_12.query)(req, "fresh") === "1"));
-      r.post("organizations/:id/sign-out", { status: 200 }, (req) => c.signOutAll((0, router_12.param)(req, "id"), req.body));
+    exports2.PlatformSecurityRoutes = (0, router_12.controller)({ prefix: "platform/v1/security", guards: [console_guard_1.PlatformGuard], create: (get) => new PlatformSecurityController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { console: "security.view" }, (req) => c.overview((0, router_12.query)(req, "fresh") === "1"));
+      r.post("organizations/:id/sign-out", { console: "security.manage", status: 200 }, (req) => c.signOutAll((0, router_12.param)(req, "id"), req.body));
+    });
+  }
+});
+
+// apps/api/dist/platform/console-password.js
+var require_console_password = __commonJS({
+  "apps/api/dist/platform/console-password.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.firstPassword = void 0;
+    exports2.checkOwnPassword = checkOwnPassword;
+    var bcryptjs_1 = __importDefault(require_bcryptjs());
+    var crypto_12 = require("crypto");
+    var database_12 = require_dist2();
+    var context_1 = require_context();
+    var exceptions_12 = require_exceptions();
+    var failedChecks = /* @__PURE__ */ new Map();
+    var CHECK_WINDOW_MS = 15 * 6e4;
+    var CHECK_MAX_FAILS = 5;
+    async function checkOwnPassword(db, hash, password) {
+      const key = (0, context_1.ctx)().platformUserId;
+      const now = Date.now();
+      const f = failedChecks.get(key);
+      if (f && now - f.start < CHECK_WINDOW_MS && f.count >= CHECK_MAX_FAILS)
+        throw new exceptions_12.HttpException({ code: "RATE_LIMITED", message: "Too many wrong passwords. Try again in 15 minutes." }, 429);
+      if (!password)
+        throw new exceptions_12.BadRequestException({ code: "WRONG_PASSWORD", message: "Enter your current password" });
+      if (!await bcryptjs_1.default.compare(password, hash)) {
+        if (!f || now - f.start >= CHECK_WINDOW_MS)
+          failedChecks.set(key, { start: now, count: 1 });
+        else
+          f.count++;
+        await (0, database_12.appendAudit)(db.platform, { tenantId: null, actorType: "platform_user", actorId: key, ip: (0, context_1.ctx)().ip, entity: "platform_user", entityId: key, action: "platform.password_check_failed" });
+        throw new exceptions_12.BadRequestException({ code: "WRONG_PASSWORD", message: "Your current password is wrong" });
+      }
+    }
+    var LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+    var firstPassword = () => Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => LETTERS[(0, crypto_12.randomInt)(LETTERS.length)]).join("")).join("-");
+    exports2.firstPassword = firstPassword;
+  }
+});
+
+// apps/api/dist/platform/staff.controller.js
+var require_staff_controller = __commonJS({
+  "apps/api/dist/platform/staff.controller.js"(exports2) {
+    "use strict";
+    var __importDefault = exports2 && exports2.__importDefault || function(mod) {
+      return mod && mod.__esModule ? mod : { "default": mod };
+    };
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.StaffRoutes = exports2.StaffController = void 0;
+    var bcryptjs_1 = __importDefault(require_bcryptjs());
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var mailer_1 = require_mailer2();
+    var password_1 = require_password();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var rate_limit_1 = require_rate_limit();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var providers_1 = require_providers();
+    var console_guard_1 = require_console_guard();
+    var console_password_1 = require_console_password();
+    var FIRST_PASSWORD_DAYS = 3;
+    var Name = zod_1.z.string().trim().min(2).max(80);
+    var Role = zod_1.z.string().trim().min(2).max(40);
+    var Password = zod_1.z.string().max(200).optional();
+    var Person = zod_1.z.object({ name: Name, role: Role, twoFactorRequired: zod_1.z.boolean(), currentPassword: Password });
+    var NewPerson = Person.extend({ email: zod_1.z.string().trim().toLowerCase().email().max(160) });
+    var RoleBody = zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60), note: zod_1.z.string().trim().max(200).nullable().optional(), permissions: zod_1.z.array(zod_1.z.enum(shared_1.CONSOLE_PERMISSIONS)).min(1, "Choose at least one thing this role may see").max(100), currentPassword: Password });
+    var People = { include: { ownRole: true } };
+    var StaffController = class {
+      db;
+      mailer;
+      constructor(db, mailer) {
+        this.db = db;
+        this.mailer = mailer;
+      }
+      async list() {
+        const p = this.db.platform, me = (0, context_1.ctx)().platformUserId;
+        const [people, roles, seen] = await Promise.all([
+          p.platformUser.findMany({ ...People, orderBy: [{ isActive: "desc" }, { name: "asc" }] }),
+          p.platformRole.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { people: true } } } }),
+          p.session.groupBy({ by: ["platformUserId"], where: { platformUserId: { not: null } }, _max: { lastUsedAt: true } })
+        ]);
+        const actor = people.find((u) => u.id === me);
+        const last = new Map(seen.map((s) => [s.platformUserId, s._max.lastUsedAt])), now = /* @__PURE__ */ new Date();
+        return {
+          people: people.map((u) => ({
+            id: u.id,
+            name: u.name,
+            email: u.email,
+            role: u.roleId ?? u.role,
+            roleName: (0, shared_1.consoleRoleName)(u),
+            isActive: u.isActive,
+            totpEnabled: u.totpEnabled,
+            twoFactorRequired: u.twoFactorRequired,
+            setup: (0, console_guard_1.setupLeft)(u),
+            firstPasswordOver: !!u.tempPasswordUntil && u.tempPasswordUntil < now,
+            locked: !!u.lockedUntil && u.lockedUntil > now,
+            lastSeenAt: last.get(u.id) ?? null,
+            isMe: u.id === me,
+            canChange: u.id !== me && (0, shared_1.mayHandle)(actor, u)
+          })),
+          roles: [
+            ...shared_1.CONSOLE_ROLES.map((r) => ({ id: r.key, name: r.name, note: r.note, permissions: r.permissions, ready: true, people: people.filter((u) => u.role === r.key).length, canGive: (0, shared_1.mayHandle)(actor, { role: r.key }), canChange: false })),
+            ...roles.map((r) => {
+              const free = (0, shared_1.mayHandle)(actor, { role: shared_1.OWN_CONSOLE_ROLE, ownRole: r });
+              return { id: r.id, name: r.name, note: r.note ?? "", permissions: (0, shared_1.cleanConsolePermissions)(r.permissions), ready: false, people: r._count.people, canGive: free, canChange: free && actor.roleId !== r.id };
+            })
+          ]
+        };
+      }
+      /** Adds a person with a first password that is shown once, works for 3 days, and must be replaced at the first sign-in. */
+      async add(body) {
+        const input = (0, errors_12.parse)(NewPerson, body);
+        await this.confirm(input.currentPassword);
+        const password = (0, console_password_1.firstPassword)(), passwordHash = await bcryptjs_1.default.hash(password, password_1.PASSWORD_COST);
+        const made = await this.change(async (tx, actor) => {
+          const role = await this.role(tx, actor, input.role);
+          if (await tx.platformUser.findUnique({ where: { email: input.email } }))
+            throw new exceptions_12.ConflictException({ code: "EMAIL_TAKEN", message: "Someone in this console already has this email" });
+          const u = await tx.platformUser.create({ data: { name: input.name, email: input.email, passwordHash, role: role.role, roleId: role.roleId, twoFactorRequired: input.twoFactorRequired, tempPasswordUntil: this.until() } });
+          await this.audit(tx, u.id, "platform.staff_added", null, { name: u.name, email: u.email, role: role.name, twoFactorRequired: u.twoFactorRequired });
+          return { id: u.id, by: actor.name, role: role.name };
+        });
+        await this.mailer.send(input.email, "You can now sign in to the UBOS Platform Console", `${made.by} added you to the UBOS Platform Console as ${made.role}.
+
+Sign in with this email address at ${(0, providers_1.webBase)()}/console. ${made.by} will give you your first password, which works for ${FIRST_PASSWORD_DAYS} days. You choose your own password when you sign in.`).catch(() => void 0);
+        return { id: made.id, password, days: FIRST_PASSWORD_DAYS };
+      }
+      /** Name, role and whether two-factor is a must. The new role counts from the person's next click. */
+      async save(id, body) {
+        const input = (0, errors_12.parse)(Person, body);
+        await this.confirm(input.currentPassword);
+        return this.change(async (tx, actor) => {
+          const u = await this.person(tx, actor, id);
+          const role = await this.role(tx, actor, input.role);
+          await tx.platformUser.update({ where: { id }, data: { name: input.name, role: role.role, roleId: role.roleId, twoFactorRequired: input.twoFactorRequired } });
+          await this.audit(tx, id, "platform.staff_changed", { name: u.name, role: (0, shared_1.consoleRoleName)(u), twoFactorRequired: u.twoFactorRequired }, { name: input.name, role: role.name, twoFactorRequired: input.twoFactorRequired });
+          return { ok: true };
+        });
+      }
+      /** Off = signed out everywhere at once and no way back in; the person's history stays. */
+      active(id, body) {
+        const { isActive } = (0, errors_12.parse)(zod_1.z.object({ isActive: zod_1.z.boolean() }), body);
+        return this.change(async (tx, actor) => {
+          const u = await this.person(tx, actor, id);
+          if (u.isActive === isActive)
+            return { ok: true };
+          await tx.platformUser.update({ where: { id }, data: { isActive } });
+          if (!isActive)
+            await this.endSessions(tx, id, "staff_off");
+          await this.audit(tx, id, isActive ? "platform.staff_on" : "platform.staff_off", { isActive: u.isActive }, { name: u.name, isActive });
+          return { ok: true };
+        });
+      }
+      /** For a forgotten password or a lost phone: a new first password, and two-factor to be set up again if asked. */
+      async reset(id, body) {
+        const input = (0, errors_12.parse)(zod_1.z.object({ twoFactor: zod_1.z.boolean().default(false), currentPassword: Password }), body);
+        await this.confirm(input.currentPassword);
+        const password = (0, console_password_1.firstPassword)(), passwordHash = await bcryptjs_1.default.hash(password, password_1.PASSWORD_COST);
+        return this.change(async (tx, actor) => {
+          const u = await this.person(tx, actor, id);
+          await tx.platformUser.update({ where: { id }, data: { passwordHash, tempPasswordUntil: this.until(), failedLogins: 0, lockedUntil: null, ...input.twoFactor ? { totpEnabled: false, totpSecret: null } : {} } });
+          await this.endSessions(tx, id, "staff_reset");
+          await this.audit(tx, id, "platform.staff_reset", null, { name: u.name, twoFactorCleared: input.twoFactor && u.totpEnabled });
+          return { password, days: FIRST_PASSWORD_DAYS };
+        });
+      }
+      signOut(id) {
+        return this.change(async (tx, actor) => {
+          const u = await this.person(tx, actor, id);
+          const n = await this.endSessions(tx, id, "staff_signed_out");
+          await this.audit(tx, id, "platform.staff_signed_out", null, { name: u.name, devices: n });
+          return { ok: true, devices: n };
+        });
+      }
+      /** A role of your own: which areas it sees and which it may change. */
+      async saveRole(id, body) {
+        const input = (0, errors_12.parse)(RoleBody, body);
+        await this.confirm(input.currentPassword);
+        const permissions = (0, shared_1.cleanConsolePermissions)(input.permissions);
+        return this.change(async (tx, actor) => {
+          const old = id ? await tx.platformRole.findUnique({ where: { id } }) : null;
+          if (id && !old)
+            throw new exceptions_12.NotFoundException({ code: "ROLE_NOT_FOUND", message: "Role not found" });
+          if (id && actor.roleId === id)
+            throw new exceptions_12.ForbiddenException({ code: "OWN_ROLE", message: "You cannot change the role you have yourself" });
+          for (const r of [old?.permissions, permissions])
+            if (r)
+              this.may(actor, { role: shared_1.OWN_CONSOLE_ROLE, ownRole: { name: "", permissions: r } });
+          const clash = await tx.platformRole.findFirst({ where: { name: { equals: input.name, mode: "insensitive" }, ...id ? { id: { not: id } } : {} } });
+          if (clash || shared_1.CONSOLE_ROLES.some((r) => r.name.toLowerCase() === input.name.toLowerCase()))
+            throw new exceptions_12.ConflictException({ code: "NAME_TAKEN", message: "Another role already has this name" });
+          const data = { name: input.name, note: input.note || null, permissions, updatedAt: /* @__PURE__ */ new Date() };
+          const row = id ? await tx.platformRole.update({ where: { id }, data }) : await tx.platformRole.create({ data });
+          await this.audit(tx, row.id, id ? "platform.role_updated" : "platform.role_created", old && { name: old.name, permissions: old.permissions }, { name: row.name, permissions }, "platform_role");
+          return { id: row.id };
+        });
+      }
+      removeRole(id) {
+        return this.change(async (tx, actor) => {
+          const r = await tx.platformRole.findUnique({ where: { id }, include: { _count: { select: { people: true } } } });
+          if (!r)
+            throw new exceptions_12.NotFoundException({ code: "ROLE_NOT_FOUND", message: "Role not found" });
+          this.may(actor, { role: shared_1.OWN_CONSOLE_ROLE, ownRole: r });
+          if (r._count.people)
+            throw new exceptions_12.ConflictException({ code: "ROLE_IN_USE", message: `${r._count.people} ${r._count.people === 1 ? "person has" : "people have"} this role. Give them another role first.` });
+          await tx.platformRole.delete({ where: { id } });
+          await this.audit(tx, id, "platform.role_deleted", { name: r.name, permissions: r.permissions }, null, "platform_role");
+          return { ok: true };
+        });
+      }
+      /** What people did in this console, newest first (from the audit log, which nobody can edit). */
+      async activity(person) {
+        const p = this.db.platform;
+        const rows = await p.auditLog.findMany({
+          where: { actorType: "platform_user", createdAt: { gt: new Date(Date.now() - 90 * 864e5) }, ...person ? { actorId: (0, router_12.uuid)(person) } : {} },
+          orderBy: { id: "desc" },
+          take: 100,
+          select: { id: true, actorId: true, action: true, tenantId: true, entity: true, entityId: true, newValue: true, ip: true, createdAt: true }
+        });
+        const orgIds = rows.map((r) => r.tenantId ?? (r.entity === "tenant" ? r.entityId : null)).filter((x) => !!x);
+        const [people, orgs] = await Promise.all([p.platformUser.findMany({ select: { id: true, name: true } }), p.tenant.findMany({ where: { id: { in: [...new Set(orgIds)] } }, select: { id: true, name: true } })]);
+        const who = new Map(people.map((x) => [x.id, x.name])), org = new Map(orgs.map((x) => [x.id, x.name]));
+        return rows.map((r) => {
+          const v = r.newValue;
+          return { id: String(r.id), at: r.createdAt, who: r.actorId && who.get(r.actorId) || "Unknown sign-in", action: r.action, about: org.get(r.tenantId ?? r.entityId) ?? (typeof v?.name === "string" ? v.name.slice(0, 80) : null), ip: r.ip };
+        });
+      }
+      // ── Rules every change goes through ──
+      /** One change to people or roles at a time, so two owners cannot switch each other off, and the actor is read inside it. */
+      change(fn) {
+        return this.db.platform.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('platform-staff'))`;
+          const actor = await tx.platformUser.findUnique({ where: { id: (0, context_1.ctx)().platformUserId }, ...People });
+          if (!actor?.isActive)
+            throw new exceptions_12.ForbiddenException({ code: "PERMISSION_DENIED", message: "Your sign-in was switched off" });
+          return fn(tx, actor);
+        });
+      }
+      async confirm(password) {
+        (0, rate_limit_1.rateLimit)(`staff:${(0, context_1.ctx)().platformUserId}`, 30);
+        const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId }, select: { passwordHash: true } });
+        await (0, console_password_1.checkOwnPassword)(this.db, u.passwordHash, password);
+      }
+      may(actor, target) {
+        if (!(0, shared_1.mayHandle)(actor, target))
+          throw new exceptions_12.ForbiddenException({ code: "MORE_THAN_YOURS", message: target.role === "owner" ? "Only an owner can add or change an owner" : "This gives more access than you have yourself" });
+      }
+      async person(tx, actor, id) {
+        const u = await tx.platformUser.findUnique({ where: { id }, ...People });
+        if (!u)
+          throw new exceptions_12.NotFoundException({ code: "PERSON_NOT_FOUND", message: "Person not found" });
+        if (u.id === actor.id)
+          throw new exceptions_12.BadRequestException({ code: "OWN_ACCOUNT", message: "You cannot change your own access. Use My profile for your name, password and two-factor." });
+        this.may(actor, u);
+        return u;
+      }
+      async role(tx, actor, key) {
+        const ready = shared_1.CONSOLE_ROLES.find((r) => r.key === key);
+        if (ready) {
+          this.may(actor, { role: ready.key });
+          return { role: ready.key, roleId: null, name: ready.name };
+        }
+        const own = /^[0-9a-f-]{36}$/i.test(key) ? await tx.platformRole.findUnique({ where: { id: key } }) : null;
+        if (!own)
+          throw new exceptions_12.BadRequestException({ code: "ROLE_NOT_FOUND", message: "Choose a role" });
+        this.may(actor, { role: shared_1.OWN_CONSOLE_ROLE, ownRole: own });
+        return { role: shared_1.OWN_CONSOLE_ROLE, roleId: own.id, name: own.name };
+      }
+      until() {
+        return new Date(Date.now() + FIRST_PASSWORD_DAYS * 864e5);
+      }
+      async endSessions(tx, id, reason) {
+        return (await tx.session.updateMany({ where: { platformUserId: id, revokedAt: null }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: reason } })).count;
+      }
+      audit(tx, entityId, action, oldValue, newValue, entity = "platform_user") {
+        return (0, database_12.appendAudit)(tx, { tenantId: null, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity, entityId, action, oldValue, newValue });
+      }
+    };
+    exports2.StaffController = StaffController;
+    exports2.StaffRoutes = (0, router_12.controller)({ prefix: "platform/v1/staff", guards: [console_guard_1.PlatformGuard], create: (get) => new StaffController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", { console: "staff.view" }, () => c.list());
+      r.get("activity", { console: "staff.view" }, (req) => c.activity((0, router_12.query)(req, "person") || void 0));
+      r.post("", { console: "staff.manage" }, (req) => c.add(req.body));
+      r.post("roles", { console: "staff.manage" }, (req) => c.saveRole(null, req.body));
+      r.put("roles/:id", { console: "staff.manage" }, (req) => c.saveRole((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
+      r.delete("roles/:id", { console: "staff.manage" }, (req) => c.removeRole((0, router_12.uuid)((0, router_12.param)(req, "id"))));
+      r.patch(":id", { console: "staff.manage" }, (req) => c.save((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
+      r.post(":id/active", { console: "staff.manage", status: 200 }, (req) => c.active((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
+      r.post(":id/reset", { console: "staff.manage", status: 200 }, (req) => c.reset((0, router_12.uuid)((0, router_12.param)(req, "id")), req.body));
+      r.post(":id/sign-out", { console: "staff.manage", status: 200 }, (req) => c.signOut((0, router_12.uuid)((0, router_12.param)(req, "id"))));
     });
   }
 });
@@ -205791,14 +205769,12 @@ var require_owner_controller = __commonJS({
     var totp_1 = require_totp();
     var auth_controller_1 = require_auth_controller();
     var providers_1 = require_providers();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
+    var console_password_1 = require_console_password();
     var billing_lifecycle_1 = require_billing_lifecycle();
     var billing_orders_1 = require_billing_orders();
     var owner_data_1 = require_owner_data();
     var router_12 = require_router2();
-    var failedChecks = /* @__PURE__ */ new Map();
-    var CHECK_WINDOW_MS = 15 * 6e4;
-    var CHECK_MAX_FAILS = 5;
     var Code = zod_1.z.string().regex(/^\d{6}$/, "Enter the 6-digit code");
     var opt = (s) => s.nullable().optional().or(zod_1.z.literal("")).transform((v) => v ? v : null);
     var Email = zod_1.z.string().trim().toLowerCase().email().max(160);
@@ -205819,30 +205795,9 @@ var require_owner_controller = __commonJS({
       user() {
         return this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId } });
       }
-      /**
-       * Checks the current password before a sensitive change. After 5 wrong passwords in 15 minutes the account's checks
-       * stop for the rest of that window, so a stolen session cannot be used to guess the password.
-       */
-      async checkPassword(hash, password) {
-        const key = (0, context_1.ctx)().platformUserId;
-        const now = Date.now();
-        const f = failedChecks.get(key);
-        if (f && now - f.start < CHECK_WINDOW_MS && f.count >= CHECK_MAX_FAILS)
-          throw new exceptions_12.HttpException({ code: "RATE_LIMITED", message: "Too many wrong passwords. Try again in 15 minutes." }, 429);
-        if (!password)
-          throw new exceptions_12.BadRequestException({ code: "WRONG_PASSWORD", message: "Enter your current password" });
-        if (!await bcryptjs_1.default.compare(password, hash)) {
-          if (!f || now - f.start >= CHECK_WINDOW_MS)
-            failedChecks.set(key, { start: now, count: 1 });
-          else
-            f.count++;
-          await this.audit("platform.password_check_failed", "platform_user", key);
-          throw new exceptions_12.BadRequestException({ code: "WRONG_PASSWORD", message: "Your current password is wrong" });
-        }
-      }
       async me() {
-        const u = await this.user();
-        return { id: u.id, name: u.name, email: u.email, role: u.role, totpEnabled: u.totpEnabled };
+        const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId }, include: { ownRole: true } });
+        return { id: u.id, name: u.name, email: u.email, role: u.role, roleName: (0, shared_1.consoleRoleName)(u), totpEnabled: u.totpEnabled, twoFactorRequired: u.twoFactorRequired };
       }
       /** Name and sign-in email. Changing the email needs the current password, and the old address is told about it. */
       async update(body) {
@@ -205850,7 +205805,7 @@ var require_owner_controller = __commonJS({
         const u = await this.user();
         const emailChanged = input.email !== u.email;
         if (emailChanged) {
-          await this.checkPassword(u.passwordHash, input.currentPassword);
+          await (0, console_password_1.checkOwnPassword)(this.db, u.passwordHash, input.currentPassword);
           if (await this.db.platform.platformUser.findUnique({ where: { email: input.email } }))
             throw new exceptions_12.ConflictException({ code: "EMAIL_TAKEN", message: "Another console user already has this email" });
         }
@@ -205864,11 +205819,11 @@ var require_owner_controller = __commonJS({
       async password(body, req) {
         const input = (0, errors_12.parse)(PasswordBody, body);
         const u = await this.user();
-        await this.checkPassword(u.passwordHash, input.currentPassword);
+        await (0, console_password_1.checkOwnPassword)(this.db, u.passwordHash, input.currentPassword);
         if (await bcryptjs_1.default.compare(input.newPassword, u.passwordHash))
           throw new exceptions_12.BadRequestException({ code: "SAME_PASSWORD", message: "Choose a password different from the current one" });
         await this.db.platform.$transaction(async (tx) => {
-          await tx.platformUser.update({ where: { id: u.id }, data: { passwordHash: await bcryptjs_1.default.hash(input.newPassword, 12), failedLogins: 0, lockedUntil: null } });
+          await tx.platformUser.update({ where: { id: u.id }, data: { passwordHash: await bcryptjs_1.default.hash(input.newPassword, 12), failedLogins: 0, lockedUntil: null, tempPasswordUntil: null } });
           await tx.session.updateMany({ where: { platformUserId: u.id, revokedAt: null, id: { not: req.platformSessionId } }, data: { revokedAt: /* @__PURE__ */ new Date(), revokedReason: "password_changed" } });
         });
         await this.audit("platform.password_changed", "platform_user", u.id);
@@ -205879,7 +205834,7 @@ var require_owner_controller = __commonJS({
       async setup(body) {
         const { currentPassword } = (0, errors_12.parse)(PasswordOnly, body);
         const u = await this.user();
-        await this.checkPassword(u.passwordHash, currentPassword);
+        await (0, console_password_1.checkOwnPassword)(this.db, u.passwordHash, currentPassword);
         if (u.totpEnabled)
           throw new exceptions_12.BadRequestException({ code: "MFA_ALREADY_ON", message: "Two-factor sign-in is already on" });
         const secret = (0, totp_1.totpSecret)();
@@ -205905,7 +205860,9 @@ var require_owner_controller = __commonJS({
       async disable(body) {
         const { currentPassword, code } = (0, errors_12.parse)(PasswordOnly.extend({ code: Code }), body);
         const u = await this.user();
-        await this.checkPassword(u.passwordHash, currentPassword);
+        if (u.twoFactorRequired)
+          throw new exceptions_12.BadRequestException({ code: "MFA_REQUIRED", message: "The owner of this console requires two-factor sign-in for you" });
+        await (0, console_password_1.checkOwnPassword)(this.db, u.passwordHash, currentPassword);
         if (!u.totpEnabled || !u.totpSecret || !(0, totp_1.totpCheck)(code, (0, crypto_12.decrypt)(u.totpSecret)) || (0, totp_1.codeAlreadyUsed)(`p:${u.id}`, code)) {
           throw new exceptions_12.BadRequestException({ code: "INVALID_CODE", message: "Wrong authenticator code" });
         }
@@ -205939,16 +205896,16 @@ var require_owner_controller = __commonJS({
       }
     };
     exports2.OwnerProfileController = OwnerProfileController;
-    exports2.OwnerProfileRoutes = (0, router_12.controller)({ prefix: "platform/v1/me", guards: [platform_controller_1.PlatformGuard], create: (get) => new OwnerProfileController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
-      r.get("", {}, () => c.me());
-      r.patch("", {}, (req) => c.update(req.body));
-      r.post("password", { status: 200 }, (req) => c.password(req.body, req));
-      r.post("2fa/setup", { status: 200 }, (req) => c.setup(req.body));
-      r.post("2fa/enable", { status: 200 }, (req) => c.enable(req.body));
-      r.post("2fa/disable", { status: 200 }, (req) => c.disable(req.body));
-      r.get("sessions", {}, (req) => c.sessions(req));
-      r.post("sessions/:id/revoke", { status: 200 }, (req) => c.revoke((0, router_12.param)(req, "id"), req));
-      r.post("sessions/revoke-others", { status: 200 }, (req) => c.revokeOthers(req));
+    exports2.OwnerProfileRoutes = (0, router_12.controller)({ prefix: "platform/v1/me", guards: [console_guard_1.PlatformGuard], create: (get) => new OwnerProfileController(get(db_service_12.DbService), get(mailer_1.Mailer)) }, (r, c) => {
+      r.get("", { console: "self" }, () => c.me());
+      r.patch("", { console: "self" }, (req) => c.update(req.body));
+      r.post("password", { console: "self", status: 200 }, (req) => c.password(req.body, req));
+      r.post("2fa/setup", { console: "self", status: 200 }, (req) => c.setup(req.body));
+      r.post("2fa/enable", { console: "self", status: 200 }, (req) => c.enable(req.body));
+      r.post("2fa/disable", { console: "self", status: 200 }, (req) => c.disable(req.body));
+      r.get("sessions", { console: "self" }, (req) => c.sessions(req));
+      r.post("sessions/:id/revoke", { console: "self", status: 200 }, (req) => c.revoke((0, router_12.param)(req, "id"), req));
+      r.post("sessions/revoke-others", { console: "self", status: 200 }, (req) => c.revokeOthers(req));
     });
     var TenantProfile = zod_1.z.object({
       name: zod_1.z.string().trim().min(2).max(100),
@@ -206061,7 +206018,7 @@ var require_owner_controller = __commonJS({
           p.user.findMany({ where: { tenantId: id, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { name: true, email: true }, take: 10 }),
           t.isInternal ? null : (0, owner_data_1.licenceRows)(p).then((r) => r.find((x) => x.tenantId === id) ?? null)
         ]);
-        const sub = t.subscriptions[0];
+        const sub = t.subscriptions[0], money = (0, console_guard_1.hasConsole)("billing.view");
         return {
           id: t.id,
           name: t.name,
@@ -206082,11 +206039,12 @@ var require_owner_controller = __commonJS({
           users: t._count.users,
           workspaces: t._count.workspaces,
           subscription: sub ? { plan: sub.plan.name, planCode: sub.plan.code, licences: sub.licences, status: sub.status, period: sub.period, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd } : null,
-          licence,
-          orders,
-          invoices,
+          licence: (0, console_guard_1.hasConsole)("licences.view") ? licence : null,
+          orders: money ? orders : [],
+          invoices: money ? invoices : [],
           admins,
-          revenuePaise: invoices.filter((i) => i.status !== "void").reduce((n, i) => n + i.taxablePaise, 0)
+          billingHidden: !money,
+          revenuePaise: !money ? 0 : invoices.filter((i) => i.status !== "void").reduce((n, i) => n + i.taxablePaise, 0)
         };
       }
       /** Edit a customer company's profile: invoice details (used on its next UBOS invoices) and owner-only contact and notes. */
@@ -206141,28 +206099,482 @@ var require_owner_controller = __commonJS({
       }
       /** Emails today's licence-expiry list to me now (to check it looks right). */
       async digestNow() {
+        (0, console_guard_1.needConsole)("licences.view");
         (0, rate_limit_1.rateLimit)(`pdigest:${(0, context_1.ctx)().platformUserId}`, 3);
         const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId } });
         const r = await this.lifecycle.ownerDigest({ force: true, to: [u.email] });
         return { ok: true, items: r.items };
       }
       async settingsView() {
-        const { razorpaySecretEnc, razorpayWebhookSecretEnc, ...rest } = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
-        return { ...rest, hasRazorpaySecret: !!razorpaySecretEnc, hasWebhookSecret: !!razorpayWebhookSecretEnc };
+        return (0, billing_lifecycle_1.settingsForOwner)(await (0, billing_lifecycle_1.platformSettings)(this.db.platform));
       }
     };
     exports2.OwnerPanelController = OwnerPanelController;
-    exports2.OwnerPanelRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new OwnerPanelController(get(db_service_12.DbService), get(mailer_1.Mailer), get(billing_lifecycle_1.BillingLifecycle)) }, (r, c) => {
-      r.get("dashboard", {}, () => c.dashboard());
-      r.get("licences", {}, () => c.licences());
-      r.get("sales-leads", {}, () => c.salesLeads());
-      r.patch("sales-leads/:id", {}, (req) => c.saveSalesLead((0, router_12.param)(req, "id"), req.body));
-      r.post("tenants/:id/remind", { status: 200 }, (req) => c.remind((0, router_12.param)(req, "id")));
-      r.get("tenants/:id", {}, (req) => c.tenant((0, router_12.param)(req, "id")));
-      r.patch("tenants/:id/profile", {}, (req) => c.saveTenant((0, router_12.param)(req, "id"), req.body));
-      r.put("settings/company", {}, (req) => c.saveCompany(req.body));
-      r.put("settings/reminders", {}, (req) => c.saveReminders(req.body));
-      r.post("reminders/digest", { status: 200 }, () => c.digestNow());
+    exports2.OwnerPanelRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new OwnerPanelController(get(db_service_12.DbService), get(mailer_1.Mailer), get(billing_lifecycle_1.BillingLifecycle)) }, (r, c) => {
+      r.get("dashboard", { console: "dashboard.view" }, () => c.dashboard());
+      r.get("licences", { console: "licences.view" }, () => c.licences());
+      r.get("sales-leads", { console: "leads.view" }, () => c.salesLeads());
+      r.patch("sales-leads/:id", { console: "leads.manage" }, (req) => c.saveSalesLead((0, router_12.param)(req, "id"), req.body));
+      r.post("tenants/:id/remind", { console: "licences.manage", status: 200 }, (req) => c.remind((0, router_12.param)(req, "id")));
+      r.get("tenants/:id", { console: "customers.view" }, (req) => c.tenant((0, router_12.param)(req, "id")));
+      r.patch("tenants/:id/profile", { console: "customers.manage" }, (req) => c.saveTenant((0, router_12.param)(req, "id"), req.body));
+      r.put("settings/company", { console: "settings.manage" }, (req) => c.saveCompany(req.body));
+      r.put("settings/reminders", { console: "settings.manage" }, (req) => c.saveReminders(req.body));
+      r.post("reminders/digest", { console: "settings.manage", status: 200 }, () => c.digestNow());
+    });
+  }
+});
+
+// apps/api/dist/platform/platform.controller.js
+var require_platform_controller = __commonJS({
+  "apps/api/dist/platform/platform.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.PlatformRoutes = exports2.PlatformController = void 0;
+    var exceptions_12 = require_exceptions();
+    var self_host_1 = require_self_host();
+    var zod_1 = require_zod();
+    var database_12 = require_dist2();
+    var shared_1 = require_dist();
+    var db_service_12 = require_db_service();
+    var context_1 = require_context();
+    var errors_12 = require_errors4();
+    var crypto_12 = require_crypto();
+    var password_1 = require_password();
+    var ip_1 = require_ip();
+    var totp_1 = require_totp();
+    var rate_limit_1 = require_rate_limit();
+    var sessions_12 = require_sessions();
+    var tx_1 = require_tx();
+    var setup_guide_1 = require_setup_guide();
+    var billing_orders_1 = require_billing_orders();
+    var router_12 = require_router2();
+    var console_guard_1 = require_console_guard();
+    function planFeatures(features) {
+      const unique = [...new Set(features)];
+      return (0, shared_1.withoutOrphans)(unique.some((f) => f.startsWith("svc.")) ? unique : (0, shared_1.withServices)(unique));
+    }
+    var PLATFORM_IDLE_MINUTES = 8 * 60;
+    var PLATFORM_MAX_FAILED = 5;
+    var PLATFORM_LOCK_MINUTES = 15;
+    var LoginBody = zod_1.z.object({ email: zod_1.z.string().email(), password: zod_1.z.string().min(1), code: zod_1.z.string().regex(/^\d{6}$/).optional() });
+    var CreateTenant = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(100),
+      slug: zod_1.z.string().trim().regex(/^[a-z0-9-]{3,40}$/, "Use 3\u201340 lowercase letters, numbers or dashes").optional(),
+      industry: zod_1.z.string().max(40).optional(),
+      planCode: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/),
+      adminName: zod_1.z.string().trim().min(2).max(80),
+      adminEmail: zod_1.z.string().email(),
+      adminPassword: zod_1.z.string().min(10, "At least 10 characters"),
+      // A ready business line ({ name, template }) or a custom name.
+      workspaces: zod_1.z.array(zod_1.z.union([zod_1.z.string().trim().min(2).max(60), zod_1.z.object({ name: zod_1.z.string().trim().min(2).max(60), template: zod_1.z.string().max(40).optional() })])).min(1).max(20)
+    });
+    var Features = zod_1.z.array(zod_1.z.enum(Object.keys(shared_1.FEATURES))).max(30);
+    var PlanBody = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(60),
+      pricePerUserPaise: zod_1.z.number().int().min(0).max(1e7),
+      maxWorkspaces: zod_1.z.number().int().min(1).max(1e3).nullable(),
+      storageGbPerUser: zod_1.z.number().int().min(0).max(1e3),
+      aiCreditsPerUser: zod_1.z.number().int().min(0).max(1e5),
+      recordingRetentionDays: zod_1.z.number().int().min(0).max(3650).default(90),
+      isPublic: zod_1.z.boolean(),
+      features: Features.min(1, "Pick at least one module")
+    });
+    var NewPlan = PlanBody.extend({
+      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
+      // Also put it on sale on the organizations' Billing page as a licence at the same price.
+      sellAsLicence: zod_1.z.boolean().default(true),
+      annualDiscountPct: zod_1.z.number().int().min(0).max(90).default(0)
+    });
+    var ProductBody = zod_1.z.object({
+      name: zod_1.z.string().trim().min(2).max(80),
+      description: zod_1.z.string().trim().max(200).nullable().optional(),
+      priceMonthlyPaise: zod_1.z.number().int().min(0).max(1e7).nullable().optional(),
+      priceOncePaise: zod_1.z.number().int().min(0).max(1e9).nullable().optional(),
+      annualDiscountPct: zod_1.z.number().int().min(0).max(90).optional(),
+      isActive: zod_1.z.boolean().optional(),
+      position: zod_1.z.number().int().min(0).max(1e3).optional()
+    }).partial();
+    var NewProduct = ProductBody.required({ name: true }).extend({
+      code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
+      kind: zod_1.z.enum(["licence", "service"]),
+      planCode: zod_1.z.string().max(40).nullable().optional()
+    });
+    var SetStatus = zod_1.z.object({ status: zod_1.z.enum(["active", "suspended"]) });
+    var PlatformController = class {
+      db;
+      sessions;
+      constructor(db, sessions) {
+        this.db = db;
+        this.sessions = sessions;
+      }
+      /** Platform staff sign-in. If 2FA is on, the 6-digit authenticator code must be sent with the password. */
+      login(body, req, res) {
+        const { email, password, code } = (0, errors_12.parse)(LoginBody, body);
+        (0, rate_limit_1.authThrottle)("plogin-ip", req.ip, Number(process.env.AUTH_IP_PER_MIN ?? 120));
+        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), async (tx) => {
+          const user = await tx.platformUser.findUnique({ where: { email: email.toLowerCase() } });
+          const audit = (action) => (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: user?.id ?? null,
+            ip: (0, ip_1.normalizeIp)(req.ip),
+            entity: "platform_user",
+            entityId: user?.id ?? email.toLowerCase(),
+            action
+          });
+          if (user?.lockedUntil && user.lockedUntil > /* @__PURE__ */ new Date()) {
+            throw new exceptions_12.HttpException({ code: "ACCOUNT_LOCKED", message: "Too many failed attempts. Try again later." }, 423);
+          }
+          const passwordOk = await (0, password_1.checkPassword)(password, user?.passwordHash) && !!user?.isActive;
+          if (user) {
+            await tx.$queryRaw`SELECT "id" FROM "PlatformUser" WHERE "id" = ${user.id} FOR UPDATE`;
+            const now = await tx.platformUser.findUniqueOrThrow({ where: { id: user.id }, select: { failedLogins: true, lockedUntil: true } });
+            if (now.lockedUntil && now.lockedUntil > /* @__PURE__ */ new Date())
+              throw new exceptions_12.HttpException({ code: "ACCOUNT_LOCKED", message: "Too many failed attempts. Try again later." }, 423);
+            user.failedLogins = now.failedLogins;
+          }
+          if (passwordOk && user.totpEnabled && !code)
+            return { mfaRequired: true };
+          const codeOk = !user?.totpEnabled || passwordOk && !!code && !!user.totpSecret && (0, totp_1.totpCheck)(code, (0, crypto_12.decrypt)(user.totpSecret)) && !(0, totp_1.codeAlreadyUsed)(`p:${user.id}`, code);
+          if (!passwordOk || !codeOk) {
+            if (user) {
+              const failed = user.failedLogins + 1;
+              const lock = failed >= PLATFORM_MAX_FAILED;
+              await tx.platformUser.update({
+                where: { id: user.id },
+                data: lock ? { failedLogins: 0, lockedUntil: new Date(Date.now() + PLATFORM_LOCK_MINUTES * 6e4) } : { failedLogins: failed }
+              });
+            }
+            await audit("platform.login_failed");
+            throw new tx_1.CommitThenThrow(new exceptions_12.UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Wrong email, password or code" }));
+          }
+          if (user.tempPasswordUntil && user.tempPasswordUntil < /* @__PURE__ */ new Date()) {
+            await audit("platform.login_failed");
+            throw new tx_1.CommitThenThrow(new exceptions_12.UnauthorizedException({ code: "PASSWORD_EXPIRED", message: "This first password has expired. Ask the person who added you for a new one." }));
+          }
+          await tx.platformUser.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+          const { accessToken, newDevice, device } = await this.sessions.issue(tx, "platform", { userId: user.id }, req, res);
+          await audit("platform.login");
+          if (newDevice) {
+            await (0, database_12.appendAudit)(tx, {
+              tenantId: null,
+              actorType: "platform_user",
+              actorId: user.id,
+              ip: (0, ip_1.normalizeIp)(req.ip),
+              entity: "platform_user",
+              entityId: user.id,
+              action: "platform.new_device",
+              newValue: { device }
+            });
+          }
+          return { mfaRequired: false, accessToken, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
+        });
+      }
+      refresh(req, res) {
+        return (0, tx_1.authTransaction)((fn) => this.db.platform.$transaction(fn), (tx) => this.sessions.refresh(tx, "platform", req, res, PLATFORM_IDLE_MINUTES));
+      }
+      async logout(req, res) {
+        await this.db.platform.$transaction(async (tx) => {
+          await this.sessions.revoke(tx, req.platformSessionId, "logout");
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_1.ctx)().platformUserId,
+            ip: (0, ip_1.normalizeIp)(req.ip),
+            entity: "session",
+            entityId: req.platformSessionId,
+            action: "platform.logout"
+          });
+        });
+        this.sessions.clear(res, "platform");
+        return { ok: true };
+      }
+      async me() {
+        const u = await this.db.platform.platformUser.findUniqueOrThrow({ where: { id: (0, context_1.ctx)().platformUserId }, include: { ownRole: true } });
+        return { id: u.id, name: u.name, email: u.email, role: u.role, roleName: (0, shared_1.consoleRoleName)(u), totpEnabled: u.totpEnabled, permissions: (0, shared_1.consoleAccess)(u), setup: (0, console_guard_1.setupLeft)(u) };
+      }
+      async plans() {
+        const [plans, subs] = await Promise.all([
+          this.db.platform.plan.findMany({ include: { features: true }, orderBy: { pricePerUserPaise: "asc" } }),
+          this.db.platform.subscription.groupBy({ by: ["planId"], _count: true, where: { status: { in: ["active", "trialing"] } } })
+        ]);
+        const count = new Map(subs.map((x) => [x.planId, x._count]));
+        return plans.map((p) => ({ ...p, organizations: count.get(p.id) ?? 0 }));
+      }
+      /** All customer organizations with plan, status and size. Counts only — no tenant business data. */
+      async tenants() {
+        const tenants = await this.db.platform.tenant.findMany({
+          where: { sandboxOfId: null },
+          // sandboxes (7.3) are test copies, not customers
+          orderBy: { createdAt: "asc" },
+          include: {
+            subscriptions: { include: { plan: true }, orderBy: { currentPeriodEnd: "desc" }, take: 1 },
+            _count: { select: { users: true, workspaces: true } }
+          }
+        });
+        const money = (0, console_guard_1.hasConsole)(["dashboard.view", "billing.view"]);
+        const setup = new Map(await Promise.all(tenants.map(async (t) => [t.id, (await (0, setup_guide_1.setupGuide)(this.db.platform, t.id)).available])));
+        return tenants.map((t) => {
+          const s = t.subscriptions[0];
+          return {
+            id: t.id,
+            name: t.name,
+            slug: t.slug,
+            status: t.status,
+            industry: t.industry,
+            isInternal: t.isInternal,
+            plan: s?.plan.name,
+            planCode: s?.plan.code,
+            licences: s?.licences,
+            subscriptionStatus: s?.status,
+            trialEndsAt: s?.trialEndsAt,
+            endsAt: s ? s.status === "trialing" ? s.trialEndsAt : s.currentPeriodEnd : null,
+            signedUpVia: t.signedUpVia,
+            statusChangedAt: t.statusChangedAt,
+            users: t._count.users,
+            workspaces: t._count.workspaces,
+            createdAt: t.createdAt,
+            setup: setup.get(t.id),
+            mrrPaise: money && s && !t.isInternal && s.status === "active" ? s.licences * s.plan.pricePerUserPaise : 0
+          };
+        });
+      }
+      async createTenant(body) {
+        (0, console_guard_1.needConsole)("licences.manage");
+        const input = (0, errors_12.parse)(CreateTenant, body);
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "org");
+        await (0, self_host_1.assertInstallAllows)(this.db.platform, "user");
+        const slug = input.slug ?? (0, database_12.slugify)(input.name);
+        if (!await this.db.platform.plan.findUnique({ where: { code: input.planCode } })) {
+          throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Unknown plan" });
+        }
+        const names = input.workspaces.map((w) => (typeof w === "string" ? w : w.name).toLowerCase());
+        if (new Set(names).size !== names.length)
+          throw new exceptions_12.ConflictException({ code: "DUPLICATE_WORKSPACE", message: "Each business line can be added once" });
+        if (await this.db.platform.tenant.findUnique({ where: { slug } })) {
+          throw new exceptions_12.ConflictException({ code: "SLUG_TAKEN", message: `Organization code "${slug}" is already in use` });
+        }
+        try {
+          const r = await this.db.platform.$transaction((tx) => (0, database_12.provisionTenant)(tx, {
+            name: input.name,
+            slug,
+            industry: input.industry,
+            planCode: input.planCode,
+            admin: { name: input.adminName, email: input.adminEmail, password: input.adminPassword },
+            workspaces: input.workspaces.map((w) => typeof w === "string" ? { name: w } : w),
+            actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId },
+            readySetup: true
+          }));
+          return { id: r.tenant.id, slug: r.tenant.slug, status: r.tenant.status, workspaces: r.workspaces.map((w) => w.name) };
+        } catch (e) {
+          if (e instanceof Error && e.message.includes("allows at most")) {
+            throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_REACHED", message: e.message });
+          }
+          throw e;
+        }
+      }
+      async setStatus(id, body) {
+        const { status } = (0, errors_12.parse)(SetStatus, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const t = await tx.tenant.findUnique({ where: { id } });
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "TENANT_NOT_FOUND", message: "Organization not found" });
+          await tx.tenant.update({ where: { id }, data: { status } });
+          await (0, database_12.appendAudit)(tx, {
+            tenantId: null,
+            actorType: "platform_user",
+            actorId: (0, context_1.ctx)().platformUserId,
+            ip: (0, context_1.ctx)().ip,
+            entity: "tenant",
+            entityId: id,
+            action: `tenant.${status === "active" ? "reactivated" : "suspended"}`,
+            oldValue: { status: t.status },
+            newValue: { status }
+          });
+          return { id, status };
+        });
+      }
+      /** Orders from all organizations (billing). */
+      async orders() {
+        const orders = await this.db.platform.tenantOrder.findMany({ orderBy: { createdAt: "desc" }, take: 300 });
+        const tenants = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(orders.map((o) => o.tenantId))] } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
+        return orders.map((o) => ({ ...o, tenant: tenants.get(o.tenantId) ?? null }));
+      }
+      products() {
+        return this.db.platform.platformProduct.findMany({ orderBy: { position: "asc" } });
+      }
+      // ── Plans (packages) & products. Prices are edited here; a change applies to new orders, trials and renewals.
+      // Orders already placed keep the price they were placed at (each order stores its own line prices).
+      createPlan(body) {
+        const input = (0, errors_12.parse)(NewPlan, body);
+        return this.db.platform.$transaction(async (tx) => {
+          if (await tx.plan.findUnique({ where: { code: input.code } }))
+            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Plan code "${input.code}" is already in use` });
+          if (input.sellAsLicence && await tx.platformProduct.findUnique({ where: { code: input.code } })) {
+            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `A product with code "${input.code}" already exists` });
+          }
+          const plan = await tx.plan.create({
+            data: {
+              code: input.code,
+              name: input.name,
+              pricePerUserPaise: input.pricePerUserPaise,
+              maxWorkspaces: input.maxWorkspaces,
+              storageGbPerUser: input.storageGbPerUser,
+              aiCreditsPerUser: input.aiCreditsPerUser,
+              recordingRetentionDays: input.recordingRetentionDays,
+              isPublic: input.isPublic,
+              billingPeriods: ["quarterly", "annual"],
+              features: { create: planFeatures(input.features).map((featureKey) => ({ featureKey })) }
+            }
+          });
+          if (input.sellAsLicence) {
+            const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
+            await tx.platformProduct.create({
+              data: { code: input.code, name: input.name, kind: "licence", planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 }
+            });
+          }
+          await this.platformAudit(tx, "plan", plan.id, "platform.plan_created", null, { code: plan.code, name: plan.name, pricePerUserPaise: plan.pricePerUserPaise, features: input.features });
+          return plan;
+        });
+      }
+      updatePlan(code, body) {
+        const input = (0, errors_12.parsePatch)(PlanBody.partial(), body);
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await tx.plan.findUnique({ where: { code }, include: { features: true } });
+          if (!old)
+            throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Plan not found" });
+          const { features, ...data } = input;
+          if (data.maxWorkspaces !== void 0 && data.maxWorkspaces !== null) {
+            const subs = await tx.subscription.findMany({ where: { planId: old.id, status: { in: ["active", "trialing"] } }, select: { tenantId: true } });
+            for (const sub of subs) {
+              const n = await tx.workspace.count({ where: { tenantId: sub.tenantId, isArchived: false } });
+              if (n > data.maxWorkspaces)
+                throw new exceptions_12.ConflictException({ code: "PLAN_LIMIT_IN_USE", message: `An organization on this plan already uses ${n} workspaces \u2014 the limit cannot go below that` });
+            }
+          }
+          const plan = await tx.plan.update({ where: { code }, data });
+          if (features) {
+            await tx.planFeature.deleteMany({ where: { planId: old.id } });
+            await tx.planFeature.createMany({ data: planFeatures(features).map((featureKey) => ({ planId: old.id, featureKey })) });
+          }
+          await this.platformAudit(tx, "plan", old.id, "platform.plan_updated", { name: old.name, pricePerUserPaise: old.pricePerUserPaise, maxWorkspaces: old.maxWorkspaces, isPublic: old.isPublic, features: old.features.map((f) => f.featureKey) }, input);
+          return plan;
+        });
+      }
+      createProduct(body) {
+        const input = (0, errors_12.parse)(NewProduct, body);
+        return this.db.platform.$transaction(async (tx) => {
+          if (await tx.platformProduct.findUnique({ where: { code: input.code } }))
+            throw new exceptions_12.ConflictException({ code: "CODE_TAKEN", message: `Product code "${input.code}" is already in use` });
+          await this.checkProduct(tx, input.kind, input.planCode ?? null, input.priceMonthlyPaise ?? null, input.priceOncePaise ?? null);
+          const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
+          const product = await tx.platformProduct.create({
+            data: {
+              code: input.code,
+              name: input.name,
+              description: input.description ?? null,
+              kind: input.kind,
+              planCode: input.kind === "licence" ? input.planCode : null,
+              priceMonthlyPaise: input.kind === "licence" ? input.priceMonthlyPaise : null,
+              priceOncePaise: input.kind === "service" ? input.priceOncePaise : null,
+              annualDiscountPct: input.kind === "licence" ? input.annualDiscountPct ?? 0 : 0,
+              isActive: input.isActive ?? true,
+              position: input.position ?? (last?.position ?? 0) + 1
+            }
+          });
+          await this.platformAudit(tx, "product", product.id, "platform.product_created", null, product);
+          return product;
+        });
+      }
+      updateProduct(id, body) {
+        const input = (0, errors_12.parsePatch)(ProductBody, body);
+        return this.db.platform.$transaction(async (tx) => {
+          const old = await tx.platformProduct.findUnique({ where: { id } });
+          if (!old)
+            throw new exceptions_12.NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
+          const monthly = input.priceMonthlyPaise !== void 0 ? input.priceMonthlyPaise : old.priceMonthlyPaise;
+          const once = input.priceOncePaise !== void 0 ? input.priceOncePaise : old.priceOncePaise;
+          await this.checkProduct(tx, old.kind, old.planCode, monthly, once);
+          const product = await tx.platformProduct.update({
+            where: { id },
+            data: { ...input, ...old.kind === "licence" ? { priceOncePaise: null } : { priceMonthlyPaise: null, annualDiscountPct: 0 } }
+          });
+          await this.platformAudit(tx, "product", id, "platform.product_updated", { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
+          return product;
+        });
+      }
+      async checkProduct(tx, kind, planCode, monthly, once) {
+        if (kind === "licence") {
+          if (!planCode || !await tx.plan.findUnique({ where: { code: planCode } }))
+            throw new exceptions_12.BadRequestException({ code: "PLAN_REQUIRED", message: "A licence must activate an existing plan" });
+          if (monthly === null)
+            throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the price per user per month" });
+        } else if (once === null) {
+          throw new exceptions_12.BadRequestException({ code: "PRICE_REQUIRED", message: "Enter the one-time price" });
+        }
+      }
+      platformAudit(tx, entity, entityId, action, oldValue, newValue) {
+        return (0, database_12.appendAudit)(tx, {
+          tenantId: null,
+          actorType: "platform_user",
+          actorId: (0, context_1.ctx)().platformUserId,
+          ip: (0, context_1.ctx)().ip,
+          entity,
+          entityId,
+          action,
+          oldValue,
+          newValue
+        });
+      }
+      /**
+       * Marks a pending order as paid (bank transfer / UPI / cash until a payment gateway is connected) and applies it:
+       * licence lines switch the subscription to that plan, add the user licences and extend validity by the cycle.
+       */
+      markPaid(id, body) {
+        const { paymentRef } = (0, errors_12.parse)(zod_1.z.object({ paymentRef: zod_1.z.string().trim().min(2).max(100) }), body);
+        return this.db.platform.$transaction(async (tx) => {
+          const r = await (0, billing_orders_1.applyOrderPaid)(tx, id, { paymentRef, via: "manual", actor: { type: "platform_user", id: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip } });
+          if (!r.applied && r.reason === "ORDER_NOT_FOUND")
+            throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+          if (!r.applied)
+            throw new exceptions_12.ConflictException({ code: "ORDER_NOT_PENDING", message: "Only pending orders can be marked paid" });
+          return { ok: true, invoiceNumber: r.invoiceNumber };
+        });
+      }
+      async metrics() {
+        const list = await this.tenants();
+        const paying = list.filter((t) => t.mrrPaise > 0);
+        const mrr = paying.reduce((s, t) => s + t.mrrPaise, 0);
+        return {
+          mrrPaise: mrr,
+          arrPaise: mrr * 12,
+          tenants: list.length,
+          paying: paying.length,
+          trials: list.filter((t) => t.subscriptionStatus === "trialing").length,
+          suspended: list.filter((t) => t.status === "suspended").length,
+          users: list.reduce((s, t) => s + t.users, 0)
+        };
+      }
+    };
+    exports2.PlatformController = PlatformController;
+    exports2.PlatformRoutes = (0, router_12.controller)({ prefix: "platform/v1", create: (get) => new PlatformController(get(db_service_12.DbService), get(sessions_12.SessionService)) }, (r, c) => {
+      r.post("auth/login", { status: 200 }, (req, res) => c.login(req.body, req, res));
+      r.post("auth/refresh", { status: 200 }, (req, res) => c.refresh(req, res));
+      r.post("auth/logout", { guards: [console_guard_1.PlatformGuard], console: "self", status: 200 }, (req, res) => c.logout(req, res));
+      r.get("auth/me", { guards: [console_guard_1.PlatformGuard], console: "self" }, () => c.me());
+      r.get("plans", { guards: [console_guard_1.PlatformGuard], console: ["pricing.view", "customers.view", "licences.view", "settings.view"] }, () => c.plans());
+      r.get("tenants", { guards: [console_guard_1.PlatformGuard], console: ["customers.view", "offers.view"] }, () => c.tenants());
+      r.post("tenants", { guards: [console_guard_1.PlatformGuard], console: "customers.manage" }, (req) => c.createTenant(req.body));
+      r.patch("tenants/:id/status", { guards: [console_guard_1.PlatformGuard], console: "licences.manage" }, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
+      r.get("orders", { guards: [console_guard_1.PlatformGuard], console: "billing.view" }, () => c.orders());
+      r.get("products", { guards: [console_guard_1.PlatformGuard], console: ["pricing.view", "offers.view"] }, () => c.products());
+      r.post("plans", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.createPlan(req.body));
+      r.patch("plans/:code", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.updatePlan((0, router_12.param)(req, "code"), req.body));
+      r.post("products", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.createProduct(req.body));
+      r.patch("products/:id", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.updateProduct((0, router_12.param)(req, "id"), req.body));
+      r.post("orders/:id/mark-paid", { guards: [console_guard_1.PlatformGuard], console: "billing.manage", status: 200 }, (req) => c.markPaid((0, router_12.param)(req, "id"), req.body));
+      r.get("metrics", { guards: [console_guard_1.PlatformGuard], console: "dashboard.view" }, () => c.metrics());
     });
   }
 });
@@ -206181,7 +206593,7 @@ var require_tenant_lines_controller = __commonJS({
     var context_1 = require_context();
     var errors_12 = require_errors4();
     var workspaces_controller_1 = require_workspaces_controller();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var router_12 = require_router2();
     var Template = zod_1.z.string().max(40).optional();
     var NewLine = zod_1.z.object({ name: workspaces_controller_1.LineName, template: Template });
@@ -206259,10 +206671,10 @@ var require_tenant_lines_controller = __commonJS({
       }
     };
     exports2.TenantLinesController = TenantLinesController;
-    exports2.TenantLinesRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new TenantLinesController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("tenants/:id/workspaces", {}, (req) => c.list((0, router_12.param)(req, "id")));
-      r.post("tenants/:id/workspaces", {}, (req) => c.create((0, router_12.param)(req, "id"), req.body));
-      r.patch("tenants/:id/workspaces/:wid", {}, (req) => c.update((0, router_12.param)(req, "id"), (0, router_12.param)(req, "wid"), req.body));
+    exports2.TenantLinesRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new TenantLinesController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("tenants/:id/workspaces", { console: "customers.view" }, (req) => c.list((0, router_12.param)(req, "id")));
+      r.post("tenants/:id/workspaces", { console: "customers.manage" }, (req) => c.create((0, router_12.param)(req, "id"), req.body));
+      r.patch("tenants/:id/workspaces/:wid", { console: "customers.manage" }, (req) => c.update((0, router_12.param)(req, "id"), (0, router_12.param)(req, "wid"), req.body));
     });
   }
 });
@@ -206285,7 +206697,7 @@ var require_managed_calling_controller = __commonJS({
     var crypto_12 = require_crypto();
     var providers_1 = require_providers();
     var managed_calling_1 = require_managed_calling2();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var Id = zod_1.z.string().uuid();
     var AccountBody = zod_1.z.object({
       authCode: zod_1.z.string().trim().min(6).max(300).optional(),
@@ -206401,12 +206813,12 @@ var require_managed_calling_controller = __commonJS({
       }
     };
     exports2.ManagedCallingController = ManagedCallingController;
-    exports2.ManagedCallingRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new ManagedCallingController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("calling", {}, () => c.account());
-      r.put("calling", {}, (req) => c.saveAccount(req.body));
-      r.post("calling/new-webhook", { status: 200 }, () => c.newWebhook());
-      r.get("tenants/:id/calling", {}, (req) => c.customer((0, router_12.param)(req, "id")));
-      r.put("tenants/:id/calling", {}, (req) => c.saveCustomer((0, router_12.param)(req, "id"), req.body));
+    exports2.ManagedCallingRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new ManagedCallingController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("calling", { console: "settings.view" }, () => c.account());
+      r.put("calling", { console: "settings.manage" }, (req) => c.saveAccount(req.body));
+      r.post("calling/new-webhook", { console: "settings.manage", status: 200 }, () => c.newWebhook());
+      r.get("tenants/:id/calling", { console: "licences.view" }, (req) => c.customer((0, router_12.param)(req, "id")));
+      r.put("tenants/:id/calling", { console: "licences.manage" }, (req) => c.saveCustomer((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -206427,7 +206839,7 @@ var require_push_account_controller = __commonJS({
     var env_12 = require_env();
     var crypto_12 = require_crypto();
     var push_1 = require_push();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var APP_PACKAGE = "app.ubos.mobile";
     var Body = zod_1.z.object({
       appConfig: zod_1.z.string().trim().max(2e4).optional(),
@@ -206522,9 +206934,9 @@ var require_push_account_controller = __commonJS({
       }
     };
     exports2.PushAccountController = PushAccountController;
-    exports2.PushAccountRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PushAccountController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("push", {}, () => c.account());
-      r.put("push", {}, (req) => c.save(req.body));
+    exports2.PushAccountRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new PushAccountController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("push", { console: "settings.view" }, () => c.account());
+      r.put("push", { console: "settings.manage" }, (req) => c.save(req.body));
     });
   }
 });
@@ -206548,7 +206960,7 @@ var require_selfhost_controller = __commonJS({
     var ssrf_1 = require_ssrf();
     var crypto_2 = require_crypto();
     var self_host_1 = require_self_host();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var router_12 = require_router2();
     var Issue = zod_1.z.object({
       customer: zod_1.z.string().trim().min(2).max(120),
@@ -206648,12 +207060,12 @@ UBOS_LICENCE=${token}` };
       }
     };
     exports2.SelfHostController = SelfHostController;
-    exports2.SelfHostRoutes = (0, router_12.controller)({ prefix: "platform/v1/selfhost", guards: [platform_controller_1.PlatformGuard], create: (get) => new SelfHostController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("", {}, () => c.status());
-      r.post("signing-key", {}, () => c.createKey());
-      r.post("licences", {}, (req) => c.issue(req.body));
-      r.get("licences/:id", {}, (req) => c.one((0, router_12.uuid)((0, router_12.param)(req, "id"))));
-      r.post("licences/:id/revoke", { status: 200 }, (req) => c.revoke((0, router_12.uuid)((0, router_12.param)(req, "id"))));
+    exports2.SelfHostRoutes = (0, router_12.controller)({ prefix: "platform/v1/selfhost", guards: [console_guard_1.PlatformGuard], create: (get) => new SelfHostController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { console: "selfhost.view" }, () => c.status());
+      r.post("signing-key", { console: "selfhost.manage" }, () => c.createKey());
+      r.post("licences", { console: "selfhost.manage" }, (req) => c.issue(req.body));
+      r.get("licences/:id", { console: "selfhost.manage" }, (req) => c.one((0, router_12.uuid)((0, router_12.param)(req, "id"))));
+      r.post("licences/:id/revoke", { console: "selfhost.manage", status: 200 }, (req) => c.revoke((0, router_12.uuid)((0, router_12.param)(req, "id"))));
     });
     var SelfHostReleaseController = class {
       latest() {
@@ -206720,7 +207132,7 @@ var require_site_stats2 = __commonJS({
     var lead_intake_1 = require_lead_intake();
     var providers_1 = require_providers();
     var router_12 = require_router2();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var billing_lifecycle_1 = require_billing_lifecycle();
     var log = new logger_12.Logger("SiteStats");
     var webOrigins = () => (process.env.WEB_ORIGIN ?? "http://localhost:3030").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean);
@@ -206938,11 +207350,11 @@ var require_site_stats2 = __commonJS({
     exports2.SiteHitRoutes = (0, router_12.controller)({ prefix: "public/track/site", create: (get) => new SiteHitController(get(db_service_12.DbService)) }, (r, c) => {
       r.post("hit", { status: 204 }, (req) => c.hit(req.body, req));
     });
-    exports2.SiteOwnerRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new SiteOwnerController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("site-stats", {}, (req) => c.stats((0, router_12.query)(req, "days")));
-      r.get("sales-inbox", {}, () => c.inbox());
-      r.put("sales-inbox", {}, (req) => c.saveInbox(req.body));
-      r.post("sales-inbox/sync", { status: 200 }, () => c.syncInbox());
+    exports2.SiteOwnerRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new SiteOwnerController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("site-stats", { console: "visitors.view" }, (req) => c.stats((0, router_12.query)(req, "days")));
+      r.get("sales-inbox", { console: "leads.view" }, () => c.inbox());
+      r.put("sales-inbox", { console: "settings.manage" }, (req) => c.saveInbox(req.body));
+      r.post("sales-inbox/sync", { console: "leads.manage", status: 200 }, () => c.syncInbox());
     });
   }
 });
@@ -206968,7 +207380,7 @@ var require_signup_controller = __commonJS({
     var auth_controller_1 = require_auth_controller();
     var integration_runtime_1 = require_integration_runtime();
     var rate_limit_1 = require_rate_limit();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var billing_lifecycle_1 = require_billing_lifecycle();
     var billing_controller_1 = require_billing_controller();
     var crypto_12 = require_crypto();
@@ -207155,11 +207567,11 @@ var require_signup_controller = __commonJS({
         return (0, database_12.appendAudit)(this.db.platform, { tenantId, actorType: "platform_user", actorId: (0, context_1.ctx)().platformUserId, ip: (0, context_1.ctx)().ip, entity: "platform", entityId, action, oldValue, newValue });
       }
       async settings() {
-        const { razorpaySecretEnc, razorpayWebhookSecretEnc, ...rest } = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
-        return { ...rest, hasRazorpaySecret: !!razorpaySecretEnc, hasWebhookSecret: !!razorpayWebhookSecretEnc };
+        return (0, billing_lifecycle_1.settingsForOwner)(await (0, billing_lifecycle_1.platformSettings)(this.db.platform));
       }
       /** UBOS's own invoice details and Razorpay account. Secrets are write-only: blank keeps the saved one. */
       async saveBilling(body) {
+        (0, console_guard_1.needConsole)("settings.manage");
         const input = (0, errors_12.parse)(BillingBody, body);
         if (input.sellerGstin && input.sellerGstin.slice(0, 2) !== input.sellerStateCode)
           throw new exceptions_12.BadRequestException({ code: "GSTIN_STATE", message: "The GSTIN belongs to a different state" });
@@ -207198,9 +207610,9 @@ var require_signup_controller = __commonJS({
         if (!await this.db.platform.plan.findUnique({ where: { code: input.trialPlanCode } }))
           throw new exceptions_12.NotFoundException({ code: "PLAN_NOT_FOUND", message: "Unknown plan" });
         const old = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
-        const s = await this.db.platform.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...input }, update: { ...input, updatedAt: /* @__PURE__ */ new Date() } });
+        await this.db.platform.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...input }, update: { ...input, updatedAt: /* @__PURE__ */ new Date() } });
         await this.audit("default", null, "platform.settings_saved", old, input);
-        return s;
+        return this.settings();
       }
       /** Extend a trial, give licences or move a customer to another plan by hand (with a reason, audited). */
       async subscription(id, body) {
@@ -207238,15 +207650,15 @@ var require_signup_controller = __commonJS({
       }
     };
     exports2.PlatformBillingController = PlatformBillingController;
-    exports2.PlatformBillingRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PlatformBillingController(get(db_service_12.DbService), get(billing_lifecycle_1.BillingLifecycle)) }, (r, c) => {
-      r.get("settings", {}, () => c.settings());
-      r.put("settings/billing", {}, (req) => c.saveBilling(req.body));
-      r.get("invoices", {}, () => c.invoices());
-      r.get("invoices/:id", {}, (req) => c.invoice((0, router_12.param)(req, "id")));
-      r.put("settings", {}, (req) => c.saveSettings(req.body));
-      r.patch("tenants/:id/subscription", {}, (req) => c.subscription((0, router_12.param)(req, "id"), req.body));
-      r.post("billing/run", { status: 200 }, () => c.run());
-      r.get("tenants/:id/usage", {}, (req) => c.usage((0, router_12.param)(req, "id"), (0, router_12.query)(req, "month")));
+    exports2.PlatformBillingRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new PlatformBillingController(get(db_service_12.DbService), get(billing_lifecycle_1.BillingLifecycle)) }, (r, c) => {
+      r.get("settings", { console: "settings.view" }, () => c.settings());
+      r.put("settings/billing", { console: "gateway.manage" }, (req) => c.saveBilling(req.body));
+      r.get("invoices", { console: "billing.view" }, () => c.invoices());
+      r.get("invoices/:id", { console: "billing.view" }, (req) => c.invoice((0, router_12.param)(req, "id")));
+      r.put("settings", { console: "settings.manage" }, (req) => c.saveSettings(req.body));
+      r.patch("tenants/:id/subscription", { console: "licences.manage" }, (req) => c.subscription((0, router_12.param)(req, "id"), req.body));
+      r.post("billing/run", { console: "licences.manage", status: 200 }, () => c.run());
+      r.get("tenants/:id/usage", { console: ["licences.view", "usage.view"] }, (req) => c.usage((0, router_12.param)(req, "id"), (0, router_12.query)(req, "month")));
     });
   }
 });
@@ -207265,7 +207677,7 @@ var require_site_features2 = __commonJS({
     var context_1 = require_context();
     var errors_12 = require_errors4();
     var router_12 = require_router2();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var ShowBody = zod_1.z.object({ show: zod_1.z.boolean() });
     var SiteFeatureController = class {
       db;
@@ -207298,9 +207710,9 @@ var require_site_features2 = __commonJS({
     exports2.SiteFeatureRoutes = (0, router_12.controller)({ prefix: "public/v1/site", create: (get) => new SiteFeatureController(get(db_service_12.DbService)) }, (r, c) => {
       r.get("features", {}, () => c.choices());
     });
-    exports2.SiteFeatureOwnerRoutes = (0, router_12.controller)({ prefix: "platform/v1/site-features", guards: [platform_controller_1.PlatformGuard], create: (get) => new SiteFeatureController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("", {}, () => c.choices());
-      r.put(":id", {}, (req) => c.save((0, router_12.param)(req, "id"), req.body));
+    exports2.SiteFeatureOwnerRoutes = (0, router_12.controller)({ prefix: "platform/v1/site-features", guards: [console_guard_1.PlatformGuard], create: (get) => new SiteFeatureController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("", { console: "website.view" }, () => c.choices());
+      r.put(":id", { console: "website.manage" }, (req) => c.save((0, router_12.param)(req, "id"), req.body));
     });
   }
 });
@@ -207324,7 +207736,7 @@ var require_payments_controller = __commonJS({
     var ip_1 = require_ip();
     var integration_runtime_1 = require_integration_runtime();
     var providers_1 = require_providers();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var gateways_1 = require_gateways();
     var checkout_1 = require_checkout2();
     var providerParam = (v) => {
@@ -207504,15 +207916,15 @@ var require_payments_controller = __commonJS({
       }
     };
     exports2.PaymentsAdminController = PaymentsAdminController;
-    exports2.PaymentsAdminRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [platform_controller_1.PlatformGuard], create: (get) => new PaymentsAdminController(get(db_service_12.DbService)) }, (r, c) => {
-      r.get("payments/gateways", {}, () => c.gateways());
-      r.put("payments/active", {}, (req) => c.setActive(req.body));
-      r.put("payments/gateways/:provider", {}, (req) => c.saveGateway(providerParam((0, router_12.param)(req, "provider")), req.body));
-      r.post("payments/gateways/:provider/test", { status: 200 }, (req) => c.testGateway(providerParam((0, router_12.param)(req, "provider"))));
-      r.delete("payments/gateways/:provider", {}, (req) => c.removeGateway(providerParam((0, router_12.param)(req, "provider"))));
-      r.get("offers", {}, () => c.offers());
-      r.post("offers", {}, (req) => c.createOffer(req.body));
-      r.put("offers/:id", {}, (req) => c.updateOffer((0, router_12.param)(req, "id"), req.body));
+    exports2.PaymentsAdminRoutes = (0, router_12.controller)({ prefix: "platform/v1", guards: [console_guard_1.PlatformGuard], create: (get) => new PaymentsAdminController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("payments/gateways", { console: "gateway.view" }, () => c.gateways());
+      r.put("payments/active", { console: "gateway.manage" }, (req) => c.setActive(req.body));
+      r.put("payments/gateways/:provider", { console: "gateway.manage" }, (req) => c.saveGateway(providerParam((0, router_12.param)(req, "provider")), req.body));
+      r.post("payments/gateways/:provider/test", { console: "gateway.manage", status: 200 }, (req) => c.testGateway(providerParam((0, router_12.param)(req, "provider"))));
+      r.delete("payments/gateways/:provider", { console: "gateway.manage" }, (req) => c.removeGateway(providerParam((0, router_12.param)(req, "provider"))));
+      r.get("offers", { console: "offers.view" }, () => c.offers());
+      r.post("offers", { console: "offers.manage" }, (req) => c.createOffer(req.body));
+      r.put("offers/:id", { console: "offers.manage" }, (req) => c.updateOffer((0, router_12.param)(req, "id"), req.body));
     });
     var QuoteBody = zod_1.z.object({
       productCode: zod_1.z.string().max(60),
@@ -207712,6 +208124,7 @@ var require_routes = __commonJS({
     var workspaces_controller_1 = require_workspaces_controller();
     var keys_controller_1 = require_keys_controller();
     var security_controller_2 = require_security_controller2();
+    var staff_controller_1 = require_staff_controller();
     var owner_controller_1 = require_owner_controller();
     var platform_controller_1 = require_platform_controller();
     var tenant_lines_controller_1 = require_tenant_lines_controller();
@@ -207893,6 +208306,7 @@ var require_routes = __commonJS({
       security_centre_controller_1.SecurityCentreRoutes,
       keys_controller_1.KeysRoutes,
       security_controller_2.PlatformSecurityRoutes,
+      staff_controller_1.StaffRoutes,
       selfhost_controller_1.SelfHostRoutes,
       selfhost_controller_1.SelfHostReleaseRoutes,
       portal_controller_1.PortalRoutes,
@@ -208418,7 +208832,8 @@ var require_security_alerts = __commonJS({
       "session.revoked_token_reuse": "A copied sign-in of yours was used and has been blocked; that session is now signed out",
       "platform.new_device": "New sign-in to your Platform Console account from {device}",
       "platform.password_changed": "Your Platform Console password was changed",
-      "platform.2fa_disabled": "Two-factor authentication was turned off on your Platform Console account"
+      "platform.2fa_disabled": "Two-factor authentication was turned off on your Platform Console account",
+      "platform.staff_reset": "You were given a new first password for the Platform Console"
     };
     var ORG_ADMINS = {
       "role.created": "Role {role} was created",
@@ -208467,7 +208882,15 @@ var require_security_alerts = __commonJS({
       "platform.offer_created": "An offer was created",
       "platform.offer_updated": "An offer was changed",
       "platform.order_paid": "An order was marked paid by hand",
-      "tenant.suspended": "A customer organization was suspended"
+      "tenant.suspended": "A customer organization was suspended",
+      "platform.staff_added": "{actor} added {name} to the Platform Console as {roleName}",
+      "platform.staff_changed": "{actor} changed the access of {name}: {roleName}",
+      "platform.staff_off": "{actor} switched off the console sign-in of {name}",
+      "platform.staff_on": "{actor} switched the console sign-in of {name} on again",
+      "platform.staff_reset": "{actor} gave {name} a new first password",
+      "platform.role_created": "{actor} created the console role {name}",
+      "platform.role_updated": "{actor} changed what the console role {name} may do",
+      "platform.role_deleted": "{actor} deleted the console role {name}"
     };
     var WATCHED = [.../* @__PURE__ */ new Set([...Object.keys(PERSONAL), ...Object.keys(ORG_ADMINS), ...Object.keys(PLATFORM)])];
     var SecurityAlerts = class {
@@ -208558,6 +208981,10 @@ var require_security_alerts = __commonJS({
               t = t.replace("{device}", String(nv.device ?? "an unknown device"));
             if (t.includes("{actor}"))
               t = t.replace("{actor}", await this.actorName(r));
+            if (t.includes("{name}"))
+              t = t.replace("{name}", `"${String(nv.name ?? ov.name ?? "someone")}"`);
+            if (t.includes("{roleName}"))
+              t = t.replace("{roleName}", `"${String(nv.role ?? "no role")}"`);
             if (t.includes("{role}"))
               t = t.replace("{role}", `"${String(nv.name ?? ov.name ?? (await p.role.findUnique({ where: { id: r.entityId }, select: { name: true } }).catch(() => null))?.name ?? "unknown")}"`);
             if (t.includes("{user}"))
@@ -209223,7 +209650,7 @@ var require_services2 = __commonJS({
     var social_service_1 = require_social_service();
     var whatsapp_service_1 = require_whatsapp_service();
     var billing_lifecycle_1 = require_billing_lifecycle();
-    var platform_controller_1 = require_platform_controller();
+    var console_guard_1 = require_console_guard();
     var selfhost_controller_1 = require_selfhost_controller();
     function registerServices(c) {
       c.provide(jwt_1.JwtService, () => new jwt_1.JwtService());
@@ -209237,7 +209664,7 @@ var require_services2 = __commonJS({
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
       c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner), get(review_service_1.ReviewService), get(recruit_runner_1.RecruitRunner), get(file_runner_1.FileRunner), get(training_runner_1.TrainingRunner), get(community_runner_1.CommunityRunner)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
-      c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
+      c.provide(console_guard_1.PlatformGuard, (get) => new console_guard_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
       c.provide(security_alerts_1.SecurityAlerts, (get) => new security_alerts_1.SecurityAlerts(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(agent_runner_1.AgentRunner, (get) => new agent_runner_1.AgentRunner(get(db_service_12.DbService), get(ai_service_1.AiService)));

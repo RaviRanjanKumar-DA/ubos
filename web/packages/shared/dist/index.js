@@ -80,6 +80,7 @@ __exportStar(require("./selfhost"), exports);
 __exportStar(require("./mail-layout"), exports);
 __exportStar(require("./certificates"), exports);
 __exportStar(require("./licence-modules"), exports);
+__exportStar(require("./console-access"), exports);
 __exportStar(require("./site-stats"), exports);
 __exportStar(require("./managed-calling"), exports);
 __exportStar(require("./nav"), exports);

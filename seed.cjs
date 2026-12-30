@@ -9058,6 +9058,88 @@ var require_licence_modules = __commonJS({
   }
 });
 
+// packages/shared/dist/console-access.js
+var require_console_access = __commonJS({
+  "packages/shared/dist/console-access.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.consoleAllows = exports2.consoleRoleName = exports2.OWN_CONSOLE_ROLE = exports2.CONSOLE_ROLES = exports2.isConsolePermission = exports2.CONSOLE_PERMISSIONS = exports2.CONSOLE_AREAS = void 0;
+    exports2.cleanConsolePermissions = cleanConsolePermissions;
+    exports2.consoleAccess = consoleAccess;
+    exports2.mayHandle = mayHandle;
+    exports2.accessSummary = accessSummary;
+    exports2.CONSOLE_AREAS = [
+      { key: "dashboard", group: "Overview", label: "Dashboard and revenue", note: "Licence sales, monthly revenue and what is waiting" },
+      { key: "visitors", group: "Overview", label: "Website visitors", note: "Visits to the public website" },
+      { key: "customers", group: "Customers", label: "Organizations", note: "Company details, contact person, notes and business lines", manage: "Edit details and business lines (adding a company also needs changing licences)" },
+      { key: "licences", group: "Customers", label: "Licences and modules", note: "Plans, end dates, modules and calling of each customer", manage: "Change plan, dates and modules, send reminders, suspend or reactivate" },
+      { key: "usage", group: "Customers", label: "Usage and space", note: "Which features customers use and how much room they take", manage: "Change video and file limits" },
+      { key: "leads", group: "Sales and billing", label: "Sales leads", note: "People who signed up on the website, with phone and email", manage: "Write follow-ups on a lead" },
+      { key: "billing", group: "Sales and billing", label: "Orders and invoices", note: "Orders, payments and tax invoices", manage: "Mark an order as paid" },
+      { key: "offers", group: "Sales and billing", label: "Offers", note: "Discount codes and special prices", manage: "Create and change offers" },
+      { key: "partners", group: "Sales and billing", label: "Setup partners", note: "Partners, their services and registration orders", manage: "Add partners, settle commission, refund or cancel" },
+      { key: "pricing", group: "Product", label: "Plans and prices", note: "Packages, products on sale and module prices", manage: "Change plans and prices" },
+      { key: "website", group: "Product", label: "Website features", note: "What the public website shows", manage: "Show or hide a feature" },
+      { key: "apps", group: "Product", label: "App marketplace", note: "Apps waiting for a review", manage: "Approve, send back or suspend an app" },
+      { key: "domains", group: "Product", label: "Customer domains", note: "Customers' own web addresses", manage: "Check a domain or take it off" },
+      { key: "selfhost", group: "Product", label: "Self-hosted licences", note: "Licences for customers on their own server", manage: "Issue, open and revoke licences" },
+      { key: "security", group: "System", label: "Security", note: "Protection, blocked sign-ins and weak spots", manage: "Sign out everyone in an organization" },
+      { key: "settings", group: "System", label: "Settings", note: "Company profile, bank, calling, notifications, signup and reminders", manage: "Change these settings and the CRM that sign-ups go to" },
+      { key: "gateway", group: "System", label: "Online payment accounts", note: "Which payment gateway is on (never the secret keys)", manage: "Change payment keys: decides where customers\u2019 money goes" },
+      { key: "keys", group: "System", label: "Encryption key", note: "State of the server\u2019s encryption key", manage: "Re-encrypt saved secrets" },
+      { key: "staff", group: "System", label: "Team and roles", note: "Who works in this console and what they did", manage: "Add people, give roles, reset sign-ins" }
+    ];
+    exports2.CONSOLE_PERMISSIONS = exports2.CONSOLE_AREAS.flatMap((a) => "manage" in a ? [`${a.key}.view`, `${a.key}.manage`] : [`${a.key}.view`]);
+    var KNOWN = new Set(exports2.CONSOLE_PERMISSIONS);
+    var isConsolePermission = (p) => KNOWN.has(p);
+    exports2.isConsolePermission = isConsolePermission;
+    function cleanConsolePermissions(list) {
+      const want = new Set(list.flatMap((p) => p.endsWith(".manage") ? [p, p.replace(/\.manage$/, ".view")] : [p]));
+      return exports2.CONSOLE_PERMISSIONS.filter((p) => want.has(p));
+    }
+    var see = (...keys) => keys.map((k) => `${k}.view`);
+    var change = (...keys) => keys.flatMap((k) => [`${k}.view`, `${k}.manage`]);
+    exports2.CONSOLE_ROLES = [
+      { key: "owner", name: "Owner", note: "Everything, and the only one who can add or change another owner", permissions: exports2.CONSOLE_PERMISSIONS },
+      { key: "admin", name: "Administrator", note: "Everything except changing an owner", permissions: exports2.CONSOLE_PERMISSIONS },
+      { key: "sales", name: "Sales", note: "Works the website sign-ups, sees customers, licences and prices", permissions: cleanConsolePermissions([...see("visitors", "customers", "licences", "offers", "partners", "pricing"), ...change("leads")]) },
+      { key: "support", name: "Support", note: "Helps customers: details, business lines, domains and registrations", permissions: cleanConsolePermissions([...see("licences", "usage"), ...change("customers", "partners", "domains")]) },
+      { key: "finance", name: "Accounts", note: "Orders, invoices, renewals, offers and partner settlements", permissions: cleanConsolePermissions([...see("dashboard", "customers", "pricing"), ...change("licences", "billing", "offers", "partners")]) },
+      { key: "tech", name: "Technical", note: "Space, domains, website features, apps; sees security and settings", permissions: cleanConsolePermissions([...see("selfhost", "security", "settings"), ...change("usage", "domains", "website", "apps")]) }
+    ];
+    exports2.OWN_CONSOLE_ROLE = "custom";
+    var FULL = ["owner", "admin"];
+    function consoleAccess(p) {
+      if (FULL.includes(p.role))
+        return [...exports2.CONSOLE_PERMISSIONS];
+      if (p.role === exports2.OWN_CONSOLE_ROLE)
+        return cleanConsolePermissions(p.ownRole?.permissions ?? []);
+      return [...exports2.CONSOLE_ROLES.find((r) => r.key === p.role)?.permissions ?? []];
+    }
+    var consoleRoleName = (p) => (p.role === exports2.OWN_CONSOLE_ROLE ? p.ownRole?.name : exports2.CONSOLE_ROLES.find((r) => r.key === p.role)?.name) ?? "No role";
+    exports2.consoleRoleName = consoleRoleName;
+    var consoleAllows = (have, need) => (typeof need === "string" ? [need] : need).some((n) => have.includes(n));
+    exports2.consoleAllows = consoleAllows;
+    function mayHandle(actor, target) {
+      if (actor.role === "owner")
+        return true;
+      if (target.role === "owner")
+        return false;
+      const mine = consoleAccess(actor);
+      return consoleAccess(target).every((p) => mine.includes(p));
+    }
+    function accessSummary(permissions) {
+      const list = cleanConsolePermissions(permissions);
+      if (list.length === exports2.CONSOLE_PERMISSIONS.length)
+        return "Everything";
+      const views = list.filter((p) => p.endsWith(".view")).length, edits = list.length - views;
+      if (!views)
+        return "Nothing yet";
+      return `Sees ${views} ${views === 1 ? "area" : "areas"}, ${edits ? `can change ${edits}` : "changes nothing"}`;
+    }
+  }
+});
+
 // packages/shared/dist/site-stats.js
 var require_site_stats = __commonJS({
   "packages/shared/dist/site-stats.js"(exports2) {
@@ -12795,6 +12877,7 @@ var require_dist = __commonJS({
     __exportStar(require_mail_layout(), exports2);
     __exportStar(require_certificates(), exports2);
     __exportStar(require_licence_modules(), exports2);
+    __exportStar(require_console_access(), exports2);
     __exportStar(require_site_stats(), exports2);
     __exportStar(require_managed_calling(), exports2);
     __exportStar(require_nav(), exports2);

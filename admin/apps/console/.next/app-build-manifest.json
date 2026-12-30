@@ -13,10 +13,9 @@
       "static/chunks/18-911a3e37ce00d3b4.js",
       "static/chunks/main-app-834f83ef53d78fc6.js",
       "static/css/8c36c26c475cdbe1.css",
-      "static/css/f53f8d664fd6ef82.css",
-      "static/chunks/732-7ad4d72f02614812.js",
-      "static/chunks/775-de0947e1e440cf39.js",
-      "static/chunks/app/layout-0dc1e8874874635e.js"
+      "static/css/e9fa568e6827df8f.css",
+      "static/chunks/598-a601030cfb82fd7e.js",
+      "static/chunks/app/layout-d406fcfb3e3da1b0.js"
     ],
     "/robots.txt/route": [
       "static/chunks/webpack-343bb87c33be6128.js",
@@ -30,18 +29,17 @@
       "static/chunks/87c73c54-24122e7b92478d00.js",
       "static/chunks/18-911a3e37ce00d3b4.js",
       "static/chunks/main-app-834f83ef53d78fc6.js",
-      "static/chunks/732-7ad4d72f02614812.js",
-      "static/chunks/775-de0947e1e440cf39.js",
+      "static/chunks/598-a601030cfb82fd7e.js",
       "static/chunks/478-0f3ed07dd8f6f94b.js",
-      "static/chunks/app/page-7c77aa900320b5eb.js"
+      "static/chunks/app/page-e7aaa17dd089281f.js"
     ],
     "/login/page": [
       "static/chunks/webpack-343bb87c33be6128.js",
       "static/chunks/87c73c54-24122e7b92478d00.js",
       "static/chunks/18-911a3e37ce00d3b4.js",
       "static/chunks/main-app-834f83ef53d78fc6.js",
-      "static/chunks/732-7ad4d72f02614812.js",
-      "static/chunks/app/login/page-d8b1627e79a06b03.js"
+      "static/chunks/598-a601030cfb82fd7e.js",
+      "static/chunks/app/login/page-2ff3ef9601847d26.js"
     ]
   }
 }
