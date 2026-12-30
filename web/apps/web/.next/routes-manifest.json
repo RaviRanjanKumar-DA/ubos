@@ -1454,6 +1454,12 @@
       "namedRegex": "^/app/shipments(?:/)?$"
     },
     {
+      "page": "/app/social",
+      "regex": "^/app/social(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/social(?:/)?$"
+    },
+    {
       "page": "/app/support-calls",
       "regex": "^/app/support\\-calls(?:/)?$",
       "routeKeys": {},

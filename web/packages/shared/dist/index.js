@@ -107,4 +107,5 @@ __exportStar(require("./tax-docs"), exports);
 __exportStar(require("./lots"), exports);
 __exportStar(require("./courier"), exports);
 __exportStar(require("./whatsapp-shop"), exports);
+__exportStar(require("./social-posts"), exports);
 //# sourceMappingURL=index.js.map

@@ -2045,6 +2045,7 @@ var require_permissions = __commonJS({
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
       "svc.courier": "Courier booking & tracking",
+      "svc.social": "Social media post calendar",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -8874,8 +8875,8 @@ var require_licence_modules = __commonJS({
         key: "marketing",
         label: "Marketing",
         features: ["module.marketing"],
-        services: [svc("svc.website")],
-        description: "Email campaigns, website, landing pages, website visitors, source ROI"
+        services: [svc("svc.website"), svc("svc.social")],
+        description: "Email campaigns, social media post calendar, website, landing pages, website visitors, source ROI"
       },
       {
         key: "support",
@@ -9267,6 +9268,7 @@ var require_nav = __commonJS({
       { id: "marketing", title: "Marketing", icon: "megaphone", feature: "module.marketing", items: [
         ...section("Campaigns & pages", [
           { href: "/app/email-campaigns", label: "Email campaigns", icon: "megaphone", perm: "marketing.manage" },
+          { href: "/app/social", label: "Social media posts", icon: "calendar", perm: "marketing.manage", feature: "svc.social" },
           { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage", feature: "svc.website" },
           { href: "/app/landing-pages", label: "Landing pages", icon: "form", perm: "marketing.manage" }
         ]),
@@ -11219,6 +11221,7 @@ var require_site_features = __commonJS({
           { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
           { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
           { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
+          { id: "social-posts", title: "Social media post calendar", text: "Plan posts for Instagram, Facebook and LinkedIn in one calendar. UBOS posts them at their time, or reminds you to post by hand.", points: ["One post for several networks", "Checks what each network takes", "Ideas and hashtags from AI", "Tells you when a post did not go out"], pages: ["/app/social"], added: "2026-12-24", waits: "Post once on a real Instagram, Facebook and LinkedIn account first. It was only tested with a stand-in." },
           { id: "predictive-dialer", title: "Predictive dialer", text: "Callers press Start and wait. The dialer rings customers for them and connects each answered call to the caller who has waited longest, with the lead open on the screen.", points: ["Preview or predictive per campaign", "Runs on your own dialer provider"], added: "2026-12-16" },
           { id: "booking", title: "Calendar and booking links", text: "Customers pick a free time from your link, and meetings stay in step with Google Calendar or Outlook.", points: ["Booking links for calls and meetings", "Two-way Google and Outlook calendar sync", "Tasks and follow-ups in one calendar"], pages: ["/app/booking", "/app/calendar"] }
         ]
@@ -12235,6 +12238,97 @@ var require_whatsapp_shop = __commonJS({
   }
 });
 
+// packages/shared/dist/social-posts.js
+var require_social_posts = __commonJS({
+  "packages/shared/dist/social-posts.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.POST_IDEAS_SCHEMA = exports2.shiftMonth = exports2.linkedInText = exports2.SOCIAL = exports2.NETWORKS = void 0;
+    exports2.instagramPhoto = instagramPhoto;
+    exports2.postProblem = postProblem;
+    exports2.postText = postText;
+    exports2.jpegSize = jpegSize;
+    exports2.calendarDays = calendarDays;
+    exports2.readPostIdeas = readPostIdeas;
+    exports2.NETWORKS = {
+      facebook: { label: "Facebook", text: 63206, photos: 10 },
+      instagram: { label: "Instagram", text: 2200, photos: 10 },
+      linkedin: { label: "LinkedIn", text: 3e3, photos: 20 }
+    };
+    exports2.SOCIAL = { photos: 10, photoBytes: 4 * 1024 * 1024, text: 5e3, lateHours: 12 };
+    function instagramPhoto(p) {
+      if (p.width < 320)
+        return "photo_small";
+      const shape = p.width / p.height;
+      return shape < 0.795 || shape > 1.92 ? "photo_shape" : null;
+    }
+    function postProblem(network, post) {
+      const n = exports2.NETWORKS[network], text = postText(network, post);
+      if (!text.trim() && !post.photos.length)
+        return "empty";
+      if (network === "instagram" && !post.photos.length)
+        return "photo_needed";
+      if ([...text].length > n.text)
+        return "too_long";
+      if (post.photos.length > n.photos)
+        return "too_many_photos";
+      if (network !== "instagram")
+        return null;
+      if ((text.match(/#[\p{L}\p{N}\p{M}_]+/gu) ?? []).length > 30)
+        return "too_many_tags";
+      return post.photos.map(instagramPhoto).find((x) => x) ?? null;
+    }
+    function postText(network, post) {
+      const link = post.link?.trim();
+      if (!link || network === "facebook" && !post.photos.length || post.text.includes(link))
+        return post.text.trim();
+      return `${post.text.trim()}
+
+${link}`.trim();
+    }
+    var linkedInText = (s) => s.replace(/[\\|{}@[\]()<>*_~]/g, "\\$&").replace(/#(?![\p{L}\p{N}])/gu, "\\#");
+    exports2.linkedInText = linkedInText;
+    function jpegSize(b) {
+      if (b.length < 4 || b[0] !== 255 || b[1] !== 216)
+        return null;
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 255)
+          return null;
+        const mark = b[i + 1];
+        if (mark === 255) {
+          i++;
+          continue;
+        }
+        if (mark >= 192 && mark <= 207 && ![196, 200, 204].includes(mark)) {
+          const height = b[i + 5] << 8 | b[i + 6], width = b[i + 7] << 8 | b[i + 8];
+          return width && height ? { width, height } : null;
+        }
+        i += 2 + (b[i + 2] << 8 | b[i + 3]);
+      }
+      return null;
+    }
+    function calendarDays(month) {
+      const [y, m] = month.split("-").map(Number), first = Date.UTC(y, m - 1, 1), start = first - (new Date(first).getUTCDay() + 6) % 7 * 864e5;
+      const last = Date.UTC(y, m, 0), days = [];
+      for (let d = start; d <= last || days.length % 7; d += 864e5)
+        days.push(new Date(d).toISOString().slice(0, 10));
+      return days;
+    }
+    var shiftMonth = (month, by) => {
+      const [y, m] = month.split("-").map(Number);
+      return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+    };
+    exports2.shiftMonth = shiftMonth;
+    var words = { type: "string" };
+    exports2.POST_IDEAS_SCHEMA = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["text", "photo"], properties: { text: words, photo: words } } } } };
+    function readPostIdeas(r) {
+      const list = r?.ideas;
+      return (Array.isArray(list) ? list : []).filter((i) => typeof i?.text === "string" && !!i.text.trim()).slice(0, 5).map((i) => ({ text: i.text.trim().slice(0, exports2.SOCIAL.text), photo: typeof i.photo === "string" ? i.photo.trim().slice(0, 300) : "" }));
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12349,6 +12443,7 @@ var require_dist = __commonJS({
     __exportStar(require_lots(), exports2);
     __exportStar(require_courier(), exports2);
     __exportStar(require_whatsapp_shop(), exports2);
+    __exportStar(require_social_posts(), exports2);
   }
 });
 

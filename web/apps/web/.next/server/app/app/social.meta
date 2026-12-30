@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/social/layout,_N_T_/app/social/page,_N_T_/app/social"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/8f2254b45466412fec926fad26e77d75e0c3da15274dfedc79664bf94b252d35/$/app/social",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/social/page"
+    },
+    "isFallback": false
+  }
+}

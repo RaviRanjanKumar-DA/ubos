@@ -2481,6 +2481,7 @@ var require_permissions = __commonJS({
       "svc.einvoice": "E-invoices & e-way bills",
       "svc.lots": "Batches, serial numbers & expiry dates",
       "svc.courier": "Courier booking & tracking",
+      "svc.social": "Social media post calendar",
       "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
     };
     exports2.PERMISSION_FEATURE = {
@@ -9310,8 +9311,8 @@ var require_licence_modules = __commonJS({
         key: "marketing",
         label: "Marketing",
         features: ["module.marketing"],
-        services: [svc("svc.website")],
-        description: "Email campaigns, website, landing pages, website visitors, source ROI"
+        services: [svc("svc.website"), svc("svc.social")],
+        description: "Email campaigns, social media post calendar, website, landing pages, website visitors, source ROI"
       },
       {
         key: "support",
@@ -9703,6 +9704,7 @@ var require_nav = __commonJS({
       { id: "marketing", title: "Marketing", icon: "megaphone", feature: "module.marketing", items: [
         ...section("Campaigns & pages", [
           { href: "/app/email-campaigns", label: "Email campaigns", icon: "megaphone", perm: "marketing.manage" },
+          { href: "/app/social", label: "Social media posts", icon: "calendar", perm: "marketing.manage", feature: "svc.social" },
           { href: "/app/website", label: "Website", icon: "dashboard", perm: "marketing.manage", feature: "svc.website" },
           { href: "/app/landing-pages", label: "Landing pages", icon: "form", perm: "marketing.manage" }
         ]),
@@ -11655,6 +11657,7 @@ var require_site_features = __commonJS({
           { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
           { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
           { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
+          { id: "social-posts", title: "Social media post calendar", text: "Plan posts for Instagram, Facebook and LinkedIn in one calendar. UBOS posts them at their time, or reminds you to post by hand.", points: ["One post for several networks", "Checks what each network takes", "Ideas and hashtags from AI", "Tells you when a post did not go out"], pages: ["/app/social"], added: "2026-12-24", waits: "Post once on a real Instagram, Facebook and LinkedIn account first. It was only tested with a stand-in." },
           { id: "predictive-dialer", title: "Predictive dialer", text: "Callers press Start and wait. The dialer rings customers for them and connects each answered call to the caller who has waited longest, with the lead open on the screen.", points: ["Preview or predictive per campaign", "Runs on your own dialer provider"], added: "2026-12-16" },
           { id: "booking", title: "Calendar and booking links", text: "Customers pick a free time from your link, and meetings stay in step with Google Calendar or Outlook.", points: ["Booking links for calls and meetings", "Two-way Google and Outlook calendar sync", "Tasks and follow-ups in one calendar"], pages: ["/app/booking", "/app/calendar"] }
         ]
@@ -12671,6 +12674,97 @@ var require_whatsapp_shop = __commonJS({
   }
 });
 
+// packages/shared/dist/social-posts.js
+var require_social_posts = __commonJS({
+  "packages/shared/dist/social-posts.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.POST_IDEAS_SCHEMA = exports2.shiftMonth = exports2.linkedInText = exports2.SOCIAL = exports2.NETWORKS = void 0;
+    exports2.instagramPhoto = instagramPhoto;
+    exports2.postProblem = postProblem;
+    exports2.postText = postText;
+    exports2.jpegSize = jpegSize;
+    exports2.calendarDays = calendarDays;
+    exports2.readPostIdeas = readPostIdeas;
+    exports2.NETWORKS = {
+      facebook: { label: "Facebook", text: 63206, photos: 10 },
+      instagram: { label: "Instagram", text: 2200, photos: 10 },
+      linkedin: { label: "LinkedIn", text: 3e3, photos: 20 }
+    };
+    exports2.SOCIAL = { photos: 10, photoBytes: 4 * 1024 * 1024, text: 5e3, lateHours: 12 };
+    function instagramPhoto(p) {
+      if (p.width < 320)
+        return "photo_small";
+      const shape = p.width / p.height;
+      return shape < 0.795 || shape > 1.92 ? "photo_shape" : null;
+    }
+    function postProblem(network, post) {
+      const n = exports2.NETWORKS[network], text = postText(network, post);
+      if (!text.trim() && !post.photos.length)
+        return "empty";
+      if (network === "instagram" && !post.photos.length)
+        return "photo_needed";
+      if ([...text].length > n.text)
+        return "too_long";
+      if (post.photos.length > n.photos)
+        return "too_many_photos";
+      if (network !== "instagram")
+        return null;
+      if ((text.match(/#[\p{L}\p{N}\p{M}_]+/gu) ?? []).length > 30)
+        return "too_many_tags";
+      return post.photos.map(instagramPhoto).find((x) => x) ?? null;
+    }
+    function postText(network, post) {
+      const link = post.link?.trim();
+      if (!link || network === "facebook" && !post.photos.length || post.text.includes(link))
+        return post.text.trim();
+      return `${post.text.trim()}
+
+${link}`.trim();
+    }
+    var linkedInText = (s) => s.replace(/[\\|{}@[\]()<>*_~]/g, "\\$&").replace(/#(?![\p{L}\p{N}])/gu, "\\#");
+    exports2.linkedInText = linkedInText;
+    function jpegSize(b) {
+      if (b.length < 4 || b[0] !== 255 || b[1] !== 216)
+        return null;
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 255)
+          return null;
+        const mark = b[i + 1];
+        if (mark === 255) {
+          i++;
+          continue;
+        }
+        if (mark >= 192 && mark <= 207 && ![196, 200, 204].includes(mark)) {
+          const height = b[i + 5] << 8 | b[i + 6], width = b[i + 7] << 8 | b[i + 8];
+          return width && height ? { width, height } : null;
+        }
+        i += 2 + (b[i + 2] << 8 | b[i + 3]);
+      }
+      return null;
+    }
+    function calendarDays(month) {
+      const [y, m] = month.split("-").map(Number), first = Date.UTC(y, m - 1, 1), start = first - (new Date(first).getUTCDay() + 6) % 7 * 864e5;
+      const last = Date.UTC(y, m, 0), days = [];
+      for (let d = start; d <= last || days.length % 7; d += 864e5)
+        days.push(new Date(d).toISOString().slice(0, 10));
+      return days;
+    }
+    var shiftMonth = (month, by) => {
+      const [y, m] = month.split("-").map(Number);
+      return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+    };
+    exports2.shiftMonth = shiftMonth;
+    var words = { type: "string" };
+    exports2.POST_IDEAS_SCHEMA = { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["text", "photo"], properties: { text: words, photo: words } } } } };
+    function readPostIdeas(r) {
+      const list = r?.ideas;
+      return (Array.isArray(list) ? list : []).filter((i) => typeof i?.text === "string" && !!i.text.trim()).slice(0, 5).map((i) => ({ text: i.text.trim().slice(0, exports2.SOCIAL.text), photo: typeof i.photo === "string" ? i.photo.trim().slice(0, 300) : "" }));
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -12785,6 +12879,7 @@ var require_dist = __commonJS({
     __exportStar(require_lots(), exports2);
     __exportStar(require_courier(), exports2);
     __exportStar(require_whatsapp_shop(), exports2);
+    __exportStar(require_social_posts(), exports2);
   }
 });
 
@@ -171014,6 +171109,429 @@ var require_calendar_service = __commonJS({
   }
 });
 
+// apps/api/dist/common/read-body.js
+var require_read_body = __commonJS({
+  "apps/api/dist/common/read-body.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.readBody = readBody;
+    var exceptions_12 = require_exceptions();
+    function readBody(req, max) {
+      return new Promise((resolve, reject) => {
+        const parts = [];
+        let size = 0;
+        req.on("data", (c) => {
+          size += c.length;
+          if (size <= max)
+            parts.push(c);
+          else
+            parts.length = 0;
+        });
+        req.on("end", () => size > max ? reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: `Choose a file under ${Math.round(max / 1024 / 1024)} MB` })) : resolve(Buffer.concat(parts)));
+        req.on("error", reject);
+      });
+    }
+  }
+});
+
+// apps/api/dist/modules/social/networks.js
+var require_networks = __commonJS({
+  "apps/api/dist/modules/social/networks.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.publish = exports2.PostError = exports2.LINKEDIN = exports2.META_POSTING = void 0;
+    exports2.metaAccounts = metaAccounts;
+    exports2.linkedInAccounts = linkedInAccounts;
+    var shared_1 = require_dist();
+    var env_12 = require_env();
+    var storage_1 = require_storage();
+    var providers_1 = require_providers();
+    var standin = () => (0, env_12.isDevMode)() ? process.env.CONNECT_STANDIN_URL?.replace(/\/$/, "") : void 0;
+    exports2.META_POSTING = "pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish";
+    exports2.LINKEDIN = {
+      configured: () => !!process.env.LINKEDIN_CLIENT_ID && !!process.env.LINKEDIN_CLIENT_SECRET,
+      /** Company pages need LinkedIn's approval (Community Management API); a person's own profile does not. */
+      pages: () => process.env.LINKEDIN_PAGES === "true",
+      auth: () => standin() ? `${standin()}/linkedin/oauth` : "https://www.linkedin.com/oauth/v2",
+      api: () => standin() ? `${standin()}/linkedin` : "https://api.linkedin.com",
+      scope: () => `openid profile w_member_social${exports2.LINKEDIN.pages() ? " r_organization_social w_organization_social rw_organization_admin" : ""}`,
+      /** LinkedIn ends each version after about a year. */
+      version: () => process.env.LINKEDIN_VERSION || "202611"
+    };
+    var PostError = class extends Error {
+      kind;
+      constructor(kind, message) {
+        super(message.slice(0, 300));
+        this.kind = kind;
+      }
+    };
+    exports2.PostError = PostError;
+    async function call(name, url, init) {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(3e4) }).catch(() => {
+        throw new PostError("silent", `${name} did not answer`);
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && !body.error)
+        return { body, headers: res.headers };
+      const why = body.error?.error_user_msg ?? body.error?.message ?? body.message ?? `HTTP ${res.status}`;
+      if (res.status === 401 || body.error?.code === 190)
+        throw new PostError("signin", `${name}: ${why}`);
+      throw new PostError(res.status >= 500 ? "silent" : "refused", `${name}: ${why}`);
+    }
+    var early = (job) => job.catch((e) => {
+      throw e instanceof PostError && e.kind === "silent" ? new PostError("refused", e.message) : e;
+    });
+    var meta = (name, path, token, form) => call(name, providers_1.META.graph() + path, { method: form ? "POST" : "GET", headers: { Authorization: `Bearer ${token}` }, ...form ? { body: new URLSearchParams(form) } : {} }).then((r) => r.body);
+    var photoUrl = (id) => `${(0, providers_1.apiBase)()}/public/social-photo/${id}.jpg`;
+    async function toFacebook({ account: a, text, link, photos }) {
+      const page = encodeURIComponent(a.externalId), out = (id) => ({ externalId: id, url: `https://www.facebook.com/${id}` });
+      if (photos.length === 1) {
+        const r = await meta("Facebook", `/${page}/photos`, a.token, { url: photoUrl(photos[0].id), caption: text });
+        return out(r.post_id ?? r.id);
+      }
+      const media = {};
+      for (const [i, p] of photos.entries())
+        media[`attached_media[${i}]`] = JSON.stringify({ media_fbid: (await early(meta("Facebook", `/${page}/photos`, a.token, { url: photoUrl(p.id), published: "false" }))).id });
+      return out((await meta("Facebook", `/${page}/feed`, a.token, { message: text, ...link && !photos.length ? { link } : {}, ...media })).id);
+    }
+    var wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function toInstagram({ account: a, text, photos }) {
+      const path = `/${encodeURIComponent(a.externalId)}`;
+      const make = async (form) => (await early(meta("Instagram", `${path}/media`, a.token, form))).id;
+      let box;
+      if (photos.length === 1)
+        box = await make({ image_url: photoUrl(photos[0].id), caption: text });
+      else {
+        const children = [];
+        for (const p of photos)
+          children.push(await make({ image_url: photoUrl(p.id), is_carousel_item: "true" }));
+        box = await make({ media_type: "CAROUSEL", children: children.join(","), caption: text });
+      }
+      for (let i = 0; ; i++) {
+        const { status_code: s, status } = await early(meta("Instagram", `/${box}?fields=status_code,status`, a.token));
+        if (s === "FINISHED")
+          break;
+        if (s === "ERROR" || s === "EXPIRED" || i >= 10)
+          throw new PostError("refused", `Instagram could not take the pictures${status ? `: ${status}` : ""}`);
+        await wait((0, env_12.isDevMode)() ? 200 : 4e3);
+      }
+      const { id } = await meta("Instagram", `${path}/media_publish`, a.token, { creation_id: box });
+      const link = await meta("Instagram", `/${id}?fields=permalink`, a.token).catch(() => null);
+      return { externalId: id, url: link?.permalink ?? null };
+    }
+    var li = (token) => ({ Authorization: `Bearer ${token}`, "LinkedIn-Version": exports2.LINKEDIN.version(), "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" });
+    async function toLinkedIn({ account: a, text, photos }) {
+      const images = [];
+      for (const p of photos) {
+        const { body } = await early(call("LinkedIn", `${exports2.LINKEDIN.api()}/rest/images?action=initializeUpload`, { method: "POST", headers: li(a.token), body: JSON.stringify({ initializeUploadRequest: { owner: a.externalId } }) }));
+        await early(call("LinkedIn", body.value.uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${a.token}`, "Content-Type": "image/jpeg" }, body: new Uint8Array(await storage_1.storage.get(p.key)) }));
+        images.push(body.value.image);
+      }
+      const content = images.length > 1 ? { multiImage: { images: images.map((id2) => ({ id: id2 })) } } : images.length ? { media: { id: images[0] } } : void 0;
+      const { headers } = await call("LinkedIn", `${exports2.LINKEDIN.api()}/rest/posts`, { method: "POST", headers: li(a.token), body: JSON.stringify({ author: a.externalId, commentary: (0, shared_1.linkedInText)(text), visibility: "PUBLIC", distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] }, ...content ? { content } : {}, lifecycleState: "PUBLISHED", isReshareDisabledByAuthor: false }) });
+      const id = headers.get("x-restli-id") ?? "";
+      return { externalId: id, url: id ? `https://www.linkedin.com/feed/update/${encodeURIComponent(id)}` : null };
+    }
+    exports2.publish = { facebook: toFacebook, instagram: toInstagram, linkedin: toLinkedIn };
+    async function metaAccounts(code) {
+      const app = { client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET };
+      const token = (q) => call("Facebook", `${providers_1.META.graph()}/oauth/access_token?${new URLSearchParams({ ...app, ...q })}`, {}).then((r) => r.body.access_token);
+      const long = await token({ grant_type: "fb_exchange_token", fb_exchange_token: await token({ redirect_uri: (0, providers_1.connectCallback)("facebook"), code }) });
+      const { data } = await meta("Facebook", "/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100", long);
+      return (data ?? []).flatMap((p) => [
+        { network: "facebook", externalId: p.id, name: p.name.slice(0, 200), token: p.access_token, expiresAt: null },
+        ...p.instagram_business_account ? [{ network: "instagram", externalId: p.instagram_business_account.id, name: p.instagram_business_account.username ? `@${p.instagram_business_account.username}` : p.name.slice(0, 200), token: p.access_token, expiresAt: null }] : []
+      ]);
+    }
+    async function linkedInAccounts(code) {
+      const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: (0, providers_1.connectCallback)("linkedin"), client_id: process.env.LINKEDIN_CLIENT_ID, client_secret: process.env.LINKEDIN_CLIENT_SECRET });
+      const { body: t } = await call("LinkedIn", `${exports2.LINKEDIN.auth()}/accessToken`, { method: "POST", body: form });
+      const base = { network: "linkedin", token: t.access_token, expiresAt: new Date(Date.now() + (t.expires_in ?? 5184e3) * 1e3) };
+      const { body: me } = await call("LinkedIn", `${exports2.LINKEDIN.api()}/v2/userinfo`, { headers: { Authorization: `Bearer ${t.access_token}` } });
+      const out = [{ ...base, externalId: `urn:li:person:${me.sub}`, name: (me.name ?? "LinkedIn").slice(0, 200) }];
+      if (!exports2.LINKEDIN.pages())
+        return out;
+      const { body: roles } = await call("LinkedIn", `${exports2.LINKEDIN.api()}/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED`, { headers: li(t.access_token) }).catch(() => ({ body: { elements: [] } }));
+      for (const urn of (roles.elements ?? []).map((e) => e.organization).filter((x) => /^urn:li:organization:\d+$/.test(x ?? "")).slice(0, 20)) {
+        const org = await call("LinkedIn", `${exports2.LINKEDIN.api()}/rest/organizations/${urn.split(":").pop()}`, { headers: li(t.access_token) }).catch(() => null);
+        out.push({ ...base, externalId: urn, name: (org?.body.localizedName ?? "LinkedIn page").slice(0, 200) });
+      }
+      return out;
+    }
+  }
+});
+
+// apps/api/dist/modules/social/social.controller.js
+var require_social_controller = __commonJS({
+  "apps/api/dist/modules/social/social.controller.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SocialRoutes = exports2.SocialPhotoRoutes = exports2.SocialPhotoController = exports2.SocialController = void 0;
+    exports2.connectSocial = connectSocial;
+    var zod_1 = require_zod();
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var auth_for_1 = require_auth_for();
+    var context_1 = require_context();
+    var db_service_12 = require_db_service();
+    var errors_12 = require_errors4();
+    var jwt_1 = require_jwt();
+    var rate_limit_1 = require_rate_limit();
+    var read_body_1 = require_read_body();
+    var storage_1 = require_storage();
+    var exceptions_12 = require_exceptions();
+    var router_12 = require_router2();
+    var streamable_1 = require_streamable();
+    var ai_service_1 = require_ai_service();
+    var connected_controller_1 = require_connected_controller();
+    var providers_1 = require_providers();
+    var networks_1 = require_networks();
+    var WORK = { perm: "marketing.manage" };
+    var CONNECT = { perm: "integrations.manage", minScope: "ORGANIZATION" };
+    var uuid = zod_1.z.string().uuid();
+    var day = zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    var Post = zod_1.z.object({
+      text: zod_1.z.string().trim().max(shared_1.SOCIAL.text).default(""),
+      link: zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().url().max(500).regex(/^https?:\/\//i, "Enter a web link")]).default(""),
+      photoIds: zod_1.z.array(uuid).max(shared_1.SOCIAL.photos).default([]),
+      publishAt: zod_1.z.coerce.date().nullable().default(null),
+      now: zod_1.z.boolean().default(false),
+      targets: zod_1.z.array(zod_1.z.object({ network: zod_1.z.enum(["facebook", "instagram", "linkedin"]), accountId: uuid.nullable() }).strict()).min(1, "Choose where to post").max(20)
+    }).strict();
+    var Range = zod_1.z.object({ from: day, to: day });
+    var Idea = zod_1.z.object({ about: zod_1.z.string().trim().min(3, "Say in a few words what the post is about").max(500), language: zod_1.z.enum(["english", "hindi", "hinglish"]).default("hinglish") }).strict();
+    var LANGUAGE = { english: "simple English", hindi: "simple Hindi in Devanagari", hinglish: "Hindi written in English letters, mixed with everyday English words" };
+    var PROBLEM = {
+      empty: "Write something or add a photo",
+      photo_needed: "Instagram needs at least one photo",
+      too_long: "The text is too long",
+      too_many_tags: "Instagram takes at most 30 hashtags",
+      too_many_photos: "Too many photos",
+      photo_shape: "Instagram takes photos between 4:5 (tall) and 1.91:1 (wide)",
+      photo_small: "A photo is too small for Instagram (at least 320 pixels wide)"
+    };
+    var withTargets = { targets: { orderBy: { createdAt: "asc" } } };
+    var SocialController = class {
+      db;
+      ai;
+      jwt;
+      constructor(db, ai, jwt) {
+        this.db = db;
+        this.ai = ai;
+        this.jwt = jwt;
+      }
+      ws() {
+        const w = (0, context_1.auth)().workspaceId;
+        if (!w)
+          throw new exceptions_12.BadRequestException({ code: "WORKSPACE_REQUIRED", message: "Choose a business line first" });
+        return w;
+      }
+      list(q) {
+        const { from, to } = (0, errors_12.parse)(Range, q), workspaceId = this.ws();
+        return this.db.tenant(async (tx) => {
+          const [accounts, posts, drafts, attention, ai, { features }] = await Promise.all([
+            tx.socialAccount.findMany({ where: { workspaceId, status: { not: "disconnected" } }, orderBy: [{ network: "asc" }, { name: "asc" }], select: { id: true, network: true, name: true, status: true, expiresAt: true, lastError: true } }),
+            tx.socialPost.findMany({ where: { workspaceId, publishAt: { gte: /* @__PURE__ */ new Date(`${from}T00:00:00+05:30`), lt: new Date((/* @__PURE__ */ new Date(`${to}T00:00:00+05:30`)).getTime() + 864e5) } }, orderBy: { publishAt: "asc" }, take: 500, include: withTargets }),
+            tx.socialPost.findMany({ where: { workspaceId, publishAt: null }, orderBy: { updatedAt: "desc" }, take: 50, include: withTargets }),
+            tx.socialPost.findMany({ where: { workspaceId, targets: { some: { state: { in: ["failed", "unsure", "todo"] } } } }, orderBy: { publishAt: "desc" }, take: 20, include: withTargets }),
+            tx.aiSetting.findFirst({ select: { isEnabled: true, apiKeyEnc: true } }),
+            (0, auth_for_1.tenantFeatures)(tx)
+          ]);
+          return { accounts, posts, drafts, attention, ready: { meta: providers_1.META.configured(), linkedin: networks_1.LINKEDIN.configured() }, canConnect: (0, context_1.auth)().permissions[CONNECT.perm] === "ORGANIZATION", aiOn: features.has("module.ai") && !!(ai?.isEnabled && ai.apiKeyEnc) };
+        });
+      }
+      async find(tx, id) {
+        const p = uuid.safeParse(id).success ? await tx.socialPost.findFirst({ where: { id, workspaceId: this.ws() }, include: withTargets }) : null;
+        if (!p)
+          throw new exceptions_12.NotFoundException({ code: "POST_NOT_FOUND", message: "Post not found" });
+        return p;
+      }
+      one(id) {
+        return this.db.tenant((tx) => this.find(tx, id));
+      }
+      /** Writes a post. A draft may be unfinished; what gets a time must fit every network it goes to. */
+      save(id, body) {
+        const input = (0, errors_12.parse)(Post, body), workspaceId = this.ws(), publishAt = input.now ? /* @__PURE__ */ new Date() : input.publishAt;
+        if (publishAt && !input.now && publishAt.getTime() < Date.now() - 6e4)
+          throw new exceptions_12.BadRequestException({ code: "PAST", message: "Choose a time that is still to come" });
+        if (publishAt && publishAt.getTime() > Date.now() + 366 * 864e5)
+          throw new exceptions_12.BadRequestException({ code: "TOO_FAR", message: "Choose a time within a year" });
+        return this.db.tenant(async (tx) => {
+          const photos = await tx.socialPhoto.findMany({ where: { id: { in: input.photoIds }, workspaceId } });
+          if (photos.length !== new Set(input.photoIds).size)
+            throw new exceptions_12.BadRequestException({ code: "PHOTO_NOT_FOUND", message: "A photo is missing. Add it again." });
+          const ids = input.targets.map((t) => t.accountId).filter((x) => !!x), accounts = await tx.socialAccount.findMany({ where: { id: { in: ids }, workspaceId, status: "active" } });
+          const targets = new Map(input.targets.map((t) => [`${t.network}:${t.accountId ?? ""}`, t]));
+          for (const t of targets.values())
+            if (t.accountId && accounts.find((a) => a.id === t.accountId)?.network !== t.network)
+              throw new exceptions_12.BadRequestException({ code: "ACCOUNT_NOT_FOUND", message: "An account is not connected any more. Choose again." });
+          if (publishAt)
+            for (const network of new Set(input.targets.map((t) => t.network))) {
+              const why = (0, shared_1.postProblem)(network, { text: input.text, link: input.link, photos: input.photoIds.map((p) => photos.find((x) => x.id === p)) });
+              if (why)
+                throw new exceptions_12.BadRequestException({ code: "DOES_NOT_FIT", message: `${shared_1.NETWORKS[network].label}: ${PROBLEM[why]}` });
+            }
+          const data = { text: input.text, link: input.link || null, photoIds: input.photoIds, publishAt, updatedById: (0, context_1.auth)().userId };
+          const create = [...targets.values()].map((t) => ({ tenantId: (0, context_1.tenantId)(), network: t.network, accountId: t.accountId }));
+          if (id) {
+            await this.lock(tx, id);
+            await tx.socialPostTarget.deleteMany({ where: { postId: id } });
+            await tx.socialPost.update({ where: { id }, data: { ...data, targets: { create } } });
+          } else
+            id = (await tx.socialPost.create({ data: { ...data, tenantId: (0, context_1.tenantId)(), workspaceId, createdById: (0, context_1.auth)().userId, targets: { create } } })).id;
+          await this.db.audit(tx, { workspaceId, entity: "social_post", entityId: id, action: publishAt ? "social_post.planned" : "social_post.draft_saved", newValue: { publishAt, targets: [...targets.values()].map((t) => t.network) } });
+          return this.find(tx, id);
+        });
+      }
+      /** Changing or deleting is over once a network has the post, or may have it. */
+      async lock(tx, id) {
+        await this.find(tx, id);
+        const rows = await tx.$queryRaw`SELECT state FROM "SocialPostTarget" WHERE "postId" = ${id} FOR UPDATE`;
+        if (rows.some((r) => ["sending", "posted", "unsure"].includes(r.state)))
+          throw new exceptions_12.ConflictException({ code: "ALREADY_OUT", message: "This post is already out on a network. Make a copy instead." });
+      }
+      remove(id) {
+        return this.db.tenant(async (tx) => {
+          await this.lock(tx, id);
+          await tx.socialPost.delete({ where: { id } });
+          await this.db.audit(tx, { workspaceId: this.ws(), entity: "social_post", entityId: id, action: "social_post.deleted" });
+          return { ok: true };
+        });
+      }
+      /** One network of a post: try again, or say what a person saw or did. */
+      target(id, body) {
+        const { act, url } = (0, errors_12.parse)(zod_1.z.object({ act: zod_1.z.enum(["again", "posted", "not_there"]), url: zod_1.z.union([zod_1.z.literal(""), zod_1.z.string().trim().url().max(500).regex(/^https:\/\//i)]).default("") }).strict(), body);
+        return this.db.tenant(async (tx) => {
+          const t = uuid.safeParse(id).success ? await tx.socialPostTarget.findFirst({ where: { id, post: { workspaceId: this.ws() } } }) : null;
+          if (!t)
+            throw new exceptions_12.NotFoundException({ code: "POST_NOT_FOUND", message: "Post not found" });
+          const from = act === "again" ? ["failed"] : act === "posted" ? ["todo", "unsure", "failed"] : ["unsure"];
+          const data = act === "posted" ? { state: "posted", postedAt: /* @__PURE__ */ new Date(), postedById: (0, context_1.auth)().userId, url: url || null, error: null } : act === "again" ? { state: "waiting", error: null } : { state: "failed", error: "It was not on the network" };
+          if (!(await tx.socialPostTarget.updateMany({ where: { id, state: { in: from } }, data })).count)
+            throw new exceptions_12.ConflictException({ code: "CHANGED", message: "This has changed in the meantime. Look again." });
+          if (act === "again")
+            await tx.socialPost.update({ where: { id: t.postId }, data: { publishAt: /* @__PURE__ */ new Date(), updatedById: (0, context_1.auth)().userId } });
+          await this.db.audit(tx, { workspaceId: this.ws(), entity: "social_post", entityId: t.postId, action: `social_post.${act === "posted" ? "marked_posted" : act}`, newValue: { network: t.network } });
+          return { ok: true };
+        });
+      }
+      /** JPEG only, because Instagram takes nothing else; the browser turns other pictures into one. */
+      async photo(req) {
+        (0, rate_limit_1.rateLimit)(`social-photo:${(0, context_1.tenantId)()}`, 60);
+        const workspaceId = this.ws(), data = await (0, read_body_1.readBody)(req, shared_1.SOCIAL.photoBytes), size = (0, shared_1.jpegSize)(data);
+        if (!size)
+          throw new exceptions_12.BadRequestException({ code: "NOT_A_PICTURE", message: "Choose a picture" });
+        await this.sweep();
+        const key = `${(0, context_1.tenantId)()}/social/${(0, crypto_12.randomToken)(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+        await storage_1.storage.put(key, data);
+        try {
+          const p = await this.db.tenant((tx) => tx.socialPhoto.create({ data: { tenantId: (0, context_1.tenantId)(), workspaceId, key, ...size, bytes: data.length } }));
+          return { id: p.id, ...size };
+        } catch (e) {
+          await storage_1.storage.remove(key);
+          throw e;
+        }
+      }
+      /** Frees pictures that no post uses, two days after they were added. */
+      async sweep() {
+        const gone = await this.db.tenant(async (tx) => {
+          const rows = await tx.$queryRaw`SELECT p.id, p.key FROM "SocialPhoto" p WHERE p."createdAt" < now() - interval '2 days' AND NOT EXISTS (SELECT 1 FROM "SocialPost" s WHERE p.id = ANY(s."photoIds")) LIMIT 20`;
+          if (rows.length)
+            await tx.socialPhoto.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+          return rows;
+        });
+        for (const g of gone)
+          await storage_1.storage.remove(g.key);
+      }
+      photos(q) {
+        const { ids } = (0, errors_12.parse)(zod_1.z.object({ ids: zod_1.z.string().max(400) }), q);
+        return this.db.tenant((tx) => tx.socialPhoto.findMany({ where: { id: { in: ids.split(",").slice(0, shared_1.SOCIAL.photos) }, workspaceId: this.ws() }, select: { id: true, width: true, height: true } }));
+      }
+      async ideas(body) {
+        (0, rate_limit_1.rateLimit)(`social-ai:${(0, context_1.tenantId)()}`, 10);
+        const input = (0, errors_12.parse)(Idea, body);
+        const kit = await this.db.tenant((tx) => tx.brandKit.findUnique({ where: { tenantId: (0, context_1.tenantId)() }, select: { name: true, about: true } }));
+        const r = await this.ai.json("social_posts", shared_1.POST_IDEAS_SCHEMA, `You write social media posts for a small Indian business. Write 3 different posts in ${LANGUAGE[input.language]}, each at most 80 words, friendly and concrete, ending with 3 to 6 fitting hashtags. Use only facts that are given: never invent prices, offers, results, reviews or numbers. In "photo" say in one short sentence which photo would fit.`, `Business: ${kit?.name ?? (0, context_1.ctx)().tenant.name}${kit?.about ? `
+What it does: ${kit.about}` : ""}
+The post is about: ${input.about}`);
+        return { ideas: (0, shared_1.readPostIdeas)(r) };
+      }
+      // ── Accounts ──
+      async connect(network, res) {
+        const workspaceId = this.ws(), linkedin = network === "linkedin";
+        if (!linkedin && network !== "meta")
+          throw new exceptions_12.NotFoundException({ code: "UNKNOWN_PROVIDER", message: "Unknown provider" });
+        if (!(linkedin ? networks_1.LINKEDIN : providers_1.META).configured())
+          throw new exceptions_12.BadRequestException({ code: "PROVIDER_NOT_CONFIGURED", message: "This connection has not been set up on the server yet" });
+        const provider = linkedin ? "linkedin" : "facebook", state = await (0, connected_controller_1.startState)(this.jwt, res, provider, null, { posting: workspaceId });
+        const url = new URL(linkedin ? `${networks_1.LINKEDIN.auth()}/authorization` : providers_1.META.dialog());
+        url.search = new URLSearchParams({ client_id: linkedin ? process.env.LINKEDIN_CLIENT_ID : process.env.META_APP_ID, redirect_uri: (0, providers_1.connectCallback)(provider), response_type: "code", scope: linkedin ? networks_1.LINKEDIN.scope() : networks_1.META_POSTING, state }).toString();
+        return { url: url.toString() };
+      }
+      disconnect(id) {
+        return this.db.tenant(async (tx) => {
+          const a = uuid.safeParse(id).success ? await tx.socialAccount.findFirst({ where: { id, workspaceId: this.ws() } }) : null;
+          if (!a)
+            throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Account not found" });
+          await tx.socialAccount.update({ where: { id }, data: { status: "disconnected", tokenEncrypted: null } });
+          await this.db.audit(tx, { workspaceId: a.workspaceId, entity: "social_account", entityId: id, action: "social_account.disconnected", newValue: { network: a.network, name: a.name } });
+          return { ok: true };
+        });
+      }
+    };
+    exports2.SocialController = SocialController;
+    async function connectSocial(db, provider, code, workspaceId) {
+      if (!(0, context_1.auth)().accessibleWorkspaceIds.includes(workspaceId) || (0, context_1.auth)().permissions[CONNECT.perm] !== "ORGANIZATION")
+        return "FAILED";
+      const found = await (provider === "linkedin" ? (0, networks_1.linkedInAccounts)(code) : (0, networks_1.metaAccounts)(code));
+      if (!found.length)
+        return "NO_PAGES";
+      await db.tenant(async (tx) => {
+        for (const f of found) {
+          const key = { tenantId_network_externalId: { tenantId: (0, context_1.tenantId)(), network: f.network, externalId: f.externalId } }, before = await tx.socialAccount.findUnique({ where: key });
+          const data = { name: f.name, tokenEncrypted: (0, crypto_12.encrypt)(f.token), expiresAt: f.expiresAt, warnedAt: null, status: "active", lastError: null, connectedById: (0, context_1.auth)().userId };
+          await tx.socialAccount.upsert({ where: key, create: { tenantId: (0, context_1.tenantId)(), workspaceId, network: f.network, externalId: f.externalId, ...data }, update: { ...data, ...before?.status === "disconnected" ? { workspaceId } : {} } });
+        }
+        await db.audit(tx, { workspaceId, entity: "social_account", entityId: provider, action: "social_account.connected", newValue: { accounts: found.map((f) => `${f.network}: ${f.name}`) } });
+      });
+      return "SOCIAL_OK";
+    }
+    var SocialPhotoController = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      /** Instagram and Facebook fetch pictures from here. The id cannot be guessed, and only JPEG pictures are kept here. */
+      async photo(file, res) {
+        const id = file.replace(/\.jpg$/, ""), p = uuid.safeParse(id).success ? await this.db.platform.socialPhoto.findUnique({ where: { id } }) : null;
+        if (!p)
+          throw new exceptions_12.NotFoundException({ code: "NOT_FOUND", message: "Not found" });
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "public, max-age=86400, immutable");
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+        return new streamable_1.StreamableFile(await storage_1.storage.get(p.key), { type: "image/jpeg" });
+      }
+    };
+    exports2.SocialPhotoController = SocialPhotoController;
+    exports2.SocialPhotoRoutes = (0, router_12.controller)({ prefix: "public", create: (get) => new SocialPhotoController(get(db_service_12.DbService)) }, (r, c) => {
+      r.get("social-photo/:file", {}, (req, res) => c.photo((0, router_12.param)(req, "file"), res));
+    });
+    exports2.SocialRoutes = (0, router_12.controller)({ prefix: "api/v1/social", feature: "svc.social", create: (get) => new SocialController(get(db_service_12.DbService), get(ai_service_1.AiService), get(jwt_1.JwtService)) }, (r, c) => {
+      r.get("", WORK, (req) => c.list((0, router_12.query)(req)));
+      r.get("photos", WORK, (req) => c.photos((0, router_12.query)(req)));
+      r.post("photos", WORK, (req) => c.photo(req));
+      r.post("ideas", WORK, (req) => c.ideas(req.body));
+      r.post("posts", WORK, (req) => c.save(null, req.body));
+      r.get("posts/:id", WORK, (req) => c.one((0, router_12.param)(req, "id")));
+      r.put("posts/:id", WORK, (req) => c.save((0, router_12.param)(req, "id"), req.body));
+      r.delete("posts/:id", WORK, (req) => c.remove((0, router_12.param)(req, "id")));
+      r.post("targets/:id", WORK, (req) => c.target((0, router_12.param)(req, "id"), req.body));
+      r.post("connect/:network", CONNECT, (req, res) => c.connect((0, router_12.param)(req, "network"), res));
+      r.post("accounts/:id/disconnect", CONNECT, (req) => c.disconnect((0, router_12.param)(req, "id")));
+    });
+  }
+});
+
 // apps/api/dist/modules/connected/connected.controller.js
 var require_connected_controller = __commonJS({
   "apps/api/dist/modules/connected/connected.controller.js"(exports2) {
@@ -171042,6 +171560,7 @@ var require_connected_controller = __commonJS({
     var shared_1 = require_dist();
     var accounting_service_1 = require_accounting_service();
     var calendar_service_1 = require_calendar_service();
+    var social_controller_1 = require_social_controller();
     var calendar_controller_1 = require_calendar_controller();
     var router_12 = require_router2();
     var COOKIE = "ubos_connect";
@@ -171076,9 +171595,9 @@ var require_connected_controller = __commonJS({
       const rest = Object.entries(a).filter(([k, v]) => !used.has(k) && v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`);
       return { name, mobile, email, city, customFields, remark: rest.join("\n") || null };
     }
-    async function startState(jwt, res, provider, verifier) {
+    async function startState(jwt, res, provider, verifier, more = {}) {
       const nonce = (0, crypto_2.randomToken)(16);
-      const state = await jwt.signAsync({ nonce, tenant: (0, context_1.ctx)().tenant.slug, userId: (0, context_1.auth)().userId, provider, verifier, typ: "connect" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
+      const state = await jwt.signAsync({ nonce, tenant: (0, context_1.ctx)().tenant.slug, userId: (0, context_1.auth)().userId, provider, verifier, ...more, typ: "connect" }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 600 });
       res.cookie(COOKIE, nonce, { httpOnly: true, sameSite: "lax", secure: process.env.COOKIE_SECURE === "true", path: "/connect", maxAge: 6e5 });
       return state;
     }
@@ -171278,13 +171797,15 @@ var require_connected_controller = __commonJS({
         this.cal = cal;
       }
       async callback(provider, q, req, res) {
-        const done = (outcome) => res.redirect(`${(0, providers_1.webBase)()}/app/${provider === "zoho" ? "accounting" : (0, providers_1.isCalProvider)(provider) ? "calendar" : "connected"}?result=${encodeURIComponent(outcome)}`);
+        let social = provider === "linkedin";
+        const done = (outcome) => res.redirect(`${(0, providers_1.webBase)()}/app/${social ? "social" : provider === "zoho" ? "accounting" : (0, providers_1.isCalProvider)(provider) ? "calendar" : "connected"}?result=${encodeURIComponent(outcome)}`);
         try {
           const cookie = req.cookies?.[COOKIE];
           res.clearCookie(COOKIE, { path: "/connect" });
           const st = q.state ? await this.jwt.verifyAsync(q.state, { secret: process.env.JWT_ACCESS_SECRET }).catch(() => null) : null;
           if (!st || st.typ !== "connect" || st.provider !== provider || !cookie || !safeEq(String(st.nonce), cookie))
             return done("STATE_INVALID");
+          social = social || !!st.posting;
           if (q.error || !q.code)
             return done("CANCELLED");
           const t = await this.db.app.tenant.findUnique({ where: { slug: st.tenant } });
@@ -171293,6 +171814,8 @@ var require_connected_controller = __commonJS({
           const info = { id: t.id, slug: t.slug, name: t.name, status: t.status };
           (0, context_1.ctx)().tenant = info;
           (0, context_1.ctx)().auth = await (0, auth_for_1.authFor)(this.db, info, st.userId, "connect");
+          if (st.posting)
+            return done(await (0, social_controller_1.connectSocial)(this.db, provider, q.code, String(st.posting)));
           if (provider === "facebook")
             return done(await this.connectFacebook(q.code));
           if ((0, providers_1.isMailProvider)(provider))
@@ -182454,31 +182977,6 @@ var require_gst_returns_controller = __commonJS({
   }
 });
 
-// apps/api/dist/common/read-body.js
-var require_read_body = __commonJS({
-  "apps/api/dist/common/read-body.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.readBody = readBody;
-    var exceptions_12 = require_exceptions();
-    function readBody(req, max) {
-      return new Promise((resolve, reject) => {
-        const parts = [];
-        let size = 0;
-        req.on("data", (c) => {
-          size += c.length;
-          if (size <= max)
-            parts.push(c);
-          else
-            parts.length = 0;
-        });
-        req.on("end", () => size > max ? reject(new exceptions_12.BadRequestException({ code: "FILE_TOO_LARGE", message: `Choose a file under ${Math.round(max / 1024 / 1024)} MB` })) : resolve(Buffer.concat(parts)));
-        req.on("error", reject);
-      });
-    }
-  }
-});
-
 // apps/api/dist/modules/business/papers.js
 var require_papers = __commonJS({
   "apps/api/dist/modules/business/papers.js"(exports2) {
@@ -189904,11 +190402,12 @@ var require_scheduler_service = __commonJS({
       lots;
       shipments;
       waShop;
+      socialPosts;
       log = new logger_12.Logger("Scheduler");
       timer = null;
       running = false;
       lastPurge = 0;
-      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop) {
+      constructor(db, mailer, intake, calling, mail, chatbot, collections, access, events, hr, billing, reports, accounting, calendar, business, domains, courses, batches, memberships, purchases, taxDocs, lots, shipments, waShop, socialPosts) {
         this.db = db;
         this.mailer = mailer;
         this.intake = intake;
@@ -189933,6 +190432,7 @@ var require_scheduler_service = __commonJS({
         this.lots = lots;
         this.shipments = shipments;
         this.waShop = waShop;
+        this.socialPosts = socialPosts;
       }
       onModuleInit() {
         if (process.env.SCHEDULER_DISABLED === "true")
@@ -189979,6 +190479,7 @@ var require_scheduler_service = __commonJS({
               await this.lots.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.shipments.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.waShop.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
+              await this.socialPosts.run().catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.business.run(!!onlyTenantId).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await (0, service_core_1.tellSetupPartners)(this.db, this.mailer, info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
               await this.reports.run(info).catch((e) => this.log.error(e instanceof Error ? e.message : e));
@@ -197778,10 +198279,11 @@ var require_usage_controller = __commonJS({
           p.stockLot.groupBy(by),
           p.shipment.groupBy({ ...by, where: { awb: { not: null } } }),
           p.whatsAppOrder.groupBy(by),
+          p.socialPostTarget.groupBy({ ...by, where: { state: "posted" } }),
           p.classRecording.groupBy({ ...by, where: { status: "failed" } })
         ]);
         const map = (rows) => new Map(rows.map((r) => [r.tenantId, r._count._all]));
-        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, failed] = counts.map(map);
+        const [course, test, batch, certificate, membership, checkout, survey, loyalty, affiliate, website, directBill, purchase, gstReturn, einvoice, eway, lot, parcel, waOrder, social, failed] = counts.map(map);
         const size = new Map(videos.map((v) => [v.tenantId, v])), old = new Map(archived.map((v) => [v.tenantId, Number(v._sum.fileBytes ?? 0)])), active = new Map(students.map((s) => [s.tenantId, s.n]));
         const standard = setting?.videoLimitGb ?? null;
         return {
@@ -197800,7 +198302,7 @@ var require_usage_controller = __commonJS({
               limitGb: gb,
               usedPct: (0, shared_1.usedPct)(bytes, gb),
               failedRecordings: of(failed),
-              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
+              uses: { students: active.get(t.id) ?? 0, course: of(course), video: v?._count._all ?? 0, test: of(test), batch: of(batch), certificate: of(certificate), membership: of(membership), checkout: of(checkout), directBill: of(directBill), purchase: of(purchase), gstReturn: of(gstReturn), einvoice: of(einvoice), eway: of(eway), lot: of(lot), parcel: of(parcel), waOrder: of(waOrder), social: of(social), loyalty: of(loyalty), survey: of(survey), affiliate: of(affiliate), website: of(website) }
             };
           })
         };
@@ -203235,6 +203737,7 @@ var require_routes = __commonJS({
     var notifications_settings_controller_1 = require_notifications_settings_controller();
     var shipments_controller_1 = require_shipments_controller();
     var catalogue_feed_1 = require_catalogue_feed();
+    var social_controller_1 = require_social_controller();
     var shop_controller_1 = require_shop_controller();
     var lots_controller_1 = require_lots_controller();
     var inventory_controller_1 = require_inventory_controller();
@@ -203425,6 +203928,8 @@ var require_routes = __commonJS({
       lots_controller_1.LotsRoutes,
       shipments_controller_1.ShipmentsRoutes,
       shop_controller_1.WhatsAppShopRoutes,
+      social_controller_1.SocialRoutes,
+      social_controller_1.SocialPhotoRoutes,
       catalogue_feed_1.CatalogueFeedRoutes,
       projects_controller_1.ProjectsRoutes,
       payroll_controller_1.PayrollRoutes,
@@ -203568,6 +204073,101 @@ var require_shipment_tracker = __commonJS({
       }
     };
     exports2.ShipmentTracker = ShipmentTracker;
+  }
+});
+
+// apps/api/dist/modules/social/social-runner.js
+var require_social_runner = __commonJS({
+  "apps/api/dist/modules/social/social-runner.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.SocialRunner = void 0;
+    var shared_1 = require_dist();
+    var crypto_12 = require_crypto();
+    var auth_for_1 = require_auth_for();
+    var notify_1 = require_notify();
+    var networks_1 = require_networks();
+    var MINUTE = 6e4;
+    var DAY = 864e5;
+    var AT_ONCE = 5;
+    var ended = (state, set = {}) => ({ state, startedAt: null, ...set });
+    var SocialRunner = class {
+      db;
+      constructor(db) {
+        this.db = db;
+      }
+      async run() {
+        const now = /* @__PURE__ */ new Date();
+        const ids = await this.db.tenant(async (tx) => {
+          const stuck = await tx.socialPostTarget.findMany({ where: { state: "sending", startedAt: { lt: new Date(now.getTime() - 10 * MINUTE) } }, include: { post: true }, take: 50 });
+          for (const s of stuck) {
+            await tx.socialPostTarget.update({ where: { id: s.id }, data: ended("unsure", { error: "UBOS stopped while posting" }) });
+            await this.tell(tx, s, `Look if your post is on ${shared_1.NETWORKS[s.network].label}`, "UBOS could not see whether it was posted.");
+          }
+          await this.warn(tx, now);
+          const due = await tx.socialPostTarget.findMany({ where: { state: "waiting", post: { publishAt: { lte: now } } }, orderBy: { post: { publishAt: "asc" } }, take: AT_ONCE, select: { id: true } });
+          return due.length && (await (0, auth_for_1.tenantFeatures)(tx)).features.has("svc.social") ? due.map((d) => d.id) : [];
+        });
+        for (const id of ids)
+          if (Date.now() - now.getTime() < 45e3)
+            await this.one(id, now);
+        return ids.length;
+      }
+      async one(id, now) {
+        const job = await this.db.tenant(async (tx) => {
+          if (!(await tx.socialPostTarget.updateMany({ where: { id, state: "waiting" }, data: { state: "sending", startedAt: now } })).count)
+            return null;
+          const t2 = await tx.socialPostTarget.findUniqueOrThrow({ where: { id }, include: { post: true, account: true } }), label2 = shared_1.NETWORKS[t2.network].label;
+          const stop = async (state, title, body) => {
+            await tx.socialPostTarget.update({ where: { id }, data: ended(state, state === "failed" ? { error: body } : {}) });
+            await this.tell(tx, t2, title, body);
+            return null;
+          };
+          if (now.getTime() - t2.post.publishAt.getTime() > shared_1.SOCIAL.lateHours * 60 * MINUTE)
+            return stop("failed", `Not posted on ${label2}`, "Its time had passed long ago. Choose a new time.");
+          if (!t2.accountId)
+            return stop("todo", `Time to post on ${label2}`, t2.post.text.slice(0, 140));
+          if (!t2.account?.tokenEncrypted || t2.account.status !== "active")
+            return stop("failed", `Not posted on ${label2}`, "The account is not connected any more. Connect it again.");
+          const found = await tx.socialPhoto.findMany({ where: { id: { in: t2.post.photoIds } } }), photos2 = t2.post.photoIds.map((p) => found.find((f) => f.id === p)).filter((p) => !!p);
+          if (photos2.length !== t2.post.photoIds.length || (0, shared_1.postProblem)(t2.network, { text: t2.post.text, link: t2.post.link, photos: photos2 }))
+            return stop("failed", `Not posted on ${label2}`, `The post does not fit ${label2}. Open it and correct it.`);
+          return { t: t2, label: label2, photos: photos2, token: (0, crypto_12.decrypt)(t2.account.tokenEncrypted) };
+        });
+        if (!job)
+          return;
+        const { t, label, photos, token } = job, network = t.network;
+        let done = null, error = null;
+        try {
+          done = await networks_1.publish[network]({ account: { externalId: t.account.externalId, token }, text: (0, shared_1.postText)(network, { text: t.post.text, link: t.post.link, photos }), link: t.post.link, photos });
+        } catch (e) {
+          error = e instanceof networks_1.PostError ? e : new networks_1.PostError("silent", e instanceof Error ? e.message : String(e));
+        }
+        await this.db.tenant(async (tx) => {
+          if (done) {
+            await tx.socialPostTarget.update({ where: { id }, data: ended("posted", { externalId: done.externalId, url: done.url, postedAt: /* @__PURE__ */ new Date(), error: null }) });
+            await this.db.audit(tx, { workspaceId: t.post.workspaceId, entity: "social_post", entityId: t.postId, action: "social_post.posted", newValue: { network, account: t.account.name, url: done.url } });
+            return;
+          }
+          const unsure = error.kind === "silent";
+          await tx.socialPostTarget.update({ where: { id }, data: ended(unsure ? "unsure" : "failed", { error: error.message }) });
+          if (error.kind === "signin")
+            await tx.socialAccount.update({ where: { id: t.accountId }, data: { status: "expired", lastError: error.message } });
+          await this.tell(tx, t, unsure ? `Look if your post is on ${label}` : `Not posted on ${label}`, error.message);
+        });
+      }
+      /** LinkedIn ends a sign-in after about 60 days; whoever connected it hears about it five days before. */
+      async warn(tx, now) {
+        for (const a of await tx.socialAccount.findMany({ where: { status: "active", warnedAt: null, expiresAt: { lt: new Date(now.getTime() + 5 * DAY) } }, take: 20 })) {
+          await tx.socialAccount.update({ where: { id: a.id }, data: { warnedAt: now } });
+          await (0, notify_1.notify)(tx, [a.connectedById], { type: "reminder", title: `Connect ${shared_1.NETWORKS[a.network].label} again soon`, body: `The sign-in of ${a.name} ends in a few days. Posts planned after that would not go out.`, link: "/app/social" });
+        }
+      }
+      tell(tx, t, title, body) {
+        return (0, notify_1.notify)(tx, [.../* @__PURE__ */ new Set([t.post.createdById, t.post.updatedById])], { type: "reminder", title, body, link: `/app/social?post=${t.post.id}` });
+      }
+    };
+    exports2.SocialRunner = SocialRunner;
   }
 });
 
@@ -204443,6 +205043,7 @@ var require_services2 = __commonJS({
     exports2.registerServices = registerServices;
     var lot_reminders_1 = require_lot_reminders();
     var shipment_tracker_1 = require_shipment_tracker();
+    var social_runner_1 = require_social_runner();
     var shop_service_1 = require_shop_service();
     var tax_doc_reminders_1 = require_tax_doc_reminders();
     var purchase_reminders_1 = require_purchase_reminders();
@@ -204497,7 +205098,7 @@ var require_services2 = __commonJS({
       c.provide(integration_runtime_1.WebhookDispatcher, (get) => new integration_runtime_1.WebhookDispatcher(get(db_service_12.DbService)));
       c.provide(recording_copier_1.RecordingCopier, (get) => new recording_copier_1.RecordingCopier(get(db_service_12.DbService)));
       c.provide(sandbox_controller_1.SandboxSweeper, (get) => new sandbox_controller_1.SandboxSweeper(get(db_service_12.DbService)));
-      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService)));
+      c.provide(scheduler_service_1.SchedulerService, (get) => new scheduler_service_1.SchedulerService(get(db_service_12.DbService), get(mailer_1.Mailer), get(integration_runtime_1.IntakeService), get(calling_service_1.CallingService), get(mail_service_1.MailService), get(chatbot_service_1.ChatbotService), get(collections_1.CollectionsReminders), get(access_1.AccessReminders), get(events_controller_1.EventReminders), get(hr_controller_1.HrReminders), get(billing_lifecycle_1.BillingLifecycle), get(automations_controller_1.ReportScheduleRunner), get(accounting_service_1.AccountingService), get(calendar_service_1.CalendarService), get(business_controller_1.BusinessReminders), get(site_domains_1.SiteDomains), get(course_reminders_1.CourseReminders), get(batch_core_1.BatchRunner), get(membership_core_1.MembershipRunner), get(purchase_reminders_1.PurchaseReminders), get(tax_doc_reminders_1.TaxDocReminders), get(lot_reminders_1.LotReminders), get(shipment_tracker_1.ShipmentTracker), get(shop_service_1.WhatsAppShopService), get(social_runner_1.SocialRunner)));
       c.provide(billing_lifecycle_1.BillingLifecycle, (get) => new billing_lifecycle_1.BillingLifecycle(get(db_service_12.DbService), get(mailer_1.Mailer)));
       c.provide(platform_controller_1.PlatformGuard, (get) => new platform_controller_1.PlatformGuard(get(sessions_12.SessionService), get(db_service_12.DbService)));
       c.provide(selfhost_controller_1.UpdateChecker, () => new selfhost_controller_1.UpdateChecker());
@@ -204516,6 +205117,7 @@ var require_services2 = __commonJS({
       c.provide(mail_service_1.MailService, (get) => new mail_service_1.MailService(get(db_service_12.DbService)));
       c.provide(custom_service_1.CustomService, (get) => new custom_service_1.CustomService(get(db_service_12.DbService)));
       c.provide(events_controller_1.EventReminders, (get) => new events_controller_1.EventReminders(get(db_service_12.DbService), get(mailer_1.Mailer)));
+      c.provide(social_runner_1.SocialRunner, (get) => new social_runner_1.SocialRunner(get(db_service_12.DbService)));
       c.provide(shop_service_1.WhatsAppShopService, (get) => new shop_service_1.WhatsAppShopService(get(db_service_12.DbService), get(whatsapp_service_1.WhatsAppService)));
       c.provide(shipment_tracker_1.ShipmentTracker, (get) => new shipment_tracker_1.ShipmentTracker(get(db_service_12.DbService)));
       c.provide(lot_reminders_1.LotReminders, (get) => new lot_reminders_1.LotReminders(get(db_service_12.DbService)));
