@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'async_hooks';
-import type { DataScope, EffectivePermissions, FeatureKey, RoleAssignment } from '@ubos/shared';
+import type { ConsolePermission, DataScope, EffectivePermissions, FeatureKey, RoleAssignment } from '@ubos/shared';
 
 export interface TenantInfo {
   id: string;
@@ -32,6 +32,8 @@ export interface RequestContext {
   tenant?: TenantInfo;
   auth?: AuthInfo;
   platformUserId?: string;
+  /** What this person may do in the Platform Console. */
+  consoleAccess?: ConsolePermission[];
   /** Set while automation runs: how many rules led here (stops endless chains). */
   automationDepth?: number;
   /** Public forms: the affiliate link this visitor came through (8.5). */

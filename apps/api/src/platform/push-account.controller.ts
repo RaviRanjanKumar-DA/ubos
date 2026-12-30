@@ -8,7 +8,7 @@ import { parse } from '../common/errors';
 import { isDevMode } from '../common/env';
 import { decrypt, encrypt } from '../auth/crypto';
 import { googleToken, type ServiceAccount } from '../modules/calling/push';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 
 /** The phone app's package name (apps/android), as it must be registered in Firebase. */
 const APP_PACKAGE = 'app.ubos.mobile';
@@ -89,6 +89,6 @@ export class PushAccountController {
 
 /** Routes of PushAccountController (Express). */
 export const PushAccountRoutes = controller({ prefix: 'platform/v1', guards: [PlatformGuard], create: (get) => new PushAccountController(get(DbService)) }, (r, c) => {
-  r.get('push', {}, () => c.account());
-  r.put('push', {}, (req) => c.save(req.body));
+  r.get('push', { console: 'settings.view' }, () => c.account());
+  r.put('push', { console: 'settings.manage' }, (req) => c.save(req.body));
 });

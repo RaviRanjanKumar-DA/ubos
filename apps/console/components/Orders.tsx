@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
+import { useCan } from './Access';
 import { invoiceUrl } from '../lib/paths';
 import { customerHref } from '../lib/nav';
 
@@ -12,6 +13,7 @@ interface PlatformOrder {
 
 /** Orders placed by organizations; the Platform Owner confirms the payment, which applies the licences. */
 export function Orders({ onChanged }: { onChanged: () => void }) {
+  const canPay = useCan('billing.manage');
   const [orders, setOrders] = useState<PlatformOrder[] | null>(null);
   const [status, setStatus] = useState<'' | 'pending' | 'paid' | 'cancelled'>('pending');
   const [paying, setPaying] = useState<PlatformOrder | null>(null);
@@ -59,7 +61,7 @@ export function Orders({ onChanged }: { onChanged: () => void }) {
                     {o.paymentRef && <div className="small muted">ref {o.paymentRef}{o.paidVia === 'online' ? ' · paid online' : ''}</div>}
                     {o.invoiceId && <a className="small" href={invoiceUrl(o.invoiceId)} target="_blank" rel="noreferrer">Invoice</a>}
                   </td>
-                  <td style={{ textAlign: 'right' }}>{o.status === 'pending' && <button className="btn sm" onClick={() => setPaying(o)}>Mark paid</button>}</td>
+                  <td style={{ textAlign: 'right' }}>{o.status === 'pending' && canPay && <button className="btn sm" onClick={() => setPaying(o)}>Mark paid</button>}</td>
                 </tr>
               ))}
             </tbody>

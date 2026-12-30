@@ -8,7 +8,7 @@ import { parse } from '../common/errors';
 import { keyRing } from '../auth/crypto';
 import { endDevices } from '../auth/sessions';
 import { controller, param, query } from '../http/router';
-import { PlatformGuard } from './platform.controller';
+import { PlatformGuard } from './console-guard';
 import { ownSites } from './quantum-check';
 import { securityChecks } from './security-checks';
 
@@ -19,6 +19,7 @@ const EVENTS: Record<string, string> = {
   'session.revoked_token_reuse': 'Copied sign-in blocked', 'auth.new_device': 'Sign-in from a new device', 'auth.2fa_disabled': 'Two-factor turned off',
   'auth.password_reset_by_admin': 'Password reset by an admin', 'platform.login_failed': 'Wrong sign-in to this console', 'platform.new_device': 'Console sign-in from a new device',
   'platform.2fa_disabled': 'Console two-factor turned off', 'platform.password_check_failed': 'Wrong password inside this console', 'platform.org_signed_out': 'Everyone signed out by the owner',
+  'platform.staff_added': 'Person added to this console', 'platform.staff_reset': 'New first password given in this console',
 };
 const SignOut = z.object({ reason: z.string().trim().min(3, 'Write a short reason').max(300) });
 
@@ -87,6 +88,6 @@ export class PlatformSecurityController {
 
 /** Routes of PlatformSecurityController (Express). */
 export const PlatformSecurityRoutes = controller({ prefix: 'platform/v1/security', guards: [PlatformGuard], create: (get) => new PlatformSecurityController(get(DbService)) }, (r, c) => {
-  r.get('', {}, (req) => c.overview(query(req, 'fresh') === '1'));
-  r.post('organizations/:id/sign-out', { status: 200 }, (req) => c.signOutAll(param(req, 'id'), req.body));
+  r.get('', { console: 'security.view' }, (req) => c.overview(query(req, 'fresh') === '1'));
+  r.post('organizations/:id/sign-out', { console: 'security.manage', status: 200 }, (req) => c.signOutAll(param(req, 'id'), req.body));
 });

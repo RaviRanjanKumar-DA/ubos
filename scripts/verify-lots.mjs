@@ -121,7 +121,8 @@ check('numbers and stock agree in every place', known.every((k) => (levels.find(
 await call('/api/v1/automation/run-now', { token: admin, method: 'POST', body: {} });
 const told = async () => db.notification.findMany({ where: { link: { startsWith: '/app/inventory?tab=lots' } } });
 const first = await told();
-check('a reminder names what has ended', first.length > 0 && first.every((n) => n.body.includes('OLD-2')), first);
+// The server's own hourly round may have come first, when the batch was still called OLD (renamed to OLD-2 above).
+check('a reminder names what has ended', first.length > 0 && first.every((n) => /\bOLD\b/.test(n.body)), first);
 await call('/api/v1/automation/run-now', { token: admin, method: 'POST', body: {} });
 check('only once', (await told()).length === first.length);
 

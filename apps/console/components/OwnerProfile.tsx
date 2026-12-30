@@ -5,7 +5,7 @@ import { ApiError, platformApi } from '@ubos/ui/api';
 import { Badge, Message } from '@ubos/ui/kit';
 import { deviceName, istDateTime } from '../lib/owner';
 
-interface Me { id: string; name: string; email: string; role: string; totpEnabled: boolean }
+interface Me { id: string; name: string; email: string; role: string; roleName: string; totpEnabled: boolean; twoFactorRequired: boolean }
 interface Device { id: string; userAgent: string | null; ip: string | null; createdAt: string; lastUsedAt: string; current: boolean }
 type Msg = { kind: 'error' | 'notice'; text: string } | null;
 const errText = (x: unknown) => {
@@ -42,7 +42,7 @@ function ProfileForm({ me, onSaved }: { me: Me; onSaved: () => void }) {
   return (
     <form className="card m-0" onSubmit={save}>
       <h2>Name and sign-in email</h2>
-      <p className="small muted" style={{ marginTop: -6 }}>Role: {me.role}. This is how you sign in to the Platform Console.</p>
+      <p className="small muted" style={{ marginTop: -6 }}>Role: {me.roleName}. This is how you sign in to the Platform Console.</p>
       <div className="grid gap-x-3 md:grid-cols-2">
         <div className="field"><label htmlFor="op-n">Name</label><input id="op-n" className="input" required minLength={2} maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
         <div className="field"><label htmlFor="op-e">Sign-in email</label><input id="op-e" className="input" type="email" required maxLength={160} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
@@ -54,7 +54,7 @@ function ProfileForm({ me, onSaved }: { me: Me; onSaved: () => void }) {
   );
 }
 
-function TwoFactor({ me, onChanged }: { me: Me; onChanged: () => void }) {
+export function TwoFactor({ me, onChanged }: { me: Pick<Me, 'totpEnabled' | 'twoFactorRequired'>; onChanged: () => void }) {
   const [step, setStep] = useState<'idle' | 'password' | 'scan' | 'disable'>('idle');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -85,7 +85,7 @@ function TwoFactor({ me, onChanged }: { me: Me; onChanged: () => void }) {
       <p className="small muted">With 2FA, signing in needs your password and a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar). Strongly recommended for the owner account.</p>
       <Message kind={msg?.kind}>{msg?.text}</Message>
       {step === 'idle' && (me.totpEnabled
-        ? <button className="btn outline" onClick={() => setStep('disable')}>Turn off 2FA</button>
+        ? me.twoFactorRequired ? <p className="small muted m-0">The owner of this console requires two-factor sign-in for you, so it stays on.</p> : <button className="btn outline" onClick={() => setStep('disable')}>Turn off 2FA</button>
         : <button className="btn" onClick={() => setStep('password')}>Turn on 2FA</button>)}
       {step === 'password' && (
         <form onSubmit={start} className="flex flex-wrap items-end gap-2">
@@ -121,20 +121,20 @@ function TwoFactor({ me, onChanged }: { me: Me; onChanged: () => void }) {
   );
 }
 
-function PasswordForm() {
+export function PasswordForm({ first = false, onChanged }: { first?: boolean; onChanged?: () => void }) {
   const [f, setF] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [msg, setMsg] = useState<Msg>(null);
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setMsg(null);
     if (f.newPassword !== f.confirm) return setMsg({ kind: 'error', text: 'The two new passwords do not match' });
-    try { await platformApi('/platform/v1/me/password', { method: 'POST', body: { currentPassword: f.currentPassword, newPassword: f.newPassword } }); setF({ currentPassword: '', newPassword: '', confirm: '' }); setMsg({ kind: 'notice', text: 'Password changed. Other devices were signed out.' }); }
+    try { await platformApi('/platform/v1/me/password', { method: 'POST', body: { currentPassword: f.currentPassword, newPassword: f.newPassword } }); setF({ currentPassword: '', newPassword: '', confirm: '' }); setMsg({ kind: 'notice', text: 'Password changed. Other devices were signed out.' }); onChanged?.(); }
     catch (x) { setMsg({ kind: 'error', text: errText(x) }); }
   };
   return (
     <form className="card m-0" onSubmit={save}>
-      <h2>Change password</h2>
+      <h2>{first ? 'Choose your own password' : 'Change password'}</h2>
       <div className="grid gap-x-3 md:grid-cols-3">
-        <div className="field"><label htmlFor="pw-c">Current password</label><input id="pw-c" className="input" type="password" autoComplete="current-password" required value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} /></div>
+        <div className="field"><label htmlFor="pw-c">{first ? 'First password you were given' : 'Current password'}</label><input id="pw-c" className="input" type="password" autoComplete="current-password" required value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} /></div>
         <div className="field"><label htmlFor="pw-n">New password</label><input id="pw-n" className="input" type="password" autoComplete="new-password" required minLength={10} value={f.newPassword} onChange={(e) => setF({ ...f, newPassword: e.target.value })} /></div>
         <div className="field"><label htmlFor="pw-r">Repeat new password</label><input id="pw-r" className="input" type="password" autoComplete="new-password" required minLength={10} value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} /></div>
       </div>
