@@ -31,7 +31,12 @@ async function reset() {
   const tables: { tablename: string }[] = await prisma.$queryRawUnsafe(
     `SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname='public' AND tablename <> '_prisma_migrations'`,
   );
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  // A running API reads these tables every few seconds. When the two wait for each other, Postgres stops this one (40P01):
+  // nothing was emptied then, so it is simply tried again.
+  for (let left = 5; ; left--) {
+    try { await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`); break; }
+    catch (e) { if (!left || !String(e).includes('40P01')) throw e; await new Promise((ok) => setTimeout(ok, 500)); }
+  }
   await prisma.$executeRawUnsafe('ALTER TABLE "AuditLog" ENABLE TRIGGER audit_append_only');
 }
 
