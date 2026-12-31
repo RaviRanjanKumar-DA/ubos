@@ -46,6 +46,8 @@
     "verify:push": "node scripts/verify-push.mjs",
     "verify:phonelogin": "node scripts/verify-phone-login.mjs",
     "verify:whatsapp": "node scripts/verify-whatsapp.mjs",
+    "verify:whatsappcrm": "node scripts/verify-whatsapp-crm.mjs",
+    "verify:bulkmessages": "node scripts/verify-bulk-messages.mjs",
     "verify:messaging": "node scripts/verify-messaging.mjs",
     "verify:automation": "node scripts/verify-automation.mjs",
     "verify:campaigns": "node scripts/verify-campaigns.mjs",

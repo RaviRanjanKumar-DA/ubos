@@ -1,6 +1,8 @@
 import { hiWhatsAppShop } from './hi-whatsapp-shop';
 import { hiSocial } from './hi-social';
+import { hiBulkMessages } from './hi-bulk-messages';
 import { hiReviews } from './hi-reviews';
+import { hiWhatsappCrm } from './hi-whatsapp-crm';
 import { hiRecruitment } from './hi-recruitment';
 import { hiFiles } from './hi-files';
 import { hiTraining } from './hi-training';
@@ -322,7 +324,9 @@ export const hi: Record<string, string> = {
   ...hiCourier,
   ...hiWhatsAppShop,
   ...hiSocial,
+  ...hiBulkMessages,
   ...hiReviews,
+  ...hiWhatsappCrm,
   ...hiRecruitment,
   ...hiFiles,
   ...hiTraining,

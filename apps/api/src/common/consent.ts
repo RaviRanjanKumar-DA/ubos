@@ -12,7 +12,11 @@ export async function recordConsent(tx: Tx, c: { customerId: string; channel: Co
   await tx.customerConsent.create({ data: { tenantId: tenantId(), customerId: c.customerId, channel: c.channel, granted: c.granted, source: c.source, purpose: c.purpose ?? null, noticeVersion: c.noticeVersion ?? null, ip: c.ip ?? null, userAgent: c.userAgent?.slice(0, 300) ?? null, byUserId: c.byUserId ?? null, note: c.note ?? null } });
   if (c.syncFlags === false) return;
   const flag = c.channel === 'whatsapp' ? 'whatsappOptOut' : c.channel === 'sms' ? 'smsOptOut' : c.channel === 'email' ? 'emailOptOut' : null;
-  if (flag) await tx.customer.update({ where: { id: c.customerId }, data: { [flag]: !c.granted } });
+  if (!flag) return;
+  const who = await tx.customer.update({ where: { id: c.customerId }, data: { [flag]: !c.granted }, select: { mobile: true, email: true } });
+  // They agreed again: a stop remembered for their number or address (8.40) no longer counts.
+  const address = c.channel === 'email' ? who.email?.toLowerCase() : c.channel === 'whatsapp' ? who.mobile?.replace(/\D/g, '') : who.mobile;
+  if (c.granted && address) await tx.messageOptOut.deleteMany({ where: { channel: c.channel, address } });
 }
 
 /** The latest consent per channel for a customer (undefined = never recorded). */

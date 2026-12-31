@@ -45,7 +45,7 @@ export class HooksController {
 
   receive(slug: string, key: string, token: string, body: unknown, headers: Record<string, unknown>, req: unknown) {
     return asTenant(this.db, slug, async (t) => {
-      rateLimit(`hook:${t.id}:${key}`, 300);
+      rateLimit(`hook:${t.id}:${key}`, key === 'whatsapp' ? 6000 : 300); // a bulk message brings three delivery reports for each person
       const conn = await this.db.tenant((tx) => tx.integrationConnection.findFirst({ where: { key, workspaceId: null } }));
       const cfg = readConfig(conn?.configEncrypted);
       // Wrong or unknown token: answer like an unknown address, never say which part was wrong.

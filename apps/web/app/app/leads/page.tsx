@@ -10,6 +10,8 @@ import { AddToListDialog, type LeadListRow } from '@/components/AddToListDialog'
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
+import { bulkApi, EMPTY_BULK } from '@/lib/bulk-messages';
+import { errorText } from '@/lib/download';
 import { fromIstInput } from '@/lib/ist';
 import { useShell } from '@/components/AppShell';
 import { FieldInput } from '@/components/FieldInput';
@@ -58,6 +60,11 @@ function LeadsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState<BulkAction | null>(null);
   const [broadcast, setBroadcast] = useState<'whatsapp' | 'outreach' | null>(null);
+  // The ticked leads become a draft in Bulk messages: preview, trial, planning and the report are there.
+  const bulkMessage = async (channel: 'whatsapp' | 'email') => {
+    try { router.push(`/app/bulk-messages?id=${(await bulkApi<{ id: string }>('', 'POST', { ...EMPTY_BULK, name: t('{n} chosen leads', { n: selected.size }), purpose: 'information', channel, audience: { kind: 'leads', leadIds: [...selected], openOnly: false } })).id}`); }
+    catch (x) { setMsg({ type: 'error', text: errorText(x) }); }
+  };
   const [adding, setAdding] = useState(false);
   const [losing, setLosing] = useState<{ lead: Lead; stageId: string } | null>(null);
   const [msg, setMsg] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
@@ -430,8 +437,12 @@ function LeadsPage() {
           {can('crm.lead.update') && labels.length > 0 && <button className="btn sm" onClick={() => setBulk('labels')}>{t('Labels')}</button>}
           {can('crm.list.manage') && <button className="btn sm" onClick={() => setToList('selected')}>{t('Add to list')}</button>}
           {can('crm.list.manage') && currentList?.kind === 'static' && <button className="btn sm" onClick={removeFromList}>{t('Remove from list')}</button>}
-          {can('crm.whatsapp.broadcast') && <button className="btn sm" onClick={() => setBroadcast('whatsapp')}>WhatsApp</button>}
-          {can('crm.message.manage') && <button className="btn sm" onClick={() => setBroadcast('outreach')}>SMS / Email</button>}
+          {can('feature:svc.bulk_messages') && ws ? (['whatsapp', 'email'] as const).filter((c) => can(c === 'whatsapp' ? 'crm.whatsapp.broadcast' : 'crm.message.manage')).map((c) => <button key={c} className="btn sm" onClick={() => void bulkMessage(c)}>{c === 'whatsapp' ? 'WhatsApp' : 'SMS / Email'}</button>) : (
+            <>
+              {can('crm.whatsapp.broadcast') && <button className="btn sm" onClick={() => setBroadcast('whatsapp')}>WhatsApp</button>}
+              {can('crm.message.manage') && <button className="btn sm" onClick={() => setBroadcast('outreach')}>SMS / Email</button>}
+            </>
+          )}
           {can('crm.lead.delete') && <button className="btn sm danger" onClick={removeSelected}>{t('Delete')}</button>}
           <button className="btn sm" onClick={() => setSelected(new Set())}>{t('Clear')}</button>
         </div>
