@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { Logger } from '../../common/logger';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { DIALER_AGENT_STATUS, DIALER_LIMITS, LIVE_TENANT_STATUSES, abandonPct, afterAttempt, agentDayStart, dialerOpen, linesToDial, pickAgent, type AttemptStatus } from '@ubos/shared';
+import { DIALER_AGENT_STATUS, DIALER_LIMITS, LIVE_TENANT_STATUSES, abandonPct, afterAttempt, agentDayStart, callerEnded, dialerOpen, linesToDial, pickAgent, type AttemptStatus } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
 import { DbService } from '../../common/db.service';
 import { auth, contextStore, ctx, tenantId, type TenantInfo } from '../../common/context';
@@ -11,7 +11,6 @@ import { parse } from '../../common/errors';
 import { isDevMode } from '../../common/env';
 import { scopeFilter } from '../../common/scope';
 import { activity } from '../../common/lead-ops';
-import { currentConsent } from '../../common/consent';
 import { assertPublicUrl, publicFetch } from '../../common/ssrf';
 import { isSandbox } from '../../common/sandbox-guard';
 import { signBody, verifySigned } from '../../common/signed';
@@ -19,12 +18,14 @@ import { live } from '../../common/live';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { asTenant, rateLimit } from '../integration-runtime';
 import { apiBase } from '../connected/providers';
+import { callAllowed, closeDecided } from './call-lists';
 import { controller, header, param, uuid } from '../../http/router';
 
 /** Tests only (never in production): dial at any hour. */
 const anyHour = () => isDevMode() && process.env.DIALER_ANY_HOUR === 'true';
 const now0 = () => new Date();
 const open = (c: { callFrom: number; callTo: number }) => anyHour() || dialerOpen(c.callFrom, c.callTo);
+export const campaignHoursOpen = open;
 type Campaign = Prisma.CallCampaignGetPayload<object>;
 
 /** Today's numbers for a campaign: what the pacing and the abandon limit work from. */
@@ -80,6 +81,7 @@ export class DialerController {
       const c = await tx.callCampaign.findUnique({ where: { id } });
       if (!c || c.isArchived || !auth().accessibleWorkspaceIds.includes(c.workspaceId)) throw new NotFoundException({ code: 'CAMPAIGN_NOT_FOUND', message: 'Campaign not found' });
       if (!c.agentIds.includes(me)) throw new ForbiddenException({ code: 'NOT_ON_CAMPAIGN', message: 'You are not a caller on this campaign' });
+      if (callerEnded(c, me)) throw new ForbiddenException({ code: 'TEMP_OVER', message: 'Your time as a temporary caller on this campaign is over' });
       if (c.mode !== 'predictive') throw new BadRequestException({ code: 'NOT_PREDICTIVE', message: 'This campaign dials one lead at a time' });
       if (c.status !== 'active') throw new BadRequestException({ code: 'CAMPAIGN_NOT_ACTIVE', message: 'This campaign is not running' });
       const s = await tx.dialerSetting.findFirst();
@@ -151,7 +153,7 @@ export class DialerController {
 }
 
 /** Routes of DialerController (Express). */
-export const DialerRoutes = controller({ prefix: 'api/v1', feature: 'module.followups', create: (get) => new DialerController(get(DbService)) }, (r, c) => {
+export const DialerRoutes = controller({ prefix: 'api/v1', feature: 'svc.bulkcalls', create: (get) => new DialerController(get(DbService)) }, (r, c) => {
   r.get('dialer/settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, () => c.settings());
   r.put('dialer/settings', { perm: 'integrations.manage', minScope: 'ORGANIZATION' }, (req) => c.save(req.body));
   r.post('call-campaigns/:id/dialer/start', { perm: 'crm.lead.update', status: 200 }, (req) => c.start(uuid(param(req, 'id'))));
@@ -200,11 +202,14 @@ export class DialerService {
 
   private async dialFor(t: TenantInfo, campaignId: string) {
     if (await isSandbox(this.db.platform, t.id)) return;
-    if (!(await licensed(this.db, 'module.followups'))) return;
+    if (!(await licensed(this.db, 'svc.bulkcalls'))) return;
     const plan = await this.db.tenant(async (tx) => {
       const [c, s] = await Promise.all([tx.callCampaign.findUnique({ where: { id: campaignId } }), tx.dialerSetting.findFirst()]);
       if (!c || c.mode !== 'predictive' || c.status !== 'active' || c.isArchived || !s?.isEnabled || !s.url || !s.keyEnc || !open(c)) return null;
-      const agents = await tx.dialerAgent.findMany({ where: { campaignId, status: 'ready' } });
+      const waiting = await tx.dialerAgent.findMany({ where: { campaignId, status: 'ready' } });
+      const over = waiting.filter((a) => callerEnded(c, a.agentId) || !c.agentIds.includes(a.agentId));
+      if (over.length) await tx.dialerAgent.updateMany({ where: { id: { in: over.map((a) => a.id) }, status: 'ready' }, data: { status: 'paused', since: new Date() } });
+      const agents = waiting.filter((a) => !over.includes(a));
       const stats = await todayStats(tx, campaignId);
       const pace = linesToDial({ ready: agents.length, dialing: stats.dialing, pacing: c.pacing, answered: stats.answered, attempts: stats.attempts, abandoned: stats.abandoned, maxAbandonPct: c.maxAbandonPct });
       if (!pace.lines) return null;
@@ -218,15 +223,13 @@ export class DialerService {
   /** Leads to ring: only ones at least one waiting caller may work on (a campaign never widens access). */
   private async claim(tx: Tx, c: Campaign, agentIds: string[], max: number) {
     const now = new Date();
-    const closed = await tx.leadStage.findMany({ where: { OR: [{ isWon: true }, { isLost: true }] }, select: { id: true } });
-    await tx.callCampaignItem.updateMany({ where: { campaignId: c.id, status: 'pending', lead: { stageId: { in: closed.map((s) => s.id) } } }, data: { status: 'closed' } });
-    const owners = await this.reach(tx, c.workspaceId, agentIds);
+    await closeDecided(tx, c);
+    const owners = c.assignMode === 'shared' ? { deletedAt: null } : await this.reach(tx, c.workspaceId, agentIds);
     const out: { itemId: string; leadId: string; phone: string; attempts: number }[] = [];
     const cands = await tx.callCampaignItem.findMany({ where: { campaignId: c.id, status: 'pending', nextAt: { lte: now }, lead: { AND: [owners, { customer: { mobile: { not: null } } }] } }, orderBy: { position: 'asc' }, take: max * 3, include: { lead: { select: { customerId: true, customer: { select: { mobile: true } } } } } });
     for (const x of cands) {
       if (out.length >= max) break;
-      const consent = await currentConsent(tx, x.lead.customerId);
-      if (consent.current.call?.granted === false || consent.current.marketing?.granted === false) { await tx.callCampaignItem.update({ where: { id: x.id }, data: { status: 'closed' } }); continue; }
+      if (!(await callAllowed(tx, x.lead.customerId, c.purpose))) { await tx.callCampaignItem.update({ where: { id: x.id }, data: { status: 'closed', closedReason: 'no_calls' } }); continue; }
       // Locked as "active" with no caller while it rings (released by the attempt's result).
       const got = await tx.callCampaignItem.updateMany({ where: { id: x.id, status: 'pending' }, data: { status: 'active', agentId: null, claimedAt: now, lockedUntil: new Date(now.getTime() + 5 * 60_000), dialedAt: null } });
       if (got.count) out.push({ itemId: x.id, leadId: x.leadId, phone: x.lead.customer.mobile!, attempts: x.attempts });

@@ -60,6 +60,7 @@ export * from './sandbox';
 export * from './marketplace';
 export * from './agents';
 export * from './dialer';
+export * from './bulk-calling';
 export * from './selfhost';
 export * from './mail-layout';
 export * from './certificates';

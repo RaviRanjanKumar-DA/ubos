@@ -12,6 +12,7 @@ import { emitEvent } from './events';
 export interface IntakeInput {
   name?: string | null; mobile?: string | null; email?: string | null; city?: string | null; remark?: string | null;
   customFields?: Record<string, unknown>; source: string;
+  quiet?: boolean; // part of a long list: no notification per lead
   attribution?: Attribution; // UTM tags, ad click ids, referrer, page (kept as a LeadTouch)
 }
 export type IntakeOutcome = 'created' | 'linked' | 'add_remark' | 'update_blank' | 'overwrite' | 'skip' | 'rejected';
@@ -102,7 +103,7 @@ export async function intakeLead(tx: Tx, tenantId: string, workspaceId: string, 
   if (ownerId) {
     await tx.leadActivity.create({ data: activity(lead, null, { type: 'assignment', data: { from: null, to: ownerId, auto: true } }) });
     await tx.customer.updateMany({ where: { id: customer.id, primaryRmId: null }, data: { primaryRmId: ownerId } });
-    await notify(tx, [ownerId], { type: 'lead', title: `New lead: ${customer.name} (${via})`, link: `/app/leads/${lead.id}` });
+    if (!input.quiet) await notify(tx, [ownerId], { type: 'lead', title: `New lead: ${customer.name} (${via})`, link: `/app/leads/${lead.id}` });
   }
   await emitEvent(tx, tenantId, workspaceId, 'lead.created', {
     leadId: lead.id, customerId: customer.id, customerCode: customer.code, name: customer.name, mobile: customer.mobile, email: customer.email,

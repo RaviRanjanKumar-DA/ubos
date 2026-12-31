@@ -24,6 +24,8 @@ async function leadIsMine(tx: Tx, leadId: string, userId: string | null) {
   if (await tx.leadTeamMember.findFirst({ where: { leadId, userId, removedAt: null } })) return lead;
   const now = new Date();
   if (lead.ownerId && await tx.userCover.findFirst({ where: { userId: lead.ownerId, coverUserId: userId, cancelledAt: null, startsAt: { lte: now }, endsAt: { gt: now } } })) return lead;
+  // Called from a campaign that gave them this customer (sticky, shared or temporary caller).
+  if (await tx.callCampaignItem.findFirst({ where: { leadId, agentId: userId, OR: [{ status: 'active' }, { lastAt: { gte: new Date(now.getTime() - 86_400_000) } }] }, select: { id: true } })) return lead;
   return null;
 }
 

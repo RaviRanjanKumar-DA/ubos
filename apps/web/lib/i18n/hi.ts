@@ -102,7 +102,7 @@ export const hi: Record<string, string> = {
   'Booking links': 'बुकिंग लिंक',
   'Calls': 'कॉल',
   'IVR & routing': 'IVR और रूटिंग',
-  'Call campaigns': 'कॉल कैंपेन',
+  'Bulk calling': 'बल्क कॉलिंग',
   'Inbox': 'इनबॉक्स',
   'Chatbot & web chat': 'चैटबॉट और वेब चैट',
   'SMS & Email': 'SMS और ईमेल',

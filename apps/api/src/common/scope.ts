@@ -2,6 +2,7 @@ import { Prisma } from '@ubos/database';
 import type { Tx } from '@ubos/database';
 import type { PermissionKey } from '@ubos/shared';
 import { auth } from './context';
+import { campaignLeads } from './campaign-access';
 
 /**
  * Translates the user's data scope for `perm` into a Prisma filter on records that have
@@ -22,20 +23,23 @@ export async function scopeFilter(tx: Tx, perm: PermissionKey, opts: { deleted?:
   // Besides their own leads, people see leads they were added to (lead team) and leads of colleagues they cover for.
   const onTeam: Prisma.LeadWhereInput = { teamMembers: { some: { userId: a.userId, removedAt: null } } };
   const covering = await coveredUserIds(tx, a.userId);
-  if (scope === 'OWN') return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, onTeam] };
+  // Reading and working on a lead (nothing else, e.g. no export) also opens through a calling campaign.
+  const byCall = perm === 'crm.lead.view' || perm === 'crm.lead.update' ? await campaignLeads(tx, a.userId) : null;
+  const more = byCall ? [onTeam, byCall] : [onTeam];
+  if (scope === 'OWN') return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, ...more] };
 
   // TEAM / DEPARTMENT / BRANCH: owners who share the user's team, department or branch.
   const me = await tx.user.findUnique({
     where: { id: a.userId },
     include: { team: { include: { department: true } } },
   });
-  if (!me?.team) return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, onTeam] };
+  if (!me?.team) return { ...where, OR: [{ ownerId: { in: [a.userId, ...covering] } }, ...more] };
   const teamWhere: Prisma.TeamWhereInput =
     scope === 'TEAM' ? { id: me.team.id }
     : scope === 'DEPARTMENT' ? { departmentId: me.team.departmentId }
     : { department: { branchId: me.team.department.branchId } };
   const owners = await tx.user.findMany({ where: { team: teamWhere }, select: { id: true } });
-  return { ...where, OR: [{ ownerId: { in: [...owners.map((o) => o.id), ...covering] } }, onTeam] };
+  return { ...where, OR: [{ ownerId: { in: [...owners.map((o) => o.id), ...covering] } }, ...more] };
 }
 
 /** People this user is covering for right now (temporary cover / out of office). */

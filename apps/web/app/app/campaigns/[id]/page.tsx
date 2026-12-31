@@ -1,20 +1,24 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { fromIstInput } from '@/lib/ist';
+import { CloudCall } from '@/components/calling/CloudCall';
+import { BULK_CALL_LIMITS } from '@/lib/calling';
 import { PredictiveDialer } from '@/components/dialer/PredictiveDialer';
 
 interface Item {
-  id: string; leadId: string; name: string; mobile: string | null; city: string | null; stage: string; status: string | null; source: string; lastOutcome: string | null; attempt: number; maxAttempts: number; dialed: boolean;
+  id: string; leadId: string; name: string; mobile: string | null; city: string | null; stage: string; status: string | null; source: string; lastOutcome: string | null; attempt: number; maxAttempts: number; dialed: boolean; customer: 'new' | 'existing'; mine: boolean; standIn: boolean;
   script: { title: string; body: string } | null;
 }
-interface Next { item: Item | null; reason?: string; retryAt?: string | null; dispositions?: { value: string; label: string; connected: boolean }[]; total: number; finished: number }
+interface Next { item: Item | null; reason?: string; retryAt?: string | null; dispositions?: { value: string; label: string; connected: boolean }[]; total: number; finished: number; mode?: string; wrapSec?: number; hoursOpen?: boolean; callFrom?: number; callTo?: number }
 
 const when = (d: string) => new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
 const EMPTY: Record<string, string> = {
   paused: 'This campaign is paused by your manager.', completed: 'This campaign is complete.', finished: 'All done. Every lead on this list has been worked.',
+  temp_over: 'Your time as a temporary caller on this campaign is over.',
+  others_customers: 'The customers left on this list belong to other callers.',
   not_your_leads: 'The leads left on this list belong to other people. Ask your manager if you should have them.',
 };
 
@@ -30,6 +34,10 @@ export default function DialerPage({ params }: { params: Promise<{ id: string }>
   const [note, setNote] = useState<{ type: 'error' | 'notice'; text: string } | null>(null);
   const [telNumber, setTelNumber] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [auto, setAuto] = useState(false); // automatic cloud calls are running
+  const [missed, setMissed] = useState(0); // unanswered in a row
+  const picked = useRef('');
+  useEffect(() => { picked.current = disposition; }, [disposition]);
 
   const load = useCallback(async () => {
     setDisposition(''); setRemark(''); setMinutes(''); setFollowUp(''); setTelNumber(false);
@@ -63,19 +71,32 @@ export default function DialerPage({ params }: { params: Promise<{ id: string }>
     catch (e) { setNote({ type: 'error', text: e instanceof ApiError ? e.message : 'Failed' }); }
     setBusy(false);
   };
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!item || !disposition) return;
+  const send = async (value: string) => {
+    if (!item || !value || busy) return false;
     setBusy(true);
+    let ok = false;
     try {
       const r = await api<{ willRetry: boolean }>(`/api/v1/call-campaigns/items/${item.id}/outcome`, {
         method: 'POST',
-        body: { disposition, remark: remark || undefined, durationSec: minutes ? Math.round(Number(minutes) * 60) : undefined, followUpAt: followUp ? fromIstInput(followUp).toISOString() : undefined },
+        body: { disposition: value, remark: remark || undefined, durationSec: minutes ? Math.round(Number(minutes) * 60) : undefined, followUpAt: followUp ? fromIstInput(followUp).toISOString() : undefined },
       });
       setNote({ type: 'notice', text: r.willRetry ? `Saved. ${item.name} comes back for another try.` : `Saved for ${item.name}.` });
+      ok = true;
       await load();
     } catch (x) { setNote({ type: 'error', text: x instanceof ApiError ? x.message : 'Failed' }); }
     setBusy(false);
+    return ok;
+  };
+  const save = async (e: React.FormEvent) => { e.preventDefault(); if (await send(disposition)) setMissed(0); };
+  const dialed = useCallback(() => setData((d) => (d?.item ? { ...d, item: { ...d.item, dialed: true } } : d)), []);
+  const talked = useCallback((sec: number) => { setMissed(0); setMinutes(String(Math.max(0.5, Math.round(sec / 30) / 2))); }, []);
+  /** Nobody answered an automatic call: saved with the usual outcome, unless the caller chose another one meanwhile. */
+  const unanswered = async () => {
+    const usual = data?.dispositions?.find((d) => d.value === 'not_answered') ?? data?.dispositions?.find((d) => !d.connected);
+    const n = missed + 1;
+    if (!(await send(picked.current || usual?.value || ''))) { setAuto(false); return; }
+    setMissed(n);
+    if (n >= BULK_CALL_LIMITS.unansweredInRow) setAuto(false);
   };
 
   const pct = data?.total ? Math.round((data.finished / data.total) * 100) : 0;
@@ -97,6 +118,8 @@ export default function DialerPage({ params }: { params: Promise<{ id: string }>
             {data.reason === 'retry_later' && <button className="btn outline" onClick={load}>Check again</button>}
           </div>
         ) : (
+          <>
+          {data.mode === 'cloud' && <CloudCall key={item.id} item={item} wrapSec={data.wrapSec ?? 10} hours={{ open: !!data.hoursOpen, from: data.callFrom ?? 10, to: data.callTo ?? 19 }} running={auto} setRunning={(v) => { setAuto(v); if (v) setMissed(0); }} missed={missed} onDialed={dialed} onUnanswered={unanswered} onTalk={talked} />}
           <div className="dialer">
             <div className="card">
               <div className="camp-top">
@@ -104,7 +127,11 @@ export default function DialerPage({ params }: { params: Promise<{ id: string }>
                   <h2 className="dialer-name">{item.name}</h2>
                   <div className="dialer-phone">{item.mobile ?? 'Number hidden'}</div>
                 </div>
-                <span className="badge">Try {item.attempt} of {item.maxAttempts}</span>
+                <span className="flex flex-wrap gap-1">
+                  <span className={`badge ${item.customer === 'existing' ? 'ok' : ''}`}>{item.customer === 'existing' ? 'Existing customer' : 'New customer'}</span>
+                  {item.mine && <span className="badge brand">Your customer</span>}{item.standIn && <span className="badge warn">For a colleague</span>}
+                  <span className="badge">Try {item.attempt} of {item.maxAttempts}</span>
+                </span>
               </div>
               <dl className="dialer-facts">
                 <div><dt>Stage</dt><dd>{item.stage || '—'}</dd></div>
@@ -114,7 +141,7 @@ export default function DialerPage({ params }: { params: Promise<{ id: string }>
                 {item.city && <div><dt>City</dt><dd>{item.city}</dd></div>}
               </dl>
               <div className="row camp-actions">
-                <button className="btn" onClick={dial} disabled={busy}>{item.dialed ? 'Call again' : 'Call'}</button>
+                {data.mode !== 'cloud' && <button className="btn" onClick={dial} disabled={busy}>{item.dialed ? 'Call again' : 'Call'}</button>}
                 {telNumber && canTel && <a className="btn outline" href={`tel:${item.mobile}`}>Open phone dialer</a>}
                 <button className="btn ghost" onClick={skip} disabled={busy || item.dialed} title={item.dialed ? 'You called this lead. Save the outcome first.' : 'Come back to this lead later'}>Skip</button>
                 <Link className="btn ghost" href={`/app/leads/${item.leadId}`} target="_blank">Open lead</Link>
@@ -134,6 +161,7 @@ export default function DialerPage({ params }: { params: Promise<{ id: string }>
               <button className="btn dialer-save" disabled={busy || !disposition}>Save and next lead</button>
             </form>
           </div>
+          </>
         )}
     </>
   );

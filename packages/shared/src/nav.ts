@@ -71,7 +71,7 @@ export const NAV: NavGroup[] = [
     ...section('Calling', [
       { href: '/app/calls', label: 'Calls', icon: 'calls', perm: 'crm.lead.view' },
       { href: '/app/ivr', label: 'IVR & routing', icon: 'tree', perm: 'crm.routing.manage', feature: 'module.telephony' },
-      { href: '/app/campaigns', label: 'Call campaigns', icon: 'checklist', perm: 'crm.lead.update' },
+      { href: '/app/campaigns', label: 'Bulk calling', icon: 'checklist', perm: 'crm.lead.update', feature: 'svc.bulkcalls' },
     ]),
     ...section('Messages', [
       { href: '/app/bulk-messages', label: 'Bulk messages', icon: 'megaphone', perm: 'crm.message.manage', feature: 'svc.bulk_messages' },

@@ -6,6 +6,7 @@ import { contextStore } from '../../common/context';
 import { tenantFeatures } from '../../common/auth-for';
 import { live } from '../../common/live';
 import { notify } from '../../common/notify';
+import { stickyCaller } from '../../common/campaign-access';
 import { storage } from '../../common/storage';
 import { decrypt, encrypt } from '../../auth/crypto';
 import { assertPublicUrl, publicFetch, type IntegrationConfig } from '../integration-runtime';
@@ -46,7 +47,7 @@ export class CallingService {
   }
 
   /**
-   * A missed call or a voicemail: marked on the call, and a call-back task for the lead's owner (one open call-back per
+   * A missed call or a voicemail: marked on the call, and a call-back task for the customer's sticky caller or the lead's owner (one open call-back per
    * lead at a time), so nobody who rang is forgotten.
    */
   private async missed(callId: string, leadId: string | null, isVoicemail: boolean) {
@@ -54,12 +55,14 @@ export class CallingService {
       if (isVoicemail) await tx.call.update({ where: { id: callId }, data: { isVoicemail: true } });
       if (!leadId) return;
       const lead = await tx.lead.findUnique({ where: { id: leadId }, include: { customer: { select: { name: true } } } });
-      if (!lead?.ownerId) return;
+      // On a sticky campaign the customer's own caller rings back, else the lead's owner.
+      const who = lead ? await stickyCaller(tx, lead.workspaceId, { id: lead.customerId }) ?? lead.ownerId : null;
+      if (!lead || !who) return;
       const open = await tx.task.findFirst({ where: { leadId, type: 'call', doneAt: null, title: { startsWith: 'Call back' } }, select: { id: true } });
       if (open) return;
       const title = isVoicemail ? `Call back ${lead.customer.name} — left a voicemail` : `Call back ${lead.customer.name} — missed call`;
-      await tx.task.create({ data: { tenantId: lead.tenantId, workspaceId: lead.workspaceId, leadId, type: 'call', title, dueAt: new Date(), assigneeId: lead.ownerId, createdById: lead.ownerId } });
-      await notify(tx, [lead.ownerId], { type: 'call', title, link: `/app/leads/${leadId}` });
+      await tx.task.create({ data: { tenantId: lead.tenantId, workspaceId: lead.workspaceId, leadId, type: 'call', title, dueAt: new Date(), assigneeId: who, createdById: who } });
+      await notify(tx, [who], { type: 'call', title, link: `/app/leads/${leadId}` });
     });
   }
 

@@ -218,6 +218,17 @@ export class CallsController {
     throw new BadRequestException({ code: 'NO_CALLING', message: 'Pair your phone (My Security → My phone) or connect a calling provider (Automation & Apps → Integrations) to call from UBOS' });
   }
 
+  /** Whether this organization can place cloud calls, and through whom: its own account first, else UBOS Calling. */
+  async cloudReady(): Promise<{ ready: boolean; name: string | null; missing: string | null }> {
+    if (!auth().features.has('module.telephony')) return { ready: false, name: null, missing: null };
+    const conns = await this.db.tenant((tx) => tx.integrationConnection.findMany({ where: { workspaceId: null, status: 'active' }, orderBy: { activatedAt: 'desc' } }));
+    const own = conns.map((c) => ({ cfg: readConfig(c.configEncrypted), key: c.key })).flatMap(({ cfg, key }) => { const d = dialerFor(key, cfg); return d ? [{ name: d.name, missing: d.missing(cfg) }] : []; });
+    const ok = own.find((d) => !d.missing);
+    if (ok) return { ready: true, name: ok.name, missing: null };
+    if ((await this.managed()).on) return { ready: true, name: MANAGED_CALLING_NAME, missing: null };
+    return { ready: false, name: own[0]?.name ?? null, missing: own[0]?.missing ?? null };
+  }
+
   /** After the provider took a click-to-call: remembered for its call report, and audited. */
   private placed(lead: { id: string; workspaceId: string }, provider: string, ref: string | null, agent: string, customer: string) {
     return this.db.tenant(async (tx) => {
