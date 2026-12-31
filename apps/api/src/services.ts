@@ -13,6 +13,7 @@ import { PurchaseReminders } from './modules/purchases/purchase-reminders';
 import type { Container } from './http/container';
 import { JwtService } from './auth/jwt';
 import { TenantLoginService } from './auth/login.service';
+import { ServerSettings } from './common/server-settings';
 import { Mailer } from './auth/mailer';
 import { SessionService } from './auth/sessions';
 import { DbService } from './common/db.service';
@@ -63,6 +64,7 @@ import { UpdateChecker } from './platform/selfhost.controller';
 export function registerServices(c: Container): void {
   c.provide(JwtService, () => new JwtService());
   c.provide(DbService, () => new DbService());
+  c.provide(ServerSettings, (get) => new ServerSettings(get(DbService)));
   c.provide(SessionService, (get) => new SessionService(get(JwtService)));
   c.provide(TenantLoginService, (get) => new TenantLoginService(get(SessionService), get(JwtService)));
   c.provide(Mailer, (get) => new Mailer(get(DbService)));

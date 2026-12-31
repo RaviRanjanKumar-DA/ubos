@@ -10,15 +10,23 @@ const webOrigin = () => (process.env.WEB_ORIGIN ?? 'http://localhost:3030').spli
 const logoUrl = () => process.env.MAIL_LOGO_URL || `${webOrigin()}/email-logo.png`;
 const siteUrl = () => process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || webOrigin();
 
+export const mailTransport = (env: Record<string, string | undefined>) => ({
+  host: env.SMTP_HOST ?? 'localhost',
+  port: Number(env.SMTP_PORT ?? 1025),
+  secure: env.SMTP_SECURE === 'true',
+  auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
+});
+
 /** Sends mail via SMTP. Locally this is Mailpit (http://localhost:8025) — nothing leaves the laptop. */
 export class Mailer {
   private readonly log = new Logger('Mailer');
-  private readonly transport = nodemailer.createTransport({
-    host: process.env.SMTP_HOST ?? 'localhost',
-    port: Number(process.env.SMTP_PORT ?? 1025),
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
-  });
+  private current: { key: string; transport: ReturnType<typeof nodemailer.createTransport> } | null = null;
+  /** The mail server in use; a new one as soon as the owner changes it in the console. */
+  private get transport() {
+    const options = mailTransport(process.env), key = JSON.stringify(options);
+    if (this.current?.key !== key) this.current = { key, transport: nodemailer.createTransport(options) };
+    return this.current.transport;
+  }
 
   constructor(private readonly db?: DbService) {}
 

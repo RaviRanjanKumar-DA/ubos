@@ -8,6 +8,7 @@ import { Logger } from './common/logger';
 import { DbService } from './common/db.service';
 import { assertKeyRing, assertStrongSecrets } from './common/env';
 import { keyRing } from './auth/crypto';
+import { ServerSettings } from './common/server-settings';
 import { SessionService } from './auth/sessions';
 import { TenantAuthGuard } from './common/auth.guard';
 import { TenantMiddleware } from './common/tenant.middleware';
@@ -48,6 +49,8 @@ async function bootstrap() {
   app.use((req, _res, next) => next(new NotFoundException(`Cannot ${req.method} ${req.path}`)));
   app.use(expressErrorHandler);
 
+  // Before anything sends or connects. A problem here must not keep the server down: it then runs on its own settings.
+  await services.get(ServerSettings).load().catch((e: Error) => Logger.error(`Connection keys from the console were not loaded: ${e.message}`, 'Bootstrap'));
   await services.start(); // background runners (campaigns, dialer, reminders, sweepers…)
   const added = await syncPermissionCatalog(db.platform);
   if (added) Logger.log(`Granted ${added} new permission(s) to Organization Admin roles`, 'Bootstrap');

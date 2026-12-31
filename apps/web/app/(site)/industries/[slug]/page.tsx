@@ -1,15 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Icon } from '@/components/Icon';
-import { INDUSTRIES } from '@/lib/site-content';
-import { DEMO_URL } from '@/lib/site';
+import { INDUSTRIES, shownIndustries } from '@ubos/shared';
+import { demoUrl, siteTexts } from '@/lib/site-features';
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/JsonLd';
 import { breadcrumbSchema, pageMeta, webPageSchema } from '@/lib/seo';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const ind = INDUSTRIES.find((i) => i.slug === slug);
+  const ind = shownIndustries(await siteTexts()).find((i) => i.slug === slug);
   if (!ind) return { title: 'Not found', robots: { index: false } };
   return pageMeta({
     title: `CRM for ${ind.name}: ${ind.headline}`,
@@ -24,8 +24,9 @@ export function generateStaticParams() { return INDUSTRIES.map((i) => ({ slug: i
 
 export default async function IndustryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const ind = INDUSTRIES.find((i) => i.slug === slug);
+  const ind = shownIndustries(await siteTexts()).find((i) => i.slug === slug);
   if (!ind) notFound();
+  const DEMO_URL = await demoUrl();
   return (
     <>
       <JsonLd data={[webPageSchema({ name: `CRM for ${ind.name}`, description: ind.text, path: `/industries/${ind.slug}` }), breadcrumbSchema([{ name: 'Industries', path: '/industries' }, { name: ind.name, path: `/industries/${ind.slug}` }])]} />

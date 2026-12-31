@@ -35,7 +35,7 @@ export function SettingsPage({ tab, plans }: { tab: string; plans: Plan[] }) {
           company: () => <Editable need="settings.manage">{(s ? <CompanyForm s={s} onSaved={onSaved} /> : wait)}</Editable>,
           invoicing: () => <Editable need="settings.manage">{(s ? <InvoicingForm s={s} onSaved={onSaved} /> : wait)}</Editable>,
           payment: () => <Editable need="gateway.manage"><PaymentGateways /></Editable>,
-          connections: () => <Connections />,
+          connections: () => <Editable need="keys.manage"><Connections /></Editable>,
           legal: () => <Editable need="settings.manage"><LegalPages /></Editable>,
           calling: () => <Editable need="settings.manage"><CallingAccount /></Editable>,
           push: () => <Editable need="settings.manage"><PushAccount /></Editable>,

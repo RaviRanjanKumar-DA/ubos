@@ -59,6 +59,9 @@ try {
   const admin = (await call(MAIN, '/api/v1/auth/login', { method: 'POST', body: { identifier: 'admin@mycompany.local', password: PASSWORD } })).body.accessToken;
   // Something encrypted in the database, and an encrypted file, written with the original key.
   await call(MAIN, '/api/v1/chat-apps', { token: admin, method: 'POST', body: { provider: 'slack', name: `Key test ${Date.now()}`, secret: randomBytes(16).toString('hex') } });
+  // A table whose key column is not called id: it was once left behind on the old key.
+  const console0 = (await call(MAIN, '/platform/v1/auth/login', { tenant: null, method: 'POST', body: { email: 'owner@ubos.local', password: PASSWORD } })).body.accessToken;
+  await call(MAIN, '/platform/v1/payments/gateways/cashfree', { tenant: null, token: console0, method: 'PUT', body: { mode: 'test', keyId: 'TESTKEYID123', secret: 'test-secret-for-rotation' } });
   const pdf = Buffer.from(`%PDF-1.4\nkey rotation ${Date.now()}\n%%EOF`);
   const ev = (await call(MAIN, `/api/v1/compliance/evidence/file?title=Key%20test&fileName=k.pdf`, { token: admin, method: 'POST', raw: pdf })).body;
   check('evidence stored with the original key', !!ev.id, ev);
@@ -76,6 +79,7 @@ try {
   check('files written with the old key still open', f1.status === 200 && Buffer.compare(f1.body, pdf) === 0, f1.status);
   const r1 = await rotate(b.base);
   check('values on the old key are counted before the run', r1.before.pending > 0 && r1.before.oldKeys === 1 && r1.before.lookupKeySet === true, r1.before);
+  check('payment gateway keys are among them', r1.before.where.some((w) => w.column === 'PlatformGateway.secretEnc'), r1.before.where);
   check('the re-encryption run finishes', r1.run?.status === 'done' && r1.run.values >= r1.before.pending && r1.run.files >= 1, r1.run);
   check('…nothing could not be read', r1.run?.skipped === 0, r1.run);
   check('…and nothing is left on the old key', r1.after.pending === 0, r1.after.where);
@@ -97,6 +101,7 @@ try {
   const f4 = await call(MAIN, `/api/v1/compliance/evidence/${ev.id}/file`, { token: admin });
   check('the main API opens the file again', f4.status === 200 && Buffer.compare(f4.body, pdf) === 0, f4.status);
   await call(MAIN, `/api/v1/compliance/evidence/${ev.id}`, { token: admin, method: 'DELETE' });
+  await call(MAIN, '/platform/v1/payments/gateways/cashfree', { tenant: null, token: console0, method: 'DELETE' });
 } catch (e) {
   console.error(e);
   failures++;

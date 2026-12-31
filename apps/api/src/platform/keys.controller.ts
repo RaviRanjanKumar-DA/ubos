@@ -20,15 +20,16 @@ export class KeysController {
   private readonly log = new Logger('KeyRotation');
   constructor(private db: DbService) {}
 
-  /** Text columns that hold encrypted values (found by name, so new slices are covered without a list to update). */
+  /** Text columns that hold encrypted values (found by name, so new slices are covered without a list to update) and each table's key column. */
   private async columns() {
-    const rows = await this.db.platform.$queryRaw<{ t: string; c: string }[]>`
-      SELECT c.table_name::text AS t, c.column_name::text AS c FROM information_schema.columns c
+    const rows = await this.db.platform.$queryRaw<{ t: string; c: string; k: string }[]>`
+      SELECT c.table_name::text AS t, c.column_name::text AS c, a.attname::text AS k FROM information_schema.columns c
+      JOIN pg_index i ON i.indrelid = to_regclass(quote_ident(c.table_schema) || '.' || quote_ident(c.table_name)) AND i.indisprimary AND i.indnkeyatts = 1
+      JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
       WHERE c.table_schema = current_schema() AND c.data_type = 'text'
         AND (c.column_name ~* '(enc|encrypted)$' OR c.column_name ~* 'secret')
-        AND EXISTS (SELECT 1 FROM information_schema.columns i WHERE i.table_schema = c.table_schema AND i.table_name = c.table_name AND i.column_name = 'id')
       ORDER BY 1, 2`;
-    return rows.filter((r) => IDENT.test(r.t) && IDENT.test(r.c));
+    return rows.filter((r) => IDENT.test(r.t) && IDENT.test(r.c) && IDENT.test(r.k));
   }
 
   private stale(col: string) {
@@ -64,17 +65,17 @@ export class KeysController {
   private async run(id: string) {
     const kid = currentKeyId();
     let values = 0, files = 0, skipped = 0;
-    for (const { t, c } of await this.columns()) {
+    for (const { t, c, k } of await this.columns()) {
       const failed: string[] = [];
       for (;;) {
         const rows = await this.db.platform.$queryRawUnsafe<{ id: string; v: string }[]>(
-          `SELECT "id"::text AS id, "${c}" AS v FROM "${t}" WHERE ${this.stale(c)} AND NOT ("id"::text = ANY($2::text[])) LIMIT ${BATCH}`, `v2.${kid}.%`, failed);
+          `SELECT "${k}"::text AS id, "${c}" AS v FROM "${t}" WHERE ${this.stale(c)} AND NOT ("${k}"::text = ANY($2::text[])) LIMIT ${BATCH}`, `v2.${kid}.%`, failed);
         if (!rows.length) break;
         for (const r of rows) {
           let next: string;
           try { next = encrypt(decrypt(r.v)); } catch { failed.push(r.id); skipped++; continue; }
           // Only if nobody changed it meanwhile.
-          const n = await this.db.platform.$executeRawUnsafe(`UPDATE "${t}" SET "${c}" = $1 WHERE "id"::text = $2 AND "${c}" = $3`, next, r.id, r.v);
+          const n = await this.db.platform.$executeRawUnsafe(`UPDATE "${t}" SET "${c}" = $1 WHERE "${k}"::text = $2 AND "${c}" = $3`, next, r.id, r.v);
           if (n) values++; else failed.push(r.id);
         }
         await this.db.platform.keyRotation.update({ where: { id }, data: { values, skipped } });

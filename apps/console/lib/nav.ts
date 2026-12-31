@@ -33,7 +33,10 @@ export const PAGES: Record<PageId, Page> = {
     tabs: [['plans', 'Plans'], ['products', 'Products on sale'], ['modules', 'Module prices']],
   },
   apps: { label: 'App marketplace', icon: 'board', title: 'App marketplace', note: 'Apps that partners and customers want to list for everyone. Check what they ask for before approving.' },
-  features: { label: 'Website features', icon: 'megaphone', title: 'Website features', note: 'What your public website says UBOS can do. New features appear by themselves; switch off any you do not want to show.' },
+  features: {
+    label: 'Website', icon: 'megaphone', title: 'Website', note: 'What your public website shows and says. New features appear by themselves; switch off or reword any you like.',
+    tabs: [['features', 'Features'], ['home', 'Home page'], ['questions', 'Questions'], ['industries', 'Industries']],
+  },
   domains: { label: 'Customer domains', icon: 'integrations', title: 'Customer domains', note: "Customers' own domains for their websites and landing pages. Add them to the server when they are ready." },
   selfhost: { label: 'Self-hosted', icon: 'integrations', title: 'Self-hosted', note: "Licences for customers who run UBOS on their own server, and this server's own licence and version." },
   security: {

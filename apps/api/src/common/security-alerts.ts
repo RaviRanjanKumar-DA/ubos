@@ -69,6 +69,8 @@ const PLATFORM: Record<string, string> = {
   'platform.billing_settings_saved': 'Billing settings were changed',
   'platform.company_profile_saved': 'The company profile (invoice details) was changed',
   'platform.site_legal_saved': 'The company details on the public legal pages were changed',
+  'platform.connection_saved': '{actor} changed the keys of a connection ({connection})',
+  'platform.site_texts_saved': 'Texts of the public website were changed',
   'platform.licence_key_created': 'A new self-hosted licence signing key was created',
   'platform.licence_issued': 'A self-hosted licence was issued',
   'platform.licence_revoked': 'A self-hosted licence was revoked',
@@ -175,6 +177,7 @@ export class SecurityAlerts {
         let t = tpl;
         if (t.includes('{device}')) t = t.replace('{device}', String(nv.device ?? 'an unknown device'));
         if (t.includes('{actor}')) t = t.replace('{actor}', await this.actorName(r));
+        if (t.includes('{connection}')) t = t.replace('{connection}', String(nv.connection ?? ''));
         if (t.includes('{name}')) t = t.replace('{name}', `"${String(nv.name ?? ov.name ?? 'someone')}"`);
         if (t.includes('{roleName}')) t = t.replace('{roleName}', `"${String(nv.role ?? 'no role')}"`);
         if (t.includes('{role}')) t = t.replace('{role}', `"${String(nv.name ?? ov.name ?? (await p.role.findUnique({ where: { id: r.entityId }, select: { name: true } }).catch(() => null))?.name ?? 'unknown')}"`);

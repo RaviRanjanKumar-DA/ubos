@@ -2752,6 +2752,15 @@ model AttendanceRequest {
 }
 
 /**
+ * Connection keys the owner entered in the Platform Console (Settings → Connections). Encrypted; platform-only table.
+ */
+model PlatformServerSetting {
+  id        String   @id // name of the server setting, e.g. GOOGLE_CLIENT_ID (connection-keys.ts); wins over the server's own
+  valueEnc  String
+  updatedAt DateTime @default(now())
+}
+
+/**
  * UBOS's own payment gateway accounts (Platform Console → Settings → Online payment). One row per gateway; the one in
  * PlatformSetting.paymentProvider takes payments. Secrets are encrypted and never sent to a browser. Platform-only table.
  */
@@ -2845,6 +2854,8 @@ model PlatformSetting {
   siteFeatures             Json?
   // Company details on the public legal pages (site-legal.ts); shown only while `show` is true
   siteLegal                Json?
+  // The owner's own words on the public website (site-texts.ts)
+  siteTexts                Json?
   updatedAt                DateTime @default(now())
 }
 

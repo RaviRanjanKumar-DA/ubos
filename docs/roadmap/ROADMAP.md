@@ -93,7 +93,7 @@ Every dashboard follows the same access rules as the data: what a person sees de
 - (24 Nov 2026, from 5.1) Data retention rules: automatically erase or archive customers with no activity for N years, with a preview before it runs. Privacy notice and consent tick inside the web chat widget.
 
 ## Industry packs (requested 8 Dec 2026)
-The public website lists 17 business categories. For each, it shows what works today and, under "Coming in upcoming phases", the items below. The website reads them from `apps/web/lib/site-content.ts` (`soon`); keep both lists in step. Placement: **Phase 7, Industry packs**, after Phase 6. Each pack is a slice of its own: custom fields, pipelines and templates plus the new pieces listed.
+The public website lists 17 business categories. For each, it shows what works today and, under "Coming in upcoming phases", the items below. The website reads them from `packages/shared/src/site-content.ts` (`soon`); keep both lists in step. Placement: **Phase 7, Industry packs**, after Phase 6. Each pack is a slice of its own: custom fields, pipelines and templates plus the new pieces listed.
 
 | Industry | Planned additions |
 |---|---|

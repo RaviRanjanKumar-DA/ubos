@@ -5,8 +5,8 @@ import { EVERYDAY_USES, NEARLY_FULL_PCT, NEWER_USES, USES, sizeText } from '@ubo
 import { platformApi } from '@ubos/ui/api';
 import { Badge, Button, Card, DataTable, Field, Input, Message, Stat } from '@ubos/ui/kit';
 import { usePlatform } from '@ubos/ui/query';
-import { PAGES, customerHref, pageHref } from '../lib/nav';
-import { LinkTabs, TabPanels } from './layout';
+import { customerHref } from '../lib/nav';
+import { TabPanels } from './layout';
 import { byRoom, readGb, totals, USAGE_PATH, type UsageData, type UsageRow } from '../lib/usage';
 
 const Space = ({ bytes, gb, pct }: { bytes: number; gb: number | null; pct: number | null }) => (
@@ -47,7 +47,6 @@ export function Usage({ tab, onChanged }: { tab: string | null; onChanged: () =>
   const active = tab ?? 'features';
   return (
     <>
-      <LinkTabs label="Usage and space" tabs={PAGES.usage.tabs!} active={active} href={(t) => pageHref('usage', t)} />
       <TabPanels active={active} panels={{
         features: () => (
           <div className="flex flex-col gap-4">

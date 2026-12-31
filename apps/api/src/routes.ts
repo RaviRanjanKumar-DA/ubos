@@ -167,6 +167,7 @@ import { SelfHostReleaseRoutes, SelfHostRoutes } from './platform/selfhost.contr
 import { PlatformBillingRoutes, SignupRoutes } from './platform/signup.controller';
 import { SiteHitRoutes, SiteOwnerRoutes } from './platform/site-stats';
 import { SiteFeatureOwnerRoutes, SiteFeatureRoutes } from './platform/site-features';
+import { SiteTextOwnerRoutes, SiteTextRoutes } from './platform/site-texts';
 import { SiteLegalOwnerRoutes, SiteLegalRoutes } from './platform/site-legal';
 import { ConnectionsRoutes } from './platform/connections.controller';
 import { CheckoutRoutes, GatewayWebhookRoutes, PaymentsAdminRoutes } from './platform/payments.controller';
@@ -192,6 +193,8 @@ export const expressRoutes = [
   SiteFeatureRoutes,
   SiteFeatureOwnerRoutes,
   SiteLegalRoutes,
+  SiteTextRoutes,
+  SiteTextOwnerRoutes,
   SiteLegalOwnerRoutes,
   ConnectionsRoutes,
   OwnerProfileRoutes,

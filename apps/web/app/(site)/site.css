@@ -21,6 +21,9 @@
 .s-btn.sun:hover { background: var(--s-saffron2); }
 
 /* Header */
+/* The owner's notice above the menu */
+.s-notice { margin: 0; padding: 9px 16px; text-align: center; font-size: 14px; background: var(--s-ink, #12241f); color: #fff; }
+.s-notice a { color: inherit; text-decoration: underline; }
 .s-head { position: sticky; top: 0; z-index: 50; background: rgba(251,247,240,.92); border-bottom: 1px solid var(--s-line); backdrop-filter: blur(8px); }
 .s-head-in { display: flex; align-items: center; gap: 16px; height: 68px; }
 .s-logo { display: flex; align-items: center; gap: 10px; font-family: var(--s-serif); font-weight: 700; font-size: 23px; color: var(--s-ink) !important; margin-right: auto; }
