@@ -7693,9 +7693,10 @@ var require_payroll = __commonJS({
   "packages/shared/dist/payroll.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.IFSC_RE = exports2.bankSafe = exports2.monthlyGross = exports2.PT_STATES = exports2.DEFAULT_PAYROLL_RATES = exports2.PAYROLL_RUN_LABELS = exports2.PAYROLL_RUN_STATUSES = void 0;
+    exports2.IFSC_RE = exports2.bankSafe = exports2.OLD_PF_CEILING_PAISE = exports2.monthlyGross = exports2.PT_STATES = exports2.DEFAULT_PAYROLL_RATES = exports2.PAYROLL_RUN_LABELS = exports2.PAYROLL_RUN_STATUSES = void 0;
     exports2.professionalTax = professionalTax;
     exports2.newRegimeTax = newRegimeTax;
+    exports2.pfCeilingWage = pfCeilingWage;
     exports2.computePayslip = computePayslip;
     exports2.structureProblems = structureProblems;
     exports2.payrollMonthProblem = payrollMonthProblem;
@@ -7705,7 +7706,7 @@ var require_payroll = __commonJS({
       pfEmployeeBp: 1200,
       pfEmployerBp: 1200,
       epsBp: 833,
-      pfWageCeilingPaise: 15e5,
+      pfWageCeilingPaise: 25e5,
       esiEmployeeBp: 75,
       esiEmployerBp: 325,
       esiGrossLimitPaise: 21e5,
@@ -7748,6 +7749,14 @@ var require_payroll = __commonJS({
     var pro = (amt, payable, days) => Math.round(amt * payable / days);
     var rupee = (p) => Math.round(p / 100) * 100;
     var bp = (amt, b) => amt * b / 1e4;
+    exports2.OLD_PF_CEILING_PAISE = 15e5;
+    function pfCeilingWage(wagePaise, month, ceilingPaise) {
+      const now = Math.min(wagePaise, ceilingPaise);
+      if (ceilingPaise !== exports2.DEFAULT_PAYROLL_RATES.pfWageCeilingPaise || month > "2026-09")
+        return now;
+      const before = Math.min(wagePaise, exports2.OLD_PF_CEILING_PAISE);
+      return month < "2026-09" ? before : Math.round((before * 16 + now * 14) / 30);
+    }
     function computePayslip(s, a, oneOffs = [], rates = exports2.DEFAULT_PAYROLL_RATES) {
       const days = a.daysInMonth, payable = Math.max(0, Math.min(days, a.payableDays));
       const earnings = [
@@ -7762,7 +7771,7 @@ var require_payroll = __commonJS({
       const deductions = [], employer = [];
       const basic = earnings.find((l) => l.code === "BASIC")?.amountPaise ?? 0;
       if (s.pf !== "none" && basic > 0) {
-        const ceilingWage = Math.min(basic, rates.pfWageCeilingPaise);
+        const ceilingWage = pfCeilingWage(basic, a.month, rates.pfWageCeilingPaise);
         const wage = s.pf === "capped" ? ceilingWage : basic;
         const ee = rupee(bp(wage, rates.pfEmployeeBp));
         const eps = rupee(bp(ceilingWage, rates.epsBp));
