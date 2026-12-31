@@ -7900,6 +7900,93 @@ var require_incentives = __commonJS({
   }
 });
 
+// packages/shared/dist/checkout.js
+var require_checkout = __commonJS({
+  "packages/shared/dist/checkout.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MAX_OFFER_PCT = exports2.OFFER_CODE_RE = exports2.OFFER_MESSAGES = exports2.cyclePrices = exports2.licenceCyclePaise = exports2.cycleDiscountPct = exports2.cycleLabel = exports2.isBillingCycle = exports2.BILLING_CYCLE = exports2.BILLING_CYCLES = void 0;
+    exports2.addMonths = addMonths;
+    exports2.offerProblem = offerProblem;
+    exports2.offerDiscountPaise = offerDiscountPaise;
+    exports2.orderTotals = orderTotals;
+    exports2.offerLabel = offerLabel;
+    exports2.BILLING_CYCLES = ["monthly", "quarterly", "annual"];
+    exports2.BILLING_CYCLE = {
+      monthly: { label: "Monthly", months: 1, every: "every month", per: "month" },
+      quarterly: { label: "Quarterly", months: 3, every: "every 3 months", per: "3 months" },
+      annual: { label: "Yearly", months: 12, every: "every year", per: "year" }
+    };
+    var isBillingCycle = (v) => exports2.BILLING_CYCLES.includes(v);
+    exports2.isBillingCycle = isBillingCycle;
+    var cycleLabel = (v) => (0, exports2.isBillingCycle)(v) ? exports2.BILLING_CYCLE[v].label : "One-time";
+    exports2.cycleLabel = cycleLabel;
+    var cycleDiscountPct = (d, cycle) => cycle === "annual" ? d.annualDiscountPct : cycle === "quarterly" ? d.quarterlyDiscountPct : 0;
+    exports2.cycleDiscountPct = cycleDiscountPct;
+    var licenceCyclePaise = (monthlyPaise, cycle, d) => Math.round(monthlyPaise * exports2.BILLING_CYCLE[cycle].months * (100 - (0, exports2.cycleDiscountPct)(d, cycle)) / 100);
+    exports2.licenceCyclePaise = licenceCyclePaise;
+    var cyclePrices = (monthlyPaise, d) => ({ monthly: (0, exports2.licenceCyclePaise)(monthlyPaise, "monthly", d), quarterly: (0, exports2.licenceCyclePaise)(monthlyPaise, "quarterly", d), annual: (0, exports2.licenceCyclePaise)(monthlyPaise, "annual", d) });
+    exports2.cyclePrices = cyclePrices;
+    function addMonths(from, months) {
+      const d = new Date(from), day = d.getUTCDate();
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + months);
+      d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+      return d;
+    }
+    exports2.OFFER_MESSAGES = {
+      OFFER_INACTIVE: "This offer code is not valid",
+      OFFER_EXPIRED: "This offer has ended",
+      OFFER_USED_UP: "This offer has been fully used",
+      OFFER_NOT_FOR_YOU: "This offer code is not valid",
+      OFFER_WRONG_PLAN: "This offer does not apply to the chosen plan",
+      OFFER_WRONG_CYCLE: "This offer does not apply to this billing period",
+      OFFER_MIN_USERS: "This offer needs more users"
+    };
+    exports2.OFFER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,29}$/;
+    exports2.MAX_OFFER_PCT = 90;
+    function offerProblem(o, ctx) {
+      if (!o.isActive)
+        return "OFFER_INACTIVE";
+      if (o.tenantId && o.tenantId !== ctx.tenantId)
+        return "OFFER_NOT_FOR_YOU";
+      if (o.validUntil && new Date(o.validUntil).getTime() < ctx.now.getTime())
+        return "OFFER_EXPIRED";
+      if (o.maxUses !== null && o.usedCount >= o.maxUses)
+        return "OFFER_USED_UP";
+      const licences = ctx.lines.filter((l) => l.kind === "licence");
+      const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
+      if (!eligible.length)
+        return "OFFER_WRONG_PLAN";
+      if (o.cycles.length && !o.cycles.includes(ctx.cycle))
+        return "OFFER_WRONG_CYCLE";
+      const whole = eligible.filter((l) => !l.until);
+      if (!whole.length && o.kind === "amount")
+        return "OFFER_WRONG_CYCLE";
+      if (o.minUsers && (whole.length ? whole : eligible).reduce((n, l) => n + l.quantity, 0) < o.minUsers)
+        return "OFFER_MIN_USERS";
+      return null;
+    }
+    function offerDiscountPaise(o, lines) {
+      const base = lines.filter((l) => l.kind === "licence" && (!o.productCodes.length || o.productCodes.includes(l.productCode))).reduce((n, l) => n + l.amountPaise, 0);
+      if (base <= 0 || o.value <= 0)
+        return 0;
+      const off = o.kind === "percent" ? Math.round(base * Math.min(o.value, exports2.MAX_OFFER_PCT) / 100) : o.value;
+      return Math.max(0, Math.min(off, base));
+    }
+    function orderTotals(lines, discountPaise, gstPct) {
+      const gross = lines.reduce((n, l) => n + l.amountPaise, 0);
+      const discount = Math.max(0, Math.min(discountPaise, gross));
+      const subtotal = gross - discount;
+      const gst = Math.round(subtotal * gstPct / 100);
+      return { grossPaise: gross, discountPaise: discount, subtotalPaise: subtotal, gstPaise: gst, totalPaise: subtotal + gst };
+    }
+    function offerLabel(o) {
+      return o.kind === "percent" ? `${o.value}% off` : `\u20B9${(o.value / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} off`;
+    }
+  }
+});
+
 // packages/shared/dist/owner-sales.js
 var require_owner_sales = __commonJS({
   "packages/shared/dist/owner-sales.js"(exports2) {
@@ -7912,13 +7999,14 @@ var require_owner_sales = __commonJS({
     exports2.lastMonths = lastMonths;
     exports2.ownerDashboard = ownerDashboard;
     var attendance_1 = require_attendance();
+    var checkout_1 = require_checkout();
     var gst_1 = require_gst();
     var lifecycle_1 = require_lifecycle();
     var payroll_1 = require_payroll();
     Object.defineProperty(exports2, "IFSC_RE", { enumerable: true, get: function() {
       return payroll_1.IFSC_RE;
     } });
-    exports2.OWNER_CYCLE_MONTHS = { monthly: 1, quarterly: 3, annual: 12 };
+    exports2.OWNER_CYCLE_MONTHS = Object.fromEntries(checkout_1.BILLING_CYCLES.map((c) => [c, checkout_1.BILLING_CYCLE[c].months]));
     function renewalBucket(st, trial) {
       if (st.phase === "grace")
         return "grace";
@@ -8053,62 +8141,50 @@ var require_owner_sales = __commonJS({
   }
 });
 
-// packages/shared/dist/checkout.js
-var require_checkout = __commonJS({
-  "packages/shared/dist/checkout.js"(exports2) {
+// packages/shared/dist/licence-adding.js
+var require_licence_adding = __commonJS({
+  "packages/shared/dist/licence-adding.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.MAX_OFFER_PCT = exports2.OFFER_CODE_RE = exports2.OFFER_MESSAGES = void 0;
-    exports2.offerProblem = offerProblem;
-    exports2.offerDiscountPaise = offerDiscountPaise;
-    exports2.orderTotals = orderTotals;
-    exports2.offerLabel = offerLabel;
-    exports2.OFFER_MESSAGES = {
-      OFFER_INACTIVE: "This offer code is not valid",
-      OFFER_EXPIRED: "This offer has ended",
-      OFFER_USED_UP: "This offer has been fully used",
-      OFFER_NOT_FOR_YOU: "This offer code is not valid",
-      OFFER_WRONG_PLAN: "This offer does not apply to the chosen plan",
-      OFFER_WRONG_CYCLE: "This offer does not apply to this billing period",
-      OFFER_MIN_USERS: "This offer needs more users"
+    exports2.licenceDaysPaise = exports2.offeredModes = exports2.ADD_USER_OFFER = exports2.ADD_USER_MODE = exports2.ADD_USER_MODES = void 0;
+    exports2.addingLines = addingLines;
+    exports2.licenceAfterAdding = licenceAfterAdding;
+    var checkout_1 = require_checkout();
+    exports2.ADD_USER_MODES = ["till_end", "extend"];
+    exports2.ADD_USER_MODE = {
+      till_end: { label: "Until the current end date", note: "You pay for the new users only, for the days that are left. The end date stays." },
+      extend: { label: "Extend everybody", note: "You pay the days that are left for the new users, and one more period for all users." }
     };
-    exports2.OFFER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,29}$/;
-    exports2.MAX_OFFER_PCT = 90;
-    function offerProblem(o, ctx) {
-      if (!o.isActive)
-        return "OFFER_INACTIVE";
-      if (o.tenantId && o.tenantId !== ctx.tenantId)
-        return "OFFER_NOT_FOR_YOU";
-      if (o.validUntil && new Date(o.validUntil).getTime() < ctx.now.getTime())
-        return "OFFER_EXPIRED";
-      if (o.maxUses !== null && o.usedCount >= o.maxUses)
-        return "OFFER_USED_UP";
-      const licences = ctx.lines.filter((l) => l.kind === "licence");
-      const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
-      if (!eligible.length)
-        return "OFFER_WRONG_PLAN";
-      if (o.cycles.length && !o.cycles.includes(ctx.cycle))
-        return "OFFER_WRONG_CYCLE";
-      if (o.minUsers && eligible.reduce((n, l) => n + l.quantity, 0) < o.minUsers)
-        return "OFFER_MIN_USERS";
-      return null;
+    exports2.ADD_USER_OFFER = ["both", ...exports2.ADD_USER_MODES];
+    var offeredModes = (v) => v === "till_end" || v === "extend" ? [v] : exports2.ADD_USER_MODES;
+    exports2.offeredModes = offeredModes;
+    var DAY = 864e5;
+    var daysTo = (end, now) => Math.max(0, Math.ceil((end.getTime() - now.getTime()) / DAY));
+    var licenceDaysPaise = (monthlyPaise, days, d, period) => Math.round(monthlyPaise * 12 * days * (100 - (0, checkout_1.cycleDiscountPct)(d, period)) / 36500);
+    exports2.licenceDaysPaise = licenceDaysPaise;
+    function addingLines(i) {
+      const days = daysTo(i.end, i.now), until = i.end.toISOString();
+      const line = (quantity, unitPaise, more = {}) => ({ quantity, unitPaise, amountPaise: quantity * unitPaise, ...more });
+      const lines = [line(i.add, (0, exports2.licenceDaysPaise)(i.monthlyPaise, days, i.discounts, i.period), { until })];
+      const dearer = i.oldMonthlyPaise === null ? 0 : i.monthlyPaise - i.oldMonthlyPaise;
+      if (dearer > 0 && i.licences > 0)
+        lines.push(line(i.licences, (0, exports2.licenceDaysPaise)(dearer, days, i.discounts, i.period), { until, upgrade: true }));
+      if (i.mode === "extend")
+        lines.push(line(i.licences + i.add, (0, checkout_1.licenceCyclePaise)(i.monthlyPaise, i.cycle, i.discounts)));
+      return lines;
     }
-    function offerDiscountPaise(o, lines) {
-      const base = lines.filter((l) => l.kind === "licence" && (!o.productCodes.length || o.productCodes.includes(l.productCode))).reduce((n, l) => n + l.amountPaise, 0);
-      if (base <= 0 || o.value <= 0)
-        return 0;
-      const off = o.kind === "percent" ? Math.round(base * Math.min(o.value, exports2.MAX_OFFER_PCT) / 100) : o.value;
-      return Math.max(0, Math.min(off, base));
-    }
-    function orderTotals(lines, discountPaise, gstPct) {
-      const gross = lines.reduce((n, l) => n + l.amountPaise, 0);
-      const discount = Math.max(0, Math.min(discountPaise, gross));
-      const subtotal = gross - discount;
-      const gst = Math.round(subtotal * gstPct / 100);
-      return { grossPaise: gross, discountPaise: discount, subtotalPaise: subtotal, gstPaise: gst, totalPaise: subtotal + gst };
-    }
-    function offerLabel(o) {
-      return o.kind === "percent" ? `${o.value}% off` : `\u20B9${(o.value / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} off`;
+    function licenceAfterAdding(i) {
+      const sum = (l) => l.reduce((n, x) => n + x.quantity, 0);
+      const part = i.lines.filter((l) => l.until && !l.upgrade), whole = sum(i.lines.filter((l) => !l.until));
+      const add = i.renewal ? 0 : part.length ? sum(part) : whole, licences = i.licences + add;
+      const notUpgraded = i.oldWorth === void 0 ? 0 : Math.max(0, i.licences - sum(i.lines.filter((l) => l.upgrade)));
+      const until = part.length ? new Date(part[0].until) : null;
+      const next = (0, checkout_1.addMonths)(i.end, i.months);
+      if (until && until.getTime() === i.end.getTime() && !notUpgraded && (!whole || whole === licences))
+        return { licences, end: whole ? next : i.end };
+      const left = Math.max(0, i.end.getTime() - i.now.getTime());
+      const paid = (i.licences - notUpgraded) * left + notUpgraded * left * (i.oldWorth ?? 1) + (until ? add * Math.max(0, until.getTime() - i.now.getTime()) : 0) + whole * (next.getTime() - i.end.getTime());
+      return { licences, end: new Date(i.now.getTime() + Math.floor(paid / licences)) };
     }
   }
 });
@@ -12326,7 +12402,7 @@ var require_site_content = __commonJS({
       { q: "Can my staff be hired, trained and paid through it?", a: "Yes. There is a job page with interviews and offer letters, attendance and leave, training courses with tests, and payroll with payslips." },
       { q: "Is it available in Hindi?", a: "Yes. Each person chooses English or Hindi for their own screens." },
       { q: "Is my data safe?", a: "Every organization's data is kept apart, secrets and recordings are encrypted, sign-in supports two-factor authentication, and every change is in the audit log. Customers' data protection requests can be handled inside UBOS." },
-      { q: "How is UBOS priced?", a: "Per user per month, with a discount for yearly billing. See the Pricing page for the current plans." }
+      { q: "How is UBOS priced?", a: "Per user, paid monthly, every 3 months or yearly. The Pricing page shows the current plans and what you save by paying for longer." }
     ];
   }
 });
@@ -15319,6 +15395,7 @@ var require_dist = __commonJS({
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
     __exportStar(require_checkout(), exports2);
+    __exportStar(require_licence_adding(), exports2);
     __exportStar(require_sales_leads(), exports2);
     __exportStar(require_abtest(), exports2);
     __exportStar(require_journeys(), exports2);
@@ -162150,7 +162227,9 @@ var require_billing_lifecycle = __commonJS({
         salesTenantId: null,
         salesWorkspaceId: null,
         siteSaltDay: null,
-        siteSaltEnc: null
+        siteSaltEnc: null,
+        addUsersMode: "both",
+        showPricesWithGst: false
       };
     }
     async function usageOn(p, tenantId, day) {
@@ -162491,6 +162570,44 @@ var require_gateways = __commonJS({
   }
 });
 
+// apps/api/dist/platform/adding-users.js
+var require_adding_users = __commonJS({
+  "apps/api/dist/platform/adding-users.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.planMonthlyPaise = planMonthlyPaise;
+    exports2.runningLicence = runningLicence;
+    exports2.offeredAddModes = offeredAddModes;
+    exports2.priceAdding = priceAdding;
+    var shared_1 = require_dist();
+    var exceptions_12 = require_exceptions();
+    var tenant_modules_controller_1 = require_tenant_modules_controller();
+    async function planMonthlyPaise(p, tenantId, planCode) {
+      const product = await p.platformProduct.findFirst({ where: { planCode, kind: "licence", isActive: true }, orderBy: { position: "asc" }, select: { priceMonthlyPaise: true } });
+      return product?.priceMonthlyPaise ? (await (0, tenant_modules_controller_1.tenantMonthlyPaise)(p, tenantId, product.priceMonthlyPaise)).monthlyPaise : null;
+    }
+    async function runningLicence(p, tenantId, now) {
+      if (!tenantId)
+        return null;
+      const sub = await p.subscription.findFirst({ where: { tenantId }, include: { plan: { select: { code: true } } }, orderBy: { currentPeriodEnd: "desc" } });
+      return sub && sub.status === "active" && sub.currentPeriodEnd > now ? sub : null;
+    }
+    async function offeredAddModes(p) {
+      return (0, shared_1.offeredModes)((await p.platformSetting.findUnique({ where: { id: "default" }, select: { addUsersMode: true } }))?.addUsersMode);
+    }
+    async function priceAdding(p, sub, i) {
+      const modes = await offeredAddModes(p);
+      if (i.wanted && !modes.includes(i.wanted))
+        throw new exceptions_12.BadRequestException({ code: "ADD_MODE_OFF", message: "This way of adding users is not offered" });
+      const mode = i.wanted ?? modes[0];
+      const period = (0, shared_1.isBillingCycle)(sub.period) ? sub.period : "monthly";
+      const oldMonthlyPaise = sub.plan.code === i.planCode ? null : await planMonthlyPaise(p, sub.tenantId, sub.plan.code);
+      const lines = (0, shared_1.addingLines)({ mode, cycle: i.cycle, period, licences: sub.licences, add: i.add, end: sub.currentPeriodEnd, now: i.now, monthlyPaise: i.monthlyPaise, oldMonthlyPaise, discounts: i.discounts });
+      return { mode, modes, cycle: mode === "extend" ? i.cycle : period, licences: sub.licences, endsAt: sub.currentPeriodEnd, lines };
+    }
+  }
+});
+
 // apps/api/dist/platform/billing-orders.js
 var require_billing_orders = __commonJS({
   "apps/api/dist/platform/billing-orders.js"(exports2) {
@@ -162500,7 +162617,7 @@ var require_billing_orders = __commonJS({
     exports2.applyOrderPaid = applyOrderPaid;
     var database_12 = require_dist2();
     var shared_1 = require_dist();
-    var billing_controller_1 = require_billing_controller();
+    var adding_users_1 = require_adding_users();
     var billing_lifecycle_1 = require_billing_lifecycle();
     async function billingAdmins(p, tenantId) {
       return p.user.findMany({ where: { tenantId, isActive: true, roles: { some: { role: { permissions: { some: { isDeny: false, permission: { key: "org.billing.manage" } } } } } } }, select: { id: true, email: true } });
@@ -162568,19 +162685,26 @@ var require_billing_orders = __commonJS({
       const items = o.items;
       const licences = items.filter((i) => i.kind === "licence");
       let subId = null;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`licence:${o.tenantId}`}))`;
       const sub = await tx.subscription.findFirst({ where: { tenantId: o.tenantId }, orderBy: { currentPeriodEnd: "desc" } });
       if (licences.length) {
         const plan = await tx.plan.findUniqueOrThrow({ where: { code: licences[0].planCode } });
         const qty = licences.reduce((n, i) => n + i.quantity, 0);
-        const start = sub && sub.status === "active" && sub.currentPeriodEnd > /* @__PURE__ */ new Date() ? sub.currentPeriodEnd : /* @__PURE__ */ new Date();
-        const end = new Date(start);
-        end.setMonth(end.getMonth() + (billing_controller_1.CYCLE_MONTHS[o.cycle] ?? 12));
+        const now = /* @__PURE__ */ new Date(), months = shared_1.OWNER_CYCLE_MONTHS[o.cycle] ?? 12;
+        const running = sub && sub.status === "active" && sub.currentPeriodEnd > now ? sub : null;
+        let next = { licences: qty, end: (0, shared_1.addMonths)(running?.currentPeriodEnd ?? now, months) };
+        if (running && (o.purpose !== "renewal" || running.licences > qty)) {
+          const old = running.planId === plan.id ? null : await (0, adding_users_1.planMonthlyPaise)(tx, o.tenantId, (await tx.plan.findUniqueOrThrow({ where: { id: running.planId } })).code);
+          const price = old === null ? null : await (0, adding_users_1.planMonthlyPaise)(tx, o.tenantId, plan.code);
+          next = (0, shared_1.licenceAfterAdding)({ now, end: running.currentPeriodEnd, licences: running.licences, months, lines: licences, renewal: o.purpose === "renewal", ...old && price && old < price ? { oldWorth: old / price } : {} });
+        } else if (!running && licences.some((l) => l.until)) {
+          next = (0, shared_1.licenceAfterAdding)({ now, end: now, licences: 0, months, lines: licences });
+        }
         if (sub) {
-          const licencesNow = o.purpose === "renewal" || sub.status !== "active" ? qty : sub.licences + qty;
-          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: "active", trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
+          await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: next.licences, status: "active", trialEndsAt: null, currentPeriodEnd: next.end, period: o.cycle } });
           subId = sub.id;
         } else {
-          subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: "active", currentPeriodEnd: end } })).id;
+          subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: next.licences, status: "active", currentPeriodEnd: next.end } })).id;
         }
         await tx.tenant.update({ where: { id: o.tenantId }, data: { status: "active", statusChangedAt: /* @__PURE__ */ new Date() } });
       } else
@@ -162616,12 +162740,15 @@ var require_checkout2 = __commonJS({
     var providers_1 = require_providers();
     var logger_12 = require_logger();
     var gateways_1 = require_gateways();
+    var adding_users_1 = require_adding_users();
     var billing_orders_1 = require_billing_orders();
     var tenant_modules_controller_1 = require_tenant_modules_controller();
+    var istDate = (d) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
     var normCode = (c) => (c ?? "").trim().toUpperCase();
     async function priceCart(p, input, tenantId, now = /* @__PURE__ */ new Date()) {
       const products = await p.platformProduct.findMany({ where: { code: { in: input.items.map((i) => i.productCode) }, isActive: true } });
-      const lines = [];
+      let lines = [];
+      let monthlyPaise = 0;
       for (const i of input.items) {
         const prod = products.find((x) => x.code === i.productCode);
         if (!prod)
@@ -162630,7 +162757,8 @@ var require_checkout2 = __commonJS({
         let unitPaise = prod.priceOncePaise ?? 0;
         if (prod.kind === "licence") {
           const m = await (0, tenant_modules_controller_1.tenantMonthlyPaise)(p, tenantId, prod.priceMonthlyPaise ?? 0);
-          unitPaise = (0, billing_controller_1.licenceUnitPaise)({ ...prod, priceMonthlyPaise: m.monthlyPaise }, input.cycle);
+          unitPaise = (0, shared_1.licenceCyclePaise)(m.monthlyPaise, input.cycle, prod);
+          monthlyPaise = m.monthlyPaise;
           if (m.modules)
             name = `${prod.name} (${(0, shared_1.modulesLabel)(m.modules)})`.slice(0, 200);
         }
@@ -162639,7 +162767,26 @@ var require_checkout2 = __commonJS({
       const plans = new Set(lines.filter((l) => l.kind === "licence").map((l) => l.planCode));
       if (plans.size > 1)
         throw new exceptions_12.BadRequestException({ code: "ONE_PLAN", message: "Choose one licence type per order" });
-      const cycle = plans.size ? input.cycle : "one_time";
+      let cycle = plans.size ? input.cycle : "one_time";
+      const first = lines.find((l) => l.kind === "licence");
+      const running = first?.planCode && !input.renewal ? await (0, adding_users_1.runningLicence)(p, tenantId, now) : null;
+      const adding = running && first ? await (0, adding_users_1.priceAdding)(p, running, {
+        wanted: input.adding,
+        cycle: input.cycle,
+        planCode: first.planCode,
+        monthlyPaise,
+        now,
+        discounts: products.find((x) => x.code === first.productCode),
+        add: lines.filter((l) => l.kind === "licence").reduce((n, l) => n + l.quantity, 0)
+      }) : null;
+      if (adding && first) {
+        cycle = adding.cycle;
+        const day = istDate(adding.endsAt);
+        lines = [
+          ...adding.lines.map((l) => ({ productCode: first.productCode, kind: "licence", planCode: first.planCode, name: l.upgrade ? `${first.name}: change of plan until ${day}` : l.until ? `${first.name}: new users until ${day}` : first.name, ...l })),
+          ...lines.filter((l) => l.kind !== "licence")
+        ];
+      }
       const code = normCode(input.offerCode);
       let offer = null;
       let offerError = null;
@@ -162663,12 +162810,14 @@ var require_checkout2 = __commonJS({
         gstPct: billing_controller_1.GST_PCT,
         ...totals,
         offerError,
+        adding: adding ? { mode: adding.mode, modes: adding.modes, licences: adding.licences, endsAt: adding.endsAt } : null,
         offer: offer && totals.discountPaise > 0 ? { id: offer.id, code: offer.code, name: offer.name, label: (0, shared_1.offerLabel)(offer), auto: !code } : null
       };
     }
     function quoteView(q) {
       return {
         cycle: q.cycle,
+        adding: q.adding,
         gstPct: q.gstPct,
         lines: q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise })),
         grossPaise: q.grossPaise,
@@ -162738,9 +162887,9 @@ var require_billing_controller = __commonJS({
   "apps/api/dist/modules/billing.controller.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.BillingRoutes = exports2.BillingController = exports2.CYCLE_MONTHS = exports2.GST_PCT = void 0;
+    exports2.BillingRoutes = exports2.BillingController = exports2.GST_PCT = void 0;
     exports2.invoiceView = invoiceView;
-    exports2.licenceUnitPaise = licenceUnitPaise;
+    exports2.licencePrices = licencePrices;
     var exceptions_12 = require_exceptions();
     var zod_1 = require_zod();
     var tenant_modules_controller_1 = require_tenant_modules_controller();
@@ -162751,20 +162900,23 @@ var require_billing_controller = __commonJS({
     var shared_1 = require_dist();
     var billing_lifecycle_1 = require_billing_lifecycle();
     var gateways_1 = require_gateways();
+    var adding_users_1 = require_adding_users();
     var checkout_1 = require_checkout2();
     var shared_2 = require_dist();
     var router_12 = require_router2();
     var integration_runtime_1 = require_integration_runtime();
     exports2.GST_PCT = 18;
-    exports2.CYCLE_MONTHS = { quarterly: 3, annual: 12 };
+    var Cycle = zod_1.z.enum(shared_2.BILLING_CYCLES);
     var OrderBody = zod_1.z.object({
-      cycle: zod_1.z.enum(["quarterly", "annual"]).default("annual"),
+      cycle: Cycle.default("annual"),
       items: zod_1.z.array(zod_1.z.object({ productCode: zod_1.z.string().max(60), quantity: zod_1.z.number().int().min(1).max(1e4) })).min(1).max(20),
       note: zod_1.z.string().trim().max(300).optional(),
-      offerCode: zod_1.z.string().trim().max(30).optional().nullable()
+      offerCode: zod_1.z.string().trim().max(30).optional().nullable(),
+      adding: zod_1.z.enum(shared_2.ADD_USER_MODES).optional()
+      // users for a running licence: until its end date, or everybody extended
     });
     var PayBody = zod_1.z.object({ phone: zod_1.z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, "Enter a 10-digit mobile number").optional() });
-    var RenewBody = zod_1.z.object({ cycle: zod_1.z.enum(["quarterly", "annual"]).default("annual"), offerCode: zod_1.z.string().trim().max(30).optional().nullable() });
+    var RenewBody = zod_1.z.object({ cycle: Cycle.default("annual"), offerCode: zod_1.z.string().trim().max(30).optional().nullable() });
     var Details = zod_1.z.object({
       billingName: zod_1.z.string().trim().min(2).max(160),
       gstin: zod_1.z.string().trim().toUpperCase().refine((g) => !g || (0, shared_2.validGstin)(g), "Enter a valid GSTIN").nullable().optional(),
@@ -162773,17 +162925,16 @@ var require_billing_controller = __commonJS({
     });
     var OrdersQuery = zod_1.z.object({
       status: zod_1.z.enum(["pending", "paid", "cancelled"]).optional(),
-      cycle: zod_1.z.enum(["quarterly", "annual", "one_time"]).optional(),
+      cycle: zod_1.z.enum([...shared_2.BILLING_CYCLES, "one_time"]).optional(),
       from: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       to: zod_1.z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
     });
     function invoiceView(inv) {
       return { ...inv, placeOfSupplyName: inv.placeOfSupply ? shared_2.GST_STATES[inv.placeOfSupply] ?? inv.placeOfSupply : null, gstPct: exports2.GST_PCT, words: (0, shared_2.amountInWords)(inv.totalPaise) };
     }
-    function licenceUnitPaise(p, cycle) {
-      const months = exports2.CYCLE_MONTHS[cycle] ?? 12;
-      const gross = (p.priceMonthlyPaise ?? 0) * months;
-      return cycle === "annual" ? Math.round(gross * (100 - p.annualDiscountPct) / 100) : gross;
+    function licencePrices(monthlyPaise, d) {
+      const by = (0, shared_2.cyclePrices)(monthlyPaise ?? 0, d);
+      return { monthlyPaise, quarterlyPaise: by.quarterly, annualPaise: by.annual, quarterlyDiscountPct: d.quarterlyDiscountPct, annualDiscountPct: d.annualDiscountPct };
     }
     var BillingController = class {
       db;
@@ -162804,10 +162955,7 @@ var require_billing_controller = __commonJS({
               name: p.name,
               description: p.description,
               planCode: p.planCode,
-              monthlyPaise: p.priceMonthlyPaise,
-              quarterlyPaise: licenceUnitPaise(p, "quarterly"),
-              annualPaise: licenceUnitPaise(p, "annual"),
-              annualDiscountPct: p.annualDiscountPct,
+              ...licencePrices(p.priceMonthlyPaise, p),
               features: plans.get(p.planCode ?? "")?.features.map((f) => f.featureKey) ?? [],
               recordingRetentionDays: plans.get(p.planCode ?? "")?.recordingRetentionDays ?? 0
             })),
@@ -162818,8 +162966,7 @@ var require_billing_controller = __commonJS({
         if (mods.custom) {
           for (const l of out.licences) {
             const m = await (0, tenant_modules_controller_1.tenantMonthlyPaise)(this.db.platform, (0, context_1.tenantId)(), l.monthlyPaise ?? 0);
-            const priced = { priceMonthlyPaise: m.monthlyPaise, annualDiscountPct: l.annualDiscountPct };
-            Object.assign(l, { monthlyPaise: m.monthlyPaise, quarterlyPaise: licenceUnitPaise(priced, "quarterly"), annualPaise: licenceUnitPaise(priced, "annual") });
+            Object.assign(l, licencePrices(m.monthlyPaise, l));
           }
         }
         return { ...out, modules: mods.modules.map((k) => ({ key: k, label: shared_1.LICENCE_MODULES.find((x) => x.key === k)?.label ?? k })), customModules: mods.custom };
@@ -162847,6 +162994,9 @@ var require_billing_controller = __commonJS({
         const o = await p.tenantOrder.findFirst({ where: { id, tenantId: (0, context_1.tenantId)() } });
         if (!o)
           throw new exceptions_12.NotFoundException({ code: "ORDER_NOT_FOUND", message: "Order not found" });
+        const until = o.items.find((i) => i.until)?.until;
+        if (o.status === "pending" && until && (await (0, adding_users_1.runningLicence)(p, (0, context_1.tenantId)(), /* @__PURE__ */ new Date()))?.currentPeriodEnd.toISOString() !== until)
+          throw new exceptions_12.ConflictException({ code: "ORDER_OUTDATED", message: "Your licence changed after this order was placed. Cancel it and add the users again to get the right price." });
         const admin = await p.user.findUnique({ where: { id: (0, context_1.auth)().userId }, select: { name: true, email: true, mobile: true } });
         const r = await (0, checkout_1.openPayLink)(p, o, { name: admin?.name ?? "", email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null });
         await this.db.tenant((tx) => this.db.audit(tx, { entity: "order", entityId: o.id, action: "billing.pay_link_opened", newValue: { number: o.number, totalPaise: o.totalPaise, gateway: r.gateway } }));
@@ -162868,7 +163018,7 @@ var require_billing_controller = __commonJS({
       async renew(body) {
         const input = (0, errors_12.parse)(RenewBody, body);
         const { cart } = await this.renewalCart(input);
-        return this.place(cart, "renewal", null);
+        return this.place(cart, null);
       }
       async renewalCart(input) {
         const p = this.db.platform;
@@ -162878,7 +163028,7 @@ var require_billing_controller = __commonJS({
         const product = await p.platformProduct.findFirst({ where: { kind: "licence", planCode: sub.plan.code, isActive: true }, orderBy: { position: "asc" } });
         if (!product)
           throw new exceptions_12.BadRequestException({ code: "PLAN_NOT_SOLD", message: "Your plan is no longer sold. Choose a plan under Buy licences." });
-        return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null } };
+        return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null, renewal: true } };
       }
       invoices() {
         return this.db.platform.platformInvoice.findMany({ where: { tenantId: (0, context_1.tenantId)() }, orderBy: { issuedAt: "desc" }, select: { id: true, number: true, totalPaise: true, issuedAt: true, status: true, orderId: true } });
@@ -162891,7 +163041,7 @@ var require_billing_controller = __commonJS({
       }
       /** This month's usage against what the plan includes, and where the trial or subscription stands. */
       async usage(month) {
-        const m = month && /^d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : (0, shared_1.istClock)(/* @__PURE__ */ new Date()).day.slice(0, 7);
+        const m = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : (0, shared_1.istClock)(/* @__PURE__ */ new Date()).day.slice(0, 7);
         const p = this.db.platform, tid = (0, context_1.tenantId)();
         const [sub, s] = await Promise.all([p.subscription.findFirst({ where: { tenantId: tid }, include: { plan: true }, orderBy: { currentPeriodEnd: "desc" } }), (0, billing_lifecycle_1.platformSettings)(p)]);
         return {
@@ -162904,16 +163054,17 @@ var require_billing_controller = __commonJS({
       /** Places an order (status "pending"), priced on the server. Paid online through the gateway, or marked paid by the Platform Owner. */
       async order(body) {
         const input = (0, errors_12.parse)(OrderBody, body);
-        return this.place(input, "buy", input.note ?? null);
+        return this.place(input, input.note ?? null);
       }
-      async place(cart, purpose, note) {
+      async place(cart, note) {
         const q = await (0, checkout_1.priceCart)(this.db.platform, cart, (0, context_1.tenantId)());
+        const purpose = cart.renewal ? "renewal" : q.adding ? q.adding.mode === "extend" ? "extend" : "add_users" : "buy";
         if (q.offerError)
           throw new exceptions_12.BadRequestException({ code: q.offerError.code, message: q.offerError.message });
         if (q.totalPaise <= 0)
           throw new exceptions_12.BadRequestException({ code: "NOTHING_TO_PAY", message: "This order has nothing to pay. Contact us to apply it." });
         return this.db.tenant(async (tx) => {
-          const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise }));
+          const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise, ...l.until ? { until: l.until } : {}, ...l.upgrade ? { upgrade: true } : {} }));
           const now = /* @__PURE__ */ new Date();
           const number = `UB-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-${(0, crypto_12.randomToken)(4).toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 5)}`;
           const o = await tx.tenantOrder.create({
@@ -214697,6 +214848,7 @@ var require_platform_controller = __commonJS({
     var sessions_12 = require_sessions();
     var tx_1 = require_tx();
     var setup_guide_1 = require_setup_guide();
+    var billing_lifecycle_1 = require_billing_lifecycle();
     var billing_orders_1 = require_billing_orders();
     var router_12 = require_router2();
     var console_guard_1 = require_console_guard();
@@ -214730,18 +214882,22 @@ var require_platform_controller = __commonJS({
       isPublic: zod_1.z.boolean(),
       features: Features.min(1, "Pick at least one module")
     });
+    var DiscountPct = zod_1.z.number().int().min(0).max(shared_1.MAX_OFFER_PCT);
+    var SellingBody = zod_1.z.object({ addUsersMode: zod_1.z.enum(shared_1.ADD_USER_OFFER), showPricesWithGst: zod_1.z.boolean() }).strict();
     var NewPlan = PlanBody.extend({
       code: zod_1.z.string().trim().regex(/^[a-z0-9_]{2,40}$/, "Code: 2\u201340 lowercase letters, numbers or _"),
       // Also put it on sale on the organizations' Billing page as a licence at the same price.
       sellAsLicence: zod_1.z.boolean().default(true),
-      annualDiscountPct: zod_1.z.number().int().min(0).max(90).default(0)
+      quarterlyDiscountPct: DiscountPct.default(0),
+      annualDiscountPct: DiscountPct.default(0)
     });
     var ProductBody = zod_1.z.object({
       name: zod_1.z.string().trim().min(2).max(80),
       description: zod_1.z.string().trim().max(200).nullable().optional(),
       priceMonthlyPaise: zod_1.z.number().int().min(0).max(1e7).nullable().optional(),
       priceOncePaise: zod_1.z.number().int().min(0).max(1e9).nullable().optional(),
-      annualDiscountPct: zod_1.z.number().int().min(0).max(90).optional(),
+      quarterlyDiscountPct: DiscountPct.optional(),
+      annualDiscountPct: DiscountPct.optional(),
       isActive: zod_1.z.boolean().optional(),
       position: zod_1.z.number().int().min(0).max(1e3).optional()
     }).partial();
@@ -214951,6 +215107,19 @@ var require_platform_controller = __commonJS({
         const tenants = new Map((await this.db.platform.tenant.findMany({ where: { id: { in: [...new Set(orders.map((o) => o.tenantId))] } }, select: { id: true, name: true, slug: true } })).map((t) => [t.id, t]));
         return orders.map((o) => ({ ...o, tenant: tenants.get(o.tenantId) ?? null }));
       }
+      async selling() {
+        const s = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
+        return { addUsersMode: s.addUsersMode, showPricesWithGst: s.showPricesWithGst };
+      }
+      async saveSelling(body) {
+        const input = (0, errors_12.parse)(SellingBody, body), old = await this.selling();
+        await this.db.platform.$transaction(async (tx) => {
+          const data = { ...input, updatedAt: /* @__PURE__ */ new Date() };
+          await tx.platformSetting.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+          await this.platformAudit(tx, "platform", "default", "platform.selling_rules_saved", old, input);
+        });
+        return input;
+      }
       products() {
         return this.db.platform.platformProduct.findMany({ orderBy: { position: "asc" } });
       }
@@ -214974,14 +215143,14 @@ var require_platform_controller = __commonJS({
               aiCreditsPerUser: input.aiCreditsPerUser,
               recordingRetentionDays: input.recordingRetentionDays,
               isPublic: input.isPublic,
-              billingPeriods: ["quarterly", "annual"],
+              billingPeriods: [...shared_1.BILLING_CYCLES],
               features: { create: planFeatures(input.features).map((featureKey) => ({ featureKey })) }
             }
           });
           if (input.sellAsLicence) {
             const last = await tx.platformProduct.findFirst({ orderBy: { position: "desc" } });
             await tx.platformProduct.create({
-              data: { code: input.code, name: input.name, kind: "licence", planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 }
+              data: { code: input.code, name: input.name, kind: "licence", planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, quarterlyDiscountPct: input.quarterlyDiscountPct, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 }
             });
           }
           await this.platformAudit(tx, "plan", plan.id, "platform.plan_created", null, { code: plan.code, name: plan.name, pricePerUserPaise: plan.pricePerUserPaise, features: input.features });
@@ -215028,6 +215197,7 @@ var require_platform_controller = __commonJS({
               planCode: input.kind === "licence" ? input.planCode : null,
               priceMonthlyPaise: input.kind === "licence" ? input.priceMonthlyPaise : null,
               priceOncePaise: input.kind === "service" ? input.priceOncePaise : null,
+              quarterlyDiscountPct: input.kind === "licence" ? input.quarterlyDiscountPct ?? 0 : 0,
               annualDiscountPct: input.kind === "licence" ? input.annualDiscountPct ?? 0 : 0,
               isActive: input.isActive ?? true,
               position: input.position ?? (last?.position ?? 0) + 1
@@ -215048,9 +215218,9 @@ var require_platform_controller = __commonJS({
           await this.checkProduct(tx, old.kind, old.planCode, monthly, once);
           const product = await tx.platformProduct.update({
             where: { id },
-            data: { ...input, ...old.kind === "licence" ? { priceOncePaise: null } : { priceMonthlyPaise: null, annualDiscountPct: 0 } }
+            data: { ...input, ...old.kind === "licence" ? { priceOncePaise: null } : { priceMonthlyPaise: null, quarterlyDiscountPct: 0, annualDiscountPct: 0 } }
           });
-          await this.platformAudit(tx, "product", id, "platform.product_updated", { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
+          await this.platformAudit(tx, "product", id, "platform.product_updated", { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, quarterlyDiscountPct: old.quarterlyDiscountPct, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
           return product;
         });
       }
@@ -215119,6 +215289,8 @@ var require_platform_controller = __commonJS({
       r.patch("tenants/:id/status", { guards: [console_guard_1.PlatformGuard], console: "licences.manage" }, (req) => c.setStatus((0, router_12.param)(req, "id"), req.body));
       r.get("orders", { guards: [console_guard_1.PlatformGuard], console: "billing.view" }, () => c.orders());
       r.get("products", { guards: [console_guard_1.PlatformGuard], console: ["pricing.view", "offers.view"] }, () => c.products());
+      r.get("selling", { guards: [console_guard_1.PlatformGuard], console: "pricing.view" }, () => c.selling());
+      r.put("selling", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.saveSelling(req.body));
       r.post("plans", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.createPlan(req.body));
       r.patch("plans/:code", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.updatePlan((0, router_12.param)(req, "code"), req.body));
       r.post("products", { guards: [console_guard_1.PlatformGuard], console: "pricing.manage" }, (req) => c.createProduct(req.body));
@@ -215982,11 +216154,12 @@ var require_signup_controller = __commonJS({
         const s = await (0, billing_lifecycle_1.platformSettings)(this.db.platform);
         return {
           gstPct: billing_controller_1.GST_PCT,
+          showWithGst: s.showPricesWithGst,
           trialDays: s.trialDays,
           signupEnabled: s.signupEnabled,
           licences: products.filter((p) => p.kind === "licence" && (!p.planCode || plans.has(p.planCode))).map((p) => {
             const plan = plans.get(p.planCode ?? "");
-            return { code: p.code, name: p.name, description: p.description, monthlyPaise: p.priceMonthlyPaise, annualPaise: (0, billing_controller_1.licenceUnitPaise)(p, "annual"), annualDiscountPct: p.annualDiscountPct, features: plan?.features.map((f) => f.featureKey) ?? [], maxBusinessLines: plan?.maxWorkspaces ?? null, recordingRetentionDays: plan?.recordingRetentionDays ?? 0 };
+            return { code: p.code, name: p.name, description: p.description, ...(0, billing_controller_1.licencePrices)(p.priceMonthlyPaise, p), features: plan?.features.map((f) => f.featureKey) ?? [], maxBusinessLines: plan?.maxWorkspaces ?? null, recordingRetentionDays: plan?.recordingRetentionDays ?? 0 };
           }),
           services: products.filter((p) => p.kind === "service").map((p) => ({ code: p.code, name: p.name, description: p.description, pricePaise: p.priceOncePaise }))
         };
@@ -216591,7 +216764,7 @@ var require_payments_controller = __commonJS({
       kind: zod_1.z.enum(["percent", "amount"]),
       value: zod_1.z.number().int().min(1).max(1e9),
       productCodes: zod_1.z.array(zod_1.z.string().max(60)).max(20).default([]),
-      cycles: zod_1.z.array(zod_1.z.enum(["quarterly", "annual"])).max(2).default([]),
+      cycles: zod_1.z.array(zod_1.z.enum(shared_1.BILLING_CYCLES)).max(3).default([]),
       tenantId: zod_1.z.string().uuid().nullable().default(null),
       autoApply: zod_1.z.boolean().default(false),
       minUsers: zod_1.z.number().int().min(1).max(1e4).nullable().default(null),
@@ -216759,7 +216932,7 @@ var require_payments_controller = __commonJS({
     var QuoteBody = zod_1.z.object({
       productCode: zod_1.z.string().max(60),
       users: zod_1.z.number().int().min(1).max(1e4),
-      cycle: zod_1.z.enum(["quarterly", "annual"]).default("annual"),
+      cycle: zod_1.z.enum(shared_1.BILLING_CYCLES).default("annual"),
       offerCode: zod_1.z.string().trim().max(30).optional().nullable()
     });
     var CheckoutController = class {

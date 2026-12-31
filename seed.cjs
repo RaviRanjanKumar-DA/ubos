@@ -7464,6 +7464,93 @@ var require_incentives = __commonJS({
   }
 });
 
+// packages/shared/dist/checkout.js
+var require_checkout = __commonJS({
+  "packages/shared/dist/checkout.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.MAX_OFFER_PCT = exports2.OFFER_CODE_RE = exports2.OFFER_MESSAGES = exports2.cyclePrices = exports2.licenceCyclePaise = exports2.cycleDiscountPct = exports2.cycleLabel = exports2.isBillingCycle = exports2.BILLING_CYCLE = exports2.BILLING_CYCLES = void 0;
+    exports2.addMonths = addMonths;
+    exports2.offerProblem = offerProblem;
+    exports2.offerDiscountPaise = offerDiscountPaise;
+    exports2.orderTotals = orderTotals;
+    exports2.offerLabel = offerLabel;
+    exports2.BILLING_CYCLES = ["monthly", "quarterly", "annual"];
+    exports2.BILLING_CYCLE = {
+      monthly: { label: "Monthly", months: 1, every: "every month", per: "month" },
+      quarterly: { label: "Quarterly", months: 3, every: "every 3 months", per: "3 months" },
+      annual: { label: "Yearly", months: 12, every: "every year", per: "year" }
+    };
+    var isBillingCycle = (v) => exports2.BILLING_CYCLES.includes(v);
+    exports2.isBillingCycle = isBillingCycle;
+    var cycleLabel = (v) => (0, exports2.isBillingCycle)(v) ? exports2.BILLING_CYCLE[v].label : "One-time";
+    exports2.cycleLabel = cycleLabel;
+    var cycleDiscountPct = (d, cycle) => cycle === "annual" ? d.annualDiscountPct : cycle === "quarterly" ? d.quarterlyDiscountPct : 0;
+    exports2.cycleDiscountPct = cycleDiscountPct;
+    var licenceCyclePaise = (monthlyPaise, cycle, d) => Math.round(monthlyPaise * exports2.BILLING_CYCLE[cycle].months * (100 - (0, exports2.cycleDiscountPct)(d, cycle)) / 100);
+    exports2.licenceCyclePaise = licenceCyclePaise;
+    var cyclePrices = (monthlyPaise, d) => ({ monthly: (0, exports2.licenceCyclePaise)(monthlyPaise, "monthly", d), quarterly: (0, exports2.licenceCyclePaise)(monthlyPaise, "quarterly", d), annual: (0, exports2.licenceCyclePaise)(monthlyPaise, "annual", d) });
+    exports2.cyclePrices = cyclePrices;
+    function addMonths(from, months) {
+      const d = new Date(from), day = d.getUTCDate();
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + months);
+      d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+      return d;
+    }
+    exports2.OFFER_MESSAGES = {
+      OFFER_INACTIVE: "This offer code is not valid",
+      OFFER_EXPIRED: "This offer has ended",
+      OFFER_USED_UP: "This offer has been fully used",
+      OFFER_NOT_FOR_YOU: "This offer code is not valid",
+      OFFER_WRONG_PLAN: "This offer does not apply to the chosen plan",
+      OFFER_WRONG_CYCLE: "This offer does not apply to this billing period",
+      OFFER_MIN_USERS: "This offer needs more users"
+    };
+    exports2.OFFER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,29}$/;
+    exports2.MAX_OFFER_PCT = 90;
+    function offerProblem(o, ctx) {
+      if (!o.isActive)
+        return "OFFER_INACTIVE";
+      if (o.tenantId && o.tenantId !== ctx.tenantId)
+        return "OFFER_NOT_FOR_YOU";
+      if (o.validUntil && new Date(o.validUntil).getTime() < ctx.now.getTime())
+        return "OFFER_EXPIRED";
+      if (o.maxUses !== null && o.usedCount >= o.maxUses)
+        return "OFFER_USED_UP";
+      const licences = ctx.lines.filter((l) => l.kind === "licence");
+      const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
+      if (!eligible.length)
+        return "OFFER_WRONG_PLAN";
+      if (o.cycles.length && !o.cycles.includes(ctx.cycle))
+        return "OFFER_WRONG_CYCLE";
+      const whole = eligible.filter((l) => !l.until);
+      if (!whole.length && o.kind === "amount")
+        return "OFFER_WRONG_CYCLE";
+      if (o.minUsers && (whole.length ? whole : eligible).reduce((n, l) => n + l.quantity, 0) < o.minUsers)
+        return "OFFER_MIN_USERS";
+      return null;
+    }
+    function offerDiscountPaise(o, lines) {
+      const base = lines.filter((l) => l.kind === "licence" && (!o.productCodes.length || o.productCodes.includes(l.productCode))).reduce((n, l) => n + l.amountPaise, 0);
+      if (base <= 0 || o.value <= 0)
+        return 0;
+      const off = o.kind === "percent" ? Math.round(base * Math.min(o.value, exports2.MAX_OFFER_PCT) / 100) : o.value;
+      return Math.max(0, Math.min(off, base));
+    }
+    function orderTotals(lines, discountPaise, gstPct) {
+      const gross = lines.reduce((n, l) => n + l.amountPaise, 0);
+      const discount = Math.max(0, Math.min(discountPaise, gross));
+      const subtotal = gross - discount;
+      const gst = Math.round(subtotal * gstPct / 100);
+      return { grossPaise: gross, discountPaise: discount, subtotalPaise: subtotal, gstPaise: gst, totalPaise: subtotal + gst };
+    }
+    function offerLabel(o) {
+      return o.kind === "percent" ? `${o.value}% off` : `\u20B9${(o.value / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} off`;
+    }
+  }
+});
+
 // packages/shared/dist/owner-sales.js
 var require_owner_sales = __commonJS({
   "packages/shared/dist/owner-sales.js"(exports2) {
@@ -7476,13 +7563,14 @@ var require_owner_sales = __commonJS({
     exports2.lastMonths = lastMonths;
     exports2.ownerDashboard = ownerDashboard;
     var attendance_1 = require_attendance();
+    var checkout_1 = require_checkout();
     var gst_1 = require_gst();
     var lifecycle_1 = require_lifecycle();
     var payroll_1 = require_payroll();
     Object.defineProperty(exports2, "IFSC_RE", { enumerable: true, get: function() {
       return payroll_1.IFSC_RE;
     } });
-    exports2.OWNER_CYCLE_MONTHS = { monthly: 1, quarterly: 3, annual: 12 };
+    exports2.OWNER_CYCLE_MONTHS = Object.fromEntries(checkout_1.BILLING_CYCLES.map((c) => [c, checkout_1.BILLING_CYCLE[c].months]));
     function renewalBucket(st, trial) {
       if (st.phase === "grace")
         return "grace";
@@ -7617,62 +7705,50 @@ var require_owner_sales = __commonJS({
   }
 });
 
-// packages/shared/dist/checkout.js
-var require_checkout = __commonJS({
-  "packages/shared/dist/checkout.js"(exports2) {
+// packages/shared/dist/licence-adding.js
+var require_licence_adding = __commonJS({
+  "packages/shared/dist/licence-adding.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.MAX_OFFER_PCT = exports2.OFFER_CODE_RE = exports2.OFFER_MESSAGES = void 0;
-    exports2.offerProblem = offerProblem;
-    exports2.offerDiscountPaise = offerDiscountPaise;
-    exports2.orderTotals = orderTotals;
-    exports2.offerLabel = offerLabel;
-    exports2.OFFER_MESSAGES = {
-      OFFER_INACTIVE: "This offer code is not valid",
-      OFFER_EXPIRED: "This offer has ended",
-      OFFER_USED_UP: "This offer has been fully used",
-      OFFER_NOT_FOR_YOU: "This offer code is not valid",
-      OFFER_WRONG_PLAN: "This offer does not apply to the chosen plan",
-      OFFER_WRONG_CYCLE: "This offer does not apply to this billing period",
-      OFFER_MIN_USERS: "This offer needs more users"
+    exports2.licenceDaysPaise = exports2.offeredModes = exports2.ADD_USER_OFFER = exports2.ADD_USER_MODE = exports2.ADD_USER_MODES = void 0;
+    exports2.addingLines = addingLines;
+    exports2.licenceAfterAdding = licenceAfterAdding;
+    var checkout_1 = require_checkout();
+    exports2.ADD_USER_MODES = ["till_end", "extend"];
+    exports2.ADD_USER_MODE = {
+      till_end: { label: "Until the current end date", note: "You pay for the new users only, for the days that are left. The end date stays." },
+      extend: { label: "Extend everybody", note: "You pay the days that are left for the new users, and one more period for all users." }
     };
-    exports2.OFFER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,29}$/;
-    exports2.MAX_OFFER_PCT = 90;
-    function offerProblem(o, ctx) {
-      if (!o.isActive)
-        return "OFFER_INACTIVE";
-      if (o.tenantId && o.tenantId !== ctx.tenantId)
-        return "OFFER_NOT_FOR_YOU";
-      if (o.validUntil && new Date(o.validUntil).getTime() < ctx.now.getTime())
-        return "OFFER_EXPIRED";
-      if (o.maxUses !== null && o.usedCount >= o.maxUses)
-        return "OFFER_USED_UP";
-      const licences = ctx.lines.filter((l) => l.kind === "licence");
-      const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
-      if (!eligible.length)
-        return "OFFER_WRONG_PLAN";
-      if (o.cycles.length && !o.cycles.includes(ctx.cycle))
-        return "OFFER_WRONG_CYCLE";
-      if (o.minUsers && eligible.reduce((n, l) => n + l.quantity, 0) < o.minUsers)
-        return "OFFER_MIN_USERS";
-      return null;
+    exports2.ADD_USER_OFFER = ["both", ...exports2.ADD_USER_MODES];
+    var offeredModes = (v) => v === "till_end" || v === "extend" ? [v] : exports2.ADD_USER_MODES;
+    exports2.offeredModes = offeredModes;
+    var DAY = 864e5;
+    var daysTo = (end, now) => Math.max(0, Math.ceil((end.getTime() - now.getTime()) / DAY));
+    var licenceDaysPaise = (monthlyPaise, days, d, period) => Math.round(monthlyPaise * 12 * days * (100 - (0, checkout_1.cycleDiscountPct)(d, period)) / 36500);
+    exports2.licenceDaysPaise = licenceDaysPaise;
+    function addingLines(i) {
+      const days = daysTo(i.end, i.now), until = i.end.toISOString();
+      const line = (quantity, unitPaise, more = {}) => ({ quantity, unitPaise, amountPaise: quantity * unitPaise, ...more });
+      const lines = [line(i.add, (0, exports2.licenceDaysPaise)(i.monthlyPaise, days, i.discounts, i.period), { until })];
+      const dearer = i.oldMonthlyPaise === null ? 0 : i.monthlyPaise - i.oldMonthlyPaise;
+      if (dearer > 0 && i.licences > 0)
+        lines.push(line(i.licences, (0, exports2.licenceDaysPaise)(dearer, days, i.discounts, i.period), { until, upgrade: true }));
+      if (i.mode === "extend")
+        lines.push(line(i.licences + i.add, (0, checkout_1.licenceCyclePaise)(i.monthlyPaise, i.cycle, i.discounts)));
+      return lines;
     }
-    function offerDiscountPaise(o, lines) {
-      const base = lines.filter((l) => l.kind === "licence" && (!o.productCodes.length || o.productCodes.includes(l.productCode))).reduce((n, l) => n + l.amountPaise, 0);
-      if (base <= 0 || o.value <= 0)
-        return 0;
-      const off = o.kind === "percent" ? Math.round(base * Math.min(o.value, exports2.MAX_OFFER_PCT) / 100) : o.value;
-      return Math.max(0, Math.min(off, base));
-    }
-    function orderTotals(lines, discountPaise, gstPct) {
-      const gross = lines.reduce((n, l) => n + l.amountPaise, 0);
-      const discount = Math.max(0, Math.min(discountPaise, gross));
-      const subtotal = gross - discount;
-      const gst = Math.round(subtotal * gstPct / 100);
-      return { grossPaise: gross, discountPaise: discount, subtotalPaise: subtotal, gstPaise: gst, totalPaise: subtotal + gst };
-    }
-    function offerLabel(o) {
-      return o.kind === "percent" ? `${o.value}% off` : `\u20B9${(o.value / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} off`;
+    function licenceAfterAdding(i) {
+      const sum = (l) => l.reduce((n, x) => n + x.quantity, 0);
+      const part = i.lines.filter((l) => l.until && !l.upgrade), whole = sum(i.lines.filter((l) => !l.until));
+      const add = i.renewal ? 0 : part.length ? sum(part) : whole, licences = i.licences + add;
+      const notUpgraded = i.oldWorth === void 0 ? 0 : Math.max(0, i.licences - sum(i.lines.filter((l) => l.upgrade)));
+      const until = part.length ? new Date(part[0].until) : null;
+      const next = (0, checkout_1.addMonths)(i.end, i.months);
+      if (until && until.getTime() === i.end.getTime() && !notUpgraded && (!whole || whole === licences))
+        return { licences, end: whole ? next : i.end };
+      const left = Math.max(0, i.end.getTime() - i.now.getTime());
+      const paid = (i.licences - notUpgraded) * left + notUpgraded * left * (i.oldWorth ?? 1) + (until ? add * Math.max(0, until.getTime() - i.now.getTime()) : 0) + whole * (next.getTime() - i.end.getTime());
+      return { licences, end: new Date(i.now.getTime() + Math.floor(paid / licences)) };
     }
   }
 });
@@ -11890,7 +11966,7 @@ var require_site_content = __commonJS({
       { q: "Can my staff be hired, trained and paid through it?", a: "Yes. There is a job page with interviews and offer letters, attendance and leave, training courses with tests, and payroll with payslips." },
       { q: "Is it available in Hindi?", a: "Yes. Each person chooses English or Hindi for their own screens." },
       { q: "Is my data safe?", a: "Every organization's data is kept apart, secrets and recordings are encrypted, sign-in supports two-factor authentication, and every change is in the audit log. Customers' data protection requests can be handled inside UBOS." },
-      { q: "How is UBOS priced?", a: "Per user per month, with a discount for yearly billing. See the Pricing page for the current plans." }
+      { q: "How is UBOS priced?", a: "Per user, paid monthly, every 3 months or yearly. The Pricing page shows the current plans and what you save by paying for longer." }
     ];
   }
 });
@@ -14883,6 +14959,7 @@ var require_dist = __commonJS({
     __exportStar(require_incentives(), exports2);
     __exportStar(require_owner_sales(), exports2);
     __exportStar(require_checkout(), exports2);
+    __exportStar(require_licence_adding(), exports2);
     __exportStar(require_sales_leads(), exports2);
     __exportStar(require_abtest(), exports2);
     __exportStar(require_journeys(), exports2);

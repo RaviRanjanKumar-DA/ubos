@@ -68,6 +68,7 @@ __exportStar(require("./payroll"), exports);
 __exportStar(require("./incentives"), exports);
 __exportStar(require("./owner-sales"), exports);
 __exportStar(require("./checkout"), exports);
+__exportStar(require("./licence-adding"), exports);
 __exportStar(require("./sales-leads"), exports);
 __exportStar(require("./abtest"), exports);
 __exportStar(require("./journeys"), exports);
