@@ -1,5 +1,6 @@
 import { AI_CALL_LIMITS, LIVE_TENANT_STATUSES, afterAttempt, agentDayStart, aiCallEnded, campaignMessage, dialerOpen, normalizeMobile, readAiReport, spokenName, type AiCallReport, type AiCallStatus } from '@ubos/shared';
 import type { Prisma, Tx } from '@ubos/database';
+import { every } from '../../common/every';
 import { Logger } from '../../common/logger';
 import { DbService } from '../../common/db.service';
 import { isDevMode } from '../../common/env';
@@ -37,7 +38,7 @@ export class AiCallRunner {
 
   onModuleInit() {
     if (process.env.AI_CALLING_DISABLED === 'true') return;
-    this.timer = setInterval(() => void this.tick(), Number(process.env.AI_CALL_TICK_MS ?? 3000));
+    this.timer = every(Number(process.env.AI_CALL_TICK_MS ?? 3000), () => this.tick(), this.log);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 

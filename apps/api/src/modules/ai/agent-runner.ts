@@ -1,4 +1,5 @@
 import { HttpException } from '../../http/exceptions';
+import { every } from '../../common/every';
 import { Logger } from '../../common/logger';
 import type Anthropic from '@anthropic-ai/sdk';
 import { AGENT_LIMITS, LIVE_TENANT_STATUSES, actionText, agentDayStart, agentSystemPrompt, decideTool, runOpening, type AgentTool } from '@ubos/shared';
@@ -33,7 +34,7 @@ export class AgentRunner {
 
   onModuleInit() {
     if (process.env.AGENTS_DISABLED === 'true') return;
-    this.timer = setInterval(() => void this.tick(), Number(process.env.AGENT_TICK_MS ?? 5000));
+    this.timer = every(Number(process.env.AGENT_TICK_MS ?? 5000), () => this.tick(), this.log);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
