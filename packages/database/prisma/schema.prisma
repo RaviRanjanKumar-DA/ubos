@@ -1535,7 +1535,7 @@ model TenantOrder {
   paymentLinkExpiresAt DateTime?
   paidVia              String? // manual | online
   invoiceId            String?
-  purpose              String    @default("buy") // buy (adds licences) | renewal (keeps the licence count, extends validity)
+  purpose              String    @default("buy") // buy (a whole period) | add_users (until the end date) | extend (users added, everybody extended) | renewal (keeps the licence count) | service
   gateway              String? // razorpay | cashfree: who made paymentLinkId
   discountPaise        Int       @default(0) // offer discount, already taken off subtotalPaise
   offerId              String?
@@ -2857,6 +2857,10 @@ model PlatformSetting {
   siteLegal                Json?
   // The owner's own words on the public website (site-texts.ts)
   siteTexts                Json?
+  // Selling rules: how a customer adds users to a running licence (both | till_end | extend, licence-adding.ts), and
+  // whether the website first shows prices with GST
+  addUsersMode             String   @default("both")
+  showPricesWithGst        Boolean  @default(false)
   updatedAt                DateTime @default(now())
 }
 

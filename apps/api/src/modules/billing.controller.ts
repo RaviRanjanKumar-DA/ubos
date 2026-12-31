@@ -9,8 +9,9 @@ import { randomToken } from '../auth/crypto';
 import { billingState, istClock, LICENCE_MODULES, type CycleDiscounts } from '@ubos/shared';
 import { platformSettings, usageMonth } from '../platform/billing-lifecycle';
 import { activeGateway, PROVIDER_INFO } from '../platform/gateways';
-import { openPayLink, priceCart, quoteView } from '../platform/checkout';
-import { BILLING_CYCLES, GST_STATES, amountInWords, cyclePrices, validGstin } from '@ubos/shared';
+import { runningLicence } from '../platform/adding-users';
+import { openPayLink, priceCart, quoteView, type CartInput } from '../platform/checkout';
+import { ADD_USER_MODES, BILLING_CYCLES, GST_STATES, amountInWords, cyclePrices, validGstin } from '@ubos/shared';
 import { controller, param, query } from '../http/router';
 import { rateLimit } from './integration-runtime';
 
@@ -22,6 +23,7 @@ const OrderBody = z.object({
   items: z.array(z.object({ productCode: z.string().max(60), quantity: z.number().int().min(1).max(10_000) })).min(1).max(20),
   note: z.string().trim().max(300).optional(),
   offerCode: z.string().trim().max(30).optional().nullable(),
+  adding: z.enum(ADD_USER_MODES).optional(), // users for a running licence: until its end date, or everybody extended
 });
 // A mobile number for the gateway's payment page (Cashfree needs one), when the profile has none.
 const PayBody = z.object({ phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a 10-digit mobile number').optional() });
@@ -104,6 +106,9 @@ export class BillingController {
     const p = this.db.platform;
     const o = await p.tenantOrder.findFirst({ where: { id, tenantId: tenantId() } });
     if (!o) throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
+    // Priced up to an end date that has moved since: the price is no longer right.
+    const until = (o.items as { until?: string }[]).find((i) => i.until)?.until;
+    if (o.status === 'pending' && until && (await runningLicence(p, tenantId(), new Date()))?.currentPeriodEnd.toISOString() !== until) throw new ConflictException({ code: 'ORDER_OUTDATED', message: 'Your licence changed after this order was placed. Cancel it and add the users again to get the right price.' });
     const admin = await p.user.findUnique({ where: { id: auth().userId }, select: { name: true, email: true, mobile: true } });
     const r = await openPayLink(p, o, { name: admin?.name ?? '', email: admin?.email ?? null, phone: phone ?? admin?.mobile ?? null });
     await this.db.tenant((tx) => this.db.audit(tx, { entity: 'order', entityId: o.id, action: 'billing.pay_link_opened', newValue: { number: o.number, totalPaise: o.totalPaise, gateway: r.gateway } }));
@@ -128,7 +133,7 @@ export class BillingController {
   async renew(body: unknown) {
     const input = parse(RenewBody, body);
     const { cart } = await this.renewalCart(input);
-    return this.place(cart, 'renewal', null);
+    return this.place(cart, null);
   }
 
   private async renewalCart(input: z.infer<typeof RenewBody>) {
@@ -137,7 +142,7 @@ export class BillingController {
     if (!sub || sub.status === 'trialing') throw new BadRequestException({ code: 'NOTHING_TO_RENEW', message: 'There is no paid licence to renew yet. Choose licences under Buy licences.' });
     const product = await p.platformProduct.findFirst({ where: { kind: 'licence', planCode: sub.plan.code, isActive: true }, orderBy: { position: 'asc' } });
     if (!product) throw new BadRequestException({ code: 'PLAN_NOT_SOLD', message: 'Your plan is no longer sold. Choose a plan under Buy licences.' });
-    return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null } };
+    return { sub, cart: { cycle: input.cycle, items: [{ productCode: product.code, quantity: Math.max(1, sub.licences) }], offerCode: input.offerCode ?? null, renewal: true } };
   }
 
   invoices() {
@@ -165,15 +170,16 @@ export class BillingController {
   /** Places an order (status "pending"), priced on the server. Paid online through the gateway, or marked paid by the Platform Owner. */
   async order(body: unknown) {
     const input = parse(OrderBody, body);
-    return this.place(input, 'buy', input.note ?? null);
+    return this.place(input, input.note ?? null);
   }
 
-  private async place(cart: z.infer<typeof OrderBody>, purpose: 'buy' | 'renewal', note: string | null) {
+  private async place(cart: CartInput, note: string | null) {
     const q = await priceCart(this.db.platform, cart, tenantId());
+    const purpose = cart.renewal ? 'renewal' : q.adding ? (q.adding.mode === 'extend' ? 'extend' : 'add_users') : 'buy';
     if (q.offerError) throw new BadRequestException({ code: q.offerError.code, message: q.offerError.message });
     if (q.totalPaise <= 0) throw new BadRequestException({ code: 'NOTHING_TO_PAY', message: 'This order has nothing to pay. Contact us to apply it.' });
     return this.db.tenant(async (tx) => {
-      const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise }));
+      const items = q.lines.map((l) => ({ productCode: l.productCode, name: l.name, kind: l.kind, planCode: l.planCode, quantity: l.quantity, unitPaise: l.unitPaise, amountPaise: l.amountPaise, ...(l.until ? { until: l.until } : {}), ...(l.upgrade ? { upgrade: true } : {}) }));
       const now = new Date();
       const number = `UB-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${randomToken(4).toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 5)}`;
       const o = await tx.tenantOrder.create({

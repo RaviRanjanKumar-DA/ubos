@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { appendAudit, provisionTenant, slugify } from '@ubos/database';
 import type { Tx } from '@ubos/database';
-import { BILLING_CYCLES, FEATURES, FeatureKey, MAX_OFFER_PCT, consoleAccess, consoleRoleName, withServices, withoutOrphans } from '@ubos/shared';
+import { ADD_USER_OFFER, BILLING_CYCLES, FEATURES, FeatureKey, MAX_OFFER_PCT, consoleAccess, consoleRoleName, withServices, withoutOrphans } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse, parsePatch } from '../common/errors';
@@ -16,6 +16,7 @@ import { authThrottle } from '../common/rate-limit';
 import { SessionService } from '../auth/sessions';
 import { authTransaction, CommitThenThrow } from '../auth/tx';
 import { setupGuide } from '../common/setup-guide';
+import { platformSettings } from './billing-lifecycle';
 import { applyOrderPaid } from './billing-orders';
 import { controller, param } from '../http/router';
 import { PlatformGuard, hasConsole, needConsole, setupLeft } from './console-guard';
@@ -58,6 +59,8 @@ const PlanBody = z.object({
 });
 /** Percent off when a customer pays for a longer period at once. */
 const DiscountPct = z.number().int().min(0).max(MAX_OFFER_PCT);
+/** How licences are sold: ways to add users to a running licence, and whether the website first shows prices with GST. */
+const SellingBody = z.object({ addUsersMode: z.enum(ADD_USER_OFFER), showPricesWithGst: z.boolean() }).strict();
 const NewPlan = PlanBody.extend({
   code: z.string().trim().regex(/^[a-z0-9_]{2,40}$/, 'Code: 2–40 lowercase letters, numbers or _'),
   // Also put it on sale on the organizations' Billing page as a licence at the same price.
@@ -250,6 +253,21 @@ export class PlatformController {
     return orders.map((o) => ({ ...o, tenant: tenants.get(o.tenantId) ?? null }));
   }
 
+  async selling() {
+    const s = await platformSettings(this.db.platform);
+    return { addUsersMode: s.addUsersMode, showPricesWithGst: s.showPricesWithGst };
+  }
+
+  async saveSelling(body: unknown) {
+    const input = parse(SellingBody, body), old = await this.selling();
+    await this.db.platform.$transaction(async (tx) => {
+      const data = { ...input, updatedAt: new Date() };
+      await tx.platformSetting.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
+      await this.platformAudit(tx, 'platform', 'default', 'platform.selling_rules_saved', old, input);
+    });
+    return input;
+  }
+
   products() {
     return this.db.platform.platformProduct.findMany({ orderBy: { position: 'asc' } });
   }
@@ -405,6 +423,8 @@ export const PlatformRoutes = controller({ prefix: 'platform/v1', create: (get) 
   r.patch('tenants/:id/status', { guards: [PlatformGuard], console: 'licences.manage' }, (req) => c.setStatus(param(req, 'id'), req.body));
   r.get('orders', { guards: [PlatformGuard], console: 'billing.view' }, () => c.orders());
   r.get('products', { guards: [PlatformGuard], console: ['pricing.view', 'offers.view'] }, () => c.products());
+  r.get('selling', { guards: [PlatformGuard], console: 'pricing.view' }, () => c.selling());
+  r.put('selling', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.saveSelling(req.body));
   r.post('plans', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.createPlan(req.body));
   r.patch('plans/:code', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.updatePlan(param(req, 'code'), req.body));
   r.post('products', { guards: [PlatformGuard], console: 'pricing.manage' }, (req) => c.createProduct(req.body));

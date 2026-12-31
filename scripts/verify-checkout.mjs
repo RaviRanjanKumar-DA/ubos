@@ -165,8 +165,8 @@ try {
   check('the renewal invoice says "Special price"', (await T(`/api/v1/billing/invoices/${renInv.id}`)).body.discountLabel === 'Special price');
 
   // Add 2 users through Cashfree
-  const add = (await T('/api/v1/billing/orders', 'POST', { cycle: 'monthly', items: [{ productCode: lic.code, quantity: 2 }] })).body;
-  check('a monthly order costs one month', add.cycle === 'monthly' && add.items[0].unitPaise === lic.monthlyPaise, add);
+  const add = (await T('/api/v1/billing/orders', 'POST', { cycle: 'monthly', adding: 'extend', items: [{ productCode: lic.code, quantity: 2 }] })).body;
+  check('extending by a month costs one month for all 5 users', add.cycle === 'monthly' && add.purpose === 'extend' && add.items[1].quantity === 5 && add.items[1].unitPaise === lic.monthlyPaise, add);
   check('Cashfree asks for a mobile number when the profile has none', (await T(`/api/v1/billing/orders/${add.id}/pay`, 'POST', {})).body.code === 'PHONE_NEEDED');
   check('a bad mobile number is refused', (await T(`/api/v1/billing/orders/${add.id}/pay`, 'POST', { phone: '12345' })).status === 400);
   const cpay = (await T(`/api/v1/billing/orders/${add.id}/pay`, 'POST', { phone: '9876543210' })).body;

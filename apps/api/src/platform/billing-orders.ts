@@ -1,5 +1,6 @@
 import { appendAudit, type Prisma, type PrismaClient } from '@ubos/database';
-import { OWNER_CYCLE_MONTHS, addMonths, financialYear } from '@ubos/shared';
+import { OWNER_CYCLE_MONTHS, addMonths, financialYear, licenceAfterAdding } from '@ubos/shared';
+import { planMonthlyPaise } from './adding-users';
 import { platformSettings } from './billing-lifecycle';
 
 type PTx = Prisma.TransactionClient;
@@ -44,8 +45,8 @@ async function issueInvoice(tx: PTx, order: { id: string; tenantId: string; item
 }
 
 /**
- * Applies a paid order (marked paid in the console, or paid online): licence lines switch the subscription to that plan, add the
- * licences and extend validity by the cycle; the organization becomes active; UBOS issues its tax invoice. Only a pending order
+ * Applies a paid order (marked paid in the console, or paid online): licence lines switch the subscription to that plan and add
+ * the licences and the time that was paid; the organization becomes active; UBOS issues its tax invoice. Only a pending order
  * is applied, so a repeated webhook or a second click changes nothing.
  */
 export async function applyOrderPaid(tx: PTx, orderId: string, pay: { paymentRef: string; via: 'manual' | 'online'; actor: { type: 'platform_user' | 'system'; id?: string | null; ip?: string | null } }) {
@@ -53,23 +54,33 @@ export async function applyOrderPaid(tx: PTx, orderId: string, pay: { paymentRef
   const o = await tx.tenantOrder.findUnique({ where: { id: orderId } });
   if (!o) return { applied: false as const, reason: 'ORDER_NOT_FOUND' };
   if (o.status !== 'pending') return { applied: false as const, reason: 'ORDER_NOT_PENDING' };
-  const items = o.items as { kind: string; planCode?: string | null; quantity: number }[];
+  const items = o.items as { kind: string; planCode?: string | null; quantity: number; until?: string; upgrade?: true }[];
   const licences = items.filter((i) => i.kind === 'licence');
   let subId: string | null = null;
+  // Two orders of one organization paid at the same moment are applied one after the other.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`licence:${o.tenantId}`}))`;
   const sub = await tx.subscription.findFirst({ where: { tenantId: o.tenantId }, orderBy: { currentPeriodEnd: 'desc' } });
   if (licences.length) {
     const plan = await tx.plan.findUniqueOrThrow({ where: { code: licences[0].planCode! } });
     const qty = licences.reduce((n, i) => n + i.quantity, 0);
-    const start = sub && sub.status === 'active' && sub.currentPeriodEnd > new Date() ? sub.currentPeriodEnd : new Date();
-    const end = addMonths(start, OWNER_CYCLE_MONTHS[o.cycle] ?? 12);
+    const now = new Date(), months = OWNER_CYCLE_MONTHS[o.cycle] ?? 12;
+    const running = sub && sub.status === 'active' && sub.currentPeriodEnd > now ? sub : null;
+    // A trial or an ended licence starts anew with the paid quantity. A renewal pays again for the licence count. Any other
+    // order on a running licence adds users, and only paid days count (licence-adding.ts).
+    let next = { licences: qty, end: addMonths(running?.currentPeriodEnd ?? now, months) };
+    if (running && (o.purpose !== 'renewal' || running.licences > qty)) {
+      const old = running.planId === plan.id ? null : await planMonthlyPaise(tx, o.tenantId, (await tx.plan.findUniqueOrThrow({ where: { id: running.planId } })).code);
+      const price = old === null ? null : await planMonthlyPaise(tx, o.tenantId, plan.code);
+      next = licenceAfterAdding({ now, end: running.currentPeriodEnd, licences: running.licences, months, lines: licences, renewal: o.purpose === 'renewal', ...(old && price && old < price ? { oldWorth: old / price } : {}) });
+    } else if (!running && licences.some((l) => l.until)) {
+      // Paid after the licence had ended: the new users get the days they paid for, from today.
+      next = licenceAfterAdding({ now, end: now, licences: 0, months, lines: licences });
+    }
     if (sub) {
-      // A trial (or a lapsed subscription) converts to the paid quantity; an active subscription adds the new licences.
-      // A renewal pays again for the licence count: it extends validity and sets the count, it does not add to it.
-      const licencesNow = o.purpose === 'renewal' || sub.status !== 'active' ? qty : sub.licences + qty;
-      await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: licencesNow, status: 'active', trialEndsAt: null, currentPeriodEnd: end, period: o.cycle } });
+      await tx.subscription.update({ where: { id: sub.id }, data: { planId: plan.id, licences: next.licences, status: 'active', trialEndsAt: null, currentPeriodEnd: next.end, period: o.cycle } });
       subId = sub.id;
     } else {
-      subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: qty, status: 'active', currentPeriodEnd: end } })).id;
+      subId = (await tx.subscription.create({ data: { tenantId: o.tenantId, planId: plan.id, period: o.cycle, licences: next.licences, status: 'active', currentPeriodEnd: next.end } })).id;
     }
     await tx.tenant.update({ where: { id: o.tenantId }, data: { status: 'active', statusChangedAt: new Date() } });
   } else subId = sub?.id ?? null;

@@ -131,6 +131,9 @@ a.s-card:hover { box-shadow: 0 14px 32px rgba(18,38,31,.1); transform: translate
 .s-toggle button small { display: block; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--s-green); }
 .s-toggle button.on small { color: inherit; }
 .s-toggle button.on { background: var(--s-green); color: #fff; }
+.s-gst { margin-top: 12px; font-size: 14.5px; color: var(--s-ink2); }
+.s-gst label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-height: 32px; }
+.s-gst input { width: 18px; height: 18px; accent-color: var(--s-green); }
 .s-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 370px)); gap: 22px; justify-content: center; }
 .s-plan { border: 1px solid var(--s-line); border-radius: 24px; padding: 30px; display: flex; flex-direction: column; gap: 10px; background: #fffdf9; }
 .s-plan:nth-child(2) { border: 2px solid var(--s-saffron); }

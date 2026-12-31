@@ -4,7 +4,7 @@ import { Icon } from '@/components/Icon';
 import { askConfirm } from '@/components/Dialogs';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, rupees } from '@/lib/api';
-import { BILLING_CYCLE, BILLING_CYCLES, GST_STATES, cycleDiscountPct, cycleLabel, type BillingCycle } from '@ubos/shared';
+import { ADD_USER_MODE, BILLING_CYCLE, BILLING_CYCLES, GST_STATES, cycleDiscountPct, cycleLabel, type AddUserMode, type BillingCycle } from '@ubos/shared';
 import { useShell } from '@/components/AppShell';
 import { CyclePicker } from '@/components/CyclePicker';
 import { payLicenceOrder, type Quote } from '@/lib/licence-pay';
@@ -21,6 +21,7 @@ interface Order {
   status: 'pending' | 'paid' | 'cancelled'; createdAt: string; paidAt: string | null; paymentRef: string | null; note: string | null; paidVia: string | null; invoiceId: string | null;
   purpose?: string; discountPaise: number; offerCode: string | null;
 }
+const ORDER_PURPOSE: Record<string, string> = { renewal: 'Renewal', add_users: 'Users added', extend: 'Users added, all extended' };
 const priceFor = (l: LicenceProduct, c: BillingCycle) => (c === 'annual' ? l.annualPaise : c === 'quarterly' ? l.quarterlyPaise : l.monthlyPaise);
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const STATUS_BADGE: Record<Order['status'], string> = { pending: 'warn', paid: 'ok', cancelled: 'grey' };
@@ -78,6 +79,7 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
   const [busy, setBusy] = useState(false);
   const [offerCode, setOfferCode] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [mode, setMode] = useState<AddUserMode | undefined>();
   const onlinePay = useOnlinePay();
   const { months, every } = BILLING_CYCLE[cycle];
   const lic = catalog.licences.find((l) => l.code === plan);
@@ -86,7 +88,7 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
     ...(lic && qty > 0 ? [{ code: lic.code, name: `${lic.name} · ${qty} user(s) × ${months} month${months > 1 ? 's' : ''}`, amount: unit * qty, quantity: qty }] : []),
     ...catalog.services.filter((s) => services[s.code]).map((s) => ({ code: s.code, name: `${s.name}${services[s.code] > 1 ? ` × ${services[s.code]}` : ''}`, amount: s.pricePaise * services[s.code], quantity: services[s.code] })),
   ];
-  const cart = JSON.stringify({ cycle, items: lines.map((l) => ({ productCode: l.code, quantity: l.quantity })), offerCode: offerCode.trim() || null });
+  const cart = JSON.stringify({ cycle, items: lines.map((l) => ({ productCode: l.code, quantity: l.quantity })), offerCode: offerCode.trim() || null, adding: mode });
   // Prices (with an offer code, or this organization's special price) always come from the server.
   useEffect(() => {
     if (!lines.length) { setQuote(null); return; }
@@ -94,6 +96,8 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
     return () => clearTimeout(t);
   }, [cart, lines.length]);
   const subtotal = quote?.grossPaise ?? lines.reduce((n, l) => n + l.amount, 0);
+  const adding = quote?.adding;
+  const shown = quote ? quote.lines.map((l, i) => ({ key: `${l.productCode}${i}`, name: `${l.quantity} × ${l.name}${l.kind === 'licence' && !l.name.includes(' until ') ? ` · ${months} month${months > 1 ? 's' : ''}` : ''}`, amount: l.amountPaise })) : lines.map((l) => ({ key: l.code, ...l }));
   const discount = quote?.discountPaise ?? 0;
   const gst = quote?.gstPaise ?? Math.round((subtotal * catalog.gstPct) / 100);
   const total = quote?.totalPaise ?? subtotal + gst;
@@ -143,6 +147,17 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
             <button className="btn sm outline" onClick={() => setQty(qty + 1)} aria-label="More">+</button>
             {catalog.subscription && <span className="small muted">You have {catalog.subscription.licences} today ({catalog.subscription.used} in use).</span>}
           </div>
+          {adding && (
+            <fieldset className="mt-3 grid gap-2 border-0 p-0">
+              <legend className="small mb-1 font-semibold">These users are added to your {adding.licences}. How long should you pay for?</legend>
+              {adding.modes.map((m) => (
+                <label key={m} className="card flex cursor-pointer items-start gap-2 p-3" style={{ borderColor: adding.mode === m ? 'var(--brand)' : undefined }}>
+                  <input type="radio" name="adding" className="mt-1" checked={(mode ?? adding.mode) === m} onChange={() => setMode(m)} />
+                  <span><b>{ADD_USER_MODE[m].label}{m === 'till_end' ? ` (${fmt(adding.endsAt)})` : ` by ${months} month${months > 1 ? 's' : ''}`}</b><span className="small muted block">{ADD_USER_MODE[m].note}</span></span>
+                </label>
+              ))}
+            </fieldset>
+          )}
         </div>
 
         {catalog.services.length > 0 && (
@@ -168,8 +183,8 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
         <h2>Order summary</h2>
         {error && <div className="error">{error}</div>}
         {!lines.length && <p className="small muted">Choose licences or services.</p>}
-        {lines.map((l) => (
-          <div key={l.code} className="row small" style={{ justifyContent: 'space-between', padding: '4px 0', flexWrap: 'nowrap' }}>
+        {shown.map((l) => (
+          <div key={l.key} className="row small" style={{ justifyContent: 'space-between', padding: '4px 0', flexWrap: 'nowrap' }}>
             <span>{l.name}</span><span style={{ whiteSpace: 'nowrap' }}>{rupees(l.amount)}</span>
           </div>
         ))}
@@ -180,7 +195,7 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
           <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700, fontSize: 16, marginTop: 6 }}><span>Total</span><span>{rupees(total)}</span></div>
         </div>
         <OfferField value={offerCode} onChange={setOfferCode} quote={quote} />
-        <button className="btn" style={{ width: '100%' }} disabled={!lines.length || busy || !!quote?.offerError} onClick={place}>{busy ? 'Please wait…' : onlinePay ? 'Place order & pay' : 'Place order'}</button>
+        <button className="btn" style={{ width: '100%' }} disabled={!lines.length || !quote || busy || !!quote.offerError} onClick={place}>{busy ? 'Please wait…' : onlinePay ? 'Place order & pay' : 'Place order'}</button>
         <p className="small muted" style={{ marginTop: 8 }}>{onlinePay ? 'You pay on the secure payment page (card, UPI or net banking). Licences are added the moment the payment goes through.' : 'After you place the order, pay by bank transfer / UPI; licences are added as soon as the payment is confirmed.'}</p>
       </div>
       <style>{`@media (max-width: 900px) { .billing-grid { grid-template-columns: 1fr !important; } }`}</style>
@@ -304,7 +319,7 @@ function History() {
             <tbody>
               {orders?.map((o) => [
                 <tr key={o.id} className="clickable" onClick={() => setOpen(open === o.id ? null : o.id)}>
-                  <td><b>{o.number}</b>{o.purpose === 'renewal' && <div className="small muted">Renewal</div>}</td>
+                  <td><b>{o.number}</b>{o.purpose && ORDER_PURPOSE[o.purpose] && <div className="small muted">{ORDER_PURPOSE[o.purpose]}</div>}</td>
                   <td className="small">{fmt(o.createdAt)}</td>
                   <td className="small">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</td>
                   <td className="small">{cycleLabel(o.cycle)}</td>
@@ -316,8 +331,8 @@ function History() {
                 open === o.id && (
                   <tr key={`${o.id}-d`}>
                     <td colSpan={7} style={{ background: 'var(--surface-2)' }}>
-                      {o.items.map((i) => (
-                        <div key={i.productCode} className="row small" style={{ justifyContent: 'space-between', maxWidth: 520 }}>
+                      {o.items.map((i, n) => (
+                        <div key={n} className="row small" style={{ justifyContent: 'space-between', maxWidth: 520 }}>
                           <span>{i.quantity} × {i.name} @ {rupees(i.unitPaise)}</span><span>{rupees(i.amountPaise)}</span>
                         </div>
                       ))}

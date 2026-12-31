@@ -35,7 +35,8 @@ export function addMonths(from: Date, months: number): Date {
   d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
   return d;
 }
-export interface CartLine { productCode: string; kind: string; quantity: number; amountPaise: number }
+/** `until`: paid only up to that day, for users added to a running licence (licence-adding.ts). */
+export interface CartLine { productCode: string; kind: string; quantity: number; amountPaise: number; until?: string }
 export type OfferProblem = 'OFFER_INACTIVE' | 'OFFER_EXPIRED' | 'OFFER_USED_UP' | 'OFFER_NOT_FOR_YOU' | 'OFFER_WRONG_PLAN' | 'OFFER_WRONG_CYCLE' | 'OFFER_MIN_USERS';
 
 export const OFFER_MESSAGES: Record<OfferProblem, string> = {
@@ -60,7 +61,10 @@ export function offerProblem(o: OfferRule, ctx: { tenantId: string | null; cycle
   const eligible = licences.filter((l) => !o.productCodes.length || o.productCodes.includes(l.productCode));
   if (!eligible.length) return 'OFFER_WRONG_PLAN';
   if (o.cycles.length && !o.cycles.includes(ctx.cycle)) return 'OFFER_WRONG_CYCLE';
-  if (o.minUsers && eligible.reduce((n, l) => n + l.quantity, 0) < o.minUsers) return 'OFFER_MIN_USERS';
+  // Users added for part of a period: an amount off is meant for a whole order, and nobody is counted twice.
+  const whole = eligible.filter((l) => !l.until);
+  if (!whole.length && o.kind === 'amount') return 'OFFER_WRONG_CYCLE';
+  if (o.minUsers && (whole.length ? whole : eligible).reduce((n, l) => n + l.quantity, 0) < o.minUsers) return 'OFFER_MIN_USERS';
   return null;
 }
 

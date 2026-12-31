@@ -23,6 +23,7 @@ export async function platformSettings(p: Pick<PrismaClient, 'platformSetting'>)
     sellerTradeName: null, sellerPhone: null, sellerWebsite: null, sellerPan: null, sellerCin: null, bankName: null, bankAccountName: null, bankAccountNumber: null, bankIfsc: null, upiId: null, invoiceTerms: null,
     ownerDigestEnabled: true, ownerDigestDays: 30, ownerDigestLastDay: null,
     salesTenantId: null as string | null, salesWorkspaceId: null as string | null, siteSaltDay: null as string | null, siteSaltEnc: null as string | null,
+    addUsersMode: 'both', showPricesWithGst: false,
   };
 }
 

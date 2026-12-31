@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FEATURES, MAX_OFFER_PCT, cyclePrices } from '@ubos/shared';
 import { ApiError, platformApi, rupees } from '@ubos/ui/api';
 import { ModulePrices } from './ModulePrices';
+import { SellingRules } from './SellingRules';
 
 export interface PlanRow {
   id: string; code: string; name: string; pricePerUserPaise: number; maxWorkspaces: number | null; storageGbPerUser: number;
@@ -81,6 +82,7 @@ export function Pricing({ tab, onChanged }: { tab: string; onChanged: () => void
       </>}
 
       {tab === 'products' && <>
+      <SellingRules />
       <div className="page-head" style={{ marginBottom: 8 }}>
         <div><h2 style={{ margin: 0 }}>Products on sale</h2><div className="small muted">What organizations can buy on their Billing page. Prices before GST.</div></div>
         <div className="row">

@@ -59,7 +59,7 @@ export class SignupController {
     const plans = new Map((await this.db.platform.plan.findMany({ where: { isPublic: true }, include: { features: true } })).map((p) => [p.code, p]));
     const s = await platformSettings(this.db.platform);
     return {
-      gstPct: GST_PCT, trialDays: s.trialDays, signupEnabled: s.signupEnabled,
+      gstPct: GST_PCT, showWithGst: s.showPricesWithGst, trialDays: s.trialDays, signupEnabled: s.signupEnabled,
       licences: products.filter((p) => p.kind === 'licence' && (!p.planCode || plans.has(p.planCode))).map((p) => {
         const plan = plans.get(p.planCode ?? '');
         return { code: p.code, name: p.name, description: p.description, ...licencePrices(p.priceMonthlyPaise, p), features: plan?.features.map((f) => f.featureKey) ?? [], maxBusinessLines: plan?.maxWorkspaces ?? null, recordingRetentionDays: plan?.recordingRetentionDays ?? 0 };
