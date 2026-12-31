@@ -68,6 +68,7 @@ const PLATFORM: Record<string, string> = {
   'platform.settings_saved': 'Platform settings (sign-up, trials) were changed',
   'platform.billing_settings_saved': 'Billing settings were changed',
   'platform.company_profile_saved': 'The company profile (invoice details) was changed',
+  'platform.site_legal_saved': 'The company details on the public legal pages were changed',
   'platform.licence_key_created': 'A new self-hosted licence signing key was created',
   'platform.licence_issued': 'A self-hosted licence was issued',
   'platform.licence_revoked': 'A self-hosted licence was revoked',

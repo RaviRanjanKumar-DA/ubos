@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { absUrl } from '@/lib/seo';
 import { INDUSTRIES } from '@/lib/site-content';
-import { LEGAL_DOCS } from '@/lib/legal';
+import { LEGAL_SLUGS } from '@/lib/legal';
 
 /** Every public marketing page. Customer pages (forms, landing pages, events) belong to each tenant and are not listed. */
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -14,6 +14,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page('/industries', 0.8),
     ...INDUSTRIES.map((i) => page(`/industries/${i.slug}`, 0.7)),
     page('/signup', 0.6),
-    ...LEGAL_DOCS.map((d) => page(`/legal/${d.slug}`, 0.2, 'yearly')),
+    ...LEGAL_SLUGS.map((d) => page(`/legal/${d}`, 0.2, 'yearly')),
   ];
 }

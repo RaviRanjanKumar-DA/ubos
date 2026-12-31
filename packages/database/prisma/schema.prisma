@@ -2843,6 +2843,8 @@ model PlatformSetting {
   siteSaltEnc              String?
   // Which features the public website lists, by feature id (site-features.ts): { "<id>": true | false }; absent = the list's own default
   siteFeatures             Json?
+  // Company details on the public legal pages (site-legal.ts); shown only while `show` is true
+  siteLegal                Json?
   updatedAt                DateTime @default(now())
 }
 

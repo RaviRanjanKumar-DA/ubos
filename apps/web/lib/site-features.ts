@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { cleanChoices, shownGroups, type FeatureChoices } from '@ubos/shared';
 
 /** API address as the web server reaches it (API_INTERNAL_URL when the server should skip the public address). */
-const API = (process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
+export const API = (process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
 // The last answer: while the API restarts, a feature the owner switched off must not come back on the website.
 let last: FeatureChoices = {};
 

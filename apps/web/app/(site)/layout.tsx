@@ -55,7 +55,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       </section>
       <footer className="s-foot">
         <div className="s-wrap s-foot-grid">
-          <div><h3>UBOS</h3><p>One system to start and run your business: leads, calls, WhatsApp, sales, courses, HR and reports.</p><a href={DEMO_URL} className="s-btn">Request a demo</a></div>
+          <div><h3>UBOS</h3><p>One system to start and run your business: leads, calls, WhatsApp, billing and GST, shop and online store, courses, HR and reports.</p><a href={DEMO_URL} className="s-btn">Request a demo</a></div>
           <div><h3>Features</h3>{groups.map((g) => <Link key={g.id} href={`/features#group-${g.id}`}>{g.title}</Link>)}</div>
           <div><h3>Industries</h3>{INDUSTRIES.filter((i) => !i.more).map((i) => <Link key={i.slug} href={`/industries/${i.slug}`}>{i.name}</Link>)}<Link href="/industries">All industries →</Link></div>
           <div><h3>Resources</h3><Link href="/pricing">Pricing</Link><Link href="/features">All features</Link><a href="/signup">Start a free trial</a><a href="/login">Login</a></div>

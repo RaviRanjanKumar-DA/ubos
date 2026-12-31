@@ -129,7 +129,7 @@ function Console({ me, onSignOut, onName }: { me: Me; onSignOut: () => void; onN
       {page === 'offers' && <Offers tenants={tenants ?? []} />}
       {page === 'partners' && <Editable need="partners.manage"><SetupPartners tab={tab} /></Editable>}
       {page === 'licences' && <Licences />}
-      {page === 'usage' && <Editable need="usage.manage"><Usage onChanged={refresh} /></Editable>}
+      {page === 'usage' && <Editable need="usage.manage"><Usage tab={tab} onChanged={refresh} /></Editable>}
       {page === 'pricing' && <Editable need="pricing.manage"><Pricing tab={tab} onChanged={refresh} /></Editable>}
       {page === 'apps' && <AppReviews />}
       {page === 'features' && <Editable need="website.manage"><WebsiteFeatures /></Editable>}

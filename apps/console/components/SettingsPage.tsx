@@ -7,8 +7,10 @@ import { bankReady, companyReady, type Settings } from '../lib/settings';
 import type { Plan } from '../lib/tenants';
 import { Editable, useAccess, useCan } from './Access';
 import { CallingAccount } from './CallingAccount';
+import { Connections } from './Connections';
 import { KeyRotation } from './KeyRotation';
 import { LinkTabs, TabPanels } from './layout';
+import { LegalPages } from './LegalPages';
 import { PaymentGateways } from './PaymentGateways';
 import { PushAccount } from './PushAccount';
 import { RemindersForm } from './RemindersForm';
@@ -33,6 +35,8 @@ export function SettingsPage({ tab, plans }: { tab: string; plans: Plan[] }) {
           company: () => <Editable need="settings.manage">{(s ? <CompanyForm s={s} onSaved={onSaved} /> : wait)}</Editable>,
           invoicing: () => <Editable need="settings.manage">{(s ? <InvoicingForm s={s} onSaved={onSaved} /> : wait)}</Editable>,
           payment: () => <Editable need="gateway.manage"><PaymentGateways /></Editable>,
+          connections: () => <Connections />,
+          legal: () => <Editable need="settings.manage"><LegalPages /></Editable>,
           calling: () => <Editable need="settings.manage"><CallingAccount /></Editable>,
           push: () => <Editable need="settings.manage"><PushAccount /></Editable>,
           signup: () => <Editable need="settings.manage"><SignupSettings plans={plans} /></Editable>,

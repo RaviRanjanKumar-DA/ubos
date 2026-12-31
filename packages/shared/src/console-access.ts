@@ -21,7 +21,7 @@ export const CONSOLE_AREAS = [
   { key: 'domains', group: 'Product', label: 'Customer domains', note: "Customers' own web addresses", manage: 'Check a domain or take it off' },
   { key: 'selfhost', group: 'Product', label: 'Self-hosted licences', note: 'Licences for customers on their own server', manage: 'Issue, open and revoke licences' },
   { key: 'security', group: 'System', label: 'Security', note: 'Protection, blocked sign-ins and weak spots', manage: 'Sign out everyone in an organization' },
-  { key: 'settings', group: 'System', label: 'Settings', note: 'Company profile, bank, calling, notifications, signup and reminders', manage: 'Change these settings and the CRM that sign-ups go to' },
+  { key: 'settings', group: 'System', label: 'Settings', note: 'Company profile, bank, connections, legal pages, calling, notifications, signup and reminders', manage: 'Change these settings and the CRM that sign-ups go to' },
   { key: 'gateway', group: 'System', label: 'Online payment accounts', note: 'Which payment gateway is on (never the secret keys)', manage: 'Change payment keys: decides where customers’ money goes' },
   { key: 'keys', group: 'System', label: 'Encryption key', note: 'State of the server’s encryption key', manage: 'Re-encrypt saved secrets' },
   { key: 'staff', group: 'System', label: 'Team and roles', note: 'Who works in this console and what they did', manage: 'Add people, give roles, reset sign-ins' },

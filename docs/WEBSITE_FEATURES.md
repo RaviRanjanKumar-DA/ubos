@@ -7,5 +7,6 @@ The website (home page, Features page, menus, footer) shows the list in `package
 - `waits` keeps a feature off the website until the owner switches it on, with the reason shown to them. Use it for what customers cannot use yet.
 - The owner shows or hides each feature under Platform Console → Website features. Stored in `PlatformSetting.siteFeatures`; the website follows within 5 minutes.
 - Industry pages and the questions are written by hand in `apps/web/lib/site-content.ts`. When something under `soon` is built, move it to `uses` there and in `docs/roadmap/ROADMAP.md`.
+- The company details on the legal pages: Platform Console → Settings → Legal pages (`packages/shared/src/site-legal.ts`).
 
 Checks: `yarn verify:sitefeatures`, unit tests in `packages/shared/src/site-features.test.ts`.

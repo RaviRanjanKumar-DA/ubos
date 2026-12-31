@@ -5,14 +5,15 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import { useShell } from '@/components/AppShell';
+import { newFeatures, shownGroups, type SiteLegal } from '@ubos/shared';
 
-interface Step { id: string; title: string; level: 'basic' | 'advanced'; available: boolean; done: boolean; skipped: boolean; href: string | null; phase: string | null }
+interface Step { id: string; title: string; level: 'basic' | 'advanced'; available: boolean; done: boolean; skipped: boolean; href: string | null }
 interface Card { id: string; title: string; hint: string; tone: string; steps: Step[]; done: number; total: number }
 interface Guide { id: string; title: string; icon: string; hint: string; cards: Card[]; done: number; total: number }
 interface SetupGuide { guides: Guide[]; available: { done: number; total: number } }
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const phaseLabel = (p: string) => (p.includes('.') ? `Coming in slice ${p}` : `Coming in Phase ${p}`);
+const NEWS = newFeatures(shownGroups({}), new Date(), 12);
 
 /** Setup Guide: an onboarding checklist whose steps tick themselves off as the organization sets things up. */
 export default function SetupPage() {
@@ -20,10 +21,12 @@ export default function SetupPage() {
   const [data, setData] = useState<SetupGuide | null>(null);
   const [active, setActive] = useState('start');
   const [error, setError] = useState('');
-  const [resource, setResource] = useState<'app' | 'contact' | 'videos' | 'updates' | null>(null);
+  const [resource, setResource] = useState<'app' | 'contact' | 'updates' | null>(null);
+  const [contact, setContact] = useState<Pick<SiteLegal, 'email' | 'phone'> | null>(null);
 
   const load = useCallback(() => api<SetupGuide>('/api/v1/setup-guide', { noWorkspace: true }).then(setData).catch((e) => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (resource === 'contact') api<{ legal: SiteLegal | null }>('/public/v1/site/legal', { noWorkspace: true }).then((r) => setContact(r.legal)).catch(() => setContact(null)); }, [resource]);
 
   async function skip(s: Step) {
     setError('');
@@ -49,7 +52,7 @@ export default function SetupPage() {
           );
         })}
         <div className="setup-label" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>Resources</div>
-        {([['app', 'download', 'Download app'], ['contact', 'chat', 'Contact our team'], ['videos', 'play', 'Help videos'], ['updates', 'megaphone', 'Product updates']] as const).map(([k, i, l]) => (
+        {([['app', 'download', 'Download app'], ['contact', 'chat', 'Contact our team'], ['updates', 'megaphone', 'Product updates']] as const).map(([k, i, l]) => (
           <button key={k} className="setup-nav-item" onClick={() => setResource(k)}><span className="setup-res-icon" aria-hidden="true"><Icon name={i} className="ic" /></span><span>{l}</span></button>
         ))}
       </aside>
@@ -85,7 +88,7 @@ export default function SetupPage() {
                     <span className={`setup-check ${s.done ? 'done' : s.skipped ? 'skipped' : ''}`} aria-label={s.done ? 'Done' : s.skipped ? 'Skipped' : 'Not done'}>{s.done ? '✓' : s.skipped ? '–' : ''}</span>
                     {s.available && s.href ? <Link href={s.href} className="setup-title">{s.title}</Link> : <span className="setup-title" style={{ color: s.available ? undefined : 'var(--muted)' }}>{s.title}</span>}
                     <span style={{ flex: 1 }} />
-                    {!s.available && s.phase && <span className="badge grey">{phaseLabel(s.phase)}</span>}
+                    {!s.available && <span className="badge grey">Coming later</span>}
                     {s.available && !s.done && <button className="btn sm ghost" onClick={() => skip(s)}>{s.skipped ? 'Undo skip' : 'Skip'}</button>}
                     <span className={`badge ${s.level === 'basic' ? 'ok' : 'warn'}`}>{s.level === 'basic' ? 'Basic' : 'Advanced'}</span>
                   </div>
@@ -99,19 +102,20 @@ export default function SetupPage() {
       {resource && (
         <div className="modal-bg" onClick={() => setResource(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            {resource === 'app' && <><h2>Mobile app</h2><p>The UBOS Android app (SIM calling, call recording, follow-up reminders) arrives in Phase 2. Until then UBOS works in the phone’s browser.</p></>}
-            {resource === 'contact' && <><h2>Contact our team</h2><p>In-app support chat and tickets arrive with the Platform Console upgrade (slice 1.8). Until then, contact the UBOS team through your account manager.</p></>}
-            {resource === 'videos' && <><h2>Help videos</h2><p>Short videos for each guide step will be linked here as each feature is finished.</p></>}
+            {resource === 'app' && <><h2>Mobile app</h2><p>The UBOS Android app logs calls from the phone’s SIM, uploads recordings and reminds you of follow-ups. Connect each phone under Calls, Phones; ask our team for the app if you do not have it yet.</p><p><Link href="/app/calls">Open Calls</Link></p><p className="small muted">UBOS also works in the browser of every phone.</p></>}
+            {resource === 'contact' && (
+              <>
+                <h2>Contact our team</h2>
+                {contact ? <p>Write to <a href={`mailto:${contact.email}`}>{contact.email}</a>{contact.phone && <> or call <a href={`tel:${contact.phone.replace(/[^+\d]/g, '')}`}>{contact.phone}</a></>}. Add your organization code, <b>{me.tenant.slug}</b>.</p>
+                  : <p>Write to the person who set up UBOS for you, with your organization code, <b>{me.tenant.slug}</b>.</p>}
+              </>
+            )}
             {resource === 'updates' && (
               <>
                 <h2>Product updates</h2>
-                <ul className="small" style={{ paddingLeft: 18, lineHeight: 1.7 }}>
-                  <li><b>Setup Guide</b> — this checklist, with progress that updates itself.</li>
-                  <li><b>Settings & admin</b> — stage board with rules and SLA, Lead ID, H1 / H2, custom actions with scores, flexible lead filters, user bulk add, billing & licences.</li>
-                  <li><b>Lead work</b> — bulk upload, bulk actions, calls, remarks, follow-ups, assignment rules.</li>
-                  <li><b>Customer Master</b> — one customer across business lines, duplicates, merge with undo, Customer 360°.</li>
-                  <li><b>Sign-in & security</b> — Google / Microsoft / email code, two-factor, IP allow-list, sessions.</li>
-                </ul>
+                {!NEWS.length && <p>Nothing new in the last 30 days.</p>}
+                <ul className="small max-h-96 overflow-y-auto pl-4 leading-relaxed">{NEWS.map((f) => <li key={f.id} className="mb-2"><b>{f.title}</b>: {f.text}</li>)}</ul>
+                <p className="small muted">What your team can open depends on your licence.</p>
               </>
             )}
             <div className="row end"><button className="btn" onClick={() => setResource(null)}>Close</button></div>

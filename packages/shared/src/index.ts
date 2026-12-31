@@ -84,6 +84,8 @@ export * from './batches';
 export * from './memberships';
 export * from './checkout-pages';
 export * from './site-features';
+export * from './site-legal';
+export * from './feature-usage';
 export * from './video-protection';
 export * from './direct-bills';
 export * from './video-space';

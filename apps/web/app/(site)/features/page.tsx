@@ -4,7 +4,7 @@ import { siteGroups } from '@/lib/site-features';
 import { JsonLd } from '@/components/JsonLd';
 import { breadcrumbSchema, pageMeta, webPageSchema } from '@/lib/seo';
 
-const DESC = 'Lead capture and management, calling with recordings, IVR, WhatsApp CRM, SMS and email campaigns, GST invoices, contracts with e-signature, field sales, workflows, HR, payroll, help desk, online courses, your own website, reports and AI.';
+const DESC = 'Lead capture and management, calling with recordings, IVR, WhatsApp CRM, SMS and email campaigns, GST invoices, shop counter, online store, books, purchases, contracts with e-signature, field sales, workflows, HR, hiring, payroll, help desk, online courses, your own website, reports and AI.';
 export const generateMetadata = async (): Promise<Metadata> => pageMeta({
   title: 'Features: Leads, Calling, WhatsApp, Invoices, Field Sales and HR',
   description: DESC,

@@ -97,7 +97,7 @@ The public website lists 17 business categories. For each, it shows what works t
 
 | Industry | Planned additions |
 |---|---|
-| Real estate | Project and unit inventory with availability; property portal connectors (99acres, MagicBricks, Housing) |
+| Real estate | Project and unit inventory with availability (portal leads are built) |
 | Education and coaching | — (built: 8.11 to 8.13) |
 | Consultants and advisors | Client document checklists |
 | Clinics and healthcare | Doctor schedules and slot booking; patient visit history and prescriptions |
@@ -106,8 +106,8 @@ The public website lists 17 business categories. For each, it shows what works t
 | Automobile dealers | Test-drive booking calendar; vehicle stock and variants; service reminders after delivery |
 | B2B sales | Company accounts with several contacts; buying-committee roles on a deal |
 | Call centres | Live call listening and whisper |
-| Digital marketing agencies | Client report sharing links; Google Ads lead form connection |
-| Recruitment and staffing | Job openings and applications; résumé upload and parsing; interview scheduling |
+| Digital marketing agencies | Client report sharing links |
+| Recruitment and staffing | Details read out of a résumé; posting to job portals (job page, interviews and offers are built: 8.28) |
 | SaaS companies | MRR reports; product-usage signals on the lead |
 | Insurance | Insurer-wise policy and premium fields |
 | Retail and D2C brands | Shopify and WooCommerce order sync; abandoned-cart follow-up |

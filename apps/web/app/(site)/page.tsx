@@ -11,7 +11,7 @@ import { SITE, faqSchema, pageMeta, softwareSchema } from '@/lib/seo';
 export const metadata: Metadata = pageMeta({
   title: `${SITE.name}: CRM, Calling, WhatsApp and GST Invoicing for Indian Businesses`,
   absoluteTitle: true,
-  description: 'Capture every lead, call with recordings, chat on WhatsApp, send GST invoices, track field sales, run HR and attendance, and see reports in one system. Request a demo or start a free trial.',
+  description: 'Capture every lead, call with recordings, chat on WhatsApp, send GST invoices, sell in your shop and online, run HR and see reports in one system. Request a demo or start a free trial.',
   path: '/',
   keywords: ['all in one business software', 'lead capture from Facebook ads', 'CRM with WhatsApp integration'],
 });
@@ -42,7 +42,7 @@ export default async function Home() {
           <div>
             <p className="s-eyebrow">Unified Business Operating System</p>
             <h1>Every lead, call and rupee — <em>in one place.</em></h1>
-            <p className="s-lead">UBOS runs your sales and your business: leads, calling, WhatsApp, quotes and invoices, field visits, online courses, your website, HR and reports, with a separate space for every business line.</p>
+            <p className="s-lead">UBOS runs your sales and your business: leads, calling, WhatsApp, GST billing, shop counter and online store, books, field visits, online courses, your website, HR and reports, with a separate space for every business line.</p>
             <div className="s-hero-cta"><a href={DEMO_URL} className="s-btn big">Request a demo</a><a href="/signup" className="s-btn big ghost">Start a free trial</a></div>
             <div className="s-pills">
               {HERO_CHIPS.filter((c) => shown.has(c.id)).map((c) => <Link key={c.id} href={`/features#${c.id}`} className="s-pill"><Icon name={c.icon} className="s-ic" />{c.label}</Link>)}
