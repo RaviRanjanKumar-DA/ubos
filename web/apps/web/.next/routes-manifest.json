@@ -1127,6 +1127,12 @@
       "namedRegex": "^/app/bulk/tasks(?:/)?$"
     },
     {
+      "page": "/app/bulk-messages",
+      "regex": "^/app/bulk\\-messages(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/bulk\\-messages(?:/)?$"
+    },
+    {
       "page": "/app/business-setup",
       "regex": "^/app/business\\-setup(?:/)?$",
       "routeKeys": {},
@@ -1719,6 +1725,12 @@
       "regex": "^/app/website(?:/)?$",
       "routeKeys": {},
       "namedRegex": "^/app/website(?:/)?$"
+    },
+    {
+      "page": "/app/whatsapp",
+      "regex": "^/app/whatsapp(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/app/whatsapp(?:/)?$"
     },
     {
       "page": "/app/whatsapp-shop",

@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/bulk-messages/layout,_N_T_/app/bulk-messages/page,_N_T_/app/bulk-messages"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/497c5c51afd47c8009a1b9df5c6b669c29b762d72c61b6d2b362c157170dd6f1/$/app/bulk-messages",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/bulk-messages/page"
+    },
+    "isFallback": false
+  }
+}

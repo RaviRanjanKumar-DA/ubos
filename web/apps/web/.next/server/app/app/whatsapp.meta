@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/app/layout,_N_T_/app/whatsapp/layout,_N_T_/app/whatsapp/page,_N_T_/app/whatsapp"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/1898ee1b68c43ceb66f2293430cc1e1ff130176070398eede135251c68feb18c/$/app/whatsapp",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/app/whatsapp/page"
+    },
+    "isFallback": false
+  }
+}

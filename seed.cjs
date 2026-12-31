@@ -2068,7 +2068,9 @@ var require_permissions = __commonJS({
       "svc.files": "Shared files & folders",
       "svc.ownapp": "Own app for customers (name and logo of the business)",
       "svc.bulkcalls": "Bulk calling: campaigns, sticky and temporary callers, dialer",
-      "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat"
+      "svc.whatsapp_shop": "WhatsApp shop: catalogue, orders & payment in the chat",
+      "svc.bulk_messages": "Bulk messages on WhatsApp, SMS & email",
+      "svc.whatsapp_crm": "WhatsApp CRM: Meta templates, automatic replies, chat links & report"
     };
     exports2.PERMISSION_FEATURE = {
       "crm.lead.view": "module.crm",
@@ -3177,8 +3179,8 @@ var require_integration_setup = __commonJS({
         webhook: true
       },
       whatsapp: {
-        steps: ["Create a Meta app with WhatsApp in Meta for Developers and add your business number.", "Paste the phone number ID, business account ID and a permanent access token.", "In the app\u2019s WhatsApp \u2192 Configuration paste the webhook URL below as the Callback URL and the token shown with it as the Verify token, then subscribe to \u201Cmessages\u201D."],
-        fields: [{ key: "phoneNumberId", label: "Phone number ID", type: "text", required: true }, { key: "wabaId", label: "WhatsApp business account ID", type: "text", required: true }, { key: "accessToken", label: "Permanent access token", type: "secret", required: true }, { key: "appSecret", label: "App secret", type: "secret", help: "Meta app \u2192 Settings \u2192 Basic. UBOS uses it to check that incoming messages really come from Meta." }, { key: "apiBase", label: "Graph API address", type: "url", placeholder: "https://graph.facebook.com/v21.0", help: "Leave empty for Meta\u2019s usual address." }, workspaceField],
+        steps: ["Create a Meta app with WhatsApp in Meta for Developers and add your business number.", "Paste the phone number ID, business account ID and a permanent access token.", "In the app\u2019s WhatsApp \u2192 Configuration paste the webhook URL below as the Callback URL and the token shown with it as the Verify token, then subscribe to \u201Cmessages\u201D. For the WhatsApp CRM also subscribe to \u201Cmessage_template_status_update\u201D, \u201Cmessage_template_quality_update\u201D, \u201Ctemplate_category_update\u201D and \u201Cuser_preferences\u201D."],
+        fields: [{ key: "phoneNumberId", label: "Phone number ID", type: "text", required: true }, { key: "wabaId", label: "WhatsApp business account ID", type: "text", required: true }, { key: "accessToken", label: "Permanent access token", type: "secret", required: true }, { key: "appSecret", label: "App secret", type: "secret", help: "Meta app \u2192 Settings \u2192 Basic. UBOS uses it to check that incoming messages really come from Meta." }, { key: "appId", label: "App ID", type: "text", help: "Meta app \u2192 Settings \u2192 Basic. Needed only for templates with a photo, video or PDF; without it UBOS asks Meta for it." }, { key: "apiBase", label: "Graph API address", type: "url", placeholder: "https://graph.facebook.com/v25.0", help: "Leave empty for Meta\u2019s usual address." }, workspaceField],
         webhook: true,
         where: "developers.facebook.com \u2192 your app \u2192 WhatsApp \u2192 API setup"
       },
@@ -9019,8 +9021,8 @@ var require_licence_modules = __commonJS({
         key: "followups",
         label: "Follow-ups & Calling",
         features: ["module.followups"],
-        services: [svc("svc.bulkcalls"), { key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_shop", "module.whatsapp")],
-        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, WhatsApp inbox, chatbot, WhatsApp shop"
+        services: [svc("svc.bulkcalls"), { key: "module.telephony", label: "Cloud calling & IVR" }, { key: "module.sim_calling", label: "SIM calling (phone app)" }, { key: "module.whatsapp", label: "WhatsApp inbox & chatbot" }, svc("svc.whatsapp_crm", "module.whatsapp"), svc("svc.whatsapp_shop", "module.whatsapp"), svc("svc.bulk_messages")],
+        description: "Calls, SIM calling app, IVR, call campaigns, dialer, SMS & email, bulk messages, WhatsApp inbox and CRM, chatbot, WhatsApp shop"
       },
       {
         key: "marketing",
@@ -9496,8 +9498,10 @@ var require_nav = __commonJS({
           { href: "/app/campaigns", label: "Bulk calling", icon: "checklist", perm: "crm.lead.update", feature: "svc.bulkcalls" }
         ]),
         ...section("Messages", [
+          { href: "/app/bulk-messages", label: "Bulk messages", icon: "megaphone", perm: "crm.message.manage", feature: "svc.bulk_messages" },
           { href: "/app/outreach", label: "SMS & Email", icon: "mail", perm: "crm.message.send" },
           { href: "/app/inbox", label: "Inbox", icon: "forum", perm: "crm.whatsapp.chat", feature: "module.whatsapp" },
+          { href: "/app/whatsapp", label: "WhatsApp CRM", icon: "trend", perm: "crm.whatsapp.broadcast", feature: "svc.whatsapp_crm" },
           { href: "/app/whatsapp-shop", label: "WhatsApp shop", icon: "share", perm: "crm.whatsapp.chat", feature: "svc.whatsapp_shop" },
           { href: "/app/chatbot", label: "Chatbot & web chat", icon: "ai", perm: "crm.chatbot.manage", feature: "module.whatsapp" }
         ])
@@ -11469,6 +11473,8 @@ var require_site_features = __commonJS({
           { id: "calling", title: "Calling with recordings", text: "Click to call from the lead, cloud calling through Exotel, Knowlarity or CallerDesk, and SIM calling from the Android app with recordings synced from the phone.", points: ["Call recordings stored encrypted", "Dispositions and call notes", "Coaching comments on recordings"], pages: ["/app/calls"] },
           { id: "ivr", title: "IVR and call routing", text: "Route incoming calls by menu, business line or the customer's owner; missed calls and voicemails become call-back tasks automatically.", points: ["Routing by owner or team", "Missed call and voicemail tasks", "Voicemail drop", "Works with Exotel and Knowlarity"], pages: ["/app/ivr"] },
           { id: "whatsapp", title: "WhatsApp CRM", text: "Shared WhatsApp inbox on the official Cloud API, approved templates, broadcasts to lists, a chatbot and scheduled messages, with opt-out handled for you.", points: ["Team inbox with assignment", "Templates and broadcasts", "Chatbot and website chat", "Instagram and Messenger in the same inbox"], pages: ["/app/inbox", "/app/chatbot"] },
+          { id: "bulk-messages", title: "Bulk messages on WhatsApp, SMS and email", text: "Reminders, class messages, offers and news to many people at once: new leads, existing customers, a batch and its parents, the guests of an event, or a list you paste. Send now, plan it, or let it repeat.", points: ["See who gets it, and what it costs, before sending", "A name, date or amount for each person", "Repeats every day, week or month", "Who read it, who answered and who asked to stop"], pages: ["/app/bulk-messages"], added: "2026-12-31" },
+          { id: "whatsapp-tools", title: "WhatsApp templates, automatic replies and reports", text: "Write a template with a photo and buttons and send it to Meta for approval without leaving UBOS. Welcome new customers, say when you are closed, share chats among the team, and see how fast everyone answers.", points: ["Photos, voice messages, files, notes and labels in the chat", "Links and QR codes that tell where a customer came from", "Reminders for customers who wait for an answer", "Answer times, advertisements and Meta\u2019s charges in one report"], pages: ["/app/whatsapp"], added: "2026-12-31", waits: "Send one template to Meta and one bulk message from a real WhatsApp number first. It was only checked against a stand-in for Meta." },
           { id: "whatsapp-shop", title: "WhatsApp shop", text: "Customers see your products inside WhatsApp, send their order from the chat and pay the bill there. UBOS turns the order into a sales order or a GST bill.", points: ["Your gallery as the WhatsApp catalogue", "Order to bill in one press", "Pay in the chat with UPI or card", "Paid bills are marked by themselves"], pages: ["/app/whatsapp-shop"], added: "2026-12-24", waits: "Try it once with a real WhatsApp catalogue and a Razorpay payment configuration first. It was only tested with a stand-in." },
           { id: "messaging", title: "SMS, email and campaigns", text: "SMS (DLT templates) and email from the lead, email campaigns with open and click tracking, landing pages, and follow-up sequences.", points: ["DLT-ready SMS templates", "Email campaigns with A/B tests", "Landing pages", "Gmail and Outlook connection"], pages: ["/app/outreach", "/app/email-campaigns", "/app/landing-pages", "/app/connected"] },
           { id: "social-posts", title: "Social media post calendar", text: "Plan posts for Instagram, Facebook and LinkedIn in one calendar. UBOS posts them at their time, or reminds you to post by hand.", points: ["One post for several networks", "Checks what each network takes", "Ideas and hashtags from AI", "Tells you when a post did not go out"], pages: ["/app/social"], added: "2026-12-24", waits: "Post once on a real Instagram, Facebook and LinkedIn account first. It was only tested with a stand-in." },
@@ -13556,6 +13562,600 @@ ${text.replace(/^\uFEFF/, "")}`).slice(1);
   }
 });
 
+// packages/shared/dist/bulk-messages.js
+var require_bulk_messages = __commonJS({
+  "packages/shared/dist/bulk-messages.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.pct = exports2.bulkMinutes = exports2.waCost = exports2.WA_FREE_SERVICE = exports2.WA_PRICE = exports2.isEmail = exports2.columnKey = exports2.inHours = exports2.bulkHours = exports2.FILL = exports2.BULK_FIELDS_FOR = exports2.BULK_FIELDS = exports2.BULK_LEFT = exports2.BULK_LIMITS = exports2.BULK_AUDIENCES = exports2.BULK_REPEATS = exports2.BULK_STATUS = exports2.BULK_PURPOSES = exports2.BULK_CHANNELS = void 0;
+    exports2.fillOne = fillOne;
+    exports2.nextAllowed = nextAllowed;
+    exports2.nextRepeat = nextRepeat;
+    exports2.readPeople = readPeople;
+    exports2.waProblem = waProblem;
+    var csv_1 = require_csv();
+    var phone_1 = require_phone();
+    exports2.BULK_CHANNELS = { whatsapp: "WhatsApp", sms: "SMS", email: "Email" };
+    exports2.BULK_PURPOSES = {
+      reminder: { label: "Reminder", hint: "Payment, visit, renewal, follow-up" },
+      class: { label: "Class", hint: "Class time, link, holiday, test" },
+      marketing: { label: "Marketing", hint: "Offers, new products, festivals" },
+      information: { label: "Information", hint: "New address, timings, notices" },
+      other: { label: "Something else", hint: "Any other message" }
+    };
+    exports2.BULK_STATUS = { draft: "Draft", scheduled: "Planned", repeating: "Repeats", sending: "Sending", paused: "Paused", sent: "Sent", cancelled: "Cancelled" };
+    exports2.BULK_REPEATS = { none: "Only once", daily: "Every day", weekly: "Every week", monthly: "Every month" };
+    exports2.BULK_AUDIENCES = {
+      leads: "New customers (leads)",
+      customers: "Existing customers",
+      batch: "Students and parents",
+      event: "People registered for an event",
+      numbers: "A list I paste or upload"
+    };
+    exports2.BULK_LIMITS = { people: 2e4, pasted: 5e3, perMinuteMax: 600, tries: 4, replyDays: 3, stuckMinutes: 10, stopAfterFailures: 10 };
+    exports2.BULK_LEFT = {
+      no_address: "No number or email",
+      same_person: "Same number or email twice",
+      opted_out: "Asked not to get messages",
+      recent: "Got a marketing message in the last days",
+      missing: "A blank of the message would stay empty",
+      invalid: "Number or email is not valid"
+    };
+    exports2.BULK_FIELDS = {
+      name: "Full name",
+      first_name: "First name",
+      mobile: "Mobile number",
+      city: "City",
+      owner: "Name of their contact person",
+      business: "Name of our business",
+      batch: "Batch",
+      class_day: "Next class: day",
+      class_time: "Next class: time",
+      event: "Event",
+      event_day: "Event: day",
+      event_time: "Event: time",
+      event_link: "Event: joining link or place"
+    };
+    exports2.BULK_FIELDS_FOR = {
+      leads: ["name", "first_name", "mobile", "city", "owner", "business"],
+      customers: ["name", "first_name", "mobile", "city", "owner", "business"],
+      batch: ["name", "first_name", "batch", "class_day", "class_time", "business"],
+      event: ["name", "first_name", "mobile", "event", "event_day", "event_time", "event_link", "business"],
+      numbers: ["name", "first_name", "mobile", "business"]
+    };
+    exports2.FILL = new RegExp(`^(${Object.keys(exports2.BULK_FIELDS).join("|")}|cf:[a-z][a-z0-9_]*|col:[a-z0-9_]{1,40}|text:.{1,200})$`);
+    function fillOne(fill, values) {
+      if (fill.startsWith("text:"))
+        return fill.slice(5);
+      if (fill === "first_name")
+        return (values.first_name ?? values.name ?? "").trim().split(/\s+/)[0] ?? "";
+      return (values[fill] ?? "").trim();
+    }
+    var IST = 330 * 6e4;
+    var DAY = 864e5;
+    var bulkHours = (purpose, dayOnly) => purpose === "marketing" ? [10, 21] : dayOnly ? [9, 21] : null;
+    exports2.bulkHours = bulkHours;
+    var inHours = (at, hours) => {
+      if (!hours)
+        return true;
+      const h = new Date(at.getTime() + IST).getUTCHours();
+      return h >= hours[0] && h < hours[1];
+    };
+    exports2.inHours = inHours;
+    function nextAllowed(at, hours) {
+      if ((0, exports2.inHours)(at, hours))
+        return at;
+      const l = at.getTime() + IST, day = Math.floor(l / DAY) * DAY;
+      const open = day + hours[0] * 36e5;
+      return new Date((l < open ? open : open + DAY) - IST);
+    }
+    function nextRepeat(first, repeat, after) {
+      if (repeat === "none")
+        return null;
+      if (repeat === "daily" || repeat === "weekly") {
+        const step = repeat === "daily" ? DAY : 7 * DAY;
+        const n = Math.max(0, Math.floor((after.getTime() - first.getTime()) / step) + 1);
+        return new Date(first.getTime() + n * step);
+      }
+      const l = new Date(first.getTime() + IST);
+      for (let i = 0; i < 1200; i++) {
+        const y = l.getUTCFullYear(), m = l.getUTCMonth() + i;
+        const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        const t = Date.UTC(y, m, Math.min(l.getUTCDate(), last), l.getUTCHours(), l.getUTCMinutes()) - IST;
+        if (t > after.getTime())
+          return new Date(t);
+      }
+      return null;
+    }
+    var columnKey = (h) => h.toLowerCase().trim().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+    exports2.columnKey = columnKey;
+    var EMAIL = /^[^\s@<>"'(),;:\\]+@[^\s@<>"'(),;:\\]+\.[^\s@<>"'(),;:\\]{2,}$/;
+    var isEmail = (s) => s.length <= 160 && EMAIL.test(s);
+    exports2.isEmail = isEmail;
+    var PHONE_HEAD = ["mobile", "phone", "number", "whatsapp", "contact", "mobile_number", "mobile_no", "phone_number", "phone_no", "contact_number", "contact_no", "whatsapp_number", "whatsapp_no"];
+    var MAIL_HEAD = ["email", "e_mail", "email_id", "email_address", "mail"];
+    var NAME_HEAD = ["name", "full_name", "customer_name", "student_name", "client_name", "naam"];
+    function readPeople(text, channel) {
+      const clean = (v) => channel === "email" ? (0, exports2.isEmail)(v.trim().toLowerCase()) ? v.trim().toLowerCase() : null : mobile(v);
+      let rows = (0, csv_1.parseCsv)(text);
+      let columns = [];
+      const heads = (rows[0] ?? []).map(exports2.columnKey);
+      let at = heads.findIndex((h) => (channel === "email" ? MAIL_HEAD : PHONE_HEAD).includes(h));
+      let nameAt = heads.findIndex((h) => NAME_HEAD.includes(h));
+      if (at >= 0) {
+        columns = heads;
+        rows = rows.slice(1);
+      } else {
+        nameAt = -1;
+        if (rows.every((r) => r.every((c) => !c || clean(c))))
+          rows = rows.flatMap((r) => r.filter(Boolean).map((c) => [c]));
+      }
+      const people = [], seen = /* @__PURE__ */ new Set();
+      let invalid = 0, twice = 0;
+      for (const r of rows) {
+        const i = at >= 0 ? at : r.findIndex((c) => clean(c));
+        const address = i >= 0 ? clean(r[i] ?? "") : null;
+        if (!address) {
+          invalid++;
+          continue;
+        }
+        if (seen.has(address)) {
+          twice++;
+          continue;
+        }
+        seen.add(address);
+        const name = (nameAt >= 0 ? r[nameAt] : at < 0 ? r.find((c, k) => k !== i && new RegExp("\\p{L}", "u").test(c)) : "")?.trim().slice(0, 120) || null;
+        const data = {};
+        columns.forEach((c, k) => {
+          if (c && k !== at && r[k])
+            data[`col:${c}`] = r[k].slice(0, 300);
+        });
+        people.push({ address, name, data });
+      }
+      return { people, invalid, twice, columns: columns.filter((c, k) => c && k !== at) };
+    }
+    function mobile(v) {
+      const m = /[a-z@]/i.test(v) ? null : (0, phone_1.normalizeMobile)(v);
+      return m && /^\+[1-9]\d{7,14}$/.test(m) && !(m.startsWith("+91") && !/^\+91[6-9]\d{9}$/.test(m)) ? m : null;
+    }
+    var TOO_FAST = [130429, 131056, 80007, 4, 131057];
+    var STOP = {
+      0: "WhatsApp did not accept the access token. Connect WhatsApp again in Integrations",
+      190: "The WhatsApp access token is no longer valid. Connect WhatsApp again in Integrations",
+      131005: "The access token may not send messages. Check its permissions",
+      10: "The access token may not send messages. Check its permissions",
+      131031: "Meta has locked this WhatsApp account",
+      368: "Meta has blocked this WhatsApp account for some time for breaking its rules",
+      131042: "There is a payment problem with the WhatsApp account. Add or correct the card in Meta Business settings",
+      131048: "Meta stopped sending for now, because too many people blocked or reported the messages",
+      132e3: "The number of blanks does not fit the template",
+      132001: "Meta does not have this template in this language",
+      132005: "The filled text is too long",
+      132007: "The template breaks a WhatsApp rule",
+      132012: "A blank is filled in the wrong form",
+      132015: "Meta paused this template because of low quality",
+      132016: "Meta stopped this template for good because of low quality",
+      133010: "The WhatsApp number is not registered for sending",
+      131045: "The WhatsApp number is not registered for sending"
+    };
+    var PERSON = {
+      131026: "This number is not on WhatsApp, or cannot get business messages",
+      131049: "WhatsApp held it back: this person already got many marketing messages",
+      130472: "WhatsApp held it back: this number is part of a Meta test",
+      131047: "More than 24 hours since the customer wrote",
+      131021: "This is our own number",
+      131062: "This person hides their number, and a sign-in code cannot go to them"
+    };
+    function waProblem(code, tries, message = "WhatsApp refused the message") {
+      if (code === 131050)
+        return { kind: "opted_out", text: "This person stopped marketing messages from us in WhatsApp" };
+      if (code != null && PERSON[code])
+        return { kind: "person", text: PERSON[code] };
+      if (code != null && STOP[code])
+        return { kind: "stop", text: STOP[code] };
+      if (code != null && TOO_FAST.includes(code))
+        return { kind: "later", minutes: [1, 5, 30][Math.min(tries, 2)], text: "WhatsApp asked us to send more slowly" };
+      if (code === 131e3 && tries < 1)
+        return { kind: "later", minutes: 5, text: "WhatsApp had a problem" };
+      return { kind: "person", text: message };
+    }
+    exports2.WA_PRICE = { marketing: 0.8631, utility: 0.115, authentication: 0.115, service: 0.115 };
+    exports2.WA_FREE_SERVICE = 1e3;
+    var waCost = (category, count) => Math.round((exports2.WA_PRICE[category] ?? exports2.WA_PRICE.marketing) * count * 1.18 * 100) / 100;
+    exports2.waCost = waCost;
+    var bulkMinutes = (people, perMinute) => Math.max(1, Math.ceil(people / Math.max(1, perMinute)));
+    exports2.bulkMinutes = bulkMinutes;
+    var pct = (part, of) => of ? Math.round(part * 100 / of) : 0;
+    exports2.pct = pct;
+  }
+});
+
+// packages/shared/dist/wa-templates.js
+var require_wa_templates = __commonJS({
+  "packages/shared/dist/wa-templates.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.waValue = exports2.waReason = exports2.waBlanks = exports2.isMediaHeader = exports2.WA_HEADER_FILES = exports2.WA_STATUS = exports2.WA_CATEGORIES = exports2.WA_LIMITS = void 0;
+    exports2.waTemplateProblems = waTemplateProblems;
+    exports2.waComponents = waComponents;
+    exports2.waStatus = waStatus;
+    exports2.readMetaTemplate = readMetaTemplate;
+    exports2.waNeeds = waNeeds;
+    exports2.waCannotSend = waCannotSend;
+    exports2.waSendComponents = waSendComponents;
+    exports2.waText = waText;
+    exports2.WA_LIMITS = { name: 512, body: 1024, header: 60, footer: 60, button: 25, buttons: 10, url: 2e3, code: 20 };
+    exports2.WA_CATEGORIES = { marketing: "Marketing", utility: "Service update (utility)", authentication: "Sign-in code" };
+    exports2.WA_STATUS = {
+      draft: "Not sent to Meta",
+      pending: "Meta is checking it",
+      approved: "Approved",
+      rejected: "Refused by Meta",
+      paused: "Paused by Meta",
+      disabled: "Stopped by Meta"
+    };
+    exports2.WA_HEADER_FILES = {
+      IMAGE: { types: ["image/jpeg", "image/png"], maxMb: 5 },
+      VIDEO: { types: ["video/mp4"], maxMb: 16 },
+      DOCUMENT: { types: ["application/pdf"], maxMb: 16 }
+    };
+    var isMediaHeader = (h) => !!h && (h.format === "IMAGE" || h.format === "VIDEO" || h.format === "DOCUMENT");
+    exports2.isMediaHeader = isMediaHeader;
+    var BLANK = /\{\{(\d+)\}\}/g;
+    var waBlanks = (text) => Math.max(0, ...[...text.matchAll(BLANK)].map((m) => Number(m[1])));
+    exports2.waBlanks = waBlanks;
+    function waTemplateProblems(t) {
+      const out = [];
+      const body = t.body.trim();
+      if (!/^[a-z0-9_]{1,512}$/.test(t.name))
+        out.push("The name can only have small letters, digits and _");
+      if (!body)
+        out.push("Write the message");
+      if (body.length > exports2.WA_LIMITS.body)
+        out.push(`The message can have at most ${exports2.WA_LIMITS.body} characters`);
+      const n = (0, exports2.waBlanks)(body);
+      const used = new Set([...body.matchAll(BLANK)].map((m) => Number(m[1])));
+      if (used.size !== n || used.has(0))
+        out.push("Number the blanks one after the other: {{1}}, {{2}}, {{3}}");
+      if (/\{\{(?!\d+\}\})/.test(body))
+        out.push("Write blanks as {{1}}, {{2}} and so on");
+      if (n !== t.variables.length)
+        out.push(`The message has ${n} blank(s). Say what fills each one`);
+      if (n && (/^\{\{\d+\}\}/.test(body) || /\{\{\d+\}\}$/.test(body)))
+        out.push("WhatsApp does not accept a message that starts or ends with a blank. Add a few words before or after it");
+      if (/\{\{\d+\}\}\s*\{\{\d+\}\}/.test(body))
+        out.push("Put some words between two blanks");
+      if (n && body.replace(BLANK, "").trim().split(/\s+/).length < n * 2 + 1)
+        out.push("There are too many blanks for so few words. Write a little more text");
+      if (/\n{3,}/.test(body))
+        out.push("Leave at most one empty line between paragraphs");
+      const h = t.extras.header;
+      if (h?.format === "TEXT") {
+        const text = (h.text ?? "").trim();
+        if (!text)
+          out.push("Write the heading, or choose no heading");
+        if (text.length > exports2.WA_LIMITS.header)
+          out.push(`The heading can have at most ${exports2.WA_LIMITS.header} characters`);
+        if ((0, exports2.waBlanks)(text) > 1 || (text.match(BLANK) ?? []).length > 1)
+          out.push("The heading can have one blank only");
+        if ((0, exports2.waBlanks)(text) === 1 && !h.fill)
+          out.push("Say what fills the blank in the heading");
+        if (/[*_~`\n]/.test(text))
+          out.push("The heading cannot have formatting marks or new lines");
+      }
+      if (h?.format === "LOCATION")
+        out.push("A map heading is not supported here yet");
+      const f = t.extras.footer?.trim() ?? "";
+      if (f.length > exports2.WA_LIMITS.footer)
+        out.push(`The small text at the end can have at most ${exports2.WA_LIMITS.footer} characters`);
+      if (/\{\{/.test(f))
+        out.push("The small text at the end cannot have blanks");
+      const b = t.extras.buttons ?? [];
+      if (b.length > exports2.WA_LIMITS.buttons)
+        out.push(`At most ${exports2.WA_LIMITS.buttons} buttons`);
+      const count = (k) => b.filter((x) => x.type === k).length;
+      if (count("URL") > 2)
+        out.push("At most 2 website buttons");
+      if (count("PHONE_NUMBER") > 1)
+        out.push("At most 1 call button");
+      if (count("COPY_CODE") > 1)
+        out.push("At most 1 coupon code button");
+      const kinds = b.map((x) => x.type === "QUICK_REPLY");
+      if (kinds.filter((k, i) => i > 0 && k !== kinds[i - 1]).length > 1)
+        out.push("Keep the reply buttons together, not between other buttons");
+      const names = b.map((x) => x.text.trim().toLowerCase());
+      if (new Set(names).size !== names.length)
+        out.push("Two buttons have the same words");
+      for (const x of b) {
+        if (!x.text.trim())
+          out.push("Every button needs words");
+        if (x.text.length > exports2.WA_LIMITS.button)
+          out.push(`"${x.text}" is too long: a button can have at most ${exports2.WA_LIMITS.button} characters`);
+        if (/\{\{|[\n]/.test(x.text))
+          out.push("Button words cannot have blanks");
+        if (x.type === "URL") {
+          if (!/^https:\/\/[^\s]+$/i.test(x.url ?? "") || (x.url ?? "").length > exports2.WA_LIMITS.url)
+            out.push(`"${x.text}" needs a web address that starts with https://`);
+          else if (/\{\{/.test(x.url) && !/^[^{}]+\{\{1\}\}$/.test(x.url))
+            out.push(`The blank {{1}} can only be at the end of the web address of "${x.text}"`);
+          else if (/\{\{1\}\}$/.test(x.url) && !x.fill)
+            out.push(`Say what fills the blank in the web address of "${x.text}"`);
+        }
+        if (x.type === "PHONE_NUMBER" && !/^\+\d{8,15}$/.test(x.phone ?? ""))
+          out.push(`"${x.text}" needs a phone number with country code, like +919812345678`);
+        if (x.type === "COPY_CODE" && !(x.fill || /^[A-Za-z0-9]{1,20}$/.test(x.example ?? "")))
+          out.push("The coupon code can have up to 20 letters and digits");
+      }
+      return [...new Set(out)];
+    }
+    function waComponents(t, handle) {
+      const c = [];
+      const h = t.extras.header;
+      if (h?.format === "TEXT")
+        c.push({ type: "HEADER", format: "TEXT", text: h.text.trim(), ...(0, exports2.waBlanks)(h.text) ? { example: { header_text: [h.example || "Example"] } } : {} });
+      else if ((0, exports2.isMediaHeader)(h))
+        c.push({ type: "HEADER", format: h.format, example: { header_handle: [handle ?? ""] } });
+      const n = (0, exports2.waBlanks)(t.body);
+      c.push({ type: "BODY", text: t.body.trim(), ...n ? { example: { body_text: [Array.from({ length: n }, (_, i) => t.extras.examples?.[i]?.trim() || "Example")] } } : {} });
+      if (t.extras.footer?.trim())
+        c.push({ type: "FOOTER", text: t.extras.footer.trim() });
+      if (t.extras.buttons?.length)
+        c.push({ type: "BUTTONS", buttons: t.extras.buttons.map((b) => b.type === "URL" ? { type: "URL", text: b.text, url: b.url, .../\{\{1\}\}$/.test(b.url ?? "") ? { example: [b.url.replace("{{1}}", encodeURIComponent(b.example || "example"))] } : {} } : b.type === "PHONE_NUMBER" ? { type: "PHONE_NUMBER", text: b.text, phone_number: b.phone } : b.type === "COPY_CODE" ? { type: "COPY_CODE", example: b.example || "CODE10" } : { type: "QUICK_REPLY", text: b.text }) });
+      return c;
+    }
+    function waStatus(meta) {
+      switch (String(meta ?? "").toUpperCase()) {
+        case "APPROVED":
+        case "FLAGGED":
+        case "REINSTATED":
+        case "UNPAUSED":
+          return "approved";
+        case "PENDING":
+        case "IN_APPEAL":
+        case "PENDING_REVIEW":
+          return "pending";
+        case "REJECTED":
+          return "rejected";
+        case "PAUSED":
+        case "LIMIT_EXCEEDED":
+          return "paused";
+        case "DISABLED":
+        case "ARCHIVED":
+        case "DELETED":
+        case "PENDING_DELETION":
+        case "LOCKED":
+          return "disabled";
+        default:
+          return null;
+      }
+    }
+    var REASONS = {
+      ABUSIVE_CONTENT: "Meta found the words abusive or misleading",
+      INVALID_FORMAT: "A blank, link or button is not in the right form",
+      NONE: "",
+      PROMOTIONAL: "It is an offer: send it as Marketing, not as a service update",
+      TAG_CONTENT_MISMATCH: "The category does not fit the words. Try Marketing",
+      SCAM: "Meta thinks it could be a scam",
+      INCORRECT_CATEGORY: "The category does not fit the words. Try Marketing"
+    };
+    var waReason = (r) => {
+      const k = String(r ?? "").toUpperCase();
+      return k in REASONS ? REASONS[k] : String(r ?? "").slice(0, 300);
+    };
+    exports2.waReason = waReason;
+    function readMetaTemplate(m) {
+      const parts = m.components ?? [];
+      const find = (k) => parts.find((c) => c.type?.toUpperCase() === k);
+      const paramNames = [];
+      const number = (text) => text.replace(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/gi, (_, name) => {
+        let i = paramNames.indexOf(name);
+        if (i < 0)
+          i = paramNames.push(name) - 1;
+        return `{{${i + 1}}}`;
+      });
+      const extras = {};
+      const cannot = [];
+      const body = number(find("BODY")?.text ?? "");
+      const bodyNames = [...paramNames];
+      const ex = find("BODY")?.example;
+      const named = ex?.body_text_named_params;
+      const list = named ? named.map((x) => String(x.example ?? "")) : (ex?.body_text?.[0] ?? []).map(String);
+      if (list.length)
+        extras.examples = list;
+      const h = find("HEADER");
+      if (h) {
+        const format = (h.format ?? "TEXT").toUpperCase();
+        if (format === "TEXT") {
+          extras.header = { format: "TEXT", text: (h.text ?? "").replace(/\{\{[^}]+\}\}/g, "{{1}}") };
+          if (/\{\{[a-z]/i.test(h.text ?? ""))
+            cannot.push("a named blank in the heading");
+        } else if (format in exports2.WA_HEADER_FILES)
+          extras.header = { format };
+        else
+          cannot.push(format === "LOCATION" ? "a map heading" : `a ${format.toLowerCase()} heading`);
+      }
+      if (find("FOOTER")?.text)
+        extras.footer = find("FOOTER").text;
+      const buttons = [];
+      for (const b of find("BUTTONS")?.buttons ?? []) {
+        const type = String(b.type ?? "").toUpperCase();
+        const example = Array.isArray(b.example) ? String(b.example[0] ?? "") : typeof b.example === "string" ? b.example : void 0;
+        if (type === "QUICK_REPLY")
+          buttons.push({ type, text: b.text ?? "" });
+        else if (type === "URL")
+          buttons.push({ type, text: b.text ?? "", url: (b.url ?? "").replace(/\{\{[^}]+\}\}/g, "{{1}}") });
+        else if (type === "PHONE_NUMBER")
+          buttons.push({ type, text: b.text ?? "", phone: b.phone_number });
+        else if (type === "COPY_CODE")
+          buttons.push({ type, text: b.text ?? "Copy code", example });
+        else
+          cannot.push(type === "OTP" ? "a sign-in code button" : `a ${type.toLowerCase().replace(/_/g, " ")} button`);
+      }
+      if (buttons.length)
+        extras.buttons = buttons;
+      for (const c of parts) {
+        const k = c.type?.toUpperCase() ?? "";
+        if (!["BODY", "HEADER", "FOOTER", "BUTTONS"].includes(k))
+          cannot.push(k.toLowerCase().replace(/_/g, " "));
+      }
+      if (cannot.length)
+        extras.cannot = cannot;
+      return {
+        metaId: m.id ?? null,
+        name: m.name ?? "",
+        language: m.language ?? "en",
+        category: (m.category ?? "marketing").toLowerCase(),
+        status: waStatus(m.status) ?? "pending",
+        body,
+        blanks: (0, exports2.waBlanks)(body),
+        extras,
+        paramNames: bodyNames,
+        reason: (0, exports2.waReason)(m.rejected_reason) || null,
+        quality: m.quality_score?.score ?? null
+      };
+    }
+    function waNeeds(t) {
+      const h = t.extras.header;
+      return [...t.variables, ...h?.format === "TEXT" && (0, exports2.waBlanks)(h.text ?? "") && h.fill ? [h.fill] : [], ...(t.extras.buttons ?? []).filter((b) => b.fill && (b.type === "COPY_CODE" || /\{\{1\}\}$/.test(b.url ?? ""))).map((b) => b.fill)];
+    }
+    function waCannotSend(t) {
+      if (t.status !== "approved")
+        return `WhatsApp does not allow this template now: ${exports2.WA_STATUS[t.status] ?? t.status}`;
+      if (t.extras.cannot?.length)
+        return `UBOS cannot send this template: it has ${t.extras.cannot.join(" and ")}`;
+      if ((0, exports2.waBlanks)(t.body) !== t.variables.length)
+        return "Say what fills each blank of this template first";
+      const h = t.extras.header;
+      if (h?.format === "TEXT" && (0, exports2.waBlanks)(h.text ?? "") && !h.fill)
+        return "Say what fills the blank in the heading first";
+      if ((0, exports2.isMediaHeader)(h) && !t.headerKey)
+        return "Add the photo, video or document of this template first";
+      if ((t.extras.buttons ?? []).some((b) => b.type === "URL" && /\{\{1\}\}$/.test(b.url ?? "") && !b.fill || b.type === "COPY_CODE" && !b.fill && !b.example))
+        return "Say what fills the blank in the button first";
+      return null;
+    }
+    var waValue = (v) => (v ?? "").replace(/[\n\r\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, 700) || "-";
+    exports2.waValue = waValue;
+    function waSendComponents(t, value, media) {
+      const c = [];
+      const h = t.extras.header;
+      if (h?.format === "TEXT" && (0, exports2.waBlanks)(h.text ?? "") && h.fill)
+        c.push({ type: "header", parameters: [{ type: "text", text: (0, exports2.waValue)(value(h.fill)).slice(0, 60) }] });
+      if ((0, exports2.isMediaHeader)(h) && media) {
+        const k = h.format.toLowerCase();
+        c.push({ type: "header", parameters: [{ type: k, [k]: { id: media.id, ...k === "document" && media.name ? { filename: media.name } : {} } }] });
+      }
+      if (t.variables.length)
+        c.push({ type: "body", parameters: t.variables.map((v, i) => ({ type: "text", ...t.paramNames?.[i] ? { parameter_name: t.paramNames[i] } : {}, text: (0, exports2.waValue)(value(v)) })) });
+      (t.extras.buttons ?? []).forEach((b, i) => {
+        if (b.type === "URL" && /\{\{1\}\}$/.test(b.url ?? "") && b.fill)
+          c.push({ type: "button", sub_type: "url", index: String(i), parameters: [{ type: "text", text: encodeURIComponent((0, exports2.waValue)(value(b.fill))) }] });
+        if (b.type === "COPY_CODE")
+          c.push({ type: "button", sub_type: "copy_code", index: String(i), parameters: [{ type: "coupon_code", coupon_code: (b.fill ? value(b.fill) : b.example ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 20) }] });
+      });
+      return c;
+    }
+    function waText(t, value) {
+      const h = t.extras.header;
+      const head = h?.format === "TEXT" ? `*${(h.text ?? "").replace(BLANK, () => h.fill ? value(h.fill) : "")}*
+` : "";
+      return `${head}${t.body.replace(BLANK, (_, n) => value(t.variables[Number(n) - 1] ?? ""))}${t.extras.footer ? `
+
+${t.extras.footer}` : ""}`;
+    }
+  }
+});
+
+// packages/shared/dist/whatsapp-crm.js
+var require_whatsapp_crm = __commonJS({
+  "packages/shared/dist/whatsapp-crm.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.waTier = exports2.WA_QUALITY = exports2.WA_FILES = exports2.linkCode = exports2.chatLink = exports2.linkText = exports2.newLinkCode = void 0;
+    exports2.isOpenNow = isOpenNow;
+    exports2.waFile = waFile;
+    exports2.fitsType = fitsType;
+    exports2.middle = middle;
+    exports2.waitText = waitText;
+    var business_hours_1 = require_business_hours();
+    function isOpenNow(hours, at = /* @__PURE__ */ new Date(), holidays = /* @__PURE__ */ new Set()) {
+      let h;
+      try {
+        h = (0, business_hours_1.cleanWeekHours)(hours);
+      } catch {
+        return true;
+      }
+      return (0, business_hours_1.businessMinutesBetween)(at, new Date(at.getTime() + 6e4), h, holidays) > 0;
+    }
+    var LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    var newLinkCode = (random = (n) => Math.floor(Math.random() * n)) => Array.from({ length: 5 }, () => LETTERS[random(LETTERS.length)]).join("");
+    exports2.newLinkCode = newLinkCode;
+    var linkText = (text, code) => `${text.trim()} [${code}]`;
+    exports2.linkText = linkText;
+    var chatLink = (phone, text, code) => `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent((0, exports2.linkText)(text, code))}`;
+    exports2.chatLink = chatLink;
+    var linkCode = (message) => /\[([A-HJ-NP-Z2-9]{5})\]\s*$/.exec(message ?? "")?.[1] ?? null;
+    exports2.linkCode = linkCode;
+    exports2.WA_FILES = {
+      image: { types: ["image/jpeg", "image/png"], maxMb: 5 },
+      video: { types: ["video/mp4", "video/3gpp"], maxMb: 16 },
+      audio: { types: ["audio/aac", "audio/amr", "audio/mpeg", "audio/mp4", "audio/ogg"], maxMb: 16 },
+      document: { types: ["application/pdf", "text/plain", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"], maxMb: 16 }
+    };
+    var BY_END = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", mp4: "video/mp4", "3gp": "video/3gpp", aac: "audio/aac", amr: "audio/amr", mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", opus: "audio/ogg", pdf: "application/pdf", txt: "text/plain", doc: "application/msword", docx: exports2.WA_FILES.document.types[3], xls: "application/vnd.ms-excel", xlsx: exports2.WA_FILES.document.types[5], ppt: "application/vnd.ms-powerpoint", pptx: exports2.WA_FILES.document.types[7] };
+    function waFile(name) {
+      const type = BY_END[name.split(".").pop()?.toLowerCase() ?? ""];
+      const kind = Object.keys(exports2.WA_FILES).find((k) => type && exports2.WA_FILES[k].types.includes(type));
+      return kind ? { kind, type, maxMb: exports2.WA_FILES[kind].maxMb } : null;
+    }
+    var has = (b, at, ...v) => v.every((x, i) => b[at + i] === x);
+    function fitsType(b, type) {
+      switch (type) {
+        case "image/jpeg":
+          return has(b, 0, 255, 216, 255);
+        case "image/png":
+          return has(b, 0, 137, 80, 78, 71);
+        case "application/pdf":
+          return has(b, 0, 37, 80, 68, 70);
+        case "video/mp4":
+        case "video/3gpp":
+        case "audio/mp4":
+          return has(b, 4, 102, 116, 121, 112);
+        case "audio/ogg":
+          return has(b, 0, 79, 103, 103, 83);
+        case "audio/amr":
+          return has(b, 0, 35, 33, 65, 77, 82);
+        case "audio/aac":
+          return b[0] === 255 && (b[1] & 240) === 240;
+        case "audio/mpeg":
+          return has(b, 0, 73, 68, 51) || b[0] === 255 && (b[1] & 224) === 224;
+        case "text/plain":
+          return !b.subarray(0, 512).includes(0);
+        case "application/msword":
+        case "application/vnd.ms-excel":
+        case "application/vnd.ms-powerpoint":
+          return has(b, 0, 208, 207, 17, 224);
+        default:
+          return type.startsWith("application/vnd.openxmlformats") && has(b, 0, 80, 75, 3, 4);
+      }
+    }
+    exports2.WA_QUALITY = { GREEN: "Good", YELLOW: "Medium", RED: "Low", UNKNOWN: "Not known yet" };
+    var TIERS = { TIER_50: 50, TIER_250: 250, TIER_1K: 1e3, TIER_2K: 2e3, TIER_10K: 1e4, TIER_100K: 1e5, TIER_UNLIMITED: null };
+    var waTier = (t) => TIERS[String(t ?? "").toUpperCase()];
+    exports2.waTier = waTier;
+    function middle(values) {
+      if (!values.length)
+        return null;
+      const s = [...values].sort((a, b) => a - b);
+      const m = s.length >> 1;
+      return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+    }
+    function waitText(sec) {
+      return sec < 60 ? "under a minute" : sec < 3600 ? `${Math.round(sec / 60)} min` : sec < 86400 ? `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min` : `${Math.round(sec / 86400)} days`;
+    }
+  }
+});
+
 // packages/shared/dist/index.js
 var require_dist = __commonJS({
   "packages/shared/dist/index.js"(exports2) {
@@ -13683,6 +14283,9 @@ var require_dist = __commonJS({
     __exportStar(require_store(), exports2);
     __exportStar(require_books(), exports2);
     __exportStar(require_bank(), exports2);
+    __exportStar(require_bulk_messages(), exports2);
+    __exportStar(require_wa_templates(), exports2);
+    __exportStar(require_whatsapp_crm(), exports2);
   }
 });
 
