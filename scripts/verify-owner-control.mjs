@@ -46,10 +46,13 @@ const mail = createServer((s) => { s.write('220 test\r\n'); s.on('data', (d) => 
 await new Promise((r) => mail.listen(2525, '127.0.0.1', r));
 const works = await put('email', { SMTP_HOST: '127.0.0.1', SMTP_PORT: '2525', SMTP_SECURE: 'false', MAIL_FROM: 'UBOS <no-reply@example.com>' });
 check('a mail server that answers is saved', works.status === 200 && field(works, 'email', 'SMTP_PORT') === 'console', works);
+await put('email', { SMTP_PASS: 'only-for-this-server' });
+const moved = await put('email', { SMTP_HOST: 'localhost' });
+check('the saved mail password never goes to another mail server', moved.status === 400 && moved.body?.code === 'MAIL_PASSWORD_NEEDED', moved);
 const dead = await put('email', { SMTP_PORT: '465' });
-check('one that does not answer is refused, and the old one stays', dead.body.code === 'MAIL_REFUSED' && sql(`SELECT count(*) FROM "PlatformServerSetting"`) === '4', dead);
+check('one that does not answer is refused, and the old one stays', dead.body.code === 'MAIL_REFUSED' && sql(`SELECT count(*) FROM "PlatformServerSetting"`) === '5', dead);
 check('no line can be slipped into the sender', (await put('email', { MAIL_FROM: 'A <a@example.com>\r\nBcc: b@example.com' })).status === 400);
-await put('email', { SMTP_HOST: null, SMTP_PORT: null, SMTP_SECURE: null, MAIL_FROM: null }).then((r) => r.status === 200 || sql('DELETE FROM "PlatformServerSetting"'));
+await put('email', { SMTP_HOST: null, SMTP_PASS: null, SMTP_PORT: null, SMTP_SECURE: null, MAIL_FROM: null }).then((r) => r.status === 200 || sql('DELETE FROM "PlatformServerSetting"'));
 mail.close();
 sql('DELETE FROM "PlatformServerSetting"');
 for (const r of keep) sql(`INSERT INTO "PlatformServerSetting" ("id", "valueEnc") VALUES ('${r.id}', '${r.valueEnc}')`);

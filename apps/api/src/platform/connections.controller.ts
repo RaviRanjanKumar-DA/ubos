@@ -51,6 +51,9 @@ export class ConnectionsController {
       change.set(name, v);
     }
     if (!change.size) throw new BadRequestException({ code: 'NOTHING_TO_SAVE', message: 'Fill in at least one field' });
+    // The password in use goes to the server it was entered for, never to another one.
+    if (change.get('SMTP_HOST') && change.get('SMTP_HOST') !== process.env.SMTP_HOST && process.env.SMTP_PASS && !change.has('SMTP_PASS'))
+      throw new BadRequestException({ code: 'MAIL_PASSWORD_NEEDED', message: 'Enter the password of the new mail server too' });
     if (key === 'email') await this.tryMail(change);
     await this.db.platform.$transaction(async (tx) => {
       for (const [id, v] of change) {
