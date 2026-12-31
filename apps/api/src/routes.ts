@@ -2,6 +2,7 @@ import type { ControllerRoutes } from './http/router';
 import { OAuthRoutes } from './auth/oauth.controller';
 import { AiAgentsRoutes } from './modules/ai/agents.controller';
 import { AiRoutes } from './modules/ai/ai.controller';
+import { AiCallingPublicRoutes, AiCallingRoutes } from './modules/ai-calling/ai-calling.controller';
 import { VoiceResultRoutes } from './modules/ai/voice-agent';
 import { AnalyticsRoutes } from './modules/analytics/analytics.controller';
 import { ForecastRoutes } from './modules/analytics/forecast.controller';
@@ -251,6 +252,8 @@ export const expressRoutes = [
   AiRoutes,
   AiAgentsRoutes,
   VoiceResultRoutes,
+  AiCallingRoutes,
+  AiCallingPublicRoutes,
   RoiRoutes,
   EmailCampaignsRoutes,
   CampaignTrackingRoutes,

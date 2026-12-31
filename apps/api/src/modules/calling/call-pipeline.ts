@@ -30,7 +30,7 @@ async function leadIsMine(tx: Tx, leadId: string, userId: string | null) {
 }
 
 /** The lead a number belongs to: the customer's open lead (mine first), else their latest lead. */
-async function leadForNumber(tx: Tx, phone: string, userId: string | null) {
+export async function leadForNumber(tx: Tx, phone: string, userId: string | null) {
   const customers = await tx.customer.findMany({ where: { mergedIntoId: null, OR: [{ mobile: phone }, { alternateMobiles: { has: phone } }] }, select: { id: true } });
   if (!customers.length) return null;
   const leads = await tx.lead.findMany({ where: { customerId: { in: customers.map((c) => c.id) } }, orderBy: { updatedAt: 'desc' } });

@@ -9,7 +9,7 @@ import { scopeFilter } from '../../common/scope';
 import { contact, fieldAccess } from '../../common/field-access';
 import { activity, addLeadFollowUp, syncNextFollowUp } from '../../common/lead-ops';
 import { istStamp } from '../../common/ist';
-import { ASSIGN_MODES, BULK_CALL_LIMITS, CALL_AUDIENCES, CALL_PURPOSES, DIALER_LIMITS, STICKY_BY, callSetupProblem, callerEnded, dialerHoursOk, isTempCaller, normalizeMobile, toCsv, type CallAudience, type CallSetup } from '@ubos/shared';
+import { AI_CALL_LIMITS, ASSIGN_MODES, BULK_CALL_LIMITS, CALL_AUDIENCES, CALL_PURPOSES, DIALER_LIMITS, STICKY_BY, callSetupProblem, callerEnded, dialerHoursOk, isTempCaller, normalizeMobile, toCsv, type CallAudience, type CallSetup } from '@ubos/shared';
 import { opensLeads } from '../../common/campaign-access';
 import { intakeLead } from '../../common/lead-intake';
 import { findCustomer } from '../../common/customers';
@@ -32,19 +32,22 @@ const Callers = {
   tempAgentIds: z.array(z.string().uuid()).max(50), tempUntil: z.coerce.date().nullable(), wrapSec: z.number().int().min(B.wrapSec.min).max(B.wrapSec.max),
 };
 const Dialing = {
-  mode: z.enum(['preview', 'cloud', 'predictive']), pacing: z.number().min(L.pacing.min).max(L.pacing.max), maxAbandonPct: z.number().min(L.maxAbandonPct.min).max(L.maxAbandonPct.max),
+  mode: z.enum(['preview', 'cloud', 'predictive', 'ai']), pacing: z.number().min(L.pacing.min).max(L.pacing.max), maxAbandonPct: z.number().min(L.maxAbandonPct.min).max(L.maxAbandonPct.max),
   ringSec: z.number().int().min(L.ringSec.min).max(L.ringSec.max), callFrom: z.number().int().min(0).max(23), callTo: z.number().int().min(1).max(24),
 };
 const hoursOk = (v: { callFrom?: number; callTo?: number }) => v.callFrom === undefined || v.callTo === undefined || dialerHoursOk(v.callFrom, v.callTo);
 const hoursMsg = { message: 'Calling hours must be within 9 AM to 9 PM, start before end', path: ['callTo'] };
+const Ai = { aiCallerId: z.string().uuid().nullable(), aiMessage: z.string().trim().min(AI_CALL_LIMITS.message.min).max(AI_CALL_LIMITS.message.max).nullable() };
 const Create = z.object({
+  aiCallerId: Ai.aiCallerId.default(null), aiMessage: Ai.aiMessage.default(null),
   name: z.string().trim().min(2).max(80), filter: CallFilter.nullable().default(null), // null: an empty campaign, filled with numbers afterwards
   audience: oneOf(CALL_AUDIENCES).default('new'), purpose: oneOf(CALL_PURPOSES).default('sales'),
   assignMode: Callers.assignMode.default('access'), stickyBy: Callers.stickyBy.default('owner'), stickyWaitMin: Callers.stickyWaitMin.default(null), tempAgentIds: Callers.tempAgentIds.default([]), tempUntil: Callers.tempUntil.default(null), wrapSec: Callers.wrapSec.default(B.wrapSec.default),
-  maxAttempts: Settings.maxAttempts.default(3), retryAfterMin: Settings.retryAfterMin.default(60), agentIds: Settings.agentIds,
+  maxAttempts: Settings.maxAttempts.default(3), retryAfterMin: Settings.retryAfterMin.default(60), agentIds: z.array(z.string().uuid()).max(50).default([]),
   mode: Dialing.mode.default('preview'), pacing: Dialing.pacing.default(L.pacing.default), maxAbandonPct: Dialing.maxAbandonPct.default(L.maxAbandonPct.default), ringSec: Dialing.ringSec.default(L.ringSec.default), callFrom: Dialing.callFrom.default(10), callTo: Dialing.callTo.default(19),
-}).refine(hoursOk, hoursMsg);
+}).refine(hoursOk, hoursMsg).refine((v) => v.mode === 'ai' || v.agentIds.length > 0, { message: 'Choose at least one caller', path: ['agentIds'] });
 const Update = z.object({
+  aiCallerId: Ai.aiCallerId.optional(), aiMessage: Ai.aiMessage.optional(),
   name: z.string().trim().min(2).max(80).optional(), agentIds: Settings.agentIds.optional(), maxAttempts: Settings.maxAttempts.optional(), retryAfterMin: Settings.retryAfterMin.optional(), status: z.enum(['active', 'paused']).optional(), archived: z.literal(true).optional(),
   mode: Dialing.mode.optional(), pacing: Dialing.pacing.optional(), maxAbandonPct: Dialing.maxAbandonPct.optional(), ringSec: Dialing.ringSec.optional(), callFrom: Dialing.callFrom.optional(), callTo: Dialing.callTo.optional(),
   purpose: oneOf(CALL_PURPOSES).optional(), assignMode: Callers.assignMode.optional(), stickyBy: Callers.stickyBy.optional(), stickyWaitMin: Callers.stickyWaitMin.optional(), tempAgentIds: Callers.tempAgentIds.optional(), tempUntil: Callers.tempUntil.optional(), wrapSec: Callers.wrapSec.optional(),
@@ -71,6 +74,7 @@ export class CampaignsController {
       return {
         canManage: this.canManage(ws), users: users.map((u) => ({ value: u.id, label: u.name })), statuses: of('lead_status'), sources: of('lead_source'), dispositions: of('call_disposition'),
         lists: lists.map((l) => ({ value: l.id, label: l.kind === 'smart' ? `${l.name} (segment)` : l.name })),
+        aiCallers: auth().features.has('svc.ai_calls') ? (await tx.aiCaller.findMany({ where: { workspaceId: ws, isArchived: false, isActive: true, syncError: null, providerOutId: { not: null } }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' } })).map((x) => ({ value: x.id, label: x.name })) : null,
         cloud, myMobile: !!(await tx.user.findUnique({ where: { id: auth().userId }, select: { mobile: true } }))?.mobile, canImport: !!auth().permissions['crm.lead.create'],
         billed: this.canManage(ws) && this.wholeLine() ? await tx.customer.count({ where: await billedWithoutLead(tx, ws) }) : 0,
         stages: pipelines.flatMap((p) => p.stages.filter((s) => !s.isLost).map((s) => ({ won: s.isWon, value: s.id, label: pipelines.length > 1 ? `${p.name} · ${s.name}` : s.name }))),
@@ -87,10 +91,11 @@ export class CampaignsController {
       const counts = await tx.callCampaignItem.groupBy({ by: ['campaignId', 'status'], where: { campaignId: { in: rows.map((r) => r.id) } }, _count: true });
       const open = await tx.callCampaignItem.findFirst({ where: { agentId: me, status: 'active' }, select: { campaignId: true } });
       const people = await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => r.agentIds))] } }, select: { id: true, name: true } });
+      const bots = await tx.aiCaller.findMany({ where: { id: { in: rows.flatMap((r) => r.aiCallerId ?? []) } }, select: { id: true, name: true } });
       return rows.map((r) => {
         const n = (s: string) => counts.find((c) => c.campaignId === r.id && c.status === s)?._count ?? 0;
         return {
-          id: r.id, name: r.name, status: r.status, mode: r.mode, pacing: r.pacing, maxAbandonPct: r.maxAbandonPct, ringSec: r.ringSec, callFrom: r.callFrom, callTo: r.callTo, maxAttempts: r.maxAttempts, retryAfterMin: r.retryAfterMin, audience: r.audience, purpose: r.purpose, assignMode: r.assignMode, stickyBy: r.stickyBy, stickyWaitMin: r.stickyWaitMin, tempAgentIds: r.tempAgentIds, tempUntil: r.tempUntil, wrapSec: r.wrapSec, iAmTemp: isTempCaller(r, me), myTurnOver: callerEnded(r, me), agentIds: r.agentIds, agents: people.filter((p) => r.agentIds.includes(p.id)).map((p) => p.name), createdAt: r.createdAt,
+          id: r.id, name: r.name, status: r.status, mode: r.mode, aiCallerId: r.aiCallerId, aiMessage: r.aiMessage, aiCaller: bots.find((b) => b.id === r.aiCallerId)?.name ?? null, pacing: r.pacing, maxAbandonPct: r.maxAbandonPct, ringSec: r.ringSec, callFrom: r.callFrom, callTo: r.callTo, maxAttempts: r.maxAttempts, retryAfterMin: r.retryAfterMin, audience: r.audience, purpose: r.purpose, assignMode: r.assignMode, stickyBy: r.stickyBy, stickyWaitMin: r.stickyWaitMin, tempAgentIds: r.tempAgentIds, tempUntil: r.tempUntil, wrapSec: r.wrapSec, iAmTemp: isTempCaller(r, me), myTurnOver: callerEnded(r, me), agentIds: r.agentIds, agents: people.filter((p) => r.agentIds.includes(p.id)).map((p) => p.name), createdAt: r.createdAt,
           pending: n('pending'), active: n('active'), done: n('done'), closed: n('closed'), isAgent: r.agentIds.includes(me), hasMyOpenCall: open?.campaignId === r.id, canManage: this.canManage(r.workspaceId),
         };
       });
@@ -115,10 +120,13 @@ export class CampaignsController {
     this.assertManage(ws);
     this.assertSetup(input);
     return this.db.tenant(async (tx) => {
-      await this.assertAgents(tx, ws, input.agentIds);
-      const { filter, ...set } = input;
+      if (input.mode === 'ai') await this.assertAi(tx, ws, input);
+      else await this.assertAgents(tx, ws, input.agentIds);
+      const { filter, ...given } = input;
+      // An AI campaign has no human callers: the AI hands over to the people chosen for it.
+      const set = input.mode === 'ai' ? { ...given, agentIds: [], tempAgentIds: [], tempUntil: null, assignMode: 'shared' } : { ...given, aiCallerId: null, aiMessage: null };
       const leads = filter ? await this.pick(tx, { ...input, workspaceId: ws }, filter) : [];
-      const c = await tx.callCampaign.create({ data: { ...set, tenantId: tenantId(), workspaceId: ws, agentIds: [...new Set(input.agentIds)], tempAgentIds: [...new Set(input.tempAgentIds)], filter: filter ?? {}, createdById: auth().userId } });
+      const c = await tx.callCampaign.create({ data: { ...set, tenantId: tenantId(), workspaceId: ws, agentIds: [...new Set(set.agentIds)], tempAgentIds: [...new Set(set.tempAgentIds)], filter: filter ?? {}, createdById: auth().userId } });
       const added = await addToCampaign(tx, c, leads);
       await this.db.audit(tx, { workspaceId: ws, entity: 'call_campaign', entityId: c.id, action: 'campaign.created', newValue: { name: c.name, leads: added, agents: c.agentIds.length, mode: c.mode, audience: c.audience, assignMode: c.assignMode, temporary: c.tempAgentIds.length } });
       return { id: c.id, leads: added };
@@ -213,6 +221,10 @@ export class CampaignsController {
       this.assertManage(c.workspaceId);
       this.assertOpens(c, input);
       this.assertSetup({ ...c, ...input }, input.tempUntil !== undefined || !!input.tempAgentIds);
+      const ai = c.mode === 'ai';
+      if (input.mode && ai !== (input.mode === 'ai')) throw new BadRequestException({ code: 'MODE_FIXED', message: 'An AI campaign and a campaign with callers are two different campaigns. Create a new one.' });
+      if (ai) { for (const k of ['agentIds', 'assignMode', 'stickyBy', 'stickyWaitMin', 'tempAgentIds', 'tempUntil'] as const) delete input[k]; } else { delete input.aiCallerId; delete input.aiMessage; }
+      if (ai && (input.status === 'active' || input.aiCallerId !== undefined || input.aiMessage !== undefined)) await this.assertAi(tx, c.workspaceId, { ...c, ...input });
       if (input.agentIds) await this.assertAgents(tx, c.workspaceId, input.agentIds);
       if (!dialerHoursOk(input.callFrom ?? c.callFrom, input.callTo ?? c.callTo)) throw new BadRequestException({ code: 'BAD_HOURS', message: hoursMsg.message });
       if (input.mode && input.mode !== c.mode && await tx.callCampaignItem.count({ where: { campaignId: id, status: 'active' } })) throw new BadRequestException({ code: 'CALLS_OPEN', message: 'Calls are open in this campaign. Pause it and let them finish before changing the mode.' });
@@ -415,7 +427,7 @@ export class CampaignsController {
       const byOutcome = new Map<string, number>();
       for (const x of calls) {
         const k = x.userId ?? '-';
-        const row = byAgent.get(k) ?? { userId: x.userId, name: nameOf(x.userId), calls: 0, connected: 0, talkSec: 0 };
+        const row = byAgent.get(k) ?? { userId: x.userId, name: c.mode === 'ai' && !x.userId ? 'AI caller' : nameOf(x.userId), calls: 0, connected: 0, talkSec: 0 };
         row.calls++; row.connected += x.answered ? 1 : 0; row.talkSec += x.talkSec;
         byAgent.set(k, row);
         if (x.disposition) byOutcome.set(x.disposition, (byOutcome.get(x.disposition) ?? 0) + 1);
@@ -533,6 +545,14 @@ export class CampaignsController {
     const c = await this.campaign(tx, id);
     this.assertManage(c.workspaceId);
     return c;
+  }
+  /** An AI campaign needs an AI caller of this business line that is ready, and something to say. */
+  private async assertAi(tx: Tx, ws: string, c: { aiCallerId?: string | null; aiMessage?: string | null }) {
+    if (!auth().features.has('svc.ai_calls')) throw new ForbiddenException({ code: 'FEATURE_OFF', message: 'AI calling is not part of your licence' });
+    const caller = c.aiCallerId ? await tx.aiCaller.findUnique({ where: { id: c.aiCallerId } }) : null;
+    if (!caller || caller.workspaceId !== ws || caller.isArchived) throw new BadRequestException({ code: 'NO_AI_CALLER', message: 'Choose an AI caller' });
+    if (!caller.isActive || !caller.providerOutId || caller.syncError) throw new BadRequestException({ code: 'AI_CALLER_NOT_READY', message: `${caller.name} is not ready to call yet. Look at Follow-ups & Calling → AI calling.` });
+    if (!c.aiMessage) throw new BadRequestException({ code: 'NO_MESSAGE', message: 'Write what the AI should tell the customers' });
   }
   private wholeLine() { return ['WORKSPACE', 'ORGANIZATION'].includes(auth().permissions['crm.campaign.manage'] ?? ''); }
 

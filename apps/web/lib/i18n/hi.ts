@@ -103,6 +103,7 @@ export const hi: Record<string, string> = {
   'Calls': 'कॉल',
   'IVR & routing': 'IVR और रूटिंग',
   'Bulk calling': 'बल्क कॉलिंग',
+  'AI calling': 'एआई कॉलिंग',
   'Inbox': 'इनबॉक्स',
   'Chatbot & web chat': 'चैटबॉट और वेब चैट',
   'SMS & Email': 'SMS और ईमेल',

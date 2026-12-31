@@ -104,6 +104,7 @@ export * from './pos';
 export * from './store';
 export * from './books';
 export * from './bank';
+export * from './ai-calling';
 export * from './bulk-messages';
 export * from './wa-templates';
 export * from './whatsapp-crm';
