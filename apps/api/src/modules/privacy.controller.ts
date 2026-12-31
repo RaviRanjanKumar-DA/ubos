@@ -186,7 +186,8 @@ export class PrivacyController {
       for (const r of await tx.bulkMessageRecipient.findMany({ where: bulkRowsOf(c, leadIds), select: { id: true } })) await tx.bulkMessageRecipient.update({ where: { id: r.id }, data: { name: null, address: `erased-${r.id}`, data: {} } });
       await tx.whatsAppOrder.updateMany({ where: { conversationId: { in: convIds } }, data: { note: null } });
       for (const cv of convIds) await tx.conversation.update({ where: { id: cv }, data: { waId: `erased-${cv}`, waUserId: null, contactName: null, adInfo: Prisma.DbNull } });
-      await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: 'deleted' } });
+      await tx.call.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, remark: null, recordingKey: null, recordingLinkEnc: null, recordingStatus: 'deleted', transcript: null, aiSummary: null, aiIntent: null, aiNextSteps: [] } });
+      await tx.aiCallerCall.updateMany({ where: { customerId: c.id }, data: { phone: ERASED, summary: null } });
       await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data: { subject: ERASED, description: ERASED } });
       await tx.ticketMessage.updateMany({ where: { ticketId: { in: ticketIds } }, data: { body: ERASED } });
       await tx.partner.updateMany({ where: { customerId: c.id }, data: { name: ERASED, contactName: null, email: null, mobile: null, city: null, gstin: null, notes: null, payToEnc: null, refCode: null, status: 'paused' } });

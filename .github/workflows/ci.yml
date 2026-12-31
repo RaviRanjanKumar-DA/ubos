@@ -51,6 +51,8 @@ jobs:
       VOICE_ANY_HOUR: 'true' # tests run at any hour; ignored outside development
       DIALER_TICK_MS: 1000 # verify:dialer: lines are placed within a second
       DIALER_ANY_HOUR: 'true' # verify:dialer: dial at any hour; ignored outside development
+      BOLNA_STANDIN_URL: http://localhost:4599 # verify:aicalling: voice provider stand-in (development mode only)
+      AI_CALL_TICK_MS: 1000
       SECURITY_ALERT_POLL_MS: 1000 # verify:alerts: security alert emails go out within a second (default 15 s)
       PUSH_TICK_MS: 1000 # verify:push: phones are woken within a second (default 3 s)
       ZOOM_STANDIN_URL: http://localhost:4597 # verify:recordings: Zoom stand-in (used in development mode only)
@@ -172,6 +174,8 @@ jobs:
           yarn verify:managedcalling
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:bulkcalling
+          yarn tsx packages/database/prisma/seed.ts
+          yarn verify:aicalling
           yarn tsx packages/database/prisma/seed.ts
           yarn verify:walogin
           yarn tsx packages/database/prisma/seed.ts

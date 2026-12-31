@@ -11,10 +11,12 @@ export const pairs = <K extends string>(o: Record<K, string>) => Object.entries(
 export interface CallOptions {
   canManage: boolean; canImport: boolean; users: Opt[]; stages: (Opt & { won: boolean })[]; statuses: Opt[]; sources: Opt[]; dispositions: Opt[]; lists?: Opt[];
   cloud: { ready: boolean; name: string | null; missing: string | null }; myMobile: boolean; billed: number;
+  /** AI callers that are ready; null when AI calling is not part of the licence. */
+  aiCallers: Opt[] | null;
 }
 export interface Campaign {
   id: string; name: string; status: string; mode: Dialing['mode']; pacing: number; maxAbandonPct: number; ringSec: number; callFrom: number; callTo: number; maxAttempts: number; retryAfterMin: number; agentIds: string[]; agents: string[];
-  audience: CallAudience; purpose: CallPurpose; assignMode: AssignMode; stickyBy: StickyBy; stickyWaitMin: number | null; tempAgentIds: string[]; tempUntil: string | null; wrapSec: number; iAmTemp: boolean; myTurnOver: boolean;
+  audience: CallAudience; purpose: CallPurpose; assignMode: AssignMode; stickyBy: StickyBy; stickyWaitMin: number | null; tempAgentIds: string[]; tempUntil: string | null; wrapSec: number; iAmTemp: boolean; aiCallerId: string | null; aiMessage: string | null; aiCaller: string | null; myTurnOver: boolean;
   pending: number; active: number; done: number; closed: number; isAgent: boolean; hasMyOpenCall: boolean; canManage: boolean;
 }
 
@@ -28,7 +30,7 @@ export const NEW_AUDIENCE: AudienceForm = { source: 'new', filter: NO_FILTER, te
 export const filterBody = (f: CallFilterForm) => ({ ...f, listId: f.listId || null, quietDays: f.quietDays ? Number(f.quietDays) : null });
 
 // ── Who calls, and how ──
-export interface Dialing { mode: 'preview' | 'cloud' | 'predictive'; pacing: number; maxAbandonPct: number; ringSec: number; callFrom: number; callTo: number; wrapSec: number }
+export interface Dialing { mode: 'preview' | 'cloud' | 'predictive' | 'ai'; pacing: number; maxAbandonPct: number; ringSec: number; callFrom: number; callTo: number; wrapSec: number }
 export const DIALING_DEFAULTS: Dialing = { mode: 'preview', pacing: DIALER_LIMITS.pacing.default, maxAbandonPct: DIALER_LIMITS.maxAbandonPct.default, ringSec: DIALER_LIMITS.ringSec.default, callFrom: 10, callTo: 19, wrapSec: BULK_CALL_LIMITS.wrapSec.default };
 export interface CallersForm { agentIds: string[]; tempAgentIds: string[]; tempUntil: string; assignMode: AssignMode; stickyBy: StickyBy; stickyWaitMin: string }
 export const NEW_CALLERS: CallersForm = { agentIds: [], tempAgentIds: [], tempUntil: '', assignMode: 'sticky', stickyBy: 'owner', stickyWaitMin: '' };
@@ -39,7 +41,8 @@ export const today = () => istDay(new Date());
 export const callersOf = (c: Campaign): CallersForm => ({ agentIds: c.agentIds, tempAgentIds: c.tempAgentIds, tempUntil: c.tempUntil ? istDay(new Date(new Date(c.tempUntil).getTime() - 1)) : '', assignMode: c.assignMode, stickyBy: c.stickyBy, stickyWaitMin: c.stickyWaitMin ? String(c.stickyWaitMin) : '' });
 export const dialingOf = (c: Campaign): Dialing => ({ mode: c.mode, pacing: c.pacing, maxAbandonPct: c.maxAbandonPct, ringSec: c.ringSec, callFrom: c.callFrom, callTo: c.callTo, wrapSec: c.wrapSec });
 
-export const MODE_BADGE: Record<Dialing['mode'], string> = { preview: 'Manual', cloud: 'Automatic cloud', predictive: 'Predictive' };
+export interface AiForm { aiCallerId: string; aiMessage: string }
+export const MODE_BADGE: Record<Dialing['mode'], string> = { preview: 'Manual', cloud: 'Automatic cloud', predictive: 'Predictive', ai: 'AI caller' };
 export const AUDIENCE_BADGE: Record<CallAudience, string> = { new: 'New customers', existing: 'Existing customers', both: 'New and existing' };
 export const ASSIGN_BADGE: Record<AssignMode, string> = { access: 'Own leads', sticky: 'Sticky callers', shared: 'Any free caller' };
 

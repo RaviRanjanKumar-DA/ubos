@@ -10,6 +10,7 @@ const HINT: Record<Dialing['mode'], string> = {
   preview: 'Callers see one customer at a time and press Call: from their own SIM, the phone app or cloud calling.',
   cloud: 'UBOS rings the caller’s phone, connects the customer, and starts the next call by itself once the outcome is saved.',
   predictive: 'Needs a dialer provider (set up on this page). Callers press Start and get only answered calls.',
+  ai: 'An AI caller rings the customers. No people are needed.',
 };
 
 /** How a campaign places its calls: by hand, one automatic cloud call after another, or predictive. */
