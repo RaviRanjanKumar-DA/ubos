@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { FEATURES } from '@ubos/shared';
+import { BILLING_CYCLE, BILLING_CYCLES, FEATURES, cycleDiscountPct, type BillingCycle } from '@ubos/shared';
 import { api } from '@/lib/api';
 
-interface Licence { code: string; name: string; description: string | null; monthlyPaise: number | null; annualPaise: number | null; annualDiscountPct: number; features: string[]; maxBusinessLines: number | null; recordingRetentionDays: number }
+interface Licence { code: string; name: string; description: string | null; monthlyPaise: number | null; quarterlyPaise: number; annualPaise: number; quarterlyDiscountPct: number; annualDiscountPct: number; features: string[]; maxBusinessLines: number | null; recordingRetentionDays: number }
 export interface Pricing { gstPct: number; trialDays: number; signupEnabled: boolean; licences: Licence[]; services: { code: string; name: string; description: string | null; pricePaise: number | null }[] }
 const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString('en-IN')}`;
 
@@ -17,31 +17,34 @@ const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString('en-IN')}`;
 export function PricingPlans({ initial, demoUrl: DEMO_URL }: { initial: Pricing | null; demoUrl: string }) {
   const [p, setP] = useState<Pricing | null>(initial);
   const [err, setErr] = useState(false);
-  const [yearly, setYearly] = useState(false);
+  const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const { months, every } = BILLING_CYCLE[cycle];
+  const most = (c: BillingCycle) => Math.max(0, ...(p?.licences.map((l) => cycleDiscountPct(l, c)) ?? []));
   useEffect(() => { if (!initial) api<Pricing>('/public/v1/signup/pricing', { tenant: '' }).then(setP).catch(() => setErr(true)); }, [initial]);
   return (
     <>
       <section className="s-page-head"><div className="s-wrap"><h1>Simple pricing per user</h1><p>Pay for the people who use UBOS. Prices exclude GST{p ? ` (${p.gstPct}%)` : ''}.</p>
-        <div className="s-toggle" role="group" aria-label="Billing period"><button className={!yearly ? 'on' : ''} onClick={() => setYearly(false)}>Monthly</button><button className={yearly ? 'on' : ''} onClick={() => setYearly(true)}>Yearly</button></div>
+        <div className="s-toggle" role="group" aria-label="Billing period">{BILLING_CYCLES.map((c) => <button key={c} className={cycle === c ? 'on' : ''} aria-pressed={cycle === c} onClick={() => setCycle(c)}>{BILLING_CYCLE[c].label}{most(c) > 0 && <small>Save {most(c)}%</small>}</button>)}</div>
       </div></section>
       <section className="s-sec"><div className="s-wrap">
         {err ? <p className="s-center">Prices could not be loaded. <a href={DEMO_URL}>Ask us for a quote</a>.</p> : !p ? <p className="s-center" style={{ minHeight: 640 }}>Loading…</p> : (
           <>
             <div className="s-plans">
               {p.licences.map((l) => {
-                const per = yearly ? (l.annualPaise ? l.annualPaise / 12 : null) : l.monthlyPaise;
+                const whole = cycle === 'annual' ? l.annualPaise : cycle === 'quarterly' ? l.quarterlyPaise : l.monthlyPaise;
+                const per = whole ? whole / months : null, off = cycleDiscountPct(l, cycle);
                 return (
                   <div key={l.code} className="s-plan">
                     <h2>{l.name}</h2>
                     {l.description && <p className="s-muted">{l.description}</p>}
-                    <div className="s-price">{per ? <><b>{inr(per)}</b><span> / user / month</span>{yearly && l.annualPaise && <small className="s-muted"> · billed {inr(l.annualPaise)} per user yearly</small>}</> : <b>Ask us</b>}</div>
-                    {yearly && l.annualDiscountPct > 0 && <p className="s-save">Save {l.annualDiscountPct}% with yearly billing</p>}
+                    <div className="s-price">{per && whole ? <>{off > 0 && l.monthlyPaise && <><s aria-label={`Instead of ${inr(l.monthlyPaise)}`}>{inr(l.monthlyPaise)}</s> </>}<b>{inr(per)}</b><span> / user / month</span>{months > 1 && <small className="s-muted">{inr(whole)} per user, paid {every}</small>}</> : <b>Ask us</b>}</div>
+                    {off > 0 && l.monthlyPaise && whole && <p className="s-save">You save {inr(l.monthlyPaise * months - whole)} per user {every}</p>}
                     <ul>
                       {l.features.map((f) => <li key={f}>{FEATURES[f as keyof typeof FEATURES] ?? f}</li>)}
                       {l.recordingRetentionDays > 0 && <li>Call recordings kept {l.recordingRetentionDays} days</li>}
                       <li>{l.maxBusinessLines ? `Up to ${l.maxBusinessLines} business lines` : 'Unlimited business lines'}</li>
                     </ul>
-                    {p.signupEnabled && per ? <a href={`/buy?plan=${encodeURIComponent(l.code)}&cycle=${yearly ? 'annual' : 'quarterly'}`} className="s-btn">Buy now</a> : null}
+                    {p.signupEnabled && per ? <a href={`/buy?plan=${encodeURIComponent(l.code)}&cycle=${cycle}`} className="s-btn">Buy now</a> : null}
                     {p.signupEnabled ? <a href="/signup" className={per ? 's-btn ghost' : 's-btn'} style={per ? { marginTop: 8 } : undefined}>Start {p.trialDays}-day free trial</a> : <a href={DEMO_URL} className="s-btn">Request a demo</a>}
                   </div>
                 );

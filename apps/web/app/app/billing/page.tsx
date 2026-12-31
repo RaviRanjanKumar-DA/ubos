@@ -4,12 +4,12 @@ import { Icon } from '@/components/Icon';
 import { askConfirm } from '@/components/Dialogs';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, rupees } from '@/lib/api';
-import { GST_STATES } from '@ubos/shared';
+import { BILLING_CYCLE, BILLING_CYCLES, GST_STATES, cycleDiscountPct, cycleLabel, type BillingCycle } from '@ubos/shared';
 import { useShell } from '@/components/AppShell';
+import { CyclePicker } from '@/components/CyclePicker';
 import { payLicenceOrder, type Quote } from '@/lib/licence-pay';
 
-type Cycle = 'quarterly' | 'annual';
-interface LicenceProduct { code: string; name: string; description: string | null; planCode: string; monthlyPaise: number; quarterlyPaise: number; annualPaise: number; annualDiscountPct: number; features: string[]; recordingRetentionDays: number }
+interface LicenceProduct { code: string; name: string; description: string | null; planCode: string; monthlyPaise: number; quarterlyPaise: number; annualPaise: number; quarterlyDiscountPct: number; annualDiscountPct: number; features: string[]; recordingRetentionDays: number }
 interface Service { code: string; name: string; description: string | null; pricePaise: number }
 interface Catalog {
   gstPct: number; licences: LicenceProduct[]; services: Service[];
@@ -21,6 +21,7 @@ interface Order {
   status: 'pending' | 'paid' | 'cancelled'; createdAt: string; paidAt: string | null; paymentRef: string | null; note: string | null; paidVia: string | null; invoiceId: string | null;
   purpose?: string; discountPaise: number; offerCode: string | null;
 }
+const priceFor = (l: LicenceProduct, c: BillingCycle) => (c === 'annual' ? l.annualPaise : c === 'quarterly' ? l.quarterlyPaise : l.monthlyPaise);
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const STATUS_BADGE: Record<Order['status'], string> = { pending: 'warn', paid: 'ok', cancelled: 'grey' };
 
@@ -69,7 +70,7 @@ export default function BillingPage() {
 }
 
 function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: string) => void }) {
-  const [cycle, setCycle] = useState<Cycle>('annual');
+  const [cycle, setCycle] = useState<BillingCycle>('annual');
   const [plan, setPlan] = useState(catalog.licences.find((l) => l.planCode === catalog.subscription?.planCode)?.code ?? catalog.licences[0]?.code ?? '');
   const [qty, setQty] = useState(Math.max(1, catalog.subscription?.status === 'trialing' ? catalog.subscription.used : 1));
   const [services, setServices] = useState<Record<string, number>>({});
@@ -78,11 +79,11 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
   const [offerCode, setOfferCode] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const onlinePay = useOnlinePay();
-  const months = cycle === 'annual' ? 12 : 3;
+  const { months, every } = BILLING_CYCLE[cycle];
   const lic = catalog.licences.find((l) => l.code === plan);
-  const unit = lic ? (cycle === 'annual' ? lic.annualPaise : lic.quarterlyPaise) : 0;
+  const unit = lic ? priceFor(lic, cycle) : 0;
   const lines = [
-    ...(lic && qty > 0 ? [{ code: lic.code, name: `${lic.name} · ${qty} user(s) × ${months} months`, amount: unit * qty, quantity: qty }] : []),
+    ...(lic && qty > 0 ? [{ code: lic.code, name: `${lic.name} · ${qty} user(s) × ${months} month${months > 1 ? 's' : ''}`, amount: unit * qty, quantity: qty }] : []),
     ...catalog.services.filter((s) => services[s.code]).map((s) => ({ code: s.code, name: `${s.name}${services[s.code] > 1 ? ` × ${services[s.code]}` : ''}`, amount: s.pricePaise * services[s.code], quantity: services[s.code] })),
   ];
   const cart = JSON.stringify({ cycle, items: lines.map((l) => ({ productCode: l.code, quantity: l.quantity })), offerCode: offerCode.trim() || null });
@@ -111,18 +112,12 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2 style={{ margin: 0 }}>User licences</h2>
-            <div className="row" style={{ gap: 0, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
-              {(['quarterly', 'annual'] as Cycle[]).map((c) => (
-                <button key={c} className={`btn sm ${cycle === c ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setCycle(c)}>
-                  {c === 'annual' ? 'Annually' : 'Quarterly'}
-                </button>
-              ))}
-            </div>
+            <CyclePicker value={cycle} onChange={setCycle} saves={(c) => (lic ? cycleDiscountPct(lic, c) : 0)} />
           </div>
           <p className="small muted">One licence per active user. Prices are per user, before {catalog.gstPct}% GST.</p>
           <div className="grid cols-2">
             {catalog.licences.map((l) => {
-              const price = cycle === 'annual' ? l.annualPaise : l.quarterlyPaise;
+              const price = priceFor(l, cycle), off = cycleDiscountPct(l, cycle);
               return (
                 <label key={l.code} className="card" style={{ cursor: 'pointer', borderColor: plan === l.code ? 'var(--brand)' : undefined, borderWidth: plan === l.code ? 2 : 1, padding: 14 }}>
                   <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -136,7 +131,7 @@ function Buy({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: str
                     {l.recordingRetentionDays > 0 && <div className="muted">Call recordings kept {l.recordingRetentionDays} days</div>}
                   </div>
                   <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>{rupees(Math.round(price / months))}<span className="small muted" style={{ fontWeight: 500 }}> / user / month</span></div>
-                  <div className="small muted">{rupees(price)} per user every {cycle === 'annual' ? 'year' : 'quarter'}{cycle === 'annual' && l.annualDiscountPct ? <> · <span style={{ color: 'var(--ok)' }}>save {l.annualDiscountPct}%</span></> : ''}</div>
+                  <div className="small muted">{rupees(price)} per user {every}{off > 0 && <> · <span style={{ color: 'var(--ok)' }}>save {off}%</span></>}</div>
                 </label>
               );
             })}
@@ -215,10 +210,10 @@ function OfferField({ value, onChange, quote }: { value: string; onChange: (v: s
   );
 }
 
-/** Renew: the same plan and number of licences for another quarter or year, paid online or by transfer. */
+/** Renew: the same plan and number of licences for another month, quarter or year, paid online or by transfer. */
 function Renew({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: string) => void }) {
   const sub = catalog.subscription!;
-  const [cycle, setCycle] = useState<Cycle>('annual');
+  const [cycle, setCycle] = useState<BillingCycle>('annual');
   const [offerCode, setOfferCode] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState('');
@@ -229,6 +224,7 @@ function Renew({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: s
     const t = setTimeout(() => { api<Quote>('/api/v1/billing/renew/quote', { method: 'POST', noWorkspace: true, body: JSON.parse(body) }).then((q) => { setQuote(q); setError(''); }).catch((e) => setError(e instanceof ApiError ? e.message : 'Failed')); }, 300);
     return () => clearTimeout(t);
   }, [body]);
+  const mine = catalog.licences.find((l) => l.planCode === sub.planCode);
   const ended = new Date(sub.expiresAt) < new Date();
   async function renew() {
     setBusy(true); setError('');
@@ -244,9 +240,7 @@ function Renew({ catalog, onOrdered }: { catalog: Catalog; onOrdered: (number: s
           <h2 style={{ margin: 0 }}>Renew your licence</h2>
           <div className="small muted">{sub.plan} · {sub.licences} user(s) · {ended ? <b className="kpi-bad">ended {fmt(sub.expiresAt)}</b> : <>valid till {fmt(sub.expiresAt)}</>}. Renewing adds the time after your current end date, so nothing is lost by renewing early.</div>
         </div>
-        <div className="row" style={{ gap: 0, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
-          {(['quarterly', 'annual'] as Cycle[]).map((c) => <button key={c} className={`btn sm ${cycle === c ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setCycle(c)}>{c === 'annual' ? '1 year' : '3 months'}</button>)}
-        </div>
+        <CyclePicker value={cycle} onChange={setCycle} saves={(c) => (mine ? cycleDiscountPct(mine, c) : 0)} />
       </div>
       {error && <div className="error mt-1">{error}</div>}
       {quote && (
@@ -296,7 +290,7 @@ function History() {
           <option value="">All statuses</option><option value="pending">Pending payment</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option>
         </select>
         <select className="input" style={{ width: 'auto' }} value={f.cycle} onChange={set('cycle')} aria-label="Billing cycle">
-          <option value="">Any cycle</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option><option value="one_time">Services only</option>
+          <option value="">Any cycle</option>{BILLING_CYCLES.map((c) => <option key={c} value={c}>{cycleLabel(c)}</option>)}<option value="one_time">Services only</option>
         </select>
         <label className="row small" style={{ gap: 4 }}>From <input className="input" type="date" value={f.from} onChange={set('from')} /></label>
         <label className="row small" style={{ gap: 4 }}>To <input className="input" type="date" value={f.to} onChange={set('to')} /></label>
@@ -313,7 +307,7 @@ function History() {
                   <td><b>{o.number}</b>{o.purpose === 'renewal' && <div className="small muted">Renewal</div>}</td>
                   <td className="small">{fmt(o.createdAt)}</td>
                   <td className="small">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</td>
-                  <td className="small">{o.cycle === 'one_time' ? 'One-time' : o.cycle === 'annual' ? 'Annual' : 'Quarterly'}</td>
+                  <td className="small">{cycleLabel(o.cycle)}</td>
                   <td>{rupees(o.totalPaise)}</td>
                   <td><span className={`badge ${STATUS_BADGE[o.status]}`}>{o.status === 'pending' ? 'Pending payment' : o.status === 'paid' ? 'Paid' : 'Cancelled'}</span>
                     {o.paidAt && <div className="small muted">{fmt(o.paidAt)}</div>}</td>

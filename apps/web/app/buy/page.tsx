@@ -3,15 +3,15 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { GST_STATES, validGstin } from '@ubos/shared';
+import { BILLING_CYCLE, GST_STATES, cycleDiscountPct, isBillingCycle, validGstin, type BillingCycle } from '@ubos/shared';
 import { api, ApiError, rupees, session } from '@/lib/api';
 import { payLicenceOrder, type Quote } from '@/lib/licence-pay';
+import { CyclePicker } from '@/components/CyclePicker';
 import { HumanCheck, useHumanCheck } from '@/components/HumanCheck';
 import { BusinessLinePicker, type PickedLine } from '@ubos/ui/BusinessLinePicker';
 
-interface Licence { code: string; name: string; description: string | null; monthlyPaise: number | null; annualPaise: number | null; annualDiscountPct: number }
+interface Licence { code: string; name: string; description: string | null; monthlyPaise: number | null; quarterlyDiscountPct: number; annualDiscountPct: number }
 interface Pricing { gstPct: number; signupEnabled: boolean; licences: Licence[] }
-type Cycle = 'quarterly' | 'annual';
 const toSlug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const full = { width: '100%', justifyContent: 'center' } as const;
 
@@ -29,7 +29,7 @@ function Buy() {
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [step, setStep] = useState<'plan' | 'email' | 'details'>('plan');
   const [plan, setPlan] = useState(params.get('plan') ?? '');
-  const [cycle, setCycle] = useState<Cycle>(params.get('cycle') === 'quarterly' ? 'quarterly' : 'annual');
+  const [cycle, setCycle] = useState<BillingCycle>(() => { const c = params.get('cycle'); return isBillingCycle(c) ? c : 'annual'; });
   const [users, setUsers] = useState(Math.min(10_000, Math.max(1, Number(params.get('users')) || 5)));
   const [offerCode, setOfferCode] = useState((params.get('offer') ?? '').toUpperCase().slice(0, 30));
   const [quote, setQuote] = useState<(Quote & { onlinePay: boolean }) | null>(null);
@@ -87,7 +87,7 @@ function Buy() {
   // The order, shown on every step (the side panel is hidden on phones).
   const summary = quote && (
     <div style={{ border: '1px solid var(--line)', borderRadius: 10, padding: '10px 12px', margin: '6px 0 14px', background: 'var(--surface-2)' }}>
-      <div className="row small" style={{ justifyContent: 'space-between' }}><span>{users} × {lic?.name} ({cycle === 'annual' ? '12' : '3'} months)</span><span>{rupees(quote.grossPaise)}</span></div>
+      <div className="row small" style={{ justifyContent: 'space-between' }}><span>{users} × {lic?.name} ({BILLING_CYCLE[cycle].months === 1 ? '1 month' : `${BILLING_CYCLE[cycle].months} months`})</span><span>{rupees(quote.grossPaise)}</span></div>
       {quote.discountPaise > 0 && <div className="row small" style={{ justifyContent: 'space-between', color: 'var(--ok)' }}><span>{quote.offer?.name} ({quote.offer?.label})</span><span>−{rupees(quote.discountPaise)}</span></div>}
       <div className="row small" style={{ justifyContent: 'space-between' }}><span>GST {quote.gstPct}%</span><span>{rupees(quote.gstPaise)}</span></div>
       <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>Total</span><span>{rupees(quote.totalPaise)}</span></div>
@@ -98,7 +98,7 @@ function Buy() {
       <div className="pitch">
         <h1>Buy UBOS licences</h1>
         <ul>
-          <li>Pay per user, monthly price shown, billed {cycle === 'annual' ? 'yearly' : 'every 3 months'}</li>
+          <li>Pay per user, monthly price shown, paid {BILLING_CYCLE[cycle].every}</li>
           <li>Pay securely by card, UPI or net banking</li>
           <li>GST tax invoice in your Billing page straight away</li>
         </ul>
@@ -118,9 +118,7 @@ function Buy() {
               </div>
               <div className="field"><label htmlFor="b-u">Number of users</label><input id="b-u" className="input" type="number" min={1} max={10000} required value={users} onChange={(e) => setUsers(Math.max(1, Math.min(10_000, Number(e.target.value) || 1)))} /></div>
               <div className="field"><label>Billing period</label>
-                <div className="row" style={{ gap: 0, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', width: 'fit-content' }}>
-                  {(['annual', 'quarterly'] as Cycle[]).map((c) => <button type="button" key={c} className={`btn sm ${cycle === c ? '' : 'ghost'}`} style={{ borderRadius: 0 }} onClick={() => setCycle(c)}>{c === 'annual' ? `Yearly${lic?.annualDiscountPct ? ` (save ${lic.annualDiscountPct}%)` : ''}` : 'Quarterly'}</button>)}
-                </div>
+                <CyclePicker value={cycle} onChange={setCycle} saves={(c) => (lic ? cycleDiscountPct(lic, c) : 0)} />
               </div>
               <div className="field"><label htmlFor="b-o">Offer code (optional)</label><input id="b-o" className="input" maxLength={30} value={offerCode} onChange={(e) => setOfferCode(e.target.value.toUpperCase())} />
                 {offerCode && quote?.offerError && <span className="small kpi-bad">{quote.offerError.message}</span>}

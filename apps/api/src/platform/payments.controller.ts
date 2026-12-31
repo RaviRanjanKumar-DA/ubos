@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 import { z } from 'zod';
 import { appendAudit } from '@ubos/database';
-import { MAX_OFFER_PCT, OFFER_CODE_RE } from '@ubos/shared';
+import { BILLING_CYCLES, MAX_OFFER_PCT, OFFER_CODE_RE } from '@ubos/shared';
 import { BadRequestException, ConflictException, NotFoundException } from '../http/exceptions';
 import { controller, param } from '../http/router';
 import { DbService } from '../common/db.service';
@@ -35,7 +35,7 @@ const OfferBody = z.object({
   kind: z.enum(['percent', 'amount']),
   value: z.number().int().min(1).max(10_000_000_00),
   productCodes: z.array(z.string().max(60)).max(20).default([]),
-  cycles: z.array(z.enum(['quarterly', 'annual'])).max(2).default([]),
+  cycles: z.array(z.enum(BILLING_CYCLES)).max(3).default([]),
   tenantId: z.string().uuid().nullable().default(null),
   autoApply: z.boolean().default(false),
   minUsers: z.number().int().min(1).max(10_000).nullable().default(null),
@@ -181,7 +181,7 @@ export const PaymentsAdminRoutes = controller({ prefix: 'platform/v1', guards: [
 });
 
 const QuoteBody = z.object({
-  productCode: z.string().max(60), users: z.number().int().min(1).max(10_000), cycle: z.enum(['quarterly', 'annual']).default('annual'),
+  productCode: z.string().max(60), users: z.number().int().min(1).max(10_000), cycle: z.enum(BILLING_CYCLES).default('annual'),
   offerCode: z.string().trim().max(30).optional().nullable(),
 });
 

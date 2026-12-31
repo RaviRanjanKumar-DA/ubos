@@ -338,6 +338,14 @@ const newPrice = await call(`/platform/v1/products/${coreProd.id}`, { token: own
 const abcCat2 = (await call('/api/v1/billing/catalog', { token: abc, tenant: 'abc' })).body;
 const paidAfter = (await call('/api/v1/billing/orders?status=paid', { token: abc, tenant: 'abc' })).body;
 check('changing a product price shows on the Billing page at once', newPrice.status === 200 && abcCat2.licences.find((l) => l.code === 'core_crm').monthlyPaise === 89_900 && abcCat2.licences.find((l) => l.code === 'core_crm').annualDiscountPct === 10, abcCat2.licences);
+const both = await call(`/platform/v1/products/${coreProd.id}`, { token: owner, tenant: null, method: 'PATCH', body: { quarterlyDiscountPct: 5, annualDiscountPct: 20 } });
+const site = (await call('/public/v1/signup/pricing', { tenant: null })).body.licences.find((l) => l.code === 'core_crm');
+check('the owner’s quarterly and yearly discounts reach the website', both.status === 200 && site.monthlyPaise === 89_900 && site.quarterlyPaise === Math.round(89_900 * 3 * 0.95) && site.annualPaise === Math.round(89_900 * 12 * 0.8) && site.quarterlyDiscountPct === 5, site);
+const unit = async (cycle) => (await call('/api/v1/billing/quote', { token: abc, tenant: 'abc', method: 'POST', body: { cycle, items: [{ productCode: 'core_crm', quantity: 1 }] } })).body.lines?.[0]?.unitPaise;
+check('checkout charges what the website shows, for every period', (await unit('monthly')) === site.monthlyPaise && (await unit('quarterly')) === site.quarterlyPaise && (await unit('annual')) === site.annualPaise);
+const tooMuch = await call(`/platform/v1/products/${coreProd.id}`, { token: owner, tenant: null, method: 'PATCH', body: { quarterlyDiscountPct: 95 } });
+check('a period discount above 90% is refused', tooMuch.status === 400, tooMuch.body);
+await call(`/platform/v1/products/${coreProd.id}`, { token: owner, tenant: null, method: 'PATCH', body: { quarterlyDiscountPct: 0, annualDiscountPct: 10 } });
 check('orders already placed keep their old price', JSON.stringify(paidBefore.map((o) => o.totalPaise)) === JSON.stringify(paidAfter.map((o) => o.totalPaise)), [paidBefore.length, paidAfter.length]);
 const svc = await call('/platform/v1/products', { token: owner, tenant: null, method: 'POST', body: { code: 'training_day', name: 'On-site training day', kind: 'service', priceOncePaise: 1_500_000 } });
 const svcNoPrice = await call('/platform/v1/products', { token: owner, tenant: null, method: 'POST', body: { code: 'free_lunch', name: 'Free lunch', kind: 'service' } });

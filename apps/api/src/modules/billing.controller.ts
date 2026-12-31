@@ -6,33 +6,33 @@ import { DbService } from '../common/db.service';
 import { auth, tenantId } from '../common/context';
 import { parse } from '../common/errors';
 import { randomToken } from '../auth/crypto';
-import { billingState, istClock, LICENCE_MODULES } from '@ubos/shared';
+import { billingState, istClock, LICENCE_MODULES, type CycleDiscounts } from '@ubos/shared';
 import { platformSettings, usageMonth } from '../platform/billing-lifecycle';
 import { activeGateway, PROVIDER_INFO } from '../platform/gateways';
 import { openPayLink, priceCart, quoteView } from '../platform/checkout';
-import { GST_STATES, amountInWords, validGstin } from '@ubos/shared';
+import { BILLING_CYCLES, GST_STATES, amountInWords, cyclePrices, validGstin } from '@ubos/shared';
 import { controller, param, query } from '../http/router';
 import { rateLimit } from './integration-runtime';
 
 export const GST_PCT = 18;
-export const CYCLE_MONTHS: Record<string, number> = { quarterly: 3, annual: 12 };
+const Cycle = z.enum(BILLING_CYCLES);
 
 const OrderBody = z.object({
-  cycle: z.enum(['quarterly', 'annual']).default('annual'),
+  cycle: Cycle.default('annual'),
   items: z.array(z.object({ productCode: z.string().max(60), quantity: z.number().int().min(1).max(10_000) })).min(1).max(20),
   note: z.string().trim().max(300).optional(),
   offerCode: z.string().trim().max(30).optional().nullable(),
 });
 // A mobile number for the gateway's payment page (Cashfree needs one), when the profile has none.
 const PayBody = z.object({ phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a 10-digit mobile number').optional() });
-const RenewBody = z.object({ cycle: z.enum(['quarterly', 'annual']).default('annual'), offerCode: z.string().trim().max(30).optional().nullable() });
+const RenewBody = z.object({ cycle: Cycle.default('annual'), offerCode: z.string().trim().max(30).optional().nullable() });
 const Details = z.object({
   billingName: z.string().trim().min(2).max(160), gstin: z.string().trim().toUpperCase().refine((g) => !g || validGstin(g), 'Enter a valid GSTIN').nullable().optional(),
   billingStateCode: z.string().refine((c) => c in GST_STATES, 'Choose the state'), billingAddress: z.string().trim().min(5).max(500),
 });
 const OrdersQuery = z.object({
   status: z.enum(['pending', 'paid', 'cancelled']).optional(),
-  cycle: z.enum(['quarterly', 'annual', 'one_time']).optional(),
+  cycle: z.enum([...BILLING_CYCLES, 'one_time']).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
@@ -42,11 +42,10 @@ export function invoiceView(inv: { id: string; number: string; fy: string; selle
   return { ...inv, placeOfSupplyName: inv.placeOfSupply ? GST_STATES[inv.placeOfSupply] ?? inv.placeOfSupply : null, gstPct: GST_PCT, words: amountInWords(inv.totalPaise) };
 }
 
-/** Price of one licence for a cycle, before GST: monthly × months, minus the annual discount. */
-export function licenceUnitPaise(p: { priceMonthlyPaise: number | null; annualDiscountPct: number }, cycle: string) {
-  const months = CYCLE_MONTHS[cycle] ?? 12;
-  const gross = (p.priceMonthlyPaise ?? 0) * months;
-  return cycle === 'annual' ? Math.round((gross * (100 - p.annualDiscountPct)) / 100) : gross;
+/** What a price list says about one licence: the price per month and for each period, with the owner's discounts. */
+export function licencePrices(monthlyPaise: number | null, d: CycleDiscounts) {
+  const by = cyclePrices(monthlyPaise ?? 0, d);
+  return { monthlyPaise, quarterlyPaise: by.quarterly, annualPaise: by.annual, quarterlyDiscountPct: d.quarterlyDiscountPct, annualDiscountPct: d.annualDiscountPct };
 }
 
 /** Billing & licences for an organization: catalogue, orders, transaction history. */
@@ -63,8 +62,7 @@ export class BillingController {
         gstPct: GST_PCT,
         subscription: sub ? { plan: sub.plan.name, planCode: sub.plan.code, status: sub.status, licences: sub.licences, used, expiresAt: sub.currentPeriodEnd, trialEndsAt: sub.trialEndsAt } : null,
         licences: products.filter((p) => p.kind === 'licence').map((p) => ({
-          code: p.code, name: p.name, description: p.description, planCode: p.planCode, monthlyPaise: p.priceMonthlyPaise,
-          quarterlyPaise: licenceUnitPaise(p, 'quarterly'), annualPaise: licenceUnitPaise(p, 'annual'), annualDiscountPct: p.annualDiscountPct,
+          code: p.code, name: p.name, description: p.description, planCode: p.planCode, ...licencePrices(p.priceMonthlyPaise, p),
           features: plans.get(p.planCode ?? '')?.features.map((f) => f.featureKey) ?? [],
           recordingRetentionDays: plans.get(p.planCode ?? '')?.recordingRetentionDays ?? 0,
         })),
@@ -76,8 +74,7 @@ export class BillingController {
     if (mods.custom) {
       for (const l of out.licences) {
         const m = await tenantMonthlyPaise(this.db.platform, tenantId(), l.monthlyPaise ?? 0);
-        const priced = { priceMonthlyPaise: m.monthlyPaise, annualDiscountPct: l.annualDiscountPct };
-        Object.assign(l, { monthlyPaise: m.monthlyPaise, quarterlyPaise: licenceUnitPaise(priced, 'quarterly'), annualPaise: licenceUnitPaise(priced, 'annual') });
+        Object.assign(l, licencePrices(m.monthlyPaise, l));
       }
     }
     return { ...out, modules: mods.modules.map((k) => ({ key: k, label: LICENCE_MODULES.find((x) => x.key === k)?.label ?? k })), customModules: mods.custom };
@@ -155,7 +152,7 @@ export class BillingController {
 
   /** This month's usage against what the plan includes, and where the trial or subscription stands. */
   async usage(month?: string) {
-    const m = month && /^d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : istClock(new Date()).day.slice(0, 7);
+    const m = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : istClock(new Date()).day.slice(0, 7);
     const p = this.db.platform, tid = tenantId();
     const [sub, s] = await Promise.all([p.subscription.findFirst({ where: { tenantId: tid }, include: { plan: true }, orderBy: { currentPeriodEnd: 'desc' } }), platformSettings(p)]);
     return {

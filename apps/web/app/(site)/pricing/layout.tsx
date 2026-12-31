@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { JsonLd } from '@/components/JsonLd';
 import { breadcrumbSchema, pageMeta, webPageSchema } from '@/lib/seo';
 
-const DESC = 'Simple per-user pricing, billed monthly or yearly with a discount, plus a free trial. Prices in INR, excluding GST.';
+const DESC = 'Simple per-user pricing, billed monthly, quarterly or yearly, plus a free trial. Prices in INR, excluding GST.';
 export const metadata: Metadata = pageMeta({
   title: 'Pricing: Simple Per-User Plans with a Free Trial',
   description: DESC,

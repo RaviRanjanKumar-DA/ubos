@@ -1,6 +1,5 @@
 import { appendAudit, type Prisma, type PrismaClient } from '@ubos/database';
-import { financialYear } from '@ubos/shared';
-import { CYCLE_MONTHS } from '../modules/billing.controller';
+import { OWNER_CYCLE_MONTHS, addMonths, financialYear } from '@ubos/shared';
 import { platformSettings } from './billing-lifecycle';
 
 type PTx = Prisma.TransactionClient;
@@ -62,8 +61,7 @@ export async function applyOrderPaid(tx: PTx, orderId: string, pay: { paymentRef
     const plan = await tx.plan.findUniqueOrThrow({ where: { code: licences[0].planCode! } });
     const qty = licences.reduce((n, i) => n + i.quantity, 0);
     const start = sub && sub.status === 'active' && sub.currentPeriodEnd > new Date() ? sub.currentPeriodEnd : new Date();
-    const end = new Date(start);
-    end.setMonth(end.getMonth() + (CYCLE_MONTHS[o.cycle] ?? 12));
+    const end = addMonths(start, OWNER_CYCLE_MONTHS[o.cycle] ?? 12);
     if (sub) {
       // A trial (or a lapsed subscription) converts to the paid quantity; an active subscription adds the new licences.
       // A renewal pays again for the licence count: it extends validity and sets the count, it does not add to it.

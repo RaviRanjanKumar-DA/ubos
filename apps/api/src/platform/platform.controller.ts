@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { appendAudit, provisionTenant, slugify } from '@ubos/database';
 import type { Tx } from '@ubos/database';
-import { FEATURES, FeatureKey, consoleAccess, consoleRoleName, withServices, withoutOrphans } from '@ubos/shared';
+import { BILLING_CYCLES, FEATURES, FeatureKey, MAX_OFFER_PCT, consoleAccess, consoleRoleName, withServices, withoutOrphans } from '@ubos/shared';
 import { DbService } from '../common/db.service';
 import { ctx } from '../common/context';
 import { parse, parsePatch } from '../common/errors';
@@ -56,18 +56,22 @@ const PlanBody = z.object({
   isPublic: z.boolean(),
   features: Features.min(1, 'Pick at least one module'),
 });
+/** Percent off when a customer pays for a longer period at once. */
+const DiscountPct = z.number().int().min(0).max(MAX_OFFER_PCT);
 const NewPlan = PlanBody.extend({
   code: z.string().trim().regex(/^[a-z0-9_]{2,40}$/, 'Code: 2–40 lowercase letters, numbers or _'),
   // Also put it on sale on the organizations' Billing page as a licence at the same price.
   sellAsLicence: z.boolean().default(true),
-  annualDiscountPct: z.number().int().min(0).max(90).default(0),
+  quarterlyDiscountPct: DiscountPct.default(0),
+  annualDiscountPct: DiscountPct.default(0),
 });
 const ProductBody = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(200).nullable().optional(),
   priceMonthlyPaise: z.number().int().min(0).max(100_000_00).nullable().optional(),
   priceOncePaise: z.number().int().min(0).max(10_000_000_00).nullable().optional(),
-  annualDiscountPct: z.number().int().min(0).max(90).optional(),
+  quarterlyDiscountPct: DiscountPct.optional(),
+  annualDiscountPct: DiscountPct.optional(),
   isActive: z.boolean().optional(),
   position: z.number().int().min(0).max(1000).optional(),
 }).partial();
@@ -264,13 +268,13 @@ export class PlatformController {
         data: {
           code: input.code, name: input.name, pricePerUserPaise: input.pricePerUserPaise, maxWorkspaces: input.maxWorkspaces,
           storageGbPerUser: input.storageGbPerUser, aiCreditsPerUser: input.aiCreditsPerUser, recordingRetentionDays: input.recordingRetentionDays, isPublic: input.isPublic,
-          billingPeriods: ['quarterly', 'annual'], features: { create: planFeatures(input.features).map((featureKey) => ({ featureKey })) },
+          billingPeriods: [...BILLING_CYCLES], features: { create: planFeatures(input.features).map((featureKey) => ({ featureKey })) },
         },
       });
       if (input.sellAsLicence) {
         const last = await tx.platformProduct.findFirst({ orderBy: { position: 'desc' } });
         await tx.platformProduct.create({
-          data: { code: input.code, name: input.name, kind: 'licence', planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 },
+          data: { code: input.code, name: input.name, kind: 'licence', planCode: input.code, priceMonthlyPaise: input.pricePerUserPaise, quarterlyDiscountPct: input.quarterlyDiscountPct, annualDiscountPct: input.annualDiscountPct, position: (last?.position ?? 0) + 1 },
         });
       }
       await this.platformAudit(tx, 'plan', plan.id, 'platform.plan_created', null, { code: plan.code, name: plan.name, pricePerUserPaise: plan.pricePerUserPaise, features: input.features });
@@ -315,6 +319,7 @@ export class PlatformController {
           planCode: input.kind === 'licence' ? input.planCode! : null,
           priceMonthlyPaise: input.kind === 'licence' ? input.priceMonthlyPaise! : null,
           priceOncePaise: input.kind === 'service' ? input.priceOncePaise! : null,
+          quarterlyDiscountPct: input.kind === 'licence' ? input.quarterlyDiscountPct ?? 0 : 0,
           annualDiscountPct: input.kind === 'licence' ? input.annualDiscountPct ?? 0 : 0,
           isActive: input.isActive ?? true, position: input.position ?? (last?.position ?? 0) + 1,
         },
@@ -334,10 +339,10 @@ export class PlatformController {
       await this.checkProduct(tx, old.kind, old.planCode, monthly, once);
       const product = await tx.platformProduct.update({
         where: { id },
-        data: { ...input, ...(old.kind === 'licence' ? { priceOncePaise: null } : { priceMonthlyPaise: null, annualDiscountPct: 0 }) },
+        data: { ...input, ...(old.kind === 'licence' ? { priceOncePaise: null } : { priceMonthlyPaise: null, quarterlyDiscountPct: 0, annualDiscountPct: 0 }) },
       });
       await this.platformAudit(tx, 'product', id, 'platform.product_updated',
-        { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
+        { name: old.name, priceMonthlyPaise: old.priceMonthlyPaise, priceOncePaise: old.priceOncePaise, quarterlyDiscountPct: old.quarterlyDiscountPct, annualDiscountPct: old.annualDiscountPct, isActive: old.isActive }, input);
       return product;
     });
   }

@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@ubos/database';
-import { modulesLabel, OFFER_MESSAGES, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type CartLine } from '@ubos/shared';
+import { licenceCyclePaise, modulesLabel, OFFER_MESSAGES, offerDiscountPaise, offerLabel, offerProblem, orderTotals, type BillingCycle, type CartLine } from '@ubos/shared';
 import { BadRequestException, ConflictException } from '../http/exceptions';
-import { GST_PCT, licenceUnitPaise } from '../modules/billing.controller';
+import { GST_PCT } from '../modules/billing.controller';
 import { apiBase, webBase } from '../modules/connected/providers';
 import { Logger } from '../common/logger';
 import { ADAPTERS, activeGateway, gatewayAccount, type Provider } from './gateways';
@@ -9,7 +9,7 @@ import { applyOrderPaid } from './billing-orders';
 import { tenantMonthlyPaise } from './tenant-modules.controller';
 
 type PTx = Prisma.TransactionClient | PrismaClient;
-export interface CartInput { cycle: 'quarterly' | 'annual'; items: { productCode: string; quantity: number }[]; offerCode?: string | null }
+export interface CartInput { cycle: BillingCycle; items: { productCode: string; quantity: number }[]; offerCode?: string | null }
 export interface OrderLine extends CartLine { name: string; planCode: string | null; unitPaise: number }
 
 const normCode = (c?: string | null) => (c ?? '').trim().toUpperCase();
@@ -29,7 +29,7 @@ export async function priceCart(p: PTx, input: CartInput, tenantId: string | nul
     if (prod.kind === 'licence') {
       // A customer the owner gave only some modules pays for those modules (never more than the full price).
       const m = await tenantMonthlyPaise(p, tenantId, prod.priceMonthlyPaise ?? 0);
-      unitPaise = licenceUnitPaise({ ...prod, priceMonthlyPaise: m.monthlyPaise }, input.cycle);
+      unitPaise = licenceCyclePaise(m.monthlyPaise, input.cycle, prod);
       if (m.modules) name = `${prod.name} (${modulesLabel(m.modules)})`.slice(0, 200);
     }
     lines.push({ productCode: prod.code, name, kind: prod.kind, planCode: prod.planCode, quantity: i.quantity, unitPaise, amountPaise: unitPaise * i.quantity });

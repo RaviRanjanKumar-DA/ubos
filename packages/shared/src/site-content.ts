@@ -142,5 +142,5 @@ export const FAQS = [
   { q: 'Can my staff be hired, trained and paid through it?', a: 'Yes. There is a job page with interviews and offer letters, attendance and leave, training courses with tests, and payroll with payslips.' },
   { q: 'Is it available in Hindi?', a: 'Yes. Each person chooses English or Hindi for their own screens.' },
   { q: 'Is my data safe?', a: 'Every organization\'s data is kept apart, secrets and recordings are encrypted, sign-in supports two-factor authentication, and every change is in the audit log. Customers\' data protection requests can be handled inside UBOS.' },
-  { q: 'How is UBOS priced?', a: 'Per user per month, with a discount for yearly billing. See the Pricing page for the current plans.' },
+  { q: 'How is UBOS priced?', a: 'Per user, paid monthly, every 3 months or yearly. The Pricing page shows the current plans and what you save by paying for longer.' },
 ];

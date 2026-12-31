@@ -165,7 +165,8 @@ try {
   check('the renewal invoice says "Special price"', (await T(`/api/v1/billing/invoices/${renInv.id}`)).body.discountLabel === 'Special price');
 
   // Add 2 users through Cashfree
-  const add = (await T('/api/v1/billing/orders', 'POST', { cycle: 'annual', items: [{ productCode: lic.code, quantity: 2 }] })).body;
+  const add = (await T('/api/v1/billing/orders', 'POST', { cycle: 'monthly', items: [{ productCode: lic.code, quantity: 2 }] })).body;
+  check('a monthly order costs one month', add.cycle === 'monthly' && add.items[0].unitPaise === lic.monthlyPaise, add);
   check('Cashfree asks for a mobile number when the profile has none', (await T(`/api/v1/billing/orders/${add.id}/pay`, 'POST', {})).body.code === 'PHONE_NEEDED');
   check('a bad mobile number is refused', (await T(`/api/v1/billing/orders/${add.id}/pay`, 'POST', { phone: '12345' })).status === 400);
   const cpay = (await T(`/api/v1/billing/orders/${add.id}/pay`, 'POST', { phone: '9876543210' })).body;
@@ -177,6 +178,9 @@ try {
   check('the Cashfree paid webhook applies the order', (await cfHook(cfPaid)).body.applied === true);
   cat = (await T('/api/v1/billing/catalog')).body;
   check('the 2 users are added to the 3', cat.subscription.licences === 5, cat.subscription);
+  const lastDay = new Date(Date.UTC(endAfter.getUTCFullYear(), endAfter.getUTCMonth() + 2, 0)).getUTCDate();
+  const monthOn = new Date(endAfter); monthOn.setUTCDate(1); monthOn.setUTCMonth(monthOn.getUTCMonth() + 1); monthOn.setUTCDate(Math.min(endAfter.getUTCDate(), lastDay));
+  check('a monthly order adds one month, to the last day of a shorter one', new Date(cat.subscription.expiresAt).getTime() === monthOn.getTime(), { before: endAfter, after: cat.subscription.expiresAt });
   check('online payment can be turned off', (await plat('/payments/active', 'PUT', { provider: null })).body.active === null);
   check('with it off, Pay online explains the bank transfer route', (await T(`/api/v1/billing/orders/${(await T('/api/v1/billing/orders', 'POST', { cycle: 'annual', items: [{ productCode: lic.code, quantity: 1 }] })).body.id}/pay`, 'POST', {})).body.code === 'ONLINE_PAY_OFF');
   check('an organization cannot reach the owner\'s gateway settings', (await T('/platform/v1/payments/gateways')).status === 401);
